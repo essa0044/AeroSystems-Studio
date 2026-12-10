@@ -1,0 +1,281 @@
+"""Run a reproducible systems experiment and compare two configurations."""
+import csv
+import hashlib
+import io
+import json
+from copy import deepcopy
+from dataclasses import asdict, dataclass, fields
+
+from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog,
+                               QGridLayout, QHBoxLayout, QMenu, QMessageBox,
+                               QScrollArea, QVBoxLayout, QWidget)
+
+from . import model
+from .theme import button, card, label
+
+
+CHANNELS = {
+    "Battery charge (%)": ("soc_pct", "%"), "Bay temperature (°C)": ("temp_c", "°C"),
+    "Unserved demand (W)": ("unserved_w", "W"), "Available generation (W)": ("supply_w", "W"),
+    "Requested load (W)": ("demand_w", "W"),
+}
+
+
+@dataclass
+class Experiment:
+    project: model.Project
+    result: model.Run
+    fingerprint: str
+
+    @classmethod
+    def capture(cls, project):
+        snapshot = deepcopy(project)
+        content = json.dumps(asdict(snapshot), sort_keys=True).encode()
+        return cls(snapshot, model.simulate(snapshot), hashlib.sha256(content).hexdigest()[:10])
+
+
+class Plot(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setMinimumHeight(155)
+        self.runs = []
+        self.channel = next(iter(CHANNELS))
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(49, 12, max(10, self.width() - 69), max(10, self.height() - 50))
+        if not self.runs:
+            p.drawText(r, Qt.AlignCenter, "Run a scenario to plot its time history.")
+            return
+        field, unit = CHANNELS[self.channel]
+        series = [[(s.time_min, getattr(s, field)) for s in run.result.samples] for run in self.runs]
+        xs = max(line[-1][0] for line in series)
+        values = [v for line in series for _, v in line]
+        if field == "soc_pct":
+            ymin, ymax = 0, 100
+        else:
+            ymin = min(values) if field == "temp_c" else 0
+            ymax = max(max(values), ymin + 1)
+            padding = (ymax - ymin) * .08
+            if field == "temp_c":
+                ymin -= padding
+            ymax += padding
+        def point(x, y):
+            return QPointF(r.left() + x / xs * r.width(), r.bottom() - (y-ymin)/(ymax-ymin)*r.height())
+        for i in range(5):
+            v = ymin + (ymax-ymin) * i/4
+            y = point(0, v).y()
+            p.setPen(QColor("#dce6e8"))
+            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+            p.setPen(QColor("#46616a"))
+            p.drawText(QRectF(0, y-10, 43, 20), Qt.AlignRight | Qt.AlignVCenter, f"{v:.1f}")
+        for i in range(5):
+            x = xs*i/4
+            loc = point(x, ymin)
+            p.drawText(QRectF(loc.x()-22, loc.y()+2, 44, 18), Qt.AlignCenter, f"{x:g}")
+        p.drawText(QRectF(0, r.bottom()+18, self.width(), 19), Qt.AlignCenter, "Time (min)")
+        for line, color in zip(series, ("#bc6b29", "#087b73") if len(series) == 2 else ("#087b73",)):
+            path = QPainterPath(point(*line[0]))
+            prev = line[0][1]
+            for x, y in line[1:]:
+                if field in ("unserved_w", "supply_w", "demand_w"):
+                    path.lineTo(point(x, prev))
+                path.lineTo(point(x, y))
+                prev = y
+            p.setPen(QPen(QColor(color), 2.4))
+            p.drawPath(path)
+
+
+class Experiments(QWidget):
+    changed = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.project = None
+        self.last = self.baseline = None
+        self.loading = False
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        outer.addWidget(scroll)
+        body = QWidget()
+        scroll.setWidget(body)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 4, 0)
+        controls, top = card()
+        layout.addWidget(controls)
+        top.addWidget(label("Scenario settings", "section"))
+        form = QGridLayout()
+        top.addLayout(form)
+        self.duration = self.spin(.1, 1440, " min")
+        self.ambient = self.spin(-80, 80, " °C")
+        self.fault = QComboBox()
+        self.fault.addItems(model.FAULTS)
+        self.fault_at = self.spin(0, 1440, " min")
+        for i, (name, control) in enumerate([("Duration", self.duration), ("Ambient temperature", self.ambient),
+                                             ("Fault", self.fault), ("Fault onset", self.fault_at)]):
+            form.addWidget(label(name, "muted"), 0, i)
+            form.addWidget(control, 1, i)
+        for spin in (self.duration, self.ambient, self.fault_at):
+            spin.valueChanged.connect(self.edit)
+        self.fault.currentTextChanged.connect(self.edit)
+        actions = QHBoxLayout()
+        top.addLayout(actions)
+        actions.addWidget(button("Run scenario", self.run, "primary"))
+        self.pin = button("Pin run as baseline", self.pin_run)
+        actions.addWidget(self.pin)
+        self.clear = button("Clear baseline", self.clear_baseline)
+        actions.addWidget(self.clear)
+        actions.addStretch()
+        snapshots = button("Snapshots", lambda: None)
+        menu = QMenu(snapshots)
+        self.save_snapshot_action = menu.addAction("Save last run configuration…", self.save_snapshot)
+        menu.addAction("Load configuration as baseline…", self.load_baseline)
+        snapshots.setMenu(menu)
+        actions.addWidget(snapshots)
+        self.export = button("Export CSV…", self.export_csv)
+        actions.addWidget(self.export)
+        results, details = card()
+        layout.addWidget(results, 1)
+        row = QHBoxLayout()
+        details.addLayout(row)
+        row.addWidget(label("Run results", "section"))
+        row.addStretch()
+        self.channel = QComboBox()
+        self.channel.addItems(CHANNELS)
+        row.addWidget(self.channel)
+        self.summary = label()
+        self.summary.setWordWrap(True)
+        details.addWidget(self.summary)
+        self.plot = Plot()
+        details.addWidget(self.plot, 1)
+        self.legend = label("", "muted")
+        self.legend.setWordWrap(True)
+        details.addWidget(self.legend)
+        self.note = label("One ideal DC bus, lossless battery and one equipment-bay temperature. "
+                          "Component ratings and thermal coefficients are synthetic.", "muted")
+        self.note.setWordWrap(True)
+        details.addWidget(self.note)
+        self.channel.currentTextChanged.connect(self.redraw)
+
+    @staticmethod
+    def spin(lo, hi, suffix):
+        spin = QDoubleSpinBox()
+        spin.setDecimals(2)
+        spin.setRange(lo, hi)
+        spin.setSuffix(suffix)
+        return spin
+
+    def bind(self, project):
+        self.project = project
+        self.last = self.baseline = None
+        self.loading = True
+        s = project.scenario
+        self.duration.setValue(s.duration_min)
+        self.ambient.setValue(s.ambient_c)
+        self.fault.setCurrentText(s.fault)
+        self.fault_at.setValue(s.fault_min)
+        self.fault_at.setEnabled(s.fault != "None")
+        self.loading = False
+        self.redraw()
+
+    def edit(self, *args):
+        if self.loading or self.project is None:
+            return
+        s = self.project.scenario
+        s.duration_min = self.duration.value()
+        s.ambient_c = self.ambient.value()
+        s.fault = self.fault.currentText()
+        s.fault_min = self.fault_at.value()
+        self.fault_at.setEnabled(s.fault != "None")
+        self.changed.emit()
+
+    def run(self):
+        self.last = Experiment.capture(self.project)
+        self.redraw()
+
+    def pin_run(self):
+        self.baseline = self.last
+        self.redraw()
+
+    def clear_baseline(self):
+        self.baseline = None
+        self.redraw()
+
+    def save_snapshot(self):
+        if self.last is None:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Save last run configuration",
+                                              f"run-{self.last.fingerprint}.json", "Aircraft project (*.json)")
+        if path:
+            try:
+                model.save_project(self.last.project, path)
+            except (ValueError, OSError) as exc:
+                QMessageBox.warning(self, "Snapshot save failed", str(exc))
+
+    def load_baseline(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Load a project to simulate as baseline", "",
+                                              "Aircraft project (*.json)")
+        if not path:
+            return
+        try:
+            baseline = Experiment.capture(model.load_project(path))
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "Baseline load failed", str(exc))
+            return
+        if self.last is None:
+            self.last = Experiment.capture(self.project)
+        self.baseline = baseline
+        self.redraw()
+
+    def redraw(self, *args):
+        self.plot.channel = self.channel.currentText()
+        self.plot.runs = [r for r in (self.baseline, self.last) if r]
+        self.plot.update()
+        self.export.setEnabled(bool(self.last))
+        self.save_snapshot_action.setEnabled(bool(self.last))
+        self.pin.setEnabled(self.last is not None and self.last is not self.baseline)
+        self.clear.setEnabled(bool(self.baseline))
+        if self.last is None:
+            self.summary.setText("Ready to run")
+            self.legend.clear()
+            return
+        run = self.last.result
+        self.summary.setText(f"Final charge   {run.final_soc_pct:.1f}%       Peak bay temperature   "
+                             f"{run.peak_temp_c:.1f} °C       Unserved energy   {run.energy_unserved_wh:.1f} Wh")
+        def desc(rec):
+            s = rec.project.scenario
+            fault = f"{s.fault} at {s.fault_min:g} min" if s.fault != "None" else "Nominal"
+            return f"{rec.project.name} · {fault} · {s.duration_min:g} min · {rec.fingerprint}"
+        lines = ["Teal  /  " + desc(self.last)]
+        if self.baseline:
+            b = self.baseline.result
+            lines.append("Amber  /  " + desc(self.baseline))
+            lines.append(f"Change from baseline    Charge {run.final_soc_pct-b.final_soc_pct:+.1f} points   ·   "
+                         f"Peak {run.peak_temp_c-b.peak_temp_c:+.1f} °C   ·   "
+                         f"Unserved {run.energy_unserved_wh-b.energy_unserved_wh:+.1f} Wh")
+        if self.last.project != self.project:
+            lines.insert(0, "Configuration changed. Run again to update results.")
+        self.legend.setText("\n".join(lines))
+
+    def export_csv(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Export run samples", "systems-run.csv", "CSV (*.csv)")
+        if not path:
+            return
+        file = io.StringIO(newline="")
+        writer = csv.writer(file)
+        names = [f.name for f in fields(model.Sample)]
+        writer.writerow(["series", "configuration_hash", *names])
+        for name, run in (("current", self.last), ("baseline", self.baseline)):
+            if run:
+                writer.writerows([name, run.fingerprint, *(getattr(s, key) for key in names)]
+                                 for s in run.result.samples)
+        contents = file.getvalue().encode("utf-8")
+        dest = QSaveFile(path)
+        if not dest.open(QIODevice.WriteOnly) or dest.write(contents) != len(contents) or not dest.commit():
+            QMessageBox.warning(self, "Export failed", dest.errorString())

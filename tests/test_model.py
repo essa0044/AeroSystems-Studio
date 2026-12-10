@@ -1,0 +1,147 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from aerostudio.model import (
+    AIRFRAME_CG_M, AIRFRAME_MASS_KG, CATALOG, Project, Scenario, analyze,
+    default_project, effective_spec, load_project, make_component, save_project, simulate,
+)
+
+
+class ModelTests(unittest.TestCase):
+    def test_installed_generation_and_storage(self):
+        project = default_project()
+        generator = next(c for c in project.components if c.kind == "generator")
+        battery = next(c for c in project.components if c.kind == "battery")
+        generator.generation_w = 300
+        battery.capacity_wh = 45
+        budget = analyze(project)
+        self.assertEqual((budget.margin_w, budget.battery_wh), (-90, 45))
+        run = simulate(project)
+        self.assertAlmostEqual(run.energy_unserved_wh, 22.5)
+        self.assertAlmostEqual(next(s.time_min for s in run.samples if s.soc_pct == 0), 30)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "overrides.json"
+            save_project(project, path)
+            self.assertEqual(project, load_project(path))
+        battery.capacity_wh = 0
+        self.assertEqual(effective_spec(battery).battery_limit_w, 0)
+        self.assertEqual(simulate(project).samples[0].unserved_w, 90)
+        generator.generation_w = 0
+        self.assertEqual(analyze(project).supply_w, 0)
+
+    def test_inapplicable_and_invalid_electrical_overrides(self):
+        invalid = [("avionics", "generation_w", 50), ("generator", "capacity_wh", 20),
+                   ("generator", "generation_w", -5), ("battery", "capacity_wh", float("inf"))]
+        for kind, field, value in invalid:
+            with self.subTest(kind=kind, field=field):
+                component = make_component(kind)
+                setattr(component, field, value)
+                with self.assertRaises(ValueError):
+                    analyze(Project("Invalid", [component]))
+
+    def test_instance_overrides_update_budget_and_simulation(self):
+        project = default_project()
+        sensor = next(c for c in project.components if c.kind == "sensor")
+        before = analyze(project)
+        normal_run = simulate(project)
+        sensor.mass_kg = 12.5
+        sensor.power_w = 185
+        self.assertEqual(effective_spec(sensor).mass_kg, 12.5)
+        self.assertEqual(analyze(project).mass_kg, before.mass_kg + 5)
+        self.assertEqual(analyze(project).load_w, before.load_w + 50)
+        self.assertGreater(simulate(project).peak_temp_c, normal_run.peak_temp_c)
+        self.assertEqual(CATALOG["sensor"].power_w, 135)
+        sensor.power_w = 0
+        self.assertEqual(simulate(project).samples[0].demand_w, before.load_w - 135)
+        sensor.power_w = -1
+        with self.assertRaises(ValueError):
+            simulate(project)
+
+    def test_load_older_project_without_instance_overrides(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.json"
+            original = default_project()
+            save_project(original, path)
+            data = json.loads(path.read_text(encoding="utf-8"))
+            for entry in data["components"]:
+                for key in ("mass_kg", "power_w", "generation_w", "capacity_wh"):
+                    del entry[key]
+            path.write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(load_project(path), original)
+
+    def test_disconnect_preserves_installed_mass(self):
+        project = default_project()
+        before = analyze(project)
+        computer = next(c for c in project.components if c.kind == "avionics")
+        computer.enabled = False
+        after = analyze(project)
+        self.assertEqual(before.mass_kg, after.mass_kg)
+        self.assertEqual(before.cg_m, after.cg_m)
+        self.assertEqual(before.load_w - after.load_w, CATALOG["avionics"].power_w)
+        computer.station_m += 1
+        self.assertAlmostEqual(analyze(project).cg_m - after.cg_m,
+                               CATALOG["avionics"].mass_kg / before.mass_kg)
+
+    def test_generator_outage_and_battery_exhaustion(self):
+        project = default_project()
+        project.scenario = Scenario(60, 25, "Generator outage", 13.25)
+        result = simulate(project)
+        transition = next(s for s in result.samples if s.time_min == 13.25)
+        self.assertEqual(transition.supply_w, 0)
+        self.assertEqual(transition.soc_pct, 100)
+        empty = next(s for s in result.samples if s.soc_pct == 0)
+        self.assertAlmostEqual(empty.time_min, 13.25 + 180 / 390 * 60)
+        self.assertAlmostEqual(result.energy_unserved_wh, 390 * (60 - 13.25) / 60 - 180)
+        self.assertEqual(result.final_soc_pct, 0)
+        times = [s.time_min for s in result.samples]
+        self.assertEqual(times, sorted(set(times)))
+        self.assertEqual(result, simulate(project))
+
+    def test_load_sharing_with_limited_battery_power(self):
+        kinds = ["battery"] + ["avionics"] * 6
+        project = Project("Load test", [make_component(kind) for kind in kinds], Scenario(10))
+        result = simulate(project)
+        self.assertEqual(result.samples[0].unserved_w, 270)
+        self.assertAlmostEqual(result.energy_unserved_wh, 270 / 6)
+        self.assertAlmostEqual(result.final_soc_pct, (180 - 100) / 180 * 100)
+
+    def test_cooling_loss_raises_temperature(self):
+        project = default_project()
+        nominal = simulate(project)
+        project.scenario.fault = "Cooling failure"
+        project.scenario.fault_min = 0
+        failed = simulate(project)
+        self.assertGreater(failed.peak_temp_c, nominal.peak_temp_c)
+        self.assertEqual(failed.samples[0].demand_w, nominal.samples[0].demand_w - CATALOG["cooling"].power_w)
+
+    def test_empty_airframe_has_no_power_or_heat(self):
+        project = Project("Empty airframe")
+        model = analyze(project)
+        self.assertEqual(model.mass_kg, AIRFRAME_MASS_KG)
+        self.assertEqual(model.cg_m, AIRFRAME_CG_M)
+        run = simulate(project)
+        self.assertEqual(run.peak_temp_c, project.scenario.ambient_c)
+        self.assertEqual(run.energy_unserved_wh, 0)
+
+    def test_project_round_trip_and_failed_save(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "research.json"
+            original = default_project()
+            save_project(original, path)
+            self.assertEqual(load_project(path), original)
+            invalid = load_project(path)
+            invalid.components[0].station_m = float("nan")
+            with self.assertRaises(ValueError):
+                save_project(invalid, path)
+            self.assertEqual(load_project(path), original)
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["schema_version"] = True
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_project(path)
+
+
+if __name__ == "__main__":
+    unittest.main()

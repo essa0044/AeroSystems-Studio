@@ -1,0 +1,37 @@
+# Working together
+
+Use one shared GitHub repository and one local clone per person. For a private repository, the owner invites the other contributor from the repository settings under **Collaborators**. Each person signs in to GitHub with their own account.
+
+## Start a change
+
+1. Choose a GitHub issue with a concrete outcome. Assign it to yourself so the other contributor can work independently. For example, one person can improve the electrical model while the other works on viewport selection.
+2. On your computer, clone the repository using the URL under GitHub’s **Code** button. Open the clone in Codex or Claude Code. The root agent guides point both tools to the same development instructions.
+3. Start from the latest shared code and create a branch. This example uses a temperature-plot change.
+
+```bash
+git switch main
+git pull --ff-only
+git switch -c feature/temperature-plot
+```
+
+## Review and merge
+
+Keep the change focused on the issue. Run the relevant tests and try the affected desktop workflow. Review your diff, commit the intended files and push your branch.
+
+```bash
+git diff
+git status
+git push -u origin HEAD
+```
+
+Open a pull request targeting `main`. Describe the behavior, include your verification steps, and link the issue. For GUI changes, a screenshot helps the reviewer reproduce the same state. The other contributor reviews the PR, resolves questions with the author, and merges it when ready. Both contributors can then pull the updated `main`.
+
+Decisions that affect both contributors belong in the repository or issue discussion so both assistants can see them. Commit source and intentionally shared examples. Keep each machine’s virtual environment, local credentials, and personal simulation outputs outside commits.
+
+## Development setup
+
+Follow the [launch instructions](README.md#run-locally). Run the unit suite from the repository root with the project environment active.
+
+```bash
+python -m unittest discover -s tests -v
+```

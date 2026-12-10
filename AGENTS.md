@@ -1,0 +1,10 @@
+# Development guide
+
+AeroSystems Studio is a Python 3.12 desktop application for civilian aircraft systems experiments. Work from the repository root. Start the GUI with `python -m aerostudio` in the project virtual environment.
+
+- Keep aircraft configuration, systems calculations and project serialization in `aerostudio/model.py`. Qt views should consume the shared model so edits agree across design, architecture and experiment workspaces.
+- Keep reference-aircraft integration in `aerostudio/flight.py`. Preserve the distinction between the synthetic airframe’s component stations and payload mapped to the C172P baggage station.
+- Use explicit units on physical quantities, including in exported data. Document the source and assumptions for changes to model parameters.
+- Preserve compatibility with supported project files. Use regression cases when changing simulation results, schema loading or fault timing.
+- Run `python -m unittest discover -s tests -v` in the project environment. For UI changes, also open the affected workspace and exercise the edited control.
+- Follow the shared branch and review workflow in [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "name": "Survey aircraft",
+  "components": [
+    {
+      "id": "generator-01",
+      "kind": "generator",
+      "label": "DC generator",
+      "station_m": 1.15,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "battery-01",
+      "kind": "battery",
+      "label": "Backup battery",
+      "station_m": 2.45,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "avionics-01",
+      "kind": "avionics",
+      "label": "Avionics computer",
+      "station_m": 2.8,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "sensor-01",
+      "kind": "sensor",
+      "label": "Survey sensor",
+      "station_m": 3.85,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "radio-01",
+      "kind": "radio",
+      "label": "Communications radio",
+      "station_m": 3.1,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "cooling-01",
+      "kind": "cooling",
+      "label": "Bay ventilation fan",
+      "station_m": 4.6,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    }
+  ],
+  "scenario": {
+    "duration_min": 45.0,
+    "ambient_c": 20.0,
+    "fault": "Generator outage",
+    "fault_min": 15.0
+  }
+}
