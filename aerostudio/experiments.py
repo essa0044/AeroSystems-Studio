@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog,
 
 from . import model
 from .theme import button, card, label
+from .viewport import AircraftViewport
+from .science import ModelInspector
 
 
 CHANNELS = {
@@ -37,16 +39,31 @@ class Experiment:
 
 
 class Plot(QWidget):
+    inspect_fraction = Signal(float)
+
     def __init__(self):
         super().__init__()
         self.setMinimumHeight(155)
         self.runs = []
         self.channel = next(iter(CHANNELS))
+        self.setAccessibleName("System response chart")
+
+    def chart_rect(self):
+        return QRectF(49, 12, max(10, self.width() - 69), max(10, self.height() - 50))
+
+    def mousePressEvent(self, event):
+        rect = self.chart_rect()
+        if self.runs and event.button() == Qt.LeftButton and rect.contains(event.position()):
+            fraction = (event.position().x() - rect.left()) / rect.width()
+            self.inspect_fraction.emit(fraction)
+            event.accept()
+            return
+        super().mousePressEvent(event)
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(49, 12, max(10, self.width() - 69), max(10, self.height() - 50))
+        r = self.chart_rect()
         if not self.runs:
             p.drawText(r, Qt.AlignCenter, "Run a scenario to plot its time history.")
             return
@@ -91,6 +108,7 @@ class Plot(QWidget):
 
 class Experiments(QWidget):
     changed = Signal()
+    open_survey = Signal()
 
     def __init__(self):
         super().__init__()
@@ -109,7 +127,19 @@ class Experiments(QWidget):
         layout.setContentsMargins(0, 0, 4, 0)
         controls, top = card()
         layout.addWidget(controls)
-        top.addWidget(label("Scenario settings", "section"))
+        aircraft = QHBoxLayout()
+        top.addLayout(aircraft)
+        aircraft.addWidget(AircraftViewport(preview=True))
+        identity = QVBoxLayout()
+        identity.setSpacing(2)
+        aircraft.addLayout(identity, 1)
+        identity.addWidget(label("SYSTEMS MODEL", "eyebrow"))
+        identity.addWidget(label("Generic survey airframe", "section"))
+        self.aircraft_info = label("", "muted")
+        self.aircraft_info.setTextFormat(Qt.PlainText)
+        self.aircraft_info.setWordWrap(True)
+        identity.addWidget(self.aircraft_info)
+        aircraft.addWidget(button("Open survey flight", lambda: self.open_survey.emit()))
         form = QGridLayout()
         top.addLayout(form)
         self.duration = self.spin(.1, 1440, " min")
@@ -149,10 +179,13 @@ class Experiments(QWidget):
         self.channel = QComboBox()
         self.channel.addItems(CHANNELS)
         row.addWidget(self.channel)
+        self.explore = button("Explore this run", self.inspect_run)
+        row.addWidget(self.explore)
         self.summary = label()
         self.summary.setWordWrap(True)
         details.addWidget(self.summary)
         self.plot = Plot()
+        self.plot.inspect_fraction.connect(self.inspect_chart)
         details.addWidget(self.plot, 1)
         self.legend = label("", "muted")
         self.legend.setWordWrap(True)
@@ -199,6 +232,21 @@ class Experiments(QWidget):
         self.last = Experiment.capture(self.project)
         self.redraw()
 
+    def inspect_run(self, checked=False, *, sample_index=None):
+        if self.last:
+            ModelInspector(self.last.project, mode="systems", run=self.last.result,
+                           sample_index=sample_index, parent=self).exec()
+
+    def inspect_chart(self, fraction):
+        if not self.last:
+            return
+        samples = self.last.result.samples
+        xmax = max(run.result.samples[-1].time_min for run in self.plot.runs)
+        t = fraction * xmax
+        if t <= samples[-1].time_min:
+            index = min(range(len(samples)), key=lambda i: abs(samples[i].time_min - t))
+            self.inspect_run(sample_index=index)
+
     def pin_run(self):
         self.baseline = self.last
         self.redraw()
@@ -234,10 +282,18 @@ class Experiments(QWidget):
         self.redraw()
 
     def redraw(self, *args):
+        if self.project is not None:
+            budget = model.analyze(self.project)
+            self.aircraft_info.setText(
+                f"{self.project.name}  ·  {len(self.project.components)} installations  ·  "
+                f"{budget.mass_kg:,.1f} kg\nElectrical bus and equipment-bay temperature")
         self.plot.channel = self.channel.currentText()
         self.plot.runs = [r for r in (self.baseline, self.last) if r]
         self.plot.update()
         self.export.setEnabled(bool(self.last))
+        self.explore.setEnabled(bool(self.last))
+        self.plot.setCursor(Qt.PointingHandCursor if self.last else Qt.ArrowCursor)
+        self.plot.setToolTip("Click a time to inspect the teal run." if self.last else "")
         self.save_snapshot_action.setEnabled(bool(self.last))
         self.pin.setEnabled(self.last is not None and self.last is not self.baseline)
         self.clear.setEnabled(bool(self.baseline))

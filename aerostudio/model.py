@@ -239,6 +239,19 @@ def _flow(bus: _Bus, charge: float, battery_limit: float, capacity: float) -> tu
     return 0.0, 0.0
 
 
+def thermal_terms(bus, missing_w):
+    """Return served fraction, effective bay heat (W), and conductance (W/K)."""
+    fraction = 1.0 - missing_w / bus.demand if bus.demand else 0.0
+    return fraction, bus.heat * fraction, PASSIVE_COOLING_W_K + bus.cooling * fraction
+
+
+def temperature_after(temp, ambient, heat, conductance, seconds):
+    """Exact update over a constant-input segment of the bay model."""
+    equilibrium = ambient + heat / conductance
+    return equilibrium + (temp - equilibrium) * math.exp(
+        -conductance * seconds / THERMAL_CAPACITY_J_K)
+
+
 def simulate(project: Project) -> Run:
     """Sample every 30 s plus run endpoints, fault transitions and battery limits."""
     budget = analyze(project)
@@ -279,11 +292,8 @@ def simulate(project: Project) -> Run:
             elif rate_w > 0:
                 time_to_limit = 60 * (capacity - charge) / rate_w
             duration = min(duration, time_to_limit)
-            fraction = 1.0 - missing_w / bus.demand if bus.demand else 0.0
-            conductance = PASSIVE_COOLING_W_K + bus.cooling * fraction
-            equilibrium = scene.ambient_c + bus.heat * fraction / conductance
-            temp = equilibrium + (temp - equilibrium) * math.exp(
-                -conductance * duration * 60 / THERMAL_CAPACITY_J_K)
+            _, heat, conductance = thermal_terms(bus, missing_w)
+            temp = temperature_after(temp, scene.ambient_c, heat, conductance, duration * 60)
             peak = max(peak, temp)
             unserved_wh += missing_w * duration / 60
             if duration == time_to_limit:

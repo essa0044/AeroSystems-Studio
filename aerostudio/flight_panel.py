@@ -4,7 +4,7 @@ import csv
 import io
 from math import ceil, floor
 
-from PySide6.QtCore import QIODevice, QObject, QPointF, QRectF, QRunnable, QSaveFile, Qt, QThreadPool, Signal, Slot
+from PySide6.QtCore import QIODevice, QObject, QPointF, QRectF, QRunnable, QSaveFile, Qt, QThreadPool, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from .flight import DT_HZ, MODEL_NAME, MODEL_SOURCE, FlightCase, FlightResult, run_flight
+from .flight_replay import FlightReplay
 
 
 class _Signals(QObject):
@@ -41,6 +42,10 @@ CHANNELS = {
     "Pitch attitude (°)": ("pitch_deg", "°", 1),
     "Bank angle (°)": ("bank_deg", "°", 1),
     "Throttle command (%)": ("throttle", "%", 1),
+    "Vertical speed (ft/min)": ("vertical_speed_fpm", "ft/min", 50),
+    "Dynamic pressure (Pa)": ("dynamic_pressure_pa", "Pa", 10),
+    "Angle of attack (°)": ("alpha_deg", "°", 0.25),
+    "Eastward wind (kt)": ("east_wind_kt", "kt", 1),
 }
 
 
@@ -50,6 +55,7 @@ class _Trace(QWidget):
         self.result = None
         self.previous = None
         self.channel = next(iter(CHANNELS))
+        self.sample_time = 0.0
         self.setMinimumSize(250, 190)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAccessibleName("Reference flight time series")
@@ -99,6 +105,9 @@ class _Trace(QWidget):
                     path.lineTo(x, y)
             painter.setPen(QPen(color, 2.2))
             painter.drawPath(path)
+        cursor = rect.left() + self.sample_time / xmax * rect.width()
+        painter.setPen(QPen(QColor("#cddbe4"), 1, Qt.PenStyle.DashLine))
+        painter.drawLine(QPointF(cursor,rect.top()), QPointF(cursor,rect.bottom()))
 
 
 class FlightPanel(QWidget):
@@ -109,6 +118,7 @@ class FlightPanel(QWidget):
         self.result: FlightResult | None = None
         self.previous = None
         self.job = None
+        self.first_visit = True
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
@@ -118,19 +128,17 @@ class FlightPanel(QWidget):
         scroll.setWidget(content)
         outer.addWidget(scroll)
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(22, 16, 22, 16)
+        layout.setContentsMargins(2, 0, 6, 8)
         layout.setSpacing(10)
 
-        title = QLabel("Cessna 172P  /  Cruise response")
-        title.setProperty("role", "title")
-        layout.addWidget(title)
-        source = QLabel(
-            f'<a style="color:#11675e" href="{MODEL_SOURCE}">JSBSim c172p reference model</a>'
-            " · Educational aircraft model · Standard atmosphere, still air"
-        )
-        source.setOpenExternalLinks(True)
-        source.setWordWrap(True)
-        layout.addWidget(source)
+        identity = QLabel("Cessna 172P  ·  Single-engine, high-wing trainer  ·  Cruise response")
+        identity.setWordWrap(True)
+        identity.setProperty("role", "section")
+        layout.addWidget(identity)
+        self.replay = FlightReplay()
+        self.replay.view.setMinimumHeight(232)
+        self.replay.sampled.connect(self._display_sample)
+        layout.addWidget(self.replay)
 
         config = QHBoxLayout()
         layout.addLayout(config)
@@ -142,6 +150,8 @@ class FlightPanel(QWidget):
         self.altitude = self._spin(2000, 6000, 4000, 250, " ft MSL")
         self.speed = self._spin(80, 105, 95, 1, " KCAS")
         self.duration = self._spin(15, 90, 40, 5, " s")
+        self.wind = self._spin(0, 15, 0, 1, " kt east")
+        self.wind.setToolTip("Steady airflow toward true east ramps in from 5 to 10 seconds.")
         self.maneuver = QComboBox()
         self.maneuver.addItems(["Throttle reduction", "Hold trim controls"])
         self.loading = QComboBox()
@@ -151,6 +161,7 @@ class FlightPanel(QWidget):
         left.addRow("Duration", self.duration)
         right.addRow("Experiment", self.maneuver)
         right.addRow("Baggage load", self.loading)
+        right.addRow("Wind target", self.wind)
         self.payload_label = QLabel()
         self.payload_label.setWordWrap(True)
         layout.addWidget(self.payload_label)
@@ -186,13 +197,32 @@ class FlightPanel(QWidget):
         self.stats = QLabel()
         self.stats.setWordWrap(True)
         layout.addWidget(self.stats)
+        self.science = QCheckBox("Inspect flight physics and model assumptions")
+        layout.addWidget(self.science)
+        self.explanation = QLabel()
+        self.explanation.setWordWrap(True)
+        self.explanation.setTextFormat(Qt.TextFormat.PlainText)
+        source = QLabel(f'<a style="color:#11675e" href="{MODEL_SOURCE}">View the educational C172P model in JSBSim</a>')
+        source.setOpenExternalLinks(True)
+        for widget in (self.explanation, source):
+            widget.setVisible(False)
+            self.science.toggled.connect(widget.setVisible)
+            layout.addWidget(widget)
         self.channel.currentTextChanged.connect(self._plot)
         self.overlay.toggled.connect(self._plot)
-        for spin in (self.altitude, self.speed, self.duration):
+        for spin in (self.altitude, self.speed, self.duration, self.wind):
             spin.valueChanged.connect(self._inputs_changed)
         for combo in (self.maneuver, self.loading):
             combo.currentIndexChanged.connect(self._inputs_changed)
         self._inputs_changed()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.first_visit:
+            self.first_visit = False
+            if self.mass_kg > 54:
+                self.loading.setCurrentIndex(1)
+            QTimer.singleShot(0, self._start)
 
     @staticmethod
     def _spin(low, high, value, step, suffix):
@@ -213,6 +243,7 @@ class FlightPanel(QWidget):
             self.mass_kg if self.loading.currentIndex() == 0 else 0,
             self.altitude.value(), self.speed.value(), self.duration.value(),
             self.maneuver.currentIndex() == 0,
+            self.wind.value(),
         )
 
     def _inputs_changed(self, *_):
@@ -224,10 +255,14 @@ class FlightPanel(QWidget):
             f"Editor equipment totals {self.mass_kg:.1f} kg at station {self.station_m:.2f} m. {mapping}"
         )
         self.case_note.setText(
-            "The aircraft starts in level cruise trim. At 5 s, throttle drops by 15 percentage points. Other controls stay fixed."
+            "Level cruise trim. At 5 s, throttle drops by 15 percentage points. The other controls stay fixed."
             if case.power_step else
-            "The aircraft starts in level cruise trim. All controls stay at their trimmed positions."
+            "Level cruise trim. All controls stay at their trimmed positions."
         )
+        self.case_note.setText(self.case_note.text() + (
+            f" Eastward wind rises from calm to {case.crosswind_kt} kt between 5 and 10 s."
+            if case.crosswind_kt else " Wind is calm."
+        ))
         ready = 0 <= case.payload_kg <= 54
         self.run_button.setEnabled(ready and self.job is None)
         if self.job is not None:
@@ -259,6 +294,27 @@ class FlightPanel(QWidget):
         self.overlay.setEnabled(self.previous is not None)
         self._inputs_changed()
         self._plot()
+        self.replay.set_result(result)
+
+    def _display_sample(self, index):
+        if self.result is None:
+            return
+        s = self.result.samples[index]
+        self.chart.sample_time = s.time_s
+        self.chart.update()
+        self.explanation.setText(
+            f"At {s.time_s:.0f} s, true airspeed is {s.true_airspeed_m_s:.2f} m/s and air density is "
+            f"{s.density_kg_m3:.4f} kg/m³. Dynamic pressure q = ½ρV² = {s.dynamic_pressure_pa:,.0f} Pa. "
+            f"The aerodynamic model combines q, geometry and force coefficients. Angle of attack is "
+            f"{s.alpha_deg:+.2f}° relative to the airflow. Pitch is {s.pitch_deg:+.2f}° relative to the horizon.\n\n"
+            f"Throttle command is {100*s.throttle:.1f}%, engine speed is {s.engine_rpm:,.0f} rpm and elevator "
+            f"deflection is {s.elevator_deg:+.2f}°. Air flows east at {max(0,s.east_wind_kt):.1f} kt. "
+            "The pilot weighs 180 lb, the initial fuel load is 200 lb, and the atmosphere is standard.\n\n"
+            "JSBSim integrates six degrees of freedom at 60 Hz. The camera follows the recorded geographic "
+            "position with fixed bearing. The illustrative exterior interpolates pitch, bank and true heading "
+            "between one-second samples. The synthetic fields are level at sea level. The inset shows the full "
+            "track in local east/north metres at equal scale, with a heading marker."
+        )
 
     @Slot(str)
     def _failed(self, message):
@@ -284,7 +340,7 @@ class FlightPanel(QWidget):
         if self.chart.previous:
             prior = self.previous.case
             control = "throttle reduction" if prior.power_step else "hold trim"
-            summary += f"\nAmber trace · Previous run · {prior.payload_kg:.1f} kg baggage, {prior.altitude_ft} ft, {prior.airspeed_kcas} KCAS, {control}"
+            summary += f"\nAmber trace · Previous run · {prior.payload_kg:.1f} kg baggage, {prior.altitude_ft} ft, {prior.airspeed_kcas} KCAS, {control}, {prior.crosswind_kt} kt eastward wind"
         self.stats.setText(summary)
 
     def _export(self):

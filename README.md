@@ -1,6 +1,6 @@
 # AeroSystems Studio
 
-A desktop workbench for exploring how installed equipment changes an aircraft’s balance, electrical reserve and equipment-bay temperature. Edit a civilian research aircraft, compare repeatable scenarios, and run a separate Cessna 172P cruise experiment.
+A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, explore the electrical and thermal calculations, watch a Cessna 172P cruise response, or compare the paths of survey aircraft flying in wind.
 
 ![Desktop configuration workspace with equipment stations and live aircraft metrics](docs/workbench.png)
 
@@ -17,7 +17,21 @@ python -m pip install -r requirements.txt
 python -m aerostudio
 ```
 
-Initial dependency installation requires internet access. Once installed, the editor, both simulation engines, project files and CSV exports work offline.
+Initial dependency installation requires internet access. Once installed, the workspaces run offline. To open directly in a flying view, use `python -m aerostudio --workspace cessna` or `python -m aerostudio --workspace survey` in the project environment.
+
+## Watch and compare flights
+
+**Cessna flight** opens a cruise replay from JSBSim. Watch the aircraft's attitude and ground track, then scrub to a sample to read altitude, airspeed and vertical speed. Change the throttle experiment, eastward wind or baggage load and run it again. The model explanation gives dynamic pressure using the recorded air density and true airspeed. [JSBSim reference manual](https://jsbsim-team.github.io/jsbsim-reference-manual/)
+
+![Cessna 172P replay with track inset and sampled flight telemetry](docs/cessna-replay.png)
+
+**Survey flight** opens an animated transect. Try this comparison:
+
+1. Select **Heading hold**, **Line abreast**, and **Steady crosswind**. Pin the run as a baseline.
+2. Select **Wind correction**. The aircraft point into the wind and stay on the planned lines. With 35 m/s airspeed and a 6 m/s eastward wind, heading hold drifts 540 m in 90 s. **Gradual wind correction** takes time to turn and retains some of that early drift.
+3. Switch to **Sheared crosswind** and **Heading hold**. Select each aircraft in the telemetry panel. The eastward wind increases across the lanes, so the two aircraft experience different drift and their spacing changes. **Model details** shows east and north velocities using the selected aircraft’s heading, airspeed and local wind.
+
+**Scenario → Save survey scenario** saves the active settings and pinned baseline together. Open the [example comparison](examples/survey-crosswind-comparison.json) from **Scenario → Open survey scenario**. Aircraft projects and survey scenarios use separate JSON formats.
 
 ## Try a generator outage
 
@@ -28,6 +42,8 @@ Initial dependency installation requires internet access. Once installed, the ed
 
 The [nominal configuration](examples/survey-nominal.json) and [generator outage configuration](examples/survey-generator-outage.json) are ready to open under **Project → Open project**. In the systems lab, **Snapshots → Save last run configuration** saves the inputs used for the last completed run, even after further edits. A collaborator can open that JSON or choose **Snapshots → Load configuration as baseline** to reproduce it with the same version of Studio.
 
+Choose **Explore this run** or click a time on the results chart. The inspector opens the completed configuration and lets you move between **Overview**, **Engineering**, and **Equations**. At the outage in the default project, 180 Wh divided by 390 W gives about 27.7 minutes of battery operation. The same inspector can explain the next temperature sample. In Configuration and Architecture, **Explore model** explains the current mass or electrical budget. [Background on centre of gravity](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/center-of-gravity/)
+
 ## What the models represent
 
 | Workspace | Behavior and assumptions |
@@ -35,7 +51,8 @@ The [nominal configuration](examples/survey-nominal.json) and [generator outage 
 | Aircraft design | Orbit and zoom the 3D aircraft, add or remove equipment, and edit its station, mass, power demand and bus connection. Adjust generator output and usable battery capacity per installation. Longitudinal CG includes the empty airframe and every installed component. Project JSON stores the configuration and systems scenario. |
 | Electrical architecture | Sources, storage and loads share one ideal DC bus. The diagram shows nominal generation, connected demand, available margin and battery capacity. Select a node to edit the installation. |
 | Systems experiments | Generators support demand first. Storage starts full and supplies the deficit up to its discharge limit. Loads share available power proportionally. The bay has one thermal mass, a fixed ambient temperature, and passive and fan cooling. Faults can remove generation or disable cooling from a chosen time. |
-| Reference flight | The bundled JSBSim C172P trims for level cruise in still air. Compare the reference load with installed equipment represented as a single mass at the C172P baggage station. The reference experiment accepts up to 54 kg of equipment. Adjust speed, altitude, duration and a throttle change, then view or export the response. |
+| Cessna flight | The JSBSim C172P trims for level cruise in still air. Installed equipment contributes one baggage mass of up to 54 kg at the C172P baggage station. An optional eastward wind ramps in between 5 and 10 seconds. The solver runs at 60 Hz. The illustrative exterior follows recorded positions and attitudes between one-second samples. |
+| Survey flight | Each aircraft flies its own northbound line in a horizontal plane at constant airspeed. Solo, line-abreast and staggered layouts specify starting geometry. Three steering methods and four wind fields drive ground motion. The gradual method uses an eight-second heading response. Each aircraft samples its local wind in a one-second integration step. The model omits wake interactions, collision avoidance and aircraft-specific aerodynamics. [Background on relative velocity](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/relative-velocity/) |
 
 The systems model uses synthetic airframe and equipment ratings. The generic design’s individual equipment stations determine its own CG, while the C172P uses its upstream geometry, mass distribution and aerodynamic data. Independent validation against measured aircraft and equipment data is pending. [JSBSim C172P model](https://github.com/JSBSim-Team/jsbsim/blob/master/aircraft/c172p/c172p.xml)
 

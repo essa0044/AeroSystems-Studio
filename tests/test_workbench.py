@@ -130,3 +130,26 @@ class WorkbenchTests(unittest.TestCase):
             csv_text = csv_path.read_text(encoding="utf-8")
             self.assertIn(f"baseline,{original.fingerprint},", csv_text)
             self.assertIn(f"current,{lab.last.fingerprint},", csv_text)
+
+    def test_open_survey_from_systems_and_identify_model(self):
+        lab = self.window.experiments
+        self.window.nav[2].click()
+        self.assertIn(self.window.project.name, lab.aircraft_info.text())
+        self.button(lab, "Open survey flight").click()
+        self.assertIs(self.window.pages.currentWidget(), self.window.survey)
+        self.assertIn("Generic fixed-wing", self.window.project_label.text())
+        self.assertTrue(self.window.survey.timer.isActive())
+        self.window.nav[2].click()
+        self.assertFalse(self.window.survey.timer.isActive())
+
+    def test_chart_click_uses_completed_configuration_after_an_edit(self):
+        lab = self.window.experiments
+        lab.run()
+        completed = lab.last
+        self.window.editor.station.setValue(3.75)
+        with patch("aerostudio.experiments.ModelInspector") as dialog:
+            lab.inspect_chart(.5)
+        state = dialog.call_args
+        self.assertIs(state.args[0], completed.project)
+        self.assertIs(state.kwargs["run"], completed.result)
+        self.assertAlmostEqual(completed.result.samples[state.kwargs["sample_index"]].time_min, 22.5)

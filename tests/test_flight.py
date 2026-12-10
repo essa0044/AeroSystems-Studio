@@ -25,3 +25,14 @@ class ReferenceFlightTests(unittest.TestCase):
     def test_out_of_range_baggage_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "54 kg"):
             run_flight(FlightCase(payload_kg=55))
+
+    def test_recorded_wind_and_aerodynamic_measurements(self):
+        flight = run_flight(FlightCase(duration_s=15, crosswind_kt=10))
+        for i, kt in ((0, 0), (5, 0), (7, 4), (10, 10), (15, 10)):
+            self.assertAlmostEqual(flight.samples[i].east_wind_kt, kt, places=5)
+        for s in flight.samples:
+            calculated = 0.5 * s.density_kg_m3 * s.true_airspeed_m_s ** 2
+            self.assertAlmostEqual(calculated, s.dynamic_pressure_pa, delta=.01)
+            self.assertGreaterEqual(s.heading_deg, 0)
+            self.assertLess(s.heading_deg, 360)
+        self.assertGreater(flight.samples[-1].latitude_deg, flight.samples[0].latitude_deg)

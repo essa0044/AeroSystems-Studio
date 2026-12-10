@@ -11,6 +11,8 @@ from .architecture import ArchitecturePanel
 from .editor import Editor
 from .experiments import Experiments
 from .flight_panel import FlightPanel
+from .survey_panel import SurveyPanel
+from .science import ModelInspector
 from .theme import button, label
 
 
@@ -18,8 +20,9 @@ PROJECT_FILTER = "Aircraft project (*.json)"
 PAGES = [
     ("Configuration", "Aircraft configuration", "Equipment placement and mass properties"),
     ("Architecture", "System architecture", "Electrical connections and resource accounting"),
-    ("Systems lab", "Systems experiment", "Compare electrical and thermal responses over time"),
-    ("Flight lab", "Reference flight", "Flight dynamics of the Cessna 172P reference model"),
+    ("Systems lab", "Systems experiment", "Electrical and thermal response to a fault or a change in equipment"),
+    ("Cessna flight", "Cessna 172P flight", "Replay a flight computed with the JSBSim reference aircraft"),
+    ("Survey flight", "Survey flight", "Compare flight paths across steering methods, formations and wind"),
 ]
 
 
@@ -72,6 +75,8 @@ class Studio(QMainWindow):
         self.caption = label("", "muted")
         for w in (self.project_label, self.heading, self.caption):
             section.addWidget(w)
+        self.details_button = button("Explore model", self.inspect_model)
+        top.addWidget(self.details_button)
         menu_button = button("Project", lambda: None)
         menu = QMenu(menu_button)
         menu_button.setMenu(menu)
@@ -89,18 +94,22 @@ class Studio(QMainWindow):
             menu.addAction(act)
             self.addAction(act)
         top.addWidget(menu_button)
-        top.addWidget(button("Save", self.save, "primary"))
+        self.save_button = button("Save", self.save, "primary")
+        self.save_button.setToolTip("Save the aircraft configuration and systems scenario")
+        top.addWidget(self.save_button)
         self.pages = QStackedWidget()
         layout.addWidget(self.pages, 1)
         self.editor = Editor()
         self.architecture = ArchitecturePanel()
         self.experiments = Experiments()
         self.flight = FlightPanel()
-        for w in (self.editor, self.architecture, self.experiments, self.flight):
+        self.survey = SurveyPanel()
+        for w in (self.editor, self.architecture, self.experiments, self.flight, self.survey):
             self.pages.addWidget(w)
         self.editor.changed.connect(self.changed)
         self.experiments.changed.connect(self.changed)
         self.architecture.selected.connect(self.inspect_part)
+        self.experiments.open_survey.connect(lambda: self.show_page(4))
         self.bind(self.project)
 
     def bind(self, project, path=None):
@@ -123,12 +132,19 @@ class Studio(QMainWindow):
         self.nav[index].setChecked(True)
         self.heading.setText(PAGES[index][1])
         self.caption.setText(PAGES[index][2])
+        self.details_button.setVisible(index in (0, 1))
+        self.save_button.setVisible(index < 3)
+        self.refresh_title()
         if index == 1:
             self.architecture.bind(self.project)
 
     def inspect_part(self, identifier):
         self.show_page(0)
         self.editor.select(identifier)
+
+    def inspect_model(self):
+        mode = "balance" if self.pages.currentIndex() == 0 else "bus"
+        ModelInspector(self.project, mode=mode, parent=self).exec()
 
     def changed(self):
         self.dirty = True
@@ -137,9 +153,16 @@ class Studio(QMainWindow):
         self.refresh_title()
 
     def refresh_title(self):
-        self.setWindowTitle(f"{'*' if self.dirty else ''}{self.project.name} — AeroSystems Studio")
+        self.setWindowTitle(f"{'*' if self.dirty else ''}{self.project.name} — AeroSystems Studio {__version__}")
         self.project_label.setTextFormat(Qt.PlainText)
-        self.project_label.setText(self.project.name)
+        index = self.pages.currentIndex()
+        if index == 4:
+            identity = "Flight model   /   Generic fixed-wing survey aircraft"
+        elif index == 3:
+            identity = "Flight model   /   JSBSim c172p"
+        else:
+            identity = f"Aircraft project   /   {self.project.name}"
+        self.project_label.setText(identity)
         status = "Modified" if self.dirty else "Saved" if self.path else "New project"
         self.statusBar().showMessage(f"  {status}    ·    {self.path or 'Local workspace'}")
 

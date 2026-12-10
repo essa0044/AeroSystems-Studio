@@ -9,6 +9,7 @@ MODEL_NAME = "c172p"
 MODEL_SOURCE = "https://github.com/JSBSim-Team/jsbsim/blob/master/aircraft/c172p/c172p.xml"
 DT_HZ = 60
 KG_PER_LB = 0.45359237
+FT_PER_KNOT_SECOND = 6076.11548556 / 3600
 
 
 @dataclass(frozen=True)
@@ -18,6 +19,7 @@ class FlightCase:
     airspeed_kcas: int = 95
     duration_s: int = 40
     power_step: bool = True
+    crosswind_kt: int = 0  # towards true east, ramped between 5 and 10 s
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,17 @@ class FlightSample:
     pitch_deg: float
     bank_deg: float
     throttle: float
+    latitude_deg: float
+    longitude_deg: float
+    heading_deg: float
+    vertical_speed_fpm: float
+    true_airspeed_m_s: float
+    density_kg_m3: float
+    dynamic_pressure_pa: float
+    alpha_deg: float
+    elevator_deg: float
+    east_wind_kt: float
+    engine_rpm: float
 
 
 @dataclass(frozen=True)
@@ -47,6 +60,17 @@ def _sample(fdm):
         fdm["attitude/theta-deg"],
         fdm["attitude/phi-deg"],
         fdm["fcs/throttle-cmd-norm"],
+        fdm["position/lat-geod-deg"],
+        fdm["position/long-gc-deg"],
+        fdm["attitude/psi-deg"] % 360,
+        -60 * fdm["velocities/v-down-fps"],
+        fdm["velocities/vtrue-fps"] * 0.3048,
+        fdm["atmosphere/rho-slugs_ft3"] * 515.3788184,
+        fdm["aero/qbar-psf"] * 47.88025898,
+        fdm["aero/alpha-deg"],
+        fdm["fcs/elevator-pos-deg"],
+        fdm["atmosphere/total-wind-east-fps"] / FT_PER_KNOT_SECOND,
+        fdm["propulsion/engine/engine-rpm"],
     )
     if not all(isfinite(x) for x in vars(row).values()):
         raise ValueError("The simulation returned a non-finite result.")
@@ -61,6 +85,8 @@ def run_flight(case: FlightCase) -> FlightResult:
         raise ValueError("Choose 2,000–6,000 ft and 80–105 KCAS for level cruise trim.")
     if type(case.duration_s) is not int or not (15 <= case.duration_s <= 90):
         raise ValueError("Choose a whole number of seconds between 15 and 90.")
+    if not 0 <= case.crosswind_kt <= 15:
+        raise ValueError("Choose an eastward crosswind target from 0 to 15 kt.")
 
     try:
         import jsbsim
@@ -98,6 +124,9 @@ def run_flight(case: FlightCase) -> FlightResult:
     for step in range(1, case.duration_s * DT_HZ + 1):
         if case.power_step and step == 5 * DT_HZ + 1:
             fdm["fcs/throttle-cmd-norm"] = max(0.0, throttle - 0.15)
+        if case.crosswind_kt and 5 * DT_HZ < step <= 10 * DT_HZ:
+            fraction = (step - 5 * DT_HZ) / (5 * DT_HZ)
+            fdm["atmosphere/wind-east-fps"] = case.crosswind_kt * FT_PER_KNOT_SECOND * fraction
         if not fdm.run():
             raise RuntimeError("JSBSim stopped before the end of the experiment.")
         if step % DT_HZ == 0:

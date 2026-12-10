@@ -1,0 +1,261 @@
+"""Explore the current static design or the exact snapshot and samples of a systems run."""
+
+import hashlib
+import json
+from copy import deepcopy
+from dataclasses import asdict
+from html import escape
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QSlider, QTabBar,
+    QTextBrowser, QVBoxLayout, QWidget,
+)
+
+from . import model
+from .theme import label
+
+
+TITLES = {"systems": "Electrical and thermal response", "balance": "Mass and balance",
+          "bus": "Electrical power balance"}
+DEPTHS = ("Overview", "Engineering", "Equations")
+
+
+def _n(x):
+    return f"{x:,.3f}".rstrip("0").rstrip(".") if x else "0"
+
+
+def _table(headers, rows):
+    titles = "".join(f"<th>{escape(title)}</th>" for title in headers)
+    entries = []
+    for row in rows:
+        cells = "".join(f"<td>{escape(str(value))}</td>" for value in row)
+        entries.append(f"<tr>{cells}</tr>")
+    return f"<table cellspacing='0' cellpadding='5'><tr>{titles}</tr>{''.join(entries)}</table>"
+
+
+def _balance(project, budget, depth):
+    rows = [("Empty airframe", model.AIRFRAME_MASS_KG, model.AIRFRAME_CG_M)]
+    rows.extend((part.label, model.effective_spec(part).mass_kg, part.station_m) for part in project.components)
+    moment = sum(m * x for _, m, x in rows)
+    if depth == "Overview":
+        return (f"<h2>{_n(budget.cg_m)} m aft of the nose</h2>"
+                f"<p>The centre of gravity is the balance point for <b>{_n(budget.mass_kg)} kg</b> "
+                "of aircraft and installed equipment. A part farther aft pulls the balance point "
+                "toward the tail. Switching a part off leaves its weight in place.</p>"
+                f"<p>The empty airframe contributes {_n(model.AIRFRAME_MASS_KG)} kg "
+                f"at {_n(model.AIRFRAME_CG_M)} m. The {len(rows)-1} installations add "
+                f"{_n(budget.mass_kg-model.AIRFRAME_MASS_KG)} kg.</p>")
+    if depth == "Engineering":
+        return ("<h2>Installed mass moments</h2><p>Each station is measured aft from the nose datum. "
+                "A moment equals mass multiplied by station. The table includes disconnected equipment.</p>"
+                + _table(("Installation", "Mass (kg)", "Station (m)", "Moment (kg·m)"),
+                         [(name, _n(m), _n(x), _n(m*x)) for name, m, x in rows])
+                + f"<p>Total mass <b>{_n(budget.mass_kg)} kg</b> &nbsp; Total moment <b>{_n(moment)} kg·m</b></p>"
+                "<p>This calculation resolves longitudinal balance for a fixed airframe. It assumes "
+                "each installed mass is concentrated at its assigned station.</p>")
+    result = (f"<h2>Longitudinal centre of gravity</h2><p>M = Σ mᵢ = <b>{_n(budget.mass_kg)} kg</b></p>"
+              f"<p>J = Σ mᵢ xᵢ = <b>{_n(moment)} kg·m</b></p>"
+              f"<p>x<sub>CG</sub> = J / M = {_n(moment)} kg·m / {_n(budget.mass_kg)} kg "
+              f"= <b>{_n(budget.cg_m)} m</b></p>")
+    installed = [row for row in rows[1:] if row[1] > 0]
+    if installed:
+        name, mass, station = max(installed, key=lambda row: row[1])
+        delta = 0.1 if station <= model.AIRFRAME_LENGTH_M - 0.1 else -0.1
+        result += (f"<h3>Move one installation</h3><p>Moving {escape(name)} from {_n(station)} m "
+                   f"to {_n(station+delta)} m would change CG by m Δx / M = "
+                   f"{_n(mass)} × {_n(delta)} / {_n(budget.mass_kg)} m = "
+                   f"<b>{_n(1000*mass*delta/budget.mass_kg)} mm</b>. Positive shifts are aft.</p>")
+    return result
+
+
+def _reserve(energy, limit, deficit):
+    if deficit <= 0:
+        return "Available generation covers the current demand."
+    if not energy or not limit:
+        return f"The bus has no usable stored energy available to cover its {_n(deficit)} W deficit."
+    draw = min(limit, deficit)
+    text = (f"At a steady {_n(draw)} W discharge, {_n(energy)} Wh / {_n(draw)} W × 60 "
+            f"= <b>{_n(60*energy/draw)} min</b> until the battery empties.")
+    if draw < deficit:
+        text += f" The discharge limit leaves {_n(deficit-draw)} W unmet throughout that interval."
+    return text
+
+
+def _power(project, budget, samples, index, mode, depth):
+    specs = [model.effective_spec(p) for p in project.components if p.enabled]
+    limit = sum(s.battery_limit_w for s in specs)
+    scene = project.scenario
+    s = samples[index] if samples else None
+    fault = scene.fault if s and s.time_min >= scene.fault_min else "None"
+    bus = model._bus(specs, fault)
+    energy = budget.battery_wh * s.soc_pct / 100 if s else budget.battery_wh
+    flow, missing = model._flow(bus, energy, limit, budget.battery_wh)
+    served, heat, conductance = model.thermal_terms(bus, missing)
+    deficit = bus.demand - bus.generation
+    reserve = _reserve(energy, limit, deficit)
+    storage = f"{_n(energy)} Wh" if budget.battery_wh else "No connected storage capacity"
+    if samples:
+        state = "Nominal" if fault == "None" else escape(fault)
+        param = f"At {_n(s.time_min)} min · {state}"
+    else:
+        param = "Nominal configuration before faults"
+    if depth == "Overview":
+        body = (f"<h2>{param}</h2><p>Equipment requests <b>{_n(bus.demand)} W</b> and "
+                f"the generators can supply <b>{_n(bus.generation)} W</b>. {reserve}</p>")
+        if s:
+            body += (f"<p>Stored energy <b>{storage}</b>. Unserved demand <b>{_n(s.unserved_w)} W</b>. "
+                     f"Equipment-bay temperature <b>{_n(s.temp_c)} °C</b>.</p>")
+        else:
+            body += ("<p>These are static budget figures for the design open in the editor. "
+                     "Run a systems experiment to inspect temperatures and battery charge over time.</p>")
+        if budget.load_w > 0 and not (s and fault == "Generator outage"):
+            body += (f"<h3>If all generation stops at full charge</h3><p>"
+                     f"{_reserve(budget.battery_wh, limit, budget.load_w)}</p>")
+        if mode == "systems":
+            body += ("<p>As equipment draws power, part of that electrical energy warms the bay. "
+                     "Passive cooling and powered fans carry heat to the surrounding air.</p>")
+        return body
+
+    if depth == "Engineering":
+        rows = [("Requested load", f"{_n(bus.demand)} W"), ("Available generation", f"{_n(bus.generation)} W"),
+                ("Bus margin before storage", f"{_n(-deficit)} W"),
+                ("Battery charge / discharge limit", f"{_n(limit)} W"),
+                ("Battery flow (+ charging)", f"{_n(flow)} W"), ("Available stored energy", storage),
+                ("Unserved demand", f"{_n(missing)} W")]
+        if mode == "systems":
+            rows.extend([("Power converted to bay heat", f"{_n(heat)} W"),
+                         ("Bay conductance to ambient", f"{_n(conductance)} W/K"),
+                         ("Thermal capacity", f"{_n(model.THERMAL_CAPACITY_J_K)} J/K"),
+                         ("Ambient", f"{_n(scene.ambient_c)} °C")])
+        body = f"<h2>{param}</h2>" + _table(("Quantity", "Value"), rows)
+        body += ("<p>Connected batteries start fully charged and share a lossless store. Available power is distributed "
+                 "in proportion to load demand. All connected generators stop together in a generator "
+                 "outage. A cooling failure removes both fan draw and fan cooling.</p>")
+        return body
+
+    body = (f"<h2>Power and energy at the selected state</h2>"
+            f"<p>Margin = generation − demand = {_n(bus.generation)} − {_n(bus.demand)} "
+            f"= <b>{_n(-deficit)} W</b>.</p>"
+            f"<p>Unserved = max(0, demand − generation − battery discharge) = "
+            f"max(0, {_n(bus.demand)} − {_n(bus.generation)} − {_n(max(0,-flow))}) "
+            f"= <b>{_n(missing)} W</b>.</p>")
+    if s and budget.battery_wh:
+        body += (f"<p>E = capacity × charge / 100 = {_n(budget.battery_wh)} Wh × "
+                 f"{_n(s.soc_pct)} / 100 = <b>{_n(energy)} Wh</b>.</p>")
+    if not budget.battery_wh:
+        body += "<p>Storage capacity is zero. State of charge has no physical percentage for this configuration.</p>"
+    body += f"<p>{reserve}</p>"
+    if s and index < len(samples)-1:
+        nxt = samples[index+1]
+        minutes = nxt.time_min - s.time_min
+        body += (f"<h3>Step to the next recorded sample</h3><p>Δt = {_n(minutes)} min. "
+                 f"E<sub>next</sub> = E + P<sub>battery</sub> Δt / 60 = {_n(energy)} + "
+                 f"({_n(flow)}) × {_n(minutes)} / 60 = <b>{_n(energy+flow*minutes/60)} Wh</b>.</p>"
+                 f"<p>Unserved energy in this interval = {_n(missing)} W × {_n(minutes)} min / 60 "
+                 f"= <b>{_n(missing*minutes/60)} Wh</b>.</p>")
+    elif s:
+        body += "<p>This is the final recorded sample.</p>"
+    if mode == "systems":
+        equilibrium = scene.ambient_c + heat/conductance
+        body += (f"<h3>Equipment-bay thermal response</h3><p>Served fraction f = "
+                 f"{_n(served)}. The solver uses zero when no load requests power. "
+                 f"Heat Q = f Σ(Pᵢ ηᵢ) = <b>{_n(heat)} W</b>, where ηᵢ is each load’s heat fraction.</p>"
+                 f"<p>Conductance G = {_n(model.PASSIVE_COOLING_W_K)} + f × {_n(bus.cooling)} "
+                 f"= <b>{_n(conductance)} W/K</b>. The time constant C / G = "
+                 f"<b>{_n(model.THERMAL_CAPACITY_J_K/conductance)} s</b>.</p>"
+                 f"<p>T<sub>eq</sub> = T<sub>ambient</sub> + Q / G = {_n(scene.ambient_c)} + "
+                 f"{_n(heat)} / {_n(conductance)} = <b>{_n(equilibrium)} °C</b>.</p>")
+        if s and index < len(samples)-1:
+            seconds = (samples[index+1].time_min - s.time_min)*60
+            t_next = model.temperature_after(s.temp_c, scene.ambient_c, heat, conductance, seconds)
+            body += (f"<p>T<sub>next</sub> = T<sub>eq</sub> + (T − T<sub>eq</sub>) exp(−G Δt / C). "
+                     f"Starting at {_n(s.temp_c)} °C for {_n(seconds)} s gives "
+                     f"<b>{_n(t_next)} °C</b> at the next recorded time.</p>")
+        body += "<p>The bay uses one uniform temperature and fixed ambient. Ratings and thermal coefficients are synthetic.</p>"
+    return body
+
+
+class ModelInspector(QDialog):
+    def __init__(self, project, *, mode="systems", run: model.Run | None = None,
+                 sample_index: int | None = None, parent=None):
+        super().__init__(parent)
+        if mode not in TITLES:
+            raise ValueError(f"Unknown inspector mode: {mode}")
+        self.project = deepcopy(project)
+        self.budget = model.analyze(self.project)
+        self.mode = mode
+        self.samples = tuple(run.samples) if run is not None else ()
+        self.setWindowTitle(f"{TITLES[mode]} · Model inspector")
+        screen = self.screen().availableGeometry()
+        self.resize(min(750, int(screen.width()*.92)), min(675, int(screen.height()*.86)))
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(16, 13, 16, 12)
+        title = label(TITLES[mode], "title")
+        title.setWordWrap(True)
+        outer.addWidget(title)
+        category = "Run snapshot" if run is not None else "Current configuration preview"
+        fingerprint = hashlib.sha256(json.dumps(asdict(self.project), sort_keys=True).encode()).hexdigest()[:10]
+        context = f"{category} · {project.name} · {fingerprint}"
+        if self.samples:
+            scenario = self.project.scenario
+            fault = "Nominal" if scenario.fault == "None" else f"{scenario.fault} at {_n(scenario.fault_min)} min"
+            context += f"\n{fault} · {_n(scenario.duration_min)} min · {_n(scenario.ambient_c)} °C ambient"
+        provenance = label(context, "muted")
+        provenance.setTextFormat(Qt.PlainText)
+        provenance.setWordWrap(True)
+        outer.addWidget(provenance)
+        self.depth = QTabBar()
+        self.depth.setAccessibleName("Explanation depth")
+        self.depth.setExpanding(False)
+        for value in DEPTHS:
+            self.depth.addTab(value)
+        outer.addWidget(self.depth)
+        self.time_controls = QWidget()
+        controls = QHBoxLayout(self.time_controls)
+        controls.setContentsMargins(0, 0, 0, 0)
+        controls.addWidget(QLabel("Run time"))
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setAccessibleName("Recorded run sample")
+        self.slider.setRange(0, max(0, len(self.samples)-1))
+        controls.addWidget(self.slider, 1)
+        self.time_label = label("", "eyebrow")
+        controls.addWidget(self.time_label)
+        outer.addWidget(self.time_controls)
+        self.time_controls.setVisible(bool(self.samples) and mode != "balance")
+        if sample_index is None and self.samples and project.scenario.fault != "None":
+            sample_index = next((i for i, s in enumerate(self.samples) if s.time_min >= project.scenario.fault_min), 0)
+        self.slider.setValue(sample_index or 0)
+        self.browser = QTextBrowser()
+        self.browser.setAccessibleName("Model explanation")
+        self.browser.setOpenLinks(False)
+        self.browser.document().setDocumentMargin(15)
+        self.browser.document().setDefaultStyleSheet(
+            "body {color:#19343f;} h2 {font-size:17pt;color:#155e55;} "
+            "h3 {font-size:12pt;color:#194743;} th {background:#dcece8;text-align:left;} "
+            "td {background:#f0f5f4;} p {margin-top:7px;margin-bottom:8px;}"
+        )
+        outer.addWidget(self.browser, 1)
+        close = QDialogButtonBox(QDialogButtonBox.Close)
+        close.rejected.connect(self.reject)
+        outer.addWidget(close)
+        self.depth.currentChanged.connect(self._render)
+        self.slider.valueChanged.connect(self._scrub)
+        self._render()
+
+    def _scrub(self):
+        bar = self.browser.verticalScrollBar()
+        position = bar.value()
+        self._render()
+        bar.setValue(position)
+
+    def _render(self):
+        depth = DEPTHS[self.depth.currentIndex()]
+        index = self.slider.value()
+        if self.samples:
+            self.time_label.setText(f"{_n(self.samples[index].time_min)} min")
+        if self.mode == "balance":
+            body = _balance(self.project, self.budget, depth)
+        else:
+            body = _power(self.project, self.budget, self.samples, index, self.mode, depth)
+        self.browser.setHtml(f"<html><body>{body}</body></html>")

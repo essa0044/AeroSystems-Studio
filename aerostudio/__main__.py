@@ -11,6 +11,9 @@ from .window import Studio
 def main():
     parser = argparse.ArgumentParser(description="AeroSystems Studio desktop workbench")
     parser.add_argument("project", nargs="?", type=Path, help="aircraft project JSON to open")
+    workspaces = ("configuration", "architecture", "systems", "cessna", "survey")
+    parser.add_argument("--workspace", choices=workspaces, default=workspaces[0],
+                        help="workspace to open at startup")
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
     app.setApplicationName("AeroSystems Studio")
@@ -18,6 +21,7 @@ def main():
     window = Studio()
     if args.project:
         window.open_project(args.project)
+    window.show_page(workspaces.index(args.workspace))
     screen = app.primaryScreen().availableGeometry()
     window.resize(min(1330, screen.width() - 24), min(823, screen.height() - 45))
     window.show()

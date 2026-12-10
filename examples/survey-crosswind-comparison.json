@@ -1,0 +1,20 @@
+{
+  "type": "aerostudio.survey",
+  "schema_version": 1,
+  "case": {
+    "strategy": "Wind correction",
+    "wind": "Steady crosswind",
+    "layout": "Line abreast",
+    "airspeed_mps": 35.0,
+    "duration_s": 90,
+    "spacing_m": 180.0
+  },
+  "baseline": {
+    "strategy": "Heading hold",
+    "wind": "Steady crosswind",
+    "layout": "Line abreast",
+    "airspeed_mps": 35.0,
+    "duration_s": 90,
+    "spacing_m": 180.0
+  }
+}
