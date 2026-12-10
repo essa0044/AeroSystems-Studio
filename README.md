@@ -2,6 +2,17 @@
 
 A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, explore the electrical and thermal calculations, watch a Cessna 172P cruise response, or compare the paths of survey aircraft flying in wind.
 
+## Next steps
+
+The proposed plan starts with two tasks contributors can tackle on separate branches. The final two milestones build on their results.
+
+| Priority | Work | How to check it |
+| --- | --- | --- |
+| 1 · Validate one complete experiment | Record a discharge and temperature trace on a benchtop instrumentation setup. Publish the recording with consent, equipment settings, units, sensor locations and measurement uncertainty. | A teammate can import the raw CSV, reproduce the error metrics from the exported study, and identify which operating conditions the comparison covers. |
+| 2 · Compare flight algorithms side by side | Add a survey-flight comparison that runs the three existing steering methods against identical airspeed, starting geometry and wind. Display cross-track error over time alongside replay. | The calm-air tracks coincide. At 35 m/s airspeed and a steady 6 m/s crosswind, heading hold drifts 540 m in 90 s and ideal wind correction stays on its line. |
+| 3 · Expand measured datasets | Add a second airfoil with documented tunnel conditions, battery discharge curves at several loads and a measured cantilever load–deflection series. Keep original units, reuse terms and uncertainty with each dataset. | Withhold one condition per dataset, report prediction errors and plot the range where interpolation is supported. Track gaps in the [model evidence register](docs/model-evidence.md). |
+| 4 · Prepare a student release | Package a versioned Windows build and walk a new user through the flight comparison and instrumentation study on a clean machine. | The user can identify the aircraft, inspect an equation, find a source and rerun a teammate’s exported case using the documented steps. |
+
 ## Engineering workspaces
 
 - **Equipment library** lets you search civilian avionics, sensors, fans, storage and power sources. Select a field to see its value, unit, source and operating condition. One click installs the equipment in the current aircraft. [Catalogue guide](docs/component-data.md)
