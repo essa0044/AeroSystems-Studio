@@ -1,9 +1,10 @@
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                               QFormLayout, QHBoxLayout, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QSplitter, QVBoxLayout, QWidget)
 
 from . import model
+from .library_panel import LibraryPanel
 from .theme import button, card, label
 from .viewport import AircraftViewport
 
@@ -55,7 +56,9 @@ class Editor(QWidget):
         self.title.setMaxLength(160)
         self.station = self.measure(0, model.AIRFRAME_LENGTH_M, " m")
         self.mass = self.measure(0, 10000, " kg")
+        self.mass.setDecimals(5)
         self.load = self.measure(0, 100000, " W")
+        self.load.setDecimals(4)
         self.generation = self.measure(0, 100000, " W")
         self.capacity = self.measure(0, 100000, " Wh")
         self.property_form = form
@@ -144,9 +147,11 @@ class Editor(QWidget):
             self.load.setValue(spec.power_w if spec else 0)
             self.generation.setValue(spec.supply_w if spec else 0)
             self.capacity.setValue(spec.capacity_wh if spec else 0)
-            self.property_form.setRowVisible(self.generation, bool(p and p.kind == "generator"))
-            self.property_form.setRowVisible(self.capacity, bool(p and p.kind == "battery"))
+            self.property_form.setRowVisible(self.generation, bool(spec and spec.role == "source"))
+            self.property_form.setRowVisible(self.capacity, bool(spec and spec.role == "storage"))
             self.connected.setChecked(bool(p and p.enabled))
+            self.shown_ratings = {spin:spin.value() for spin in (
+                self.station,self.mass,self.load,self.generation,self.capacity)}
         finally:
             self.loading = False
 
@@ -159,56 +164,54 @@ class Editor(QWidget):
         if not name or not name.isprintable():
             name = p.label
         self.title.setText(name)
-        mass = None if self.mass.value() == spec.mass_kg else self.mass.value()
-        load = None if self.load.value() == spec.power_w else self.load.value()
-        generation = self.generation.value() if p.kind == "generator" and self.generation.value() != spec.supply_w else None
-        capacity = self.capacity.value() if p.kind == "battery" and self.capacity.value() != spec.capacity_wh else None
-        values = name, self.station.value(), self.connected.isChecked(), mass, load, generation, capacity
+        # A rounded display must not overwrite exact catalogue values on an unrelated edit.
+        def override(spin, prior, catalogue_value):
+            if spin.value() == self.shown_ratings[spin]:
+                return prior
+            return None if spin.value() == round(catalogue_value, spin.decimals()) else spin.value()
+
+        station = p.station_m if self.station.value() == self.shown_ratings[self.station] else self.station.value()
+        mass = override(self.mass,p.mass_kg,spec.mass_kg)
+        load = override(self.load,p.power_w,spec.power_w)
+        generation = override(self.generation,p.generation_w,spec.supply_w) if spec.role == "source" else None
+        capacity = override(self.capacity,p.capacity_wh,spec.capacity_wh) if spec.role == "storage" else None
+        values = name, station, self.connected.isChecked(), mass, load, generation, capacity
         if (p.label, p.station_m, p.enabled, p.mass_kg, p.power_w, p.generation_w, p.capacity_wh) == values:
             return
         p.label, p.station_m, p.enabled, p.mass_kg, p.power_w, p.generation_w, p.capacity_wh = values
+        for spin in self.shown_ratings:
+            self.shown_ratings[spin] = spin.value()
         self.parts.currentItem().setText(p.label)
         self.refresh()
         self.changed.emit()
 
-    def add(self):
+    def install_component(self,kind):
+        if self.project is None:
+            return None
         if len(self.project.components) >= 500:
             QMessageBox.information(self, "Equipment limit", "This project contains 500 installations.")
-            return
+            return None
+        part = model.make_component(kind)
+        self.project.components.append(part)
+        self.bind(self.project,part.id)
+        self.changed.emit()
+        return part
+
+    def add(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Add equipment")
-        dialog.setMinimumWidth(345)
+        dialog.resize(870,580)
         items = QVBoxLayout(dialog)
-        items.addWidget(label("Component library", "section"))
-        choices = QComboBox()
-        for kind, spec in model.CATALOG.items():
-            choices.addItem(spec.name, kind)
+        choices = LibraryPanel(dialog)
         items.addWidget(choices)
-        detail = label("", "muted")
-        detail.setWordWrap(True)
-        items.addWidget(detail)
-        def describe():
-            s = model.CATALOG[choices.currentData()]
-            pieces = [s.category, f"{s.mass_kg:g} kg", f"{s.station_m:g} m station"]
-            if s.supply_w:
-                pieces.append(f"{s.supply_w:g} W generation")
-            if s.capacity_wh:
-                pieces.append(f"{s.capacity_wh:g} Wh storage")
-            if s.power_w:
-                pieces.append(f"{s.power_w:g} W demand")
-            detail.setText("   ·   ".join(pieces))
-        choices.currentIndexChanged.connect(describe)
-        describe()
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.button(QDialogButtonBox.Ok).setText("Install component")
-        buttons.accepted.connect(dialog.accept)
+        buttons = QDialogButtonBox(QDialogButtonBox.Cancel)
         buttons.rejected.connect(dialog.reject)
         items.addWidget(buttons)
+        choices.install_requested.connect(lambda _kind: dialog.accept())
+        choices.search.setFocus()
         if dialog.exec() == QDialog.Accepted:
-            part = model.make_component(choices.currentData())
-            self.project.components.append(part)
-            self.bind(self.project, part.id)
-            self.changed.emit()
+            self.install_component(choices.selected_kind)
+        dialog.deleteLater()
 
     def delete(self):
         part = self.current

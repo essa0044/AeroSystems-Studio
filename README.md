@@ -2,7 +2,16 @@
 
 A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, explore the electrical and thermal calculations, watch a Cessna 172P cruise response, or compare the paths of survey aircraft flying in wind.
 
-![Desktop configuration workspace with equipment stations and live aircraft metrics](docs/workbench.png)
+## Engineering workspaces
+
+- **Equipment library** lets you search civilian avionics, sensors, fans, storage and power sources. Select a field to see its value, unit, source and operating condition. One click installs the equipment in the current aircraft. [Catalogue guide](docs/component-data.md)
+- **Trade studies** runs a matrix of ambient temperatures and fault times. Compare histories, inspect the exact case, find when limits are crossed, import a bench CSV and export the complete experiment for a teammate. [Worked instrumentation-bench example](docs/workbench-guide.md)
+- **Aerodynamics** combines a standard-atmosphere model with 76 measured lift and drag points across five wind-tunnel runs. Explore an Eppler E387 section, solve for level lift, and export a force estimate within the data envelope. [Measurements, terms and interpolation accuracy](docs/aerodynamics-data.md)
+- **Structures** uses a manual tip mass or an installed component on a laboratory cantilever. Explore the effects of section depth, material stiffness and self-weight on deflection and root stress. [Material data and reference case](docs/structures-data.md)
+
+Open **Guides & data** in the sidebar for the offline lab instructions, or read the [model evidence register](docs/model-evidence.md) and [user feedback behind the workspaces](docs/research-notes.md).
+
+![Airfoil laboratory showing measured E387 lift coefficients and the interpolated wing estimate](docs/airfoil-lab.png)
 
 ## Run locally
 
@@ -54,7 +63,7 @@ Choose **Explore this run** or click a time on the results chart. The inspector 
 | Cessna flight | The JSBSim C172P trims for level cruise in still air. Installed equipment contributes one baggage mass of up to 54 kg at the C172P baggage station. An optional eastward wind ramps in between 5 and 10 seconds. The solver runs at 60 Hz. The illustrative exterior follows recorded positions and attitudes between one-second samples. |
 | Survey flight | Each aircraft flies its own northbound line in a horizontal plane at constant airspeed. Solo, line-abreast and staggered layouts specify starting geometry. Three steering methods and four wind fields drive ground motion. The gradual method uses an eight-second heading response. Each aircraft samples its local wind in a one-second integration step. The model omits wake interactions, collision avoidance and aircraft-specific aerodynamics. [Background on relative velocity](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/relative-velocity/) |
 
-The systems model uses synthetic airframe and equipment ratings. The generic design’s individual equipment stations determine its own CG, while the C172P uses its upstream geometry, mass distribution and aerodynamic data. Independent validation against measured aircraft and equipment data is pending. [JSBSim C172P model](https://github.com/JSBSim-Team/jsbsim/blob/master/aircraft/c172p/c172p.xml)
+The original survey example uses synthetic airframe and equipment ratings. The expanded library includes manufacturer data, derived ratings and explicit installation assumptions. The generic design’s equipment stations determine its own CG. The C172P uses its upstream geometry, mass distribution and aerodynamic data. Independent aircraft-level validation is pending. [JSBSim C172P model](https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/c172p/c172p.xml)
 
 ## Work together
 

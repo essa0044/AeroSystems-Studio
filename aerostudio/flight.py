@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 MODEL_NAME = "c172p"
-MODEL_SOURCE = "https://github.com/JSBSim-Team/jsbsim/blob/master/aircraft/c172p/c172p.xml"
+MODEL_SOURCE = "https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/c172p/c172p.xml"
 DT_HZ = 60
 KG_PER_LB = 0.45359237
 FT_PER_KNOT_SECOND = 6076.11548556 / 3600

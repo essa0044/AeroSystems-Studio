@@ -5,3 +5,4 @@
 *.yml text eol=lf
 *.cmd text eol=crlf
 *.png binary
+aerostudio/data/uiuc_e387/* binary

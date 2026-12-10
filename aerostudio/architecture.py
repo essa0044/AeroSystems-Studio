@@ -15,9 +15,9 @@ def _rating(part):
     spec = model.effective_spec(part)
     base = model.CATALOG[part.kind]
     ratings = []
-    if base.supply_w:
+    if base.role == "source":
         ratings.append(f"{spec.supply_w:g} W generation")
-    if base.capacity_wh:
+    if base.role == "storage":
         ratings.append(f"{spec.capacity_wh:g} Wh storage")
     if spec.power_w or not ratings:
         ratings.append(f"{spec.power_w:g} W load")
@@ -130,7 +130,7 @@ class ArchitecturePanel(QWidget):
             spec = model.CATALOG[part.kind]
             if not part.enabled:
                 offline.append(part)
-            elif spec.capacity_wh or spec.supply_w:
+            elif spec.role in ("source", "storage"):
                 sources.append(part)
             else:
                 loads.append(part)

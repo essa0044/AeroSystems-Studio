@@ -1,0 +1,35 @@
+# Run a reproducible engineering study
+
+## An instrumentation bench
+
+Open **Project → Open project** and select `examples/instrumentation-bench.json`. This study uses a 40 W rated PV module, a 15 Ah AGM battery, a display, a GPS receiver, a radio in receive mode, an environmental sensor and a fan. The generic airframe supplies the editor geometry. The case is an ideal electrical and thermal bench calculation. Its voltage conversion, cooling and equipment placement are assumptions.
+
+1. In **Equipment library**, search for `Victron AGM` and select the 15 Ah model. Select the storage field to see how its nominal 180 Wh was calculated. The manufacturer capacity test runs at a different discharge rate from this experiment.
+2. Open **Trade studies**. Enter ambient temperatures `15, 25, 35` °C and generation outage times `0, 30, 60` min. Keep the 480-minute duration from the project. Set a bay-temperature threshold and a charge floor for your comparison. These thresholds are user inputs.
+3. Choose **Run study**. Each row represents one independent run, using the same installed equipment. Select the 25 °C / 30 min row and choose **Battery charge**. The ideal store supplies 30.255 W. Dividing 180 Wh by 30.255 W gives about 5.95 hours after the outage. The simulated eight-hour case ends with **46.91 Wh** of demand unserved.
+4. Choose **Explore case** for the selected run’s assumptions, operating state and equations. Choose a different row or channel to compare the time histories. The darker line is the selected case. Its threshold intervals appear below the plot.
+
+The matrix accepts up to eight values on each axis (64 combinations). In a nominal study with the fault set to **None**, the onset axis collapses. The matrix snapshots the aircraft and settings when it starts. Editing the configuration does not alter completed results.
+
+## Compare a recorded trace
+
+Choose **Bay temperature**, **Battery charge** or **Unserved electrical demand** and use **Compare bench CSV**. Supply UTF-8 CSV with a `time_min` column and the corresponding `temp_c`, `soc_pct` or `unserved_w` column. The timestamps must increase. Align time zero to the same event in the recording and model. Match the ambient conditions, loads and sensor location when interpreting the residuals.
+
+The workbench compares the model at each measurement timestamp. It interpolates recorded temperature and charge linearly and holds unmet watts constant between events. Out-of-run observations are counted and excluded. At least two overlapping observations are required. The orange dots are the observations; **bias** is the arithmetic mean of model minus measurement; **RMSE** is the square root of the mean squared residual. Samples have equal weight, even for irregular sampling intervals.
+
+The interval report treats charge below its floor, temperature above its limit, and unmet demand above zero as excursions. Temperature crossings are estimates from the sampled trace. A threshold touched at one instant contributes no duration. A project with no connected battery has no charge percentage.
+
+## Share a case with a teammate
+
+**Export study** writes a ZIP containing the aircraft snapshot, settings, per-installation catalogue evidence, case summaries, time histories and excursion intervals. If a comparison is displayed, it also includes the imported observations and their residuals. Extract the archive and run the following command using the same Studio version and dependencies from the repository root:
+
+```text
+python -m aerostudio.studies path/to/aircraft.json path/to/study.json repeated-study.zip
+```
+
+The runner checks that the aircraft matches the recorded configuration hash. A repeatable simulation tests consistency. A physical measurement from a documented setup is needed to evaluate predictive accuracy.
+
+## Two more experiments
+
+- In **Aerodynamics**, move the effective section angle across the Eppler E387 polar. Compare the measured points against the interpolation, then solve for the angle that balances weight. Open the source table to see the original tunnel runs. [Airfoil data and checks](aerodynamics-data.md)
+- In **Structures**, choose an installed component as the tip mass. Double the **vertical depth** of a rectangular cantilever with self-weight off, leaving the other conditions fixed. Its second moment of area increases eightfold and the predicted tip deflection falls to one eighth. [Material values and beam assumptions](structures-data.md)

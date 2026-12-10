@@ -11,7 +11,8 @@ from .window import Studio
 def main():
     parser = argparse.ArgumentParser(description="AeroSystems Studio desktop workbench")
     parser.add_argument("project", nargs="?", type=Path, help="aircraft project JSON to open")
-    workspaces = ("configuration", "architecture", "systems", "cessna", "survey")
+    workspaces = ("configuration", "architecture", "systems", "cessna", "survey",
+                  "library", "studies", "aerodynamics", "structures")
     parser.add_argument("--workspace", choices=workspaces, default=workspaces[0],
                         help="workspace to open at startup")
     args = parser.parse_args()

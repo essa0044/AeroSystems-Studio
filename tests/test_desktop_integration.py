@@ -1,0 +1,119 @@
+import os
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QEventLoop, QTimer, QUrl
+from PySide6.QtWidgets import QApplication, QPushButton
+
+from aerostudio import model
+from aerostudio.guides import GUIDES, Guides
+from aerostudio.window import PAGES, Studio
+
+
+class DesktopIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.window = Studio()
+        self.window.resize(1050, 720)
+        self.window.show()
+        self.app.processEvents()
+
+    def tearDown(self):
+        with patch.object(self.window, "confirm_changes", return_value=True):
+            self.window.close()
+        self.window.deleteLater()
+        self.app.processEvents()
+
+    def test_sidebar_switches_workspace_and_shows_contextual_guide(self):
+        for i, (name, title, _) in enumerate(PAGES):
+            nav = self.window.nav[i]
+            self.assertTrue(nav.isVisible(), name)
+            self.assertFalse(nav.visibleRegion().isEmpty(), name)
+            nav.click()
+            self.app.processEvents()
+            self.assertEqual(self.window.pages.currentIndex(), i)
+            self.assertEqual(self.window.heading.text(), title)
+            if self.window.pages.currentWidget() is self.window.flight:
+                # Leaving the lab before its worker finishes hides its replay.
+                loop = QEventLoop()
+                timer = QTimer()
+                timer.timeout.connect(lambda: loop.quit() if self.window.flight.job is None else None)
+                timer.start(10)
+                timeout = QTimer()
+                timeout.setSingleShot(True)
+                timeout.timeout.connect(loop.quit)
+                timeout.start(10000)
+                if self.window.flight.job:
+                    loop.exec()
+                self.assertIsNotNone(self.window.flight.result)
+        self.window.nav[self.window.pages.indexOf(self.window.structures)].click()
+        actual = []
+        def capture_topic():
+            dialog = QApplication.activeModalWidget()
+            if dialog:
+                try:
+                    actual.append(dialog.topics.currentText())
+                finally:
+                    dialog.reject()
+        guide_button = next(b for b in self.window.findChildren(QPushButton)
+                            if b.text().startswith("Guides"))
+        self.assertIn(guide_button.text(), ("Guides && data", "Guides and data"))
+        QTimer.singleShot(0,capture_topic)
+        guide_button.click()
+        self.assertEqual(actual, ["Structural materials"])
+
+    def test_library_install_populates_beam_fixture_and_follows_mass_edits(self):
+        w = self.window
+        w.nav[w.pages.indexOf(w.library)].click()
+        w.library.search.setText("Victron AGM 15Ah")
+        kind = w.library.selected_kind
+        self.assertEqual(kind, "victron_agm_15ah")
+        w.library.install.click()
+        self.assertIs(w.pages.currentWidget(), w.editor)
+        part = w.editor.current
+        self.assertEqual(part.kind, kind)
+        w.nav[w.pages.indexOf(w.structures)].click()
+        fixture = w.structures
+        fixture.load.setCurrentIndex(fixture.load.findData(part.id))
+        self.assertFalse(fixture.mass.isEnabled())
+        initial = model.effective_spec(part).mass_kg
+        self.assertAlmostEqual(fixture.plot.result.load_n, 9.80665*initial)
+        w.nav[w.pages.indexOf(w.editor)].click()
+        w.editor.mass.setValue(initial + 1)
+        w.nav[w.pages.indexOf(fixture)].click()
+        self.assertEqual(fixture.load.currentData(), part.id)
+        self.assertAlmostEqual(fixture.plot.result.load_n, 9.80665*(initial+1))
+
+    def test_all_rendered_local_guide_links_open_readonly_text(self):
+        guides = Guides("Model evidence",self.window)
+        for title in GUIDES:
+            guides.open_topic(title)
+            guide_file = guides.current
+            block = guides.reader.document().begin()
+            links = set()
+            while block.isValid():
+                cursor = block.begin()
+                while not cursor.atEnd():
+                    href = cursor.fragment().charFormat().anchorHref()
+                    if href and QUrl(href).isRelative():
+                        links.add(href)
+                    cursor += 1
+                block = block.next()
+            for href in links:
+                with self.subTest(topic=title, link=href):
+                    guides.open_topic(title)
+                    link = QUrl.fromLocalFile(str(guide_file)).resolved(QUrl(href))
+                    guides.reader.anchorClicked.emit(link)
+                    self.assertEqual(guides.current, Path(link.toLocalFile()).resolve())
+                    self.assertTrue(guides.reader.isReadOnly())
+                    self.assertTrue(guides.reader.toPlainText().strip())
+                    self.assertTrue(guides.back.isEnabled())
+                    guides.back.click()
+                    self.assertEqual(guides.current, guide_file)
+                    self.assertEqual(guides.topics.currentText(), title)

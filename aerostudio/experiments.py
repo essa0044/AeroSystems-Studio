@@ -190,8 +190,9 @@ class Experiments(QWidget):
         self.legend = label("", "muted")
         self.legend.setWordWrap(True)
         details.addWidget(self.legend)
-        self.note = label("One ideal DC bus, lossless battery and one equipment-bay temperature. "
-                          "Component ratings and thermal coefficients are synthetic.", "muted")
+        self.note = label("One ideal DC bus, lossless storage and one bay temperature. "
+                          "The component library identifies manufacturer specifications, derived ratings and assumptions.",
+                          "muted")
         self.note.setWordWrap(True)
         details.addWidget(self.note)
         self.channel.currentTextChanged.connect(self.redraw)

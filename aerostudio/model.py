@@ -1,6 +1,7 @@
 """Civil research-aircraft systems experiment.
 
-All component and airframe parameters are synthetic. Each enabled component
+The generic airframe uses synthetic parameters. Equipment records include
+manufacturer data, derived ratings and explicit assumptions. Each enabled component
 connects to one ideal DC bus. Generators supply loads first, then the battery
 serves any deficit up to its power and energy limits. Surplus generation can
 recharge the battery. Storage is lossless and begins fully charged.
@@ -24,6 +25,8 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from uuid import uuid4
 
+from .catalogue import CATALOG, Spec
+
 
 SCHEMA_VERSION = 1
 AIRFRAME_MASS_KG = 690.0
@@ -32,32 +35,6 @@ AIRFRAME_LENGTH_M = 8.0
 THERMAL_CAPACITY_J_K = 8000.0
 PASSIVE_COOLING_W_K = 4.0
 FAULTS = ("None", "Generator outage", "Cooling failure")
-
-
-@dataclass(frozen=True)
-class Spec:
-    name: str
-    category: str
-    mass_kg: float
-    station_m: float
-    power_w: float = 0.0
-    supply_w: float = 0.0
-    capacity_wh: float = 0.0
-    battery_limit_w: float = 0.0
-    heat_fraction: float = 0.0
-    cooling_w_k: float = 0.0
-
-
-CATALOG = {
-    "generator": Spec("DC generator", "Power", 16.0, 1.15, supply_w=900),
-    "battery": Spec("Backup battery", "Power", 8.4, 2.45, capacity_wh=180, battery_limit_w=600),
-    "avionics": Spec("Avionics computer", "Avionics", 4.8, 2.80, power_w=145, heat_fraction=0.90),
-    "sensor": Spec("Survey sensor", "Instruments", 7.5, 3.85, power_w=135, heat_fraction=0.66),
-    "radio": Spec("Communications radio", "Avionics", 3.1, 3.10, power_w=65, heat_fraction=0.58),
-    "cooling": Spec("Bay ventilation fan", "Thermal", 2.4, 4.60, power_w=45,
-                    heat_fraction=0.15, cooling_w_k=13),
-    "recorder": Spec("Flight data recorder", "Instruments", 2.8, 5.85, power_w=55, heat_fraction=0.85),
-}
 
 
 @dataclass
@@ -120,7 +97,7 @@ def make_component(kind: str) -> Component:
     if not isinstance(kind, str) or kind not in CATALOG:
         raise ValueError(f"Unknown component type: {kind!r}")
     spec = CATALOG[kind]
-    return Component(uuid4().hex, kind, spec.name, spec.station_m)
+    return Component(uuid4().hex, kind, spec.name, spec.station_m, enabled=spec.connected_by_default)
 
 
 def default_project() -> Project:
@@ -153,12 +130,12 @@ def effective_spec(part: Component) -> Spec:
         _number(part.power_w, "Installed load (W)", 0, 100000)
         overrides["power_w"] = part.power_w
     if part.generation_w is not None:
-        if not base.supply_w:
+        if base.role != "source":
             raise ValueError(f"{base.name} has no generator rating.")
         _number(part.generation_w, "Installed generation (W)", 0, 100000)
         overrides["supply_w"] = part.generation_w
     if part.capacity_wh is not None:
-        if not base.capacity_wh:
+        if base.role != "storage":
             raise ValueError(f"{base.name} has no battery capacity rating.")
         _number(part.capacity_wh, "Installed battery capacity (Wh)", 0, 100000)
         overrides["capacity_wh"] = part.capacity_wh

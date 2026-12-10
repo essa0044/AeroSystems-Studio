@@ -172,7 +172,9 @@ def _power(project, budget, samples, index, mode, depth):
             body += (f"<p>T<sub>next</sub> = T<sub>eq</sub> + (T − T<sub>eq</sub>) exp(−G Δt / C). "
                      f"Starting at {_n(s.temp_c)} °C for {_n(seconds)} s gives "
                      f"<b>{_n(t_next)} °C</b> at the next recorded time.</p>")
-        body += "<p>The bay uses one uniform temperature and fixed ambient. Ratings and thermal coefficients are synthetic.</p>"
+        body += ("<p>The bay uses one uniform temperature, fixed ambient and assumed heat-transfer coefficients. "
+                 "The component library lists the source and operating conditions for each nominal rating. "
+                 "The calculation uses the installed values, including project overrides.</p>")
     return body
 
 

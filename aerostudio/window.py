@@ -8,11 +8,16 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, Q
 
 from . import __version__, model
 from .architecture import ArchitecturePanel
+from .aero_lab_panel import AeroLabPanel
 from .editor import Editor
 from .experiments import Experiments
 from .flight_panel import FlightPanel
 from .survey_panel import SurveyPanel
 from .science import ModelInspector
+from .guides import Guides
+from .library_panel import LibraryPanel
+from .study_panel import StudyPanel
+from .structures_panel import StructurePanel
 from .theme import button, label
 
 
@@ -23,6 +28,10 @@ PAGES = [
     ("Systems lab", "Systems experiment", "Electrical and thermal response to a fault or a change in equipment"),
     ("Cessna flight", "Cessna 172P flight", "Replay a flight computed with the JSBSim reference aircraft"),
     ("Survey flight", "Survey flight", "Compare flight paths across steering methods, formations and wind"),
+    ("Equipment library", "Equipment library", "Find installation data, operating conditions and source references"),
+    ("Trade studies", "Systems trade studies", "Compare time histories, threshold intervals and bench measurements"),
+    ("Aerodynamics", "Airfoil laboratory", "Explore atmospheric conditions and measured E387 wind-tunnel polars"),
+    ("Structures", "Structures laboratory", "Explore bending and deflection of a loaded bench cantilever"),
 ]
 
 
@@ -44,21 +53,24 @@ class Studio(QMainWindow):
         rail.setFixedWidth(175)
         whole.addWidget(rail)
         links = QVBoxLayout(rail)
-        links.setContentsMargins(12, 24, 12, 16)
-        links.setSpacing(6)
+        links.setContentsMargins(12, 16, 12, 12)
+        links.setSpacing(2)
         wordmark = label("AeroSystems\nStudio", "brand")
         links.addWidget(wordmark)
-        links.addSpacing(25)
-        links.addWidget(label("WORKSPACE", "railGroup"))
-        self.nav = []
+        self.nav = [None] * len(PAGES)
         choose = QButtonGroup(self)
-        for i, (name, _, _) in enumerate(PAGES):
-            b = button(name, lambda checked=False, idx=i: self.show_page(idx), "nav")
-            b.setCheckable(True)
-            choose.addButton(b)
-            links.addWidget(b)
-            self.nav.append(b)
+        for group, indexes in (("AIRCRAFT", (0, 5, 1)), ("SIMULATION", (2, 3, 4)),
+                               ("ENGINEERING", (6, 7, 8))):
+            links.addSpacing(9)
+            links.addWidget(label(group, "railGroup"))
+            for i in indexes:
+                b = button(PAGES[i][0], lambda checked=False, idx=i: self.show_page(idx), "nav")
+                b.setCheckable(True)
+                choose.addButton(b)
+                links.addWidget(b)
+                self.nav[i] = b
         links.addStretch()
+        links.addWidget(button("Guides && data", self.open_guides, "nav"))
         links.addWidget(label(f"Desktop    /    v{__version__}", "railText"))
         right = QWidget()
         whole.addWidget(right, 1)
@@ -104,12 +116,18 @@ class Studio(QMainWindow):
         self.experiments = Experiments()
         self.flight = FlightPanel()
         self.survey = SurveyPanel()
-        for w in (self.editor, self.architecture, self.experiments, self.flight, self.survey):
+        self.library = LibraryPanel()
+        self.studies = StudyPanel()
+        self.aero = AeroLabPanel()
+        self.structures = StructurePanel()
+        for w in (self.editor, self.architecture, self.experiments, self.flight, self.survey,
+                  self.library, self.studies, self.aero, self.structures):
             self.pages.addWidget(w)
         self.editor.changed.connect(self.changed)
         self.experiments.changed.connect(self.changed)
         self.architecture.selected.connect(self.inspect_part)
         self.experiments.open_survey.connect(lambda: self.show_page(4))
+        self.library.install_requested.connect(self.install_from_library)
         self.bind(self.project)
 
     def bind(self, project, path=None):
@@ -117,6 +135,8 @@ class Studio(QMainWindow):
         self.editor.bind(project)
         self.architecture.bind(project)
         self.experiments.bind(project)
+        self.studies.bind(project)
+        self.structures.bind(project)
         self.update_payload()
         self.show_page(0)
         self.refresh_title()
@@ -142,6 +162,14 @@ class Studio(QMainWindow):
         self.show_page(0)
         self.editor.select(identifier)
 
+    def install_from_library(self, kind):
+        if self.editor.install_component(kind):
+            self.show_page(0)
+
+    def open_guides(self):
+        topics = {5: "Equipment data", 6: "Start a study", 7: "Airfoil measurements", 8: "Structural materials"}
+        Guides(topics.get(self.pages.currentIndex(), "Model evidence"), self).exec()
+
     def inspect_model(self):
         mode = "balance" if self.pages.currentIndex() == 0 else "bus"
         ModelInspector(self.project, mode=mode, parent=self).exec()
@@ -150,13 +178,19 @@ class Studio(QMainWindow):
         self.dirty = True
         self.update_payload()
         self.experiments.redraw()
+        self.studies.refresh_status()
+        self.structures.bind(self.project)
         self.refresh_title()
 
     def refresh_title(self):
         self.setWindowTitle(f"{'*' if self.dirty else ''}{self.project.name} — AeroSystems Studio {__version__}")
         self.project_label.setTextFormat(Qt.PlainText)
         index = self.pages.currentIndex()
-        if index == 4:
+        if index == 7:
+            identity = "Wind-tunnel data   /   UIUC E387"
+        elif index == 8:
+            identity = "Mechanics   /   Laboratory fixture"
+        elif index == 4:
             identity = "Flight model   /   Generic fixed-wing survey aircraft"
         elif index == 3:
             identity = "Flight model   /   JSBSim c172p"

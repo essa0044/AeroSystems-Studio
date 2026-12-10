@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "name": "Instrumentation bench",
+  "components": [
+    {
+      "id": "victron_bluesolar_40w-01",
+      "kind": "victron_bluesolar_40w",
+      "label": "Victron BlueSolar 40 W mono",
+      "station_m": 3.2,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "victron_agm_15ah-01",
+      "kind": "victron_agm_15ah",
+      "label": "Victron Super Cycle 15 Ah",
+      "station_m": 2.45,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "dynon_sv_d700-01",
+      "kind": "dynon_sv_d700",
+      "label": "Dynon SV-D700 display",
+      "station_m": 2.6,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "dynon_sv_gps_250-01",
+      "kind": "dynon_sv_gps_250",
+      "label": "Dynon SV-GPS-250 receiver",
+      "station_m": 3.6,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "trig_ty91-01",
+      "kind": "trig_ty91",
+      "label": "Trig TY91 VHF radio",
+      "station_m": 2.9,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "sensirion_scd30-01",
+      "kind": "sensirion_scd30",
+      "label": "Sensirion SCD30 CO₂ sensor",
+      "station_m": 3.85,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    },
+    {
+      "id": "noctua_nf_a6x25_flx-01",
+      "kind": "noctua_nf_a6x25_flx",
+      "label": "Noctua NF-A6x25 FLX",
+      "station_m": 4.6,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null
+    }
+  ],
+  "scenario": {
+    "duration_min": 480,
+    "ambient_c": 25,
+    "fault": "Generator outage",
+    "fault_min": 30
+  }
+}

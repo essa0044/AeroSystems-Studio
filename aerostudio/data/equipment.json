@@ -1,0 +1,444 @@
+{
+  "sources": {
+    "legacy": ["AeroSystems Studio original teaching catalogue",""],
+    "sf401": ["B&C SilverFlite SF401 output and weight","https://bandc.com/product/sf401-alternator-40-amps-homebuilt/"],
+    "nano4": ["LXNAV Nano⁴ technical specifications","https://gliding.lxnav.com/products/nano4/specs/"],
+    "dynon": ["Dynon SkyView physical specifications","https://www.dynonavionics.com/skyview-specifications.php"],
+    "dynon_guide": ["Dynon SkyView installation guide, rev. AJ, table 3","https://dynonavionics.com/includes/guides/SkyView_System_Installation_Guide-Rev_AJ_v16.pdf"],
+    "trig": ["Trig compact radio specifications","https://trig-avionics.com/product/compact-radio/"],
+    "sps": ["Sensirion SPS30 datasheet, v2.0, pp. 2–3","https://sensirion.com/file/datasheet_sps30"],
+    "scd": ["Sensirion SCD30 datasheet, v1.0, pp. 3–4","https://sensirion.com/en/media/documents/4EAF6AF8/61652C3C/Sensirion_CO2_Sensors_SCD30_Datasheet.pdf"],
+    "agm": ["Victron AGM Super Cycle battery datasheet","https://www.victronenergy.com/upload/documents/Datasheet-AGM-Super-Cycle-battery-EN.pdf"],
+    "pv": ["Victron BlueSolar monocrystalline panel datasheet","https://www.victronenergy.com/upload/documents/Datasheet-BlueSolar-Monocrystalline-Panels-EN.pdf"],
+    "pi_cam": ["Raspberry Pi camera hardware specifications","https://www.raspberrypi.com/documentation/accessories/camera.html"],
+    "pi_power": ["Raspberry Pi camera power budget","https://www.raspberrypi.com/documentation/accessories/camera-software.html"],
+    "noctua_nf_a4x10_flx": ["Noctua NF-A4x10 FLX mechanical and electrical specifications","https://www.noctua.at/en/products/nf-a4x10-flx/specifications"],
+    "noctua_nf_a6x25_flx": ["Noctua NF-A6x25 FLX mechanical and electrical specifications","https://www.noctua.at/en/products/nf-a6x25-flx/specifications"],
+    "noctua_nf_a8_pwm": ["Noctua NF-A8 PWM mechanical and electrical specifications","https://www.noctua.at/en/products/nf-a8-pwm/specifications"]
+  },
+  "entries": [
+    {
+      "id": "generator",
+      "name": "DC generator",
+      "category": "Power",
+      "role": "source",
+      "source": "legacy",
+      "description": "Generic demonstration equipment. Existing project IDs and numerical defaults are retained.",
+      "fields": {
+        "mass_kg": [16,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "station_m": [1.15,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "supply_w": [900,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "power_w": [0,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "heat_fraction": [0,"synthetic","Original teaching value. No external measurement or manufacturer specification."]
+      }
+    },
+    {
+      "id": "battery",
+      "name": "Backup battery",
+      "category": "Power",
+      "role": "storage",
+      "source": "legacy",
+      "description": "Generic demonstration equipment. Existing project IDs and numerical defaults are retained.",
+      "fields": {
+        "mass_kg": [8.4,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "station_m": [2.45,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "capacity_wh": [180,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "battery_limit_w": [600,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "power_w": [0,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "heat_fraction": [0,"synthetic","Original teaching value. No external measurement or manufacturer specification."]
+      }
+    },
+    {
+      "id": "avionics",
+      "name": "Avionics computer",
+      "category": "Avionics",
+      "role": "load",
+      "source": "legacy",
+      "description": "Generic demonstration equipment. Existing project IDs and numerical defaults are retained.",
+      "fields": {
+        "mass_kg": [4.8,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "station_m": [2.8,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "power_w": [145,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "heat_fraction": [0.9,"synthetic","Original teaching value. No external measurement or manufacturer specification."]
+      }
+    },
+    {
+      "id": "sensor",
+      "name": "Survey sensor",
+      "category": "Instruments",
+      "role": "load",
+      "source": "legacy",
+      "description": "Generic demonstration equipment. Existing project IDs and numerical defaults are retained.",
+      "fields": {
+        "mass_kg": [7.5,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "station_m": [3.85,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "power_w": [135,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "heat_fraction": [0.66,"synthetic","Original teaching value. No external measurement or manufacturer specification."]
+      }
+    },
+    {
+      "id": "radio",
+      "name": "Communications radio",
+      "category": "Avionics",
+      "role": "load",
+      "source": "legacy",
+      "description": "Generic demonstration equipment. Existing project IDs and numerical defaults are retained.",
+      "fields": {
+        "mass_kg": [3.1,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "station_m": [3.1,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "power_w": [65,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "heat_fraction": [0.58,"synthetic","Original teaching value. No external measurement or manufacturer specification."]
+      }
+    },
+    {
+      "id": "cooling",
+      "name": "Bay ventilation fan",
+      "category": "Thermal",
+      "role": "load",
+      "source": "legacy",
+      "description": "Generic demonstration equipment. Existing project IDs and numerical defaults are retained.",
+      "fields": {
+        "mass_kg": [2.4,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "station_m": [4.6,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "power_w": [45,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "heat_fraction": [0.15,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "cooling_w_k": [13,"synthetic","Original teaching value. No external measurement or manufacturer specification."]
+      }
+    },
+    {
+      "id": "recorder",
+      "name": "Flight data recorder",
+      "category": "Instruments",
+      "role": "load",
+      "source": "legacy",
+      "description": "Generic demonstration equipment. Existing project IDs and numerical defaults are retained.",
+      "fields": {
+        "mass_kg": [2.8,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "station_m": [5.85,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "power_w": [55,"synthetic","Original teaching value. No external measurement or manufacturer specification."],
+        "heat_fraction": [0.85,"synthetic","Original teaching value. No external measurement or manufacturer specification."]
+      }
+    },
+    {
+      "id": "noctua_nf_a4x10_flx",
+      "name": "Noctua NF-A4x10 FLX",
+      "category": "Ventilation",
+      "role": "load",
+      "source": "noctua_nf_a4x10_flx",
+      "description": "12 V equipment fan. Thermal effect depends on ducting, flow restriction and bay geometry.",
+      "fields": {
+        "mass_kg": [0.015,"manufacturer","Published fan mass 15 g, converted to kg."],
+        "station_m": [4.6,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [0.264,"manufacturer","Manufacturer typical electrical input at the 12 V rating. Held constant in the simulation."],
+        "heat_fraction": [0.15,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."],
+        "cooling_w_k": [1,"assumed","Illustrative bay conductance gain. Real installed heat transfer has not been measured."]
+      }
+    },
+    {
+      "id": "noctua_nf_a6x25_flx",
+      "name": "Noctua NF-A6x25 FLX",
+      "category": "Ventilation",
+      "role": "load",
+      "source": "noctua_nf_a6x25_flx",
+      "description": "12 V equipment fan. Thermal effect depends on ducting, flow restriction and bay geometry.",
+      "fields": {
+        "mass_kg": [0.05,"manufacturer","Published fan mass 50 g, converted to kg."],
+        "station_m": [4.6,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [0.96,"manufacturer","Manufacturer maximum electrical input at the 12 V rating. Held constant in the simulation."],
+        "heat_fraction": [0.15,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."],
+        "cooling_w_k": [2,"assumed","Illustrative bay conductance gain. Real installed heat transfer has not been measured."]
+      }
+    },
+    {
+      "id": "noctua_nf_a8_pwm",
+      "name": "Noctua NF-A8 PWM",
+      "category": "Ventilation",
+      "role": "load",
+      "source": "noctua_nf_a8_pwm",
+      "description": "12 V equipment fan. Thermal effect depends on ducting, flow restriction and bay geometry.",
+      "fields": {
+        "mass_kg": [0.09,"manufacturer","Published fan mass 90 g, converted to kg."],
+        "station_m": [4.6,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [0.75,"manufacturer","Manufacturer typical electrical input at the 12 V rating. Held constant in the simulation."],
+        "heat_fraction": [0.15,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."],
+        "cooling_w_k": [4,"assumed","Illustrative bay conductance gain. Real installed heat transfer has not been measured."]
+      }
+    },
+    {
+      "id": "victron_agm_15ah",
+      "name": "Victron Super Cycle 15 Ah",
+      "category": "Battery storage",
+      "role": "storage",
+      "source": "agm",
+      "description": "12 V deep-cycle AGM module BAT412015081. Nominal energy is a rate-dependent reference for this idealized store.",
+      "fields": {
+        "mass_kg": [4.1,"manufacturer","Datasheet battery weight in kg; mounting hardware is outside the entry."],
+        "station_m": [2.45,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [0,"assumed","Auxiliary demand and conversion losses are omitted from this ideal bus model."],
+        "heat_fraction": [0,"assumed","Battery heat and resistive losses are omitted."],
+        "capacity_wh": [180,"derived","12 V nominal × 15 Ah at the 20-hour discharge rate to 10.8 V. The ideal model treats nominal watt-hours as usable across rates."],
+        "battery_limit_w": [36,"assumed","Model power cap at 0.2 × nominal Wh per hour for charging and discharging. Actual limits and rate effects require test data."]
+      }
+    },
+    {
+      "id": "victron_agm_25ah",
+      "name": "Victron Super Cycle 25 Ah",
+      "category": "Battery storage",
+      "role": "storage",
+      "source": "agm",
+      "description": "12 V deep-cycle AGM module BAT412025081. Nominal energy is a rate-dependent reference for this idealized store.",
+      "fields": {
+        "mass_kg": [6.5,"manufacturer","Datasheet battery weight in kg; mounting hardware is outside the entry."],
+        "station_m": [2.45,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [0,"assumed","Auxiliary demand and conversion losses are omitted from this ideal bus model."],
+        "heat_fraction": [0,"assumed","Battery heat and resistive losses are omitted."],
+        "capacity_wh": [300,"derived","12 V nominal × 25 Ah at the 20-hour discharge rate to 10.8 V. The ideal model treats nominal watt-hours as usable across rates."],
+        "battery_limit_w": [60,"assumed","Model power cap at 0.2 × nominal Wh per hour for charging and discharging. Actual limits and rate effects require test data."]
+      }
+    },
+    {
+      "id": "victron_agm_38ah",
+      "name": "Victron Super Cycle 38 Ah",
+      "category": "Battery storage",
+      "role": "storage",
+      "source": "agm",
+      "description": "12 V deep-cycle AGM module BAT412038081. Nominal energy is a rate-dependent reference for this idealized store.",
+      "fields": {
+        "mass_kg": [9.5,"manufacturer","Datasheet battery weight in kg; mounting hardware is outside the entry."],
+        "station_m": [2.45,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [0,"assumed","Auxiliary demand and conversion losses are omitted from this ideal bus model."],
+        "heat_fraction": [0,"assumed","Battery heat and resistive losses are omitted."],
+        "capacity_wh": [456,"derived","12 V nominal × 38 Ah at the 20-hour discharge rate to 10.8 V. The ideal model treats nominal watt-hours as usable across rates."],
+        "battery_limit_w": [91.2,"assumed","Model power cap at 0.2 × nominal Wh per hour for charging and discharging. Actual limits and rate effects require test data."]
+      }
+    },
+    {
+      "id": "victron_bluesolar_40w",
+      "name": "Victron BlueSolar 40 W mono",
+      "category": "Solar generation",
+      "role": "source",
+      "source": "pv",
+      "description": "Bench reference PV module SPM040401200. The model holds the selected output constant and assumes an ideal converter.",
+      "fields": {
+        "mass_kg": [3.1,"manufacturer","Module net weight, excluding installation hardware."],
+        "station_m": [3.2,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "supply_w": [40,"manufacturer","Nominal maximum-power-point output under 1,000 W/m² irradiance, 25 °C cells and AM1.5 spectrum. Override for a different scenario."],
+        "power_w": [0,"assumed","Auxiliary demand and conversion losses are omitted from this ideal bus model."],
+        "heat_fraction": [0,"assumed","External panel and converter heating are omitted from the equipment bay."]
+      }
+    },
+    {
+      "id": "victron_bluesolar_150w",
+      "name": "Victron BlueSolar 150 W mono",
+      "category": "Solar generation",
+      "role": "source",
+      "source": "pv",
+      "description": "Bench reference PV module SPM041501200. The model holds the selected output constant and assumes an ideal converter.",
+      "fields": {
+        "mass_kg": [11,"manufacturer","Module net weight, excluding installation hardware."],
+        "station_m": [3.2,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "supply_w": [150,"manufacturer","Nominal maximum-power-point output under 1,000 W/m² irradiance, 25 °C cells and AM1.5 spectrum. Override for a different scenario."],
+        "power_w": [0,"assumed","Auxiliary demand and conversion losses are omitted from this ideal bus model."],
+        "heat_fraction": [0,"assumed","External panel and converter heating are omitted from the equipment bay."]
+      }
+    },
+    {
+      "id": "trig_ty91",
+      "name": "Trig TY91 VHF radio",
+      "category": "Communication",
+      "role": "load",
+      "source": "trig",
+      "description": "Civil VHF communications set, represented in receive mode.",
+      "fields": {
+        "mass_kg": [0.46,"manufacturer","Published compact radio system weight 460 g, converted to kg."],
+        "station_m": [2.9,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [2.8000000000000003,"derived","Typical receive demand: 14 V × 0.2 A. Transmit current is 2 A typical at that voltage. Transmit duty is not simulated."],
+        "heat_fraction": [0.7,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "trig_ty92",
+      "name": "Trig TY92 VHF radio",
+      "category": "Communication",
+      "role": "load",
+      "source": "trig",
+      "description": "Civil VHF communications set, represented in receive mode.",
+      "fields": {
+        "mass_kg": [0.46,"manufacturer","Published compact radio system weight 460 g, converted to kg."],
+        "station_m": [2.9,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [3.64,"derived","Typical receive demand: 28 V × 0.13 A. Transmit current is 2.5 A typical at that voltage. Transmit duty is not simulated."],
+        "heat_fraction": [0.7,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "dynon_sv_d700",
+      "name": "Dynon SV-D700 display",
+      "category": "Flight displays",
+      "role": "load",
+      "source": "dynon",
+      "description": "Display above serial number 4000, excluding separately powered accessories.",
+      "fields": {
+        "mass_kg": [1.09,"manufacturer","Manufacturer metric weight for the individual SkyView unit."],
+        "station_m": [2.6,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [25.2,"derived","Guide rev. AJ, table 3: 12 V × 2.1 A planning current. Display above serial number 4000, excluding separately powered accessories.","dynon_guide"],
+        "heat_fraction": [0.8,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "dynon_sv_d1000",
+      "name": "Dynon SV-D1000 display",
+      "category": "Flight displays",
+      "role": "load",
+      "source": "dynon",
+      "description": "Display above serial number 6000, excluding separately budgeted accessories.",
+      "fields": {
+        "mass_kg": [1.36,"manufacturer","Manufacturer metric weight for the individual SkyView unit."],
+        "station_m": [2.6,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [24,"derived","Guide rev. AJ, table 3: 12 V × 2 A planning current. Display above serial number 6000, excluding separately budgeted accessories.","dynon_guide"],
+        "heat_fraction": [0.8,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "dynon_sv_gps_250",
+      "name": "Dynon SV-GPS-250 receiver",
+      "category": "Navigation",
+      "role": "load",
+      "source": "dynon",
+      "description": "Incremental load via its SkyView display.",
+      "fields": {
+        "mass_kg": [0.19,"manufacturer","Manufacturer metric weight for the individual SkyView unit."],
+        "station_m": [3.6,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [1.2,"derived","Guide rev. AJ, table 3: 12 V × 0.1 A planning current. Incremental load via its SkyView display.","dynon_guide"],
+        "heat_fraction": [0.8,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "dynon_sv_adahrs_200",
+      "name": "Dynon SV-ADAHRS-200",
+      "category": "Flight instruments",
+      "role": "load",
+      "source": "dynon",
+      "description": "Additional requirement from the SkyView network.",
+      "fields": {
+        "mass_kg": [0.23,"manufacturer","Manufacturer metric weight for the individual SkyView unit."],
+        "station_m": [3.2,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [1.8,"derived","Guide rev. AJ, table 3: 12 V × 0.15 A planning current. Additional requirement from the SkyView network.","dynon_guide"],
+        "heat_fraction": [0.8,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "dynon_sv_ems_220",
+      "name": "Dynon SV-EMS-220 engine monitor",
+      "category": "Engine monitoring",
+      "role": "load",
+      "source": "dynon",
+      "description": "Guide assumes the maximum number of sensors. Mass is for the module alone.",
+      "fields": {
+        "mass_kg": [0.27,"manufacturer","Manufacturer metric weight for the individual SkyView unit."],
+        "station_m": [2.4,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [1.32,"derived","Guide rev. AJ, table 3: 12 V × 0.11 A planning current. Guide assumes the maximum number of sensors. Mass is for the module alone.","dynon_guide"],
+        "heat_fraction": [0.8,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "dynon_sv_arinc_429",
+      "name": "Dynon SV-ARINC-429 interface",
+      "category": "Data interfaces",
+      "role": "load",
+      "source": "dynon",
+      "description": "Additional requirement from the SkyView network.",
+      "fields": {
+        "mass_kg": [0.167,"manufacturer","Manufacturer metric weight for the individual SkyView unit."],
+        "station_m": [2.7,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [1.2,"derived","Guide rev. AJ, table 3: 12 V × 0.1 A planning current. Additional requirement from the SkyView network.","dynon_guide"],
+        "heat_fraction": [0.8,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "sensirion_sps30",
+      "name": "Sensirion SPS30 particle sensor",
+      "category": "Environmental sensing",
+      "role": "load",
+      "source": "sps",
+      "description": "Particulate matter measurement module.",
+      "fields": {
+        "mass_kg": [0.0263,"manufacturer","26.3 g sensor weight, tolerance ±0.3 g."],
+        "station_m": [3.85,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [0.275,"derived","Measurement mode typical: 5 V × 55 mA. The initial fan-start pulse may reach 80 mA for 200 ms."],
+        "heat_fraction": [0.8,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "sensirion_scd30",
+      "name": "Sensirion SCD30 CO₂ sensor",
+      "category": "Environmental sensing",
+      "role": "load",
+      "source": "scd",
+      "description": "Carbon dioxide, humidity and temperature sensor module.",
+      "fields": {
+        "mass_kg": [0.0034,"manufacturer","3.4 g per sensor, converted to kg."],
+        "station_m": [3.85,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [0.095,"derived","Average 19 mA with a 2 s update interval × 5 V chosen within the 3.3–5.5 V rating. Measurement peak is 75 mA."],
+        "heat_fraction": [0.8,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "rpi_camera_3",
+      "name": "Raspberry Pi Camera Module 3",
+      "category": "Imaging",
+      "role": "load",
+      "source": "pi_cam",
+      "description": "Autofocus research imaging module.",
+      "fields": {
+        "mass_kg": [0.004,"manufacturer","Published camera module mass 4 g, converted to kg. Host and installation hardware are separate."],
+        "station_m": [3.85,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [1.25,"assumed","Allowance only: 5 V × 0.25 A using upper end of generic host-side camera allowance. Actual model-specific current and operating mode are unknown.","pi_power"],
+        "heat_fraction": [0.8,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "rpi_hq_camera",
+      "name": "Raspberry Pi High Quality Camera",
+      "category": "Imaging",
+      "role": "load",
+      "source": "pi_cam",
+      "description": "Interchangeable-lens camera head; add the lens, bracket and host mass separately.",
+      "fields": {
+        "mass_kg": [0.0304,"manufacturer","Published camera module mass 30.4 g, converted to kg. Host and installation hardware are separate."],
+        "station_m": [3.85,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
+        "power_w": [1.25,"assumed","Allowance only: 5 V × 0.25 A using upper end of generic host-side camera allowance. Actual model-specific current and operating mode are unknown.","pi_power"],
+        "heat_fraction": [0.8,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
+      }
+    },
+    {
+      "id": "bandc_sf401",
+      "name": "B&C SilverFlite SF401 alternator",
+      "category": "Engine-driven generation",
+      "role": "source",
+      "source": "sf401",
+      "description": "Belt-driven, internally regulated alternator for a 14 V homebuilt-aircraft system. The model uses a constant cruise output budget.",
+      "fields": {
+        "mass_kg": [2.77,"manufacturer","Manufacturer lists 6.10 lb, about 2.77 kg. Weigh the fitted assembly for an installed mass."],
+        "station_m": [1.15,"assumed","Example forebody station in the generic airframe. Enter the actual longitudinal position for a specific installation."],
+        "supply_w": [560,"derived","14 V nominal bus × 40 A rated at cruise RPM = 560 W available. Idle output, shaft power, regulator transients and belt losses require separate data."],
+        "power_w": [0,"assumed","The cruise generation budget omits a separate electrical excitation or parasitic load."],
+        "heat_fraction": [0,"assumed","The engine-mounted alternator contributes no heat to the modelled equipment bay."]
+      }
+    },
+    {
+      "id": "lxnav_nano4",
+      "name": "LXNAV Nano⁴ flight logger",
+      "category": "Flight recording",
+      "role": "load",
+      "connected_by_default": false,
+      "source": "nano4",
+      "description": "Portable IGC gliding flight recorder. It starts on its own battery with USB unplugged. Its internal battery supplies only the recorder.",
+      "fields": {
+        "mass_kg": [0.150,"manufacturer","Approximate unit weight is 150 g. Add mount and cable mass if fitted."],
+        "station_m": [2.8,"assumed","Example cockpit location in the generic aircraft. The station is editable."],
+        "power_w": [0,"assumed","Zero aircraft-bus watts represents standalone operation. Internal battery draw and endurance are outside the bus model. For USB use, enter measured bus-side demand and enable the bus connection."],
+        "heat_fraction": [0,"assumed","Portable cockpit device. Its internal heat is outside the simulated equipment bay."]
+      }
+    }
+  ]
+}
