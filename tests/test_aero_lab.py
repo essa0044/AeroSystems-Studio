@@ -86,3 +86,26 @@ class WingStudyTests(unittest.TestCase):
             self.assertIsNotNone(panel.result)
         finally:
             panel.close()
+
+    def test_reset_from_level_lift_restores_every_default(self):
+        # Review finding ENG-AERO-1: Reset used to leave the solved level-lift angle in place.
+        app = QApplication.instance() or QApplication([])
+        panel = AeroLabPanel()
+        try:
+            panel.show()
+            app.processEvents()
+            fresh = panel.result
+            panel.mode.setCurrentIndex(1)
+            panel.inputs["mass_kg"].setValue(4.2)
+            panel.inputs["speed_m_s"].setValue(17)
+            self.assertNotAlmostEqual(panel.inputs["effective_alpha_deg"].value(), WingCase().effective_alpha_deg)
+            panel.reset()
+            self.assertEqual(panel.mode.currentIndex(), 0)
+            self.assertTrue(panel.inputs["effective_alpha_deg"].isEnabled())
+            for name, spin in panel.inputs.items():
+                self.assertAlmostEqual(spin.value(), getattr(WingCase(), name), msg=name)
+            self.assertEqual(panel.case(), WingCase())
+            self.assertAlmostEqual(panel.result.lift_n, fresh.lift_n)
+            self.assertAlmostEqual(panel.result.operating_point.alpha_deg, WingCase().effective_alpha_deg)
+        finally:
+            panel.close()

@@ -192,9 +192,13 @@ class AeroLabPanel(QWidget):
         self.update_case()
 
     def reset(self):
+        # Leave level-lift mode first and restore every input before solving once; otherwise each
+        # restored input re-solves in level-lift mode and overwrites the restored angle of attack.
+        with QSignalBlocker(self.mode):
+            self.mode.setCurrentIndex(0)
         for name,spin in self.inputs.items():
-            spin.setValue(getattr(self.defaults,name))
-        self.mode.setCurrentIndex(0)
+            with QSignalBlocker(spin):
+                spin.setValue(getattr(self.defaults,name))
         self.update_case()
 
     def case(self):
