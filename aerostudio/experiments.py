@@ -37,6 +37,11 @@ class Experiment:
         content = json.dumps(asdict(snapshot), sort_keys=True).encode()
         return cls(snapshot, model.simulate(snapshot), hashlib.sha256(content).hexdigest()[:10])
 
+    @property
+    def has_storage(self):
+        """Whether a battery is connected; without one, state of charge does not apply."""
+        return model.analyze(self.project).battery_wh > 0
+
 
 class Plot(QWidget):
     inspect_fraction = Signal(float)
@@ -68,7 +73,13 @@ class Plot(QWidget):
             p.drawText(r, Qt.AlignCenter, "Run a scenario to plot its time history.")
             return
         field, unit = CHANNELS[self.channel]
-        series = [[(s.time_min, getattr(s, field)) for s in run.result.samples] for run in self.runs]
+        colours = ("#bc6b29", "#087b73") if len(self.runs) == 2 else ("#087b73",)
+        shown = [(run, colour) for run, colour in zip(self.runs, colours)
+                 if field != "soc_pct" or run.has_storage]
+        if not shown:
+            p.drawText(r, Qt.AlignCenter, "No battery is connected, so battery charge does not apply.")
+            return
+        series = [[(s.time_min, getattr(s, field)) for s in run.result.samples] for run, _ in shown]
         xs = max(line[-1][0] for line in series)
         values = [v for line in series for _, v in line]
         if field == "soc_pct":
@@ -94,7 +105,7 @@ class Plot(QWidget):
             loc = point(x, ymin)
             p.drawText(QRectF(loc.x()-22, loc.y()+2, 44, 18), Qt.AlignCenter, f"{x:g}")
         p.drawText(QRectF(0, r.bottom()+18, self.width(), 19), Qt.AlignCenter, "Time (min)")
-        for line, color in zip(series, ("#bc6b29", "#087b73") if len(series) == 2 else ("#087b73",)):
+        for line, (_, color) in zip(series, shown):
             path = QPainterPath(point(*line[0]))
             prev = line[0][1]
             for x, y in line[1:]:
@@ -303,7 +314,8 @@ class Experiments(QWidget):
             self.legend.clear()
             return
         run = self.last.result
-        self.summary.setText(f"Final charge   {run.final_soc_pct:.1f}%       Peak bay temperature   "
+        charge = f"{run.final_soc_pct:.1f}%" if self.last.has_storage else "N/A (no battery connected)"
+        self.summary.setText(f"Final charge   {charge}       Peak bay temperature   "
                              f"{run.peak_temp_c:.1f} °C       Unserved energy   {run.energy_unserved_wh:.1f} Wh")
         def desc(rec):
             s = rec.project.scenario
@@ -313,7 +325,9 @@ class Experiments(QWidget):
         if self.baseline:
             b = self.baseline.result
             lines.append("Amber  /  " + desc(self.baseline))
-            lines.append(f"Change from baseline    Charge {run.final_soc_pct-b.final_soc_pct:+.1f} points   ·   "
+            charge = (f"{run.final_soc_pct-b.final_soc_pct:+.1f} points"
+                      if self.last.has_storage and self.baseline.has_storage else "N/A")
+            lines.append(f"Change from baseline    Charge {charge}   ·   "
                          f"Peak {run.peak_temp_c-b.peak_temp_c:+.1f} °C   ·   "
                          f"Unserved {run.energy_unserved_wh-b.energy_unserved_wh:+.1f} Wh")
         if self.last.project != self.project:
@@ -330,7 +344,8 @@ class Experiments(QWidget):
         writer.writerow(["series", "configuration_hash", *names])
         for name, run in (("current", self.last), ("baseline", self.baseline)):
             if run:
-                writer.writerows([name, run.fingerprint, *(getattr(s, key) for key in names)]
+                blank = set() if run.has_storage else {"soc_pct"}  # no battery: charge does not apply
+                writer.writerows([name, run.fingerprint, *("" if key in blank else getattr(s, key) for key in names)]
                                  for s in run.result.samples)
         contents = file.getvalue().encode("utf-8")
         dest = QSaveFile(path)
