@@ -1,3 +1,4 @@
+import csv
 import json
 import os
 import unittest
@@ -7,8 +8,11 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QSlider
 
+from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES
 from aerostudio.survey_panel import SurveyPanel
 
 
@@ -128,3 +132,80 @@ class SurveyPanelTests(unittest.TestCase):
         p.more.click()
         self.assertIn("Line tracking aims at its lane 150 m ahead", p.equations.text())
         self.assertNotIn("Gradual correction", p.equations.text())
+
+    def pause(self):
+        if self.panel.timer.isActive():
+            self.panel.play.click()
+
+    def test_compare_mode_flies_every_method_and_keeps_the_playhead(self):
+        p = self.panel
+        self.pause()
+        p.slider.setValue(450)
+        p.compare.setChecked(True)
+        self.assertTrue(p.compare_card.isVisible())
+        self.assertEqual(tuple(p.compared), STRATEGIES)
+        self.assertIs(p.result, p.compared[p.strategy.currentText()])
+        self.assertAlmostEqual(p.playhead, 45.0)
+        self.assertEqual(p.metrics.rowCount(), len(STRATEGIES) * len(p.result.tracks))
+        self.assertEqual(len(p.error_chart.series), len(STRATEGIES) * len(p.result.tracks))
+        self.assertEqual(p.map.comparison, p.compared)
+        self.assertFalse(p.pin.isEnabled())
+        self.assertFalse(p.error_chart.grab().isNull())
+        p.wind.setCurrentText("Sheared crosswind")
+        self.assertAlmostEqual(p.playhead, 45.0)
+        p.compare.setChecked(False)
+        self.assertFalse(p.compare_card.isVisible())
+        self.assertIsNone(p.compared)
+        self.assertEqual(p.map.comparison, {})
+        self.assertTrue(p.pin.isEnabled())
+
+    def test_metrics_table_follows_the_tolerance(self):
+        p = self.panel
+        p.compare.setChecked(True)
+        table = p.metrics
+
+        def rows():
+            return {(table.item(r, 0).text(), table.item(r, 1).text()):
+                    [table.item(r, c).text() for c in range(2, 7)] for r in range(table.rowCount())}
+
+        self.assertEqual(rows()[("Heading hold", "Aircraft 1")], ["540.0", "312.6", "+540.0", "88.3", "Not settled"])
+        self.assertEqual(rows()[("Ideal correction", "Aircraft 2")], ["0.0", "0.0", "+0.0", "0.0", "0.0"])
+        self.assertEqual(rows()[("Gradual correction", "Aircraft 1")][3:], ["88.1", "Not settled"])
+        p.tolerance.setValue(50)
+        self.assertEqual(rows()[("Gradual correction", "Aircraft 1")][3:], ["0.0", "0.0"])
+        self.assertEqual(p.error_chart.tolerance, 50)
+
+    def test_clicking_the_error_chart_moves_the_playhead(self):
+        p = self.panel
+        p.compare.setChecked(True)
+        self.pause()
+        chart = p.error_chart
+        r = chart.plot_rect()
+        QTest.mouseClick(chart, Qt.MouseButton.LeftButton,
+                         pos=QPoint(round(r.left() + 0.25 * r.width()), round(r.center().y())))
+        self.assertAlmostEqual(p.playhead, 0.25 * 90, delta=0.3)
+        self.assertEqual(chart.playhead, p.playhead)
+        self.assertEqual(p.slider.value(), round(p.playhead * 10))
+
+    def test_a_drifting_method_leaves_the_scale(self):
+        p = self.panel
+        p.compare.setChecked(True)
+        chart = p.error_chart
+        self.assertEqual([s for s, _ in chart.off_scale], ["Heading hold"])
+        self.assertTrue(47.8 < chart.limit < 100)
+        p.wind.setCurrentText("Calm")
+        self.assertEqual(chart.off_scale, [])
+        self.assertEqual(chart.limit, 30)  # three times the 10 m tolerance
+
+    def test_export_comparison_csv(self):
+        p = self.panel
+        p.compare.setChecked(True)
+        with TemporaryDirectory() as folder:
+            path = os.path.join(folder, "comparison.csv")
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(path, "CSV (*.csv)")):
+                p.export_compare.click()
+            with open(path, encoding="utf-8", newline="") as file:
+                rows = list(csv.reader(file))
+        self.assertEqual(tuple(rows[0]), COMPARISON_COLUMNS)
+        self.assertEqual(len(rows) - 1, len(STRATEGIES) * 2 * 91)
+        self.assertIn("Exported comparison.csv", p.file_status.text())

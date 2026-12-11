@@ -1,5 +1,7 @@
 """Replay independent civilian sampling transects on a local east/north grid."""
 
+import csv
+import io
 import json
 import math
 from bisect import bisect_right
@@ -14,9 +16,11 @@ from PySide6.QtCore import (
     QSaveFile,
     Qt,
     QTimer,
+    Signal,
 )
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
@@ -24,18 +28,22 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QHeaderView,
     QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
     QSlider,
     QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from .survey import (
+    COMPARISON_COLUMNS,
     HEADING_RESPONSE_S,
     LAYOUTS,
     LINE_LOOKAHEAD_M,
@@ -43,12 +51,28 @@ from .survey import (
     STRATEGIES,
     WINDS,
     SurveyCase,
+    compare_strategies,
+    comparison_rows,
+    lane_metrics,
     run_survey,
 )
 from .theme import button, card, label
 
 TRACK_COLORS = ("#77e4c8", "#86b8ff")
 BASELINE = "#e7bb78"
+# Okabe-Ito hues: distinguishable with the common colour-vision deficiencies and on the dark map.
+STRATEGY_COLORS = {
+    "Heading hold": "#e69f00",
+    "Wind correction": "#56b4e9",
+    "Gradual wind correction": "#f0e442",
+    "Line tracking": "#cc79a7",
+}
+STRATEGY_SHORT = {
+    "Heading hold": "Heading hold",
+    "Wind correction": "Ideal correction",
+    "Gradual wind correction": "Gradual correction",
+    "Line tracking": "Line tracking",
+}
 
 
 @dataclass(frozen=True)
@@ -90,19 +114,21 @@ class _TransectMap(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAccessibleName("Animated survey aircraft positions and ground tracks")
         self.current = self.baseline = None
+        self.comparison = {}
         self.current_times = self.baseline_times = ()
         self.playhead = 0.0
         self.inspect = 0
         self.is_following = False
 
-    def set_runs(self, current, baseline):
+    def set_runs(self, current, baseline, comparison=None):
         self.current, self.baseline = current, baseline
+        self.comparison = comparison or {}
         self.current_times = tuple(s.time_s for s in current.tracks[0].samples)
         self.baseline_times = (
             tuple(s.time_s for s in baseline.tracks[0].samples) if baseline else ()
         )
         east, north = [], []
-        for result in (current, baseline):
+        for result in (current, baseline, *self.comparison.values()):
             if result is None:
                 continue
             for track in result.tracks:
@@ -199,7 +225,7 @@ class _TransectMap(QWidget):
                     project(track.lane_east_m, max(norths)),
                 )
 
-            def draw_track(track, times, color, baseline=False):
+            def draw_track(track, times, color, baseline=False, style=None, width=None):
                 idx, here = _interpolated(track, times, self.playhead)
                 path = QPainterPath()
                 path.moveTo(project(track.samples[0].east_m, track.samples[0].north_m))
@@ -208,13 +234,9 @@ class _TransectMap(QWidget):
                     path.lineTo(project(sample.east_m, sample.north_m))
                 endpoint = project(here.east_m, here.north_m)
                 path.lineTo(endpoint)
-                p.setPen(
-                    QPen(
-                        QColor(color),
-                        1.6 if baseline else 2.2,
-                        Qt.PenStyle.DashDotLine if baseline else Qt.PenStyle.SolidLine,
-                    )
-                )
+                if style is None:
+                    style = Qt.PenStyle.DashDotLine if baseline else Qt.PenStyle.SolidLine
+                p.setPen(QPen(QColor(color), width or (1.6 if baseline else 2.2), style))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawPath(path)
                 if baseline:
@@ -224,10 +246,20 @@ class _TransectMap(QWidget):
             if self.baseline:
                 for track in self.baseline.tracks:
                     draw_track(track, self.baseline_times, BASELINE, True)
+            for strategy, result in self.comparison.items():
+                if strategy == self.current.case.strategy:
+                    continue
+                for i, track in enumerate(result.tracks):
+                    style = Qt.PenStyle.DashLine if i else Qt.PenStyle.SolidLine
+                    draw_track(track, self.current_times, STRATEGY_COLORS[strategy], style=style, width=1.5)
             markers = []
             for i, track in enumerate(self.current.tracks):
-                color = TRACK_COLORS[i % len(TRACK_COLORS)]
-                point, position = draw_track(track, self.current_times, color)
+                if self.comparison:
+                    color = STRATEGY_COLORS[self.current.case.strategy]
+                    style = Qt.PenStyle.DashLine if i else Qt.PenStyle.SolidLine
+                else:
+                    color, style = TRACK_COLORS[i % len(TRACK_COLORS)], None
+                point, position = draw_track(track, self.current_times, color, style=style)
                 if i == self.inspect:
                     p.setPen(QPen(QColor(color), 1, Qt.PenStyle.DotLine))
                     p.drawLine(point, project(track.lane_east_m, position.north_m))
@@ -259,10 +291,11 @@ class _TransectMap(QWidget):
         width, height = self.width(), self.height()
         p.setFont(QFont("Segoe UI", 8))
         x = 14
-        legend = [
-            ("Planned lane", "#acbdc6", Qt.PenStyle.DashLine),
-            ("Flown", TRACK_COLORS[0], Qt.PenStyle.SolidLine),
-        ]
+        legend = [("Planned lane", "#acbdc6", Qt.PenStyle.DashLine)]
+        if self.comparison:
+            legend += [(STRATEGY_SHORT[s], STRATEGY_COLORS[s], Qt.PenStyle.SolidLine) for s in self.comparison]
+        else:
+            legend.append(("Flown", TRACK_COLORS[0], Qt.PenStyle.SolidLine))
         if self.baseline:
             legend.append(("Baseline", BASELINE, Qt.PenStyle.DashDotLine))
         for caption, color, style in legend:
@@ -302,6 +335,137 @@ class _TransectMap(QWidget):
         p.drawText(QPointF(width - size - 15, height - 11), wind_text)
 
 
+class _ErrorChart(QWidget):
+    """Cross-track error against time for every steering method. Click to move the playhead."""
+
+    seek = Signal(float)
+
+    def __init__(self):
+        super().__init__()
+        self.setMinimumHeight(230)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setAccessibleName("Cross-track error over time for each steering method")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.series = []
+        self.tolerance = 10.0
+        self.duration = 1
+        self.playhead = 0.0
+        self.limit = self.step = 1.0
+        self.off_scale = []
+
+    def set_results(self, results, tolerance):
+        self.series = [
+            (strategy, index, [(s.time_s, s.cross_track_m) for s in track.samples])
+            for strategy, result in results.items()
+            for index, track in enumerate(result.tracks)
+        ]
+        self.duration = max(1, next(iter(results.values())).case.duration_s)
+        self.tolerance = tolerance
+        peaks = {}
+        for strategy, _, line in self.series:
+            peaks[strategy] = max(peaks.get(strategy, 0.0), max(abs(e) for _, e in line))
+        ordered = sorted(peaks.values())
+        largest, second = ordered[-1], ordered[-2] if len(ordered) > 1 else 0.0
+        # A method that drifts far beyond the others would flatten them, so it may leave the scale.
+        span = second if second > 0 and largest > 4 * second else largest
+        span = max(1.15 * span, 3 * tolerance, 1.0)
+        self.step = _scale_distance(span / 2)
+        self.limit = math.ceil(span / self.step - 1e-9) * self.step
+        self.off_scale = [(s, peak) for s, peak in peaks.items() if peak > self.limit]
+        self.update()
+
+    def plot_rect(self):
+        return QRectF(58, 46, max(10.0, self.width() - 72), max(10.0, self.height() - 82))
+
+    def mousePressEvent(self, event):
+        r = self.plot_rect()
+        if self.series and event.button() == Qt.MouseButton.LeftButton:
+            fraction = (event.position().x() - r.left()) / r.width()
+            self.seek.emit(min(1.0, max(0.0, fraction)) * self.duration)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        try:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.fillRect(self.rect(), QColor("#122430"))
+            if not self.series:
+                return
+            r = self.plot_rect()
+            font = QFont(self.font())
+            font.setPointSizeF(max(7.5, font.pointSizeF() - 1))
+            p.setFont(font)
+            metrics = p.fontMetrics()
+
+            def x_at(t):
+                return r.left() + t / self.duration * r.width()
+
+            def y_at(e):
+                return r.center().y() - e / self.limit * r.height() / 2
+
+            band = QRectF(r.left(), y_at(self.tolerance), r.width(), 2 * self.tolerance / self.limit * r.height() / 2)
+            p.fillRect(band.intersected(r), QColor(119, 228, 200, 38))
+            ticks = round(self.limit / self.step)
+            for k in range(-ticks, ticks + 1):
+                y = y_at(k * self.step)
+                p.setPen(QPen(QColor("#5d7682" if k == 0 else "#29414d"), 1.0 if k == 0 else 0.7))
+                p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+                p.setPen(QColor("#c4d2da"))
+                text = f"{k * self.step:+g}" if k else "0"
+                p.drawText(QRectF(0, y - 9, r.left() - 6, 18),
+                           Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, text)
+            step = _scale_distance(self.duration / 5)
+            for k in range(int(self.duration // step) + 1):
+                x = x_at(k * step)
+                p.setPen(QPen(QColor("#29414d"), 0.7))
+                p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
+                p.setPen(QColor("#c4d2da"))
+                p.drawText(QRectF(x - 24, r.bottom() + 3, 48, 16), Qt.AlignmentFlag.AlignCenter, f"{k * step:g}")
+            p.drawText(QRectF(r.left(), r.bottom() + 18, r.width(), 16), Qt.AlignmentFlag.AlignCenter, "Time (s)")
+            p.drawText(QPointF(10, 17), f"Cross-track error (m, east of lane positive)  ·  band ±{self.tolerance:g} m")
+            x = 10.0
+            strategies = list(dict.fromkeys(strategy for strategy, _, _ in self.series))
+            for strategy in strategies:
+                p.setPen(QPen(QColor(STRATEGY_COLORS[strategy]), 2.2))
+                p.drawLine(QPointF(x, 32), QPointF(x + 18, 32))
+                p.setPen(QColor("#c4d2da"))
+                p.drawText(QPointF(x + 22, 36), STRATEGY_SHORT[strategy])
+                x += 36 + metrics.horizontalAdvance(STRATEGY_SHORT[strategy])
+            if any(index for _, index, _ in self.series):
+                p.drawText(QPointF(x, 36), "Solid: aircraft 1   Dashed: aircraft 2")
+            p.save()
+            p.setClipRect(r.adjusted(-1, -1, 1, 1))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for strategy, index, line in self.series:
+                path = QPainterPath(QPointF(x_at(line[0][0]), y_at(line[0][1])))
+                for t, e in line[1:]:
+                    path.lineTo(x_at(t), y_at(e))
+                style = Qt.PenStyle.DashLine if index else Qt.PenStyle.SolidLine
+                p.setPen(QPen(QColor(STRATEGY_COLORS[strategy]), 2.0, style))
+                p.drawPath(path)
+            p.restore()
+            x = x_at(min(self.playhead, self.duration))
+            p.setPen(QPen(QColor("#d2dfe5"), 1.2))
+            p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
+            if self.off_scale:
+                note = "   ".join(f"{STRATEGY_SHORT[s]} leaves the scale (peak {peak:,.0f} m)"
+                                   for s, peak in self.off_scale)
+                box = QRectF(r.left() + 6, r.top() + 5, metrics.horizontalAdvance(note) + 12, 18)
+                p.fillRect(box, QColor(18, 36, 48, 215))
+                p.setPen(QColor("#e7bb78"))
+                p.drawText(box, Qt.AlignmentFlag.AlignCenter, note)
+        finally:
+            p.end()
+
+
+def _swatch(color):
+    pixmap = QPixmap(12, 12)
+    pixmap.fill(QColor(color))
+    return QIcon(pixmap)
+
+
 class SurveyPanel(QWidget):
     """Standalone classroom experiment, independent of the installed systems project."""
 
@@ -309,6 +473,7 @@ class SurveyPanel(QWidget):
         super().__init__(parent)
         self.baseline = None
         self.result = None
+        self.compared = None
         self.playhead = 0.0
         self.first_show = True
         self.clock = QElapsedTimer()
@@ -350,6 +515,9 @@ class SurveyPanel(QWidget):
         menu.addAction("Save survey scenario…", self.save_scenario)
         self.scenario_menu.setMenu(menu)
         row.addWidget(self.scenario_menu, 1, 3)
+        self.compare = QCheckBox("Compare all steering methods")
+        self.compare.setToolTip("Fly every steering method in the same wind and starting geometry.")
+        row.addWidget(self.compare, 1, 4)
         self.file_status = label("", "muted")
         self.file_status.setTextFormat(Qt.TextFormat.PlainText)
         self.file_status.setWordWrap(True)
@@ -373,6 +541,46 @@ class SurveyPanel(QWidget):
         for control in (self.play, self.restart, self.speed, self.slider, self.time):
             playback.addWidget(control, 1 if control is self.slider else 0)
         body.addLayout(playback)
+        self.compare_card, comparing = card()
+        body.addWidget(self.compare_card)
+        heading = QHBoxLayout()
+        heading.addWidget(label("Steering comparison", "section"))
+        heading.addStretch(1)
+        tolerance_label = label("Lane tolerance", "muted")
+        heading.addWidget(tolerance_label)
+        self.tolerance = self._spin(1, 200, 10, " m", decimal=True)
+        self.tolerance.setDecimals(1)
+        self.tolerance.setAccessibleName("Lane tolerance")
+        tolerance_label.setBuddy(self.tolerance)
+        heading.addWidget(self.tolerance)
+        self.export_compare = button("Export comparison CSV…", self.export_comparison)
+        heading.addWidget(self.export_compare)
+        comparing.addLayout(heading)
+        note = label(
+            "Every method flies the same airspeed, starting positions, wind field and duration. "
+            "The shaded band is the lane tolerance. Click the chart to move the playhead.",
+            "muted",
+        )
+        note.setWordWrap(True)
+        comparing.addWidget(note)
+        self.error_chart = _ErrorChart()
+        self.error_chart.seek.connect(self._chart_seek)
+        comparing.addWidget(self.error_chart)
+        self.metrics = QTableWidget(0, 7)
+        self.metrics.setHorizontalHeaderLabels(
+            ["Steering method", "Aircraft", "Peak error (m)", "RMS error (m)", "Final error (m)",
+             "Outside tolerance (s)", "Settled after (s)"]
+        )
+        self.metrics.setAccessibleName("Lane-keeping metrics for each steering method")
+        self.metrics.verticalHeader().setVisible(False)
+        self.metrics.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.metrics.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.metrics.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        header = self.metrics.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        comparing.addWidget(self.metrics)
+        self.compare_card.hide()
         details, info = card()
         body.addWidget(details)
         header = QHBoxLayout()
@@ -441,6 +649,8 @@ class SurveyPanel(QWidget):
         for spin in (self.spacing, self.duration, self.airspeed):
             spin.valueChanged.connect(self._rebuild)
         self.track.currentIndexChanged.connect(self._show_sample)
+        self.compare.toggled.connect(self._rebuild)
+        self.tolerance.valueChanged.connect(self._update_comparison)
         self._rebuild()
 
     @staticmethod
@@ -503,7 +713,12 @@ class SurveyPanel(QWidget):
             duration_s=self.duration.value(),
             spacing_m=self.spacing.value(),
         )
-        self.result = run_survey(case)
+        if self.compare.isChecked():
+            self.compared = compare_strategies(case)
+            self.result = self.compared[case.strategy]
+        else:
+            self.compared = None
+            self.result = run_survey(case)
         idx = max(0, self.track.currentIndex())
         self.track.blockSignals(True)
         self.track.clear()
@@ -513,8 +728,11 @@ class SurveyPanel(QWidget):
         self.spacing.setEnabled(self.track.count() > 1)
         self.slider.setMaximum(case.duration_s * 10)
         self.slider.setPageStep(max(10, case.duration_s * 10 // 20))  # a groove click moves 5 %
-        self.map.set_runs(self.result, self.baseline)
-        self._seek(0)
+        self._refresh_map()
+        self.compare_card.setVisible(self.compared is not None)
+        self.pin.setEnabled(self.compared is None)
+        self._update_comparison()
+        self._seek(min(self.playhead, case.duration_s))  # keep the moment being studied
         self._describe_comparison()
         if was_playing:
             self._set_playing(True)
@@ -547,6 +765,10 @@ class SurveyPanel(QWidget):
         if self.playhead >= self.result.case.duration_s:
             self._set_playing(False)
 
+    def _chart_seek(self, seconds):
+        self._seek(seconds)
+        self.clock.restart()
+
     def _scrub(self, value):
         self._seek(value / 10)
         self.clock.restart()
@@ -560,6 +782,9 @@ class SurveyPanel(QWidget):
 
     def _show_sample(self, *_):
         idx = max(0, self.track.currentIndex())
+        if self.compared:
+            self.error_chart.playhead = self.playhead
+            self.error_chart.update()
         self.map.playhead = self.playhead
         self.map.inspect = idx
         self.map.update()
@@ -624,14 +849,67 @@ class SurveyPanel(QWidget):
     def pin_baseline(self):
         self.baseline = self.result
         self.clear.setEnabled(True)
-        self.map.set_runs(self.result, self.baseline)
+        self._refresh_map()
         self._describe_comparison()
 
     def clear_baseline(self):
         self.baseline = None
         self.clear.setEnabled(False)
-        self.map.set_runs(self.result, None)
+        self._refresh_map()
         self._describe_comparison()
+
+    def _refresh_map(self):
+        # The pinned baseline stays pinned but is not drawn while every method is compared.
+        self.map.set_runs(self.result, None if self.compared else self.baseline, self.compared)
+
+    def _update_comparison(self, *_):
+        if not self.compared:
+            return
+        tolerance = self.tolerance.value()
+        self.error_chart.set_results(self.compared, tolerance)
+        self.error_chart.playhead = self.playhead
+        rows = [(strategy, track, lane_metrics(track, tolerance))
+                for strategy, result in self.compared.items() for track in result.tracks]
+        self.metrics.setRowCount(len(rows))
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        for r, (strategy, track, m) in enumerate(rows):
+            settled = "Not settled" if m.settling_time_s is None else f"{m.settling_time_s:.1f}"
+            final = round(m.final_m, 1) or 0.0  # no "-0.0"
+            values = (STRATEGY_SHORT[strategy], track.name, f"{m.peak_abs_m:.1f}", f"{m.rms_m:.1f}",
+                      f"{final:+.1f}", f"{m.time_outside_s:.1f}", settled)
+            for c, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                if c == 0:
+                    item.setIcon(_swatch(STRATEGY_COLORS[strategy]))
+                if c >= 2:
+                    item.setTextAlignment(right)
+                self.metrics.setItem(r, c, item)
+        self.metrics.resizeRowsToContents()
+        height = self.metrics.horizontalHeader().sizeHint().height() + 2 * self.metrics.frameWidth()
+        self.metrics.setFixedHeight(height + sum(self.metrics.rowHeight(i) for i in range(len(rows))))
+
+    def export_comparison(self):
+        if not self.compared:
+            return
+        name, _ = QFileDialog.getSaveFileName(
+            self, "Export steering comparison", "steering-comparison.csv", "CSV (*.csv)"
+        )
+        if not name:
+            return
+        text = io.StringIO(newline="")
+        writer = csv.writer(text)
+        writer.writerow(COMPARISON_COLUMNS)
+        writer.writerows(comparison_rows(self.compared))
+        payload = text.getvalue().encode("utf-8")
+        output = QSaveFile(name)
+        if (
+            not output.open(QIODevice.OpenModeFlag.WriteOnly)
+            or output.write(payload) != len(payload)
+            or not output.commit()
+        ):
+            self._file_message(f"Could not export the comparison. {output.errorString()}")
+            return
+        self._file_message(f"Exported {Path(name).name}.")
 
     def _describe_comparison(self):
         r = self.result
@@ -639,7 +917,9 @@ class SurveyPanel(QWidget):
             f"Full run  ·  Peak absolute lane error {r.max_cross_track_m:.1f} m  ·  "
             f"RMS lane error {r.rms_cross_track_m:.1f} m"
         )
-        if self.baseline:
+        if self.baseline and self.compared:
+            msg += "\nThe pinned baseline is hidden while every steering method is compared."
+        elif self.baseline:
             b = self.baseline
             c = b.case
             msg += (
