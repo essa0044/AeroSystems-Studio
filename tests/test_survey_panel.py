@@ -120,3 +120,11 @@ class SurveyPanelTests(unittest.TestCase):
         start = p.slider.value()
         p.slider.triggerAction(QSlider.SliderPageStepAdd)
         self.assertAlmostEqual(p.playhead, (start + p.slider.pageStep()) / 10)
+
+    def test_line_tracking_explains_its_steering_law(self):
+        p = self.panel
+        p.strategy.setCurrentText("Line tracking")
+        self.assertEqual(p.result.case.strategy, "Line tracking")
+        p.more.click()
+        self.assertIn("Line tracking aims at its lane 150 m ahead", p.equations.text())
+        self.assertNotIn("Gradual correction", p.equations.text())

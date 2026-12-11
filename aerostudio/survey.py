@@ -3,26 +3,63 @@
 Local flat frame: east and north in metres. Lane centre lines run due north.
 True heading h increases clockwise from north. Wind components point *toward*
 east/north, in m/s. For constant airspeed V the ground velocity is
-(V sin(h) + wind_east, V cos(h) + wind_north). Heading hold sets h = 0.
-Ideal wind correction sets sin(h) = -wind_east/V and selects the northbound
-solution. Gradual wind correction approaches the same ideal heading with
-a first-order lag. All corrections assume perfect knowledge of local wind.
+(V sin(h) + wind_east, V cos(h) + wind_north).
 
-Each aircraft samples the wind field at its own position. The integrator uses
-a one-second explicit trapezoidal step. Cross-track error is signed east of
-the aircraft's own line. RMS includes all aircraft and samples including t = 0.
-Survey layouts only set initial offsets. Every track evolves independently
-under the same fixed-altitude, constant-airspeed assumptions.
+Steering strategies. The crab angle h_c = asin(-wind_east/V) is the northbound
+heading that cancels the local eastward wind. Every correcting strategy assumes
+perfect knowledge of the local wind.
+- Heading hold sets h = 0.
+- Wind correction (ideal) sets h = h_c at every instant.
+- Gradual wind correction starts at h = 0 and follows h_c through a first-order
+  response, dh/dt = (h_c - h) / HEADING_RESPONSE_S.
+- Line tracking steers back to the lane. It aims at a point on the lane
+  LINE_LOOKAHEAD_M ahead: h_cmd = h_c + atan2(-e, L), where e is the cross-track
+  error east of the lane and L = 150 m. It starts at h = 0 and follows h_cmd
+  through the same first-order response, limited to a standard-rate turn of
+  MAX_TURN_RATE_DEG_S = 3 deg/s. The crab term is computed for the lane
+  direction, so it cancels the wind exactly only on the lane. The response time,
+  lookahead and rate limit are teaching assumptions, not measured autopilot data.
+
+Wind fields are prescribed. WIND_PEAK_EAST_MPS gives the largest eastward
+component each field can reach; a case is rejected unless that peak stays below
+the airspeed, because no heading could then hold a northbound line.
+
+Each aircraft samples the wind field at its own position. Samples are one
+second apart. The first three strategies use a one-second explicit trapezoidal
+(Heun) step. Line tracking reacts faster than the gradual response, so it uses
+0.25 s Heun substeps between samples. Over 300 s every strategy and wind field
+stays within 0.1 m of a fourth-order Runge-Kutta reference with a 0.05 s step
+(tests/test_survey.py); a 0.01 s reference step changes that reference by less
+than 1e-8 m.
+
+Cross-track error is signed east of the aircraft's own line. The pooled
+max/RMS values on SurveyResult include all aircraft and every sample including
+t = 0. lane_metrics() reports the same quantities per aircraft, with tolerance
+crossing times interpolated linearly between samples. Survey layouts only set
+initial offsets. Every track evolves independently under the same
+fixed-altitude, constant-airspeed assumptions.
 """
 
-from dataclasses import dataclass
-from math import asin, cos, degrees, hypot, sin, sqrt, tanh, tau
+from dataclasses import dataclass, replace
+from math import asin, atan2, cos, degrees, fsum, hypot, isfinite, radians, sin, sqrt, tanh, tau
 
 
-STRATEGIES = ("Heading hold", "Wind correction", "Gradual wind correction")
+STRATEGIES = ("Heading hold", "Wind correction", "Gradual wind correction", "Line tracking")
 WINDS = ("Calm", "Steady crosswind", "Variable wind", "Sheared crosswind")
 LAYOUTS = ("Solo", "Line abreast", "Staggered")
+STEP_S = 1.0
 HEADING_RESPONSE_S = 8.0
+LINE_TRACKING_STEP_S = 0.25
+LINE_LOOKAHEAD_M = 150.0
+MAX_TURN_RATE_DEG_S = 3.0
+# Largest |wind_east| of each field in m/s. The sheared field approaches 8 m/s
+# far east of the origin without reaching it. Bump WIND_LAW_VERSION whenever a
+# wind law in _wind changes so saved scenarios can report the difference.
+WIND_PEAK_EAST_MPS = {"Calm": 0.0, "Steady crosswind": 6.0, "Variable wind": 8.0,
+                      "Sheared crosswind": 8.0}
+WIND_LAW_VERSION = 1
+COMPARISON_COLUMNS = ("strategy", "aircraft", "time_s", "east_m", "north_m", "heading_deg",
+                      "wind_east_mps", "wind_north_mps", "cross_track_m")
 
 
 @dataclass(frozen=True)
@@ -60,8 +97,34 @@ class SurveyTrack:
 class SurveyResult:
     case: SurveyCase
     tracks: tuple[SurveyTrack, ...]
-    max_cross_track_m: float
-    rms_cross_track_m: float
+    max_cross_track_m: float  # pooled over all aircraft
+    rms_cross_track_m: float  # pooled over all aircraft and samples, including t = 0
+
+
+@dataclass(frozen=True)
+class LaneMetrics:
+    """Lane keeping of one aircraft. Distances in m, times in s, speeds in m/s."""
+
+    tolerance_m: float
+    peak_abs_m: float
+    rms_m: float
+    final_m: float
+    time_outside_s: float
+    settling_time_s: float | None
+    mean_ground_speed_mps: float
+    along_track_m: float
+
+
+def model_parameters():
+    """Constants that shape every run. Scenario files store them to detect model changes."""
+    return {
+        "step_s": STEP_S,
+        "heading_response_s": HEADING_RESPONSE_S,
+        "line_tracking_step_s": LINE_TRACKING_STEP_S,
+        "line_tracking_lookahead_m": LINE_LOOKAHEAD_M,
+        "line_tracking_turn_rate_deg_s": MAX_TURN_RATE_DEG_S,
+        "wind_law_version": WIND_LAW_VERSION,
+    }
 
 
 def _validate(case):
@@ -77,6 +140,13 @@ def _validate(case):
         raise ValueError("Survey airspeed must be between 15 and 75 m/s.")
     if type(case.spacing_m) not in (int, float) or not 10 <= case.spacing_m <= 500:
         raise ValueError("Survey lane spacing must be between 10 and 500 metres.")
+    peak = WIND_PEAK_EAST_MPS[case.wind]
+    if peak >= case.airspeed_mps:
+        raise ValueError(
+            f"The {case.wind.lower()} field reaches {peak:g} m/s toward the east, which is not below "
+            f"the {case.airspeed_mps:g} m/s airspeed. No heading can then hold a northbound lane. "
+            f"Choose an airspeed above {peak:g} m/s."
+        )
 
 
 def _wind(preset, t, east_m):
@@ -90,30 +160,69 @@ def _wind(preset, t, east_m):
     return 5.0 + 3.0 * sin(tau * t / 60), 1.5 * sin(tau * t / 45)
 
 
-def _motion(case, t, east_m, response_heading):
+def _crab_angle(wind_east, airspeed):
+    """Northbound heading in radians that cancels the eastward wind."""
+    if abs(wind_east) >= airspeed:
+        raise ValueError(
+            f"The local eastward wind of {wind_east:.2f} m/s is not below the {airspeed:g} m/s airspeed."
+        )
+    return asin(-wind_east / airspeed)
+
+
+def _motion(case, t, east_m, response_heading, lane_east_m=0.0):
     wind_east, wind_north = _wind(case.wind, t, east_m)
-    target = asin(-wind_east / case.airspeed_mps)
     heading_rate = 0.0
     if case.strategy == "Heading hold":
         heading = 0.0
     elif case.strategy == "Wind correction":
-        heading = target
+        heading = _crab_angle(wind_east, case.airspeed_mps)
+    elif case.strategy == "Gradual wind correction":
+        heading = response_heading
+        heading_rate = (_crab_angle(wind_east, case.airspeed_mps) - heading) / HEADING_RESPONSE_S
     else:
         heading = response_heading
-        heading_rate = (target - heading) / HEADING_RESPONSE_S
+        command = (_crab_angle(wind_east, case.airspeed_mps)
+                   + atan2(-(east_m - lane_east_m), LINE_LOOKAHEAD_M))
+        limit = radians(MAX_TURN_RATE_DEG_S)
+        heading_rate = max(-limit, min(limit, (command - heading) / HEADING_RESPONSE_S))
     east_speed = 0.0 if case.strategy == "Wind correction" else case.airspeed_mps * sin(heading) + wind_east
     north_speed = case.airspeed_mps * cos(heading) + wind_north
     return east_speed, north_speed, heading_rate, heading, wind_east, wind_north
+
+
+def _substeps(case, t, state, first, lane_east_m):
+    """Advance line tracking by one sample interval with Heun substeps.
+
+    Increments are summed with fsum, so uniform motion (calm air) reproduces the
+    one-step result of the other strategies to the last bit.
+    """
+    dt = LINE_TRACKING_STEP_S
+    east, north, heading = state
+    ve, vn, dh = first
+    increments = ([], [], [])
+    for k in range(round(STEP_S / dt)):
+        if k:
+            ve, vn, dh, *_ = _motion(case, t + k * dt, east, heading, lane_east_m)
+        next_ve, next_vn, next_dh, *_ = _motion(case, t + (k + 1) * dt, east + dt * ve,
+                                                heading + dt * dh, lane_east_m)
+        steps = (0.5 * (ve + next_ve) * dt, 0.5 * (vn + next_vn) * dt, 0.5 * (dh + next_dh) * dt)
+        east, north, heading = east + steps[0], north + steps[1], heading + steps[2]
+        for collected, step in zip(increments, steps):
+            collected.append(step)
+    return tuple(start + fsum(collected) for start, collected in zip(state, increments))
 
 
 def _track(case, number, start_east, start_north):
     east, north, response_heading = start_east, start_north, 0.0
     samples = []
     for t in range(case.duration_s + 1):
-        ve, vn, dh, h, we, wn = _motion(case, t, east, response_heading)
+        ve, vn, dh, h, we, wn = _motion(case, t, east, response_heading, start_east)
         samples.append(SurveySample(t, east, north, degrees(h) % 360, we, wn, case.airspeed_mps,
                                     hypot(ve, vn), east - start_east))
-        if t < case.duration_s:
+        if t < case.duration_s and case.strategy == "Line tracking":
+            east, north, response_heading = _substeps(
+                case, t, (east, north, response_heading), (ve, vn, dh), start_east)
+        elif t < case.duration_s:
             # Heun integration with dt = 1 s. Sample the predicted wind separately
             # for each aircraft so a lateral gradient can affect lane spacing.
             next_ve, next_vn, next_dh, *_ = _motion(case, t + 1, east + ve, response_heading + dh)
@@ -134,3 +243,67 @@ def run_survey(case: SurveyCase) -> SurveyResult:
     tracks = tuple(_track(case, i, *start) for i, start in enumerate(starts, start=1))
     errors = [s.cross_track_m for track in tracks for s in track.samples]
     return SurveyResult(case, tracks, max(map(abs, errors)), sqrt(sum(e*e for e in errors) / len(errors)))
+
+
+def compare_strategies(case: SurveyCase) -> dict[str, SurveyResult]:
+    """Run every strategy with the case's airspeed, layout, spacing, wind field and duration.
+
+    Only the strategy differs, so the starting positions and the wind field are
+    identical. Under shear the sampled wind still differs where the tracks part.
+    """
+    _validate(case)
+    return {strategy: run_survey(replace(case, strategy=strategy)) for strategy in STRATEGIES}
+
+
+def _outside(t0, e0, t1, e1, tolerance):
+    """Sub-intervals of [t0, t1] where the linearly interpolated |e| exceeds the tolerance."""
+    spans = []
+    for sign in (1.0, -1.0):
+        a, b = sign * e0 - tolerance, sign * e1 - tolerance
+        if a > 0 and b > 0:
+            spans.append((t0, t1))
+        elif a > 0 or b > 0:
+            crossing = t0 + (t1 - t0) * a / (a - b)
+            spans.append((t0, crossing) if a > 0 else (crossing, t1))
+    return spans
+
+
+def lane_metrics(track: SurveyTrack, tolerance_m: float) -> LaneMetrics:
+    """Peak, RMS and final lane error, time outside the tolerance and settling time.
+
+    RMS uses every sample including t = 0. Tolerance crossings are interpolated
+    linearly between samples. The settling time is the time after which the
+    error stays within the tolerance: 0 if it never leaves, None if the error is
+    still outside at the end of the run. Mean ground speed is the trapezoidal
+    time average; along-track progress is the northward distance flown.
+    """
+    if type(tolerance_m) not in (int, float) or not isfinite(tolerance_m) or tolerance_m <= 0:
+        raise ValueError("Lane tolerance must be a positive distance in metres.")
+    samples = track.samples
+    errors = [s.cross_track_m for s in samples]
+    spans = [span for a, b in zip(samples, samples[1:])
+             for span in _outside(a.time_s, a.cross_track_m, b.time_s, b.cross_track_m, tolerance_m)]
+    if abs(errors[-1]) > tolerance_m:
+        settling = None
+    else:
+        settling = max((end for _, end in spans), default=float(samples[0].time_s))
+    duration = samples[-1].time_s - samples[0].time_s
+    distance = fsum(0.5 * (a.groundspeed_mps + b.groundspeed_mps) * (b.time_s - a.time_s)
+                    for a, b in zip(samples, samples[1:]))
+    return LaneMetrics(
+        tolerance_m=float(tolerance_m),
+        peak_abs_m=max(map(abs, errors)),
+        rms_m=sqrt(fsum(e * e for e in errors) / len(errors)),
+        final_m=errors[-1],
+        time_outside_s=fsum(end - start for start, end in spans),
+        settling_time_s=settling,
+        mean_ground_speed_mps=distance / duration if duration else samples[0].groundspeed_mps,
+        along_track_m=samples[-1].north_m - track.start_north_m,
+    )
+
+
+def comparison_rows(results: dict[str, SurveyResult]):
+    """Rows for COMPARISON_COLUMNS: one per strategy, aircraft and sample."""
+    return [(strategy, track.name, s.time_s, s.east_m, s.north_m, s.heading_deg,
+             s.wind_east_mps, s.wind_north_mps, s.cross_track_m)
+            for strategy, result in results.items() for track in result.tracks for s in track.samples]

@@ -2,7 +2,11 @@ import math
 import unittest
 from dataclasses import replace
 
-from aerostudio.survey import SurveyCase, run_survey
+from unittest.mock import patch
+
+from aerostudio import survey
+from aerostudio.survey import (COMPARISON_COLUMNS, STRATEGIES, WINDS, SurveyCase, compare_strategies,
+                               comparison_rows, lane_metrics, run_survey)
 
 
 class SurveyTests(unittest.TestCase):
@@ -75,3 +79,102 @@ class SurveyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def rk4_reference(case, dt=0.05):
+    """Independent fourth-order Runge-Kutta solution of the steering equations in survey.py."""
+    speed, response = case.airspeed_mps, survey.HEADING_RESPONSE_S
+    lookahead, limit = survey.LINE_LOOKAHEAD_M, math.radians(survey.MAX_TURN_RATE_DEG_S)
+
+    def rates(t, east, heading):
+        wind_east, wind_north = survey._wind(case.wind, t, east)
+        crab = math.asin(-wind_east / speed)
+        if case.strategy == "Heading hold":
+            heading, turn = 0.0, 0.0
+        elif case.strategy == "Wind correction":
+            heading, turn = crab, 0.0
+        elif case.strategy == "Gradual wind correction":
+            turn = (crab - heading) / response
+        else:
+            turn = max(-limit, min(limit, (crab + math.atan2(-east, lookahead) - heading) / response))
+        east_speed = 0.0 if case.strategy == "Wind correction" else speed * math.sin(heading) + wind_east
+        return east_speed, speed * math.cos(heading) + wind_north, turn
+
+    state, positions = (0.0, 0.0, 0.0), [(0.0, 0.0)]
+    for second in range(case.duration_s):
+        for k in range(round(1 / dt)):
+            t, (east, north, heading) = second + k * dt, state
+            k1 = rates(t, east, heading)
+            k2 = rates(t + dt / 2, east + dt / 2 * k1[0], heading + dt / 2 * k1[2])
+            k3 = rates(t + dt / 2, east + dt / 2 * k2[0], heading + dt / 2 * k2[2])
+            k4 = rates(t + dt, east + dt * k3[0], heading + dt * k3[2])
+            state = tuple(x + dt / 6 * (a + 2 * b + 2 * c + d) for x, a, b, c, d in zip(state, k1, k2, k3, k4))
+        positions.append(state[:2])
+    return positions
+
+
+class SteeringComparisonTests(unittest.TestCase):
+    """README next step 2: compare the steering methods side by side."""
+
+    def test_every_strategy_and_wind_matches_a_runge_kutta_reference(self):
+        for strategy in STRATEGIES:
+            for wind in WINDS:
+                case = SurveyCase(strategy, wind, "Solo", duration_s=300)
+                samples = run_survey(case).tracks[0].samples
+                error = max(math.hypot(s.east_m - e, s.north_m - n)
+                            for s, (e, n) in zip(samples, rk4_reference(case)))
+                self.assertLess(error, 0.1, f"{strategy}, {wind}")
+
+    def test_calm_air_tracks_coincide_for_every_strategy(self):
+        results = compare_strategies(SurveyCase(wind="Calm", layout="Line abreast"))
+        self.assertEqual(tuple(results), STRATEGIES)
+        reference = [[(s.east_m, s.north_m) for s in t.samples] for t in results["Heading hold"].tracks]
+        for strategy, result in results.items():
+            self.assertEqual([[(s.east_m, s.north_m) for s in t.samples] for t in result.tracks],
+                             reference, strategy)
+
+    def test_readme_acceptance_in_a_steady_crosswind(self):
+        results = compare_strategies(SurveyCase(wind="Steady crosswind", airspeed_mps=35, duration_s=90))
+        metrics = {name: lane_metrics(result.tracks[0], 30.0) for name, result in results.items()}
+        self.assertAlmostEqual(metrics["Heading hold"].final_m, 540.0, places=9)
+        self.assertEqual(metrics["Wind correction"].peak_abs_m, 0.0)
+        self.assertAlmostEqual(metrics["Gradual wind correction"].final_m, 47.80, delta=0.01)
+        self.assertLess(abs(metrics["Line tracking"].final_m), 5.0)
+
+    def test_line_tracking_returns_to_the_lane(self):
+        for wind in ("Steady crosswind", "Sheared crosswind"):
+            for track in run_survey(SurveyCase("Line tracking", wind, "Line abreast")).tracks:
+                metrics = lane_metrics(track, 10.0)
+                self.assertIsNotNone(metrics.settling_time_s, f"{wind}, {track.name}")
+                self.assertLess(metrics.settling_time_s, 20.0)
+                self.assertLess(abs(metrics.final_m), 5.0)
+
+    def test_lane_metrics_against_hand_calculation(self):
+        # Heading hold in a steady 6 m/s crosswind drifts 6 m east every second.
+        track = run_survey(SurveyCase()).tracks[0]
+        metrics = lane_metrics(track, 30.0)
+        self.assertAlmostEqual(metrics.peak_abs_m, 540.0)
+        self.assertAlmostEqual(metrics.rms_m, 6 * math.sqrt(sum(t * t for t in range(91)) / 91))
+        self.assertAlmostEqual(metrics.time_outside_s, 85.0)  # 30 m is crossed at 5 s
+        self.assertIsNone(metrics.settling_time_s)
+        self.assertAlmostEqual(metrics.mean_ground_speed_mps, math.hypot(35, 6))
+        self.assertAlmostEqual(metrics.along_track_m, 35 * 90)
+        held = lane_metrics(run_survey(SurveyCase("Wind correction")).tracks[0], 30.0)
+        self.assertEqual((held.time_outside_s, held.settling_time_s), (0.0, 0.0))
+        for bad in (0, -1, float("nan"), "5"):
+            with self.assertRaises(ValueError):
+                lane_metrics(track, bad)
+
+    def test_comparison_rows_cover_every_strategy_aircraft_and_second(self):
+        case = SurveyCase(layout="Staggered", duration_s=60)
+        rows = comparison_rows(compare_strategies(case))
+        self.assertEqual(len(rows), len(STRATEGIES) * 2 * (case.duration_s + 1))
+        self.assertTrue(all(len(row) == len(COMPARISON_COLUMNS) for row in rows))
+        self.assertEqual({row[0] for row in rows}, set(STRATEGIES))
+
+    def test_wind_at_or_above_airspeed_is_rejected(self):
+        with patch.dict(survey.WIND_PEAK_EAST_MPS, {"Steady crosswind": 35.0}):
+            with self.assertRaisesRegex(ValueError, "not below"):
+                run_survey(SurveyCase(airspeed_mps=35))
+        with self.assertRaises(ValueError):
+            survey._crab_angle(36.0, 35.0)

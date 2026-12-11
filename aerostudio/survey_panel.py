@@ -38,6 +38,8 @@ from PySide6.QtWidgets import (
 from .survey import (
     HEADING_RESPONSE_S,
     LAYOUTS,
+    LINE_LOOKAHEAD_M,
+    MAX_TURN_RATE_DEG_S,
     STRATEGIES,
     WINDS,
     SurveyCase,
@@ -586,6 +588,14 @@ class SurveyPanel(QWidget):
             strategy = "Heading hold points due north as the wind moves the aircraft."
         elif self.result.case.strategy == "Wind correction":
             strategy = "Ideal wind correction instantly sets heading to cancel local eastward wind velocity."
+        elif self.result.case.strategy == "Line tracking":
+            crab = math.degrees(math.asin(-s.wind_east_mps / s.airspeed_mps))
+            steer = math.degrees(math.atan2(-s.cross_track_m, LINE_LOOKAHEAD_M))
+            strategy = (
+                f"Line tracking aims at its lane {LINE_LOOKAHEAD_M:g} m ahead. Commanded heading = crab angle "
+                f"{crab:+.1f}° + atan2(−e, {LINE_LOOKAHEAD_M:g} m) {steer:+.1f}° = {(crab + steer) % 360:.1f}°, "
+                f"followed with an {HEADING_RESPONSE_S:g} s time constant and at most {MAX_TURN_RATE_DEG_S:g}°/s."
+            )
         else:
             target = math.degrees(math.asin(-s.wind_east_mps / s.airspeed_mps)) % 360
             strategy = (
