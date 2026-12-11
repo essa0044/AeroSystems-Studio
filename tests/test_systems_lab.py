@@ -1,4 +1,4 @@
-"""Systems lab results when no battery is connected (review finding SC-05)."""
+"""Systems lab results without a battery (SC-05) and user text shown as text (SHELL-17)."""
 import csv
 import os
 import tempfile
@@ -8,10 +8,12 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QApplication, QFileDialog
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from aerostudio import model
+from aerostudio.editor import Editor
 from aerostudio.experiments import Experiments
 
 TEAL = QColor("#087b73").rgb()
@@ -88,6 +90,48 @@ class NoStorageTests(unittest.TestCase):
         self.assertTrue(rows)
         self.assertTrue(all(row["soc_pct"] == "" for row in rows))
         self.assertTrue(all(row["temp_c"] != "" for row in rows))
+
+
+class UserTextTests(unittest.TestCase):
+    """Names from shared project files display as text, never as markup (review finding SHELL-17)."""
+
+    NAME = '<h1 style="color:red">Spoofed</h1><img src="wallpaper.png">'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_systems_legend_shows_project_name_as_text(self):
+        panel = Experiments()
+        try:
+            project = model.default_project()
+            project.name = self.NAME
+            panel.bind(project)
+            panel.run()
+            self.assertEqual(panel.legend.textFormat(), Qt.PlainText)
+            self.assertIn(self.NAME, panel.legend.text())
+        finally:
+            panel.deleteLater()
+
+    def test_remove_confirmation_shows_label_as_text(self):
+        editor = Editor()
+        seen = []
+
+        def answer(box):
+            seen.append((box.text(), box.textFormat()))
+            return QMessageBox.No
+
+        try:
+            project = model.default_project()
+            project.components[0].label = self.NAME
+            editor.bind(project)
+            count = len(project.components)
+            with patch.object(QMessageBox, "exec", answer):
+                editor.delete()
+            self.assertEqual(seen, [(f"Remove {self.NAME} from this aircraft?", Qt.PlainText)])
+            self.assertEqual(len(project.components), count)
+        finally:
+            editor.deleteLater()
 
 
 if __name__ == "__main__":

@@ -225,11 +225,17 @@ class Editor(QWidget):
             self.install_component(choices.selected_kind)
         dialog.deleteLater()
 
+    def confirm_removal(self, part):
+        box = QMessageBox(QMessageBox.Question, "Remove installation",
+                          f"Remove {part.label} from this aircraft?", QMessageBox.Yes | QMessageBox.No, self)
+        box.setTextFormat(Qt.PlainText)  # labels come from shared project files
+        return box.exec() == QMessageBox.Yes
+
     def delete(self):
         part = self.current
         if part is None:
             return
-        if QMessageBox.question(self, "Remove installation", f"Remove {part.label} from this aircraft?") == QMessageBox.Yes:
+        if self.confirm_removal(part):
             self.project.components.remove(part)
             self.bind(self.project)
             self.changed.emit()

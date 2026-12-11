@@ -199,6 +199,7 @@ class Experiments(QWidget):
         self.plot.inspect_fraction.connect(self.inspect_chart)
         details.addWidget(self.plot, 1)
         self.legend = label("", "muted")
+        self.legend.setTextFormat(Qt.PlainText)  # project names come from shared files
         self.legend.setWordWrap(True)
         details.addWidget(self.legend)
         self.note = label("One ideal DC bus, lossless storage and one bay temperature. "
