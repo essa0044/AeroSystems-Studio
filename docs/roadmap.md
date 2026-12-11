@@ -122,7 +122,7 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SC-04 | Tests | Medium | Five of six deliberate physics changes (no charging, halved bay capacity, Euler step, unscaled heat, unscaled fan cooling, higher passive conductance) pass the suite. | Open |
 | SC-05 | Systems lab | Medium | With no battery connected the lab reports "Final charge 0.0 %" and draws a flat zero line. | Fixed |
 | FS-1 | Cessna flight | Medium | The default throttle experiment enters an unexplained descending right turn (heading 31.7° and −256 ft at 40 s). | Open |
-| FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Open |
+| FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Fixed |
 | FS-3 | Tests | Medium | No golden-value JSBSim tests; a mirrored-wind change passes. | Open |
 | SHELL-02 | Release | Medium | No licence or third-party notices, although the build redistributes GPL-2.0 airfoil data and LGPL Qt and JSBSim libraries. | Open |
 | ENG-AERO-1 | Aerodynamics | Medium | Reset from level-lift mode leaves the angle of attack at 2.65°. | Fixed |

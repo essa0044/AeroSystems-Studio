@@ -510,6 +510,7 @@ class SurveyPanel(QWidget):
         self.track.blockSignals(False)
         self.spacing.setEnabled(self.track.count() > 1)
         self.slider.setMaximum(case.duration_s * 10)
+        self.slider.setPageStep(max(10, case.duration_s * 10 // 20))  # a groove click moves 5 %
         self.map.set_runs(self.result, self.baseline)
         self._seek(0)
         self._describe_comparison()

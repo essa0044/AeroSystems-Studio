@@ -202,6 +202,8 @@ class FlightReplay(QWidget):
         super().__init__()
         self.times = []
         self.shown_sample = None
+        self.origin_ms = 0
+        self._ticking = False
         self.clock = QElapsedTimer()
         self.timer = QTimer(self)
         self.timer.setInterval(65)
@@ -244,6 +246,7 @@ class FlightReplay(QWidget):
         self.shown_sample = None
         self.view.set_result(result)
         self.slider.setRange(0, round(self.times[-1]*1000))
+        self.slider.setPageStep(max(1000, round(self.times[-1]*1000 / 20)))  # a groove click moves 5 %
         self.slider.setValue(0)
         self.play.setEnabled(True)
         self.slider.setEnabled(True)
@@ -254,6 +257,10 @@ class FlightReplay(QWidget):
     def _seek(self, value):
         if not self.times:
             return
+        if self.timer.isActive() and not self._ticking:
+            # A click or key press moved the timeline during playback: continue from there.
+            self.origin_ms = value
+            self.clock.start()
         t = value/1000
         i = max(0, bisect_right(self.times, t + 1e-8)-1)
         denom = self.times[i+1]-self.times[i] if i+1 < len(self.times) else 0
@@ -290,7 +297,11 @@ class FlightReplay(QWidget):
 
     def _tick(self):
         target = self.origin_ms + self.clock.elapsed() * self.speed.currentData()
-        self.slider.setValue(min(target, self.slider.maximum()))
+        self._ticking = True
+        try:
+            self.slider.setValue(min(target, self.slider.maximum()))
+        finally:
+            self._ticking = False
         if target >= self.slider.maximum():
             self.pause()
 
