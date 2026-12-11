@@ -155,6 +155,18 @@ class Editor(QWidget):
         finally:
             self.loading = False
 
+    def commit_pending(self):
+        """Apply inspector text that is still being typed.
+
+        The spin boxes do not track keystrokes and the name applies on Enter or focus
+        change, so a value typed just before Save, Open, New or Close would otherwise be lost.
+        """
+        if self.loading or self.current is None:
+            return
+        for spin in (self.station, self.mass, self.load, self.generation, self.capacity):
+            spin.interpretText()
+        self.write()
+
     def write(self, *args):
         p = self.current
         if self.loading or p is None:

@@ -116,7 +116,7 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 
 | ID | Area | Severity | Finding | Status |
 | --- | --- | --- | --- | --- |
-| SHELL-01 | Configuration | High | Typed but unconfirmed inspector edits (spin boxes and name) are lost on Save, Save As or close, because the fields commit only on Enter or focus change. | Open |
+| SHELL-01 | Configuration | High | Typed but unconfirmed inspector edits (spin boxes and name) are lost on Save, Save As or close, because the fields commit only on Enter or focus change. | Fixed |
 | SC-01 | Trade studies | Medium | The study fingerprint covers the project file only: catalogue or solver changes go undetected, `studio_version` is not checked, and cosmetic edits (480 against 480.0, labels) trip it. | Open |
 | SC-03 | Trade studies | Medium | Bench-CSV import rejects `;` and tab delimiters, spaces after commas, trailing empty columns and comment lines with a misleading message, and silently drops extra fields. | Open |
 | SC-04 | Tests | Medium | Five of six deliberate physics changes (no charging, halved bay capacity, Euler step, unscaled heat, unscaled fan cooling, higher passive conductance) pass the suite. | Open |

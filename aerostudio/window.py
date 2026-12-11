@@ -201,6 +201,7 @@ class Studio(QMainWindow):
         self.statusBar().showMessage(f"  {status}    ·    {self.path or 'Local workspace'}")
 
     def confirm_changes(self):
+        self.editor.commit_pending()
         if not self.dirty:
             return True
         box = QMessageBox
@@ -247,6 +248,7 @@ class Studio(QMainWindow):
             self.bind(project, Path(path))
 
     def save(self, checked=False, *, choose=False):
+        self.editor.commit_pending()
         target = self.path
         if choose or target is None:
             filename, _ = QFileDialog.getSaveFileName(self, "Save aircraft project",
