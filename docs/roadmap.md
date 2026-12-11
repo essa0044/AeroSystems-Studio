@@ -1,0 +1,142 @@
+# Roadmap
+
+*December 2026. Based on a code review of `codex/engineering-workbench` by four reviewers, each high and medium finding re-checked by an independent verifier, and a survey of about 60 tools in four market segments. Finding IDs such as SC-01 refer to the [review log](#review-log) at the end of this page.*
+
+## Summary
+
+Studio's models are numerically sound and honestly documented. Every figure quoted in the README and guides reproduces exactly. The systems solver matches an independent fine-step reference to 5e-9 °C, the survey integrator stays within 0.09 m of RK4 over 300 s, the atmosphere matches the 1976 standard to 1e-6 Pa, and JSBSim runs are bit-for-bit reproducible.
+
+What holds Studio back is trust plumbing and reach. A study fingerprint misses catalogue and solver changes, most deliberate physics changes still pass the test suite, typed edits can be lost on save, there is no licence or package, and the evidence theme does not yet pay off in features users can act on: uncertainty, side-by-side comparison, and scoring predictions against measurements.
+
+No open, student-friendly tool links where a number came from, how aircraft systems interact, and how well predictions match measurements. Studio should own that gap: **an open, offline evidence workbench for aircraft systems — predict, test, reconcile.**
+
+## Where Studio stands
+
+| Area | Verified strengths | Confirmed problems | Largest gap |
+| --- | --- | --- | --- |
+| Systems core | Fault and battery events land at exact times; bay temperature uses the exact exponential solution; the energy audit closes to 1e-9 Wh; 40 fuzzed malformed projects are all rejected cleanly | Study fingerprint ignores catalogue and solver changes and the recorded version (SC-01); bench-CSV import rejects `;`, tab and Excel files with a misleading message (SC-03); five of six deliberate physics mutations pass the suite (SC-04); "0.0 % charge" when no battery is connected (SC-05) | Electrical load analysis by flight phase; rate- and temperature-dependent battery capacity |
+| Flight and survey | C172P runs are reproducible and take 13–42 ms; replay attitude equals an independent direction-cosine matrix; every README survey number reproduces | The default throttle experiment enters an unexplained descending turn (FS-1); timeline clicks move 10 ms and flight-replay seeks are reverted during playback (FS-2, SHELL-07); no golden-value or wind-sign tests (FS-3) | Side-by-side steering comparison (README step 2); validation against flight logs |
+| Engineering labs | Atmosphere and beam exact against closed form; the documented hold-out check reproduces | Reset restores the wrong angle (ENG-AERO-1); interpolation passes silently through the Re 60,000 laminar-bubble jump (ENG-AERO-3); no stall margin near the end of the data (ENG-AERO-4); a "passes" message for beams that would yield or buckle (ENG-STR-1) | A second airfoil, propeller data, static margin |
+| Shell and release | Atomic saves; bounded loaders survived 6,500 fuzzed inputs; flights and studies run off the GUI thread; 86 % branch coverage | Typed but uncommitted edits are lost on save or close (SHELL-01, high); disabled controls look enabled, focus is invisible and dark mode breaks links (SHELL-03…06); guides read from outside the package (SHELL-08); no licence or third-party notices (SHELL-02) | Packaged Windows build; first-run guidance; report export |
+| Repository | Linear history; CI on Windows and Ubuntu | `main` holds one of four commits; version 0.3.0 has no tag (SHELL-22) | — |
+
+## Market position
+
+**What exists.** Four groups of tools, none of which connect:
+
+- Single-discipline solvers that students already use: XFLR5 (marked abandoned in June 2026), flow5 (GPL since January 2026), AVL, XFOIL, OpenVSP/VSPAERO.
+- Code-first research frameworks: RCAIDE, AeroSandbox, OpenConcept, NASA Aviary. Powerful, but driven by writing code, with batteries modelled from lookup tables.
+- Commercial suites with capped student editions: Simulink/Simscape (student licences annual-only since January 2026), Dymola, Amesim (watermarked student edition), Capital Load Analyzer, AAA, RDS. Their examples rarely show test data.
+- Closed calculators and planners: eCalc (stated accuracy ±10–15 %, a random 20 % of the database in the free demo), QGroundControl, Mission Planner, UgCS and DJI tools, which plan surveys in still air. Log viewers display flights but never score a model against them.
+
+**What nobody does.**
+
+- *Provenance.* No tool records whether a number is measured, derived, assumed or synthetic, or where it came from.
+- *Coupling.* Aerodynamics tools ignore power, energy and heat; systems tools ignore the mission; planners ignore wind.
+- *Validation.* Tools validate against other tools (NeuralFoil against XFOIL, Aviary against GASP/FLOPS). Nobody makes it easy to score a prediction against a measurement with one condition withheld.
+
+**Why now.**
+
+- The AIAA Design/Build/Fly 2026–27 rules score a "methodology for prediction of airplane performance (include capabilities and uncertainties)" and the comparison of test results with predictions. No common student tool supports either.
+- Licences are unstable: perpetual MATLAB student licences ended, CEASIOMpy went proprietary, PIX4Dcapture Pro was retired and Gazebo Classic reached end of life. Educators want open, stable, offline tools.
+- Engineers trust AI least for simulation set-up and V&V (16–17 % high trust, IoT Analytics, September 2026), and benchmarks show agents running cases they do not solve correctly. A tool that checks and explains numbers is the right partner for AI, not a competitor.
+- Universities restrict cloud AI for controlled data, which favours offline tools.
+
+**Principles.**
+
+1. *Evidence first.* Every number carries its basis and source, every model states where it is valid, and every prediction can be scored against a measurement.
+2. *Integrate rather than re-implement.* Import results from XFLR5/flow5, XFOIL/NeuralFoil, AVL, VSPAERO and autopilot logs with their tool version and validity range. Compete on evidence and coupling, not on solvers.
+3. *Student-sized and offline.* One download, no account, no licence server, and it runs on a school laptop.
+4. *Agents propose, Studio verifies.* Automation interfaces return fingerprints and evidence with every number.
+
+## Phases
+
+### Phase 1 — Trust and the comparison lab
+
+In progress on branch `claude/roadmap-phase-1`.
+
+| Work | Why | How to check it |
+| --- | --- | --- |
+| **1.1 Steering comparison lab** (README step 2). Run every steering method against identical airspeed, starting geometry and wind. Show cross-track error over time beside the replay, with per-aircraft peak, RMS, final error, time outside a tolerance and settling time. Add a fourth, line-tracking method that steers back to its lane, CSV export, and versioned scenario files. | No planner or SITL setup scores guidance; controls labs need hardware and MATLAB. | Calm-air tracks coincide. At 35 m/s and a steady 6 m/s crosswind, heading hold drifts 540 m in 90 s, ideal correction stays on its line and gradual correction keeps 47.80 m. Every track agrees with an RK4 reference within 0.1 m. |
+| **1.2 Evidence-weighted uncertainty.** Turn each input's evidence basis into an uncertainty, propagate it through the systems solver with a seeded Monte Carlo run, show 5–95 % bands, rank the assumptions that dominate each outcome and name the measurement that would narrow it. | Design/Build/Fly scores "capabilities and uncertainties"; NASA-STD-7009B asks for stated credibility; no competitor turns provenance into ranges. | Zero uncertainty reproduces the deterministic run; the same seed reproduces the bands exactly; battery capacity ranks first for time-to-empty in the outage example. |
+| **1.3 Systems and study fixes.** A model fingerprint covering the catalogue, solver constants and version, checked by the re-runner (SC-01, SHELL-14); tolerant bench-CSV import (SC-03); exact physics regression values (SC-04); the no-battery display (SC-05) and smaller fixes. | Reproducible studies are the product's promise. | Each of the six physics mutations from the review now fails a test; a study re-run after a catalogue change is refused or flagged. |
+| **1.4 Lab fixes.** Reset; interpolation in log Reynolds number and log drag (hold-out drag error falls from +39 % to +11 %); flagged steep segments; a stall margin; yield, safety factor and lateral-torsional buckling with sourced allowables. | Students rely on these numbers. | Regression tests for each finding; documented hold-out figures regenerated from code. |
+| **1.5 Flight fixes.** Explain and instrument the default throttle experiment (heading, sideslip and track channels, optional wings-level hold), fix replay seeking, and pin trajectories and the wind sign. | The headline image shows an unexplained turn. | Golden-value tests: 15 kt hold-trim drifts east more than 300 m; the default case loses 255 ± 10 ft by 40 s. |
+| **1.6 Shell.** Never lose typed edits; visible focus and disabled states; accessible names; a pinned light scheme; a page registry; a Help menu with About, licences and F1 guides; a crash dialog and log. | Accessibility and data safety. | A GUI test types without pressing Enter and saves; every input has an accessible name. |
+| **1.7 Release groundwork** (README step 4). `pyproject.toml` and entry point; third-party notices and terms for the bundled data; guides that work when packaged; a PyInstaller build with a smoke test in CI; lint and coverage gates; clearer launcher errors. | Students need a download that works on a clean machine. | CI builds a Windows folder that starts, opens every workspace and every guide. Publishing waits for the licence decision. |
+
+### Phase 2 — Systems realism
+
+| Work | Why | How to check it |
+| --- | --- | --- |
+| **2.1 Teaching-grade electrical load analysis.** Loads per bus (main, essential), per flight phase (ground, engine start, taxi, take-off and climb, cruise, approach and landing, emergency) and per time band (5 s, 5 min, continuous). Normal, generator-failed and emergency states; priority load shedding; emergency battery endurance against a stated target; the AC 43.13-1B 80 % check labelled as a rule of thumb rather than a load analysis. Follows the ASTM F2490 and MIL-E-7016F structure. Requires project schema 2 with migration from schema 1. | Professional load-analysis tools are enterprise-only and many analyses still live in spreadsheets. Proportional sharing runs every load at the same fraction; shedding the 135 W survey sensor after an outage stretches battery time from 27.7 to 42.4 minutes, a core teaching point. | Version 1 projects open unchanged; a worked example matches a hand-built load table; the essential bus stays powered after any single source failure. |
+| **2.2 Battery realism.** Capacity that depends on discharge rate (a Peukert fit to two datasheet points), temperature derating, optional PyBaMM cell models with their citations. | The bench example uses the 20-hour capacity for a 5-hour discharge: endurance falls from 5.95 h to 5.17 h and unserved energy rises by half (SC-02). | Matches the datasheet's two rated points; README step 3 discharge curves within stated error. |
+| **2.3 Bus voltage, current and converter losses**, with wire sizing and voltage drop from component stations. | Equipment rated at 5, 12, 14 and 28 V shares one ideal bus. | Current and voltage drop per load against hand calculation. |
+| **2.4 CG envelope and pitch inertia** for the synthetic airframe. | A student cannot tell whether a loading is acceptable. | Out-of-envelope loadings are flagged. |
+
+### Phase 3 — Predict, test, reconcile
+
+| Work | Why | How to check it |
+| --- | --- | --- |
+| **3.1 Prediction records.** Freeze a prediction with its uncertainty and configuration fingerprint before a test. | Prediction before testing is what makes a lab credible and what Design/Build/Fly scores. | A record cannot be edited after measurements are attached. |
+| **3.2 Bring-your-own-data importers** with provenance: bench voltage, current and power; thrust stands; TecQuipment VDAS and Quanser exports; ArduPilot `.bin`, PX4 `.ulg` and GPX tracks. Label each signal measured, estimated or commanded. | Hardware vendors keep analysis in their own tools; log viewers never score a model. | Round-trip tests on public sample files. |
+| **3.3 Reconciliation report.** Predicted-versus-measured plots, bias and RMSE with one condition withheld, and a differences-and-improvements table that maps to the Design/Build/Fly rubric, exported as HTML or PDF. | Students hand in reports; the rubric asks for exactly this. | A teammate reproduces every number in the report from the exported bundle. |
+| **3.4 Validation datasets** (README steps 1 and 3). The benchtop recording; a second UIUC airfoil through a dataset registry; battery discharge curves at several loads; a cantilever load–deflection series; public flight logs. | Every workspace needs at least one measured comparison. | Each dataset reports the error on a withheld condition and the range it supports. |
+| **3.5 Grader and lab bundles.** Re-run submissions headlessly, check tolerances and give each student their own parameters. | Instructors cannot trust unsupervised reports. | Batch re-run of a class set with a mismatch report. |
+
+### Phase 4 — Design loop
+
+- **4.1 Electric endurance chain.** Drag polar, power required, measured propeller data from the UIUC database, motor and controller losses, battery and bay temperature, each step labelled measured or assumed. An evidence-graded alternative to closed calculators.
+- **4.2 Static margin** from a lifting-line or vortex-lattice model, or a neutral point imported from AVL or flow5, updating as equipment moves.
+- **4.3 Importers** for XFLR5/flow5, XFOIL/NeuralFoil, AVL and VSPAERO results, with tool version and validity range.
+- **4.4 Survey quality.** Lawnmower missions with bank-limited turns, sensor footprint, sidelap and coverage gaps under wind, and energy per leg.
+
+### Phase 5 — Ecosystem and AI
+
+- **5.1 Agent-safe interface.** A headless command line and an MCP server exposing run, compare and evidence tools. Every answer carries a fingerprint and its evidence.
+- **5.2 Grounded tutor (optional).** Answers only from Studio's equations, inspector text and evidence register, cites them, and works with a local model or the user's own key.
+- **5.3 Interchange.** QGroundControl `.plan` and SITL wind and fault parameters; JSBSim aircraft export with per-coefficient provenance; FMI/FMU; SysML v2 text.
+
+## Decisions for the owner
+
+1. **Licence.** This blocks the student release. A permissive licence such as Apache-2.0 or MIT for Studio's code maximises course adoption; GPL-3.0-or-later keeps derivatives open. Either way, `aerostudio/data/uiuc_e387/` stays under GPL-2.0 and the UIUC terms as a separately licensed data folder.
+2. **Integration.** Fast-forward `main` to `codex/engineering-workbench`, tag v0.3.0, then review Phase 1 as a pull request.
+3. **Release form.** An unsigned ZIP built by CI first; an installer and code signing later.
+
+## Measures of progress
+
+- Every workspace has at least one measured dataset with a withheld-condition error.
+- Every deliberate solver change in the mutation list fails a test.
+- A new user completes the steering comparison and the instrumentation study from the packaged build on a clean Windows machine in under 30 minutes.
+- An exported study re-runs byte-for-byte on another machine, and a changed model is detected rather than silently accepted.
+
+## Review log
+
+Confirmed findings from the December 2026 review. An independent verifier reproduced each high and medium finding. Status changes as fixes land; each fixing commit names the ID.
+
+| ID | Area | Severity | Finding | Status |
+| --- | --- | --- | --- | --- |
+| SHELL-01 | Configuration | High | Typed but unconfirmed inspector edits (spin boxes and name) are lost on Save, Save As or close, because the fields commit only on Enter or focus change. | Open |
+| SC-01 | Trade studies | Medium | The study fingerprint covers the project file only: catalogue or solver changes go undetected, `studio_version` is not checked, and cosmetic edits (480 against 480.0, labels) trip it. | Open |
+| SC-03 | Trade studies | Medium | Bench-CSV import rejects `;` and tab delimiters, spaces after commas, trailing empty columns and comment lines with a misleading message, and silently drops extra fields. | Open |
+| SC-04 | Tests | Medium | Five of six deliberate physics changes (no charging, halved bay capacity, Euler step, unscaled heat, unscaled fan cooling, higher passive conductance) pass the suite. | Open |
+| SC-05 | Systems lab | Medium | With no battery connected the lab reports "Final charge 0.0 %" and draws a flat zero line. | Open |
+| FS-1 | Cessna flight | Medium | The default throttle experiment enters an unexplained descending right turn (heading 31.7° and −256 ft at 40 s). | Open |
+| FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Open |
+| FS-3 | Tests | Medium | No golden-value JSBSim tests; a mirrored-wind change passes. | Open |
+| SHELL-02 | Release | Medium | No licence or third-party notices, although the build redistributes GPL-2.0 airfoil data and LGPL Qt and JSBSim libraries. | Open |
+| ENG-AERO-1 | Aerodynamics | Medium | Reset from level-lift mode leaves the angle of attack at 2.65°. | Open |
+| ENG-AERO-3 | Aerodynamics | Medium | Interpolation passes silently through the laminar-bubble jump at Re 59,885 (lift slope 0.258 per degree between 7.11° and 8.29°). | Open |
+| ENG-AERO-4 | Aerodynamics | Medium | No stall margin: a 6.8 kg glider is accepted at CL 1.2097 against a data maximum of 1.2180. | Open |
+| ENG-STR-1 | Structures | Medium | The cue says a beam "passes" when it is stressed beyond yield or deep enough to buckle sideways. | Open |
+| SHELL-03 | Theme | Medium | Disabled inputs look enabled. | Open |
+| SHELL-04 | Theme | Medium | Spin-box arrows are hidden, input borders reach 1.65:1 contrast and checkboxes are faint. | Open |
+| SHELL-05 | Accessibility | Medium | Buttons show no keyboard focus; 17 of 56 inputs lack accessible names. | Open |
+| SHELL-06 | Theme | Medium | The palette is partial, so Windows dark mode leaks into links and other roles. | Open |
+| SHELL-08 | Release | Medium | Guides read documents from outside the package, which breaks packaged builds. | Open |
+| SHELL-09 | Code | Medium | Five chart classes duplicate about 300 lines with inconsistent ticks. | Open |
+| SHELL-10 | Code | Medium | Workspaces are addressed by numeric page indices; `science.py` calls private model functions. | Open |
+| SHELL-11 | CI | Medium | CI runs no lint, coverage or start-up smoke test. | Open |
+| SC-02 | Systems model | Gap | Battery capacity does not depend on discharge rate. A documented simplification, not a defect; see roadmap item 2.2. | Planned |
+
+Low-severity findings: negative-zero watts in readouts (SC-06); validation errors without the installation's name, and faults scheduled after the run ends (SC-07); project overrides not marked in exported evidence (SC-08); file permissions on POSIX saves (SC-09); the wind direction label (FS-4); accumulated time noise (FS-5); scenario files without a model version (FS-6); pooled survey metrics and the playhead reset on rebuild (FS-7); an unguarded arcsine for winds near airspeed (FS-8); survey test gaps (FS-9); interpolation linear in Reynolds number (ENG-AERO-2); aspect-ratio boundary, out-of-range polar, loader errors and CSV provenance (ENG-AERO-5 to 8); beam baseline and export, and attribute names that shadow Qt methods (ENG-STR-2, ENG-STR-3); and shell items SHELL-12 to SHELL-22, including a stale README screenshot, the unbundled Inter font, plain-text rendering of user labels and the missing v0.3.0 tag.
