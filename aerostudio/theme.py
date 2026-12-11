@@ -1,5 +1,20 @@
-from PySide6.QtGui import QFont, QColor, QPalette
+from PySide6.QtGui import QFont, QColor, QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QFrame, QVBoxLayout
+
+
+# Inter is the design font but is not bundled. A missing family silently falls back to whatever
+# Qt matches first (Tahoma on Windows, a symbol font offscreen), so use the first installed one.
+UI_FONTS = ("Inter", "Segoe UI", "Helvetica Neue", "Cantarell", "Noto Sans", "DejaVu Sans", "Arial")
+
+
+def ui_font(size=10):
+    installed = set(QFontDatabase.families())
+    for family in UI_FONTS:
+        if family in installed:
+            return QFont(family, size)
+    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
+    font.setPointSize(size)
+    return font
 
 
 def label(text="", role=""):
@@ -35,7 +50,7 @@ def apply_theme(app: QApplication):
                         (QPalette.ToolTipText, "#152d38")]:
         palette.setColor(role, QColor(color))
     app.setPalette(palette)
-    app.setFont(QFont("Inter", 10))
+    app.setFont(ui_font())
     app.setStyleSheet("""
         QMainWindow, QStackedWidget {background: #eff3f5;}
         QWidget {color: #172e38;}
