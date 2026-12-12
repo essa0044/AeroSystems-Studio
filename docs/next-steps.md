@@ -31,7 +31,7 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 
 ## Next tasks, in order
 
-Done since this page was first written: the wing study's speed margin (ENG-AERO-4, db6f3f0); disabled states, spin-box arrows, outline contrast and a complete palette (SHELL-03, SHELL-04, SHELL-06, c4a2677); button focus rings and accessible names for every input (SHELL-05, 90002e7); yield, safety-factor and lateral-torsional buckling checks with sourced strengths in the structures lab (ENG-STR-1, 66dc88b); quitting Studio soon after a trainer flight no longer crashes it (SHELL-23); separate Windows and Ubuntu CI results with a working crash backtrace (SHELL-24); bench traces saved as Excel Unicode Text with decimal commas (SC-10).
+Done since this page was first written: the wing study's speed margin (ENG-AERO-4, db6f3f0); disabled states, spin-box arrows, outline contrast and a complete palette (SHELL-03, SHELL-04, SHELL-06, c4a2677); button focus rings and accessible names for every input (SHELL-05, 90002e7); yield, safety-factor and lateral-torsional buckling checks with sourced strengths in the structures lab (ENG-STR-1, 66dc88b); quitting Studio soon after a trainer flight no longer crashes it (SHELL-23); separate Windows and Ubuntu CI results with a working crash backtrace (SHELL-24); bench traces saved as Excel Unicode Text with decimal commas (SC-10); feeder exports with a unit on every quantity and the true collapse limit (SC-11, SC-12).
 
 The shared branch includes the survey scenario version check (FS-6) and the desktop shell work through commit `f3f339f`. Exercise them by saving and reopening a Survey flight scenario and pressing F1 in each workspace. The Help menu includes the third-party notices.
 

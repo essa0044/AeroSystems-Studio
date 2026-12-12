@@ -1,13 +1,12 @@
 """Explore voltage, current and loss on one regulated DC branch."""
 import csv
 import io
-from dataclasses import asdict
 
 from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker, Qt
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QScrollArea, QVBoxLayout, QWidget)
 
-from .dc_feeder import Feeder, calculate_feeder
+from .dc_feeder import Feeder, calculate_feeder, export_rows
 from .model import effective_spec
 from .theme import button, caption, card, label, warn
 
@@ -191,15 +190,9 @@ class FeederPanel(QWidget):
         path, _ = QFileDialog.getSaveFileName(self, "Export feeder calculation", "dc-feeder.csv", "CSV files (*.csv)")
         if not path:
             return
+        installed = (self.source.currentData(), self.load.currentData()) if self.mode.currentIndex() == 1 else ()
         data = io.StringIO(newline="")
-        writer = csv.writer(data)
-        writer.writerow(("quantity", "value"))
-        writer.writerow(("circuit", self.mode.currentText()))
-        if self.mode.currentIndex() == 1:
-            writer.writerow(("source_id", self.source.currentData()))
-            writer.writerow(("load_id", self.load.currentData()))
-        writer.writerows(asdict(self.case).items())
-        writer.writerows(asdict(self.result).items())
+        csv.writer(data).writerows(export_rows(self.case, self.result, self.mode.currentText(), *installed))
         raw = data.getvalue().encode("utf-8")
         file = QSaveFile(path)
         if not file.open(QIODevice.WriteOnly) or file.write(raw) != len(raw) or not file.commit():

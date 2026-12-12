@@ -53,6 +53,8 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - Survey and Cessna flight readouts never show a negative zero such as -0.0 m or -0 ft/min, and a heading just west of north reads 000.0° instead of 360.0°.
 - Names and IDs read from project files are shown as plain text, never interpreted as markup, in labels, confirmations, tooltips and error messages (SHELL-17).
 - When Inter is not installed, the application uses the first installed interface font instead of an arbitrary fallback. Labels painted in the 3D view, the replays and the charts follow the same font (SHELL-13).
+- The DC feeder export puts the unit of every quantity in its name, such as `area_mm2`, `loop_ohm` and `efficiency_fraction`. Converter efficiency used to appear as `efficiency,0.8` with no unit while the panel shows 80%. The export also adds the assumption rows the guide promised: copper resistivity in Ω·mm²/m at 20 °C with no temperature correction, and a loop length of twice the one-way length (SC-11).
+- When a conductor is too thin for the DC feeder to supply its load, the message gives the real limit: no operating point exists once the loop resistance exceeds V²/(4P). In the worked 12 V case that happens below 0.0331 mm² per conductor, where the converter input has fallen to 6 V. The message used to quote 0.284 mm², the area for the 3% drop budget, which it now names separately (SC-12).
 
 ### Tests
 

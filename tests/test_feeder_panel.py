@@ -9,6 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
+from aerostudio.dc_feeder import export_rows
 from aerostudio.feeder_panel import FeederPanel
 from aerostudio.model import Project, make_component
 
@@ -49,7 +50,11 @@ class FeederPanelTests(unittest.TestCase):
             with patch("aerostudio.feeder_panel.QFileDialog.getSaveFileName", return_value=(str(target), "")):
                 p.export.click()
             with target.open(encoding="utf-8", newline="") as stream:
-                data = {row["quantity"]: row["value"] for row in csv.DictReader(stream)}
+                written = list(csv.reader(stream))
+        self.assertEqual(written, [[str(value) for value in row]
+                                   for row in export_rows(p.case, p.result, "12 V reference bench")])
+        data = dict(written[1:])
         self.assertAlmostEqual(float(data["source_w"]), 12)
         self.assertAlmostEqual(float(data["converter_loss_w"]), 2.38)
         self.assertAlmostEqual(float(data["one_way_m"]), 2.9)
+        self.assertEqual(float(data["efficiency_fraction"]), 0.8)
