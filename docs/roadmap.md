@@ -59,11 +59,11 @@ Condensed from the [market study](market-study.md), which gives each tool's pric
 
 ### Phase 1 — Trust and the comparison lab
 
-In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, the model fingerprint and reproduction report for repeated studies, tolerant bench-CSV import, exact physics regression values and the no-battery display; from 1.4, Reset; all of 1.5 (the explained throttle experiment with lateral channels and an optional wings-level hold, golden-value flight tests and replay seeking); from 1.6, typed edits are kept on save and close, names from files are shown as plain text, and every label uses the interface font. A follow-up review of these commits found 13 more issues, all now fixed. The [changelog](../CHANGELOG.md) lists each change.
+In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, the model fingerprint and reproduction report for repeated studies, tolerant bench-CSV import, exact physics regression values and the no-battery display; from 1.4, Reset, interpolation in log Reynolds number and log drag, and flagged steep segments; all of 1.5 (the explained throttle experiment with lateral channels and an optional wings-level hold, golden-value flight tests and replay seeking); from 1.6, typed edits are kept on save and close, names from files are shown as plain text, and every label uses the interface font. A follow-up review of these commits found 13 more issues, all now fixed. The [changelog](../CHANGELOG.md) lists each change.
 
 **Suggested next steps.**
 
-1. 1.4: a warning where interpolation crosses the laminar-bubble jump, and a stall margin (ENG-AERO-3, ENG-AERO-4), and the structures pass criteria (ENG-STR-1).
+1. 1.4: a stall margin (ENG-AERO-4) and the structures pass criteria (ENG-STR-1). The structures criteria need sourced yield and proof stresses for each material and temper.
 2. 1.6: disabled and focus states, input contrast, accessible names and a complete palette (SHELL-03 to SHELL-06).
 3. 1.7: packaging, which waits on the licence decision below.
 
@@ -140,7 +140,8 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | FS-3 | Tests | Medium | No golden-value JSBSim tests; a mirrored-wind change passes. | Fixed in db0809f |
 | SHELL-02, ENG-LIC-1 | Release | Medium | No licence or third-party notices, although the build redistributes GPL-2.0 airfoil data and LGPL Qt and JSBSim libraries. | Open |
 | ENG-AERO-1 | Aerodynamics | Medium | Reset from level-lift mode leaves the angle of attack at 2.65°. | Fixed in 3ce6467 |
-| ENG-AERO-3 | Aerodynamics | Medium | Interpolation passes silently through the laminar-bubble jump at Re 59,885 (lift slope 0.258 per degree between 7.11° and 8.29°). | Open |
+| ENG-AERO-2 | Aerodynamics | Medium | Straight-line interpolation in Reynolds number and drag biases drag high: holding out the Re 199,604 run gives +21.5 % mean drag error, and +39 % at 4.15°. | Fixed in 2d41312 |
+| ENG-AERO-3 | Aerodynamics | Medium | Interpolation passes silently through the laminar-bubble jump at Re 59,885 (lift slope 0.258 per degree between 7.11° and 8.29°). | Fixed in 0a80f47 |
 | ENG-AERO-4 | Aerodynamics | Medium | No stall margin: a 6.8 kg glider is accepted at CL 1.2097 against a data maximum of 1.2180. | Open |
 | ENG-STR-1 | Structures | Medium | The cue says a beam "passes" when it is stressed beyond yield or deep enough to buckle sideways. | Open |
 | SHELL-03 | Theme | Medium | Disabled inputs look enabled. | Open |
