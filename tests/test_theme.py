@@ -6,10 +6,27 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QFontDatabase, QFontInfo
-from PySide6.QtWidgets import QApplication
+from unittest.mock import patch
 
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFontDatabase, QFontInfo, QPalette, QStyleHints
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QLineEdit
+
+from aerostudio import theme
 from aerostudio.theme import UI_FONTS, apply_theme, bearing, signed, ui_font
+
+
+def luminance(color):
+    def channel(value):
+        value /= 255
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+    return 0.2126 * channel(color.red()) + 0.7152 * channel(color.green()) + 0.0722 * channel(color.blue())
+
+
+def contrast(a, b):
+    """WCAG 2 contrast ratio between two colours."""
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
 
 
 class ThemeFontTests(unittest.TestCase):
@@ -46,6 +63,81 @@ class ThemeFontTests(unittest.TestCase):
             self.app.setPalette(palette)
             self.app.setFont(font)
 
+
+
+class ThemeStateTests(unittest.TestCase):
+    """Palette, disabled, spin-box and checkbox states (review findings SHELL-03, SHELL-04 and SHELL-06)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        cls.saved = cls.app.font(), cls.app.palette(), cls.app.style().name(), cls.app.styleSheet()
+        apply_theme(cls.app)
+
+    @classmethod
+    def tearDownClass(cls):  # leave the shared application as other tests expect it
+        font, palette, style, sheet = cls.saved
+        cls.app.setStyleSheet(sheet)
+        cls.app.setStyle(style)
+        cls.app.setPalette(palette)
+        cls.app.setFont(font)
+
+    def grab(self, widget, width=150, height=30):
+        widget.resize(width, height)
+        widget.ensurePolished()
+        return widget.grab().toImage()
+
+    def test_every_palette_role_is_set_in_every_colour_group(self):
+        # Roles left unset came from the operating system, so Windows dark mode drew pale cyan links on white.
+        palette = self.app.palette()
+        for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+            for role, color in theme.PALETTE.items():
+                with self.subTest(group=group, role=role):
+                    self.assertTrue(palette.isBrushSet(group, role))
+                    expected = theme.DISABLED.get(role, color) if group == QPalette.Disabled else color
+                    self.assertEqual(palette.color(group, role).name(), expected)
+        for role in (QPalette.Link, QPalette.LinkVisited, QPalette.PlaceholderText):
+            self.assertGreaterEqual(contrast(palette.color(role), palette.color(QPalette.Base)), 4.5)
+        with patch.object(QStyleHints, "setColorScheme") as pin:
+            apply_theme(self.app)
+        pin.assert_called_once_with(Qt.ColorScheme.Light)
+
+    def test_disabled_inputs_look_disabled(self):
+        # The review found enabled and disabled inputs pixel-identical.
+        def widgets():
+            combo = QComboBox()
+            combo.addItem("Battery")
+            spin = QDoubleSpinBox()
+            spin.setValue(12.5)
+            return QLineEdit("12.5"), combo, spin, QCheckBox("Include beam self-weight")
+        for enabled, disabled in zip(widgets(), widgets()):
+            disabled.setEnabled(False)
+            with self.subTest(widget=type(enabled).__name__):
+                a, b = self.grab(enabled), self.grab(disabled)
+                changed = sum(a.pixel(x, y) != b.pixel(x, y) for x in range(a.width()) for y in range(a.height()))
+                self.assertGreater(changed, 150)
+
+    def test_spin_box_arrows_and_input_outlines_are_visible(self):
+        def arrows(value):
+            spin = QDoubleSpinBox()
+            spin.setValue(value)
+            image = self.grab(spin, 140, 30)
+            w, h = image.width(), image.height()
+
+            def dark_pixels(y0, y1):
+                return sum(contrast(image.pixelColor(x, y), QColor("white")) > 4.5
+                           for x in range(w - 16, w - 5) for y in range(y0, y1))
+            return dark_pixels(3, h // 2 - 1), dark_pixels(h // 2 + 1, h - 3)
+        up, down = arrows(12.5)
+        self.assertGreater(up, 5)
+        self.assertGreater(down, 5)
+        self.assertEqual(arrows(0)[1], 0)  # at the minimum the down arrow is drawn muted
+        # WCAG 1.4.11 asks 3:1 for the outline that identifies a control; the old border reached 1.65:1.
+        border = self.grab(QLineEdit()).pixelColor(0, 15)
+        self.assertGreaterEqual(contrast(border, QColor("white")), 3)
+        box = self.grab(QCheckBox("Option"), 120, 24)
+        outline = max(contrast(box.pixelColor(x, y), QColor("white")) for x in range(18) for y in range(24))
+        self.assertGreaterEqual(outline, 3)
 
 
 class ReadoutTests(unittest.TestCase):

@@ -1,6 +1,7 @@
 import html
+from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QDir, Qt
 from PySide6.QtGui import QFont, QColor, QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton, QFrame, QVBoxLayout
 
@@ -73,18 +74,43 @@ def card():
     return frame, layout
 
 
+ASSETS = Path(__file__).with_name("assets")  # spin-box arrows and the checkbox tick, found as "aerostudio:<name>"
+
+# Every role is set in every colour group, so nothing is taken from the operating system's colour scheme
+# (review finding SHELL-06): under Windows dark mode the old partial palette kept pale cyan links on white.
+# Link and placeholder text reach 6.4:1 and 4.8:1 on white.
+PALETTE = {
+    QPalette.Window: "#eff3f5", QPalette.WindowText: "#172d37", QPalette.Base: "#ffffff",
+    QPalette.AlternateBase: "#f3f6f7", QPalette.Text: "#172d37", QPalette.PlaceholderText: "#62767e",
+    QPalette.Button: "#ffffff", QPalette.ButtonText: "#172d37", QPalette.BrightText: "#ffffff",
+    QPalette.Highlight: "#127267", QPalette.HighlightedText: "#ffffff", QPalette.Accent: "#127267",
+    QPalette.Link: "#0f6b62", QPalette.LinkVisited: "#5a4a86", QPalette.ToolTipBase: "#ffffff",
+    QPalette.ToolTipText: "#152d38", QPalette.Light: "#ffffff", QPalette.Midlight: "#e4ebed",
+    QPalette.Mid: "#b3c2c7", QPalette.Dark: "#7f949b", QPalette.Shadow: "#3f5359",
+}
+# Disabled controls get muted text and a tinted field (SHELL-03). QPalette.setColor without a colour group
+# used to copy the enabled colours into the Disabled group, so disabled inputs looked editable.
+DISABLED = {
+    QPalette.WindowText: "#8a9ba1", QPalette.Text: "#8a9ba1", QPalette.ButtonText: "#8a9ba1",
+    QPalette.PlaceholderText: "#a9b6ba", QPalette.Base: "#f1f4f5", QPalette.Button: "#eef2f3",
+    QPalette.Highlight: "#9db8b4", QPalette.Link: "#8a9ba1", QPalette.LinkVisited: "#8a9ba1",
+}
+
+
+def theme_palette():
+    palette = QPalette()
+    for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+        for role, color in PALETTE.items():
+            palette.setColor(group, role, QColor(DISABLED.get(role, color) if group == QPalette.Disabled else color))
+    return palette
+
+
 def apply_theme(app: QApplication):
     app.setStyle("Fusion")
-    palette = QPalette()
-    for role, color in [(QPalette.Window, "#eff3f5"), (QPalette.Base, "#ffffff"),
-                        (QPalette.AlternateBase, "#f3f6f7"), (QPalette.Text, "#172d37"),
-                        (QPalette.WindowText, "#172d37"), (QPalette.ButtonText, "#172d37"),
-                        (QPalette.Button, "#ffffff"), (QPalette.Highlight, "#127267"),
-                        (QPalette.HighlightedText, "#ffffff"), (QPalette.ToolTipBase, "#ffffff"),
-                        (QPalette.ToolTipText, "#152d38")]:
-        palette.setColor(role, QColor(color))
-    app.setPalette(palette)
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)  # until Studio has a dark theme
+    app.setPalette(theme_palette())
     app.setFont(ui_font())
+    QDir.setSearchPaths("aerostudio", [str(ASSETS)])
     app.setStyleSheet("""
         QMainWindow, QStackedWidget {background: #eff3f5;}
         QWidget {color: #172e38;}
@@ -109,9 +135,31 @@ def apply_theme(app: QApplication):
         QPushButton[role="nav"]:hover {background:#1b3c48;}
         QPushButton[role="nav"]:checked {color:white; background:#24514f;}
         QPushButton:disabled {background:#e8edef; color:#89999e; border-color:#d6dfe1;}
-        QLineEdit, QComboBox, QDoubleSpinBox, QSpinBox {background:white;
-                     border:1px solid #beccd1; border-radius:4px; padding:4px;}
-        QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus, QSpinBox:focus {border-color:#168376;}
+        QLineEdit, QComboBox, QAbstractSpinBox {background:white;
+                     border:1px solid #7f949b; border-radius:4px; padding:4px;}
+        QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus {border-color:#168376;}
+        QComboBox {padding-right:24px;}
+        QComboBox::drop-down {subcontrol-origin:padding; subcontrol-position:top right; width:21px;
+                     background:#f1f5f6; border-left:1px solid #c9d4d7;
+                     border-top-right-radius:3px; border-bottom-right-radius:3px;}
+        QComboBox::drop-down:hover {background:#dfeceb;}
+        QComboBox::down-arrow {image:url(aerostudio:arrow-down.svg); width:9px; height:9px;}
+        QComboBox::down-arrow:disabled {image:url(aerostudio:arrow-down-disabled.svg);}
+        QAbstractSpinBox {padding-right:22px;}
+        QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {subcontrol-origin:padding; width:19px;
+                     background:#f1f5f6; border-left:1px solid #c9d4d7;}
+        QAbstractSpinBox::up-button {subcontrol-position:top right; border-top-right-radius:3px;}
+        QAbstractSpinBox::down-button {subcontrol-position:bottom right; border-bottom-right-radius:3px;
+                     border-top:1px solid #dbe3e5;}
+        QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {background:#dfeceb;}
+        QAbstractSpinBox::up-button:pressed, QAbstractSpinBox::down-button:pressed {background:#c9e6df;}
+        QAbstractSpinBox::up-arrow {image:url(aerostudio:arrow-up.svg); width:9px; height:9px;}
+        QAbstractSpinBox::down-arrow {image:url(aerostudio:arrow-down.svg); width:9px; height:9px;}
+        QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::up-arrow:off {image:url(aerostudio:arrow-up-disabled.svg);}
+        QAbstractSpinBox::down-arrow:disabled, QAbstractSpinBox::down-arrow:off {image:url(aerostudio:arrow-down-disabled.svg);}
+        QCheckBox::indicator {width:14px; height:14px; border:1px solid #6d838b; border-radius:3px; background:white;}
+        QCheckBox::indicator:hover {border-color:#168376;}
+        QCheckBox::indicator:checked {background:#127267; border-color:#127267; image:url(aerostudio:check.svg);}
         QListWidget, QTableWidget {background:white; border:1px solid #d8e1e4;
                      border-radius:4px; gridline-color:#e0e8e9; outline:0;}
         QListWidget::item {padding:5px;}
@@ -120,4 +168,10 @@ def apply_theme(app: QApplication):
                              border-bottom:1px solid #d6e1e3; padding:6px; font-size:12px;}
         QStatusBar {color:#48636b; background:#e4edee;}
         QSplitter::handle {background:transparent;}
+        QWidget:disabled {color:#8a9ba1;}
+        QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled {background:#f1f4f5; border-color:#ccd6d9;}
+        QAbstractSpinBox::up-button:disabled, QAbstractSpinBox::down-button:disabled,
+        QComboBox::drop-down:disabled {background:#eef2f3;}
+        QCheckBox::indicator:disabled {background:#f1f4f5; border-color:#c3cdd0;}
+        QCheckBox::indicator:checked:disabled {background:#9db8b4; border-color:#9db8b4;}
     """)
