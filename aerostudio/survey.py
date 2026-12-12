@@ -61,7 +61,8 @@ SETTLE_DWELL_S = 2 * HEADING_RESPONSE_S
 WIND_CYCLE_S = {"Variable wind": 180.0}
 # Largest |wind_east| of each field in m/s. The sheared field approaches 8 m/s
 # far east of the origin without reaching it. Bump WIND_LAW_VERSION whenever a
-# wind law in _wind changes so saved scenarios can report the difference.
+# wind law in _wind changes. Versioned scenario files (roadmap item 1.1) are
+# meant to record it; they do not yet.
 WIND_PEAK_EAST_MPS = {"Calm": 0.0, "Steady crosswind": 6.0, "Variable wind": 8.0,
                       "Sheared crosswind": 8.0}
 WIND_LAW_VERSION = 1
@@ -124,7 +125,11 @@ class LaneMetrics:
 
 
 def model_parameters():
-    """Constants that shape every run. Scenario files store them to detect model changes."""
+    """Constants that shape every run.
+
+    Reserved for versioned scenario files (roadmap item 1.1, finding FS-6), which
+    will record them to detect model changes. Scenario files do not store them yet.
+    """
     return {
         "step_s": STEP_S,
         "heading_response_s": HEADING_RESPONSE_S,

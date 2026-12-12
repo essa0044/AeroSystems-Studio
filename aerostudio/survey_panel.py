@@ -646,7 +646,8 @@ class SurveyPanel(QWidget):
         advanced.addWidget(self.equations)
         limits = label(
             "Each aircraft samples independently at constant altitude and airspeed. The model prescribes "
-            "local wind and uses a one-second integration step. Roll dynamics, sensor errors, terrain "
+            "local wind. Samples are one second apart; heading hold and the two correction methods use "
+            "one-second steps and line tracking 0.25 s steps. Roll dynamics, sensor errors, terrain "
             "and interaction between aircraft are outside this model.",
             "muted",
         )
