@@ -184,7 +184,10 @@ class _TransectMap(QWidget):
             if self.current is None:
                 return
             w, h = self.width(), self.height()
-            area = QRectF(34, 41, w - 68, h - 90)
+            p.setFont(sized_font(self.font(), 8))
+            legend = self.legend_rows(p.fontMetrics())
+            extra = 18 * legend[-1][1]  # room for each wrapped legend row
+            area = QRectF(34, 41 + extra, w - 68, h - 90 - extra)
             e_min, e_max, n_min, n_max = self.bounds
             _, selected = _interpolated(
                 self.current.tracks[self.inspect], self.current_times, self.playhead
@@ -206,7 +209,7 @@ class _TransectMap(QWidget):
                 )
 
             p.save()
-            p.setClipRect(QRectF(0, 29, w, h - 60))
+            p.setClipRect(QRectF(0, 29 + extra, w, h - 60 - extra))
             step = _scale_distance(110 / scale)
             origin = project(0, 0)
             pitch = step * scale
@@ -279,21 +282,22 @@ class _TransectMap(QWidget):
                 bounds = p.fontMetrics().boundingRect(name)
                 left = min(w - bounds.width() - 12, max(5, point.x() + 10))
                 top = point.y() - 29 if i == 0 else point.y() + 10
-                rect = QRectF(left, min(h - 50, max(31, top)), bounds.width() + 9, 17)
+                rect = QRectF(left, min(h - 50, max(31 + extra, top)), bounds.width() + 9, 17)
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor("#192f3c"))
                 p.drawRoundedRect(rect, 3, 3)
                 p.setPen(QColor(color))
                 p.drawText(rect, Qt.AlignmentFlag.AlignCenter, name)
             p.restore()
-            self._legend(p, scale)
+            self._legend(p, scale, legend)
         finally:
             p.end()
 
-    def _legend(self, p, scale):
-        width, height = self.width(), self.height()
-        p.setFont(sized_font(self.font(), 8))
-        x = 14
+    def legend_rows(self, metrics):
+        """Legend entries as (x, row, caption, colour, style), wrapped to stay clear of the north arrow.
+
+        A text-only entry has no colour. When methods are compared, a text entry explains the line styles.
+        """
         legend = [("Planned lane", "#acbdc6", Qt.PenStyle.DashLine)]
         if self.comparison:
             legend += [(s, STRATEGY_COLORS[s], Qt.PenStyle.SolidLine) for s in self.comparison]
@@ -301,12 +305,27 @@ class _TransectMap(QWidget):
             legend.append(("Flown", TRACK_COLORS[0], Qt.PenStyle.SolidLine))
         if self.baseline:
             legend.append(("Baseline", BASELINE, Qt.PenStyle.DashDotLine))
+        if self.comparison and len(self.current.tracks) > 1:
+            legend += [("Solid: aircraft 1", None, None), ("Dashed: aircraft 2", None, None)]
+        placed, x, row = [], 14.0, 0
         for caption, color, style in legend:
-            p.setPen(QPen(QColor(color), 1.8, style))
-            p.drawLine(QPointF(x, 16), QPointF(x + 18, 16))
+            size = (22 if color else 0) + metrics.horizontalAdvance(caption)
+            if x > 14 and x + size > self.width() - 60:
+                x, row = 14.0, row + 1
+            placed.append((x, row, caption, color, style))
+            x += size + 16
+        return placed
+
+    def _legend(self, p, scale, legend):
+        width, height = self.width(), self.height()
+        for x, row, caption, color, style in legend:
+            y = 16 + 18 * row
+            if color:
+                p.setPen(QPen(QColor(color), 1.8, style))
+                p.drawLine(QPointF(x, y), QPointF(x + 18, y))
+                x += 22
             p.setPen(QColor("#c4d2da"))
-            p.drawText(QPointF(x + 22, 20), caption)
-            x += 38 + p.fontMetrics().horizontalAdvance(caption)
+            p.drawText(QPointF(x, y + 4), caption)
         p.setPen(QColor("#d2dfe5"))
         p.drawText(QRectF(width - 50, 5, 39, 20), Qt.AlignmentFlag.AlignCenter, "N →")
         metres = _scale_distance(68 / scale)
@@ -777,6 +796,8 @@ class SurveyPanel(QWidget):
         self._refresh_map()
         self.compare_card.setVisible(self.compared is not None)
         self.pin.setEnabled(self.compared is None)
+        self.pin.setToolTip("Keep this run to compare later runs against." if self.compared is None
+                            else "Turn off Compare all steering methods to pin a baseline.")
         self._update_comparison()
         self._seek(min(self.playhead, case.duration_s))  # keep the moment being studied
         self._describe_comparison()
@@ -838,7 +859,8 @@ class SurveyPanel(QWidget):
         i, _ = _interpolated(track, self.map.current_times, self.playhead)
         s = track.samples[i]
         self.time.setText(f"{self.playhead:.1f} / {self.result.case.duration_s} s")
-        telemetry = (
+        shown = f"{self.result.case.strategy}  ·  {track.name}\n" if self.compared else ""
+        telemetry = shown + (
             f"{s.time_s:g} s sample   ·   Heading {_bearing(s.heading_deg, pad=True)}° true   ·   "
             f"Ground speed {s.groundspeed_mps:.1f} m/s   ·   Lane error {_signed(s.cross_track_m)} m\n"
             f"Position E {_signed(s.east_m, 0)} m, N {_signed(s.north_m, 0)} m   ·   "
@@ -977,8 +999,9 @@ class SurveyPanel(QWidget):
 
     def _describe_comparison(self):
         r = self.result
+        shown = f"{r.case.strategy}  ·  " if self.compared else ""
         msg = (
-            f"Full run  ·  Peak absolute lane error {r.max_cross_track_m:.1f} m  ·  "
+            f"{shown}Full run  ·  Peak absolute lane error {r.max_cross_track_m:.1f} m  ·  "
             f"RMS lane error {r.rms_cross_track_m:.1f} m"
         )
         if self.baseline and self.compared:

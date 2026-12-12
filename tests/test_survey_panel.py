@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
 from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES
 from aerostudio.survey_panel import BAND_EDGE, BAND_FILL, CHART_BACKGROUND, SurveyPanel
+from aerostudio.theme import sized_font
 
 
 def _luminance(color):
@@ -169,6 +170,40 @@ class SurveyPanelTests(unittest.TestCase):
             self.assertLessEqual(at.x() + metrics.horizontalAdvance(key), chart.width() - 10, width)
             if not inline:  # the key ends the title row, and the title stops short of it
                 self.assertLessEqual(10 + metrics.horizontalAdvance(title), at.x() - 16, width)
+
+    def test_compare_mode_names_what_each_readout_shows(self):
+        p = self.panel
+        p.strategy.setCurrentText("Gradual wind correction")
+        self.assertTrue(p.pin.isEnabled())
+        self.assertNotIn("Turn off", p.pin.toolTip())
+        self.assertFalse(p.telemetry.text().startswith("Gradual"))
+        p.compare.setChecked(True)
+        self.assertFalse(p.pin.isEnabled())
+        self.assertEqual(p.pin.toolTip(), "Turn off Compare all steering methods to pin a baseline.")
+        self.assertTrue(p.telemetry.text().startswith("Gradual wind correction  ·  Aircraft 1\n"))
+        self.assertTrue(p.comparison.text().startswith("Gradual wind correction  ·  Full run"))
+
+    def test_map_legend_explains_line_styles_and_wraps(self):
+        p = self.panel
+        p.compare.setChecked(True)
+        key = ["Solid: aircraft 1", "Dashed: aircraft 2"]
+        metrics = QFontMetrics(sized_font(p.map.font(), 8))  # as painted
+
+        def size(color, caption):
+            return (22 if color else 0) + metrics.horizontalAdvance(caption)
+
+        placed = p.map.legend_rows(metrics)
+        self.assertEqual([c for _, _, c, _, _ in placed][1:], [*STRATEGIES, *key])
+        widest = max(size(color, caption) for _, _, caption, color, _ in placed)
+        total = sum(size(color, caption) + 16 for _, _, caption, color, _ in placed) - 16
+        for width in (14 + widest + 60, 14 + total // 2 + 60, 14 + total + 60):
+            p.map.resize(width, p.map.height())
+            placed = p.map.legend_rows(metrics)
+            for x, _, caption, color, _ in placed:  # each entry stays clear of the north arrow
+                self.assertLessEqual(x + size(color, caption), width - 60, (width, caption))
+        self.assertEqual({row for _, row, *_ in placed}, {0})  # a wide map keeps a single row
+        p.compare.setChecked(False)
+        self.assertFalse(set(key) & {c for _, _, c, _, _ in p.map.legend_rows(metrics)})
 
     def test_line_tracking_explains_its_steering_law(self):
         p = self.panel
