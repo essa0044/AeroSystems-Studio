@@ -47,6 +47,10 @@ class TwoBusSurveyExampleTests(unittest.TestCase):
                                  cases[source.id])
                 essential = next(row for row in result.buses if row.bus == "essential")
                 self.assertEqual((essential.served_w, essential.shortfall_w), (255, 0))
+                # docs/electrical-loads.md: after either generator fails "Both buses remain fully powered";
+                # with the battery failed "The two generators supply 390 W".
+                main = next(row for row in result.buses if row.bus == "main")
+                self.assertEqual((main.served_w, main.shed_w), (135, 0))
 
     def test_emergency_uses_battery_to_serve_essential_bus_only(self):
         result = analyze_loads(self.project, "emergency", "continuous", "emergency")

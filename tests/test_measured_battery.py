@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import numpy as np
 from PySide6.QtWidgets import QApplication
 
 from aerostudio import measured_battery as lab
@@ -37,6 +38,22 @@ class MeasuredBatteryTests(unittest.TestCase):
                 self.assertAlmostEqual(result.max_error_v * 1000, peak_mv, delta=0.05)
                 self.assertAlmostEqual(result.common_s, trace.cutoff_s)
                 self.assertEqual(result.residual[-1][0], result.common_s)
+
+    def test_instructor_values_in_the_lab_guide(self):
+        # docs/measured-battery-lab.md, "Instructor values" table and the paragraph below it.
+        traces = lab.reference_traces()
+        for key, observed_min, mean_mv, residuals_mv in (
+            ("5", 120.19, 2.0, (0, 3, 10)),  # "the repeat residual is 0, +3 and +10 mV"
+            ("945", 116.62, 14.7, (6, 17, 150)),  # "The later run gives +6, +17 and +150 mV."
+        ):
+            with self.subTest(run=key):
+                result = lab.compare(traces["3"], traces[key])
+                self.assertAlmostEqual(result.baseline.cutoff_s / 60, 120.55, delta=0.005)  # Predicted cutoff
+                self.assertAlmostEqual(result.measured.cutoff_s / 60, observed_min, delta=0.005)  # Observed cutoff
+                self.assertAlmostEqual(result.bias_v * 1000, mean_mv, delta=0.05)  # Mean residual, +2.0 / +14.7 mV
+                times, residual = zip(*result.residual)
+                for minute, expected_mv in zip((60, 100, 115), residuals_mv):  # "At 60, 100 and 115 minutes"
+                    self.assertAlmostEqual(np.interp(minute * 60, times, residual) * 1000, expected_mv, delta=0.5)
 
     def test_csv_validation_and_interpolated_cutoff(self):
         with tempfile.TemporaryDirectory() as work:

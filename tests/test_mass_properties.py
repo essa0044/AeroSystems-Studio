@@ -1,8 +1,10 @@
 import unittest
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 
 from aerostudio.model import Component, Project, analyze, load_project, mass_properties
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
 class MassPropertiesTests(unittest.TestCase):
@@ -54,6 +56,40 @@ class MassPropertiesTests(unittest.TestCase):
                 self.assertAlmostEqual(properties.pitch_inertia_kg_m2, expected_inertia)
                 if margin == 0.0:
                     self.assertEqual(properties.margin_m, 0.0)
+
+    def test_loading_bench_example_reproduces_the_worked_exercise(self):
+        # Project → Open project reads the file with load_project (Studio.open_project).
+        project = load_project(EXAMPLES / "cg-loading-bench.json")
+        mass, = project.components
+        # docs/mass-properties.md: "The 69 kg test mass starts at 6.45 m."
+        self.assertEqual((mass.label, mass.mass_kg, mass.station_m), ("Movable test mass", 69.0, 6.45))
+        start = mass_properties(project)
+        self.assertEqual(start.mass_kg, 759.0)  # "Dividing the combined 2,618.55 kg·m by 759 kg"
+        self.assertAlmostEqual(start.moment_kg_m, 2618.55, places=2)  # "the combined 2,618.55 kg·m"
+        self.assertAlmostEqual(start.cg_m, 3.450, places=3)  # "gives 3.45 m, exactly at the aft boundary"
+        # "The signed margin is 0 m." README: the CG starts "exactly on the aft limit".
+        self.assertEqual((start.margin_m, start.status), (0.0, "aft-limit"))
+        self.assertAlmostEqual(start.pitch_inertia_kg_m2, 2235.6, places=1)  # "= 2,235.6 kg·m²"
+
+        mass.station_m = 7.55  # "Move the test mass to 7.55 m"
+        moved = mass_properties(project)
+        self.assertAlmostEqual(moved.moment_kg_m, 2694.45, places=2)  # "increase the total moment to 2,694.45 kg·m"
+        self.assertAlmostEqual(moved.cg_m, 3.550, places=3)  # "The loaded CG shifts to 3.55 m"
+        # "the margin becomes −0.10 m". README: the CG ends "0.100 m beyond" the aft limit.
+        self.assertAlmostEqual(moved.margin_m, -0.100, places=3)
+        self.assertEqual(moved.status, "aft")
+        self.assertAlmostEqual(moved.pitch_inertia_kg_m2, 2766.9, places=1)  # "= 2,766.9 kg·m²"
+
+        # "two 34.5 kg masses at stations 0.15 m and 6.15 m ... the CG is centred with a +0.30 m margin"
+        project.components = [replace(mass, id=f"half-{x}", mass_kg=34.5, station_m=x) for x in (0.15, 6.15)]
+        centred = mass_properties(project)
+        self.assertEqual(centred.mass_kg, 759.0)
+        self.assertAlmostEqual(centred.cg_m, 3.15, places=2)
+        self.assertAlmostEqual(centred.margin_m, 0.30, places=2)
+        self.assertAlmostEqual(centred.pitch_inertia_kg_m2, 2173.5, places=1)  # "yielding 2,173.5 kg·m²"
+        # "Placing the same total mass at the CG would ... give 1,552.5 kg·m² of pitch inertia."
+        project.components = [replace(mass, station_m=3.15)]
+        self.assertAlmostEqual(mass_properties(project).pitch_inertia_kg_m2, 1552.5, places=1)
 
     def test_legacy_project_uses_catalogue_masses(self):
         example = Path(__file__).resolve().parents[1] / "examples" / "survey-nominal.json"
