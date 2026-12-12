@@ -59,14 +59,15 @@ Condensed from the [market study](market-study.md), which gives each tool's pric
 
 ### Phase 1 — Trust and the comparison lab
 
-In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, the model fingerprint and reproduction report for repeated studies, tolerant bench-CSV import, exact physics regression values and the no-battery display; from 1.4, Reset; from 1.5, replay seeking; from 1.6, typed edits are kept on save and close, names from files are shown as plain text, and every label uses the interface font. A follow-up review of these commits found 13 more issues, all now fixed. The [changelog](../CHANGELOG.md) lists each change.
+In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, the model fingerprint and reproduction report for repeated studies, tolerant bench-CSV import, exact physics regression values and the no-battery display; from 1.4, Reset; all of 1.5 (the explained throttle experiment with lateral channels and an optional wings-level hold, golden-value flight tests and replay seeking); from 1.6, typed edits are kept on save and close, names from files are shown as plain text, and every label uses the interface font. A follow-up review of these commits found 13 more issues, all now fixed. The [changelog](../CHANGELOG.md) lists each change.
 
 **Suggested next steps.**
 
-1. 1.5: explain the default throttle turn (FS-1) and add golden-value flight tests (FS-3). Branch `claude/wip-flight-turn` holds an unverified start in `aerostudio/flight.py`: a wings-level hold option, and sideslip, ground-track and aileron channels. Its explanation still has to be checked, and it needs tests and controls in the Cessna flight page before it can be merged.
-2. 1.4: a warning where interpolation crosses the laminar-bubble jump, and a stall margin (ENG-AERO-3, ENG-AERO-4), and the structures pass criteria (ENG-STR-1).
-3. 1.6: disabled and focus states, input contrast, accessible names and a complete palette (SHELL-03 to SHELL-06).
-4. 1.7: packaging, which waits on the licence decision below.
+1. 1.4: a warning where interpolation crosses the laminar-bubble jump, and a stall margin (ENG-AERO-3, ENG-AERO-4), and the structures pass criteria (ENG-STR-1).
+2. 1.6: disabled and focus states, input contrast, accessible names and a complete palette (SHELL-03 to SHELL-06).
+3. 1.7: packaging, which waits on the licence decision below.
+
+Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, landed in f24d012 and 30d355f.
 
 | Work | Why | How to check it |
 | --- | --- | --- |
@@ -134,9 +135,9 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SC-03 | Trade studies | Medium | Bench-CSV import rejects `;` and tab delimiters, spaces after commas, trailing empty columns and comment lines with a misleading message, and silently drops extra fields. | Fixed in b0dac74 |
 | SC-04 | Tests | Medium | Five of six deliberate physics changes (no charging, halved bay capacity, Euler step, unscaled heat, unscaled fan cooling, higher passive conductance) pass the suite. | Fixed in da1c979, b962dbe and c26b56c |
 | SC-05 | Systems lab | Medium | With no battery connected the lab reports "Final charge 0.0 %" and draws a flat zero line. | Fixed in de1b720, 72fda7f and 1ef7bec |
-| FS-1 | Cessna flight | Medium | The default throttle experiment enters an unexplained descending right turn (heading 31.7° and −256 ft at 40 s). | Open |
+| FS-1 | Cessna flight | Medium | The default throttle experiment enters an unexplained descending right turn (heading 31.7° and −256 ft at 40 s). | Fixed in f24d012 and 30d355f |
 | FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Fixed in 61c132c |
-| FS-3 | Tests | Medium | No golden-value JSBSim tests; a mirrored-wind change passes. | Open |
+| FS-3 | Tests | Medium | No golden-value JSBSim tests; a mirrored-wind change passes. | Fixed in db0809f |
 | SHELL-02, ENG-LIC-1 | Release | Medium | No licence or third-party notices, although the build redistributes GPL-2.0 airfoil data and LGPL Qt and JSBSim libraries. | Open |
 | ENG-AERO-1 | Aerodynamics | Medium | Reset from level-lift mode leaves the angle of attack at 2.65°. | Fixed in 3ce6467 |
 | ENG-AERO-3 | Aerodynamics | Medium | Interpolation passes silently through the laminar-bubble jump at Re 59,885 (lift slope 0.258 per degree between 7.11° and 8.29°). | Open |
