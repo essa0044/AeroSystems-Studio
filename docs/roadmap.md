@@ -1,6 +1,6 @@
 # Roadmap
 
-*December 2026. Based on a code review of `codex/engineering-workbench` by four reviewers, each high and medium finding re-checked by an independent verifier, and a survey of about 60 tools in four market segments. Finding IDs such as SC-01 refer to the [review log](#review-log) at the end of this page.*
+*December 2026. Based on a code review of `codex/engineering-workbench` by four reviewers, each high and medium finding re-checked by an independent verifier, and a survey of 69 tools in four market segments. The full [code review](review-2026-12.md) and [market study](market-study.md) are published next to this page. Finding IDs such as SC-01 refer to the [review log](#review-log) at the end of this page.*
 
 ## Summary
 
@@ -12,6 +12,8 @@ No open, student-friendly tool links where a number came from, how aircraft syst
 
 ## Where Studio stands
 
+As found by the review of commit 4711275. The [review log](#review-log) shows which findings have been fixed since.
+
 | Area | Verified strengths | Confirmed problems | Largest gap |
 | --- | --- | --- | --- |
 | Systems core | Fault and battery events land at exact times; bay temperature uses the exact exponential solution; the energy audit closes to 1e-9 Wh; 40 fuzzed malformed projects are all rejected cleanly | Study fingerprint ignores catalogue and solver changes and the recorded version (SC-01); bench-CSV import rejects `;`, tab and Excel files with a misleading message (SC-03); five of six deliberate physics mutations pass the suite (SC-04); "0.0 % charge" when no battery is connected (SC-05) | Electrical load analysis by flight phase; rate- and temperature-dependent battery capacity |
@@ -22,9 +24,11 @@ No open, student-friendly tool links where a number came from, how aircraft syst
 
 ## Market position
 
+Condensed from the [market study](market-study.md), which gives each tool's price, licence, platforms, strengths, weaknesses and sources.
+
 **What exists.** Four groups of tools, none of which connect:
 
-- Single-discipline solvers that students already use: XFLR5 (marked abandoned in June 2026), flow5 (GPL since January 2026), AVL, XFOIL, OpenVSP/VSPAERO.
+- Single-discipline solvers that students already use: XFLR5 (marked abandoned after its final release in June 2026), flow5 (GPL since January 2026), AVL, XFOIL, OpenVSP/VSPAERO.
 - Code-first research frameworks: RCAIDE, AeroSandbox, OpenConcept, NASA Aviary. Powerful, but driven by writing code, with batteries modelled from lookup tables.
 - Commercial suites with capped student editions: Simulink/Simscape (student licences annual-only since January 2026), Dymola, Amesim (watermarked student edition), Capital Load Analyzer, AAA, RDS. Their examples rarely show test data.
 - Closed calculators and planners: eCalc (stated accuracy ±10–15 %, a random 20 % of the database in the free demo), QGroundControl, Mission Planner, UgCS and DJI tools, which plan surveys in still air. Log viewers display flights but never score a model against them.
@@ -53,7 +57,7 @@ No open, student-friendly tool links where a number came from, how aircraft syst
 
 ### Phase 1 — Trust and the comparison lab
 
-In progress on branch `claude/roadmap-phase-1`.
+In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, the no-battery display; from 1.4, Reset; from 1.5, replay seeking; from 1.6, typed edits are kept on save and close. The [changelog](../CHANGELOG.md) lists each change.
 
 | Work | Why | How to check it |
 | --- | --- | --- |
@@ -112,20 +116,20 @@ In progress on branch `claude/roadmap-phase-1`.
 
 ## Review log
 
-Confirmed findings from the December 2026 review. An independent verifier reproduced each high and medium finding. Status changes as fixes land; each fixing commit names the ID.
+Confirmed findings from the December 2026 review. An independent verifier reproduced each high and medium finding. The [full review](review-2026-12.md) gives the evidence, reproduction steps and verifier notes for all 53 findings, including the low-severity ones. Status changes as fixes land; each fixing commit names the ID.
 
 | ID | Area | Severity | Finding | Status |
 | --- | --- | --- | --- | --- |
-| SHELL-01 | Configuration | High | Typed but unconfirmed inspector edits (spin boxes and name) are lost on Save, Save As or close, because the fields commit only on Enter or focus change. | Fixed |
+| SHELL-01 | Configuration | High | Typed but unconfirmed inspector edits (spin boxes and name) are lost on Save, Save As or close, because the fields commit only on Enter or focus change. | Fixed in 32b4c54 |
 | SC-01 | Trade studies | Medium | The study fingerprint covers the project file only: catalogue or solver changes go undetected, `studio_version` is not checked, and cosmetic edits (480 against 480.0, labels) trip it. | Open |
 | SC-03 | Trade studies | Medium | Bench-CSV import rejects `;` and tab delimiters, spaces after commas, trailing empty columns and comment lines with a misleading message, and silently drops extra fields. | Open |
 | SC-04 | Tests | Medium | Five of six deliberate physics changes (no charging, halved bay capacity, Euler step, unscaled heat, unscaled fan cooling, higher passive conductance) pass the suite. | Open |
-| SC-05 | Systems lab | Medium | With no battery connected the lab reports "Final charge 0.0 %" and draws a flat zero line. | Fixed |
+| SC-05 | Systems lab | Medium | With no battery connected the lab reports "Final charge 0.0 %" and draws a flat zero line. | Fixed in de1b720 |
 | FS-1 | Cessna flight | Medium | The default throttle experiment enters an unexplained descending right turn (heading 31.7° and −256 ft at 40 s). | Open |
-| FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Fixed |
+| FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Fixed in 61c132c |
 | FS-3 | Tests | Medium | No golden-value JSBSim tests; a mirrored-wind change passes. | Open |
-| SHELL-02 | Release | Medium | No licence or third-party notices, although the build redistributes GPL-2.0 airfoil data and LGPL Qt and JSBSim libraries. | Open |
-| ENG-AERO-1 | Aerodynamics | Medium | Reset from level-lift mode leaves the angle of attack at 2.65°. | Fixed |
+| SHELL-02, ENG-LIC-1 | Release | Medium | No licence or third-party notices, although the build redistributes GPL-2.0 airfoil data and LGPL Qt and JSBSim libraries. | Open |
+| ENG-AERO-1 | Aerodynamics | Medium | Reset from level-lift mode leaves the angle of attack at 2.65°. | Fixed in 3ce6467 |
 | ENG-AERO-3 | Aerodynamics | Medium | Interpolation passes silently through the laminar-bubble jump at Re 59,885 (lift slope 0.258 per degree between 7.11° and 8.29°). | Open |
 | ENG-AERO-4 | Aerodynamics | Medium | No stall margin: a 6.8 kg glider is accepted at CL 1.2097 against a data maximum of 1.2180. | Open |
 | ENG-STR-1 | Structures | Medium | The cue says a beam "passes" when it is stressed beyond yield or deep enough to buckle sideways. | Open |
@@ -139,4 +143,4 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SHELL-11 | CI | Medium | CI runs no lint, coverage or start-up smoke test. | Open |
 | SC-02 | Systems model | Gap | Battery capacity does not depend on discharge rate. A documented simplification, not a defect; see roadmap item 2.2. | Planned |
 
-Low-severity findings: negative-zero watts in readouts (SC-06); validation errors without the installation's name, and faults scheduled after the run ends (SC-07); project overrides not marked in exported evidence (SC-08); file permissions on POSIX saves (SC-09); the wind direction label (FS-4); accumulated time noise (FS-5); scenario files without a model version (FS-6); pooled survey metrics and the playhead reset on rebuild (FS-7); an unguarded arcsine for winds near airspeed (FS-8); survey test gaps (FS-9); interpolation linear in Reynolds number (ENG-AERO-2); aspect-ratio boundary, out-of-range polar, loader errors and CSV provenance (ENG-AERO-5 to 8); beam baseline and export, and attribute names that shadow Qt methods (ENG-STR-2, ENG-STR-3); and shell items SHELL-12 to SHELL-22, including a stale README screenshot, the unbundled Inter font, plain-text rendering of user labels and the missing v0.3.0 tag.
+Low-severity findings: negative-zero watts in readouts (SC-06); validation errors without the installation's name, and faults scheduled after the run ends (SC-07); project overrides not marked in exported evidence (SC-08); file permissions on POSIX saves (SC-09); the wind direction label (FS-4); accumulated time noise (FS-5); scenario files without a model version (FS-6); pooled survey metrics and the playhead reset on rebuild (FS-7, partly fixed: the playhead is kept and the steering comparison reports each aircraft); an unguarded arcsine for winds near airspeed (FS-8, fixed); survey test gaps (FS-9); interpolation linear in Reynolds number (ENG-AERO-2); aspect-ratio boundary, out-of-range polar, loader errors and CSV provenance (ENG-AERO-5 to 8); beam baseline and export, and attribute names that shadow Qt methods (ENG-STR-2, ENG-STR-3); and shell items SHELL-12 to SHELL-22, including a stale README screenshot, the unbundled Inter font (SHELL-13, partly fixed: the application now falls back to an installed interface font), user labels rendered as markup (SHELL-17, fixed) and the missing v0.3.0 tag.

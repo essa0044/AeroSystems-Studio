@@ -4,7 +4,7 @@ A desktop workbench for civilian aircraft experiments. Configure aircraft equipm
 
 ## Next steps
 
-The [roadmap](docs/roadmap.md) sets out the market position, the phased plan and a log of confirmed review findings with their status. The near-term milestones are:
+The [roadmap](docs/roadmap.md) sets out the market position, the phased plan and a log of confirmed review findings with their status. It draws on a [market study](docs/market-study.md) of 69 tools and a [code review](docs/review-2026-12.md) of version 0.3.0. The [changelog](CHANGELOG.md) lists what has changed since. The near-term milestones are:
 
 | Priority | Work | How to check it |
 | --- | --- | --- |

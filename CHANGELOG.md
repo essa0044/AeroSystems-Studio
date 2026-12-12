@@ -1,0 +1,28 @@
+# Changelog
+
+Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the [December 2026 code review](docs/review-2026-12.md).
+
+## Unreleased
+
+Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-workbench` (version 0.3.0).
+
+### Added
+
+- **Steering comparison in Survey flight.** Tick *Compare all steering methods* to fly every method with the same airspeed, starting geometry and wind. The map draws every track. A cross-track error chart shows the lane tolerance as a band; click the chart to move the playhead. A table gives each aircraft's peak, RMS and final error, time outside the tolerance and settling time. The comparison exports to CSV with units in the column names.
+- **Line tracking**, a fourth steering method. It aims at its lane 150 m ahead and turns at no more than 3°/s.
+- **Documentation:** the [roadmap](docs/roadmap.md), the [market study](docs/market-study.md) and the [code review](docs/review-2026-12.md).
+
+### Fixed
+
+- Values typed in the Configuration inspector are kept when you save or close without pressing Enter (SHELL-01).
+- The Systems lab shows battery charge as not applicable when no battery is connected, instead of 0.0 % (SC-05).
+- Reset in the Aerodynamics lab restores every wing input after level-lift mode (ENG-AERO-1).
+- Clicking a replay timeline jumps a twentieth of the run, at least one second, instead of 10 ms. A seek during flight-replay playback is kept (FS-2, SHELL-07).
+- Survey cases whose wind reaches the airspeed are rejected with an explanation instead of failing inside the solver (FS-8).
+- Survey flight keeps the playhead when the case changes (part of FS-7).
+- Names read from project files are shown as plain text rather than interpreted as markup (SHELL-17).
+- When Inter is not installed, the application uses the first installed interface font instead of an arbitrary fallback (part of SHELL-13).
+
+### Tests
+
+- The suite grows from 63 to 93 tests. New tests include an independent Runge–Kutta check of every steering method and GUI tests that type without pressing Enter.
