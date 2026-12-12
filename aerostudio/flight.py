@@ -1,7 +1,39 @@
-"""Reproducible, offline cruise experiments with the JSBSim Cessna 172P."""
+"""Reproducible, offline cruise experiments with the JSBSim Cessna 172P.
+
+JSBSim trims the aircraft for level cruise, including the lateral axes, then
+integrates at 60 Hz and records one sample per second. Sample times are the
+step count divided by 60, so they are exact whole seconds. Unless the case asks
+otherwise, every control stays at its trimmed position. The optional throttle
+reduction at 5 s and the wind ramp from 5 to 10 s are the only inputs.
+
+Lateral trim. The C172P propeller turns clockwise seen from behind, so its
+torque reaction rolls the airframe to the left, and the 180 lb pilot sits in the
+left seat, 14 in left of the centreline. Trim balances both with a small
+right-roll aileron command (+0.036 at the default 95 KCAS and 4,000 ft) and a
+little rudder. Ailerons and rudder that stay at their cruise-trim positions
+keep those deflections after a throttle reduction. The torque reaction falls
+with power, so the aircraft rolls and yaws into a gentle descending right turn:
+in the default case, heading 31.7 deg and bank +8.6 deg at 40 s. The falling
+torque is the main cause. With the pilot moved to the centreline, a check run
+still turns right, to heading 28.0 deg and bank +7.6 deg.
+
+Wings-level hold. When the case asks for it, a proportional-integral (PI) loop
+replaces the fixed aileron command. It is evaluated before every 60 Hz step:
+
+    command = trim command + KP * (0 deg - bank) + KI * integral of (0 deg - bank) dt
+
+with bank in degrees, time in seconds and a positive command rolling right.
+The command is limited to +/-1, the normalised range of the C172P roll channel,
+and the integral stops accumulating while the command is limited. Elevator and
+rudder stay at their trimmed positions.
+
+Wind. ``crosswind_kt`` is the speed of the air moving toward true east, which
+is a wind from 270 deg in the meteorological convention. It ramps linearly
+from calm at 5 s to the target at 10 s.
+"""
 
 from dataclasses import dataclass
-from math import isfinite
+from math import atan2, degrees, isfinite
 from pathlib import Path
 
 
@@ -10,6 +42,15 @@ MODEL_SOURCE = "https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/c172p
 DT_HZ = 60
 KG_PER_LB = 0.45359237
 FT_PER_KNOT_SECOND = 6076.11548556 / 3600
+# Wings-level hold gains, chosen for this teaching experiment rather than taken
+# from a C172P autopilot. In the default throttle reduction the bank peaks at
+# 0.14 deg and settles within 0.01 deg of level. In 90 s runs at the extremes of
+# the accepted altitudes, airspeeds, loads and winds, with and without the
+# throttle reduction, it stays within 0.7 deg. The hold moves the command at most
+# 0.03 from trim, and the command never exceeds 0.08 against the limit of 1.
+BANK_HOLD_KP_PER_DEG = 0.04  # normalised aileron command per degree of bank
+BANK_HOLD_KI_PER_DEG_S = 0.01  # normalised aileron command per degree-second of bank
+AILERON_LIMIT_NORM = 1.0  # full normalised aileron command
 
 
 @dataclass(frozen=True)
@@ -19,7 +60,8 @@ class FlightCase:
     airspeed_kcas: int = 95
     duration_s: int = 40
     power_step: bool = True
-    crosswind_kt: int = 0  # towards true east, ramped between 5 and 10 s
+    crosswind_kt: int = 0  # wind toward true east (from 270 deg), ramped between 5 and 10 s
+    wings_level: bool = False  # PI loop from bank angle to aileron command
 
 
 @dataclass(frozen=True)
@@ -28,19 +70,22 @@ class FlightSample:
     altitude_ft: float
     airspeed_kcas: float
     pitch_deg: float
-    bank_deg: float
+    bank_deg: float  # positive with the right wing down
     throttle: float
     latitude_deg: float
     longitude_deg: float
-    heading_deg: float
+    heading_deg: float  # true heading, 0 to 360 deg
     vertical_speed_fpm: float
     true_airspeed_m_s: float
     density_kg_m3: float
     dynamic_pressure_pa: float
     alpha_deg: float
     elevator_deg: float
-    east_wind_kt: float
+    east_wind_kt: float  # wind toward true east
     engine_rpm: float
+    sideslip_deg: float  # positive when the airflow arrives from the right
+    ground_track_deg: float  # direction of the ground velocity, true, 0 to 360 deg
+    aileron_cmd_norm: float  # -1 to 1, positive rolls right
 
 
 @dataclass(frozen=True)
@@ -50,11 +95,34 @@ class FlightResult:
     mass_kg: float
     cg_in: float
     engine_version: str
+    cg_y_in: float = 0.0  # lateral CG, positive to the right of the centreline
 
 
-def _sample(fdm):
+def compass_deg(angle_deg):
+    """Return an angle in degrees within [0, 360)."""
+    wrapped = angle_deg % 360.0
+    return 0.0 if wrapped == 360.0 else wrapped
+
+
+@dataclass
+class WingsLevelHold:
+    """PI loop from bank angle in degrees to the normalised aileron command."""
+
+    trim_command: float
+    integral_deg_s: float = 0.0
+
+    def command(self, bank_deg):
+        error_deg = -bank_deg  # the target is wings level, 0 deg of bank
+        integral = self.integral_deg_s + error_deg / DT_HZ
+        raw = self.trim_command + BANK_HOLD_KP_PER_DEG * error_deg + BANK_HOLD_KI_PER_DEG_S * integral
+        if -AILERON_LIMIT_NORM <= raw <= AILERON_LIMIT_NORM:
+            self.integral_deg_s = integral  # conditional integration prevents wind-up
+        return max(-AILERON_LIMIT_NORM, min(AILERON_LIMIT_NORM, raw))
+
+
+def _sample(fdm, time_s):
     row = FlightSample(
-        fdm.get_sim_time(),
+        time_s,
         fdm["position/h-sl-ft"],
         fdm["velocities/vc-kts"],
         fdm["attitude/theta-deg"],
@@ -62,7 +130,7 @@ def _sample(fdm):
         fdm["fcs/throttle-cmd-norm"],
         fdm["position/lat-geod-deg"],
         fdm["position/long-gc-deg"],
-        fdm["attitude/psi-deg"] % 360,
+        compass_deg(fdm["attitude/psi-deg"]),
         -60 * fdm["velocities/v-down-fps"],
         fdm["velocities/vtrue-fps"] * 0.3048,
         fdm["atmosphere/rho-slugs_ft3"] * 515.3788184,
@@ -71,6 +139,11 @@ def _sample(fdm):
         fdm["fcs/elevator-pos-deg"],
         fdm["atmosphere/total-wind-east-fps"] / FT_PER_KNOT_SECOND,
         fdm["propulsion/engine/engine-rpm"],
+        fdm["aero/beta-deg"],
+        # Earth-relative velocity in local north/east axes, at the same instant
+        # as the recorded position and attitude.
+        compass_deg(degrees(atan2(fdm["velocities/v-east-fps"], fdm["velocities/v-north-fps"]))),
+        fdm["fcs/aileron-cmd-norm"],
     )
     if not all(isfinite(x) for x in vars(row).values()):
         raise ValueError("The simulation returned a non-finite result.")
@@ -78,7 +151,7 @@ def _sample(fdm):
 
 
 def run_flight(case: FlightCase) -> FlightResult:
-    """Trim in level cruise, freeze controls, then optionally reduce throttle."""
+    """Trim in level cruise, then optionally reduce throttle and hold the wings level."""
     if not (0 <= case.payload_kg <= 54):
         raise ValueError("The reference experiment accepts 0 to 54 kg at the baggage station.")
     if not (2000 <= case.altitude_ft <= 6000 and 80 <= case.airspeed_kcas <= 105):
@@ -86,7 +159,7 @@ def run_flight(case: FlightCase) -> FlightResult:
     if type(case.duration_s) is not int or not (15 <= case.duration_s <= 90):
         raise ValueError("Choose a whole number of seconds between 15 and 90.")
     if not 0 <= case.crosswind_kt <= 15:
-        raise ValueError("Choose an eastward crosswind target from 0 to 15 kt.")
+        raise ValueError("Choose a wind target of 0 to 15 kt toward the east (from 270°).")
 
     try:
         import jsbsim
@@ -99,8 +172,8 @@ def run_flight(case: FlightCase) -> FlightResult:
         raise RuntimeError("Unable to load the c172p aircraft from the JSBSim installation.")
     fdm.disable_output()
     fdm.set_dt(1 / DT_HZ)
-    # The upstream model has a 180 lb pilot, two 100 lb fuel loads, and an
-    # empty baggage point mass (index 4) at x=95 in, y=0 in, z=24 in.
+    # The upstream model has a 180 lb pilot at y=-14 in (left seat), two 100 lb
+    # fuel loads, and an empty baggage point mass (index 4) at x=95 in, y=0 in, z=24 in.
     fdm["inertia/pointmass-weight-lbs[4]"] = case.payload_kg / KG_PER_LB
     fdm["ic/h-sl-ft"] = case.altitude_ft
     fdm["ic/terrain-elevation-ft"] = 0
@@ -118,19 +191,24 @@ def run_flight(case: FlightCase) -> FlightResult:
         raise ValueError("Level-flight trim did not converge. Try a lower speed or altitude.") from exc
 
     throttle = fdm["fcs/throttle-cmd-norm"]
+    hold = WingsLevelHold(fdm["fcs/aileron-cmd-norm"]) if case.wings_level else None
     mass = fdm["inertia/weight-lbs"] * KG_PER_LB
     cg = fdm["inertia/cg-x-in"]
-    samples = [_sample(fdm)]
+    cg_y = fdm["inertia/cg-y-in"]
+    samples = [_sample(fdm, 0.0)]
     for step in range(1, case.duration_s * DT_HZ + 1):
         if case.power_step and step == 5 * DT_HZ + 1:
             fdm["fcs/throttle-cmd-norm"] = max(0.0, throttle - 0.15)
         if case.crosswind_kt and 5 * DT_HZ < step <= 10 * DT_HZ:
             fraction = (step - 5 * DT_HZ) / (5 * DT_HZ)
             fdm["atmosphere/wind-east-fps"] = case.crosswind_kt * FT_PER_KNOT_SECOND * fraction
+        if hold is not None:
+            fdm["fcs/aileron-cmd-norm"] = hold.command(fdm["attitude/phi-deg"])
         if not fdm.run():
             raise RuntimeError("JSBSim stopped before the end of the experiment.")
         if step % DT_HZ == 0:
-            samples.append(_sample(fdm))
+            # The step count gives exact whole-second times, free of accumulated rounding.
+            samples.append(_sample(fdm, step / DT_HZ))
             if fdm["position/h-agl-ft"] <= 0:
                 raise ValueError("The reference aircraft reached the ground before the run ended.")
-    return FlightResult(case, tuple(samples), mass, cg, jsbsim.__version__)
+    return FlightResult(case, tuple(samples), mass, cg, jsbsim.__version__, cg_y)

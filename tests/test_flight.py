@@ -1,9 +1,10 @@
 import math
 import unittest
 
-from aerostudio.flight import FlightCase, run_flight
+from aerostudio.flight import AILERON_LIMIT_NORM, DT_HZ, FlightCase, WingsLevelHold, run_flight
 
 EARTH_RADIUS_M = 6371008.8  # mean radius; ample for drifts of a few hundred metres
+M_S_PER_KT = 1852 / 3600
 DEFAULT_EQUIPMENT_KG = 42.2  # the default aircraft's installed equipment, carried at the baggage station
 
 
@@ -88,6 +89,58 @@ class GoldenFlightTests(unittest.TestCase):
         self.assertGreater(east_m(result), 300)
         self.assertAlmostEqual(east_m(result), 367, delta=25)
         self.assertAlmostEqual(min(signed_heading(s.heading_deg) for s in result.samples), -7.5, delta=1)
+
+
+class LateralFlightTests(unittest.TestCase):
+    """Channels and the optional wings-level hold that explain the default turn (review finding FS-1)."""
+
+    def test_sample_times_are_exact_whole_seconds(self):
+        # Times used to accumulate 1/60 s steps, giving values such as 6.9999999999999805 (FS-5).
+        result = run_flight(FlightCase(duration_s=15, power_step=False))
+        self.assertEqual([s.time_s for s in result.samples], [float(t) for t in range(16)])
+
+    def test_trim_holds_right_aileron_against_torque_and_the_left_seat_pilot(self):
+        result = run_flight(FlightCase(payload_kg=DEFAULT_EQUIPMENT_KG))
+        self.assertAlmostEqual(result.cg_y_in, -1.28, delta=0.01)  # the 180 lb pilot sits 14 in left
+        trim = result.samples[0].aileron_cmd_norm
+        self.assertAlmostEqual(trim, 0.036, delta=0.002)  # positive rolls right
+        self.assertEqual({s.aileron_cmd_norm for s in result.samples}, {trim})  # held throughout
+        for s in result.samples:  # in calm air the ground track follows the heading
+            self.assertLess(abs(signed_heading(s.ground_track_deg - s.heading_deg)), 0.2)
+            self.assertLess(abs(s.sideslip_deg), 0.5)
+
+    def test_ground_track_and_sideslip_obey_the_wind_triangle(self):
+        result = run_flight(FlightCase(payload_kg=DEFAULT_EQUIPMENT_KG, duration_s=90, power_step=False,
+                                       crosswind_kt=15))
+        for s in result.samples[5:]:  # from the start of the wind ramp, while the aircraft weathervanes
+            # Positive sideslip means the airflow arrives from the right, so the aircraft moves through
+            # the air along its heading plus the sideslip angle. Measured agreement: within 0.03 deg.
+            airspeed_kt = s.true_airspeed_m_s / M_S_PER_KT
+            through_air = math.radians(s.heading_deg + s.sideslip_deg)
+            expected = math.degrees(math.atan2(airspeed_kt * math.sin(through_air) + s.east_wind_kt,
+                                               airspeed_kt * math.cos(through_air)))
+            self.assertAlmostEqual(signed_heading(s.ground_track_deg - expected), 0, delta=0.1)
+        end = result.samples[-1]  # drift angle: asin(15 kt / 100.7 kt) = 8.6 deg
+        self.assertAlmostEqual(signed_heading(end.ground_track_deg - end.heading_deg), 8.5, delta=0.5)
+
+    def test_wings_level_hold_removes_the_turn(self):
+        free = run_flight(FlightCase(payload_kg=DEFAULT_EQUIPMENT_KG))
+        held = run_flight(FlightCase(payload_kg=DEFAULT_EQUIPMENT_KG, wings_level=True))
+        self.assertGreater(free.samples[-1].heading_deg, 25)
+        self.assertLess(max(abs(s.bank_deg) for s in held.samples), 0.2)  # measured peak 0.14 deg
+        self.assertLess(abs(held.samples[-1].bank_deg), 0.01)
+        self.assertLess(abs(signed_heading(held.samples[-1].heading_deg)), 1.5)  # measured 0.55 deg
+        commands = [s.aileron_cmd_norm for s in held.samples]
+        self.assertGreater(max(commands) - min(commands), 0.001)
+        self.assertAlmostEqual(held.samples[-1].altitude_ft - held.samples[0].altitude_ft, -244.5, delta=5)
+
+    def test_wings_level_hold_does_not_wind_up_at_its_limit(self):
+        hold = WingsLevelHold(trim_command=0.0)
+        for _ in range(10 * DT_HZ):  # 10 s at 60 deg of left bank saturates the command
+            self.assertEqual(hold.command(-60.0), AILERON_LIMIT_NORM)
+        self.assertEqual(hold.integral_deg_s, 0.0)
+        self.assertEqual(hold.command(0.0), 0.0)  # recovers at once, with no stored integral
+        self.assertEqual(hold.command(60.0), -AILERON_LIMIT_NORM)
 
 
 if __name__ == "__main__":
