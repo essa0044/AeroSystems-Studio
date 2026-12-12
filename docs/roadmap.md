@@ -147,6 +147,7 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SC-03 | Trade studies | Medium | Bench-CSV import rejects `;` and tab delimiters, spaces after commas, trailing empty columns and comment lines with a misleading message, and silently drops extra fields. | Fixed in b0dac74 |
 | SC-04 | Tests | Medium | Five of six deliberate physics changes (no charging, halved bay capacity, Euler step, unscaled heat, unscaled fan cooling, higher passive conductance) pass the suite. | Fixed in da1c979, b962dbe and c26b56c |
 | SC-05 | Systems lab | Medium | With no battery connected the lab reports "Final charge 0.0 %" and draws a flat zero line. | Fixed in de1b720, 72fda7f and 1ef7bec |
+| SC-10 | Trade studies | Medium | Tab-separated bench traces reject decimal commas, so Excel's Unicode Text export from German, French and other decimal-comma locales cannot be imported. | Fixed |
 | FS-1 | Cessna flight | Medium | The default throttle experiment enters an unexplained descending right turn (heading 31.7° and −256 ft at 40 s). | Fixed in f24d012 and 30d355f |
 | FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Fixed in 61c132c |
 | FS-3 | Tests | Medium | No golden-value JSBSim tests; a mirrored-wind change passes. | Fixed in db0809f |

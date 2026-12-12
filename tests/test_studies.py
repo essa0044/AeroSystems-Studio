@@ -158,10 +158,25 @@ class TraceImportTests(unittest.TestCase):
             "comment lines": "# logger v2, 1 Hz\n# bay sensor B\ntime_min,temp_c\n0,20\n# door opened\n1.5,21.5\n",
             "quoted names and a notes column": '"time_min","temp_c",\n0,20,start\n1.5,21.5,\n',
             "Excel Unicode Text": "time_min\ttemp_c\r\n0\t20\r\n1.5\t21.5\r\n".encode("utf-16"),
+            # German or French Windows writes decimal commas (SC-10)
+            "Excel Unicode Text with decimal commas": "time_min\ttemp_c\r\n0\t20\r\n1,5\t21,5\r\n".encode("utf-16"),
+            "tabs and decimal commas": "time_min\ttemp_c\n0\t20\n1,5\t21,5\n",
         }
         for name, data in cases.items():
             with self.subTest(name):
+                # (time_min, temp_c) pairs: minutes and °C
                 self.assertEqual(self.read(data), [(0, 20), (1.5, 21.5)])
+
+    def test_tab_file_takes_one_decimal_mark_from_all_its_numbers(self):
+        """1,234 alone could be 1234 or 1.234; another number in the file decides (SC-10)."""
+        cases = {
+            "a later decimal comma": ("time_min\ttemp_c\n0\t1,234\n1\t21,5\n", [(0, 1.234), (1, 21.5)]),
+            "a whole part of 0": ("time_min\ttemp_c\n0\t20\n0,125\t20,125\n", [(0, 20), (0.125, 20.125)]),
+            "a whole part of -0": ("time_min\ttemp_c\n0\t-1,250\n1\t-0,875\n", [(0, -1.25), (1, -0.875)]),
+        }
+        for name, (data, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.read(data), expected)
 
     def test_rejected_files_say_what_is_wrong(self):
         cases = {
@@ -179,7 +194,17 @@ class TraceImportTests(unittest.TestCase):
             "repeated column": ("time_min,temp_c,temp_c\n0,1,1\n1,1,1\n", "names temp_c more than once"),
             "empty value": ("time_min,temp_c\n0,20\n1,\n",
                             "Expected a number for temp_c on CSV line 3, found an empty cell."),
-            "decimal comma in a tab file": ("time_min\ttemp_c\n0\t20\n1\t21,5\n", "on CSV line 3, found '21,5'."),
+            "a tab file whose comma could separate thousands": (
+                "time_min\ttemp_c\n0\t20\n1\t1,234\n",
+                "On CSV line 3, temp_c is '1,234', which could mean 1234 or 1.234. Remove any thousands "
+                "separators. If the comma is the decimal mark, save the file with semicolons as the separator."),
+            "decimal points and commas in a tab file": (
+                "time_min\ttemp_c\n0\t20.5\n1\t21,5\n",
+                "The trace mixes '.' and ',' in its numbers: '20.5' on CSV line 2 and '21,5' on CSV line 3. "
+                "Use one decimal mark throughout, without thousands separators."),
+            "a thousands separator beside decimal points in a tab file": (
+                "time_min\ttemp_c\n0.5\t20\n1\t1,234\n",
+                "The trace mixes '.' and ',' in its numbers: '0.5' on CSV line 2 and '1,234' on CSV line 3."),
             "bad quoting": ('time_min,temp_c\n0,"20"x\n1,21\n', "CSV line 2 could not be read"),
         }
         for name, (data, message) in cases.items():

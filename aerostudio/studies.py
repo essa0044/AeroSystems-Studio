@@ -9,6 +9,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 import zipfile
@@ -146,6 +147,8 @@ def run_study(project, recipe):
 
 TRACE_DELIMITERS = (",", ";", "\t")
 SAVE_AS_UTF8 = "Save it as CSV UTF-8 and import it again."
+TRACE_NUMBER = re.compile(r"[+-]?(?:\d+[.,]?\d*|[.,]\d+)(?:[eE][+-]?\d+)?")  # at most one decimal mark
+AMBIGUOUS_COMMA = re.compile(r"[+-]?(?!0,)\d{1,3},\d{3}")  # 1,234 could be 1234 or 1.234
 
 
 def _trace_text(raw):
@@ -185,10 +188,48 @@ def _trace_reader(text, field):
     raise ValueError(f"The trace needs columns named time_min and {field}; its header row has {found}.{hint}")
 
 
-def _reading(cell, delimiter):
+def _decimal_comma(reader, columns):
+    """Whether a tab-separated trace writes decimal commas, decided once for the whole file (SC-10).
+
+    Excel's Unicode Text export writes the Windows decimal mark, such as 21,5 in German or French.
+    Only numbers in the imported columns count. A '.' shows a decimal point. A comma shows a decimal
+    comma unless it could also separate thousands: it can in 1,234, but not in 21,5, 1,2345 or 0,125.
+    A file that mixes '.' and ',', or whose only commas are like 1,234, is rejected.
+    """
+    point = comma = ambiguous = None
+    proven = False
+    try:
+        for row in reader:
+            for name, index in columns:
+                cell = row[index].strip() if index < len(row) else ""
+                if not TRACE_NUMBER.fullmatch(cell):
+                    continue  # read_trace rejects it, whatever the decimal mark
+                if "." in cell:
+                    point = point or (reader.line_num, cell)
+                elif "," in cell:
+                    comma = comma or (reader.line_num, cell)
+                    if not AMBIGUOUS_COMMA.fullmatch(cell):
+                        proven = True
+                    elif not ambiguous:
+                        ambiguous = reader.line_num, name, cell
+    except csv.Error:
+        pass  # read_trace reports the line that cannot be read
+    if point and comma:
+        (line, first), (later, second) = sorted((point, comma), key=lambda found: found[0])
+        raise ValueError(f"The trace mixes '.' and ',' in its numbers: '{first}' on CSV line {line} and '{second}' "
+                         f"on CSV line {later}. Use one decimal mark throughout, without thousands separators.")
+    if ambiguous and not proven:
+        line, name, cell = ambiguous
+        raise ValueError(f"On CSV line {line}, {name} is '{cell}', which could mean {cell.replace(',', '')} or "
+                         f"{cell.replace(',', '.')}. Remove any thousands separators. If the comma is the decimal "
+                         "mark, save the file with semicolons as the separator.")
+    return proven
+
+
+def _reading(cell, decimal_comma):
     text = cell.strip()
-    if delimiter == ";" and text.count(",") == 1 and "." not in text:
-        text = text.replace(",", ".")  # semicolon-separated files use a decimal comma
+    if decimal_comma and text.count(",") == 1 and "." not in text:
+        text = text.replace(",", ".")
     return float(text)
 
 
@@ -196,8 +237,10 @@ def read_trace(path, field):
     """Read (time_min, value) pairs from a bench recording.
 
     Columns may be separated by commas, semicolons or tabs. Lines starting with # and rows of empty
-    cells are skipped, unnamed columns are ignored, and a decimal comma is accepted in a
-    semicolon-separated file. The file must be UTF-8, or UTF-16 with a byte-order mark.
+    cells are skipped, and unnamed columns are ignored. A file separated by semicolons or tabs, such
+    as Excel's Unicode Text, may use decimal commas. A tab-separated file must use one decimal mark
+    throughout, and a value such as 1,234 there needs another, such as 21,5, to show that the comma
+    is decimal. The file must be UTF-8, or UTF-16 with a byte-order mark.
     """
     if field not in CHANNELS:
         raise ValueError("Unknown measurement channel.")
@@ -213,6 +256,9 @@ def read_trace(path, field):
     if repeated:
         raise ValueError(f"The trace header names {', '.join(repeated)} more than once.")
     columns = (("time_min", names.index("time_min")), (field, names.index(field)))
+    decimal_comma = delimiter == ";"  # in a semicolon-separated file a comma is a decimal mark
+    if delimiter == "\t":  # a first pass over the rows decides once for the whole file
+        decimal_comma = _decimal_comma(_trace_reader(text, field)[0], columns)
     result = []
     try:
         for row in reader:
@@ -225,7 +271,7 @@ def read_trace(path, field):
             for name, index in columns:
                 cell = row[index].strip() if index < len(row) else ""
                 try:
-                    values.append(_reading(cell, delimiter))
+                    values.append(_reading(cell, decimal_comma))
                 except ValueError:
                     shown = f"'{cell}'" if cell else "an empty cell"
                     raise ValueError(f"Expected a number for {name} on CSV line {reader.line_num}, "
