@@ -140,6 +140,55 @@ class StudyTests(unittest.TestCase):
                 self.assertEqual(repeated.read_bytes(), before)
 
 
+class TraceImportTests(unittest.TestCase):
+    """Logger and spreadsheet traces import, and a rejected file says why (review finding SC-03)."""
+
+    def read(self, data, field="temp_c"):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"trace.csv"
+            path.write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
+            return studies.read_trace(path, field)
+
+    def test_common_spreadsheet_and_logger_files_import(self):
+        cases = {
+            "Excel trailing empty columns and rows": "time_min,temp_c,,\r\n0,20,,\r\n1.5,21.5,,\r\n,,,\r\n",
+            "semicolons and decimal commas": "time_min;temp_c\n0;20\n1,5;21,5\n",
+            "tabs": "time_min\ttemp_c\n0\t20\n1.5\t21.5\n",
+            "spaces after commas": "time_min, temp_c\n0, 20\n1.5, 21.5\n",
+            "comment lines": "# logger v2, 1 Hz\n# bay sensor B\ntime_min,temp_c\n0,20\n# door opened\n1.5,21.5\n",
+            "quoted names and a notes column": '"time_min","temp_c",\n0,20,start\n1.5,21.5,\n',
+            "Excel Unicode Text": "time_min\ttemp_c\r\n0\t20\r\n1.5\t21.5\r\n".encode("utf-16"),
+        }
+        for name, data in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.read(data), [(0, 20), (1.5, 21.5)])
+
+    def test_rejected_files_say_what_is_wrong(self):
+        cases = {
+            "Windows code page": ("time_min,temp_c,note\n0,20,25\xb0C\n1,21,\n".encode("cp1252"),
+                                  "not UTF-8 text: byte 29 is 0xB0"),
+            "UTF-16 without a byte-order mark": ("time_min,temp_c\n0,20\n1,21\n".encode("utf-16-le"),
+                                                 "UTF-16 text without a byte-order mark"),
+            "seconds": ("time_s,temp_c\n0,20\n60,21\n",
+                        "its header row has time_s, temp_c. Convert time_s to minutes"),
+            "another channel": ("time_min;temp_f\n0;68\n1;70\n",
+                                "needs columns named time_min and temp_c; its header row has time_min, temp_f."),
+            "decimal commas between commas": ("time_min,temp_c\n0,5,20,3\n1,0,21,0\n",
+                                              "Line 2 has more values than the header has columns. If the file "
+                                              "uses decimal commas, separate its columns with semicolons."),
+            "repeated column": ("time_min,temp_c,temp_c\n0,1,1\n1,1,1\n", "names temp_c more than once"),
+            "empty value": ("time_min,temp_c\n0,20\n1,\n",
+                            "Expected a number for temp_c on CSV line 3, found an empty cell."),
+            "decimal comma in a tab file": ("time_min\ttemp_c\n0\t20\n1\t21,5\n", "on CSV line 3, found '21,5'."),
+            "bad quoting": ('time_min,temp_c\n0,"20"x\n1,21\n', "CSV line 2 could not be read"),
+        }
+        for name, (data, message) in cases.items():
+            with self.subTest(name):
+                with self.assertRaises(ValueError) as caught:
+                    self.read(data)
+                self.assertIn(message, str(caught.exception))
+
+
 class ModelFingerprintTests(unittest.TestCase):
     """A repeated study detects a changed catalogue or solver (review findings SC-01 and SHELL-14)."""
 

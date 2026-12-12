@@ -83,6 +83,26 @@ class StudyPanelTests(unittest.TestCase):
             p.clear.click()
             self.assertIsNone(p.trace)
 
+    def test_imports_a_tab_separated_unicode_text_trace(self):
+        p = self.panel
+        p.temps.setText("20")
+        p.onsets.setText("5")
+        p.run_button.click()
+        self.wait_for_study()
+        p.table.setCurrentCell(0, 0)
+        samples = p.study.cases[0].run.samples[:3]
+        with tempfile.TemporaryDirectory() as folder:
+            trace = Path(folder)/"logger.txt"
+            rows = "".join(f"{s.time_min}\t{s.temp_c - 2}\r\n" for s in samples)
+            trace.write_bytes(("# bay logger\r\ntime_min\ttemp_c\r\n" + rows).encode("utf-16"))
+            # A failed import would otherwise wait on a modal warning.
+            with patch.object(QFileDialog, "getOpenFileName", return_value=(str(trace), "")) as dialog, \
+                    patch("aerostudio.study_panel.warn") as warned:
+                p.import_btn.click()
+        self.assertFalse(warned.called, warned.call_args)
+        self.assertIn("*.txt", dialog.call_args.args[3])
+        self.assertAlmostEqual(p.match.bias, 2)
+
     def test_no_battery_and_duration_boundary_in_results(self):
         for part in self.project.components:
             if part.kind=="battery":

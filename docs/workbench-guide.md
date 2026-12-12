@@ -13,7 +13,7 @@ The matrix accepts up to eight values on each axis (64 combinations). In a nomin
 
 ## Compare a recorded trace
 
-Choose **Bay temperature**, **Battery charge** or **Unserved electrical demand** and use **Compare bench CSV**. Supply UTF-8 CSV with a `time_min` column and the corresponding `temp_c`, `soc_pct` or `unserved_w` column. The timestamps must increase. Align time zero to the same event in the recording and model. Match the ambient conditions, loads and sensor location when interpreting the residuals.
+Choose **Bay temperature**, **Battery charge** or **Unserved electrical demand** and use **Compare bench CSV**. Supply a CSV file with a `time_min` column and the corresponding `temp_c`, `soc_pct` or `unserved_w` column. Commas, semicolons or tabs may separate the columns, and a semicolon-separated file may use decimal commas. Lines starting with `#`, empty rows and unnamed columns are skipped. Save the file as UTF-8, or as UTF-16 with a byte-order mark, such as Excel's Unicode Text. The timestamps must increase. Align time zero to the same event in the recording and model. Match the ambient conditions, loads and sensor location when interpreting the residuals.
 
 The workbench compares the model at each measurement timestamp. It interpolates recorded temperature and charge linearly and holds unmet watts constant between events. Out-of-run observations are counted and excluded. At least two overlapping observations are required. The orange dots are the observations; **bias** is the arithmetic mean of model minus measurement; **RMSE** is the square root of the mean squared residual. Samples have equal weight, even for irregular sampling intervals.
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 import csv
 import hashlib
 import io
@@ -140,28 +141,100 @@ def run_study(project, recipe):
                  hashlib.sha256(content).hexdigest()[:10], model_fingerprint(snapshot))
 
 
+TRACE_DELIMITERS = (",", ";", "\t")
+SAVE_AS_UTF8 = "Save it as CSV UTF-8 and import it again."
+
+
+def _trace_text(raw):
+    """Decode a bench trace, or say how to save it so that it can be read (review finding SC-03)."""
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):  # Excel's "Unicode Text" format
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError:
+            raise ValueError(f"The trace is not valid UTF-16 text. {SAVE_AS_UTF8}") from None
+    if b"\x00" in raw[:4096]:
+        raise ValueError(f"The trace looks like UTF-16 text without a byte-order mark. {SAVE_AS_UTF8}")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"The trace is not UTF-8 text: byte {error.start + 1} is 0x{raw[error.start]:02X}, which "
+                         f"suggests a Windows code page. {SAVE_AS_UTF8}") from None
+
+
+def _trace_reader(text, field):
+    """A CSV reader past the header row, with its delimiter and stripped column names.
+
+    The delimiter is the first of comma, semicolon and tab whose header row names both columns.
+    """
+    widest = []
+    for delimiter in TRACE_DELIMITERS:
+        reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
+        try:
+            header = next((row for row in reader if any(cell.strip() for cell in row)), [])
+        except csv.Error:
+            continue
+        names = [cell.strip() for cell in header]
+        if {"time_min", field} <= set(names):
+            return reader, delimiter, names
+        widest = max(widest, names, key=len)
+    found = ", ".join(name for name in widest if name) or "no column names"
+    hint = " Convert time_s to minutes in a time_min column." if "time_s" in widest else ""
+    raise ValueError(f"The trace needs columns named time_min and {field}; its header row has {found}.{hint}")
+
+
+def _reading(cell, delimiter):
+    text = cell.strip()
+    if delimiter == ";" and text.count(",") == 1 and "." not in text:
+        text = text.replace(",", ".")  # semicolon-separated files use a decimal comma
+    return float(text)
+
+
 def read_trace(path, field):
+    """Read (time_min, value) pairs from a bench recording.
+
+    Columns may be separated by commas, semicolons or tabs. Lines starting with # and rows of empty
+    cells are skipped, unnamed columns are ignored, and a decimal comma is accepted in a
+    semicolon-separated file. The file must be UTF-8, or UTF-16 with a byte-order mark.
+    """
     if field not in CHANNELS:
         raise ValueError("Unknown measurement channel.")
     with Path(path).open("rb") as file:
         raw = file.read(4_000_001)
     if len(raw) > 4_000_000:
         raise ValueError("Trace exceeds 4 MB.")
-    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
-    names = reader.fieldnames or []
-    if len(set(names)) != len(names) or not {"time_min", field}.issubset(names):
-        raise ValueError(f"CSV needs unique headers including time_min and {field}.")
+    # Blank comment lines rather than removing them, so that messages give the right line numbers.
+    text = "\n".join("" if line.lstrip().startswith("#") else line for line in _trace_text(raw).split("\n"))
+    reader, delimiter, names = _trace_reader(text, field)
+    named = [name for name in names if name]
+    repeated = sorted({name for name in named if named.count(name) > 1})
+    if repeated:
+        raise ValueError(f"The trace header names {', '.join(repeated)} more than once.")
+    columns = (("time_min", names.index("time_min")), (field, names.index(field)))
     result = []
-    for row in reader:
-        try:
-            t, value = float(row["time_min"]), float(row[field])
-        except (ValueError, TypeError) as err:
-            raise ValueError(f"Expected numbers on CSV line {reader.line_num}.") from err
-        if not math.isfinite(t) or not math.isfinite(value) or result and t <= result[-1][0]:
-            raise ValueError(f"Line {reader.line_num} needs finite values and increasing time.")
-        if field == "soc_pct" and not 0 <= value <= 100:
-            raise ValueError(f"Charge on line {reader.line_num} must be 0 to 100 percent.")
-        result.append((t, value))
+    try:
+        for row in reader:
+            if not any(cell.strip() for cell in row):
+                continue
+            if any(cell.strip() for cell in row[len(names):]):
+                hint = " If the file uses decimal commas, separate its columns with semicolons." if delimiter == "," else ""
+                raise ValueError(f"Line {reader.line_num} has more values than the header has columns.{hint}")
+            values = []
+            for name, index in columns:
+                cell = row[index].strip() if index < len(row) else ""
+                try:
+                    values.append(_reading(cell, delimiter))
+                except ValueError:
+                    shown = f"'{cell}'" if cell else "an empty cell"
+                    raise ValueError(f"Expected a number for {name} on CSV line {reader.line_num}, "
+                                     f"found {shown}.") from None
+            t, value = values
+            if not math.isfinite(t) or not math.isfinite(value) or result and t <= result[-1][0]:
+                raise ValueError(f"Line {reader.line_num} needs finite values and increasing time.")
+            if field == "soc_pct" and not 0 <= value <= 100:
+                raise ValueError(f"Charge on line {reader.line_num} must be 0 to 100 percent.")
+            result.append((t, value))
+    except csv.Error as error:
+        raise ValueError(f"CSV line {reader.line_num} could not be read: {error}.") from None
     if len(result) < 2:
         raise ValueError("Provide at least two measured samples.")
     return result

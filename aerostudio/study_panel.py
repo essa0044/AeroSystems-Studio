@@ -327,7 +327,8 @@ class StudyPanel(QWidget):
 
     def import_trace(self):
         field = self.channel.currentData()
-        path, _ = QFileDialog.getOpenFileName(self, f"CSV columns: time_min and {field}", "", "CSV (*.csv)")
+        path, _ = QFileDialog.getOpenFileName(self, f"CSV columns: time_min and {field}", "",
+                                              "CSV (*.csv);;Text (*.txt *.tsv);;All files (*)")
         if path:
             try:
                 trace = read_trace(path, field)
