@@ -23,6 +23,8 @@ CHANNELS = {
     "Unserved demand (W)": ("unserved_w", "W"), "Available generation (W)": ("supply_w", "W"),
     "Requested load (W)": ("demand_w", "W"),
 }
+RUN_COLOURS = {"#bc6b29": "Amber", "#087b73": "Teal"}  # baseline, current
+NOTE_COLOUR = "#46616a"
 
 
 @dataclass
@@ -42,6 +44,15 @@ class Experiment:
         """Whether a battery is connected; without one, state of charge does not apply."""
         return model.analyze(self.project).battery_wh > 0
 
+    @property
+    def storage_note(self):
+        """Why state of charge does not apply to this run, or "" when a battery with capacity is connected."""
+        if self.has_storage:
+            return ""
+        connected = any(part.enabled and model.CATALOG[part.kind].role == "storage"
+                        for part in self.project.components)
+        return "battery capacity is 0 Wh" if connected else "no battery connected"
+
 
 class Plot(QWidget):
     inspect_fraction = Signal(float)
@@ -55,14 +66,24 @@ class Plot(QWidget):
         self.setAccessibleName("System response chart")
 
     def chart_rect(self):
-        return QRectF(49, 12, max(10, self.width() - 69), max(10, self.height() - 50))
+        top = 32 if self.shown_runs() and self.hidden_note() else 12  # room to name a run left off
+        return QRectF(49, top, max(10, self.width() - 69), max(10, self.height() - top - 38))
+
+    def coloured_runs(self):
+        colours = ("#bc6b29", "#087b73") if len(self.runs) == 2 else ("#087b73",)
+        return list(zip(self.runs, colours))
 
     def shown_runs(self):
-        """Runs drawn on the current channel, with their colours. Charge applies only with a battery."""
+        """Runs drawn on the current channel, with their colours. Charge applies only with battery capacity."""
         field = CHANNELS[self.channel][0]
-        colours = ("#bc6b29", "#087b73") if len(self.runs) == 2 else ("#087b73",)
-        return [(run, colour) for run, colour in zip(self.runs, colours)
-                if field != "soc_pct" or run.has_storage]
+        return [(run, colour) for run, colour in self.coloured_runs() if field != "soc_pct" or run.has_storage]
+
+    def hidden_note(self):
+        """Names each run left off the current channel and why, or "" when every run is drawn."""
+        if CHANNELS[self.channel][0] != "soc_pct":
+            return ""
+        return "   ·   ".join(f"{RUN_COLOURS[colour]} run not plotted: {run.storage_note}"
+                              for run, colour in self.coloured_runs() if not run.has_storage)
 
     def span_min(self):
         """Length of the drawn time axis in minutes: the end of the longest run on the chart."""
@@ -85,10 +106,16 @@ class Plot(QWidget):
             p.drawText(r, Qt.AlignCenter, "Run a scenario to plot its time history.")
             return
         field, unit = CHANNELS[self.channel]
-        shown = self.shown_runs()
+        shown, note = self.shown_runs(), self.hidden_note()
         if not shown:
-            p.drawText(r, Qt.AlignCenter, "No battery is connected, so battery charge does not apply.")
+            p.setPen(QColor(NOTE_COLOUR))
+            p.drawText(r, Qt.AlignCenter, note.replace("   ·   ", "\n")
+                       + "\nBattery charge applies only to a connected battery with capacity.")
             return
+        if note:  # above the plot, so it never covers a drawn run
+            p.setPen(QColor(NOTE_COLOUR))
+            p.drawText(QRectF(r.left(), r.top() - 24, r.width(), 18), Qt.AlignLeft | Qt.AlignVCenter,
+                       p.fontMetrics().elidedText(note, Qt.ElideRight, int(r.width())))
         series = [[(s.time_min, getattr(s, field)) for s in run.result.samples] for run, _ in shown]
         xs = self.span_min()
         values = [v for line in series for _, v in line]
@@ -328,13 +355,14 @@ class Experiments(QWidget):
             self.legend.clear()
             return
         run = self.last.result
-        charge = f"{run.final_soc_pct:.1f}%" if self.last.has_storage else "N/A (no battery connected)"
+        charge = f"{run.final_soc_pct:.1f}%" if self.last.has_storage else f"N/A ({self.last.storage_note})"
         self.summary.setText(f"Final charge   {charge}       Peak bay temperature   "
                              f"{run.peak_temp_c:.1f} °C       Unserved energy   {run.energy_unserved_wh:.1f} Wh")
         def desc(rec):
             s = rec.project.scenario
             fault = f"{s.fault} at {s.fault_min:g} min" if s.fault != "None" else "Nominal"
-            return f"{rec.project.name} · {fault} · {s.duration_min:g} min · {rec.fingerprint}"
+            text = f"{rec.project.name} · {fault} · {s.duration_min:g} min · {rec.fingerprint}"
+            return f"{text} · {rec.storage_note}" if rec.storage_note else text
         lines = ["Teal  /  " + desc(self.last)]
         if self.baseline:
             b = self.baseline.result

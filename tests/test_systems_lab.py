@@ -109,6 +109,32 @@ class NoStorageTests(unittest.TestCase):
         self.assertIn("Final charge   N/A", self.panel.summary.text())
         self.assertNotIn("0.0%", self.panel.summary.text())
 
+    def test_a_run_left_off_the_charge_chart_is_named(self):
+        self.run_pair(True, 60, False, 60)
+        plot = self.panel.plot
+        self.assertEqual(plot.hidden_note(), "Teal run not plotted: no battery connected")
+        self.assertIn("· no battery connected", self.panel.legend.text().splitlines()[0])
+        self.assertNotIn("no battery", self.panel.legend.text().splitlines()[1])  # amber has one
+        rect = plot.chart_rect()
+        image = plot.grab().toImage()
+        note = QColor("#46616a").rgb()
+        above = sum(image.pixel(x, y) == note
+                    for x in range(int(rect.left()), int(rect.right())) for y in range(int(rect.top())))
+        self.assertGreater(above, 20)  # the note is drawn above the plot, not over the amber run
+        self.panel.channel.setCurrentText("Bay temperature (°C)")
+        self.assertEqual(plot.hidden_note(), "")
+        self.assertEqual(plot.chart_rect().top(), 12)
+
+    def test_zero_capacity_battery_is_not_called_disconnected(self):
+        project = model.default_project()
+        battery = next(p for p in project.components if model.CATALOG[p.kind].role == "storage")
+        battery.capacity_wh = 0
+        self.run_project(project)
+        self.assertIn("Final charge   N/A (battery capacity is 0 Wh)", self.panel.summary.text())
+        self.assertIn("· battery capacity is 0 Wh", self.panel.legend.text())
+        self.panel.channel.setCurrentText("Battery charge (%)")
+        self.assertEqual(self.panel.plot.hidden_note(), "Teal run not plotted: battery capacity is 0 Wh")
+
     def test_summary_keeps_charge_with_a_battery(self):
         self.run_project(model.default_project())
         self.assertRegex(self.panel.summary.text(), r"Final charge   \d+\.\d%")

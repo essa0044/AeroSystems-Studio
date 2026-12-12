@@ -15,7 +15,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 ### Fixed
 
 - Values typed in the Configuration inspector are kept when you save or close without pressing Enter (SHELL-01).
-- The Systems lab shows battery charge as not applicable when no battery is connected, instead of 0.0 % (SC-05).
+- The Systems lab shows battery charge as not applicable when no battery is connected, instead of 0.0 % (SC-05). The charge chart names any run it leaves out, and a connected battery with no capacity is described as such.
 - Reset in the Aerodynamics lab restores every wing input after level-lift mode (ENG-AERO-1).
 - Clicking a replay timeline jumps a twentieth of the run, at least one second, instead of 10 ms. A seek during flight-replay playback is kept (FS-2, SHELL-07).
 - Survey cases whose wind reaches the airspeed are rejected with an explanation instead of failing inside the solver (FS-8).
