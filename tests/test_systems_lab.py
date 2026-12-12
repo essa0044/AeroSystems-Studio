@@ -8,8 +8,9 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from aerostudio import model
@@ -19,10 +20,10 @@ from aerostudio.experiments import Experiments
 TEAL = QColor("#087b73").rgb()
 
 
-def disconnect_storage(project):
+def disconnect_storage(project, connected=False):
     for part in project.components:
         if model.CATALOG[part.kind].role == "storage":
-            part.enabled = False
+            part.enabled = connected
     return project
 
 
@@ -51,6 +52,52 @@ class NoStorageTests(unittest.TestCase):
         image = self.panel.plot.grab().toImage()
         return sum(image.pixel(x, y) == TEAL
                    for x in range(0, image.width(), 2) for y in range(0, image.height(), 2))
+
+    def click_chart_at(self, minutes, axis_min):
+        """Click the chart where a time axis of axis_min minutes shows the given minute."""
+        plot = self.panel.plot
+        rect = plot.chart_rect()
+        x = rect.left() + minutes / axis_min * rect.width()
+        QTest.mouseClick(plot, Qt.LeftButton, pos=QPoint(round(x), round(rect.center().y())))
+
+    def run_pair(self, baseline_battery, baseline_min, current_battery, current_min):
+        """Pin a baseline run, then run the current case, and show the charge chart."""
+        project = disconnect_storage(model.default_project(), baseline_battery)
+        self.panel.bind(project)
+        self.panel.duration.setValue(baseline_min)
+        self.panel.run()
+        self.panel.pin_run()
+        disconnect_storage(project, current_battery)
+        self.panel.duration.setValue(current_min)
+        self.panel.run()
+        self.panel.channel.setCurrentText("Battery charge (%)")
+        self.app.processEvents()
+
+    def test_charge_chart_click_follows_the_drawn_time_axis(self):
+        # A longer baseline without a battery is hidden, so the axis ends with the 60-minute current run.
+        self.run_pair(False, 120, True, 60)
+        samples = self.panel.last.result.samples
+        for minutes in (30, 57):
+            with patch("aerostudio.experiments.ModelInspector") as dialog:
+                self.click_chart_at(minutes, 60)
+            dialog.assert_called_once()
+            self.assertAlmostEqual(samples[dialog.call_args.kwargs["sample_index"]].time_min, minutes)
+        self.assertEqual(self.panel.plot.span_min(), 60)
+
+    def test_hidden_current_run_cannot_be_opened_from_the_charge_chart(self):
+        for baseline_battery in (True, False):
+            self.run_pair(baseline_battery, 60, False, 120)
+            plot = self.panel.plot
+            self.assertFalse(plot.inspectable)
+            self.assertEqual(plot.cursor().shape(), Qt.ArrowCursor)
+            self.assertEqual(plot.toolTip(), "")
+            with patch("aerostudio.experiments.ModelInspector") as dialog:
+                self.click_chart_at(30, 60)
+            dialog.assert_not_called()
+            self.panel.channel.setCurrentText("Bay temperature (°C)")
+            self.assertTrue(plot.inspectable)
+            self.assertEqual(plot.cursor().shape(), Qt.PointingHandCursor)
+            self.assertIn("teal run", plot.toolTip())
 
     def test_summary_reports_charge_as_not_applicable(self):
         project = disconnect_storage(model.default_project())

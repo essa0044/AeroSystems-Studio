@@ -51,14 +51,26 @@ class Plot(QWidget):
         self.setMinimumHeight(155)
         self.runs = []
         self.channel = next(iter(CHANNELS))
+        self.inspectable = False  # the teal run is drawn, so a click can open it at that time
         self.setAccessibleName("System response chart")
 
     def chart_rect(self):
         return QRectF(49, 12, max(10, self.width() - 69), max(10, self.height() - 50))
 
+    def shown_runs(self):
+        """Runs drawn on the current channel, with their colours. Charge applies only with a battery."""
+        field = CHANNELS[self.channel][0]
+        colours = ("#bc6b29", "#087b73") if len(self.runs) == 2 else ("#087b73",)
+        return [(run, colour) for run, colour in zip(self.runs, colours)
+                if field != "soc_pct" or run.has_storage]
+
+    def span_min(self):
+        """Length of the drawn time axis in minutes: the end of the longest run on the chart."""
+        return max((run.result.samples[-1].time_min for run, _ in self.shown_runs()), default=0.0)
+
     def mousePressEvent(self, event):
         rect = self.chart_rect()
-        if self.runs and event.button() == Qt.LeftButton and rect.contains(event.position()):
+        if self.inspectable and event.button() == Qt.LeftButton and rect.contains(event.position()):
             fraction = (event.position().x() - rect.left()) / rect.width()
             self.inspect_fraction.emit(fraction)
             event.accept()
@@ -73,14 +85,12 @@ class Plot(QWidget):
             p.drawText(r, Qt.AlignCenter, "Run a scenario to plot its time history.")
             return
         field, unit = CHANNELS[self.channel]
-        colours = ("#bc6b29", "#087b73") if len(self.runs) == 2 else ("#087b73",)
-        shown = [(run, colour) for run, colour in zip(self.runs, colours)
-                 if field != "soc_pct" or run.has_storage]
+        shown = self.shown_runs()
         if not shown:
             p.drawText(r, Qt.AlignCenter, "No battery is connected, so battery charge does not apply.")
             return
         series = [[(s.time_min, getattr(s, field)) for s in run.result.samples] for run, _ in shown]
-        xs = max(line[-1][0] for line in series)
+        xs = self.span_min()
         values = [v for line in series for _, v in line]
         if field == "soc_pct":
             ymin, ymax = 0, 100
@@ -251,11 +261,11 @@ class Experiments(QWidget):
                            sample_index=sample_index, parent=self).exec()
 
     def inspect_chart(self, fraction):
-        if not self.last:
+        """Open the teal run at a fraction of the drawn time axis."""
+        if not self.last or not self.plot.inspectable:
             return
         samples = self.last.result.samples
-        xmax = max(run.result.samples[-1].time_min for run in self.plot.runs)
-        t = fraction * xmax
+        t = fraction * self.plot.span_min()
         if t <= samples[-1].time_min:
             index = min(range(len(samples)), key=lambda i: abs(samples[i].time_min - t))
             self.inspect_run(sample_index=index)
@@ -302,11 +312,14 @@ class Experiments(QWidget):
                 f"{budget.mass_kg:,.1f} kg\nElectrical bus and equipment-bay temperature")
         self.plot.channel = self.channel.currentText()
         self.plot.runs = [r for r in (self.baseline, self.last) if r]
+        # The teal run can be opened from the chart only where it is drawn: charge needs a battery.
+        self.plot.inspectable = bool(self.last) and (
+            CHANNELS[self.plot.channel][0] != "soc_pct" or self.last.has_storage)
         self.plot.update()
         self.export.setEnabled(bool(self.last))
         self.explore.setEnabled(bool(self.last))
-        self.plot.setCursor(Qt.PointingHandCursor if self.last else Qt.ArrowCursor)
-        self.plot.setToolTip("Click a time to inspect the teal run." if self.last else "")
+        self.plot.setCursor(Qt.PointingHandCursor if self.plot.inspectable else Qt.ArrowCursor)
+        self.plot.setToolTip("Click a time to inspect the teal run." if self.plot.inspectable else "")
         self.save_snapshot_action.setEnabled(bool(self.last))
         self.pin.setEnabled(self.last is not None and self.last is not self.baseline)
         self.clear.setEnabled(bool(self.baseline))
