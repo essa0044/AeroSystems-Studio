@@ -16,6 +16,7 @@ def main(*, on_ready=None):
 
     install_crash_handler()
 
+    from PySide6.QtCore import QThreadPool
     from PySide6.QtWidgets import QApplication
 
     from .theme import apply_theme
@@ -33,7 +34,11 @@ def main(*, on_ready=None):
     window.show()
     if on_ready is not None:
         on_ready(app, window)
-    return app.exec()
+    status = app.exec()
+    # JSBSim leaves a thread-local logger holding a Python object on every pool thread that ran a
+    # flight. Join the pool's threads now, so that it is released before the interpreter shuts down.
+    QThreadPool.globalInstance().waitForDone()
+    return status
 
 
 if __name__ == "__main__":
