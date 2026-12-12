@@ -35,7 +35,8 @@ than 1e-8 m.
 Cross-track error is signed east of the aircraft's own line. The pooled
 max/RMS values on SurveyResult include all aircraft and every sample including
 t = 0. lane_metrics() reports the same quantities per aircraft, with tolerance
-crossing times interpolated linearly between samples. Survey layouts only set
+crossing times interpolated linearly between samples, and a settling time that
+needs the error to stay inside the tolerance (settling_dwell_s). Survey layouts only set
 initial offsets. Every track evolves independently under the same
 fixed-altitude, constant-airspeed assumptions.
 """
@@ -52,6 +53,12 @@ HEADING_RESPONSE_S = 8.0
 LINE_TRACKING_STEP_S = 0.25
 LINE_LOOKAHEAD_M = 150.0
 MAX_TURN_RATE_DEG_S = 3.0
+# A track counts as settled once its error stays inside the tolerance for this
+# long to the end of the run: two heading time constants. The variable wind needs
+# a full cycle of its gusts (60 s eastward and 45 s northward realign every 180 s),
+# because a slow gust can carry the error back out after a shorter stay.
+SETTLE_DWELL_S = 2 * HEADING_RESPONSE_S
+WIND_CYCLE_S = {"Variable wind": 180.0}
 # Largest |wind_east| of each field in m/s. The sheared field approaches 8 m/s
 # far east of the origin without reaching it. Bump WIND_LAW_VERSION whenever a
 # wind law in _wind changes so saved scenarios can report the difference.
@@ -111,6 +118,7 @@ class LaneMetrics:
     final_m: float
     time_outside_s: float
     settling_time_s: float | None
+    inside_since_s: float | None  # when the error last entered the tolerance; None if outside at the end
     mean_ground_speed_mps: float
     along_track_m: float
 
@@ -268,25 +276,37 @@ def _outside(t0, e0, t1, e1, tolerance):
     return spans
 
 
-def lane_metrics(track: SurveyTrack, tolerance_m: float) -> LaneMetrics:
+def settling_dwell_s(wind):
+    """Time in s the error must stay inside the tolerance before a track counts as settled."""
+    return max(SETTLE_DWELL_S, WIND_CYCLE_S.get(wind, 0.0))
+
+
+def lane_metrics(track: SurveyTrack, tolerance_m: float, dwell_s: float = SETTLE_DWELL_S) -> LaneMetrics:
     """Peak, RMS and final lane error, time outside the tolerance and settling time.
 
     RMS uses every sample including t = 0. Tolerance crossings are interpolated
-    linearly between samples. The settling time is the time after which the
-    error stays within the tolerance: 0 if it never leaves, None if the error is
-    still outside at the end of the run. Mean ground speed is the trapezoidal
-    time average; along-track progress is the northward distance flown.
+    linearly between samples. The settling time is 0 if the error never leaves
+    the tolerance. Otherwise it is when the error last entered the tolerance,
+    provided it then stays inside for at least dwell_s to the end of the run;
+    pass settling_dwell_s(wind) for the case's wind field. It is None when the
+    error is outside at the end, or inside for too short a time to tell: an
+    oscillating error can be inside the band by chance when the run ends. A slow
+    drift can still leave the band after the run ends. Mean ground speed is the
+    trapezoidal time average; along-track progress is the northward distance flown.
     """
     if type(tolerance_m) not in (int, float) or not isfinite(tolerance_m) or tolerance_m <= 0:
         raise ValueError("Lane tolerance must be a positive distance in metres.")
+    if type(dwell_s) not in (int, float) or not isfinite(dwell_s) or dwell_s < 0:
+        raise ValueError("The settling dwell must be a time of zero or more seconds.")
     samples = track.samples
     errors = [s.cross_track_m for s in samples]
     spans = [span for a, b in zip(samples, samples[1:])
              for span in _outside(a.time_s, a.cross_track_m, b.time_s, b.cross_track_m, tolerance_m)]
-    if abs(errors[-1]) > tolerance_m:
-        settling = None
-    else:
-        settling = max((end for _, end in spans), default=float(samples[0].time_s))
+    inside_since = None
+    if abs(errors[-1]) <= tolerance_m:
+        inside_since = max((end for _, end in spans), default=float(samples[0].time_s))
+    settled = inside_since is not None and (not spans or samples[-1].time_s - inside_since >= dwell_s)
+    settling = inside_since if settled else None
     duration = samples[-1].time_s - samples[0].time_s
     distance = fsum(0.5 * (a.groundspeed_mps + b.groundspeed_mps) * (b.time_s - a.time_s)
                     for a, b in zip(samples, samples[1:]))
@@ -297,6 +317,7 @@ def lane_metrics(track: SurveyTrack, tolerance_m: float) -> LaneMetrics:
         final_m=errors[-1],
         time_outside_s=fsum(end - start for start, end in spans),
         settling_time_s=settling,
+        inside_since_s=inside_since,
         mean_ground_speed_mps=distance / duration if duration else samples[0].groundspeed_mps,
         along_track_m=samples[-1].north_m - track.start_north_m,
     )

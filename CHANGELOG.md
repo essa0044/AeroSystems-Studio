@@ -8,7 +8,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 
 ### Added
 
-- **Steering comparison in Survey flight.** Tick *Compare all steering methods* to fly every method with the same airspeed, starting geometry and wind. The map draws every track. A cross-track error chart shows the lane tolerance as a band; click the chart to move the playhead. A table gives each aircraft's peak, RMS and final error, time outside the tolerance and settling time. The comparison exports to CSV with units in the column names.
+- **Steering comparison in Survey flight.** Tick *Compare all steering methods* to fly every method with the same airspeed, starting geometry and wind. The map draws every track. A cross-track error chart shows the lane tolerance as a band; click the chart to move the playhead. A table gives each aircraft's peak, RMS and final error, time outside the tolerance and settling time. A method counts as settled only once its error stays inside the tolerance for 16 s to the end of the run, or for a full 180 s cycle in variable wind. The comparison exports to CSV with units in the column names.
 - **Line tracking**, a fourth steering method. It aims at its lane 150 m ahead and turns at no more than 3°/s.
 - **Documentation:** the [roadmap](docs/roadmap.md), the [market study](docs/market-study.md) and the [code review](docs/review-2026-12.md).
 

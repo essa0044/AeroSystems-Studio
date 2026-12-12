@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from aerostudio import survey
 from aerostudio.survey import (COMPARISON_COLUMNS, STRATEGIES, WINDS, SurveyCase, compare_strategies,
-                               comparison_rows, lane_metrics, run_survey)
+                               comparison_rows, lane_metrics, run_survey, settling_dwell_s)
 
 
 class SurveyTests(unittest.TestCase):
@@ -148,6 +148,36 @@ class SteeringComparisonTests(unittest.TestCase):
                 self.assertIsNotNone(metrics.settling_time_s, f"{wind}, {track.name}")
                 self.assertLess(metrics.settling_time_s, 20.0)
                 self.assertLess(abs(metrics.final_m), 5.0)
+
+    def test_an_oscillating_error_is_not_settled_by_where_the_run_ends(self):
+        # Line tracking in variable wind at 15 m/s swings about 24 m either side once a minute. Without
+        # a dwell, runs of 240, 270 and 300 s counted as settled at 235.2, 265.9 and 295.2 s.
+        for duration in (240, 250, 270, 300):
+            track = run_survey(SurveyCase("Line tracking", "Variable wind", airspeed_mps=15,
+                                          duration_s=duration)).tracks[0]
+            for dwell in (survey.SETTLE_DWELL_S, settling_dwell_s("Variable wind")):
+                self.assertIsNone(lane_metrics(track, 10.0, dwell).settling_time_s, (duration, dwell))
+
+    def test_variable_wind_needs_a_full_cycle_inside_the_band(self):
+        self.assertEqual(settling_dwell_s("Steady crosswind"), 16.0)
+        self.assertEqual(settling_dwell_s("Variable wind"), 180.0)
+        # Gradual correction at 15 m/s re-enters a 50 m band at 206.5 s and leaves it again at 258.4 s.
+        # A 250 s run must not count it as settled, although it has been inside for 43.5 s.
+        track = run_survey(SurveyCase("Gradual wind correction", "Variable wind", airspeed_mps=15,
+                                      duration_s=250)).tracks[0]
+        metrics = lane_metrics(track, 50.0, settling_dwell_s("Variable wind"))
+        self.assertIsNone(metrics.settling_time_s)
+        self.assertAlmostEqual(metrics.inside_since_s, 206.5, delta=0.05)
+        self.assertIsNotNone(lane_metrics(track, 50.0).settling_time_s)  # the 16 s dwell alone is fooled
+        # Line tracking at 35 m/s enters a 20 m band at 13.9 s and stays inside to 300 s.
+        long = run_survey(SurveyCase("Line tracking", "Variable wind", duration_s=300)).tracks[0]
+        self.assertAlmostEqual(lane_metrics(long, 20.0, 180.0).settling_time_s, 13.9, delta=0.05)
+        short = lane_metrics(run_survey(SurveyCase("Line tracking", "Variable wind")).tracks[0], 20.0, 180.0)
+        self.assertIsNone(short.settling_time_s)  # a 90 s run cannot show a full cycle
+        self.assertAlmostEqual(short.inside_since_s, 13.9, delta=0.05)
+        for bad in (-1.0, float("nan"), "16"):
+            with self.assertRaises(ValueError):
+                lane_metrics(long, 20.0, bad)
 
     def test_lane_metrics_against_hand_calculation(self):
         # Heading hold in a steady 6 m/s crosswind drifts 6 m east every second.

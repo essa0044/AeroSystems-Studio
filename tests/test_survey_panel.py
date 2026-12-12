@@ -190,6 +190,27 @@ class SurveyPanelTests(unittest.TestCase):
         self.assertEqual(rows()[("Gradual correction", "Aircraft 1")][3:], ["0.0", "0.0"])
         self.assertEqual(p.error_chart.tolerance, 50)
 
+    def test_settling_waits_for_a_full_variable_wind_cycle(self):
+        p = self.panel
+        p.wind.setCurrentText("Variable wind")
+        p.compare.setChecked(True)
+        p.tolerance.setValue(20)
+        table = p.metrics
+
+        def line_tracking():
+            return next(table.item(r, 6) for r in range(table.rowCount())
+                        if table.item(r, 0).text() == "Line tracking" and table.item(r, 1).text() == "Aircraft 1")
+
+        cell = line_tracking()
+        self.assertEqual(cell.text(), "Unconfirmed")
+        self.assertIn("for 180 s", cell.toolTip())
+        self.assertIn("A run of 194 s or longer", cell.toolTip())
+        self.assertIn("180 s in variable wind", table.horizontalHeaderItem(6).toolTip())
+        p.duration.setValue(300)
+        self.assertEqual(line_tracking().text(), "13.9")
+        p.tolerance.setValue(10)
+        self.assertEqual(line_tracking().text(), "Not settled")
+
     def test_clicking_the_error_chart_moves_the_playhead(self):
         p = self.panel
         p.compare.setChecked(True)

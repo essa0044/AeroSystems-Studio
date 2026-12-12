@@ -48,13 +48,16 @@ from .survey import (
     LAYOUTS,
     LINE_LOOKAHEAD_M,
     MAX_TURN_RATE_DEG_S,
+    SETTLE_DWELL_S,
     STRATEGIES,
+    WIND_CYCLE_S,
     WINDS,
     SurveyCase,
     compare_strategies,
     comparison_rows,
     lane_metrics,
     run_survey,
+    settling_dwell_s,
 )
 from .theme import button, card, label
 
@@ -558,7 +561,9 @@ class SurveyPanel(QWidget):
         comparing.addLayout(heading)
         note = label(
             "Every method flies the same airspeed, starting positions, wind field and duration. "
-            "The shaded band is the lane tolerance. Click the chart to move the playhead.",
+            "The shaded band is the lane tolerance. Click the chart to move the playhead. "
+            f"A method counts as settled once its error stays inside the band for {SETTLE_DWELL_S:g} s "
+            f"to the end of the run, or a full {WIND_CYCLE_S['Variable wind']:g} s cycle in variable wind.",
             "muted",
         )
         note.setWordWrap(True)
@@ -570,6 +575,11 @@ class SurveyPanel(QWidget):
         self.metrics.setHorizontalHeaderLabels(
             ["Steering method", "Aircraft", "Peak error (m)", "RMS error (m)", "Final error (m)",
              "Outside tolerance (s)", "Settled after (s)"]
+        )
+        self.metrics.horizontalHeaderItem(6).setToolTip(
+            "When the error last entered the tolerance band, if it then stayed inside to the end of the run "
+            f"for at least {SETTLE_DWELL_S:g} s ({WIND_CYCLE_S['Variable wind']:g} s in variable wind). "
+            "0.0: it never left the band. Unconfirmed: inside at the end, but not for long enough to tell."
         )
         self.metrics.setAccessibleName("Lane-keeping metrics for each steering method")
         self.metrics.verticalHeader().setVisible(False)
@@ -862,18 +872,32 @@ class SurveyPanel(QWidget):
         # The pinned baseline stays pinned but is not drawn while every method is compared.
         self.map.set_runs(self.result, None if self.compared else self.baseline, self.compared)
 
+    def _settling_text(self, metrics, track, wind):
+        """Table text and tooltip for one aircraft's settling time."""
+        if metrics.settling_time_s is not None:
+            return f"{metrics.settling_time_s:.1f}", ""
+        if metrics.inside_since_s is None:
+            return "Not settled", "Outside the tolerance at the end of the run."
+        dwell = settling_dwell_s(wind)
+        stay = track.samples[-1].time_s - metrics.inside_since_s
+        needed = math.ceil(metrics.inside_since_s + dwell)
+        advice = f" A run of {needed} s or longer can confirm it." if needed <= self.duration.maximum() else ""
+        return "Unconfirmed", (f"Inside the tolerance for the last {stay:.1f} s. A method must stay inside "
+                               f"for {dwell:g} s to count as settled.{advice}")
+
     def _update_comparison(self, *_):
         if not self.compared:
             return
         tolerance = self.tolerance.value()
         self.error_chart.set_results(self.compared, tolerance)
         self.error_chart.playhead = self.playhead
-        rows = [(strategy, track, lane_metrics(track, tolerance))
+        rows = [(strategy, track, result.case.wind,
+                 lane_metrics(track, tolerance, settling_dwell_s(result.case.wind)))
                 for strategy, result in self.compared.items() for track in result.tracks]
         self.metrics.setRowCount(len(rows))
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        for r, (strategy, track, m) in enumerate(rows):
-            settled = "Not settled" if m.settling_time_s is None else f"{m.settling_time_s:.1f}"
+        for r, (strategy, track, wind, m) in enumerate(rows):
+            settled, settled_tip = self._settling_text(m, track, wind)
             final = round(m.final_m, 1) or 0.0  # no "-0.0"
             values = (STRATEGY_SHORT[strategy], track.name, f"{m.peak_abs_m:.1f}", f"{m.rms_m:.1f}",
                       f"{final:+.1f}", f"{m.time_outside_s:.1f}", settled)
@@ -883,6 +907,8 @@ class SurveyPanel(QWidget):
                     item.setIcon(_swatch(STRATEGY_COLORS[strategy]))
                 if c >= 2:
                     item.setTextAlignment(right)
+                if c == 6:
+                    item.setToolTip(settled_tip)
                 self.metrics.setItem(r, c, item)
         self.metrics.resizeRowsToContents()
         height = self.metrics.horizontalHeader().sizeHint().height() + 2 * self.metrics.frameWidth()
