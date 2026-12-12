@@ -32,7 +32,8 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 ### Tests
 
 - Exact regression values pin the systems solver: bay temperatures, a battery refill time, a battery power limit and the figures quoted in the README and guides. Each of eight deliberate physics changes now fails a test; five of six used to pass. A table of 23 malformed project files checks that each is rejected with a reason (SC-04).
-- The suite grows from 63 to 129 tests. New tests include an independent Runge–Kutta check of every steering method, GUI tests that type without pressing Enter, and checks on rendered charts for note placement, legend fit and contrast.
+- Golden values from JSBSim 1.3.3 pin the Cessna flights: the default throttle reduction's height loss, heading, bank and drift at 40 s; a straight, level 90 s with trim held; and the eastward drift in a 15 kt wind. A wind applied in the opposite direction, or a trim of the longitudinal axis only, now fails a test; the first used to pass (FS-3).
+- The suite grows from 63 to 132 tests. New tests include an independent Runge–Kutta check of every steering method, GUI tests that type without pressing Enter, and checks on rendered charts for note placement, legend fit and contrast.
 
 ### Known issues
 
