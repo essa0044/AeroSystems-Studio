@@ -9,6 +9,7 @@
     "sps": ["Sensirion SPS30 datasheet, v2.0, pp. 2–3","https://sensirion.com/file/datasheet_sps30"],
     "scd": ["Sensirion SCD30 datasheet, v1.0, pp. 3–4","https://sensirion.com/en/media/documents/4EAF6AF8/61652C3C/Sensirion_CO2_Sensors_SCD30_Datasheet.pdf"],
     "agm": ["Victron AGM Super Cycle battery datasheet","https://www.victronenergy.com/upload/documents/Datasheet-AGM-Super-Cycle-battery-EN.pdf"],
+    "cspower": ["CSPower CS12-15 technical data","https://www.cspbattery.com/cspower-cs12-15-durable-vrla-agm-battery-product/"],
     "pv": ["Victron BlueSolar monocrystalline panel datasheet","https://www.victronenergy.com/upload/documents/Datasheet-BlueSolar-Monocrystalline-Panels-EN.pdf"],
     "pi_cam": ["Raspberry Pi camera hardware specifications","https://www.raspberrypi.com/documentation/accessories/camera.html"],
     "pi_power": ["Raspberry Pi camera power budget","https://www.raspberrypi.com/documentation/accessories/camera-software.html"],
@@ -170,14 +171,14 @@
       "category": "Battery storage",
       "role": "storage",
       "source": "agm",
-      "description": "12 V deep-cycle AGM module BAT412015081. Nominal energy is a rate-dependent reference for this idealized store.",
+      "description": "12 V AGM module BAT412015081. Its discharge ratings to 10.8 V determine how usable capacity varies with load.",
       "fields": {
         "mass_kg": [4.1,"manufacturer","Datasheet battery weight in kg; mounting hardware is outside the entry."],
         "station_m": [2.45,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
         "power_w": [0,"assumed","Auxiliary demand and conversion losses are omitted from this ideal bus model."],
         "heat_fraction": [0,"assumed","Battery heat and resistive losses are omitted."],
-        "capacity_wh": [180,"derived","12 V nominal × 15 Ah at the 20-hour discharge rate to 10.8 V. The ideal model treats nominal watt-hours as usable across rates."],
-        "battery_limit_w": [36,"assumed","Model power cap at 0.2 × nominal Wh per hour for charging and discharging. Actual limits and rate effects require test data."]
+        "capacity_wh": [180,"derived","12 V nominal × 15 Ah at the 20-hour rate to 10.8 V. The discharge model uses the 5-hour and 20-hour ratings. The source gives no pack-specific temperature curve."],
+        "battery_limit_w": [36,"assumed","Illustrative continuous charge and discharge cap of 0.2 × nominal Wh per hour. Installed power limits require measurement."]
       }
     },
     {
@@ -186,14 +187,14 @@
       "category": "Battery storage",
       "role": "storage",
       "source": "agm",
-      "description": "12 V deep-cycle AGM module BAT412025081. Nominal energy is a rate-dependent reference for this idealized store.",
+      "description": "12 V AGM module BAT412025081. Its discharge ratings to 10.8 V determine how usable capacity varies with load.",
       "fields": {
         "mass_kg": [6.5,"manufacturer","Datasheet battery weight in kg; mounting hardware is outside the entry."],
         "station_m": [2.45,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
         "power_w": [0,"assumed","Auxiliary demand and conversion losses are omitted from this ideal bus model."],
         "heat_fraction": [0,"assumed","Battery heat and resistive losses are omitted."],
-        "capacity_wh": [300,"derived","12 V nominal × 25 Ah at the 20-hour discharge rate to 10.8 V. The ideal model treats nominal watt-hours as usable across rates."],
-        "battery_limit_w": [60,"assumed","Model power cap at 0.2 × nominal Wh per hour for charging and discharging. Actual limits and rate effects require test data."]
+        "capacity_wh": [300,"derived","12 V nominal × 25 Ah at the 20-hour rate to 10.8 V. The discharge model uses the 5-hour and 20-hour ratings. The source gives no pack-specific temperature curve."],
+        "battery_limit_w": [60,"assumed","Illustrative continuous charge and discharge cap of 0.2 × nominal Wh per hour. Installed power limits require measurement."]
       }
     },
     {
@@ -202,14 +203,30 @@
       "category": "Battery storage",
       "role": "storage",
       "source": "agm",
-      "description": "12 V deep-cycle AGM module BAT412038081. Nominal energy is a rate-dependent reference for this idealized store.",
+      "description": "12 V AGM module BAT412038081. Its discharge ratings to 10.8 V determine how usable capacity varies with load.",
       "fields": {
         "mass_kg": [9.5,"manufacturer","Datasheet battery weight in kg; mounting hardware is outside the entry."],
         "station_m": [2.45,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
         "power_w": [0,"assumed","Auxiliary demand and conversion losses are omitted from this ideal bus model."],
         "heat_fraction": [0,"assumed","Battery heat and resistive losses are omitted."],
-        "capacity_wh": [456,"derived","12 V nominal × 38 Ah at the 20-hour discharge rate to 10.8 V. The ideal model treats nominal watt-hours as usable across rates."],
-        "battery_limit_w": [91.2,"assumed","Model power cap at 0.2 × nominal Wh per hour for charging and discharging. Actual limits and rate effects require test data."]
+        "capacity_wh": [456,"derived","12 V nominal × 38 Ah at the 20-hour rate to 10.8 V. The discharge model uses the 5-hour and 20-hour ratings. The source gives no pack-specific temperature curve."],
+        "battery_limit_w": [91.2,"assumed","Illustrative continuous charge and discharge cap of 0.2 × nominal Wh per hour. Installed power limits require measurement."]
+      }
+    },
+    {
+      "id": "cspower_cs12_15",
+      "name": "CSPower CS12-15 AGM",
+      "category": "Battery storage",
+      "role": "storage",
+      "source": "cspower",
+      "description": "12 V laboratory comparison pack. The CS12-15 has published capacity ratings by discharge current and temperature.",
+      "fields": {
+        "mass_kg": [3.8,"manufacturer","Manufacturer lists 3.8 kg with ±3% tolerance, excluding installation hardware."],
+        "station_m": [2.45,"assumed","Starting station in the generic aircraft, chosen for the example."],
+        "capacity_wh": [180,"derived","12 V nominal × 15 Ah at 0.75 A and 25 °C to a 10.8 V cutoff. The 1.38 A rating is 13.8 Ah."],
+        "battery_limit_w": [36,"assumed","Illustrative continuous charge and discharge power cap for the Studio bench, independent of the manufacturer's short-duration current rating."],
+        "power_w": [0,"assumed","Auxiliary demand is omitted."],
+        "heat_fraction": [0,"assumed","Internal battery heating is omitted."]
       }
     },
     {

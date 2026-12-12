@@ -59,14 +59,14 @@ class Study:
     model_fingerprint: str = ""  # of the model inputs: ratings, constants and solver version
 
 
-def model_fingerprint(project):
+def model_fingerprint(project, *, legacy=False):
     """Fingerprint of the model inputs a study depends on (review finding SC-01).
 
     It covers the effective equipment ratings, solver constants and solver version, so a changed
     catalogue or solver is detected, and ignores names and number formatting. The recipe sets each
     case's ambient temperature, fault and onset, so only the duration counts from the scenario.
     """
-    inputs = model.model_inputs(project)
+    inputs = model.model_inputs(project, legacy=legacy)
     inputs["scenario"] = {"duration_min": inputs["scenario"]["duration_min"]}
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:10]
 
@@ -293,9 +293,12 @@ def _installed_evidence(project):
         for key, record in source.fields.items():
             value = part.station_m if key == "station_m" else getattr(effective, key)
             parameters[key] = {"installed_value": value, "catalogue": asdict(record)}
-        evidence.append({"id": part.id, "label": part.label, "kind": part.kind,
-                         "connected": part.enabled, "source": source.title, "url": source.url,
-                         "parameters": parameters})
+        entry = {"id": part.id, "label": part.label, "kind": part.kind,
+                 "connected": part.enabled, "source": source.title, "url": source.url,
+                 "parameters": parameters}
+        if part.enabled and (profile := model.installed_profile(effective)) is not None:
+            entry["battery_profile"] = asdict(profile)
+        evidence.append(entry)
     return evidence
 
 
@@ -312,10 +315,14 @@ def export_study(study, path, comparison=None):
             write_json("installed_equipment.json", _installed_evidence(study.aircraft))
             settings = {"format": "aerostudio.study.v1", "studio_version": __version__,
                         "aircraft_schema_version": model.SCHEMA_VERSION,
+                        "solver_version": model.SOLVER_VERSION,
                         "project_hash": study.fingerprint, "model_fingerprint": study.model_fingerprint,
                         "recipe": asdict(study.recipe)}
             if comparison:
                 settings["bench_trace"] = {"case": comparison[0], "channel": comparison[1]}
+            warnings = {case.key: case.run.battery_warnings for case in study.cases if case.run.battery_warnings}
+            if warnings:
+                settings["battery_warnings"] = warnings
             write_json("study.json", settings)
             _write_csv(z, "cases.csv", ["case", "ambient_c", "fault", "fault_min", "duration_min",
                                         "peak_temp_c", "final_soc_pct", "energy_unserved_wh", "storage_present"],
@@ -393,6 +400,39 @@ def _reproduction_report(path, study):
     return f"Largest difference from the exported cases.csv: {difference:.3g} {unit} in {key} {column}."
 
 
+def _legacy_results_match(study):
+    """Verify every recorded channel before accepting a solver 1 fingerprint."""
+    def close(a, b):
+        return math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-9)
+
+    def distinct_samples(run):
+        # A legacy pack event can fall a few floating-point ulps from a grid time.
+        # Keep the right-hand state when a limit and the grid effectively coincide.
+        unique = []
+        for sample in run.samples:
+            if unique and sample.time_min - unique[-1].time_min <= model.EVENT_TOLERANCE_MIN:
+                unique[-1] = sample
+            else:
+                unique.append(sample)
+        return unique
+
+    specs = [model.effective_spec(part) for part in study.aircraft.components if part.enabled]
+    sample_fields = [item.name for item in fields(model.Sample)]
+    for case in study.cases:
+        if not case.run.battery_flows_w:
+            continue
+        ideal = model._simulate_ideal(case.scenario, specs, model.THERMAL_CAPACITY_J_K, model.PASSIVE_COOLING_W_K)
+        if any(not close(getattr(ideal, name), getattr(case.run, name)) for name, _ in SUMMARY_COLUMNS):
+            return False
+        before, after = distinct_samples(ideal), distinct_samples(case.run)
+        if len(before) != len(after) or any(
+            not close(getattr(a, name), getattr(b, name))
+            for a, b in zip(before, after) for name in sample_fields
+        ):
+            return False
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description="Repeat an exported AeroSystems Studio study.")
     parser.add_argument("aircraft", type=Path)
@@ -409,6 +449,8 @@ def main():
         project = model.load_project(args.aircraft)
         study = run_study(project, Recipe(**inputs["recipe"]))
         recorded = inputs.get("model_fingerprint")
+        legacy_model = (recorded is not None and recorded != study.model_fingerprint
+                        and recorded == model_fingerprint(project, legacy=True))
         model_changed = recorded is not None and recorded != study.model_fingerprint
         changes = "".join(f"\n  {line}" for line in (
             _changed_ratings(args.settings.parent / "installed_equipment.json", study.aircraft) if model_changed else ()))
@@ -417,19 +459,26 @@ def main():
             legacy_data = model.legacy_project_data(project)
             repeated_hash = _project_fingerprint(legacy_data) if legacy_data is not None else None
         if repeated_hash is None or inputs.get("project_hash") != repeated_hash:
-            if recorded == study.model_fingerprint:
+            if recorded == study.model_fingerprint or legacy_model and _legacy_results_match(study):
                 raise ValueError("The aircraft file differs from the exported one, but not in anything the results "
                                  "depend on: only in names, IDs, number formatting, load worksheet settings, or "
                                  "the scenario's ambient temperature and fault, which each study case sets. "
                                  "Use the aircraft.json from the study to repeat it exactly.")
             raise ValueError("Aircraft configuration differs from the exported study." + changes)
         notes = []
-        if recorded is None:
+        if legacy_model or recorded is None:
+            if not _legacy_results_match(study):
+                raise ValueError("The study's results cannot be repeated because the installed battery profiles "
+                                 "change its solver 1 results. Run a new study to use the current battery model.")
+        if legacy_model:
+            notes.append("Solver 1 was used to export this study. Its results match the current solver.")
+        elif recorded is None:
             notes.append("This study was exported before model fingerprints, so changed equipment ratings "
                          "or solver constants cannot be detected.")
         elif model_changed:
             raise ValueError("Equipment ratings, solver constants or the solver version differ from those that "
-                             "produced the study, so its results cannot be repeated." + changes)
+                             "produced the study, or battery discharge evidence has changed. Its results cannot "
+                             "be repeated." + changes)
         if inputs.get("studio_version") != __version__:
             notes.append(f"The study was exported by Studio {inputs.get('studio_version', 'of unknown version')}; "
                          f"this is Studio {__version__}.")

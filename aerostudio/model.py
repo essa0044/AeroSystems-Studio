@@ -4,7 +4,8 @@ The generic airframe uses synthetic parameters. Equipment records include
 manufacturer data, derived ratings and explicit assumptions. Each enabled component
 connects to one ideal DC bus. Generators supply loads first, then the battery
 serves any deficit up to its power and energy limits. Surplus generation can
-recharge the battery. Storage is lossless and begins fully charged.
+recharge the battery. Storage begins fully charged. Synthetic storage is lossless;
+evidenced packs use discharge capacity at the bus load and scenario ambient.
 
 Electrical loads share available power in proportion to their demand. The
 enclosure is one thermal mass at the scenario ambient temperature initially.
@@ -25,6 +26,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from uuid import uuid4
 
+from .battery_pool import EVENT_TOLERANCE_MIN, BatteryPool, installed_profile
 from .catalogue import CATALOG, Spec
 
 
@@ -43,7 +45,7 @@ PASSIVE_COOLING_W_K = 4.0
 SAMPLE_STEP_MIN = 0.5
 # Increase whenever simulate() can give different results for the same inputs, so that study
 # fingerprints made by earlier versions no longer match (review finding SC-01).
-SOLVER_VERSION = 1
+SOLVER_VERSION = 2
 FAULTS = ("None", "Generator outage", "Cooling failure")
 
 
@@ -106,6 +108,8 @@ class Run:
     peak_temp_c: float
     energy_unserved_wh: float
     final_soc_pct: float
+    battery_flows_w: tuple[float, ...] = ()
+    battery_warnings: tuple[str, ...] = ()
 
 
 def make_component(kind: str) -> Component:
@@ -278,7 +282,7 @@ def temperature_after(temp, ambient, heat, conductance, seconds, thermal_capacit
         -conductance * seconds / thermal_capacity_j_k)
 
 
-def model_inputs(project: Project) -> dict:
+def model_inputs(project: Project, *, legacy: bool = False) -> dict:
     """Everything simulate() depends on, as plain data: effective ratings, constants and solver version.
 
     Names, labels and IDs are left out and numbers are floats, so renaming a part or writing 480 as
@@ -293,8 +297,10 @@ def model_inputs(project: Project) -> dict:
                           "role": spec.role, **{key: float(getattr(spec, key)) for key in (
                               "mass_kg", "power_w", "supply_w", "capacity_wh", "battery_limit_w",
                               "heat_fraction", "cooling_w_k")}})
+        if not legacy and part.enabled and (profile := installed_profile(spec)) is not None:
+            equipment[-1]["battery_profile"] = asdict(profile)
     return {
-        "solver_version": SOLVER_VERSION,
+        "solver_version": 1 if legacy else SOLVER_VERSION,
         "constants": {"airframe_mass_kg": float(AIRFRAME_MASS_KG), "airframe_cg_m": float(AIRFRAME_CG_M),
                       "thermal_capacity_j_k": float(THERMAL_CAPACITY_J_K),
                       "passive_cooling_w_k": float(PASSIVE_COOLING_W_K), "sample_step_min": float(SAMPLE_STEP_MIN)},
@@ -324,6 +330,15 @@ def simulate_resolved(
     scene: Scenario, specs: list[Spec], thermal_capacity_j_k: float, passive_cooling_w_k: float,
 ) -> Run:
     """Solve a validated scenario with enabled equipment and positive bay constants."""
+    if any(installed_profile(spec) is not None for spec in specs):
+        return _simulate_profiled(scene, specs, thermal_capacity_j_k, passive_cooling_w_k)
+    return _simulate_ideal(scene, specs, thermal_capacity_j_k, passive_cooling_w_k)
+
+
+def _simulate_ideal(
+    scene: Scenario, specs: list[Spec], thermal_capacity_j_k: float, passive_cooling_w_k: float,
+) -> Run:
+    """Keep the original ideal storage path for synthetic packs and historical replay."""
     normal = bus_state(specs, "None")
     failed = bus_state(specs, scene.fault)
     limit = sum(s.battery_limit_w for s in specs)
@@ -372,6 +387,52 @@ def simulate_resolved(
                     sample()
         sample()
     return Run(samples, peak, unserved_wh, samples[-1].soc_pct)
+
+
+def _simulate_profiled(
+    scene: Scenario, specs: list[Spec], thermal_capacity_j_k: float, passive_cooling_w_k: float,
+) -> Run:
+    normal = bus_state(specs, "None")
+    failed = bus_state(specs, scene.fault)
+    pool = BatteryPool(specs, scene.ambient_c)
+    temp = peak = scene.ambient_c
+    unserved_wh = 0.0
+    now = 0.0
+    samples = []
+    flows = []
+    warnings = {}
+
+    def state():
+        bus = failed if now >= scene.fault_min else normal
+        return bus, pool.step(bus.demand - bus.generation)
+
+    def sample():
+        bus, step = state()
+        samples.append(Sample(now, pool.soc_pct, temp, bus.demand, bus.generation, step.unmet_w))
+        flows.append(step.flow_w)
+
+    sample()
+    for target in sample_times(scene)[1:]:
+        while now < target:
+            bus, step = state()
+            remaining = target - now
+            boundary = step.duration_min
+            duration = remaining if boundary >= remaining - EVENT_TOLERANCE_MIN else boundary
+            if duration > 0:
+                warnings.update(dict.fromkeys(step.warnings))
+            _, heat, conductance = thermal_terms(bus, step.unmet_w, passive_cooling_w_k)
+            temp = temperature_after(temp, scene.ambient_c, heat, conductance, duration * 60, thermal_capacity_j_k)
+            peak = max(peak, temp)
+            unserved_wh += step.unmet_w * duration / 60
+            pool.advance(step, duration)
+            if duration >= remaining:
+                now = target
+            else:
+                now += duration
+                if samples[-1].time_min < now < target:
+                    sample()
+        sample()
+    return Run(samples, peak, unserved_wh, samples[-1].soc_pct, tuple(flows), tuple(warnings))
 
 
 def save_project(project: Project, path: str | Path) -> None:

@@ -62,6 +62,41 @@ def _message(text=""):
     return widget
 
 
+def _battery_detail(analysis):
+    reserve = analysis.battery_endurance
+    if reserve is None:
+        if analysis.battery_limit_w > 0 and analysis.endurance_min == math.inf:
+            return "Select a battery-powered case to see the effect of draw and temperature."
+        return ""
+    rows = []
+    for pack in reserve.initial_dispatch:
+        profile = pack.profile
+        if profile is None:
+            rows.append(f"Ideal storage · {pack.rated_wh:,.1f} Wh at {pack.power_w:,.1f} W. "
+                        "Assumes fixed capacity at every load and temperature.")
+            continue
+        estimate = pack.estimate
+        current = pack.power_w / profile.nominal_voltage_v
+        rows.append(f"{profile.name} · starts at {pack.power_w:,.1f} W ({current:.3g} A at "
+                    f"{profile.nominal_voltage_v:g} V nominal) · "
+                    f"{pack.usable_wh:,.1f} Wh usable at this draw from {pack.rated_wh:,.1f} Wh rated.")
+        if estimate is not None:
+            rows.append(f"Capacity factors at initial draw · rate ×{estimate.rate_factor:.3f} "
+                        f"· temperature ×{estimate.temperature_factor:.3f}.")
+        fit_currents = [rate.current_a for rate in profile.rates if rate.used_for_fit]
+        temperatures = [point.temperature_c for point in profile.temperature_points]
+        ranges = [f"rate {min(fit_currents):g} to {max(fit_currents):g} A"] if fit_currents else []
+        if temperatures:
+            ranges.append(f"temperature {min(temperatures):g} to {max(temperatures):g} °C")
+        if ranges:
+            rows.append(f"Datasheet fit ranges · {' · '.join(ranges)} · "
+                        f"{profile.cutoff_voltage_v:g} V datasheet cutoff.")
+    if any(pack.profile is not None for pack in reserve.initial_dispatch):
+        rows.append("Pack temperature is held at ambient.")
+    rows.extend(reserve.warnings)
+    return "\n".join(rows)
+
+
 def _power_cells(result):
     return tuple(f"{value:,.1f}" for value in (result.requested_w, result.served_w,
                                               result.shed_w, result.shortfall_w))
@@ -109,6 +144,7 @@ class LoadPanel(QWidget):
         self.result = None
         self._loads = {}
         self._shown_target = None
+        self._shown_ambient = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
@@ -131,10 +167,17 @@ class LoadPanel(QWidget):
         self.band = _combo("Case time band", BANDS.items())
         self.state = _combo("Electrical state", STATES.items())
         self.failed_source = _combo("Failed source")
+        self.ambient = QDoubleSpinBox()
+        self.ambient.setAccessibleName("Ambient temperature")
+        self.ambient.setRange(-80, 80)
+        self.ambient.setSuffix(" °C")
+        self.ambient.setKeyboardTracking(False)
+        self.ambient.setToolTip("Shared with the Systems Lab scenario. Battery calculations use ambient as pack temperature.")
         _field(form, "Flight phase", self.phase, 0, 0)
         _field(form, "Time band", self.band, 0, 1)
         _field(form, "Electrical state", self.state, 2, 0)
         _field(form, "Failed source", self.failed_source, 2, 1)
+        _field(form, "Ambient temperature", self.ambient, 4, 0)
         self.band.setToolTip("5 s includes all loads. 5 min includes 5 min and continuous loads.")
         self.failed_source.setPlaceholderText("No connected source")
         self.buses = _table("Bus totals", ("Bus", *POWER_COLUMNS))
@@ -144,8 +187,10 @@ class LoadPanel(QWidget):
         self.sources = _message()
         self.endurance = _message()
         self.endurance.setToolTip("Assumes a fully charged battery and sustained served load.")
+        self.battery_detail = _message()
+        self.battery_detail.setAccessibleName("Battery endurance assumptions")
         self.utilization = _message()
-        for readout in (self.sources, self.endurance, self.utilization):
+        for readout in (self.sources, self.endurance, self.battery_detail, self.utilization):
             case_layout.addWidget(readout)
 
         schedule, schedule_layout = card()
@@ -196,11 +241,13 @@ class LoadPanel(QWidget):
             widget.currentIndexChanged.connect(self._write_load)
         self.load.currentIndexChanged.connect(self._read_load)
         self.target.valueChanged.connect(self._write_target)
+        self.ambient.valueChanged.connect(self._write_ambient)
         self.bind(None)
 
     def bind(self, project):
         self.project = project
         self._shown_target = None
+        self._shown_ambient = None
         for widget, key in ((self.phase, "cruise"), (self.band, "continuous"), (self.state, "normal")):
             with QSignalBlocker(widget):
                 widget.setCurrentIndex(widget.findData(key))
@@ -226,6 +273,11 @@ class LoadPanel(QWidget):
                 with QSignalBlocker(self.target):
                     self.target.setValue(target)
                 self._shown_target = target
+            ambient = self.project.scenario.ambient_c
+            if self._shown_ambient != ambient:
+                with QSignalBlocker(self.ambient):
+                    self.ambient.setValue(ambient)
+                self._shown_ambient = ambient
         _update_installations(self.load, tuple(self._loads.values()))
         _update_installations(self.failed_source, sources)
         self._read_load()
@@ -266,6 +318,13 @@ class LoadPanel(QWidget):
     def commit_pending(self):
         if self.project is not None:
             self.target.interpretText()
+            self.ambient.interpretText()
+
+    def _write_ambient(self, value):
+        if self.project is not None and value != self.project.scenario.ambient_c:
+            self.project.scenario.ambient_c = self._shown_ambient = value
+            self._render_case()
+            self.changed.emit()
 
     def _render_case(self, *_):
         state = self.state.currentData()
@@ -280,7 +339,7 @@ class LoadPanel(QWidget):
         if result is None:
             self.buses.setRowCount(0)
             self.active.setRowCount(0)
-            for readout in (self.sources, self.endurance, self.utilization, self.empty_case):
+            for readout in (self.sources, self.endurance, self.battery_detail, self.utilization, self.empty_case):
                 readout.hide()
             return
 
@@ -305,6 +364,9 @@ class LoadPanel(QWidget):
             verdict = {True: "met", False: "missed", None: "not applicable"}[result.target_met]
             target = f"   ·   {result.target_min:,.1f} min target {verdict}"
         self.endurance.setText(f"Estimated endurance at sustained load   ·   {endurance}{target}")
+        detail = _battery_detail(result) if band == "continuous" else ""
+        self.battery_detail.setText(detail)
+        self.battery_detail.setVisible(bool(detail))
 
         self.utilization.setVisible(state == "normal" and band == "continuous")
         utilization = result.continuous_utilization_pct

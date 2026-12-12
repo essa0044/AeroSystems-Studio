@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import model
+from .battery_pool import BatteryPool, estimate_endurance, installed_profile
 from .theme import label
 
 
@@ -82,19 +83,41 @@ def _reserve(energy, limit, deficit):
     return text
 
 
-def _power(project, budget, samples, index, mode, depth):
+def _profile_reserve(specs, power_w, ambient_c):
+    estimate = estimate_endurance(specs, power_w, ambient_c)
+    if estimate.endurance_min == 0:
+        return "The installed battery power limits leave some demand unserved from the start."
+    out = (f"The fully charged installation can cover the steady {_n(power_w)} W deficit for "
+           f"<b>{_n(estimate.endurance_min)} min</b> at {_n(ambient_c)} °C ambient.")
+    if estimate.warnings:
+        out += " " + " ".join(escape(warning) for warning in estimate.warnings)
+    return out
+
+
+def _power(project, budget, samples, flows, index, mode, depth):
     specs = [model.effective_spec(p) for p in project.components if p.enabled]
     limit = sum(s.battery_limit_w for s in specs)
     scene = project.scenario
     s = samples[index] if samples else None
     fault = scene.fault if s and s.time_min >= scene.fault_min else "None"
     bus = model.bus_state(specs, fault)
-    energy = budget.battery_wh * s.soc_pct / 100 if s else budget.battery_wh
-    flow, missing = model.battery_flow(bus, energy, limit, budget.battery_wh)
-    served, heat, conductance = model.thermal_terms(bus, missing)
     deficit = bus.demand - bus.generation
+    profiled = any(installed_profile(spec) is not None for spec in specs)
+    energy = budget.battery_wh * s.soc_pct / 100 if s else budget.battery_wh
+    if profiled and s and flows:
+        flow, missing = flows[index], s.unserved_w
+    elif profiled and not s:
+        step = BatteryPool(specs, scene.ambient_c).step(deficit)
+        flow, missing = step.flow_w, step.unmet_w
+    else:
+        flow, missing = model.battery_flow(bus, energy, limit, budget.battery_wh)
+    served, heat, conductance = model.thermal_terms(bus, missing)
     reserve = _reserve(energy, limit, deficit)
+    if profiled and deficit > 0 and energy:
+        reserve = (_profile_reserve(specs, deficit, scene.ambient_c) if not s or s.soc_pct == 100
+                   else "Remaining endurance depends on each pack's charge and the power it supplies.")
     storage = f"{_n(energy)} Wh" if budget.battery_wh else "No connected storage capacity"
+    stored_quantity = "Rated-equivalent charge" if profiled else "Stored energy"
     if samples:
         state = "Nominal" if fault == "None" else escape(fault)
         param = f"At {_n(s.time_min)} min · {state}"
@@ -104,14 +127,15 @@ def _power(project, budget, samples, index, mode, depth):
         body = (f"<h2>{param}</h2><p>Equipment requests <b>{_n(bus.demand)} W</b> and "
                 f"the generators can supply <b>{_n(bus.generation)} W</b>. {reserve}</p>")
         if s:
-            body += (f"<p>Stored energy <b>{storage}</b>. Unserved demand <b>{_n(s.unserved_w)} W</b>. "
+            body += (f"<p>{stored_quantity} <b>{storage}</b>. Unserved demand <b>{_n(s.unserved_w)} W</b>. "
                      f"Equipment-bay temperature <b>{_n(s.temp_c)} °C</b>.</p>")
         else:
             body += ("<p>These are static budget figures for the design open in the editor. "
                      "Run a systems experiment to inspect temperatures and battery charge over time.</p>")
         if budget.load_w > 0 and not (s and fault == "Generator outage"):
-            body += (f"<h3>If all generation stops at full charge</h3><p>"
-                     f"{_reserve(budget.battery_wh, limit, budget.load_w)}</p>")
+            backup = (_profile_reserve(specs, budget.load_w, scene.ambient_c) if profiled
+                      else _reserve(budget.battery_wh, limit, budget.load_w))
+            body += f"<h3>If all generation stops at full charge</h3><p>{backup}</p>"
         if mode == "systems":
             body += ("<p>As equipment draws power, part of that electrical energy warms the bay. "
                      "Passive cooling and powered fans carry heat to the surrounding air.</p>")
@@ -121,7 +145,7 @@ def _power(project, budget, samples, index, mode, depth):
         rows = [("Requested load", f"{_n(bus.demand)} W"), ("Available generation", f"{_n(bus.generation)} W"),
                 ("Bus margin before storage", f"{_n(-deficit)} W"),
                 ("Battery charge / discharge limit", f"{_n(limit)} W"),
-                ("Battery flow (+ charging)", f"{_n(flow)} W"), ("Available stored energy", storage),
+                ("Battery flow (+ charging)", f"{_n(flow)} W"), (stored_quantity, storage),
                 ("Unserved demand", f"{_n(missing)} W")]
         if mode == "systems":
             rows.extend([("Power converted to bay heat", f"{_n(heat)} W"),
@@ -129,8 +153,11 @@ def _power(project, budget, samples, index, mode, depth):
                          ("Thermal capacity", f"{_n(model.THERMAL_CAPACITY_J_K)} J/K"),
                          ("Ambient", f"{_n(scene.ambient_c)} °C")])
         body = f"<h2>{param}</h2>" + _table(("Quantity", "Value"), rows)
-        body += ("<p>Connected batteries start fully charged and share a lossless store. Available power is distributed "
-                 "in proportion to load demand. All connected generators stop together in a generator "
+        battery_basis = ("Batteries start fully charged. Active packs share bus power in proportion to their power "
+                         "limits. Profiled packs use scenario ambient as pack temperature."
+                         if profiled else "Connected batteries start fully charged and share a lossless store.")
+        body += (f"<p>{battery_basis} Available power is distributed in proportion to load demand. "
+                 "All connected generators stop together in a generator "
                  "outage. A cooling failure removes both fan draw and fan cooling.</p>")
         return body
 
@@ -140,7 +167,13 @@ def _power(project, budget, samples, index, mode, depth):
             f"<p>Unserved = max(0, demand − generation − battery discharge) = "
             f"max(0, {_n(bus.demand)} − {_n(bus.generation)} − {_n(max(0,-flow))}) "
             f"= <b>{_n(missing)} W</b>.</p>")
-    if s and budget.battery_wh:
+    if s and profiled:
+        body += (f"<p>Charge is the rated-capacity-weighted mean of the pack charge fractions "
+                 f"and is <b>{_n(s.soc_pct)}%</b> at this sample. At fixed dispatch power, each pack's "
+                 "fractional depletion is bus Wh drawn divided by that pack's usable Wh at the "
+                 "dispatched current and ambient temperature. Charging uses the greater of rated "
+                 "and low-current capacity as the energy required for a full refill.</p>")
+    elif s and budget.battery_wh:
         body += (f"<p>E = capacity × charge / 100 = {_n(budget.battery_wh)} Wh × "
                  f"{_n(s.soc_pct)} / 100 = <b>{_n(energy)} Wh</b>.</p>")
     if not budget.battery_wh:
@@ -149,10 +182,13 @@ def _power(project, budget, samples, index, mode, depth):
     if s and index < len(samples)-1:
         nxt = samples[index+1]
         minutes = nxt.time_min - s.time_min
-        body += (f"<h3>Step to the next recorded sample</h3><p>Δt = {_n(minutes)} min. "
-                 f"E<sub>next</sub> = E + P<sub>battery</sub> Δt / 60 = {_n(energy)} + "
-                 f"({_n(flow)}) × {_n(minutes)} / 60 = <b>{_n(energy+flow*minutes/60)} Wh</b>.</p>"
-                 f"<p>Unserved energy in this interval = {_n(missing)} W × {_n(minutes)} min / 60 "
+        body += f"<h3>Step to the next recorded sample</h3><p>Δt = {_n(minutes)} min."
+        if profiled:
+            body += f" At the next recorded sample, the combined charge is <b>{_n(nxt.soc_pct)}%</b>.</p>"
+        else:
+            body += (f" E<sub>next</sub> = E + P<sub>battery</sub> Δt / 60 = {_n(energy)} + "
+                     f"({_n(flow)}) × {_n(minutes)} / 60 = <b>{_n(energy+flow*minutes/60)} Wh</b>.</p>")
+        body += (f"<p>Unserved energy in this interval = {_n(missing)} W × {_n(minutes)} min / 60 "
                  f"= <b>{_n(missing*minutes/60)} Wh</b>.</p>")
     elif s:
         body += "<p>This is the final recorded sample.</p>"
@@ -188,6 +224,8 @@ class ModelInspector(QDialog):
         self.budget = model.analyze(self.project)
         self.mode = mode
         self.samples = tuple(run.samples) if run is not None else ()
+        self.battery_flows = run.battery_flows_w if run is not None else ()
+        self.battery_warnings = run.battery_warnings if run is not None else ()
         self.setWindowTitle(f"{TITLES[mode]} · Model inspector")
         screen = self.screen().availableGeometry()
         self.resize(min(750, int(screen.width()*.92)), min(675, int(screen.height()*.86)))
@@ -259,5 +297,8 @@ class ModelInspector(QDialog):
         if self.mode == "balance":
             body = _balance(self.project, self.budget, depth)
         else:
-            body = _power(self.project, self.budget, self.samples, index, self.mode, depth)
+            body = _power(self.project, self.budget, self.samples, self.battery_flows, index, self.mode, depth)
+            if self.battery_warnings:
+                warnings = "".join(f"<li>{escape(item)}</li>" for item in self.battery_warnings)
+                body += f"<h3>Battery data limits during this run</h3><ul>{warnings}</ul>"
         self.browser.setHtml(f"<html><body>{body}</body></html>")

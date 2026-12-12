@@ -318,6 +318,8 @@ class StudyPanel(QWidget):
                     message += f"\n{err}"
             elif self.trace:
                 message += f"\nLoaded trace belongs to {CHANNELS[self.trace[0]][0]}."
+            if c.run.battery_warnings:
+                message += "\n" + "\n".join(c.run.battery_warnings)
         self.notes.setText(message)
         self.plot.update()
 

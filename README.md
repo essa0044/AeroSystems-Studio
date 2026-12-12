@@ -6,7 +6,7 @@ A desktop workbench for civilian aircraft experiments. Configure aircraft equipm
 
 **Working on Studio?** Start new work from branch `claude/roadmap-phase-1`. The [next-steps page](docs/next-steps.md) lists the tasks in order, with each one's problem, files and checks, and explains how to pick one up.
 
-The shared branch now includes the two-bus electrical load worksheet. The next systems milestone is to measure how discharge rate and temperature affect usable battery capacity. [Worked load table](docs/electrical-loads.md) · [Battery evidence](docs/model-evidence.md)
+Open **Project → Open project** and choose `examples/battery-temperature-bench.json`. In **Electrical loads**, change the ambient temperature from 25 °C to 0 °C. At 16.56 W, the CSPower CS12-15 estimate falls from 10 hours to 8.5 hours. Change the installed load in **Configuration** or run the same case in **Systems lab** to see how quickly the pack empties. The next systems milestone covers bus voltage, current and conversion losses. [Discharge data and equations](docs/battery-data.md) · [Next steps](docs/next-steps.md)
 
 The [roadmap](docs/roadmap.md) sets out the market position, the phased plan and a log of confirmed review findings with their status. It draws on a [market study](docs/market-study.md) of 69 tools and a [code review](docs/review-2026-12.md) of version 0.3.0. The [changelog](CHANGELOG.md) lists what has changed since. The near-term milestones are:
 
@@ -75,7 +75,7 @@ Choose **Explore this run** or click a time on the results chart. The inspector 
 
 | Workspace | Behavior and assumptions |
 | --- | --- |
-| Aircraft design | Orbit and zoom the 3D aircraft, add or remove equipment, and edit its station, mass, power demand and bus connection. Adjust generator output and usable battery capacity per installation. Longitudinal CG includes the empty airframe and every installed component. Project JSON stores the configuration and systems scenario. |
+| Aircraft design | Orbit and zoom the 3D aircraft, add or remove equipment, and edit its station, mass, power demand and bus connection. Adjust generator output and rated battery capacity per installation. Longitudinal CG includes the empty airframe and every installed component. Project JSON stores the configuration and systems scenario. |
 | Electrical architecture | Sources, storage and loads share one ideal DC bus. The diagram shows nominal generation, connected demand, available margin and battery capacity. Select a node to edit the installation. |
 | Systems experiments | Generators support demand first. Storage starts full and supplies the deficit up to its discharge limit. Loads share available power proportionally. The bay has one thermal mass, a fixed ambient temperature, and passive and fan cooling. Faults can remove generation or disable cooling from a chosen time. |
 | Cessna flight | The JSBSim C172P trims for level cruise in still air. Installed equipment contributes one baggage mass of up to 54 kg at the C172P baggage station. An optional wind from 270° (toward the east) ramps in between 5 and 10 seconds. Controls stay at their trimmed positions unless the optional wings-level hold moves the ailerons. The solver runs at 60 Hz. The illustrative exterior follows recorded positions and attitudes between one-second samples. |

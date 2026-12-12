@@ -74,9 +74,43 @@ class LoadPanelTests(unittest.TestCase):
         self.assertEqual(panel.buses.item(1, 2).text(), "255.0")
         self.assertIn("42.4 min", panel.endurance.text())
         self.assertIn("target met", panel.endurance.text())
+        self.assertIn("Ideal storage", panel.battery_detail.text())
         panel.target.setValue(45)
         self.assertEqual(self.project.emergency_target_min, 45)
         self.assertIn("target missed", panel.endurance.text())
+
+    def test_profiled_battery_shows_effects_of_temperature_and_selected_load(self):
+        battery = model.make_component("cspower_cs12_15")
+        battery.enabled = True
+        avionics = model.make_component("avionics")
+        avionics.power_w = 16.56
+        sensor = model.make_component("sensor")
+        sensor.power_w = 16.56
+        project = model.Project("Battery test", [battery, avionics, sensor])
+        project.scenario.ambient_c = 25
+        panel = self.panel
+        panel.bind(project)
+        panel.state.setCurrentIndex(panel.state.findData("emergency"))
+        warm = panel.result.endurance_min
+        self.assertGreater(warm, 0)
+        self.assertIn("1.38 A", panel.battery_detail.text())
+        self.assertIn("Capacity factors", panel.battery_detail.text())
+
+        panel.ambient.setValue(0)
+        cold = panel.result.endurance_min
+        self.assertLess(cold, warm)
+        self.assertEqual(project.scenario.ambient_c, 0)
+        self.assertIn("temperature ×0.850", panel.battery_detail.text())
+
+        panel.load.setCurrentIndex(panel.load.findData(sensor.id))
+        panel.bus.setCurrentIndex(panel.bus.findData("essential"))
+        self.assertLess(panel.result.endurance_min, cold)
+        self.assertIn("2.76 A", panel.battery_detail.text())
+
+        panel.ambient.setValue(-80)
+        for warning in panel.result.battery_endurance.warnings:
+            self.assertIn(warning, panel.battery_detail.text())
+        self.assertTrue(panel.result.battery_endurance.warnings)
 
     def test_disconnecting_selected_source_refreshes_failure_case(self):
         panel = self.panel
@@ -93,6 +127,33 @@ class LoadPanelTests(unittest.TestCase):
 
 
 class LoadPanelSaveTests(unittest.TestCase):
+    def test_ambient_stays_in_sync_across_workspaces_and_commits_on_save(self):
+        app = QApplication.instance() or QApplication([])
+        window = Studio()
+        window.show_workspace("loads")
+        window.show()
+        ambient = window.loads.ambient
+        try:
+            window.experiments.ambient.setValue(-5)
+            self.assertEqual(ambient.value(), -5)
+            ambient.setValue(-10)
+            self.assertEqual(window.experiments.ambient.value(), -10)
+            with tempfile.TemporaryDirectory() as folder:
+                window.path = Path(folder) / "temperature.json"
+                ambient.setFocus()
+                ambient.selectAll()
+                QTest.keyClicks(ambient, "-15")
+                self.assertEqual(window.project.scenario.ambient_c, -10)
+                self.assertTrue(window.save())
+                self.assertEqual(model.load_project(window.path).scenario.ambient_c, -15)
+                self.assertEqual(window.experiments.ambient.value(), -15)
+                self.assertFalse(window.dirty)
+        finally:
+            with patch.object(window, "confirm_changes", return_value=True):
+                window.close()
+            window.deleteLater()
+            app.processEvents()
+
     def test_save_commits_target_text_without_enter(self):
         app = QApplication.instance() or QApplication([])
         window = Studio()

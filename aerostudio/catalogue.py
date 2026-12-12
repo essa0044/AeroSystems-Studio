@@ -19,6 +19,7 @@ class Spec:
     cooling_w_k: float = 0.0
     role: str = "load"
     connected_by_default: bool = True
+    catalogue_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,7 @@ def _assemble(record, sources):
             value, status, note, source_url = 0.0, "not applicable", "This model has no such function.", ""
         fields[key] = FieldSource(value, unit, status, note, source_url)
     spec = Spec(record["name"], record["category"], role=record["role"],
+                catalogue_id=record["id"],
                 connected_by_default=record.get("connected_by_default", True),
                 **{key: item.value for key, item in fields.items()})
     return spec, EntrySource(title, url, record["description"], fields)

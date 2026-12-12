@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import fsum, inf, isclose
 
+from .battery_pool import BatteryEndurance, estimate_endurance
 from .catalogue import Spec
 from .model import (
     LOAD_BUSES, LOAD_PHASES, LOAD_TIME_BANDS, Component, Project, effective_spec, validate,
@@ -49,6 +50,7 @@ class LoadAnalysis:
     target_min: float
     target_met: bool | None
     continuous_utilization_pct: float | None
+    battery_endurance: BatteryEndurance | None = None
 
 
 def failure_sources(project: Project) -> tuple[Component, ...]:
@@ -104,9 +106,10 @@ def analyze_loads(project: Project, phase: str, band: str, state: str,
 
     Loads are served whole, essential first, then by priority within each bus.
     Main loads that cannot fit are shed. Unserved essential loads are shortfall.
-    Available batteries begin with their rated energy and are treated as one
-    ideal pool. Endurance is defined for continuous cases with all essential
-    demand served, and is infinite if retained loads need no battery power.
+    Endurance uses the same pack model and dispatch as the systems experiment,
+    starting fully charged at scenario ambient temperature. It is defined for
+    continuous cases with all essential demand served, and is infinite if
+    retained loads need no battery power.
     """
     validate(project)
     for value, options, name in ((phase, LOAD_PHASES, "flight phase"),
@@ -132,14 +135,17 @@ def analyze_loads(project: Project, phase: str, band: str, state: str,
     served_w = fsum(bus.served_w for bus in buses)
     generation_used_w = min(generation_w, served_w)
     battery_used_w = min(battery_limit_w, served_w - generation_used_w)
-    endurance = target_met = utilization = None
+    endurance = target_met = utilization = battery_endurance = None
     if band == "continuous":
         if not any(bus.shortfall_w > 0 for bus in buses):
-            endurance = (60 * fsum(spec.capacity_wh for spec in batteries) / battery_used_w
-                         if battery_used_w > 0 else inf)
+            if battery_used_w > 0:
+                battery_endurance = estimate_endurance(batteries, battery_used_w, project.scenario.ambient_c)
+                endurance = battery_endurance.endurance_min
+            else:
+                endurance = inf
         if state == "emergency" and any(load.requested_w > 0 and load.bus == "essential" for load in loads):
             target_met = endurance is not None and endurance >= project.emergency_target_min
         if state == "normal" and generation_w > 0:
             utilization = 100 * fsum(bus.requested_w for bus in buses) / generation_w
     return LoadAnalysis(loads, buses, generation_w, battery_limit_w, generation_used_w, battery_used_w,
-                        endurance, project.emergency_target_min, target_met, utilization)
+                        endurance, project.emergency_target_min, target_met, utilization, battery_endurance)

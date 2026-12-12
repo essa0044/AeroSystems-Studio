@@ -1,0 +1,27 @@
+{
+  "schema_version": 2,
+  "name": "Battery temperature bench",
+  "components": [
+    {
+      "id": "bench-battery",
+      "kind": "cspower_cs12_15",
+      "label": "CSPower CS12-15 AGM",
+      "station_m": 2.45
+    },
+    {
+      "id": "bench-load",
+      "kind": "sensor",
+      "label": "Adjustable bench load",
+      "station_m": 3.85,
+      "power_w": 16.56,
+      "load_bus": "essential",
+      "load_priority": 1
+    }
+  ],
+  "scenario": {
+    "duration_min": 720,
+    "ambient_c": 25,
+    "fault": "None",
+    "fault_min": 0
+  }
+}

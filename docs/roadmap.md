@@ -66,7 +66,7 @@ In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1, includi
 **Suggested next steps.** The [next-steps page](next-steps.md) gives each task's problem, files and checks.
 
 1. 1.7: release groundwork after the owner chooses a licence. Include the third-party notices with the build.
-2. 2.2: rate- and temperature-dependent battery capacity, starting with the two Victron AGM ratings and an independent discharge curve.
+2. 2.3: bus voltage, current, converter losses and wiring voltage drop, with a worked case that balances power at each stage.
 
 Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, landed in f24d012 and 30d355f.
 
@@ -81,6 +81,8 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 | **1.7 Release groundwork** (README step 4). `pyproject.toml` and entry point; third-party notices and terms for the bundled data; guides that work when packaged; a PyInstaller build with a smoke test in CI; lint and coverage gates; clearer launcher errors. | Students need a download that works on a clean machine. | CI builds a Windows folder that starts, opens every workspace and every guide. Publishing waits for the licence decision. |
 
 ### Phase 2 — Systems realism
+
+**Battery performance (2.2) is implemented.** The worksheet and time histories use four product-specific discharge profiles. The CSPower bench demonstrates the temperature effect at the published ten-hour rate. The evidence guide reports errors against manufacturer ratings withheld from the fits. Independent bench validation remains open under 3.4. [Battery evidence](battery-data.md)
 
 **Electrical load analysis (2.1) is implemented.** The worked two-generator survey aircraft reproduces its hand-built load table, and the original single-generator example retains its transient results. [Electrical loads guide](electrical-loads.md)
 
@@ -155,6 +157,6 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SHELL-09 | Code | Medium | Five chart classes duplicate about 300 lines with inconsistent ticks. | Open |
 | SHELL-10 | Code | Medium | Workspaces are addressed by numeric page indices; `science.py` calls private model functions. | Fixed with named workspace routing, project-change notification and shared public bus and battery-flow functions. |
 | SHELL-11 | CI | Medium | CI runs no lint, coverage or start-up smoke test. | Open |
-| SC-02 | Systems model | Gap | Battery capacity does not depend on discharge rate. A documented simplification, not a defect; see roadmap item 2.2. | Planned |
+| SC-02 | Systems model | Gap | Fixed nominal capacity in the original AGM bench. | Addressed in 2.2 with evidence-based discharge profiles and a separate temperature-characterized pack. |
 
 Low-severity findings: negative-zero watts in readouts (SC-06); validation errors without the installation's name, and faults scheduled after the run ends (SC-07); project overrides not marked in exported evidence (SC-08); file permissions on POSIX saves (SC-09); the wind direction label and accumulated time noise (FS-4, FS-5, both fixed); scenario files without a model version (FS-6, fixed with backward-compatible result checks); pooled survey metrics and the playhead reset on rebuild (FS-7, partly fixed: the playhead is kept and the steering comparison reports each aircraft); an unguarded arcsine for winds near airspeed (FS-8, fixed); survey test gaps (FS-9); aspect-ratio boundary, out-of-range polar, loader errors and CSV provenance (ENG-AERO-5 to 8); beam baseline and export, and attribute names that shadow Qt methods (ENG-STR-2, ENG-STR-3); and shell items SHELL-12 to SHELL-22, including a stale README screenshot, the unbundled Inter font (SHELL-13, fixed), user labels rendered as markup (SHELL-17, fixed) and the missing v0.3.0 tag.

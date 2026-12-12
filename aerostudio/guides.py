@@ -12,6 +12,7 @@ GUIDES = {
     "Start a study": "workbench-guide.md",
     "Systems uncertainty": "uncertainty.md",
     "Electrical loads": "electrical-loads.md",
+    "Battery performance": "battery-data.md",
     "Model evidence": "model-evidence.md",
     "Equipment data": "component-data.md",
     "Airfoil measurements": "aerodynamics-data.md",

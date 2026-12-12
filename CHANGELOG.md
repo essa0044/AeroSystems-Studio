@@ -8,6 +8,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 
 ### Added
 
+- Added discharge-rate models for the 15, 25 and 38 Ah Victron Super Cycle packs and a CSPower CS12-15 temperature bench. The electrical load worksheet shows the source of each endurance estimate. The systems solver uses the same pack behavior over time and the study export records its battery evidence. [Worked example and rating checks](docs/battery-data.md)
 - **Electrical loads** compares normal operation, any single source failure and emergency battery power across flight phases and load durations. The project saves equipment schedules and an endurance target in schema 2. Existing aircraft and exported studies can still be opened. [Two-generator example and hand calculation](docs/electrical-loads.md)
 - **Systems uncertainty** propagates assumed uniform input ranges through the existing electrical and thermal solver. A seeded ensemble shows pointwise 5th, 50th and 95th percentiles and ranks inputs for each scalar outcome. Depletion counts distinguish packs that emptied during the scenario from those still charged. [Worked example and assumptions](docs/uncertainty.md)
 - Workspace subscribers now receive edits through a shared project-change signal. The equation inspector and simulation both use the same public bus-state and battery-flow calculations (SHELL-10).

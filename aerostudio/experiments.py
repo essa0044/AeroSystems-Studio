@@ -6,7 +6,7 @@ import json
 from copy import deepcopy
 from dataclasses import asdict, dataclass, fields
 
-from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, Qt, Signal
+from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog,
                                QGridLayout, QHBoxLayout, QMenu,
@@ -240,8 +240,8 @@ class Experiments(QWidget):
         self.legend.setTextFormat(Qt.PlainText)  # project names come from shared files
         self.legend.setWordWrap(True)
         details.addWidget(self.legend)
-        self.note = label("One ideal DC bus, lossless storage and one bay temperature. "
-                          "The component library identifies manufacturer specifications, derived ratings and assumptions.",
+        self.note = label("The battery starts full. Named battery models use manufacturer discharge ratings. "
+                          "Ambient temperature sets the pack temperature for models with temperature data.",
                           "muted")
         self.note.setWordWrap(True)
         details.addWidget(self.note)
@@ -334,6 +334,9 @@ class Experiments(QWidget):
 
     def redraw(self, *args):
         if self.project is not None:
+            if self.ambient.value() != self.project.scenario.ambient_c:
+                with QSignalBlocker(self.ambient):
+                    self.ambient.setValue(self.project.scenario.ambient_c)
             budget = model.analyze(self.project)
             self.aircraft_info.setText(
                 f"{self.project.name}  ·  {len(self.project.components)} installations  ·  "
@@ -362,8 +365,10 @@ class Experiments(QWidget):
         def desc(rec):
             s = rec.project.scenario
             fault = f"{s.fault} at {s.fault_min:g} min" if s.fault != "None" else "Nominal"
-            text = f"{rec.project.name} · {fault} · {s.duration_min:g} min · {rec.fingerprint}"
-            return f"{text} · {rec.storage_note}" if rec.storage_note else text
+            text = f"{rec.project.name} · {fault} · {s.ambient_c:g} °C · {s.duration_min:g} min · {rec.fingerprint}"
+            if rec.storage_note:
+                text += f" · {rec.storage_note}"
+            return "\n".join((text, *rec.result.battery_warnings))
         lines = ["Teal  /  " + desc(self.last)]
         if self.baseline:
             b = self.baseline.result

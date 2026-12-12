@@ -112,6 +112,9 @@ def _equipment_assumptions(part: model.Component, spec: Spec, scale: float):
         else:
             basis = field.status
             source = f"{field.note} {field.url}".strip()
+        if key == "capacity_wh" and model.installed_profile(spec) is not None:
+            label = "rated battery capacity"
+            source += " The sampled rating scales the profile's usable energy at all currents and temperatures."
         yield _assumption(key, part.id, f"{part.label} — {label}", nominal, field.unit,
                           basis, source, measurement, scale)
 

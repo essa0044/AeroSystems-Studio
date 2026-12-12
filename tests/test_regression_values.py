@@ -66,10 +66,11 @@ class EnergyRegressionTests(unittest.TestCase):
 
     def test_agm_battery_power_limit(self):
         # The 180 Wh AGM supplies at most 36 W of the 145 W avionics load after an outage at 0 min:
-        # (145 - 36) W x 2 h = 218 Wh unserved, and 180 - 72 = 108 Wh (60 %) left after 120 min.
+        # (145 - 36) W x 2 h = 218 Wh unserved. The 3 A rate clamps to the C5 row
+        # (13 Ah or 156 Wh), leaving 1 - 72/156 of the discharge fraction after two hours.
         result = run(Scenario(120, 20, "Generator outage", 0), kinds=("generator", "victron_agm_15ah", "avionics"))
         self.assertAlmostEqual(result.energy_unserved_wh, 218.0, places=9)
-        self.assertAlmostEqual(result.final_soc_pct, 60.0, places=9)
+        self.assertAlmostEqual(result.final_soc_pct, 100 * (1 - 72 / 156), places=9)
         self.assertAlmostEqual(result.samples[-1].temp_c, 27.878678, places=5)
 
 
@@ -84,19 +85,20 @@ class DocumentedExampleTests(unittest.TestCase):
         self.assertAlmostEqual(result.peak_temp_c, 35.465171, places=5)
 
     def test_instrumentation_bench_case(self):
-        # docs/workbench-guide.md: the store supplies 30.255 W after the outage at 30 min, so an
-        # eight-hour run leaves 30.255 W x 450 min / 60 - 180 Wh = 46.9125 Wh unserved.
+        # Fitting the 0.75 A/C20 and 2.6 A/C5 rows gives 156.5532684 Wh at 30.255 W.
+        # An eight-hour run with a fault at 30 min leaves 70.3592316 Wh unserved.
         project = model.load_project("examples/instrumentation-bench.json")
         study = studies.run_study(project, studies.Recipe((15, 25, 35), (0, 30, 60)))
         case = next(c for c in study.cases if c.scenario.ambient_c == 25 and c.scenario.fault_min == 30)
         self.assertEqual(case.scenario.duration_min, 480)
         self.assertAlmostEqual(case.run.samples[-1].demand_w, 30.255, places=9)
-        self.assertAlmostEqual(case.run.energy_unserved_wh, 30.255 * 450 / 60 - 180, places=9)
-        self.assertAlmostEqual(case.run.samples[-1].temp_c, 25.238274, places=5)
+        self.assertAlmostEqual(case.run.energy_unserved_wh, 70.35923159789743, places=9)
+        self.assertAlmostEqual(case.run.samples[-1].temp_c, 25.059055, places=5)
 
     def test_model_evidence_accounting_check(self):
         # docs/model-evidence.md: the loads draw 4.145 W, including the camera's 1.25 W allowance,
-        # against the 40 W panel. An hour without generation leaves 100 x (180 - 4.145) / 180 % charge.
+        # against the 40 W panel. This draw lies below the 0.75 A fit boundary, so the profile
+        # uses the C20 capacity of 180 Wh. An hour of discharge leaves 100 x (180 - 4.145) / 180 %.
         kinds = ("sensirion_scd30", "trig_ty91", "victron_agm_15ah", "victron_bluesolar_40w", "rpi_camera_3")
         project = Project("Accounting", [make_component(kind) for kind in kinds], Scenario(60, 20, "Generator outage", 0))
         budget = model.analyze(project)

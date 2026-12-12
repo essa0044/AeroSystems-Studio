@@ -39,11 +39,13 @@ The shared branch includes the survey scenario version check (FS-6) and the desk
 
 `pyproject.toml` and an entry point; include the [third-party notices](third-party-notices.md) and required licence texts in the build; guides that load from inside the package (SHELL-08); package data that includes `aerostudio/assets/` (the theme's arrows and tick) and `aerostudio/data/`; and a PyInstaller build with a start-up smoke test, lint and coverage in CI (SHELL-11).
 
-### 2. Battery capacity under load (2.2)
+### 2. Bus voltage, current and converter losses (2.3)
 
-Start with the Victron 15 Ah AGM installation. Its datasheet gives 15 Ah at the 20-hour rate and 13 Ah at the 5-hour rate to the same 10.8 V endpoint. Fit a rate-dependent capacity model for this battery, document the temperature and cutoff, and check both rated points. Seek an independent discharge curve at a third rate for validation. Add temperature corrections only where data support them. Keep synthetic packs identifiable and show which capacity assumption each result uses. [Battery evidence and datasheet](model-evidence.md) · [Phase 2 scope](roadmap.md#phase-2--systems-realism)
+Start with an instrument on a 5 V rail supplied from a nominal 12 V source. Show load current, source current, converter loss and wire voltage drop. Check each result against a hand calculation and identify which efficiencies, wire lengths and return paths were assumed. The existing battery bench gives a reproducible 12 V reference case. [Phase 2 scope](roadmap.md#phase-2--systems-realism)
 
 ## Recently completed
+
+**Battery performance (2.2)** fits three Victron AGM models to their rated discharge currents and adds a CSPower pack with published temperature factors. The electrical worksheet, systems time history and trade studies share the battery calculation. The outstanding validation task is to compare predictions against an independently recorded discharge trace at a documented load, cutoff and pack temperature. [Battery bench and held-out checks](battery-data.md)
 
 **Electrical load analysis (2.1)** adds equipment schedules, seven flight phases, three duration bands and individual generator or battery failures. The two-generator example serves 255 W of essential loads after any single source failure in cruise. Schema 1 aircraft open with editable defaults. [Run the hand calculation](electrical-loads.md)
 
