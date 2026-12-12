@@ -70,6 +70,12 @@ STRATEGY_COLORS = {
     "Gradual wind correction": "#f0e442",
     "Line tracking": "#cc79a7",
 }
+# The error chart's tolerance band. The fill alone is too faint to read (about 1.4:1 against the
+# background), so dotted edges in an opaque colour mark the limits: 5.4:1 against the background
+# and 3.7:1 against the fill, above the 3:1 that WCAG 2.2 asks of graphics needed to read a chart.
+CHART_BACKGROUND = "#122430"
+BAND_FILL = (119, 228, 200, 38)
+BAND_EDGE = "#55a495"
 STRATEGY_SHORT = {
     "Heading hold": "Heading hold",
     "Wind correction": "Ideal correction",
@@ -394,7 +400,7 @@ class _ErrorChart(QWidget):
         p = QPainter(self)
         try:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            p.fillRect(self.rect(), QColor("#122430"))
+            p.fillRect(self.rect(), QColor(CHART_BACKGROUND))
             if not self.series:
                 return
             r = self.plot_rect()
@@ -410,7 +416,7 @@ class _ErrorChart(QWidget):
                 return r.center().y() - e / self.limit * r.height() / 2
 
             band = QRectF(r.left(), y_at(self.tolerance), r.width(), 2 * self.tolerance / self.limit * r.height() / 2)
-            p.fillRect(band.intersected(r), QColor(119, 228, 200, 38))
+            p.fillRect(band.intersected(r), QColor(*BAND_FILL))
             ticks = round(self.limit / self.step)
             for k in range(-ticks, ticks + 1):
                 y = y_at(k * self.step)
@@ -439,6 +445,13 @@ class _ErrorChart(QWidget):
                 x += 36 + metrics.horizontalAdvance(STRATEGY_SHORT[strategy])
             if any(index for _, index, _ in self.series):
                 p.drawText(QPointF(x, 36), "Solid: aircraft 1   Dashed: aircraft 2")
+            edge = QPen(QColor(BAND_EDGE), 1.0)
+            edge.setCapStyle(Qt.PenCapStyle.FlatCap)
+            edge.setDashPattern([2, 3])
+            p.setPen(edge)
+            for limit in (self.tolerance, -self.tolerance):  # whole pixel rows, so the edge stays crisp
+                y = round(y_at(limit)) + 0.5
+                p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
             p.save()
             p.setClipRect(r.adjusted(-1, -1, 1, 1))
             p.setBrush(Qt.BrushStyle.NoBrush)

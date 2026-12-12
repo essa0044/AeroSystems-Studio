@@ -14,7 +14,20 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
 from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES
-from aerostudio.survey_panel import SurveyPanel
+from aerostudio.survey_panel import BAND_EDGE, BAND_FILL, CHART_BACKGROUND, SurveyPanel
+
+
+def _luminance(color):
+    """WCAG 2.2 relative luminance of an opaque colour."""
+    def channel(value):
+        value /= 255
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+    return 0.2126 * channel(color.red()) + 0.7152 * channel(color.green()) + 0.0722 * channel(color.blue())
+
+
+def _contrast(a, b):
+    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
 
 
 class SurveyPanelTests(unittest.TestCase):
@@ -258,6 +271,26 @@ class SurveyPanelTests(unittest.TestCase):
         p.wind.setCurrentText("Calm")
         self.assertEqual(chart.off_scale, [])
         self.assertEqual(chart.limit, 30)  # three times the 10 m tolerance
+
+    def test_tolerance_band_edges_are_visible(self):
+        p = self.panel
+        p.compare.setChecked(True)
+        chart = p.error_chart
+        background, edge = QColor(CHART_BACKGROUND), QColor(BAND_EDGE)
+        *rgb, alpha = BAND_FILL
+        fill = QColor(*(round(alpha / 255 * c + (1 - alpha / 255) * b)
+                        for c, b in zip(rgb, (background.red(), background.green(), background.blue()))))
+        self.assertGreaterEqual(_contrast(edge, background), 3)
+        self.assertGreaterEqual(_contrast(edge, fill), 3)
+        self.app.processEvents()
+        image = chart.grab().toImage()
+        r = chart.plot_rect()
+        for limit in (chart.tolerance, -chart.tolerance):
+            row = round(r.center().y() - limit / chart.limit * r.height() / 2)
+            drawn = sum(image.pixel(x, row) == edge.rgb() for x in range(int(r.left()), int(r.right())))
+            self.assertGreater(drawn, 0.3 * r.width(), limit)  # a dotted line: 2 px on, 3 px off
+        above = sum(image.pixel(x, y) == edge.rgb() for x in range(image.width()) for y in range(int(r.top()) - 1))
+        self.assertEqual(above, 0)  # the title and legend keep their own colour
 
     def test_export_comparison_csv(self):
         p = self.panel
