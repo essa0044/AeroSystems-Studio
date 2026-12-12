@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication
 
-from aerostudio import model
+from aerostudio import model, uncertainty, uncertainty_panel
 from aerostudio.uncertainty_panel import UncertaintyPanel
 
 
@@ -40,6 +40,12 @@ class UncertaintyPanelTests(unittest.TestCase):
             loop.exec()
         self.assertIsNone(self.panel.job)
         self.assertIsNotNone(self.panel.result, self.panel.status.text())
+
+    def test_outcome_selector_uses_the_shared_outcome_units(self):
+        self.assertIs(uncertainty_panel.OUTCOMES, uncertainty.OUTCOMES)
+        self.assertEqual([self.panel.outcome.itemData(index) for index in range(self.panel.outcome.count())],
+                         list(uncertainty.OUTCOMES))
+        self.assertEqual(self.panel.outcome.itemText(0), "Time to empty (min)")
 
     def test_outage_evidence_censoring_and_ranked_measurement(self):
         panel = self.panel

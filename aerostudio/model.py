@@ -18,6 +18,7 @@ The model excludes fuel burn, flight dynamics and thermal protection logic.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -483,11 +484,24 @@ def _simulate_profiled(
     return Run(samples, peak, unserved_wh, samples[-1].soc_pct, tuple(flows), tuple(warnings))
 
 
+def project_data(project: Project) -> dict:
+    """The content of a project file: the schema version and every saved field, after validation."""
+    validate(project)
+    return {"schema_version": SCHEMA_VERSION, **asdict(project)}
+
+
+def project_fingerprint(project: Project) -> str:
+    """Ten hex digits identifying a project, including its names, IDs and scenario.
+
+    Study bundles record it as the project hash. Unlike the model fingerprint, renaming a part changes it.
+    """
+    return hashlib.sha256(json.dumps(asdict(project), sort_keys=True).encode()).hexdigest()[:10]
+
+
 def save_project(project: Project, path: str | Path) -> None:
     """Save atomically so a failed write preserves the previous project."""
-    validate(project)
+    payload = project_data(project)
     target = Path(path)
-    payload = {"schema_version": SCHEMA_VERSION, **asdict(project)}
     data = json.dumps(payload, indent=2, allow_nan=False, ensure_ascii=False) + "\n"
     tmp_path = None
     try:
@@ -546,6 +560,11 @@ def load_project(path: str | Path) -> Project:
         data = json.loads(raw.decode("utf-8-sig"))
     except (ValueError, RecursionError) as exc:
         raise ValueError("Project file must contain valid UTF-8 JSON.") from exc
+    return project_from_data(data)
+
+
+def project_from_data(data) -> Project:
+    """Build a validated project from project-file content, migrating schema 1. The data is not modified."""
     if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] not in (1, 2):
         raise ValueError("Unsupported project file version.")
     version = data["schema_version"]

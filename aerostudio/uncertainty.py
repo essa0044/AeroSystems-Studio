@@ -13,6 +13,16 @@ DEFAULT_SAMPLES = 256
 MAX_SAMPLES = 1024
 MAX_SCALE = 3.0
 MAX_SEED = 2**64 - 1
+# Increase whenever run_uncertainty() can give different results for the same inputs and seed, so that
+# prediction records made by earlier versions are not reported as reproduced (roadmap 3.1).
+ENSEMBLE_VERSION = 1
+# Scalar outcomes with their display names and units, in reporting order.
+OUTCOMES = {
+    "time_to_empty_min": ("Time to empty", "min"),
+    "peak_temp_c": ("Peak bay temperature", "°C"),
+    "energy_unserved_wh": ("Unserved energy", "Wh"),
+    "final_soc_pct": ("Final battery charge", "%"),
+}
 
 # These are assumed relative half-widths, not measured tolerances or confidence levels.
 EVIDENCE_HALF_WIDTHS = {
@@ -34,7 +44,7 @@ _FIELDS = {
 _OVERRIDES = {"power_w": "power_w", "supply_w": "generation_w", "capacity_wh": "capacity_wh"}
 _PROBABILITIES = (0.05, 0.5, 0.95)
 _CHANNELS = ("soc_pct", "temp_c", "unserved_w")
-_OUTCOMES = ("time_to_empty_min", "peak_temp_c", "energy_unserved_wh", "final_soc_pct")
+_OUTCOMES = tuple(OUTCOMES)
 
 
 @dataclass(frozen=True)

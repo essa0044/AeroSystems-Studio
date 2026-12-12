@@ -13,19 +13,15 @@ from PySide6.QtWidgets import (
 )
 
 from .theme import button, caption, card, label, plain_tooltip
-from .uncertainty import DEFAULT_SAMPLES, MAX_SAMPLES, MAX_SCALE, MIN_SAMPLES, assumptions_for, run_uncertainty
+from .uncertainty import (
+    DEFAULT_SAMPLES, MAX_SAMPLES, MAX_SCALE, MIN_SAMPLES, OUTCOMES, assumptions_for, run_uncertainty,
+)
 
 
 HISTORIES = {
     "temp_c": ("Bay temperature", "°C"),
     "soc_pct": ("Battery charge", "%"),
     "unserved_w": ("Unserved power", "W"),
-}
-OUTCOMES = {
-    "time_to_empty_min": ("Time to empty", "min"),
-    "peak_temp_c": ("Peak bay temperature", "°C"),
-    "energy_unserved_wh": ("Unserved energy", "Wh"),
-    "final_soc_pct": ("Final battery charge", "%"),
 }
 
 

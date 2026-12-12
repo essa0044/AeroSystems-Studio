@@ -2,12 +2,23 @@ import copy
 import json
 import tempfile
 import unittest
+from dataclasses import asdict
 from pathlib import Path
 
+from aerostudio import studies
 from aerostudio.model import (
-    AIRFRAME_CG_M, AIRFRAME_MASS_KG, CATALOG, LOAD_PHASES, Project, Scenario, analyze,
-    default_project, effective_spec, load_project, make_component, save_project, simulate,
+    AIRFRAME_CG_M, AIRFRAME_MASS_KG, CATALOG, LOAD_PHASES, SCHEMA_VERSION, Project, Scenario, analyze,
+    default_project, effective_spec, load_project, make_component, project_data, project_fingerprint,
+    project_from_data, save_project, simulate,
 )
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+
+
+def previous_save_bytes(project):
+    """What save_project wrote before project_data() was factored out of it (3a8c1f6), as a fixed reference."""
+    payload = {"schema_version": SCHEMA_VERSION, **asdict(project)}
+    return (json.dumps(payload, indent=2, allow_nan=False, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 class ModelTests(unittest.TestCase):
@@ -235,6 +246,66 @@ class ProjectLoaderTests(unittest.TestCase):
                     path.write_bytes(raw)
                     with self.assertRaisesRegex(ValueError, reason):
                         load_project(path)
+
+
+class ProjectDataTests(unittest.TestCase):
+    """project_data() and project_from_data() are the file format without the file (roadmap 3.1)."""
+
+    def example_projects(self):
+        paths = [path for path in sorted(EXAMPLES.glob("*.json"))
+                 if "components" in json.loads(path.read_text(encoding="utf-8-sig"))]
+        self.assertGreaterEqual(len(paths), 6)  # survey scenario files are not aircraft projects
+        return paths
+
+    def test_saving_every_example_matches_the_previous_writer_byte_for_byte(self):
+        renamed = default_project()
+        renamed.name = "Überflug — Ω 7"
+        with tempfile.TemporaryDirectory() as directory:
+            for source in [*self.example_projects(), None]:
+                with self.subTest(example=source.name if source else "non-ASCII name"):
+                    project = load_project(source) if source else renamed
+                    target = Path(directory) / "saved.json"
+                    save_project(project, target)
+                    self.assertEqual(target.read_bytes(), previous_save_bytes(project))
+                    self.assertEqual(project_data(project), {"schema_version": SCHEMA_VERSION, **asdict(project)})
+                    self.assertEqual(load_project(target), project)
+
+    def test_loading_data_matches_loading_the_file(self):
+        for source in self.example_projects():
+            with self.subTest(example=source.name):
+                data = json.loads(source.read_text(encoding="utf-8-sig"))
+                original = copy.deepcopy(data)
+                self.assertEqual(project_from_data(data), load_project(source))
+                self.assertEqual(data, original)
+                project = load_project(source)
+                self.assertEqual(project_from_data(project_data(project)), project)
+
+    def test_malformed_data_gives_the_file_loader_reasons(self):
+        valid = project_data(default_project())
+        cases = [
+            [],
+            {**valid, "schema_version": 3},
+            {key: value for key, value in valid.items() if key != "scenario"},
+            {**valid, "components": [{**valid["components"][0], "colour": "red"}]},
+            {**valid, "name": "Bad\u0007name"},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "malformed.json"
+            for data in cases:
+                with self.subTest(data=str(data)[:60]):
+                    path.write_text(json.dumps(data), encoding="utf-8")
+                    with self.assertRaises(ValueError) as from_file:
+                        load_project(path)
+                    with self.assertRaises(ValueError) as from_data:
+                        project_from_data(json.loads(json.dumps(data)))
+                    self.assertEqual(str(from_data.exception), str(from_file.exception))
+
+    def test_project_fingerprint_is_the_study_bundle_project_hash(self):
+        project = load_project(EXAMPLES / "survey-generator-outage.json")
+        self.assertEqual(project_fingerprint(project), "6621d00fe4")
+        self.assertEqual(project_fingerprint(project), studies._project_fingerprint(asdict(project)))
+        project.components[0].label = "Renamed generator"
+        self.assertNotEqual(project_fingerprint(project), "6621d00fe4")
 
 
 if __name__ == "__main__":

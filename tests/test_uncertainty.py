@@ -2,7 +2,7 @@ import copy
 import unittest
 
 from aerostudio.model import Scenario, default_project, make_component, simulate
-from aerostudio.uncertainty import assumptions_for, run_uncertainty
+from aerostudio.uncertainty import ENSEMBLE_VERSION, OUTCOMES, assumptions_for, run_uncertainty
 
 
 class UncertaintyTests(unittest.TestCase):
@@ -63,6 +63,15 @@ class UncertaintyTests(unittest.TestCase):
             self.assertIsNone(outcome.p50)
             self.assertEqual(outcome.sensitivity, ())
         self.assertEqual(set(study.soc_pct.p50), {0})
+
+    def test_outcomes_name_their_units_for_records_and_the_panel(self):
+        study = run_uncertainty(default_project(), samples=4)
+        self.assertEqual(tuple(study.outcomes), tuple(OUTCOMES))
+        self.assertEqual({key: unit for key, (_, unit) in OUTCOMES.items()},
+                         {"time_to_empty_min": "min", "peak_temp_c": "°C", "energy_unserved_wh": "Wh",
+                          "final_soc_pct": "%"})
+        self.assertIs(type(ENSEMBLE_VERSION), int)
+        self.assertGreaterEqual(ENSEMBLE_VERSION, 1)
 
     def test_study_inputs_must_be_finite_and_bounded(self):
         for options in ({"samples": 0}, {"samples": 1025}, {"samples": True}, {"scale": -1},
