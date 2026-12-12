@@ -1,6 +1,6 @@
 # Model evidence and dataset coverage
 
-Use this guide to trace an output to its inputs and identify the measurements needed to check it. Studio bundles one experimental airfoil dataset, a catalogue of equipment and material properties, and several engineering models. A computed trajectory, temperature trace or stress distribution is a prediction even when some of its inputs come from measurements.
+Use this guide to trace an output to its inputs and identify the measurements needed to check it. Studio bundles experimental airfoil and battery-discharge datasets, a catalogue of equipment and material properties, and several engineering models. A computed trajectory, temperature trace or stress distribution is a prediction even when some of its inputs come from measurements.
 
 ## Configuration, component library and architecture
 
@@ -19,9 +19,15 @@ The bundled library has **30 definitions**. Seven preserve the original syntheti
 
 ## Electrical loads
 
+The DC feeder workspace studies voltage, current, regulated-load demand and losses for one selected branch. The 12 V bench fixture balances to 12 W at the source. In the installed-equipment case, source and load stations set the wiring distance. [Assumptions, equations and hand check](dc-feeder.md)
+
 The worksheet uses each enabled installation's demand, source power limit and nominal storage capacity. Bus assignments, priorities, phases, duration bands and the endurance target are teaching assumptions that students can edit. The two-generator example adds synthetic equipment for engine-start loads. Its cruise case draws 390 W from 600 W of generation. After one generator fails, the remaining 300 W generator and a 90 W battery contribution serve the same equipment. This checks power accounting against arithmetic. Comparison with an installation requires measured phase loads, source limits, switching behavior and usable energy at the discharge conditions. [Worked table, references and limitations](electrical-loads.md)
 
 **Rate and temperature check.** Studio bundles four 12 V AGM profiles to a 10.8 V cutoff. The Victron 15 Ah, 25 Ah and 38 Ah profiles each fit the 20 h and 5 h points and withhold the 10 h rating. They have no discharge-temperature correction. The CSPower CS12-15 profile fits the 20 h, 10 h and 5 h points and withholds the 8 h rating. Its temperature factor interpolates 10 h capacity data from −15 to 40 °C. Both rate and temperature factors use the nearest boundary outside their supported range. The battery temperature bench case draws 16.56 W, or 1.38 A, from the CSPower pack. The estimate goes from **10 h at 25 °C** to **8.5 h at 0 °C** using the manufacturer's 0.85 capacity factor. This is a check against published inputs. An independent validation needs terminal voltage and current logs through cutoff at multiple rates and controlled temperatures. [Manufacturer sources and rate ranges](component-data.md#battery-discharge-evidence) · [Worked temperature case](electrical-loads.md#worked-example-with-a-profiled-battery)
+
+## Measured battery lab
+
+The lab uses measured terminal voltage, current and cell temperature from three NASA RW3 lithium-ion discharges. Recorded current is 0.999–1.005 A, the terminal cutoff is 3.20 V and the tests took place at room temperature. Exact ambient temperature and sensor mounting are unspecified. The prediction interpolates an earlier discharge of the same cell on elapsed loaded time. Two separate held-out runs check that baseline. For the run after 50 random-walk cycles, the baseline predicts **120.55 min** to cutoff and the held-out trace reaches it in **116.62 min**. Voltage RMSE is **31.8 mV** over common time. The baseline uses no extrapolation and has no current, temperature or state-of-health adjustment. The lab records an empirical repeatability comparison for this cell and protocol. [Lab specification, provenance and exercise](measured-battery-lab.md) · [Bundled traces](../aerostudio/data/measured-battery-reference.csv) · [NASA catalog record](https://data.nasa.gov/dataset/randomized-battery-usage-2-room-temperature-random-walk)
 
 ## Systems lab and trade studies
 
@@ -33,13 +39,16 @@ To check electrical predictions, record actual voltage and current at the same t
 
 **Systems uncertainty.** Each ensemble varies the active electrical and bay thermal inputs using independent uniform distributions. Evidence labels determine the assumed widths. The seed reproduces the draws, and the zero-spread case follows the deterministic solver. For depletion, the analysis reports how many batteries emptied before the simulation ended. Bench measurements are still needed to estimate actual tolerances, operating correlations and model error. [Uncertainty guide](uncertainty.md)
 
-## Cessna 172P flight and replay
+## Trainer flight and replay
+
+The trainer selector also includes the JSBSim Piper J-3 Cub. The two-aircraft experiment applies the same throttle step at each trainer's own cruise speed. The guide identifies the trim conditions, stock loading, controls held fixed and upstream evidence for each aircraft. [Trainer flight](trainer-flight.md)
 
 The flight lab runs the C172P model shipped inside **JSBSim 1.3.3**. Its XML contains aerodynamic tables and references the engine and propeller definitions. The upstream authors mark the file as beta and describe using public data, technical literature and estimates. Studio integrates the model at 60 Hz and records one sample per second. Thermal coefficients, DC-bus faults and equipment shape from the systems aircraft do not feed the flight solver. The editor can supply aggregate payload mass, which the C172P places at its own 95 in baggage station. [Versioned upstream aircraft model](https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/c172p/c172p.xml) · [Flight integration](../aerostudio/flight.py)
 
 The experiment trims in level cruise at 2,000–6,000 ft MSL and 80–105 KCAS. It supports a 0–54 kg baggage load, optional throttle reduction and an optional prescribed eastward wind ramp. Telemetry includes attitude in degrees, calibrated airspeed in knots, true airspeed in m/s, dynamic pressure in Pa and engine speed in rpm. The replay depicts these simulated samples. To assess agreement with a specific aircraft, obtain synchronized airspeed, altitude, attitude, control, engine and wind records for comparable loading and trim. No independent C172P flight-test time series is bundled.
 
 ## Survey flight
+
 
 This lab generates straight, northbound sampling transects in a local east/north frame. Positions and spacing use metres, velocities use m/s, and true heading increases clockwise from north. The four wind fields are prescribed examples. Four steering methods are compared. **Heading hold** points due north. **Wind correction** is the ideal case: it sets the crab angle that cancels the local crosswind instantly. **Gradual wind correction** turns towards that crab angle with an 8 s heading response. **Line tracking** steers back towards its lane. Line tracking commands the crab angle plus atan2(−e, 150 m) for a cross-track error e, so it aims at its lane 150 m ahead; it follows that command with the same 8 s response, at no more than 3°/s. The spatially sheared field is sampled at each aircraft’s east position. Tracks are sampled every second. A one-second predictor/corrector (Heun) step produces the first three methods’ tracks, and line tracking uses 0.25 s substeps; over 300 s every track stays within 0.1 m of a fourth-order Runge–Kutta reference. Peak, RMS and final lane errors, time outside a tolerance and settling time come from those tracks. A method counts as settled once its error stays inside the tolerance for 16 s to the end of the run, or for a full 180 s cycle in variable wind. The fixed headings, wind laws, time constant, lookahead distance and turn-rate limit are teaching assumptions, not measured values. Field comparison needs synchronized GNSS tracks, aligned heading and true airspeed, local wind observations, and a measured response time. [Survey model](../aerostudio/survey.py)
 

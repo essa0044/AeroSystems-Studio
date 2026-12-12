@@ -1,5 +1,6 @@
 import math
 import unittest
+from dataclasses import replace
 
 from aerostudio.flight import AILERON_LIMIT_NORM, DT_HZ, FlightCase, WingsLevelHold, run_flight
 
@@ -21,6 +22,26 @@ def signed_heading(degrees):
 
 
 class ReferenceFlightTests(unittest.TestCase):
+    def test_cub_has_its_own_trim_mass_and_supported_controls(self):
+        case = FlightCase(aircraft="J3Cub", altitude_ft=3000, airspeed_kcas=65, power_step=False)
+        held = run_flight(case)
+        self.assertAlmostEqual(held.mass_kg, 438.72, delta=0.02)
+        self.assertAlmostEqual(held.cg_y_in, 0)
+        self.assertAlmostEqual(held.samples[-1].altitude_ft, 3000, delta=2)
+        self.assertAlmostEqual(held.samples[-1].airspeed_kcas, 65, delta=0.1)
+        stepped = run_flight(replace(case, power_step=True))
+        self.assertAlmostEqual(stepped.samples[5].throttle, stepped.samples[0].throttle)
+        self.assertAlmostEqual(stepped.samples[6].throttle, stepped.samples[0].throttle - 0.15)
+        self.assertAlmostEqual(stepped.samples[-1].altitude_ft, 2877.6, delta=2)
+        self.assertAlmostEqual(stepped.samples[-1].bank_deg, 5.95, delta=0.15)
+        for change, message in (
+            ({"payload_kg": 1}, "no equipment loading station"),
+            ({"wings_level": True}, "Cessna 172P only"),
+            ({"airspeed_kcas": 95}, "60–67 KCAS"),
+        ):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                run_flight(replace(case, **change))
+
     def test_cruise_trim_maintains_requested_speed_and_altitude(self):
         case = FlightCase(duration_s=25, power_step=False)
         result = run_flight(case)

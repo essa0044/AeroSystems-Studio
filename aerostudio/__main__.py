@@ -2,13 +2,13 @@ import argparse
 import sys
 from pathlib import Path
 
-from .workspaces import DEFAULT_WORKSPACE, WORKSPACES_BY_KEY
+from .workspaces import DEFAULT_WORKSPACE, START_WORKSPACE, WORKSPACES_BY_KEY
 
 
-def main():
+def main(*, on_ready=None):
     parser = argparse.ArgumentParser(description="AeroSystems Studio desktop workbench")
     parser.add_argument("project", nargs="?", type=Path, help="aircraft project JSON to open")
-    parser.add_argument("--workspace", choices=WORKSPACES_BY_KEY, default=DEFAULT_WORKSPACE,
+    parser.add_argument("--workspace", choices=(*WORKSPACES_BY_KEY, "trainer"),
                         help="workspace to open at startup")
     args = parser.parse_args()
 
@@ -27,10 +27,12 @@ def main():
     window = Studio()
     if args.project:
         window.open_project(args.project)
-    window.show_workspace(args.workspace)
+    window.show_workspace(args.workspace or (DEFAULT_WORKSPACE if args.project else START_WORKSPACE))
     screen = app.primaryScreen().availableGeometry()
     window.resize(min(1330, screen.width() - 24), min(823, screen.height() - 45))
     window.show()
+    if on_ready is not None:
+        on_ready(app, window)
     return app.exec()
 
 

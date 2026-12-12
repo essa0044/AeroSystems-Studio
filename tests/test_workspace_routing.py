@@ -20,17 +20,20 @@ class WorkspaceRoutingTests(unittest.TestCase):
         window = Studio()
         self.addCleanup(window.close)
         expected = (
+            ("Experiments", "home", "home", None, False, "First experiments"),
             ("Configuration", "configuration", "editor", "balance", True, "Model evidence"),
             ("Equipment library", "library", "library", None, False, "Equipment data"),
             ("Architecture", "architecture", "architecture", "bus", True, "Model evidence"),
             ("Electrical loads", "loads", "loads", None, True, "Electrical loads"),
+            ("DC feeder", "feeder", "feeder", None, False, "DC feeder"),
             ("Systems lab", "systems", "experiments", None, True, "Model evidence"),
-            ("Cessna flight", "cessna", "flight", None, False, "Model evidence"),
+            ("Trainer flight", "cessna", "flight", None, False, "Trainer flight"),
             ("Survey flight", "survey", "survey", None, False, "Model evidence"),
             ("Trade studies", "studies", "studies", None, False, "Start a study"),
             ("Aerodynamics", "aerodynamics", "aero", None, False, "Airfoil measurements"),
             ("Structures", "structures", "structures", None, False, "Structural materials"),
             ("Uncertainty", "uncertainty", "uncertainty", None, False, "Systems uncertainty"),
+            ("Measured battery", "measured-battery", "measured_battery", None, False, "Measured battery lab"),
         )
         self.assertEqual(list(window.nav_by_key), [row[1] for row in expected])
         for label, key, attr, mode, can_save, guide in expected:

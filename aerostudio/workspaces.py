@@ -19,6 +19,7 @@ class Workspace:
 
 
 DEFAULT_WORKSPACE = "configuration"
+START_WORKSPACE = "home"
 
 # Keep the stack and CLI in their established order. The sidebar groups related workspaces.
 WORKSPACES = (
@@ -38,9 +39,9 @@ WORKSPACES = (
         guide_section="Systems lab and trade studies",
     ),
     Workspace(
-        "cessna", "flight", "SIMULATION", "Cessna flight", "Cessna 172P flight",
-        "Replay a flight computed with the JSBSim reference aircraft",
-        identity="Flight model   /   JSBSim c172p", guide_section="Cessna 172P flight and replay",
+        "cessna", "flight", "SIMULATION", "Trainer flight", "Trainer flight",
+        "Fly two reference aircraft and compare their response to a throttle change",
+        guide_topic="Trainer flight",
     ),
     Workspace(
         "survey", "survey", "SIMULATION", "Survey flight", "Survey flight",
@@ -76,6 +77,21 @@ WORKSPACES = (
         "loads", "loads", "AIRCRAFT", "Electrical loads", "Electrical load analysis",
         "Compare main and essential bus loads, source failures and emergency endurance",
         guide_topic="Electrical loads", saveable=True, sidebar_order=2,
+    ),
+    Workspace(
+        START_WORKSPACE, "home", "START", "Experiments", "Choose an experiment",
+        "Start with a worked case, then change one input.", guide_topic="First experiments",
+        identity="AeroSystems Studio",
+    ),
+    Workspace(
+        "feeder", "feeder", "AIRCRAFT", "DC feeder", "DC feeder",
+        "Trace voltage, current and losses from a source to a regulated load",
+        guide_topic="DC feeder", sidebar_order=3,
+    ),
+    Workspace(
+        "measured-battery", "measured_battery", "ENGINEERING", "Measured battery", "Measured battery lab",
+        "Check a discharge prediction against a recorded cell test and share the result",
+        guide_topic="Measured battery lab", identity="Test data   /   Battery discharge",
     ),
 )
 WORKSPACES_BY_KEY = {workspace.key: workspace for workspace in WORKSPACES}

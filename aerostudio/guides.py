@@ -10,6 +10,10 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = {
+    "First experiments": "first-experiments.md",
+    "Trainer flight": "trainer-flight.md",
+    "Measured battery lab": "measured-battery-lab.md",
+    "DC feeder": "dc-feeder.md",
     "Start a study": "workbench-guide.md",
     "Systems uncertainty": "uncertainty.md",
     "Electrical loads": "electrical-loads.md",
@@ -57,7 +61,7 @@ class Guides(QDialog):
 
     def display(self, path, *, remember=True, fragment=""):
         path = path.resolve()
-        if not path.is_relative_to(ROOT) or path.suffix.lower() not in (".md", ".txt", ".json", ".drg", ".py"):
+        if not path.is_relative_to(ROOT) or path.suffix.lower() not in (".md", ".txt", ".json", ".drg", ".py", ".csv"):
             return
         if fragment and path == self.current:
             if remember:

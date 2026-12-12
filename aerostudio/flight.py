@@ -1,4 +1,4 @@
-"""Reproducible, offline cruise experiments with the JSBSim Cessna 172P.
+"""Reproducible, offline cruise experiments with JSBSim trainers.
 
 JSBSim trims the aircraft for level cruise, including the lateral axes, then
 integrates at 60 Hz and records one sample per second. Sample times are the
@@ -39,6 +39,7 @@ from pathlib import Path
 
 MODEL_NAME = "c172p"
 MODEL_SOURCE = "https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/c172p/c172p.xml"
+THROTTLE_REDUCTION = 0.15  # fraction of full command, applied after 5 s
 DT_HZ = 60
 KG_PER_LB = 0.45359237
 FT_PER_KNOT_SECOND = 6076.11548556 / 3600
@@ -54,6 +55,33 @@ AILERON_LIMIT_NORM = 1.0  # full normalised aileron command
 
 
 @dataclass(frozen=True)
+class Trainer:
+    model: str
+    name: str
+    description: str
+    altitude_ft: tuple[int, int, int]  # minimum, maximum, default
+    airspeed_kcas: tuple[int, int, int]
+    baggage_pointmass: int | None
+    loading_note: str
+
+    @property
+    def source(self):
+        return f"https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/{self.model}/{self.model}.xml"
+
+
+TRAINERS = {
+    MODEL_NAME: Trainer(
+        MODEL_NAME, "Cessna 172P", "Tricycle-gear trainer", (2000, 6000, 4000), (80, 105, 95), 4,
+        "The left-seat pilot weighs 180 lb and the two tanks start with 200 lb of fuel in total.",
+    ),
+    "J3Cub": Trainer(
+        "J3Cub", "Piper J-3 Cub", "Tailwheel trainer", (2500, 3500, 3000), (60, 67, 65), None,
+        "The centreline pilot weighs 137.22 lb and the tank starts with 65 lb of fuel.",
+    ),
+}
+
+
+@dataclass(frozen=True)
 class FlightCase:
     payload_kg: float = 0.0
     altitude_ft: int = 4000
@@ -62,6 +90,7 @@ class FlightCase:
     power_step: bool = True
     crosswind_kt: int = 0  # wind toward true east (from 270 deg), ramped between 5 and 10 s
     wings_level: bool = False  # PI loop from bank angle to aileron command
+    aircraft: str = MODEL_NAME
 
 
 @dataclass(frozen=True)
@@ -152,10 +181,19 @@ def _sample(fdm, time_s):
 
 def run_flight(case: FlightCase) -> FlightResult:
     """Trim in level cruise, then optionally reduce throttle and hold the wings level."""
+    profile = TRAINERS.get(case.aircraft)
+    if profile is None:
+        raise ValueError(f"Unknown reference aircraft {case.aircraft!r}.")
+    if profile.baggage_pointmass is None and case.payload_kg != 0:
+        raise ValueError(f"The {profile.name} model has no equipment loading station.")
     if not (0 <= case.payload_kg <= 54):
         raise ValueError("The reference experiment accepts 0 to 54 kg at the baggage station.")
-    if not (2000 <= case.altitude_ft <= 6000 and 80 <= case.airspeed_kcas <= 105):
-        raise ValueError("Choose 2,000–6,000 ft and 80–105 KCAS for level cruise trim.")
+    low_alt, high_alt, _ = profile.altitude_ft
+    low_speed, high_speed, _ = profile.airspeed_kcas
+    if not (low_alt <= case.altitude_ft <= high_alt and low_speed <= case.airspeed_kcas <= high_speed):
+        raise ValueError(f"Choose {low_alt:,}–{high_alt:,} ft and {low_speed}–{high_speed} KCAS for level cruise trim.")
+    if case.wings_level and case.aircraft != MODEL_NAME:
+        raise ValueError("The wings-level controller is calibrated for the Cessna 172P only.")
     if type(case.duration_s) is not int or not (15 <= case.duration_s <= 90):
         raise ValueError("Choose a whole number of seconds between 15 and 90.")
     if not 0 <= case.crosswind_kt <= 15:
@@ -168,13 +206,14 @@ def run_flight(case: FlightCase) -> FlightResult:
 
     fdm = jsbsim.FGFDMExec(str(Path(jsbsim.__file__).resolve().parent))
     fdm.set_debug_level(0)
-    if not fdm.load_model(MODEL_NAME):
-        raise RuntimeError("Unable to load the c172p aircraft from the JSBSim installation.")
+    if not fdm.load_model(profile.model):
+        raise RuntimeError(f"Unable to load {profile.name} ({profile.model}) from the JSBSim installation.")
     fdm.disable_output()
     fdm.set_dt(1 / DT_HZ)
     # The upstream model has a 180 lb pilot at y=-14 in (left seat), two 100 lb
     # fuel loads, and an empty baggage point mass (index 4) at x=95 in, y=0 in, z=24 in.
-    fdm["inertia/pointmass-weight-lbs[4]"] = case.payload_kg / KG_PER_LB
+    if profile.baggage_pointmass is not None:
+        fdm[f"inertia/pointmass-weight-lbs[{profile.baggage_pointmass}]"] = case.payload_kg / KG_PER_LB
     fdm["ic/h-sl-ft"] = case.altitude_ft
     fdm["ic/terrain-elevation-ft"] = 0
     fdm["ic/lat-geod-deg"] = 37
@@ -198,7 +237,7 @@ def run_flight(case: FlightCase) -> FlightResult:
     samples = [_sample(fdm, 0.0)]
     for step in range(1, case.duration_s * DT_HZ + 1):
         if case.power_step and step == 5 * DT_HZ + 1:
-            fdm["fcs/throttle-cmd-norm"] = max(0.0, throttle - 0.15)
+            fdm["fcs/throttle-cmd-norm"] = max(0.0, throttle - THROTTLE_REDUCTION)
         if case.crosswind_kt and 5 * DT_HZ < step <= 10 * DT_HZ:
             fraction = (step - 5 * DT_HZ) / (5 * DT_HZ)
             fdm["atmosphere/wind-east-fps"] = case.crosswind_kt * FT_PER_KNOT_SECOND * fraction

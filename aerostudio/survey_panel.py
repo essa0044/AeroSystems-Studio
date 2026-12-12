@@ -5,6 +5,7 @@ import io
 import json
 import math
 from bisect import bisect_right
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from PySide6.QtCore import (
     QPointF,
     QRectF,
     QSaveFile,
+    QSignalBlocker,
     Qt,
     QTimer,
     Signal,
@@ -855,6 +857,24 @@ class SurveyPanel(QWidget):
     def restart_playback(self):
         self._seek(0)
         self._set_playing(True)
+
+    def start_crosswind_experiment(self):
+        case = SurveyCase(layout="Line abreast")
+        with ExitStack() as stack:
+            for control in (self.strategy, self.wind, self.layout_choice, self.airspeed,
+                            self.duration, self.spacing, self.compare, self.tolerance, self.track):
+                stack.enter_context(QSignalBlocker(control))
+            self.strategy.setCurrentText(case.strategy)
+            self.wind.setCurrentText(case.wind)
+            self.layout_choice.setCurrentText(case.layout)
+            self.airspeed.setValue(case.airspeed_mps)
+            self.duration.setValue(case.duration_s)
+            self.spacing.setValue(case.spacing_m)
+            self.tolerance.setValue(10)
+            self.track.setCurrentIndex(0)
+            self.compare.setChecked(True)
+        self._rebuild()
+        self.restart_playback()
 
     def _tick(self):
         self._seek(

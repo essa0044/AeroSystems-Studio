@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from time import sleep
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -48,6 +49,56 @@ class FlightPanelTests(unittest.TestCase):
         self.assertTrue(p._case().wings_level)
         self.assertIn("A wings-level hold moves the ailerons", p.case_note.text())
         self.assertNotIn("right turn", p.case_note.text())
+
+    def test_trainer_selection_and_comparison_show_each_model(self):
+        p = self.panel
+        cessna_mesh = p.replay.view.faces
+        p.wings.setChecked(True)
+        p.aircraft.setCurrentIndex(1)
+        self.assertEqual(p.aircraft_name, "Piper J-3 Cub")
+        self.assertEqual(p._case().payload_kg, 0)
+        self.assertEqual((p.altitude.value(), p.speed.value()), (3000, 65))
+        self.assertEqual((p.speed.minimum(), p.speed.maximum()), (60, 67))
+        self.assertFalse(p.loading.isEnabled())
+        self.assertFalse(p.wings.isEnabled())
+        self.assertFalse(p._case().wings_level)
+        self.assertIsNot(p.replay.view.faces, cessna_mesh)
+        p.run_button.click()
+        ordinary_run = p.job
+        p.start_comparison()  # Home may request this while the first flight is running.
+        p.start_comparison()
+        self.assertIs(p.job, ordinary_run)
+        self.assertTrue(p.comparison_queued)
+        for _ in range(100):
+            if p.job is None:
+                break
+            sleep(0.02)
+            self.app.processEvents()
+        self.assertIsNone(p.job)
+        self.assertFalse(p.comparison_queued)
+        self.assertIn("Comparison complete", p.status.text())
+        self.assertEqual(p.result.case.aircraft, "J3Cub")
+        self.assertEqual(p.previous.case.aircraft, "c172p")
+        for run in (p.result, p.previous):
+            self.assertEqual(run.case.altitude_ft, 3000)
+            self.assertAlmostEqual(run.samples[5].throttle - run.samples[6].throttle, 0.15)
+        self.assertIn("Piper J-3 Cub", p.stats.text())
+        self.assertIn("Cessna 172P", p.stats.text())
+        self.assertIs(p.chart.previous, p.previous)
+        self.assertIn("J3Cub.xml", p.source.text())
+        p.replay_aircraft.setCurrentIndex(1)
+        self.assertIs(p.replay.view.faces, cessna_mesh)
+        self.assertIn("c172p.xml", p.source.text())
+        self.assertIn("Cessna 172P", p.replay.caption.text())
+        p.replay_aircraft.setCurrentIndex(0)
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "cub.csv"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+                p.export.click()
+            with target.open(encoding="utf-8", newline="") as file:
+                first = next(csv.DictReader(file))
+            self.assertEqual(first["model"], "J3Cub")
+            self.assertEqual(first["case_airspeed_kcas"], "65")
 
     def test_directions_plot_continuously_through_north(self):
         def plotted(*headings):

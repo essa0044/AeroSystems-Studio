@@ -6,7 +6,7 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 
 | Branch | State |
 | --- | --- |
-| `claude/roadmap-phase-1` | **Shared working branch.** It contains the two branches below, the Phase 1 work and the Phase 2 electrical load worksheet. |
+| `claude/roadmap-phase-1` | **Shared working branch.** It contains the Phase 1 work, the Phase 2 electrical work through milestone 2.3, and the guided experiments. |
 | `codex/engineering-workbench` | The base of the active branch (4711275), already contained in it. |
 | `codex/flight-exploration` | Already contained in the active branch. |
 | `main` | Still at 327063c, behind every branch above. Merging waits for the owner (see the last section). |
@@ -35,15 +35,21 @@ Done since this page was first written: the wing study's speed margin (ENG-AERO-
 
 The shared branch includes the survey scenario version check (FS-6) and the desktop shell work through commit `f3f339f`. Exercise them by saving and reopening a Survey flight scenario and pressing F1 in each workspace. The Help menu includes the third-party notices.
 
-### 1. Release groundwork (1.7), after the licence decision
+### CG envelope and pitch inertia (2.4)
 
-`pyproject.toml` and an entry point; include the [third-party notices](third-party-notices.md) and required licence texts in the build; guides that load from inside the package (SHELL-08); package data that includes `aerostudio/assets/` (the theme's arrows and tick) and `aerostudio/data/`; and a PyInstaller build with a start-up smoke test, lint and coverage in CI (SHELL-11).
+Work in the synthetic survey airframe’s shared mass model and Configuration workspace. Define an explicit forward and aft CG limit tied to the airframe datum, and report the installed CG and margin to the nearest limit. Calculate pitch inertia about the loaded CG from a documented empty-airframe inertia and component masses using the parallel-axis theorem. Cover centred, boundary and out-of-envelope cases with independently calculated mass, moment and inertia values. Keep older project files loadable and preserve each trainer's upstream mass model. [Phase 2 scope](roadmap.md#phase-2--systems-realism)
 
-### 2. Bus voltage, current and converter losses (2.3)
+### Private Windows build review (1.7)
 
-Start with an instrument on a 5 V rail supplied from a nominal 12 V source. Show load current, source current, converter loss and wire voltage drop. Check each result against a hand calculation and identify which efficiencies, wire lengths and return paths were assumed. The existing battery bench gives a reproducible 12 V reference case. [Phase 2 scope](roadmap.md#phase-2--systems-realism)
+On a clean Windows x64 machine, follow the download guide for a successful **Package Studio for Windows** run. Open the extracted executable and use the offline guides, try a trainer comparison and export the measured battery exercise. Record the ZIP's version and commit alongside the checks. The workflow smoke test exercises the extracted build on a Windows runner before upload. [Windows download guide](windows-download.md) · [First experiments](first-experiments.md)
 
 ## Recently completed
+
+**DC feeder (2.3)** adds a selectable constant-power regulated branch. It separates source and load currents, derives loop length from source and load stations, and reports copper and converter losses. For the 12 V to 5 V example with 9.52 W at the instrument, 80% efficiency and 0.10 Ω loop resistance, the rail supplies 1.904 A, the source supplies 1.00 A and the converter input is 11.90 V. [Feeder example and equations](dc-feeder.md)
+
+**Measured Battery Lab** compares an earlier NASA RW3 discharge with separate held-out traces. The later case gives +236 s cutoff-time error and 31.8 mV voltage RMSE. The lab accepts a CSV pair and exports a reproducible JSON record and one-page PDF. [Measured lab exercise](measured-battery-lab.md)
+
+**Trainer flight** compares the Cessna 172P and Piper J-3 Cub at their respective cruise speeds with the same throttle step. The replay and CSV identify the selected model, and the chart retains the two traces for direct comparison. [Trainer flight guide](trainer-flight.md)
 
 **Battery performance (2.2)** fits three Victron AGM models to their rated discharge currents and adds a CSPower pack with published temperature factors. The electrical worksheet, systems time history and trade studies share the battery calculation. The outstanding validation task is to compare predictions against an independently recorded discharge trace at a documented load, cutoff and pack temperature. [Battery bench and held-out checks](battery-data.md)
 
@@ -55,6 +61,6 @@ The workspace registry, project-change notification and public model functions f
 
 ## Decisions for the owner
 
-1. **Licence** for Studio's own code. It blocks packaging and any release. The UIUC airfoil data stays under GPL-2.0 and the UIUC terms either way.
+1. **Licence** for Studio's own code before public distribution. Private workflow artifacts are available to repository collaborators after a successful build. The UIUC airfoil data stays under GPL-2.0 and the UIUC terms.
 2. **Merging.** Fast-forward `main` to `codex/engineering-workbench` and tag v0.3.0, as the roadmap proposes. Then review `claude/roadmap-phase-1` as a pull request into `main`.
 3. **Clean-up.** Delete the superseded branch `claude/wip-flight-turn`.

@@ -1,14 +1,64 @@
-"""C172P replay. All displayed flight states come from the completed JSBSim run."""
+"""Trainer replay. Displayed flight states come from the completed JSBSim run."""
 
 from bisect import bisect_right
+from functools import lru_cache
 from math import cos, floor, hypot, log10, radians, sin, sqrt
 
 from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 
+from .flight import MODEL_NAME, TRAINERS
 from .theme import bearing, signed, sized_font
-from .viewport import aircraft_faces
+from .viewport import DARK, GLASS, _Mesh, aircraft_faces
+
+
+@lru_cache(maxsize=1)
+def cub_faces():
+    """Illustrative J-3 mesh with a tandem cabin, strut-braced wing and tailwheel."""
+    mesh = _Mesh()
+    yellow, trim = (255, 207, 63), (92, 63, 23)
+
+    def ring(x, width, bottom, top):
+        return [(x, -width, bottom), (x, width, bottom),
+                (x, width, top), (x, -width, top)]
+
+    stations = [ring(.22, .21, -.13, .26), ring(1.05, .34, -.38, .36),
+                ring(1.58, .36, -.44, .36), ring(3.10, .33, -.38, .40),
+                ring(5.15, .12, -.18, .19), ring(6.52, .035, -.08, .11)]
+    for front, back in zip(stations, stations[1:]):
+        mesh.bridge(front, back, yellow)
+    mesh.face(stations[0], trim)
+    cabin = [ring(1.25, .34, .35, .39), ring(1.82, .35, .35, .93),
+             ring(2.84, .32, .40, .93), ring(3.22, .32, .40, .43)]
+    for front, back in zip(cabin, cabin[1:]):
+        mesh.bridge(front, back, GLASS)
+    for sign in (-1, 1):
+        def wing_section(span, x, chord, z, thickness):
+            return [(x, sign*span, z), (x+.24*chord, sign*span, z+thickness),
+                    (x+chord, sign*span, z), (x+.38*chord, sign*span, z-.035)]
+        wing = [wing_section(0, 1.64, 1.63, .94, .13),
+                wing_section(4.97, 1.66, 1.59, 1.05, .12),
+                wing_section(5.37, 1.96, .97, 1.06, .045)]
+        for root, tip in zip(wing, wing[1:]):
+            mesh.bridge(root, tip, yellow)
+        mesh.face(wing[-1], yellow)
+        mesh.face([(5.19, 0, .13), (5.45, sign*1.41, .15),
+                   (6.14, sign*1.46, .15), (6.45, 0, .13)], yellow)
+        for x in (1.96, 2.85):
+            mesh.tube((1.91, sign*.29, -.36), (x, sign*3.12, .98), .032, yellow)
+        wheel = sign*.83
+        mesh.tube((1.67, sign*.30, -.33), (1.57, wheel, -.90), .05, yellow)
+        mesh.tube((2.26, sign*.29, -.37), (1.57, wheel, -.90), .039, trim)
+        mesh.tube((1.57, wheel-.10, -.91), (1.57, wheel+.10, -.91), .28, DARK, 16)
+        mesh.tube((.65, sign*.28, .15), (.73, sign*.48, .15), .10, DARK)
+    mesh.face([(5.14, 0, .11), (5.82, 0, 1.18), (6.24, 0, 1.17),
+               (6.54, 0, .91), (6.54, 0, -.10)], yellow)
+    mesh.tube((6.22, 0, -.08), (6.56, 0, -.32), .035, trim)
+    mesh.tube((6.56, -.05, -.34), (6.56, .05, -.34), .10, DARK)
+    mesh.tube((.14, -.62, -.46), (.14, .62, .80), .045, trim)
+    mesh.tube((.07, 0, .17), (.24, 0, .17), .12, trim)
+    return mesh.faces
 
 
 def local_track(samples):
@@ -46,13 +96,11 @@ class _FlightView(QWidget):
     def __init__(self):
         super().__init__()
         self.setMinimumSize(330, 210)
-        self.setAccessibleName("Cessna 172P external replay with north-up ground track")
         self.result = None
         self.track = []
         self.index = 0
         self.fraction = 0.0
-        self.faces = aircraft_faces()
-        self.points = {point for face in self.faces for point in face.points}
+        self.set_aircraft(MODEL_NAME)
         # A fixed camera looks northwest and slightly down, tracking the aircraft.
         sideways, ahead, depression = -.67, sqrt(1 - .67**2), radians(7)
         self.forward = (sideways*cos(depression), ahead*cos(depression), -sin(depression))
@@ -61,9 +109,17 @@ class _FlightView(QWidget):
 
     def set_result(self, result):
         self.result = result
+        self.set_aircraft(result.case.aircraft)
         self.track = local_track(result.samples)
         self.index, self.fraction = 0, 0
         self.update()
+
+    def set_aircraft(self, aircraft):
+        self.aircraft = aircraft
+        self.faces = aircraft_faces() if aircraft == MODEL_NAME else cub_faces()
+        self.points = {point for face in self.faces for point in face.points}
+        self.mesh_origin = (3.4, .3) if aircraft == MODEL_NAME else (2.5, .15)
+        self.setAccessibleName(f"{TRAINERS[aircraft].name} external replay with north-up ground track")
 
     def _project(self, east, north, up):
         relative = (east, north, up)
@@ -119,7 +175,7 @@ class _FlightView(QWidget):
                               for view in (self.right, self.up, self.forward)]
         points = {}
         for vertex in self.points:
-            point = (vertex[0]-3.4, vertex[1], vertex[2]-.3)
+            point = (vertex[0]-self.mesh_origin[0], vertex[1], vertex[2]-self.mesh_origin[1])
             factor = self.focal / (19 + _dot(point, forward))
             points[vertex] = QPointF(self.cx + factor*_dot(point, right),
                                      self.cy - factor*_dot(point, up))
@@ -179,7 +235,8 @@ class _FlightView(QWidget):
                 self._ground(p,0,0,1250)
                 self._aircraft(p,0,0,0)
                 p.setPen(QColor("#102c36"))
-                p.drawText(QRectF(10,8,self.width()-20,22), Qt.AlignLeft, "Aircraft preview · Awaiting flight telemetry")
+                name = TRAINERS[self.aircraft].name
+                p.drawText(QRectF(10,8,self.width()-20,22), Qt.AlignLeft, f"{name} preview · Awaiting flight telemetry")
                 return
             i, f = self.index, self.fraction
             j = min(i+1, len(self.result.samples)-1)
@@ -213,10 +270,10 @@ class FlightReplay(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         self.view = _FlightView()
         layout.addWidget(self.view, 1)
-        caption = QLabel("Tracking camera  ·  Illustrative aircraft and terrain  ·  North-up track in metres")
-        caption.setProperty("role", "muted")
-        caption.setWordWrap(True)
-        layout.addWidget(caption)
+        self.caption = QLabel()
+        self.caption.setProperty("role", "muted")
+        self.caption.setWordWrap(True)
+        layout.addWidget(self.caption)
         controls = QHBoxLayout()
         layout.addLayout(controls)
         self.play = QPushButton("Play")
@@ -241,12 +298,31 @@ class FlightReplay(QWidget):
         self.live = QLabel()
         self.live.setWordWrap(True)
         layout.addWidget(self.live)
+        self.preview(MODEL_NAME)
+
+    def _caption(self, aircraft):
+        name = TRAINERS[aircraft].name
+        self.caption.setText(f"{name}  ·  Illustrative exterior and terrain  ·  North-up track in metres")
+
+    def preview(self, aircraft):
+        self.pause()
+        self.times = []
+        self.view.result = None
+        self.view.set_aircraft(aircraft)
+        self.view.update()
+        self.slider.setRange(0, 0)
+        self.slider.setEnabled(False)
+        self.play.setEnabled(False)
+        self.time.setText("0 / 0 s")
+        self.live.clear()
+        self._caption(aircraft)
 
     def set_result(self, result):
         self.pause()
         self.times = [s.time_s for s in result.samples]
         self.shown_sample = None
         self.view.set_result(result)
+        self._caption(result.case.aircraft)
         self.slider.setRange(0, round(self.times[-1]*1000))
         self.slider.setPageStep(max(1000, round(self.times[-1]*1000 / 20)))  # a groove click moves 5 %
         self.slider.setValue(0)

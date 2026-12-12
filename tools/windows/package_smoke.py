@@ -1,0 +1,98 @@
+"""Verify an extracted Windows distribution through its desktop entry point."""
+
+import sys
+import traceback
+from pathlib import Path
+
+
+def _check(window, bundle, report):
+    from importlib.metadata import version
+    from math import isclose
+
+    import jsbsim
+    from PySide6.QtCore import QDir, QFile, QUrl
+    from PySide6.QtWidgets import QApplication
+
+    from aerostudio import __version__
+    from aerostudio.aero_lab import WingCase, solve, tunnel_runs
+    from aerostudio.catalogue import CATALOG
+    from aerostudio.flight import FlightCase, run_flight
+    from aerostudio.guides import ROOT, Guides
+    from aerostudio.measured_battery_panel import write_report
+    from aerostudio.model import load_project
+
+    assert QApplication.platformName() == "windows"
+    assert ROOT == bundle
+    assert Path(jsbsim.__file__).resolve().is_relative_to(bundle)
+    assert window.path == bundle / "examples" / "two-bus-survey.json"
+    assert window.project.name == "Two-bus survey aircraft"
+    assert window.current_workspace.key == "home"
+    assert __version__ in window.windowTitle()
+    for key in ("measured-battery", "feeder", "aerodynamics", "cessna"):
+        window.show_workspace(key)
+        assert window.current_workspace.key == key, key
+        assert window.pages.currentWidget().isVisible(), key
+
+    for key, document in (
+        ("home", "first-experiments.md"),
+        ("feeder", "dc-feeder.md"),
+        ("aerodynamics", "aerodynamics-data.md"),
+    ):
+        window.show_workspace(key)
+        guide = Guides(window.current_workspace.guide_topic, window)
+        assert guide.current == bundle / "docs" / document, key
+        assert guide.reader.toPlainText().strip(), document
+        guide.close()
+    guide.follow(QUrl("../aerostudio/data/uiuc_e387/E387C.DRG"))
+    assert guide.current.name == "E387C.DRG"
+    assert "E387C.DRG" in guide.reader.toPlainText()
+    assert QFile.exists("aerostudio:check.svg"), QDir.searchPaths("aerostudio")
+    assert CATALOG and len(tunnel_runs()) == 5
+    assert isclose(solve(WingCase()).lift_n, 42.15, abs_tol=0.1)
+    load_project(bundle / "examples" / "battery-temperature-bench.json")
+
+    aircraft = bundle / "jsbsim" / "aircraft"
+    assert {path.name for path in aircraft.iterdir() if path.is_dir()} == {"c172p", "J3Cub"}
+    for case in (
+        FlightCase(duration_s=15),
+        FlightCase(aircraft="J3Cub", altitude_ft=3000, airspeed_kcas=65, duration_s=15),
+    ):
+        result = run_flight(case)
+        assert len(result.samples) == 16, case.aircraft
+        assert result.samples[-1].time_s == 15 and result.samples[-1].engine_rpm > 0, case.aircraft
+        assert result.engine_version == version("jsbsim")
+
+    # Render the same measured-data report available from the desktop workspace.
+    pdf = report.with_suffix(".pdf")
+    write_report(pdf, window.measured_battery.result)
+    assert pdf.read_bytes().startswith(b"%PDF-")
+
+
+def run():
+    report = Path(sys.argv[2]).resolve()
+    try:
+        from PySide6.QtCore import QTimer
+
+        from aerostudio.__main__ import main
+
+        assert getattr(sys, "frozen", False), "Run the packaged .exe"
+        bundle = Path(sys._MEIPASS).resolve()
+        sys.argv[1:] = [str(bundle / "examples" / "two-bus-survey.json"), "--workspace", "home"]
+
+        def on_ready(app, window):
+            def verify():
+                try:
+                    _check(window, bundle, report)
+                except Exception:
+                    report.write_text(traceback.format_exc(), encoding="utf-8")
+                    app.exit(1)
+                else:
+                    report.write_text("Windows package smoke passed\n", encoding="utf-8")
+                    app.exit(0)
+
+            QTimer.singleShot(0, verify)
+
+        return main(on_ready=on_ready)
+    except Exception:
+        report.write_text(traceback.format_exc(), encoding="utf-8")
+        return 1

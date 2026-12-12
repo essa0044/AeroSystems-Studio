@@ -3,7 +3,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
-                               QMainWindow, QMenu, QMessageBox, QStackedWidget,
+                               QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget,
                                QVBoxLayout, QWidget)
 
 from . import __version__, model
@@ -12,9 +12,12 @@ from .aero_lab_panel import AeroLabPanel
 from .editor import Editor
 from .experiments import Experiments
 from .flight_panel import FlightPanel
+from .feeder_panel import FeederPanel
+from .home_panel import HomePanel
+from .measured_battery_panel import MeasuredBatteryPanel
 from .survey_panel import SurveyPanel
 from .science import ModelInspector
-from .guides import Guides
+from .guides import Guides, ROOT
 from .help_menu import install_help_menu
 from .library_panel import LibraryPanel
 from .load_panel import LoadPanel
@@ -46,8 +49,13 @@ class Studio(QMainWindow):
         whole.setSpacing(0)
         rail = QFrame()
         rail.setObjectName("rail")
-        rail.setFixedWidth(175)
-        whole.addWidget(rail)
+        rail_scroll = QScrollArea()
+        rail_scroll.setFixedWidth(175)
+        rail_scroll.setWidgetResizable(True)
+        rail_scroll.setFrameShape(QFrame.NoFrame)
+        rail_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        rail_scroll.setWidget(rail)
+        whole.addWidget(rail_scroll)
         links = QVBoxLayout(rail)
         links.setContentsMargins(12, 16, 12, 12)
         links.setSpacing(2)
@@ -55,7 +63,7 @@ class Studio(QMainWindow):
         links.addWidget(wordmark)
         self.nav_by_key = {}
         choose = QButtonGroup(self)
-        groups = {}
+        groups = {"START": []}
         for workspace in WORKSPACES:
             groups.setdefault(workspace.group, []).append(workspace)
         for group, workspaces in groups.items():
@@ -122,6 +130,9 @@ class Studio(QMainWindow):
         self.structures = StructurePanel()
         self.uncertainty = UncertaintyPanel()
         self.loads = LoadPanel()
+        self.home = HomePanel()
+        self.feeder = FeederPanel()
+        self.measured_battery = MeasuredBatteryPanel(self)
         self._workspace_by_panel = {}
         for workspace in WORKSPACES:
             panel = getattr(self, workspace.panel)
@@ -130,12 +141,15 @@ class Studio(QMainWindow):
         self.editor.changed.connect(self.changed)
         self.experiments.changed.connect(self.changed)
         self.loads.changed.connect(self.changed)
+        self.home.launch.connect(self.start_experiment)
+        self.flight.aircraft_changed.connect(self.refresh_title)
         self.project_changed.connect(self.update_payload)
         self.project_changed.connect(self.experiments.redraw)
         self.project_changed.connect(self.studies.refresh_status)
         self.project_changed.connect(self.uncertainty.refresh_status)
         self.project_changed.connect(self.loads.refresh_status)
         self.project_changed.connect(self.structures.bind)
+        self.project_changed.connect(self.feeder.bind)
         self.architecture.selected.connect(self.inspect_part)
         self.experiments.open_survey.connect(lambda: self.show_workspace("survey"))
         self.library.install_requested.connect(self.install_from_library)
@@ -151,6 +165,7 @@ class Studio(QMainWindow):
         self.structures.bind(project)
         self.uncertainty.bind(project)
         self.loads.bind(project)
+        self.feeder.bind(project)
         self.update_payload()
         self.show_workspace(DEFAULT_WORKSPACE)
 
@@ -169,6 +184,8 @@ class Studio(QMainWindow):
         self.show_workspace(WORKSPACES[index].key)
 
     def show_workspace(self, key):
+        if key == "trainer":
+            key = "cessna"
         workspace = WORKSPACES_BY_KEY[key]
         panel = getattr(self, workspace.panel)
         self.pages.setCurrentWidget(panel)
@@ -180,6 +197,24 @@ class Studio(QMainWindow):
         self.refresh_title()
         if workspace.rebind_on_show:
             panel.bind(self.project)
+
+    def start_experiment(self, key):
+        if key == "trainer":
+            self.show_workspace("trainer")
+            self.flight.start_comparison()
+        elif key == "crosswind":
+            self.show_workspace("survey")
+            self.survey.start_crosswind_experiment()
+        elif key == "cold":
+            if self.confirm_changes():
+                project = model.load_project(ROOT / "examples" / "battery-temperature-bench.json")
+                project.scenario.ambient_c = 0
+                self.bind(project)
+                self.show_workspace("loads")
+        elif key == "open":
+            self.open_dialog()
+        elif key == "measured-battery":
+            self.show_workspace(key)
 
     def inspect_part(self, identifier):
         self.show_workspace(DEFAULT_WORKSPACE)
@@ -209,6 +244,8 @@ class Studio(QMainWindow):
         self.setWindowTitle(f"{'*' if self.dirty else ''}{self.project.name} — AeroSystems Studio {__version__}")
         self.project_label.setTextFormat(Qt.PlainText)
         identity = self.current_workspace.identity or f"Aircraft project   /   {self.project.name}"
+        if self.current_workspace.panel == "flight":
+            identity = f"Flight model   /   JSBSim · {self.flight.aircraft_name}"
         self.project_label.setText(identity)
         status = "Modified" if self.dirty else "Saved" if self.path else "New project"
         self.statusBar().showMessage(f"  {status}    ·    {self.path or 'Local workspace'}")

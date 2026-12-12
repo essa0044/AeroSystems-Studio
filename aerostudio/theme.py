@@ -138,12 +138,12 @@ def apply_theme(app: QApplication):
         QPushButton[role="primary"] {background:#11675e; color:white; border-color:#11675e;}
         QPushButton[role="primary"]:hover {background:#0b584e;}
         QPushButton[role="nav"] {text-align:left; color:#c6d8dd; border:0;
-                     padding:10px 12px; background:transparent;}
+                     padding:6px 12px; background:transparent;}
         QPushButton[role="nav"]:hover {background:#1b3c48;}
         QPushButton[role="nav"]:checked {color:white; background:#24514f;}
         QPushButton:focus {border:2px solid #168376; padding:5px 11px;}
         QPushButton[role="primary"]:focus {border-color:#052a26;}
-        QPushButton[role="nav"]:focus {border:1px solid #7fd8c9; padding:9px 11px;}
+        QPushButton[role="nav"]:focus {border:1px solid #7fd8c9; padding:5px 11px;}
         QPushButton:disabled {background:#e8edef; color:#89999e; border-color:#d6dfe1;}
         QLineEdit, QComboBox, QAbstractSpinBox {background:white;
                      border:1px solid #7f949b; border-radius:4px; padding:4px;}

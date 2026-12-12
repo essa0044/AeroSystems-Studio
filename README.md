@@ -1,21 +1,16 @@
 # AeroSystems Studio
 
-A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, explore the electrical and thermal calculations, watch a Cessna 172P cruise response, or compare the paths of survey aircraft flying in wind.
+A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, reconcile a battery prediction with measured data, compare trainer cruise responses, or study survey aircraft flying in wind.
 
-## Next steps
+## Start an experiment
 
-**Working on Studio?** Start new work from branch `claude/roadmap-phase-1`. The [next-steps page](docs/next-steps.md) lists the tasks in order, with each one's problem, files and checks, and explains how to pick one up.
+On the home screen, choose a guided experiment. The [first-experiments guide](docs/first-experiments.md) walks through the controls and expected results.
 
-Open **Project → Open project** and choose `examples/battery-temperature-bench.json`. In **Electrical loads**, change the ambient temperature from 25 °C to 0 °C. At 16.56 W, the CSPower CS12-15 estimate falls from 10 hours to 8.5 hours. Change the installed load in **Configuration** or run the same case in **Systems lab** to see how quickly the pack empties. The next systems milestone covers bus voltage, current and conversion losses. [Discharge data and equations](docs/battery-data.md) · [Next steps](docs/next-steps.md)
+- **Measured Battery Lab** compares a prediction made from one NASA RW3 discharge with a separate measured discharge. In the post-cycling case it overpredicts time to the 3.20 V cutoff by 236 s and gives a 31.8 mV voltage RMSE. Export the recorded inputs and results as JSON and a one-page PDF. [Lab exercise and measurement provenance](docs/measured-battery-lab.md)
+- **Trainer flight** runs the Cessna 172P and Piper J-3 Cub. Compare their response to the same throttle step at each aircraft's trimmed cruise speed, inspect the chart and switch replay aircraft. [Cruise assumptions and worked comparison](docs/trainer-flight.md)
+- **DC feeder** calculates voltage, current and losses for a selected regulated branch. In the worked example a 12 V source supplies 1.00 A, while the 5 V instrument draws 1.904 A and the converter input sees 11.90 V. [Worked feeder balance and equations](docs/dc-feeder.md)
 
-The [roadmap](docs/roadmap.md) sets out the market position, the phased plan and a log of confirmed review findings with their status. It draws on a [market study](docs/market-study.md) of 69 tools and a [code review](docs/review-2026-12.md) of version 0.3.0. The [changelog](CHANGELOG.md) lists what has changed since. The near-term milestones are:
-
-| Priority | Work | How to check it |
-| --- | --- | --- |
-| 1 · Validate one complete experiment | Record a discharge and temperature trace on a benchtop instrumentation setup. Publish the recording with consent, equipment settings, units, sensor locations and measurement uncertainty. | A teammate can import the raw CSV, reproduce the error metrics from the exported study, and identify which operating conditions the comparison covers. |
-| 2 · Compare flight algorithms side by side · **done** | **Compare all steering methods** in Survey flight runs every method, including the new line-tracking method, against identical airspeed, starting geometry and wind, with cross-track error over time beside the replay. | Covered by `tests/test_survey.py`: calm-air tracks coincide; at 35 m/s and a steady 6 m/s crosswind heading hold drifts 540 m in 90 s and ideal correction stays on its line; every method agrees with a Runge-Kutta reference within 0.1 m. |
-| 3 · Expand measured datasets | Add a second airfoil with documented tunnel conditions, battery discharge curves at several loads and a measured cantilever load–deflection series. Keep original units, reuse terms and uncertainty with each dataset. | Withhold one condition per dataset, report prediction errors and plot the range where interpolation is supported. Track gaps in the [model evidence register](docs/model-evidence.md). |
-| 4 · Prepare a student release | Package a versioned Windows build and walk a new user through the flight comparison and instrumentation study on a clean machine. | The user can identify the aircraft, inspect an equation, find a source and rerun a teammate’s exported case using the documented steps. |
+The [next-steps page](docs/next-steps.md) describes active development and the next milestone, the synthetic airframe’s CG envelope and pitch inertia. See the [roadmap](docs/roadmap.md) and [changelog](CHANGELOG.md) for the full plan and completed work.
 
 ## Engineering workspaces
 
@@ -30,9 +25,11 @@ Press **F1** for the current workspace’s guide. The **Help** menu also lists i
 
 ![Airfoil laboratory showing measured E387 lift coefficients and the interpolated wing estimate](docs/airfoil-lab.png)
 
-## Run locally
+## Download or run from source
 
-On **Windows**, install 64-bit Python 3.12 with the Python launcher, then double-click **Launch Studio.cmd** in this folder.
+On **Windows x64**, use the portable build from the private repository’s GitHub Actions workflow. Extract the ZIP and open **AeroSystems Studio.exe**. [Download and installation guide](docs/windows-download.md)
+
+To run from source on **Windows**, install 64-bit Python 3.12 with the Python launcher, then double-click **Launch Studio.cmd** in this folder.
 
 On **Linux**, install Python 3.12 with venv support and run these commands from the repository root.
 
@@ -43,11 +40,11 @@ python -m pip install -r requirements.txt
 python -m aerostudio
 ```
 
-Initial dependency installation requires internet access. Once installed, the workspaces run offline. To open directly in a flying view, use `python -m aerostudio --workspace cessna` or `python -m aerostudio --workspace survey` in the project environment.
+Initial dependency installation requires internet access. Once installed, the workspaces run offline. To open directly in a flying view, use `python -m aerostudio --workspace trainer` or `python -m aerostudio --workspace survey` in the project environment.
 
 ## Watch and compare flights
 
-**Cessna flight** opens a cruise replay from JSBSim. Watch the aircraft's attitude and ground track, then scrub to a sample to read altitude, airspeed and vertical speed. Change the throttle experiment, eastward wind or baggage load and run it again. With the controls held at their trim positions, the throttle reduction rolls and yaws the aircraft into a gentle right turn, because trim holds right aileron against the propeller's torque reaction; tick **Hold wings level** to remove the turn and compare the two runs. The model explanation gives dynamic pressure using the recorded air density and true airspeed. [JSBSim reference manual](https://jsbsim-team.github.io/jsbsim-reference-manual/)
+**Trainer flight** opens a cruise replay from JSBSim. Select the Cessna 172P or Piper J-3 Cub, change the cruise settings and run the flight. Scrub to a sample to read altitude, airspeed, attitude and vertical speed. **Compare throttle step** drops both models’ throttle commands 15 percentage points from their respective trim settings. To isolate the Cessna's turn in a separate run, tick **Hold wings level** and overlay the previous trace. [Trainer flight guide](docs/trainer-flight.md)
 
 ![Cessna 172P replay with track inset and sampled flight telemetry](docs/cessna-replay.png)
 
@@ -76,12 +73,13 @@ Choose **Explore this run** or click a time on the results chart. The inspector 
 | Workspace | Behavior and assumptions |
 | --- | --- |
 | Aircraft design | Orbit and zoom the 3D aircraft, add or remove equipment, and edit its station, mass, power demand and bus connection. Adjust generator output and rated battery capacity per installation. Longitudinal CG includes the empty airframe and every installed component. Project JSON stores the configuration and systems scenario. |
-| Electrical architecture | Sources, storage and loads share one ideal DC bus. The diagram shows nominal generation, connected demand, available margin and battery capacity. Select a node to edit the installation. |
+| Electrical architecture | The system-wide power budget uses an ideal DC bus. The dedicated feeder worksheet models a selected load’s regulated supply, wire resistance and conversion losses. |
 | Systems experiments | Generators support demand first. Storage starts full and supplies the deficit up to its discharge limit. Loads share available power proportionally. The bay has one thermal mass, a fixed ambient temperature, and passive and fan cooling. Faults can remove generation or disable cooling from a chosen time. |
-| Cessna flight | The JSBSim C172P trims for level cruise in still air. Installed equipment contributes one baggage mass of up to 54 kg at the C172P baggage station. An optional wind from 270° (toward the east) ramps in between 5 and 10 seconds. Controls stay at their trimmed positions unless the optional wings-level hold moves the ailerons. The solver runs at 60 Hz. The illustrative exterior follows recorded positions and attitudes between one-second samples. |
+| Trainer flight | JSBSim trims each trainer for level cruise within its own speed and altitude range. The Cessna supports an optional baggage load and wings-level hold. The Cub flies with its standard pilot and fuel. The solver runs at 60 Hz and the illustrative exterior follows recorded positions and attitudes between one-second samples. |
+| Measured battery lab | Interpolate an earlier measured discharge of one cell and compare it with a held-out trace over their shared elapsed time. The lab shows voltage residuals and cutoff-time error under the specified 1 A load. |
 | Survey flight | Each aircraft flies its own northbound line in a horizontal plane at constant airspeed. Solo, line-abreast and staggered layouts specify starting geometry. Four steering methods and four wind fields drive ground motion. The gradual and line-tracking methods use an eight-second heading response; line tracking aims at its lane 150 m ahead and turns at no more than 3°/s. Samples are one second apart. Each aircraft samples its local wind at every integration step: one second for heading hold and the two correction methods, 0.25 s for line tracking. The model omits wake interactions, collision avoidance and aircraft-specific aerodynamics. [Background on relative velocity](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/relative-velocity/) |
 
-The original survey example uses synthetic airframe and equipment ratings. The expanded library includes manufacturer data, derived ratings and explicit installation assumptions. The generic design’s equipment stations determine its own CG. The C172P uses its upstream geometry, mass distribution and aerodynamic data. Independent aircraft-level validation is pending. [JSBSim C172P model](https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/c172p/c172p.xml)
+The original survey example uses synthetic airframe and equipment ratings. The expanded library includes manufacturer data, derived ratings and explicit installation assumptions. The generic design’s equipment stations determine its own CG. Each trainer uses the geometry, loading and aerodynamic data of its upstream model. Independent aircraft-level validation is pending. [Trainer model sources](docs/trainer-flight.md)
 
 ## Work together
 

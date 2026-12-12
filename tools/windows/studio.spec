@@ -1,0 +1,72 @@
+# The Windows portable build keeps Qt libraries and application resources on disk.
+from importlib.metadata import distribution
+from pathlib import Path
+import sys
+
+from PyInstaller.utils.hooks import collect_delvewheel_libs_directory, get_package_paths
+
+
+spec_dir = Path(SPECPATH)
+root = spec_dir.parents[1]
+jsbsim_dir = Path(get_package_paths("jsbsim")[1])
+datas = [
+    (str(root / name), name)
+    for name in ("docs", "examples", "aerostudio/assets", "aerostudio/data")
+]
+# The guides link to implementation files so readers can inspect the models offline.
+datas += [(str(path), "aerostudio") for path in sorted((root / "aerostudio").glob("*.py"))]
+datas += [(str(root / name), ".") for name in ("README.md", "CHANGELOG.md", "AGENTS.md", "CONTRIBUTING.md")]
+for name in (
+    "aircraft/c172p",
+    "aircraft/J3Cub",
+    "engine/eng_io320.xml",
+    "engine/prop_75in2f.xml",
+    "LICENSE.txt",
+    "GeographicLib-LICENSE.txt",
+    "libexpat-LICENSE.txt",
+):
+    source = jsbsim_dir / name
+    destination = source if source.is_dir() else source.parent
+    datas.append((str(source), str(Path("jsbsim") / destination.relative_to(jsbsim_dir))))
+
+# Preserve upstream notices and the JSBSim version used by Help → About.
+for package in ("PySide6-Essentials", "shiboken6", "numpy", "jsbsim", "pyinstaller"):
+    dist = distribution(package)
+    metadata = next(path for path in dist.files if path.name == "METADATA")
+    for path in dist.files:
+        if path.parts[:2] == (metadata.parts[0], "licenses") or (
+            len(path.parts) == 2 and path.parts[0] == metadata.parts[0]
+            and path.name.lower().startswith(("license", "copying"))
+        ):
+            target = Path("licenses") / package / Path(*path.parts[1:-1])
+            datas.append((str(dist.locate_file(path)), str(target)))
+    if package == "jsbsim":
+        datas.append((str(dist.locate_file(metadata)), metadata.parts[0]))
+
+datas.append((str(Path(sys.base_prefix) / "LICENSE.txt"), "licenses/CPython"))
+binaries = [(str(path), ".") for path in sorted(jsbsim_dir.glob("*.dll"))]
+datas, binaries = collect_delvewheel_libs_directory("jsbsim", datas=datas, binaries=binaries)
+
+a = Analysis(
+    [str(spec_dir / "studio_boot.py")],
+    pathex=[str(root), str(spec_dir)],
+    binaries=binaries,
+    datas=datas,
+)
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="AeroSystems Studio",
+    console=False,
+    upx=False,
+)
+collection = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    upx=False,
+    name="AeroSystems Studio",
+)
