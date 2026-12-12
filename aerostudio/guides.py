@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import QSignalBlocker, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QTextCursor
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout,
                                QPushButton, QTextBrowser, QVBoxLayout)
 
@@ -15,6 +15,7 @@ GUIDES = {
     "Airfoil measurements": "aerodynamics-data.md",
     "Structural materials": "structures-data.md",
     "Research and user feedback": "research-notes.md",
+    "Licences and notices": "third-party-notices.md",
 }
 
 
@@ -79,6 +80,15 @@ class Guides(QDialog):
             path, scroll = self.history.pop()
             self.display(path, remember=False)
             self.reader.verticalScrollBar().setValue(scroll)
+
+    def focus_section(self, heading):
+        block = self.reader.document().begin()
+        while block.isValid():
+            if block.blockFormat().headingLevel() and block.text() == heading:
+                self.reader.setTextCursor(QTextCursor(block))
+                self.reader.ensureCursorVisible()
+                return
+            block = block.next()
 
     def follow(self, target):
         if target.scheme() == "https":

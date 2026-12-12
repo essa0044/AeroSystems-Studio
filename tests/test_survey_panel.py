@@ -13,7 +13,8 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
-from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES
+from aerostudio import __version__
+from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES, model_parameters
 from aerostudio.survey_panel import BAND_EDGE, BAND_FILL, CHART_BACKGROUND, SurveyPanel
 from aerostudio.theme import sized_font
 
@@ -97,23 +98,75 @@ class SurveyPanelTests(unittest.TestCase):
             with patch.object(
                 QFileDialog, "getSaveFileName", return_value=(str(path), "")
             ):
-                p.save_scenario()
+                p.scenario_menu.menu().actions()[1].trigger()
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["schema_version"], 2)
+            self.assertEqual(data["studio_version"], __version__)
+            self.assertEqual(data["model"], model_parameters())
+            for name, result in (("case", saved), ("baseline", baseline)):
+                self.assertEqual(data["expected"][name], {
+                    "peak_cross_track_m": result.max_cross_track_m,
+                    "rms_cross_track_m": result.rms_cross_track_m,
+                })
             p.clear.click()
             p.duration.setValue(15)
             with patch.object(
                 QFileDialog, "getOpenFileName", return_value=(str(path), "")
             ):
-                p.open_scenario()
+                p.scenario_menu.menu().actions()[0].trigger()
+                self.assertEqual(p.file_status.text(), "Opened transects.json.")
                 self.assertEqual(p.result, saved)
                 self.assertEqual(p.baseline, baseline)
                 self.assertFalse(p.timer.isActive())
-                data = json.loads(path.read_text())
+                data["expected"]["case"]["peak_cross_track_m"] += 1
+                data["expected"]["baseline"]["rms_cross_track_m"] += 1
+                path.write_text(json.dumps(data), encoding="utf-8")
+                p.scenario_menu.menu().actions()[0].trigger()
+                self.assertIn("Current run peak cross-track error differs", p.file_status.text())
+                self.assertIn("Baseline RMS cross-track error differs", p.file_status.text())
+                for value in (saved.max_cross_track_m, baseline.rms_cross_track_m):
+                    self.assertIn(f"saved {value + 1:.9f} m, recomputed {value:.9f} m", p.file_status.text())
+                self.assertEqual(p.result, saved)
+                self.assertEqual(p.baseline, baseline)
+
+                data["model"]["wind_law_version"] += 1
+                path.write_text(json.dumps(data), encoding="utf-8")
+                p.scenario_menu.menu().actions()[0].trigger()
+                self.assertIn("Survey model settings differ", p.file_status.text())
+
                 data["baseline"]["airspeed_mps"] = -80
-                path.write_text(json.dumps(data))
-                p.open_scenario()
+                path.write_text(json.dumps(data), encoding="utf-8")
+                p.scenario_menu.menu().actions()[0].trigger()
                 self.assertIn("Could not open", p.file_status.text())
                 self.assertEqual(p.result, saved)
                 self.assertEqual(p.baseline, baseline)
+
+    def test_scenario_round_trip_without_baseline(self):
+        p = self.panel
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "solo.json"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                p.scenario_menu.menu().actions()[1].trigger()
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertIsNone(data["baseline"])
+            self.assertIsNone(data["expected"]["baseline"])
+            p.pin.click()
+            with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+                p.scenario_menu.menu().actions()[0].trigger()
+            self.assertIsNone(p.baseline)
+            self.assertEqual(p.file_status.text(), "Opened solo.json.")
+
+    def test_legacy_scenario_without_provenance(self):
+        p = self.panel
+        path = Path(__file__).parent.parent / "examples" / "survey-crosswind-comparison.json"
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+            p.scenario_menu.menu().actions()[0].trigger()
+        self.assertEqual(p.result.case.strategy, "Wind correction")
+        self.assertEqual(p.baseline.case.strategy, "Heading hold")
+        self.assertEqual(
+            p.file_status.text(),
+            f"Opened {path.name}.\nThis scenario has no saved cross-track errors for verification.",
+        )
 
     def test_shear_and_gradual_correction_report_local_conditions(self):
         p = self.panel

@@ -22,7 +22,7 @@ The [roadmap](docs/roadmap.md) sets out the market position, the phased plan and
 - **Aerodynamics** combines a standard-atmosphere model with 76 measured lift and drag points across five wind-tunnel runs. Explore an Eppler E387 section, solve for level lift, and export a force estimate within the data envelope. [Measurements, terms and interpolation accuracy](docs/aerodynamics-data.md)
 - **Structures** uses a manual tip mass or an installed component on a laboratory cantilever. Explore the effects of section depth, material stiffness and self-weight on deflection and root stress. The lab reports the safety factor against each material's sourced yield stress and checks deep, narrow sections for lateral-torsional buckling. [Material data and reference case](docs/structures-data.md)
 
-Open **Guides & data** in the sidebar for the offline lab instructions, or read the [model evidence register](docs/model-evidence.md) and [user feedback behind the workspaces](docs/research-notes.md).
+Press **F1** for the current workspace’s guide. The **Help** menu also lists installed versions and opens the [third-party notices](docs/third-party-notices.md). For the evidence behind the workspaces, see the [model evidence register](docs/model-evidence.md) and [user feedback behind the workspaces](docs/research-notes.md).
 
 ![Airfoil laboratory showing measured E387 lift coefficients and the interpolated wing estimate](docs/airfoil-lab.png)
 
@@ -54,7 +54,7 @@ Initial dependency installation requires internet access. Once installed, the wo
 3. Switch to **Sheared crosswind** and **Heading hold**. Select each aircraft in the telemetry panel. The eastward wind increases across the lanes, so the two aircraft experience different drift and their spacing changes. **Model details** shows east and north velocities using the selected aircraft’s heading, airspeed and local wind.
 4. Switch back to **Steady crosswind**, then tick **Compare all steering methods**. Before looking, predict which method ends closest to its lane and which spends least time outside a 10 m tolerance. The chart plots cross-track error against time for every method, and the table lists peak, RMS and final error, time outside the tolerance and settling time. A method counts as settled once its error stays inside the tolerance for 16 s to the end of the run, or for a full 180 s cycle in variable wind; until then the table says *Unconfirmed*. **Line tracking** steers back towards its lane, so it swings about 6 m past the lane and settles within about 15 s. Gradual correction cancels the wind but keeps the 47.8 m it drifted while turning. Click the chart to move the replay, change the tolerance, or export every sample with **Export comparison CSV**.
 
-**Scenario → Save survey scenario** saves the active settings and pinned baseline together. Open the [example comparison](examples/survey-crosswind-comparison.json) from **Scenario → Open survey scenario**. Aircraft projects and survey scenarios use separate JSON formats.
+**Scenario → Save survey scenario** saves the active settings, pinned baseline, Studio version, survey model parameters, and the expected peak and RMS cross-track errors in metres. Opening a scenario recomputes its results and flags differences. Older scenarios still open. Open the [example comparison](examples/survey-crosswind-comparison.json) from **Scenario → Open survey scenario**. Aircraft projects and survey scenarios use separate JSON formats.
 
 ## Try a generator outage
 

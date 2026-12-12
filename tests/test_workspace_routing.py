@@ -1,0 +1,74 @@
+import os
+import unittest
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication
+
+from aerostudio import __main__ as cli
+from aerostudio.window import Studio
+
+
+class WorkspaceRoutingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_sidebar_routes_to_named_panels_and_workspace_metadata(self):
+        window = Studio()
+        self.addCleanup(window.close)
+        expected = (
+            ("Configuration", "configuration", "editor", "balance", True, "Model evidence"),
+            ("Equipment library", "library", "library", None, False, "Equipment data"),
+            ("Architecture", "architecture", "architecture", "bus", True, "Model evidence"),
+            ("Systems lab", "systems", "experiments", None, True, "Model evidence"),
+            ("Cessna flight", "cessna", "flight", None, False, "Model evidence"),
+            ("Survey flight", "survey", "survey", None, False, "Model evidence"),
+            ("Trade studies", "studies", "studies", None, False, "Start a study"),
+            ("Aerodynamics", "aerodynamics", "aero", None, False, "Airfoil measurements"),
+            ("Structures", "structures", "structures", None, False, "Structural materials"),
+        )
+        self.assertEqual(list(window.nav_by_key), [row[1] for row in expected])
+        for label, key, attr, mode, can_save, guide in expected:
+            with self.subTest(workspace=key):
+                nav = window.nav_by_key[key]
+                self.assertEqual(nav.text(), label)
+                nav.click()
+                self.assertTrue(nav.isChecked())
+                self.assertEqual(window.current_workspace.key, key)
+                self.assertIs(window.pages.currentWidget(), getattr(window, attr))
+                self.assertEqual(window.save_button.isHidden(), not can_save)
+                self.assertEqual(window.details_button.isHidden(), mode is None)
+                with patch("aerostudio.window.Guides") as guides:
+                    window.open_guides()
+                    guides.assert_called_once_with(guide, window)
+                if mode:
+                    with patch("aerostudio.window.ModelInspector") as inspector:
+                        window.details_button.click()
+                        inspector.assert_called_once_with(window.project, mode=mode, parent=window)
+
+    def test_survey_signal_and_legacy_index_select_the_same_workspace(self):
+        window = Studio()
+        self.addCleanup(window.close)
+        window.show_page(2)
+        self.assertIs(window.pages.currentWidget(), window.experiments)
+        window.experiments.open_survey.emit()
+        self.assertIs(window.pages.currentWidget(), window.survey)
+        self.assertEqual(window.current_workspace.key, "survey")
+        window.show_page(4)
+        self.assertIs(window.pages.currentWidget(), window.survey)
+
+    def test_cli_passes_workspace_key_to_studio(self):
+        with (
+            patch("PySide6.QtWidgets.QApplication") as app,
+            patch("aerostudio.window.Studio") as studio,
+            patch("aerostudio.theme.apply_theme"),
+            patch("aerostudio.crashes.install_crash_handler"),
+            patch.object(cli.sys, "argv", ["aerostudio", "--workspace", "library"]),
+        ):
+            rect = app.return_value.primaryScreen.return_value.availableGeometry.return_value
+            rect.width.return_value = 1400
+            rect.height.return_value = 900
+            cli.main()
+            studio.return_value.show_workspace.assert_called_once_with("library")

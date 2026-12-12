@@ -33,21 +33,13 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 
 Done since this page was first written: the wing study's speed margin (ENG-AERO-4, db6f3f0); disabled states, spin-box arrows, outline contrast and a complete palette (SHELL-03, SHELL-04, SHELL-06, c4a2677); button focus rings and accessible names for every input (SHELL-05, 90002e7); yield, safety-factor and lateral-torsional buckling checks with sourced strengths in the structures lab (ENG-STR-1, 66dc88b).
 
-### 1. Model versions in survey scenario files (FS-6)
+The survey scenario version check (FS-6) and the remaining user-facing shell features are implemented on `codex/phase-1-survey-and-shell` for review against the active branch. Exercise them by saving and reopening a Survey flight scenario and pressing F1 in each workspace. The Help menu includes the third-party notices.
 
-*Where:* `save_scenario` and `open_scenario` in `aerostudio/survey_panel.py`.
+### 1. Release groundwork (1.7), after the licence decision
 
-Scenario files store only their type, schema version and the two cases, and reopening one silently recomputes. Store the Studio version, a model block (8 s heading response, 1 s step, wind-law version) and the expected peak and RMS cross-track errors. Warn when a reopened file's results differ. Files without the block must still open.
+`pyproject.toml` and an entry point; include the [third-party notices](third-party-notices.md) and required licence texts in the build; guides that load from inside the package (SHELL-08); package data that includes `aerostudio/assets/` (the theme's arrows and tick) and `aerostudio/data/`; and a PyInstaller build with a start-up smoke test, lint and coverage in CI (SHELL-11).
 
-### 2. The rest of the shell work (1.6)
-
-A page registry instead of numeric workspace indices (SHELL-10); a Help menu with About, licences and F1 guides; a crash dialog and log.
-
-### 3. Release groundwork (1.7), after the licence decision
-
-`pyproject.toml` and an entry point; third-party notices for the UIUC data (GPL-2.0), PySide6 and Qt (LGPL-3.0), JSBSim (LGPL-2.1) and NumPy (BSD-3); guides that load from inside the package (SHELL-08); package data that includes `aerostudio/assets/` (the theme's arrows and tick) and `aerostudio/data/`; and a PyInstaller build with a start-up smoke test, lint and coverage in CI (SHELL-11).
-
-### 4. Evidence-weighted uncertainty (1.2)
+### 2. Evidence-weighted uncertainty (1.2)
 
 Turn each input's evidence basis into an uncertainty and propagate it through the systems solver with a seeded Monte Carlo run. The roadmap row lists the acceptance checks.
 

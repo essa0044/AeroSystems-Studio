@@ -8,6 +8,10 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 
 ### Added
 
+- Saved survey scenarios record the Studio and wind-model versions, integration step, steering parameters and peak and RMS cross-track errors for the active run and pinned baseline. Reopening checks the recorded values against a fresh run (FS-6).
+- The Help menu provides F1 workspace guides, installed Studio, JSBSim and Qt versions, and offline third-party notices. Desktop exception reports include a local log and a traceback.
+- Sidebar navigation, the startup workspace option, guide selection and workspace actions use a shared registry of named workspaces (SHELL-10).
+
 - **Steering comparison in Survey flight.** Tick *Compare all steering methods* to fly every method with the same airspeed, starting geometry and wind. The map draws every track. A cross-track error chart shows the lane tolerance as a band with dotted edges, drawn with at least 3:1 contrast; click the chart to move the playhead. A table gives each aircraft's peak, RMS and final error, time outside the tolerance and settling time. A method counts as settled only once its error stays inside the tolerance for 16 s to the end of the run, or for a full 180 s cycle in variable wind. The comparison exports to CSV with units in the column names.
 - **Line tracking**, a fourth steering method. It aims at its lane 150 m ahead and turns at no more than 3°/s.
 - **Lateral flight channels and a wings-level hold** for the Cessna flight model. Each sample records sideslip, ground track and the aileron command, and each run records the lateral CG. An optional proportional-integral hold keeps the wings level with the ailerons, so that the throttle reduction can be studied without its turn. The Cessna flight workspace offers it as *Hold wings level*, plots heading, ground track, sideslip and aileron command, and adds the lateral CG and the new channels to the CSV. The case note and the physics inspector explain why the default case turns right: trim holds right aileron against the propeller's torque reaction and the left-seat pilot, and the torque falls with power (FS-1).

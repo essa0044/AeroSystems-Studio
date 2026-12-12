@@ -15,24 +15,16 @@ from .flight_panel import FlightPanel
 from .survey_panel import SurveyPanel
 from .science import ModelInspector
 from .guides import Guides
+from .help_menu import install_help_menu
 from .library_panel import LibraryPanel
 from .study_panel import StudyPanel
 from .structures_panel import StructurePanel
 from .theme import button, label, warn
+from .workspaces import DEFAULT_WORKSPACE, WORKSPACES, WORKSPACES_BY_KEY
 
 
 PROJECT_FILTER = "Aircraft project (*.json)"
-PAGES = [
-    ("Configuration", "Aircraft configuration", "Equipment placement and mass properties"),
-    ("Architecture", "System architecture", "Electrical connections and resource accounting"),
-    ("Systems lab", "Systems experiment", "Electrical and thermal response to a fault or a change in equipment"),
-    ("Cessna flight", "Cessna 172P flight", "Replay a flight computed with the JSBSim reference aircraft"),
-    ("Survey flight", "Survey flight", "Compare flight paths across steering methods, formations and wind"),
-    ("Equipment library", "Equipment library", "Find installation data, operating conditions and source references"),
-    ("Trade studies", "Systems trade studies", "Compare time histories, threshold intervals and bench measurements"),
-    ("Aerodynamics", "Airfoil laboratory", "Explore atmospheric conditions and measured E387 wind-tunnel polars"),
-    ("Structures", "Structures laboratory", "Explore bending and deflection of a loaded bench cantilever"),
-]
+PAGES = [(workspace.label, workspace.title, workspace.caption) for workspace in WORKSPACES]
 
 
 class Studio(QMainWindow):
@@ -57,18 +49,22 @@ class Studio(QMainWindow):
         links.setSpacing(2)
         wordmark = label("AeroSystems\nStudio", "brand")
         links.addWidget(wordmark)
-        self.nav = [None] * len(PAGES)
+        self.nav_by_key = {}
         choose = QButtonGroup(self)
-        for group, indexes in (("AIRCRAFT", (0, 5, 1)), ("SIMULATION", (2, 3, 4)),
-                               ("ENGINEERING", (6, 7, 8))):
+        groups = {}
+        for workspace in WORKSPACES:
+            groups.setdefault(workspace.group, []).append(workspace)
+        for group, workspaces in groups.items():
             links.addSpacing(9)
             links.addWidget(label(group, "railGroup"))
-            for i in indexes:
-                b = button(PAGES[i][0], lambda checked=False, idx=i: self.show_page(idx), "nav")
+            for workspace in sorted(workspaces, key=lambda workspace: workspace.sidebar_order):
+                b = button(workspace.label,
+                           lambda checked=False, key=workspace.key: self.show_workspace(key), "nav")
                 b.setCheckable(True)
                 choose.addButton(b)
                 links.addWidget(b)
-                self.nav[i] = b
+                self.nav_by_key[workspace.key] = b
+        self.nav = [self.nav_by_key[workspace.key] for workspace in WORKSPACES]
         links.addStretch()
         links.addWidget(button("Guides && data", self.open_guides, "nav"))
         links.addWidget(label(f"Desktop    /    v{__version__}", "railText"))
@@ -120,15 +116,18 @@ class Studio(QMainWindow):
         self.studies = StudyPanel()
         self.aero = AeroLabPanel()
         self.structures = StructurePanel()
-        for w in (self.editor, self.architecture, self.experiments, self.flight, self.survey,
-                  self.library, self.studies, self.aero, self.structures):
-            self.pages.addWidget(w)
+        self._workspace_by_panel = {}
+        for workspace in WORKSPACES:
+            panel = getattr(self, workspace.panel)
+            self.pages.addWidget(panel)
+            self._workspace_by_panel[panel] = workspace
         self.editor.changed.connect(self.changed)
         self.experiments.changed.connect(self.changed)
         self.architecture.selected.connect(self.inspect_part)
-        self.experiments.open_survey.connect(lambda: self.show_page(4))
+        self.experiments.open_survey.connect(lambda: self.show_workspace("survey"))
         self.library.install_requested.connect(self.install_from_library)
         self.bind(self.project)
+        install_help_menu(self)
 
     def bind(self, project, path=None):
         self.project, self.path, self.dirty = project, path, False
@@ -138,8 +137,7 @@ class Studio(QMainWindow):
         self.studies.bind(project)
         self.structures.bind(project)
         self.update_payload()
-        self.show_page(0)
-        self.refresh_title()
+        self.show_workspace(DEFAULT_WORKSPACE)
 
     def update_payload(self):
         parts = [(model.effective_spec(p).mass_kg, p.station_m) for p in self.project.components]
@@ -147,31 +145,44 @@ class Studio(QMainWindow):
         moment = sum(m*s for m, s in parts)
         self.flight.set_payload(mass, moment/mass if mass else 0)
 
+    @property
+    def current_workspace(self):
+        return self._workspace_by_panel[self.pages.currentWidget()]
+
     def show_page(self, index):
-        self.pages.setCurrentIndex(index)
-        self.nav[index].setChecked(True)
-        self.heading.setText(PAGES[index][1])
-        self.caption.setText(PAGES[index][2])
-        self.details_button.setVisible(index in (0, 1))
-        self.save_button.setVisible(index < 3)
+        """Select a workspace by its original stack index."""
+        self.show_workspace(WORKSPACES[index].key)
+
+    def show_workspace(self, key):
+        workspace = WORKSPACES_BY_KEY[key]
+        panel = getattr(self, workspace.panel)
+        self.pages.setCurrentWidget(panel)
+        self.nav_by_key[key].setChecked(True)
+        self.heading.setText(workspace.title)
+        self.caption.setText(workspace.caption)
+        self.details_button.setVisible(workspace.inspector_mode is not None)
+        self.save_button.setVisible(workspace.saveable)
         self.refresh_title()
-        if index == 1:
-            self.architecture.bind(self.project)
+        if workspace.rebind_on_show:
+            panel.bind(self.project)
 
     def inspect_part(self, identifier):
-        self.show_page(0)
+        self.show_workspace(DEFAULT_WORKSPACE)
         self.editor.select(identifier)
 
     def install_from_library(self, kind):
         if self.editor.install_component(kind):
-            self.show_page(0)
+            self.show_workspace(DEFAULT_WORKSPACE)
 
     def open_guides(self):
-        topics = {5: "Equipment data", 6: "Start a study", 7: "Airfoil measurements", 8: "Structural materials"}
-        Guides(topics.get(self.pages.currentIndex(), "Model evidence"), self).exec()
+        workspace = self.current_workspace
+        dialog = Guides(workspace.guide_topic, self)
+        if workspace.guide_section:
+            dialog.focus_section(workspace.guide_section)
+        dialog.exec()
 
     def inspect_model(self):
-        mode = "balance" if self.pages.currentIndex() == 0 else "bus"
+        mode = self.current_workspace.inspector_mode or "bus"
         ModelInspector(self.project, mode=mode, parent=self).exec()
 
     def changed(self):
@@ -185,17 +196,7 @@ class Studio(QMainWindow):
     def refresh_title(self):
         self.setWindowTitle(f"{'*' if self.dirty else ''}{self.project.name} — AeroSystems Studio {__version__}")
         self.project_label.setTextFormat(Qt.PlainText)
-        index = self.pages.currentIndex()
-        if index == 7:
-            identity = "Wind-tunnel data   /   UIUC E387"
-        elif index == 8:
-            identity = "Mechanics   /   Laboratory fixture"
-        elif index == 4:
-            identity = "Flight model   /   Generic fixed-wing survey aircraft"
-        elif index == 3:
-            identity = "Flight model   /   JSBSim c172p"
-        else:
-            identity = f"Aircraft project   /   {self.project.name}"
+        identity = self.current_workspace.identity or f"Aircraft project   /   {self.project.name}"
         self.project_label.setText(identity)
         status = "Modified" if self.dirty else "Saved" if self.path else "New project"
         self.statusBar().showMessage(f"  {status}    ·    {self.path or 'Local workspace'}")

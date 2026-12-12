@@ -125,11 +125,7 @@ class LaneMetrics:
 
 
 def model_parameters():
-    """Constants that shape every run.
-
-    Reserved for versioned scenario files (roadmap item 1.1, finding FS-6), which
-    will record them to detect model changes. Scenario files do not store them yet.
-    """
+    """Constants recorded with scenario files to detect changes in the model."""
     return {
         "step_s": STEP_S,
         "heading_response_s": HEADING_RESPONSE_S,

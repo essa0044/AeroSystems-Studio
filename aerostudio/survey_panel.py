@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import __version__
 from .survey import (
     COMPARISON_COLUMNS,
     HEADING_RESPONSE_S,
@@ -56,10 +57,51 @@ from .survey import (
     compare_strategies,
     comparison_rows,
     lane_metrics,
+    model_parameters,
     run_survey,
     settling_dwell_s,
 )
 from .theme import bearing, button, card, label, signed, sized_font
+
+
+def _expected_errors(result):
+    if result is None:
+        return None
+    return {
+        "peak_cross_track_m": result.max_cross_track_m,
+        "rms_cross_track_m": result.rms_cross_track_m,
+    }
+
+
+def _scenario_warnings(data, current, baseline):
+    warnings = []
+    if data.get("model") != model_parameters():
+        warnings.append("Survey model settings differ from the saved model.")
+    expected = data.get("expected")
+    if not isinstance(expected, dict) or set(expected) != {"case", "baseline"}:
+        return warnings + ["Saved cross-track errors are unavailable for verification."]
+    for key, name, result in (("case", "Current run", current), ("baseline", "Baseline", baseline)):
+        saved = expected[key]
+        actual = _expected_errors(result)
+        if actual is None and saved is None:
+            continue
+        if actual is None or not isinstance(saved, dict) or set(saved) != set(actual):
+            warnings.append(f"{name} cross-track errors could not be verified.")
+            continue
+        for field, metric in (("peak_cross_track_m", "peak"), ("rms_cross_track_m", "RMS")):
+            value = saved[field]
+            recomputed = actual[field]
+            if type(value) not in (int, float) or not 0 <= value < math.inf:
+                warnings.append(f"{name} {metric} cross-track error could not be verified.")
+                continue
+            # Allow for differences in floating-point arithmetic across platforms.
+            if not recomputed - 1e-6 <= value <= recomputed + 1e-6:
+                warnings.append(
+                    f"{name} {metric} cross-track error differs "
+                    f"(saved {value if type(value) is int else format(value, '.9f')} m, "
+                    f"recomputed {recomputed:.9f} m)."
+                )
+    return warnings
 
 TRACK_COLORS = ("#77e4c8", "#86b8ff")
 BASELINE = "#e7bb78"
@@ -1020,9 +1062,15 @@ class SurveyPanel(QWidget):
             return
         data = {
             "type": "aerostudio.survey",
-            "schema_version": 1,
+            "schema_version": 2,
+            "studio_version": __version__,
+            "model": model_parameters(),
             "case": asdict(self.result.case),
             "baseline": asdict(self.baseline.case) if self.baseline else None,
+            "expected": {
+                "case": _expected_errors(self.result),
+                "baseline": _expected_errors(self.baseline),
+            },
         }
         payload = (json.dumps(data, indent=2) + "\n").encode("utf-8")
         output = QSaveFile(name)
@@ -1051,10 +1099,10 @@ class SurveyPanel(QWidget):
                 not isinstance(data, dict)
                 or data.get("type") != "aerostudio.survey"
                 or type(data.get("schema_version")) is not int
-                or data.get("schema_version") != 1
+                or data.get("schema_version") not in (1, 2)
             ):
                 raise ValueError(
-                    "Choose a version 1 AeroSystems Studio survey scenario."
+                    "Choose a version 1 or 2 AeroSystems Studio survey scenario."
                 )
 
             def read_run(settings):
@@ -1077,6 +1125,7 @@ class SurveyPanel(QWidget):
             baseline = (
                 read_run(data["baseline"]) if data.get("baseline") is not None else None
             )
+            warnings = _scenario_warnings(data, current, baseline) if data["schema_version"] == 2 else []
         except (OSError, ValueError, TypeError, RecursionError) as exc:
             self._file_message(f"Could not open scenario. {exc}")
             return
@@ -1099,4 +1148,9 @@ class SurveyPanel(QWidget):
         self.baseline = baseline
         self.clear.setEnabled(baseline is not None)
         self._rebuild()
-        self._file_message(f"Opened {Path(name).name}.")
+        message = f"Opened {Path(name).name}."
+        if warnings:
+            message += "\nWarning: " + "\n".join(warnings)
+        elif data["schema_version"] == 1:
+            message += "\nThis scenario has no saved cross-track errors for verification."
+        self._file_message(message)
