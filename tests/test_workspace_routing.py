@@ -5,6 +5,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
+from PySide6.QtTest import QSignalSpy
 
 from aerostudio import __main__ as cli
 from aerostudio.window import Studio
@@ -28,6 +29,7 @@ class WorkspaceRoutingTests(unittest.TestCase):
             ("Trade studies", "studies", "studies", None, False, "Start a study"),
             ("Aerodynamics", "aerodynamics", "aero", None, False, "Airfoil measurements"),
             ("Structures", "structures", "structures", None, False, "Structural materials"),
+            ("Uncertainty", "uncertainty", "uncertainty", None, False, "Systems uncertainty"),
         )
         self.assertEqual(list(window.nav_by_key), [row[1] for row in expected])
         for label, key, attr, mode, can_save, guide in expected:
@@ -72,3 +74,13 @@ class WorkspaceRoutingTests(unittest.TestCase):
             rect.height.return_value = 900
             cli.main()
             studio.return_value.show_workspace.assert_called_once_with("library")
+
+    def test_scenario_edit_notifies_workspaces_with_the_active_project(self):
+        window = Studio()
+        self.addCleanup(window.deleteLater)
+        changes = QSignalSpy(window.project_changed)
+        window.show_workspace("systems")
+        window.experiments.ambient.setValue(31)
+        self.assertEqual(changes.count(), 1)
+        self.assertIs(changes.at(0)[0], window.project)
+        self.assertEqual(window.uncertainty.project.scenario.ambient_c, 31)

@@ -1,0 +1,416 @@
+"""Explore how model input evidence affects systems predictions."""
+
+import logging
+from copy import deepcopy
+
+from PySide6.QtCore import (
+    QAbstractTableModel, QModelIndex, QObject, QPointF, QRectF, QRunnable, Qt, QThreadPool, Signal,
+)
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QTransform
+from PySide6.QtWidgets import (
+    QAbstractItemView, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
+    QScrollArea, QSpinBox, QTableView, QVBoxLayout, QWidget,
+)
+
+from .theme import button, caption, card, label, plain_tooltip
+from .uncertainty import DEFAULT_SAMPLES, MAX_SAMPLES, MAX_SCALE, MIN_SAMPLES, assumptions_for, run_uncertainty
+
+
+HISTORIES = {
+    "temp_c": ("Bay temperature", "°C"),
+    "soc_pct": ("Battery charge", "%"),
+    "unserved_w": ("Unserved power", "W"),
+}
+OUTCOMES = {
+    "time_to_empty_min": ("Time to empty", "min"),
+    "peak_temp_c": ("Peak bay temperature", "°C"),
+    "energy_unserved_wh": ("Unserved energy", "Wh"),
+    "final_soc_pct": ("Final battery charge", "%"),
+}
+
+
+def _note(text=""):
+    widget = label(text, "muted")
+    widget.setTextFormat(Qt.TextFormat.PlainText)
+    widget.setWordWrap(True)
+    widget.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    return widget
+
+
+class _Rows(QAbstractTableModel):
+    def __init__(self, headers, parent):
+        super().__init__(parent)
+        self.headers = headers
+        self.rows = []
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.rows)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.headers)
+
+    def headerData(self, section, orientation, role):
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            return self.headers[section]
+
+    def data(self, index, role):
+        if index.isValid():
+            value = self.rows[index.row()][index.column()]
+            if role == Qt.ItemDataRole.DisplayRole:
+                return value
+            if role == Qt.ItemDataRole.ToolTipRole:
+                return plain_tooltip(value)
+
+    def replace(self, rows):
+        self.beginResetModel()
+        self.rows = rows
+        self.endResetModel()
+
+
+def _table(name, headers, flexible):
+    view = QTableView()
+    view.setAccessibleName(name)
+    view.setModel(_Rows(headers, view))
+    view.setAlternatingRowColors(True)
+    view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    view.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+    view.verticalHeader().hide()
+    view.setMinimumHeight(155)
+    header = view.horizontalHeader()
+    header.setResizeContentsPrecision(60)
+    header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    for column in flexible:
+        header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+    return view
+
+
+class _Signals(QObject):
+    done = Signal(int, object, str)
+
+
+class _Job(QRunnable):
+    def __init__(self, serial, project, settings):
+        super().__init__()
+        self.serial = serial
+        self.project = deepcopy(project)
+        self.settings = settings
+        self.signals = _Signals()
+
+    def run(self):
+        samples, seed, scale = self.settings
+        try:
+            result = run_uncertainty(self.project, samples=samples, seed=seed, scale=scale)
+        except (ValueError, ArithmeticError) as err:
+            self.signals.done.emit(self.serial, None, str(err))
+        except Exception:
+            logging.getLogger(__name__).exception("Ensemble worker failed")
+            self.signals.done.emit(self.serial, None, "An unexpected solver error occurred.")
+        else:
+            self.signals.done.emit(self.serial, result, "")
+
+
+class _BandPlot(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setMinimumHeight(230)
+        self.setAccessibleName("Ensemble time history")
+        self.median = self.band = None
+        self.message = ""
+
+    def set_series(self, times, series, title, unit, message):
+        self.median = self.band = None
+        self.unit = unit
+        self.message = message
+        description = message
+        if series is not None:
+            self.xmax = times[-1]
+            lower, upper = min(series.p05), max(series.p95)
+            pad = max(0.1, 0.06 * (upper - lower))
+            self.ymin, self.ymax = (0, 100) if unit == "%" else (lower - pad, upper + pad)
+            if unit == "W":
+                self.ymin = 0
+            steps = unit == "W"
+            self.median = self._path(times, series.p50, steps)
+            self.band = self._path(times, series.p95, steps)
+            self.band.connectPath(self._path(reversed(times), reversed(series.p05), steps, reverse=True))
+            self.band.closeSubpath()
+            description = (f"{title} in {unit}, from 0 to {self.xmax:g} minutes. "
+                           f"The 5th to 95th percentile band spans {lower:.4g} to {upper:.4g} {unit}. "
+                           f"Final median {series.p50[-1]:.4g} {unit}.")
+        self.setAccessibleDescription(description)
+        self.update()
+
+    @staticmethod
+    def _path(times, values, steps, reverse=False):
+        points = iter(zip(times, values))
+        previous_time, previous_value = next(points)
+        path = QPainterPath(QPointF(previous_time, previous_value))
+        for time, value in points:
+            if steps:
+                corner = (previous_time, value) if reverse else (time, previous_value)
+                path.lineTo(*corner)
+            path.lineTo(time, value)
+            previous_time, previous_value = time, value
+        return path
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        area = QRectF(62, 18, max(10, self.width() - 92), self.height() - 60)
+        ink, grid = QColor("#405d68"), QColor("#dce7e9")
+        painter.setPen(ink)
+        if self.median is None:
+            painter.drawText(area, Qt.AlignmentFlag.AlignCenter.value | Qt.TextFlag.TextWordWrap.value, self.message)
+            return
+        for tick in range(5):
+            ratio = tick / 4
+            y = area.bottom() - ratio * area.height()
+            x = area.left() + ratio * area.width()
+            painter.setPen(grid)
+            painter.drawLine(QPointF(area.left(), y), QPointF(area.right(), y))
+            painter.setPen(ink)
+            value = self.ymin + ratio * (self.ymax - self.ymin)
+            painter.drawText(QRectF(1, y - 10, 55, 20),
+                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                             f"{value:.4g}")
+            painter.drawText(QRectF(x - 26, area.bottom() + 2, 52, 20), Qt.AlignmentFlag.AlignCenter,
+                             f"{ratio * self.xmax:.4g}")
+        painter.drawText(QRectF(1, 0, 55, 15), Qt.AlignmentFlag.AlignRight, self.unit)
+        painter.drawText(QRectF(0, area.bottom() + 20, self.width(), 19),
+                         Qt.AlignmentFlag.AlignCenter, "Time (min)")
+        transform = QTransform()
+        transform.translate(area.left(), area.bottom())
+        transform.scale(area.width() / self.xmax, -area.height() / (self.ymax - self.ymin))
+        transform.translate(0, -self.ymin)
+        painter.fillPath(transform.map(self.band), QColor("#bae0d8"))
+        painter.setPen(QPen(QColor("#11675e"), 2.2))
+        painter.drawPath(transform.map(self.median))
+
+
+class UncertaintyPanel(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.project = self.job = self.result = self._result_project = None
+        self._preview_components = self._preview_scale = None
+        self._preview_error = ""
+        self._assumptions = ()
+        self._serial = 0
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll)
+        body = QWidget()
+        scroll.setWidget(body)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 4, 0)
+
+        setup, col = card()
+        layout.addWidget(setup)
+        header = QHBoxLayout()
+        col.addLayout(header)
+        header.addWidget(label("Ensemble settings", "section"))
+        header.addStretch()
+        self.run_button = button("Run ensemble", self.start, "primary")
+        self.run_button.setEnabled(False)
+        header.addWidget(self.run_button)
+        form = QGridLayout()
+        col.addLayout(form)
+        self.seed = QSpinBox()
+        self.seed.setRange(0, 2_147_483_647)
+        self.samples = QSpinBox()
+        self.samples.setRange(MIN_SAMPLES, MAX_SAMPLES)
+        self.samples.setValue(DEFAULT_SAMPLES)
+        self.spread = QDoubleSpinBox()
+        self.spread.setRange(0, MAX_SCALE)
+        self.spread.setSingleStep(0.25)
+        self.spread.setValue(1)
+        self.spread.setSuffix(" ×")
+        self.spread.setToolTip("Multiplier on each evidence-based range. Zero uses nominal inputs.")
+        for index, (name, control) in enumerate((
+            ("Seed", self.seed), ("Samples", self.samples), ("Spread", self.spread),
+        )):
+            form.addWidget(caption(name, control), 0, index)
+            form.addWidget(control, 1, index)
+            control.valueChanged.connect(self.refresh_status)
+        self.scenario_context = _note()
+        col.addWidget(self.scenario_context)
+        self.status = _note()
+        col.addWidget(self.status)
+
+        evidence, col = card()
+        layout.addWidget(evidence)
+        col.addWidget(label("Evidence inputs", "section"))
+        col.addWidget(_note("Each range is an independent uniform sampling assumption. "
+                            "Select a row to see its source and a measurement that could narrow the range."))
+        self.evidence = _table("Evidence inputs", ("Input", "Evidence basis", "Nominal", "Sampling range"), (0,))
+        col.addWidget(self.evidence)
+        self.evidence_detail = _note()
+        col.addWidget(self.evidence_detail)
+        self.evidence.selectionModel().currentChanged.connect(self._show_evidence)
+
+        histories, col = card()
+        layout.addWidget(histories)
+        self.channel = self._selector(col, "Time history", HISTORIES)
+        col.addWidget(_note("Shaded area shows the pointwise 5th–95th percentiles. Solid line shows the median."))
+        self.plot = _BandPlot()
+        col.addWidget(self.plot)
+        self.channel.currentIndexChanged.connect(self._show_history)
+
+        outcomes, col = card()
+        layout.addWidget(outcomes)
+        self.outcome = self._selector(col, "Outcome", OUTCOMES)
+        self.summary = _note()
+        col.addWidget(self.summary)
+        col.addWidget(label("Sensitivity ranking", "section"))
+        self.ranking = _table("Sensitivity ranking",
+                              ("Rank", "Input", "Spearman ρ", "Measurement to narrow the range"), (1, 3))
+        col.addWidget(self.ranking)
+        self.rank_note = _note()
+        col.addWidget(self.rank_note)
+        self.outcome.currentIndexChanged.connect(self._show_outcome)
+        self._show_history()
+        self._show_outcome()
+
+    @staticmethod
+    def _selector(layout, name, items):
+        row = QHBoxLayout()
+        layout.addLayout(row)
+        selector = QComboBox()
+        for key, (title, unit) in items.items():
+            selector.addItem(f"{title} ({unit})", key)
+        row.addWidget(caption(name, selector))
+        row.addWidget(selector)
+        row.addStretch()
+        return selector
+
+    def bind(self, project):
+        self._serial += 1
+        self.project = project
+        self.result = self._result_project = None
+        self._preview_components = None
+        self.refresh_status()
+        self._show_history()
+        self._show_outcome()
+
+    def _settings(self):
+        return self.samples.value(), self.seed.value(), self.spread.value()
+
+    def refresh_status(self, *_):
+        if self.project is None:
+            return
+        _, _, scale = self._settings()
+        scene = self.project.scenario
+        fault = "No fault" if scene.fault == "None" else f"{scene.fault} at {scene.fault_min:g} min"
+        self.scenario_context.setText(f"{scene.duration_min:g} min duration · {scene.ambient_c:g} °C ambient · {fault}")
+        if self.project.components != self._preview_components or scale != self._preview_scale or self._preview_error:
+            self._preview_components = deepcopy(self.project.components)
+            self._preview_scale = scale
+            self._preview_error = ""
+            try:
+                self._assumptions = assumptions_for(self.project, scale)
+            except ValueError as err:
+                self._assumptions = ()
+                self._preview_error = str(err)
+            self.evidence.model().replace([
+                (a.label, a.basis, f"{a.nominal:.5g} {a.unit}", f"{a.lower:.5g}–{a.upper:.5g} {a.unit}")
+                for a in self._assumptions
+            ])
+            if self._assumptions:
+                self.evidence.selectRow(0)
+            self._show_evidence()
+        self.run_button.setEnabled(self.job is None and not self._preview_error)
+        message = ""
+        if self.job:
+            message = ("Running the ensemble from a snapshot of the aircraft and settings."
+                       if self.job.serial == self._serial else "Finishing the ensemble for the previous aircraft.")
+        if self.result:
+            result = self.result
+            completed = f"{result.samples} samples · seed {result.seed} · spread {result.scale:g}×."
+            stale = (self.project != self._result_project
+                     or self._settings() != (result.samples, result.seed, result.scale))
+            if stale:
+                completed += " Inputs have changed. Run again to update the displayed results."
+            message = f"{message} {completed}".strip()
+        if self._preview_error:
+            message = f"{message} {self._preview_error}".strip()
+        self.status.setText(message or "Run an ensemble using the current aircraft and scenario.")
+
+    def _show_evidence(self, *_):
+        row = self.evidence.currentIndex().row()
+        if row < 0:
+            self.evidence_detail.setText("No evidence inputs to sample.")
+            return
+        item = self._assumptions[row]
+        self.evidence_detail.setText(f"{item.label}\n{item.source}\nMeasurement — {item.measurement}")
+
+    def start(self):
+        if not self.run_button.isEnabled():
+            return
+        self.job = _Job(self._serial, self.project, self._settings())
+        self.job.signals.done.connect(self._finish)
+        self.refresh_status()
+        QThreadPool.globalInstance().start(self.job)
+
+    def _finish(self, serial, result, error):
+        job = self.job
+        self.job = None
+        if serial == self._serial:
+            if error:
+                self.refresh_status()
+                old_status = self.status.text() if self.result else ""
+                self.status.setText(f"Ensemble failed. {error} {old_status}".strip())
+                return
+            self.result, self._result_project = result, job.project
+            self._show_history()
+            self._show_outcome()
+        self.refresh_status()
+
+    def _show_history(self, *_):
+        field = self.channel.currentData()
+        title, unit = HISTORIES[field]
+        if self.result is None:
+            self.plot.set_series((), None, title, unit, "Run an ensemble to see time histories.")
+        elif field == "soc_pct" and not self.result.outcomes["final_soc_pct"].observed:
+            self.plot.set_series((), None, title, unit, "Battery charge is unavailable without connected storage.")
+        else:
+            self.plot.set_series(self.result.times_min, getattr(self.result, field), title, unit, "")
+
+    def _show_outcome(self, *_):
+        self.ranking.model().replace([])
+        if self.result is None:
+            self.summary.setText("Run an ensemble to calculate outcome percentiles.")
+            self.rank_note.clear()
+            return
+        key = self.outcome.currentData()
+        outcome = self.result.outcomes[key]
+        _, unit = OUTCOMES[key]
+        no_storage = key in ("time_to_empty_min", "final_soc_pct") and not self.result.outcomes["final_soc_pct"].observed
+        if no_storage:
+            self.summary.setText("Unavailable without connected storage.")
+            self.rank_note.clear()
+            return
+        summary = ""
+        if outcome.observed:
+            summary = (f"5th percentile {outcome.p05:.4g} {unit} · Median {outcome.p50:.4g} {unit} · "
+                       f"95th percentile {outcome.p95:.4g} {unit}.")
+        if key == "time_to_empty_min":
+            censored = self.result.samples - outcome.observed
+            summary = (f"{outcome.observed} of {self.result.samples} runs reached empty. "
+                       f"{censored} still charged at scenario end. {summary}")
+            if outcome.observed:
+                summary += " Percentiles and ranking use runs that reached empty."
+        self.summary.setText(summary.strip())
+        if outcome.sensitivity:
+            self.ranking.model().replace([
+                (str(rank), entry.assumption.label, f"{entry.correlation:+.3f}", entry.assumption.measurement)
+                for rank, entry in enumerate(outcome.sensitivity, 1)
+            ])
+            message = "Sorted by absolute Spearman rank correlation."
+        elif not outcome.observed:
+            message = "Ranking unavailable because no depletion was observed."
+        else:
+            message = "Ranking needs varying inputs and outcomes across at least three observed runs."
+        self.rank_note.setText(message)

@@ -61,10 +61,12 @@ Condensed from the [market study](market-study.md), which gives each tool's pric
 
 In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1, including saved scenario model parameters and result checks; from 1.3, the model fingerprint and reproduction report for repeated studies, tolerant bench-CSV import, exact physics regression values and the no-battery display; all of 1.4 (Reset, interpolation in log Reynolds number and log drag, flagged steep segments, a speed margin that keeps the wing's root inside the data, and yield, safety-factor and lateral-torsional buckling checks with sourced strengths); all of 1.5 (the explained throttle experiment with lateral channels and an optional wings-level hold, golden-value flight tests and replay seeking); from 1.6, typed edits are kept on save and close, names from files are shown as plain text, every label uses the interface font, disabled and focused controls are visible, outlines reach 3:1 contrast, every input has an accessible name, and the palette is complete and pinned to the light scheme. The shell also provides named workspace routing, contextual help, licence notices and local exception reporting. A follow-up review of these commits found 13 more issues, all now fixed. The [changelog](../CHANGELOG.md) lists each change.
 
+**Systems uncertainty (1.2) is implemented.** The workspace displays sampled input ranges, outcome rankings and percentile bands. The outage example checks capacity sensitivity, censored depletion and the deterministic limit. [Worked example](uncertainty.md)
+
 **Suggested next steps.** The [next-steps page](next-steps.md) gives each task's problem, files and checks.
 
 1. 1.7: release groundwork after the owner chooses a licence. Include the third-party notices with the build.
-2. 1.2: evidence-weighted uncertainty.
+2. 2.1: electrical load analysis with schema migration, main and essential buses and priority load shedding.
 
 Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, landed in f24d012 and 30d355f.
 
@@ -149,7 +151,7 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SHELL-06 | Theme | Medium | The palette is partial, so Windows dark mode leaks into links and other roles. | Fixed in c4a2677 |
 | SHELL-08 | Release | Medium | Guides read documents from outside the package, which breaks packaged builds. | Open |
 | SHELL-09 | Code | Medium | Five chart classes duplicate about 300 lines with inconsistent ticks. | Open |
-| SHELL-10 | Code | Medium | Workspaces are addressed by numeric page indices; `science.py` calls private model functions. | Named workspace routing complete. Model inspector API pending. |
+| SHELL-10 | Code | Medium | Workspaces are addressed by numeric page indices; `science.py` calls private model functions. | Fixed with named workspace routing, project-change notification and shared public bus and battery-flow functions. |
 | SHELL-11 | CI | Medium | CI runs no lint, coverage or start-up smoke test. | Open |
 | SC-02 | Systems model | Gap | Battery capacity does not depend on discharge rate. A documented simplification, not a defect; see roadmap item 2.2. | Planned |
 

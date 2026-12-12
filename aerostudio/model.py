@@ -195,22 +195,30 @@ def analyze(project: Project) -> Metrics:
 
 
 @dataclass(frozen=True)
-class _Bus:
+class BusState:
+    """Total demand, generation and bay heat in watts, and cooling in W/K."""
+
     demand: float
     generation: float
     heat: float
     cooling: float
 
 
-def _bus(specs: list[Spec], fault: str) -> _Bus:
+def bus_state(specs: list[Spec], fault: str) -> BusState:
+    """Aggregate the enabled equipment after applying the named scenario fault."""
     active = [s for s in specs if not (fault == "Cooling failure" and s.cooling_w_k > 0)]
     generation = 0.0 if fault == "Generator outage" else sum(s.supply_w for s in active)
-    return _Bus(sum(s.power_w for s in active), generation,
-                sum(s.heat_fraction * s.power_w for s in active), sum(s.cooling_w_k for s in active))
+    return BusState(sum(s.power_w for s in active), generation,
+                    sum(s.heat_fraction * s.power_w for s in active), sum(s.cooling_w_k for s in active))
 
 
-def _flow(bus: _Bus, charge: float, battery_limit: float, capacity: float) -> tuple[float, float]:
-    """Return battery watts (positive charging) and unmet watts."""
+def battery_flow(
+    bus: BusState, charge: float, battery_limit: float, capacity: float,
+) -> tuple[float, float]:
+    """Return battery power (positive charging) and unmet demand, both in watts.
+
+    Battery charge and capacity are in watt-hours and the power limit is in watts.
+    """
     surplus = bus.generation - bus.demand
     if surplus > 0 and charge < capacity:
         return min(battery_limit, surplus), 0.0
@@ -220,17 +228,21 @@ def _flow(bus: _Bus, charge: float, battery_limit: float, capacity: float) -> tu
     return 0.0, 0.0
 
 
-def thermal_terms(bus, missing_w):
+def thermal_terms(bus, missing_w, passive_cooling_w_k=None):
     """Return served fraction, effective bay heat (W), and conductance (W/K)."""
+    if passive_cooling_w_k is None:
+        passive_cooling_w_k = PASSIVE_COOLING_W_K
     fraction = 1.0 - missing_w / bus.demand if bus.demand else 0.0
-    return fraction, bus.heat * fraction, PASSIVE_COOLING_W_K + bus.cooling * fraction
+    return fraction, bus.heat * fraction, passive_cooling_w_k + bus.cooling * fraction
 
 
-def temperature_after(temp, ambient, heat, conductance, seconds):
+def temperature_after(temp, ambient, heat, conductance, seconds, thermal_capacity_j_k=None):
     """Exact update over a constant-input segment of the bay model."""
+    if thermal_capacity_j_k is None:
+        thermal_capacity_j_k = THERMAL_CAPACITY_J_K
     equilibrium = ambient + heat / conductance
     return equilibrium + (temp - equilibrium) * math.exp(
-        -conductance * seconds / THERMAL_CAPACITY_J_K)
+        -conductance * seconds / thermal_capacity_j_k)
 
 
 def model_inputs(project: Project) -> dict:
@@ -261,18 +273,30 @@ def model_inputs(project: Project) -> dict:
 
 def simulate(project: Project) -> Run:
     """Sample every 30 s plus run endpoints, fault transitions and battery limits."""
-    budget = analyze(project)
-    scene = project.scenario
+    validate(project)
     specs = [effective_spec(p) for p in project.components if p.enabled]
-    normal = _bus(specs, "None")
-    failed = _bus(specs, scene.fault)
-    limit = sum(s.battery_limit_w for s in specs)
-    capacity = budget.battery_wh
+    return simulate_resolved(project.scenario, specs, THERMAL_CAPACITY_J_K, PASSIVE_COOLING_W_K)
+
+
+def sample_times(scene: Scenario) -> tuple[float, ...]:
+    """Return the common time grid for a validated scenario, before battery events."""
     times = {index * SAMPLE_STEP_MIN for index in range(math.ceil(scene.duration_min / SAMPLE_STEP_MIN))}
     times.add(scene.duration_min)
     if scene.fault != "None" and scene.fault_min <= scene.duration_min:
         times.add(scene.fault_min)
+    return tuple(sorted(times))
 
+
+def simulate_resolved(
+    scene: Scenario, specs: list[Spec], thermal_capacity_j_k: float, passive_cooling_w_k: float,
+) -> Run:
+    """Solve a validated scenario with enabled equipment and positive bay constants."""
+    normal = bus_state(specs, "None")
+    failed = bus_state(specs, scene.fault)
+    limit = sum(s.battery_limit_w for s in specs)
+    capacity = 0.0
+    for spec in specs:
+        capacity += spec.capacity_wh
     charge = capacity
     temp = peak = scene.ambient_c
     unserved_wh = 0.0
@@ -281,7 +305,7 @@ def simulate(project: Project) -> Run:
 
     def state():
         bus = failed if now >= scene.fault_min else normal
-        rate, missing = _flow(bus, charge, limit, capacity)
+        rate, missing = battery_flow(bus, charge, limit, capacity)
         return bus, rate, missing
 
     def sample():
@@ -289,7 +313,7 @@ def simulate(project: Project) -> Run:
         soc = 100.0 * charge / capacity if capacity else 0.0
         samples.append(Sample(now, soc, temp, bus.demand, bus.generation, missing))
 
-    for target in sorted(times):
+    for target in sample_times(scene):
         while now < target:
             bus, rate_w, missing_w = state()
             duration = target - now
@@ -299,8 +323,8 @@ def simulate(project: Project) -> Run:
             elif rate_w > 0:
                 time_to_limit = 60 * (capacity - charge) / rate_w
             duration = min(duration, time_to_limit)
-            _, heat, conductance = thermal_terms(bus, missing_w)
-            temp = temperature_after(temp, scene.ambient_c, heat, conductance, duration * 60)
+            _, heat, conductance = thermal_terms(bus, missing_w, passive_cooling_w_k)
+            temp = temperature_after(temp, scene.ambient_c, heat, conductance, duration * 60, thermal_capacity_j_k)
             peak = max(peak, temp)
             unserved_wh += missing_w * duration / 60
             if duration == time_to_limit:

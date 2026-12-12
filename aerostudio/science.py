@@ -88,9 +88,9 @@ def _power(project, budget, samples, index, mode, depth):
     scene = project.scenario
     s = samples[index] if samples else None
     fault = scene.fault if s and s.time_min >= scene.fault_min else "None"
-    bus = model._bus(specs, fault)
+    bus = model.bus_state(specs, fault)
     energy = budget.battery_wh * s.soc_pct / 100 if s else budget.battery_wh
-    flow, missing = model._flow(bus, energy, limit, budget.battery_wh)
+    flow, missing = model.battery_flow(bus, energy, limit, budget.battery_wh)
     served, heat, conductance = model.thermal_terms(bus, missing)
     deficit = bus.demand - bus.generation
     reserve = _reserve(energy, limit, deficit)

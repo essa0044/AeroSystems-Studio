@@ -17,6 +17,7 @@ The [roadmap](docs/roadmap.md) sets out the market position, the phased plan and
 
 ## Engineering workspaces
 
+- **Uncertainty** samples equipment and bay ratings using ranges tied to their evidence. Replay a study with the same seed, inspect the middle 90% of predictions, and see which measurement could narrow an outcome. The included generator-outage example compares the distribution with a hand-calculated battery depletion time. [Worked uncertainty experiment](docs/uncertainty.md)
 - **Equipment library** lets you search civilian avionics, sensors, fans, storage and power sources. Select a field to see its value, unit, source and operating condition. One click installs the equipment in the current aircraft. [Catalogue guide](docs/component-data.md)
 - **Trade studies** runs a matrix of ambient temperatures and fault times. Compare histories, inspect the exact case, find when limits are crossed, import a bench CSV and export the complete experiment for a teammate. [Worked instrumentation-bench example](docs/workbench-guide.md)
 - **Aerodynamics** combines a standard-atmosphere model with 76 measured lift and drag points across five wind-tunnel runs. Explore an Eppler E387 section, solve for level lift, and export a force estimate within the data envelope. [Measurements, terms and interpolation accuracy](docs/aerodynamics-data.md)

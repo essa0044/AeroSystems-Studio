@@ -67,5 +67,10 @@ WORKSPACES = (
         "Explore bending and deflection of a loaded bench cantilever",
         guide_topic="Structural materials", identity="Mechanics   /   Laboratory fixture",
     ),
+    Workspace(
+        "uncertainty", "uncertainty", "ENGINEERING", "Uncertainty", "Systems uncertainty",
+        "See how uncertainty in equipment ratings affects battery endurance and bay temperature",
+        guide_topic="Systems uncertainty",
+    ),
 )
 WORKSPACES_BY_KEY = {workspace.key: workspace for workspace in WORKSPACES}

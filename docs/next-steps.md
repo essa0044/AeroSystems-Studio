@@ -39,13 +39,15 @@ The shared branch includes the survey scenario version check (FS-6) and the desk
 
 `pyproject.toml` and an entry point; include the [third-party notices](third-party-notices.md) and required licence texts in the build; guides that load from inside the package (SHELL-08); package data that includes `aerostudio/assets/` (the theme's arrows and tick) and `aerostudio/data/`; and a PyInstaller build with a start-up smoke test, lint and coverage in CI (SHELL-11).
 
-### 2. Evidence-weighted uncertainty (1.2)
+### 2. Electrical load analysis (2.1)
 
-Turn each input's evidence basis into an uncertainty and propagate it through the systems solver with a seeded Monte Carlo run. The roadmap row lists the acceptance checks.
+The first Phase 2 systems milestone adds main and essential buses, flight phases and priority load shedding. Begin with a schema-1 migration test against the existing generator-outage example. Preserve its 390 W connected load and 15 Wh of unmet energy when the new settings use legacy behavior. Then compare a two-bus example against a hand-built load table. [Phase 2 scope](roadmap.md#phase-2--systems-realism)
 
-### Smaller open items
+## Recently completed
 
-Five chart classes duplicate about 300 lines (SHELL-09), and `science.py` calls private model functions (SHELL-10). The roadmap's review log lists the remaining low-severity findings.
+**Systems uncertainty (1.2)** runs seeded ensembles from the Uncertainty workspace and ranks the input measurements for each outcome. The shipped outage guide uses 512 draws with seed 57. [Reproduce the example](uncertainty.md)
+
+The workspace registry, project-change notification and public model functions for the equation inspector complete SHELL-10. The duplicated chart code (SHELL-09) and the other open findings are tracked in the [review log](roadmap.md).
 
 ## Decisions for the owner
 

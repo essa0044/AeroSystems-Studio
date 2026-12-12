@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
                                QMainWindow, QMenu, QMessageBox, QStackedWidget,
@@ -19,6 +19,7 @@ from .help_menu import install_help_menu
 from .library_panel import LibraryPanel
 from .study_panel import StudyPanel
 from .structures_panel import StructurePanel
+from .uncertainty_panel import UncertaintyPanel
 from .theme import button, label, warn
 from .workspaces import DEFAULT_WORKSPACE, WORKSPACES, WORKSPACES_BY_KEY
 
@@ -28,6 +29,8 @@ PAGES = [(workspace.label, workspace.title, workspace.caption) for workspace in 
 
 
 class Studio(QMainWindow):
+    project_changed = Signal(object)
+
     def __init__(self):
         super().__init__()
         self.setMinimumSize(900, 600)
@@ -116,6 +119,7 @@ class Studio(QMainWindow):
         self.studies = StudyPanel()
         self.aero = AeroLabPanel()
         self.structures = StructurePanel()
+        self.uncertainty = UncertaintyPanel()
         self._workspace_by_panel = {}
         for workspace in WORKSPACES:
             panel = getattr(self, workspace.panel)
@@ -123,6 +127,11 @@ class Studio(QMainWindow):
             self._workspace_by_panel[panel] = workspace
         self.editor.changed.connect(self.changed)
         self.experiments.changed.connect(self.changed)
+        self.project_changed.connect(self.update_payload)
+        self.project_changed.connect(self.experiments.redraw)
+        self.project_changed.connect(self.studies.refresh_status)
+        self.project_changed.connect(self.uncertainty.refresh_status)
+        self.project_changed.connect(self.structures.bind)
         self.architecture.selected.connect(self.inspect_part)
         self.experiments.open_survey.connect(lambda: self.show_workspace("survey"))
         self.library.install_requested.connect(self.install_from_library)
@@ -136,6 +145,7 @@ class Studio(QMainWindow):
         self.experiments.bind(project)
         self.studies.bind(project)
         self.structures.bind(project)
+        self.uncertainty.bind(project)
         self.update_payload()
         self.show_workspace(DEFAULT_WORKSPACE)
 
@@ -187,10 +197,7 @@ class Studio(QMainWindow):
 
     def changed(self):
         self.dirty = True
-        self.update_payload()
-        self.experiments.redraw()
-        self.studies.refresh_status()
-        self.structures.bind(self.project)
+        self.project_changed.emit(self.project)
         self.refresh_title()
 
     def refresh_title(self):

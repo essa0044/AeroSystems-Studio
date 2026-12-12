@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = {
     "Start a study": "workbench-guide.md",
+    "Systems uncertainty": "uncertainty.md",
     "Model evidence": "model-evidence.md",
     "Equipment data": "component-data.md",
     "Airfoil measurements": "aerodynamics-data.md",
