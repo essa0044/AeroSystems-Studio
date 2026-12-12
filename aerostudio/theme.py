@@ -27,6 +27,18 @@ def sized_font(base, points):
     return font
 
 
+def signed(value, digits=1):
+    """Signed readout that never shows a negative zero."""
+    value = round(value, digits) or 0.0
+    return f"{value:+.{digits}f}"
+
+
+def bearing(degrees, pad=False):
+    """Compass reading in [0, 360) after rounding, so 359.96° reads 0.0°."""
+    value = round(degrees % 360, 1) % 360 or 0.0
+    return f"{value:05.1f}" if pad else f"{value:.1f}"
+
+
 def plain_tooltip(text):
     """Tooltip markup that shows text exactly as written, so names from files are never read as markup."""
     return "<p style='white-space:pre'>" + html.escape(text).replace("\n", "<br>") + "</p>"

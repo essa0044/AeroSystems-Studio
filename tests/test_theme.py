@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QFontDatabase, QFontInfo
 from PySide6.QtWidgets import QApplication
 
-from aerostudio.theme import UI_FONTS, apply_theme, ui_font
+from aerostudio.theme import UI_FONTS, apply_theme, bearing, signed, ui_font
 
 
 class ThemeFontTests(unittest.TestCase):
@@ -45,6 +45,18 @@ class ThemeFontTests(unittest.TestCase):
             self.app.setStyle(style)
             self.app.setPalette(palette)
             self.app.setFont(font)
+
+
+
+class ReadoutTests(unittest.TestCase):
+    def test_signed_and_bearing_readouts_never_show_negative_zero_or_360(self):
+        self.assertEqual(signed(-0.04), "+0.0")
+        self.assertEqual(signed(-0.3, 0), "+0")
+        self.assertEqual(signed(-1.26), "-1.3")
+        self.assertEqual(signed(31.72), "+31.7")
+        self.assertEqual(bearing(359.96, pad=True), "000.0")
+        self.assertEqual(bearing(-7.5), "352.5")
+        self.assertEqual(bearing(13.3, pad=True), "013.3")
 
 
 if __name__ == "__main__":

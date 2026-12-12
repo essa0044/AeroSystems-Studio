@@ -28,7 +28,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - The Cessna flight's wind control reads "kt from 270°" instead of "kt east", which read like the aviation convention for a wind from the east (FS-4).
 - Cessna flight samples have exact whole-second times. They used to accumulate 1/60 s steps, giving times such as 6.9999999999999805 in the CSV (FS-5).
 - A misspelt evidence status in the component catalogue now stops the catalogue loading, instead of silently skipping the rule that manufacturer and derived values cite a source (part of SC-04).
-- Survey readouts never show a negative zero such as -0.0 m, and a heading just west of north reads 000.0° instead of 360.0°.
+- Survey and Cessna flight readouts never show a negative zero such as -0.0 m or -0 ft/min, and a heading just west of north reads 000.0° instead of 360.0°.
 - Names and IDs read from project files are shown as plain text, never interpreted as markup, in labels, confirmations, tooltips and error messages (SHELL-17).
 - When Inter is not installed, the application uses the first installed interface font instead of an arbitrary fallback. Labels painted in the 3D view, the replays and the charts follow the same font (SHELL-13).
 
@@ -36,7 +36,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 
 - Exact regression values pin the systems solver: bay temperatures, a battery refill time, a battery power limit and the figures quoted in the README and guides. Each of eight deliberate physics changes now fails a test; five of six used to pass. A table of 23 malformed project files checks that each is rejected with a reason (SC-04).
 - Golden values from JSBSim 1.3.3 pin the Cessna flights: the default throttle reduction's height loss, heading, bank and drift at 40 s; a straight, level 90 s with trim held; and the eastward drift in a 15 kt wind. A wind applied in the opposite direction, or a trim of the longitudinal axis only, now fails a test; the first used to pass (FS-3).
-- The suite grows from 63 to 140 tests. New tests include an independent Runge–Kutta check of every steering method, GUI tests that type without pressing Enter, and checks on rendered charts for note placement, legend fit and contrast.
+- The suite grows from 63 to 142 tests. New tests include an independent Runge–Kutta check of every steering method, GUI tests that type without pressing Enter, and checks on rendered charts for note placement, legend fit and contrast.
 
 ### Known issues
 

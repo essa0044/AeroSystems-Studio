@@ -1,5 +1,6 @@
 import os
 import unittest
+from dataclasses import replace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -70,3 +71,19 @@ class FlightReplayTests(unittest.TestCase):
         finally:
             widget.close()
             app.processEvents()
+
+    def test_readout_never_shows_negative_zero_or_360(self):
+        app = QApplication.instance() or QApplication([])
+        run = run_flight(FlightCase(duration_s=15, power_step=False))
+        first = replace(run.samples[0], vertical_speed_fpm=-0.3, pitch_deg=-0.04, bank_deg=-0.02, heading_deg=359.97)
+        widget = FlightReplay()
+        try:
+            widget.set_result(replace(run, samples=(first, *run.samples[1:])))
+            widget.slider.setValue(1000)
+            widget.slider.setValue(0)
+            app.processEvents()
+            text = widget.live.text()
+            for reading in ("+0 ft/min", "Heading 000.0°T", "Pitch +0.0°", "Bank +0.0°"):
+                self.assertIn(reading, text)
+        finally:
+            widget.close()

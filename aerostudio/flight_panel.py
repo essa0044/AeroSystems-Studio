@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from .flight import DT_HZ, MODEL_NAME, MODEL_SOURCE, FlightCase, FlightResult, run_flight
 from .flight_replay import FlightReplay
-from .theme import sized_font
+from .theme import bearing, signed, sized_font
 
 
 class _Signals(QObject):
@@ -343,13 +343,13 @@ class FlightPanel(QWidget):
             f"At {s.time_s:.0f} s, true airspeed is {s.true_airspeed_m_s:.2f} m/s and air density is "
             f"{s.density_kg_m3:.4f} kg/m³. Dynamic pressure q = ½ρV² = {s.dynamic_pressure_pa:,.0f} Pa. "
             f"The aerodynamic model combines q, geometry and force coefficients. Angle of attack is "
-            f"{s.alpha_deg:+.2f}° relative to the airflow. Pitch is {s.pitch_deg:+.2f}° relative to the horizon.\n\n"
+            f"{signed(s.alpha_deg, 2)}° relative to the airflow. Pitch is {signed(s.pitch_deg, 2)}° relative to the horizon.\n\n"
             f"Throttle command is {100*s.throttle:.1f}%, engine speed is {s.engine_rpm:,.0f} rpm and elevator "
-            f"deflection is {s.elevator_deg:+.2f}°. Air flows east at {max(0,s.east_wind_kt):.1f} kt. "
+            f"deflection is {signed(s.elevator_deg, 2)}°. Air flows east at {max(0,s.east_wind_kt):.1f} kt. "
             "The pilot weighs 180 lb, the initial fuel load is 200 lb, and the atmosphere is standard.\n\n"
-            f"Heading is {s.heading_deg:.1f}° true and the ground track is {s.ground_track_deg:.1f}°. Sideslip is "
-            f"{s.sideslip_deg:+.2f}°, positive when the airflow arrives from the right. The aileron command is "
-            f"{100*s.aileron_cmd_norm:+.1f}%, positive rolling right. {self._lateral_note()}\n\n"
+            f"Heading is {bearing(s.heading_deg)}° true and the ground track is {bearing(s.ground_track_deg)}°. "
+            f"Sideslip is {signed(s.sideslip_deg, 2)}°, positive when the airflow arrives from the right. The aileron command is "
+            f"{signed(100*s.aileron_cmd_norm)}%, positive rolling right. {self._lateral_note()}\n\n"
             "JSBSim integrates six degrees of freedom at 60 Hz. The camera follows the recorded geographic "
             "position with fixed bearing. The illustrative exterior interpolates pitch, bank and true heading "
             "between one-second samples. The synthetic fields are level at sea level. The inset shows the full "
@@ -361,7 +361,7 @@ class FlightPanel(QWidget):
         if case.wings_level:
             return ("The wings-level hold moves the ailerons to keep the bank near zero, so a throttle change "
                     "leaves the heading almost unchanged.")
-        return (f"Trim holds {100*first.aileron_cmd_norm:+.1f}% aileron against the propeller's torque reaction, which "
+        return (f"Trim holds {signed(100*first.aileron_cmd_norm)}% aileron against the propeller's torque reaction, which "
                 f"rolls the aircraft left, and the pilot in the left seat, which puts the CG "
                 f"{abs(self.result.cg_y_in):.2f} in left of the centreline. The ailerons and rudder stay there, so a "
                 "lower power setting rolls and yaws the aircraft to the right.")
@@ -385,9 +385,9 @@ class FlightPanel(QWidget):
         heading = channel_values(self.result, "heading_deg")
         summary = (
             f"Current run · {case.payload_kg:.1f} kg baggage · {self.result.mass_kg:.1f} kg initial gross mass · "
-            f"CG {self.result.cg_in:.1f} in aft of datum · Δ altitude {last.altitude_ft-first.altitude_ft:+.0f} ft · "
-            f"Δ airspeed {last.airspeed_kcas-first.airspeed_kcas:+.1f} kt · "
-            f"Δ heading {heading[-1]-heading[0]:+.1f}°"
+            f"CG {self.result.cg_in:.1f} in aft of datum · Δ altitude {signed(last.altitude_ft-first.altitude_ft, 0)} ft · "
+            f"Δ airspeed {signed(last.airspeed_kcas-first.airspeed_kcas)} kt · "
+            f"Δ heading {signed(heading[-1]-heading[0])}°"
         )
         if self.chart.previous:
             prior = self.previous.case

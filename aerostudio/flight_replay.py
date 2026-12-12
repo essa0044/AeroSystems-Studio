@@ -7,7 +7,7 @@ from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 
-from .theme import sized_font
+from .theme import bearing, signed, sized_font
 from .viewport import aircraft_faces
 
 
@@ -274,8 +274,9 @@ class FlightReplay(QWidget):
             return
         self.shown_sample = i
         self.live.setText(f"Sample {s.time_s:.0f} s   ·   {s.altitude_ft:,.0f} ft MSL   ·   "
-                          f"{s.airspeed_kcas:.1f} KCAS   ·   {s.vertical_speed_fpm:+.0f} ft/min   ·   "
-                          f"Heading {s.heading_deg:05.1f}°T   ·   Pitch {s.pitch_deg:+.1f}°   ·   Bank {s.bank_deg:+.1f}°")
+                          f"{s.airspeed_kcas:.1f} KCAS   ·   {signed(s.vertical_speed_fpm, 0)} ft/min   ·   "
+                          f"Heading {bearing(s.heading_deg, pad=True)}°T   ·   Pitch {signed(s.pitch_deg)}°   ·   "
+                          f"Bank {signed(s.bank_deg)}°")
         self.sampled.emit(i)
 
     def pause(self):
