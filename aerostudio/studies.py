@@ -286,6 +286,36 @@ def _changed_ratings(path, project):
     return lines
 
 
+SUMMARY_COLUMNS = (("peak_temp_c", "°C"), ("final_soc_pct", "%"), ("energy_unserved_wh", "Wh"))
+
+
+def _reproduction_report(path, study):
+    """One line comparing the repeated case summaries with an exported cases.csv (review finding SHELL-14)."""
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as file:
+            exported = {row["case"]: row for row in csv.DictReader(file)}
+        worst = None  # (difference, case, column, unit)
+        for case in study.cases:
+            row = exported.pop(case.key)
+            for column, unit in SUMMARY_COLUMNS:
+                if column == "final_soc_pct" and not case.has_storage:
+                    continue  # no battery: the export leaves charge blank
+                difference = abs(float(row[column]) - getattr(case.run, column))
+                if worst is None or difference > worst[0]:
+                    worst = (difference, case.key, column, unit)
+    except FileNotFoundError:
+        return ""  # only the aircraft and settings were extracted
+    except (OSError, ValueError, KeyError, csv.Error):
+        return "The exported cases.csv could not be compared with the repeated cases."
+    if exported:
+        return "The exported cases.csv lists cases that the repeated study does not."
+    if worst is None or worst[0] == 0:
+        cases = "The repeated case matches" if len(study.cases) == 1 else f"All {len(study.cases)} cases match"
+        return f"{cases} the exported cases.csv exactly."
+    difference, key, column, unit = worst
+    return f"Largest difference from the exported cases.csv: {difference:.3g} {unit} in {key} {column}."
+
+
 def main():
     parser = argparse.ArgumentParser(description="Repeat an exported AeroSystems Studio study.")
     parser.add_argument("aircraft", type=Path)
@@ -330,6 +360,9 @@ def main():
         for note in notes:
             print(f"Note: {note}", file=sys.stderr)
         print(f"Exported {len(study.cases)} cases for {study.aircraft.name}.")
+        report = _reproduction_report(args.settings.parent / "cases.csv", study)
+        if report:
+            print(report)
     except (OSError, ValueError, TypeError, KeyError, csv.Error) as error:
         parser.exit(2, f"{error}\n")
 

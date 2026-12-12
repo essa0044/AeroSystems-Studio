@@ -174,8 +174,11 @@ class ModelFingerprintTests(unittest.TestCase):
         with patch.object(model, "SOLVER_VERSION", model.SOLVER_VERSION + 1):
             self.assertNotEqual(studies.model_fingerprint(project), base)
 
-    def export_and_rerun(self, edit_settings=None, **changes):
-        """Export a study, extract it, then repeat it with the model changed. Returns exit code and stderr."""
+    def export_and_rerun(self, edit_settings=None, edit_cases=None, **changes):
+        """Export a study, extract it, then repeat it with the model changed.
+
+        Returns the exit code, stderr and stdout, and whether the repeat was written.
+        """
         study = studies.run_study(model.default_project(), studies.Recipe((20,), (10,)))
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -186,9 +189,17 @@ class ModelFingerprintTests(unittest.TestCase):
                 settings = json.loads((root/"study.json").read_text(encoding="utf-8"))
                 edit_settings(settings)
                 (root/"study.json").write_text(json.dumps(settings), encoding="utf-8")
+            if edit_cases:
+                with open(root/"cases.csv", encoding="utf-8", newline="") as file:
+                    rows = list(csv.DictReader(file))
+                edit_cases(rows)
+                with open(root/"cases.csv", "w", encoding="utf-8", newline="") as file:
+                    writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+                    writer.writeheader()
+                    writer.writerows(rows)
             argv = ["aerostudio.studies", str(root/"aircraft.json"), str(root/"study.json"), str(root/"repeat.zip")]
-            stderr = io.StringIO()
-            with patch.object(sys, "argv", argv), redirect_stderr(stderr), redirect_stdout(io.StringIO()):
+            stderr, stdout = io.StringIO(), io.StringIO()
+            with patch.object(sys, "argv", argv), redirect_stderr(stderr), redirect_stdout(stdout):
                 with patch.dict(model.CATALOG, changes.get("catalog", {})), \
                         patch.object(model, "THERMAL_CAPACITY_J_K", changes.get("capacity", model.THERMAL_CAPACITY_J_K)):
                     try:
@@ -196,31 +207,43 @@ class ModelFingerprintTests(unittest.TestCase):
                         code = 0
                     except SystemExit as exit:
                         code = exit.code
-            return code, stderr.getvalue(), (root/"repeat.zip").exists()
+            return code, stderr.getvalue(), stdout.getvalue(), (root/"repeat.zip").exists()
 
     def test_repeat_refuses_changed_catalogue_ratings_and_names_them(self):
         avionics = model.CATALOG["avionics"]
-        code, message, written = self.export_and_rerun(catalog={"avionics": replace(avionics, power_w=150.0)})
+        code, message, _, written = self.export_and_rerun(catalog={"avionics": replace(avionics, power_w=150.0)})
         self.assertEqual(code, 2)
         self.assertFalse(written)
         self.assertIn("Equipment ratings, solver constants or the solver version differ", message)
         self.assertIn("Avionics computer power_w: 145 -> 150 W", message)
 
     def test_repeat_refuses_changed_solver_constants(self):
-        code, message, written = self.export_and_rerun(capacity=12000.0)
+        code, message, _, written = self.export_and_rerun(capacity=12000.0)
         self.assertEqual(code, 2)
         self.assertFalse(written)
         self.assertIn("solver constants", message)
 
     def test_repeat_notes_an_older_bundle_or_another_version(self):
-        code, message, written = self.export_and_rerun(lambda s: s.pop("model_fingerprint"))
+        code, message, _, written = self.export_and_rerun(lambda s: s.pop("model_fingerprint"))
         self.assertEqual((code, written), (0, True))
         self.assertIn("exported before model fingerprints", message)
-        code, message, written = self.export_and_rerun(lambda s: s.update(studio_version="9.9.9"))
+        code, message, _, written = self.export_and_rerun(lambda s: s.update(studio_version="9.9.9"))
         self.assertEqual((code, written), (0, True))
         self.assertIn("exported by Studio 9.9.9", message)
-        code, message, written = self.export_and_rerun()
+        code, message, _, written = self.export_and_rerun()
         self.assertEqual((code, message, written), (0, "", True))
+
+    def test_repeat_reports_how_closely_it_matches_the_exported_cases(self):
+        code, _, output, _ = self.export_and_rerun()
+        self.assertEqual(code, 0)
+        self.assertIn("The repeated case matches the exported cases.csv exactly.", output)
+
+        def warmer(rows):
+            rows[0]["peak_temp_c"] = str(float(rows[0]["peak_temp_c"]) + 0.5)
+
+        code, _, output, _ = self.export_and_rerun(edit_cases=warmer)
+        self.assertEqual(code, 0)
+        self.assertIn("Largest difference from the exported cases.csv: 0.5 °C in C01 peak_temp_c.", output)
 
 
 if __name__ == "__main__":
