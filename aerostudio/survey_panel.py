@@ -517,7 +517,7 @@ class SurveyPanel(QWidget):
         row.addWidget(self.scenario_menu, 1, 3)
         self.compare = QCheckBox("Compare all steering methods")
         self.compare.setToolTip("Fly every steering method in the same wind and starting geometry.")
-        row.addWidget(self.compare, 1, 4)
+        row.addWidget(self.compare, 2, 0, 1, 4)  # its own row, so the grid keeps its width
         self.file_status = label("", "muted")
         self.file_status.setTextFormat(Qt.TextFormat.PlainText)
         self.file_status.setWordWrap(True)

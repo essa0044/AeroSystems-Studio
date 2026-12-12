@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QSlider
+from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
 from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES
 from aerostudio.survey_panel import SurveyPanel
@@ -136,6 +136,21 @@ class SurveyPanelTests(unittest.TestCase):
     def pause(self):
         if self.panel.timer.isActive():
             self.panel.play.click()
+
+    def test_comparison_controls_do_not_widen_the_page(self):
+        # Studio's 900 px minimum window leaves the page about 675 px; the controls must still fit.
+        content = self.panel.findChild(QScrollArea).widget()
+
+        def narrowest():
+            self.app.processEvents()
+            return content.minimumSizeHint().width()
+
+        with_checkbox = narrowest()
+        self.panel.compare.hide()
+        self.assertEqual(with_checkbox, narrowest())
+        self.panel.compare.show()
+        self.panel.compare.setChecked(True)
+        self.assertLessEqual(narrowest(), with_checkbox)
 
     def test_compare_mode_flies_every_method_and_keeps_the_playhead(self):
         p = self.panel
