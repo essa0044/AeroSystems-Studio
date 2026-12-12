@@ -10,7 +10,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 
 - **Steering comparison in Survey flight.** Tick *Compare all steering methods* to fly every method with the same airspeed, starting geometry and wind. The map draws every track. A cross-track error chart shows the lane tolerance as a band with dotted edges, drawn with at least 3:1 contrast; click the chart to move the playhead. A table gives each aircraft's peak, RMS and final error, time outside the tolerance and settling time. A method counts as settled only once its error stays inside the tolerance for 16 s to the end of the run, or for a full 180 s cycle in variable wind. The comparison exports to CSV with units in the column names.
 - **Line tracking**, a fourth steering method. It aims at its lane 150 m ahead and turns at no more than 3°/s.
-- **Documentation:** the [roadmap](docs/roadmap.md), the [market study](docs/market-study.md) and the [code review](docs/review-2026-12.md).
+- **Documentation:** the [roadmap](docs/roadmap.md), the [market study](docs/market-study.md) and the [code review](docs/review-2026-12.md), including a follow-up review of this branch's commits.
 
 ### Fixed
 
@@ -28,4 +28,8 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 
 ### Tests
 
-- The suite grows from 63 to 93 tests. New tests include an independent Runge–Kutta check of every steering method and GUI tests that type without pressing Enter.
+- The suite grows from 63 to 110 tests. New tests include an independent Runge–Kutta check of every steering method, GUI tests that type without pressing Enter, and checks on rendered charts for note placement, legend fit and contrast.
+
+### Known issues
+
+- With `python -X faulthandler`, the test process reports an access violation on a native thread after the suite has finished and reported OK. The exit code is 0, and the same happens at 4711275, before this branch.

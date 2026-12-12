@@ -4,6 +4,8 @@
 
 ## Summary
 
+*As found by the review of commit 4711275. The [review log](#review-log) and the [changelog](../CHANGELOG.md) show what has been fixed since.*
+
 Studio's models are numerically sound and honestly documented. Every figure quoted in the README and guides reproduces exactly. The systems solver matches an independent fine-step reference to 5e-9 °C, the survey integrator stays within 0.09 m of RK4 over 300 s, the atmosphere matches the 1976 standard to 1e-6 Pa, and JSBSim runs are bit-for-bit reproducible.
 
 What holds Studio back is trust plumbing and reach. A study fingerprint misses catalogue and solver changes, most deliberate physics changes still pass the test suite, typed edits can be lost on save, there is no licence or package, and the evidence theme does not yet pay off in features users can act on: uncertainty, side-by-side comparison, and scoring predictions against measurements.
@@ -57,7 +59,15 @@ Condensed from the [market study](market-study.md), which gives each tool's pric
 
 ### Phase 1 — Trust and the comparison lab
 
-In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, the no-battery display; from 1.4, Reset; from 1.5, replay seeking; from 1.6, typed edits are kept on save and close. The [changelog](../CHANGELOG.md) lists each change.
+In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, the no-battery display; from 1.4, Reset; from 1.5, replay seeking; from 1.6, typed edits are kept on save and close, names from files are shown as plain text, and every label uses the interface font. A follow-up review of these commits found 13 more issues, all now fixed. The [changelog](../CHANGELOG.md) lists each change.
+
+**Suggested next steps.**
+
+1. 1.3: the model fingerprint (SC-01) and exact physics regression values (SC-04), which protect every study result.
+2. 1.5: explain the default throttle turn (FS-1) and add golden-value flight tests (FS-3). Branch `claude/wip-flight-turn` holds an unverified start in `aerostudio/flight.py`: a wings-level hold option, and sideslip, ground-track and aileron channels. Its explanation still has to be checked, and it needs tests and controls in the Cessna flight page before it can be merged.
+3. 1.3 and 1.4: tolerant bench-CSV import (SC-03), a warning where interpolation crosses the laminar-bubble jump, and a stall margin (ENG-AERO-3, ENG-AERO-4), and the structures pass criteria (ENG-STR-1).
+4. 1.6: disabled and focus states, input contrast, accessible names and a complete palette (SHELL-03 to SHELL-06).
+5. 1.7: packaging, which waits on the licence decision below.
 
 | Work | Why | How to check it |
 | --- | --- | --- |
@@ -116,7 +126,7 @@ In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except v
 
 ## Review log
 
-Confirmed findings from the December 2026 review. An independent verifier reproduced each high and medium finding. The [full review](review-2026-12.md) gives the evidence, reproduction steps and verifier notes for all 53 findings, including the low-severity ones. Status changes as fixes land; each fixing commit names the ID.
+Confirmed findings from the December 2026 review. An independent verifier reproduced each high and medium finding. The [full review](review-2026-12.md) gives the evidence, reproduction steps and verifier notes for all 53 findings, including the low-severity ones. Status changes as fixes land; each fixing commit names the ID. A [follow-up review](review-2026-12.md#follow-up-review-of-the-landed-commits) of the commits on this branch found 13 more issues, all now fixed.
 
 | ID | Area | Severity | Finding | Status |
 | --- | --- | --- | --- | --- |
@@ -124,7 +134,7 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SC-01 | Trade studies | Medium | The study fingerprint covers the project file only: catalogue or solver changes go undetected, `studio_version` is not checked, and cosmetic edits (480 against 480.0, labels) trip it. | Open |
 | SC-03 | Trade studies | Medium | Bench-CSV import rejects `;` and tab delimiters, spaces after commas, trailing empty columns and comment lines with a misleading message, and silently drops extra fields. | Open |
 | SC-04 | Tests | Medium | Five of six deliberate physics changes (no charging, halved bay capacity, Euler step, unscaled heat, unscaled fan cooling, higher passive conductance) pass the suite. | Open |
-| SC-05 | Systems lab | Medium | With no battery connected the lab reports "Final charge 0.0 %" and draws a flat zero line. | Fixed in de1b720 |
+| SC-05 | Systems lab | Medium | With no battery connected the lab reports "Final charge 0.0 %" and draws a flat zero line. | Fixed in de1b720, 72fda7f and 1ef7bec |
 | FS-1 | Cessna flight | Medium | The default throttle experiment enters an unexplained descending right turn (heading 31.7° and −256 ft at 40 s). | Open |
 | FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Fixed in 61c132c |
 | FS-3 | Tests | Medium | No golden-value JSBSim tests; a mirrored-wind change passes. | Open |
@@ -143,4 +153,4 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SHELL-11 | CI | Medium | CI runs no lint, coverage or start-up smoke test. | Open |
 | SC-02 | Systems model | Gap | Battery capacity does not depend on discharge rate. A documented simplification, not a defect; see roadmap item 2.2. | Planned |
 
-Low-severity findings: negative-zero watts in readouts (SC-06); validation errors without the installation's name, and faults scheduled after the run ends (SC-07); project overrides not marked in exported evidence (SC-08); file permissions on POSIX saves (SC-09); the wind direction label (FS-4); accumulated time noise (FS-5); scenario files without a model version (FS-6); pooled survey metrics and the playhead reset on rebuild (FS-7, partly fixed: the playhead is kept and the steering comparison reports each aircraft); an unguarded arcsine for winds near airspeed (FS-8, fixed); survey test gaps (FS-9); interpolation linear in Reynolds number (ENG-AERO-2); aspect-ratio boundary, out-of-range polar, loader errors and CSV provenance (ENG-AERO-5 to 8); beam baseline and export, and attribute names that shadow Qt methods (ENG-STR-2, ENG-STR-3); and shell items SHELL-12 to SHELL-22, including a stale README screenshot, the unbundled Inter font (SHELL-13, partly fixed: the application now falls back to an installed interface font), user labels rendered as markup (SHELL-17, fixed) and the missing v0.3.0 tag.
+Low-severity findings: negative-zero watts in readouts (SC-06); validation errors without the installation's name, and faults scheduled after the run ends (SC-07); project overrides not marked in exported evidence (SC-08); file permissions on POSIX saves (SC-09); the wind direction label (FS-4); accumulated time noise (FS-5); scenario files without a model version (FS-6); pooled survey metrics and the playhead reset on rebuild (FS-7, partly fixed: the playhead is kept and the steering comparison reports each aircraft); an unguarded arcsine for winds near airspeed (FS-8, fixed); survey test gaps (FS-9); interpolation linear in Reynolds number (ENG-AERO-2); aspect-ratio boundary, out-of-range polar, loader errors and CSV provenance (ENG-AERO-5 to 8); beam baseline and export, and attribute names that shadow Qt methods (ENG-STR-2, ENG-STR-3); and shell items SHELL-12 to SHELL-22, including a stale README screenshot, the unbundled Inter font (SHELL-13, fixed), user labels rendered as markup (SHELL-17, fixed) and the missing v0.3.0 tag.
