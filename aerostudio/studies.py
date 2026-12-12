@@ -8,6 +8,7 @@ import io
 import json
 import math
 import os
+import sys
 import tempfile
 import zipfile
 from bisect import bisect_right
@@ -53,7 +54,20 @@ class Study:
     aircraft: model.Project
     recipe: Recipe
     cases: list[Case]
-    fingerprint: str
+    fingerprint: str  # of the aircraft file: the project's identity, including its names
+    model_fingerprint: str = ""  # of the model inputs: ratings, constants and solver version
+
+
+def model_fingerprint(project):
+    """Fingerprint of the model inputs a study depends on (review finding SC-01).
+
+    It covers the effective equipment ratings, solver constants and solver version, so a changed
+    catalogue or solver is detected, and ignores names and number formatting. The recipe sets each
+    case's ambient temperature, fault and onset, so only the duration counts from the scenario.
+    """
+    inputs = model.model_inputs(project)
+    inputs["scenario"] = {"duration_min": inputs["scenario"]["duration_min"]}
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:10]
 
 
 def _finite(x, lower, upper):
@@ -123,7 +137,7 @@ def run_study(project, recipe):
                               tuple(sorted(windows, key=lambda w: (w.start_min, w.condition))), has_storage))
     content = json.dumps(asdict(snapshot), sort_keys=True).encode()
     return Study(snapshot, replace(recipe, ambient_c=temps, fault_min=onsets), cases,
-                 hashlib.sha256(content).hexdigest()[:10])
+                 hashlib.sha256(content).hexdigest()[:10], model_fingerprint(snapshot))
 
 
 def read_trace(path, field):
@@ -221,7 +235,8 @@ def export_study(study, path, comparison=None):
             write_json("aircraft.json", {"schema_version": model.SCHEMA_VERSION, **asdict(study.aircraft)})
             write_json("installed_equipment.json", _installed_evidence(study.aircraft))
             settings = {"format": "aerostudio.study.v1", "studio_version": __version__,
-                        "project_hash": study.fingerprint, "recipe": asdict(study.recipe)}
+                        "project_hash": study.fingerprint, "model_fingerprint": study.model_fingerprint,
+                        "recipe": asdict(study.recipe)}
             if comparison:
                 settings["bench_trace"] = {"case": comparison[0], "channel": comparison[1]}
             write_json("study.json", settings)
@@ -251,6 +266,26 @@ def export_study(study, path, comparison=None):
         temp.unlink(missing_ok=True)
 
 
+def _changed_ratings(path, project):
+    """Readable lines for installed values that differ from an exported installed_equipment.json."""
+    try:
+        recorded = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        before = {(entry["id"], key): item["installed_value"]
+                  for entry in recorded for key, item in entry["parameters"].items()}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return []  # no readable record of the exported ratings
+    def show(value):
+        return f"{value:g}" if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
+
+    lines = []
+    for entry in _installed_evidence(project):
+        for key, item in entry["parameters"].items():
+            old, new = before.get((entry["id"], key)), item["installed_value"]
+            if old is not None and old != new:
+                lines.append(f"{entry['label']} {key}: {show(old)} -> {show(new)} {item['catalogue']['unit']}")
+    return lines
+
+
 def main():
     parser = argparse.ArgumentParser(description="Repeat an exported AeroSystems Studio study.")
     parser.add_argument("aircraft", type=Path)
@@ -265,6 +300,19 @@ def main():
         study = run_study(project, Recipe(**inputs["recipe"]))
         if inputs.get("project_hash") != study.fingerprint:
             raise ValueError("Aircraft configuration differs from the exported study.")
+        notes = []
+        recorded = inputs.get("model_fingerprint")
+        if recorded is None:
+            notes.append("This study was exported before model fingerprints, so changed equipment ratings "
+                         "or solver constants cannot be detected.")
+        elif recorded != study.model_fingerprint:
+            changes = _changed_ratings(args.settings.parent / "installed_equipment.json", study.aircraft)
+            raise ValueError("Equipment ratings, solver constants or the solver version differ from those that "
+                             "produced the study, so its results cannot be repeated."
+                             + "".join(f"\n  {line}" for line in changes))
+        if inputs.get("studio_version") != __version__:
+            notes.append(f"The study was exported by Studio {inputs.get('studio_version', 'of unknown version')}; "
+                         f"this is Studio {__version__}.")
         protected = [args.aircraft.resolve(), args.settings.resolve()]
         comparison = None
         if "bench_trace" in inputs:
@@ -279,6 +327,8 @@ def main():
         if args.output.resolve() in protected:
             raise ValueError("Choose an output path distinct from the inputs.")
         export_study(study, args.output, comparison)
+        for note in notes:
+            print(f"Note: {note}", file=sys.stderr)
         print(f"Exported {len(study.cases)} cases for {study.aircraft.name}.")
     except (OSError, ValueError, TypeError, KeyError, csv.Error) as error:
         parser.exit(2, f"{error}\n")

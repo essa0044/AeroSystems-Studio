@@ -34,6 +34,10 @@ AIRFRAME_CG_M = 3.15
 AIRFRAME_LENGTH_M = 8.0
 THERMAL_CAPACITY_J_K = 8000.0
 PASSIVE_COOLING_W_K = 4.0
+SAMPLE_STEP_MIN = 0.5
+# Increase whenever simulate() can give different results for the same inputs, so that study
+# fingerprints made by earlier versions no longer match (review finding SC-01).
+SOLVER_VERSION = 1
 FAULTS = ("None", "Generator outage", "Cooling failure")
 
 
@@ -229,6 +233,32 @@ def temperature_after(temp, ambient, heat, conductance, seconds):
         -conductance * seconds / THERMAL_CAPACITY_J_K)
 
 
+def model_inputs(project: Project) -> dict:
+    """Everything simulate() depends on, as plain data: effective ratings, constants and solver version.
+
+    Names, labels and IDs are left out and numbers are floats, so renaming a part or writing 480 as
+    480.0 gives the same inputs.
+    """
+    validate(project)
+    scene = project.scenario
+    equipment = []
+    for part in project.components:
+        spec = effective_spec(part)
+        equipment.append({"kind": part.kind, "connected": part.enabled, "station_m": float(part.station_m),
+                          "role": spec.role, **{key: float(getattr(spec, key)) for key in (
+                              "mass_kg", "power_w", "supply_w", "capacity_wh", "battery_limit_w",
+                              "heat_fraction", "cooling_w_k")}})
+    return {
+        "solver_version": SOLVER_VERSION,
+        "constants": {"airframe_mass_kg": float(AIRFRAME_MASS_KG), "airframe_cg_m": float(AIRFRAME_CG_M),
+                      "thermal_capacity_j_k": float(THERMAL_CAPACITY_J_K),
+                      "passive_cooling_w_k": float(PASSIVE_COOLING_W_K), "sample_step_min": float(SAMPLE_STEP_MIN)},
+        "scenario": {"duration_min": float(scene.duration_min), "ambient_c": float(scene.ambient_c),
+                     "fault": scene.fault, "fault_min": float(scene.fault_min)},
+        "equipment": equipment,
+    }
+
+
 def simulate(project: Project) -> Run:
     """Sample every 30 s plus run endpoints, fault transitions and battery limits."""
     budget = analyze(project)
@@ -238,7 +268,7 @@ def simulate(project: Project) -> Run:
     failed = _bus(specs, scene.fault)
     limit = sum(s.battery_limit_w for s in specs)
     capacity = budget.battery_wh
-    times = {index * 0.5 for index in range(math.ceil(scene.duration_min * 2))}
+    times = {index * SAMPLE_STEP_MIN for index in range(math.ceil(scene.duration_min / SAMPLE_STEP_MIN))}
     times.add(scene.duration_min)
     if scene.fault != "None" and scene.fault_min <= scene.duration_min:
         times.add(scene.fault_min)

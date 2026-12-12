@@ -7,7 +7,11 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stderr, redirect_stdout
+from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 from aerostudio import model, studies
 
@@ -134,3 +138,90 @@ class StudyTests(unittest.TestCase):
                 output = subprocess.run(command, capture_output=True, timeout=30)
                 self.assertNotEqual(output.returncode, 0)
                 self.assertEqual(repeated.read_bytes(), before)
+
+
+class ModelFingerprintTests(unittest.TestCase):
+    """A repeated study detects a changed catalogue or solver (review findings SC-01 and SHELL-14)."""
+
+    def test_fingerprint_follows_the_model_not_names_or_formatting(self):
+        project = model.default_project()
+        base = studies.model_fingerprint(project)
+        cosmetic = deepcopy(project)
+        cosmetic.name = "Renamed aircraft"
+        cosmetic.components[0].label, cosmetic.components[0].id = "Renamed part", "renamed-id"
+        # 45 written as an integer, and scenario fields that every study case overrides
+        cosmetic.scenario = replace(cosmetic.scenario, duration_min=45, ambient_c=-5, fault="Cooling failure",
+                                    fault_min=3)
+        self.assertEqual(studies.model_fingerprint(cosmetic), base)
+
+        def changed(edit):
+            edited = deepcopy(project)
+            edit(edited)
+            return studies.model_fingerprint(edited)
+
+        avionics = model.CATALOG["avionics"]
+        for name, fingerprint in [
+            ("duration", changed(lambda p: setattr(p, "scenario", replace(p.scenario, duration_min=60)))),
+            ("connection", changed(lambda p: setattr(p.components[0], "enabled", not p.components[0].enabled))),
+            ("installed rating", changed(lambda p: setattr(p.components[2], "power_w", 150.0))),
+        ]:
+            with self.subTest(name):
+                self.assertNotEqual(fingerprint, base)
+        with patch.dict(model.CATALOG, {"avionics": replace(avionics, power_w=150.0)}):
+            self.assertNotEqual(studies.model_fingerprint(project), base)
+        with patch.object(model, "THERMAL_CAPACITY_J_K", 12000.0):
+            self.assertNotEqual(studies.model_fingerprint(project), base)
+        with patch.object(model, "SOLVER_VERSION", model.SOLVER_VERSION + 1):
+            self.assertNotEqual(studies.model_fingerprint(project), base)
+
+    def export_and_rerun(self, edit_settings=None, **changes):
+        """Export a study, extract it, then repeat it with the model changed. Returns exit code and stderr."""
+        study = studies.run_study(model.default_project(), studies.Recipe((20,), (10,)))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            studies.export_study(study, root/"study.zip")
+            with zipfile.ZipFile(root/"study.zip") as archive:
+                archive.extractall(root)
+            if edit_settings:
+                settings = json.loads((root/"study.json").read_text(encoding="utf-8"))
+                edit_settings(settings)
+                (root/"study.json").write_text(json.dumps(settings), encoding="utf-8")
+            argv = ["aerostudio.studies", str(root/"aircraft.json"), str(root/"study.json"), str(root/"repeat.zip")]
+            stderr = io.StringIO()
+            with patch.object(sys, "argv", argv), redirect_stderr(stderr), redirect_stdout(io.StringIO()):
+                with patch.dict(model.CATALOG, changes.get("catalog", {})), \
+                        patch.object(model, "THERMAL_CAPACITY_J_K", changes.get("capacity", model.THERMAL_CAPACITY_J_K)):
+                    try:
+                        studies.main()
+                        code = 0
+                    except SystemExit as exit:
+                        code = exit.code
+            return code, stderr.getvalue(), (root/"repeat.zip").exists()
+
+    def test_repeat_refuses_changed_catalogue_ratings_and_names_them(self):
+        avionics = model.CATALOG["avionics"]
+        code, message, written = self.export_and_rerun(catalog={"avionics": replace(avionics, power_w=150.0)})
+        self.assertEqual(code, 2)
+        self.assertFalse(written)
+        self.assertIn("Equipment ratings, solver constants or the solver version differ", message)
+        self.assertIn("Avionics computer power_w: 145 -> 150 W", message)
+
+    def test_repeat_refuses_changed_solver_constants(self):
+        code, message, written = self.export_and_rerun(capacity=12000.0)
+        self.assertEqual(code, 2)
+        self.assertFalse(written)
+        self.assertIn("solver constants", message)
+
+    def test_repeat_notes_an_older_bundle_or_another_version(self):
+        code, message, written = self.export_and_rerun(lambda s: s.pop("model_fingerprint"))
+        self.assertEqual((code, written), (0, True))
+        self.assertIn("exported before model fingerprints", message)
+        code, message, written = self.export_and_rerun(lambda s: s.update(studio_version="9.9.9"))
+        self.assertEqual((code, written), (0, True))
+        self.assertIn("exported by Studio 9.9.9", message)
+        code, message, written = self.export_and_rerun()
+        self.assertEqual((code, message, written), (0, "", True))
+
+
+if __name__ == "__main__":
+    unittest.main()
