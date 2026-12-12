@@ -77,7 +77,6 @@ class SurveyTests(unittest.TestCase):
                 run_survey(SurveyCase(**overrides))
 
 
-
 def rk4_reference(case, dt=0.05):
     """Independent fourth-order Runge-Kutta solution of the steering equations in survey.py."""
     speed, response = case.airspeed_mps, survey.HEADING_RESPONSE_S
@@ -158,7 +157,7 @@ class SteeringComparisonTests(unittest.TestCase):
     def test_variable_wind_needs_a_full_cycle_inside_the_band(self):
         self.assertEqual(settling_dwell_s("Steady crosswind"), 16.0)
         self.assertEqual(settling_dwell_s("Variable wind"), 180.0)
-        # Gradual correction at 15 m/s re-enters a 50 m band at 206.5 s and leaves it again at 258.4 s.
+        # Gradual wind correction at 15 m/s re-enters a 50 m band at 206.5 s and leaves it again at 258.4 s.
         # A 250 s run must not count it as settled, although it has been inside for 43.5 s.
         track = run_survey(SurveyCase("Gradual wind correction", "Variable wind", airspeed_mps=15,
                                       duration_s=250)).tracks[0]

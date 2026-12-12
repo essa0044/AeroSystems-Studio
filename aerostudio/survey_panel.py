@@ -76,12 +76,6 @@ STRATEGY_COLORS = {
 CHART_BACKGROUND = "#122430"
 BAND_FILL = (119, 228, 200, 38)
 BAND_EDGE = "#55a495"
-STRATEGY_SHORT = {
-    "Heading hold": "Heading hold",
-    "Wind correction": "Ideal correction",
-    "Gradual wind correction": "Gradual correction",
-    "Line tracking": "Line tracking",
-}
 
 
 @dataclass(frozen=True)
@@ -302,7 +296,7 @@ class _TransectMap(QWidget):
         x = 14
         legend = [("Planned lane", "#acbdc6", Qt.PenStyle.DashLine)]
         if self.comparison:
-            legend += [(STRATEGY_SHORT[s], STRATEGY_COLORS[s], Qt.PenStyle.SolidLine) for s in self.comparison]
+            legend += [(s, STRATEGY_COLORS[s], Qt.PenStyle.SolidLine) for s in self.comparison]
         else:
             legend.append(("Flown", TRACK_COLORS[0], Qt.PenStyle.SolidLine))
         if self.baseline:
@@ -387,6 +381,20 @@ class _ErrorChart(QWidget):
         top = 64 if self.off_scale else 46  # a strip above the data for the off-scale note
         return QRectF(58, top, max(10.0, self.width() - 72), max(10.0, self.height() - top - 36))
 
+    def legend_layout(self, metrics):
+        """Title text, line-style key and where the key goes.
+
+        The key follows the method names when it fits. Otherwise it ends the title row, and the
+        title is shortened if it would run into the key.
+        """
+        key = "Solid: aircraft 1   Dashed: aircraft 2" if any(index for _, index, _ in self.series) else ""
+        end = 10.0 + sum(36 + metrics.horizontalAdvance(s) for s in dict.fromkeys(s for s, _, _ in self.series))
+        title = f"Cross-track error (m, east of lane positive)  ·  band ±{self.tolerance:g} m"
+        if end + metrics.horizontalAdvance(key) <= self.width() - 10:
+            return title, key, QPointF(end, 36)
+        right = self.width() - 10 - metrics.horizontalAdvance(key)
+        return metrics.elidedText(title, Qt.TextElideMode.ElideRight, max(0, int(right - 26))), key, QPointF(right, 17)
+
     def mousePressEvent(self, event):
         r = self.plot_rect()
         if self.series and event.button() == Qt.MouseButton.LeftButton:
@@ -434,17 +442,18 @@ class _ErrorChart(QWidget):
                 p.setPen(QColor("#c4d2da"))
                 p.drawText(QRectF(x - 24, r.bottom() + 3, 48, 16), Qt.AlignmentFlag.AlignCenter, f"{k * step:g}")
             p.drawText(QRectF(r.left(), r.bottom() + 18, r.width(), 16), Qt.AlignmentFlag.AlignCenter, "Time (s)")
-            p.drawText(QPointF(10, 17), f"Cross-track error (m, east of lane positive)  ·  band ±{self.tolerance:g} m")
+            title, key, key_at = self.legend_layout(metrics)
+            p.drawText(QPointF(10, 17), title)
+            if key:
+                p.drawText(key_at, key)
             x = 10.0
             strategies = list(dict.fromkeys(strategy for strategy, _, _ in self.series))
             for strategy in strategies:
                 p.setPen(QPen(QColor(STRATEGY_COLORS[strategy]), 2.2))
                 p.drawLine(QPointF(x, 32), QPointF(x + 18, 32))
                 p.setPen(QColor("#c4d2da"))
-                p.drawText(QPointF(x + 22, 36), STRATEGY_SHORT[strategy])
-                x += 36 + metrics.horizontalAdvance(STRATEGY_SHORT[strategy])
-            if any(index for _, index, _ in self.series):
-                p.drawText(QPointF(x, 36), "Solid: aircraft 1   Dashed: aircraft 2")
+                p.drawText(QPointF(x + 22, 36), strategy)
+                x += 36 + metrics.horizontalAdvance(strategy)
             edge = QPen(QColor(BAND_EDGE), 1.0)
             edge.setCapStyle(Qt.PenCapStyle.FlatCap)
             edge.setDashPattern([2, 3])
@@ -467,7 +476,7 @@ class _ErrorChart(QWidget):
             p.setPen(QPen(QColor("#d2dfe5"), 1.2))
             p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
             if self.off_scale:
-                note = "   ".join(f"{STRATEGY_SHORT[s]} leaves the scale (peak {peak:,.0f} m)"
+                note = "   ".join(f"{s} leaves the scale (peak {peak:,.0f} m)"
                                    for s, peak in self.off_scale)
                 p.setPen(QColor("#e7bb78"))
                 p.drawText(QRectF(r.left(), r.top() - 19, r.width(), 16),
@@ -849,7 +858,7 @@ class SurveyPanel(QWidget):
         if self.result.case.strategy == "Heading hold":
             strategy = "Heading hold points due north as the wind moves the aircraft."
         elif self.result.case.strategy == "Wind correction":
-            strategy = "Ideal wind correction instantly sets heading to cancel local eastward wind velocity."
+            strategy = "Wind correction is the ideal case: heading instantly cancels the local eastward wind velocity."
         elif self.result.case.strategy == "Line tracking":
             crab = math.degrees(math.asin(-s.wind_east_mps / s.airspeed_mps))
             steer = math.degrees(math.atan2(-s.cross_track_m, LINE_LOOKAHEAD_M))
@@ -861,7 +870,7 @@ class SurveyPanel(QWidget):
         else:
             target = math.degrees(math.asin(-s.wind_east_mps / s.airspeed_mps))
             strategy = (
-                f"Gradual correction approaches the local wind-cancelling heading {_bearing(target)}° "
+                f"Gradual wind correction approaches the local wind-cancelling heading {_bearing(target)}° "
                 f"with an {HEADING_RESPONSE_S:g} s time constant. Drift accumulates while heading changes."
             )
         wind_law = {
@@ -928,7 +937,7 @@ class SurveyPanel(QWidget):
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         for r, (strategy, track, wind, m) in enumerate(rows):
             settled, settled_tip = self._settling_text(m, track, wind)
-            values = (STRATEGY_SHORT[strategy], track.name, f"{m.peak_abs_m:.1f}", f"{m.rms_m:.1f}",
+            values = (strategy, track.name, f"{m.peak_abs_m:.1f}", f"{m.rms_m:.1f}",
                       _signed(m.final_m), f"{m.time_outside_s:.1f}", settled)
             for c, value in enumerate(values):
                 item = QTableWidgetItem(value)

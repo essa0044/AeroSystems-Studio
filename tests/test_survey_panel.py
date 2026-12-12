@@ -9,7 +9,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
@@ -139,13 +139,44 @@ class SurveyPanelTests(unittest.TestCase):
         p.slider.triggerAction(QSlider.SliderPageStepAdd)
         self.assertAlmostEqual(p.playhead, (start + p.slider.pageStep()) / 10)
 
+    def test_each_method_has_one_name(self):
+        # The selector, model details, comparison table, chart legends and CSV use the names that
+        # scenario files store, so a student never has to match two names for one method.
+        p = self.panel
+        self.assertEqual([p.strategy.itemText(i) for i in range(p.strategy.count())], list(STRATEGIES))
+        p.more.setChecked(True)
+        for strategy in STRATEGIES:
+            p.strategy.setCurrentText(strategy)
+            self.assertTrue(p.equations.text().count(strategy), strategy)
+        p.compare.setChecked(True)
+        self.assertEqual({p.metrics.item(r, 0).text() for r in range(p.metrics.rowCount())}, set(STRATEGIES))
+
+    def test_chart_legend_stays_inside_the_chart(self):
+        p = self.panel
+        p.compare.setChecked(True)
+        chart = p.error_chart
+        font = QFont(chart.font())  # as painted
+        font.setPointSizeF(max(7.5, font.pointSizeF() - 1))
+        metrics = QFontMetrics(font)
+        names = 10 + sum(36 + metrics.horizontalAdvance(s) for s in STRATEGIES)
+        _, key, _ = chart.legend_layout(metrics)
+        self.assertTrue(key)  # two aircraft per method
+        needed = names + metrics.horizontalAdvance(key) + 10
+        for width, inline in ((needed + 40, True), (needed - 40, False), (max(needed - 160, names + 10), False)):
+            chart.resize(int(width), chart.height())
+            title, key, at = chart.legend_layout(metrics)
+            self.assertEqual(at.y() > 30, inline, width)
+            self.assertLessEqual(at.x() + metrics.horizontalAdvance(key), chart.width() - 10, width)
+            if not inline:  # the key ends the title row, and the title stops short of it
+                self.assertLessEqual(10 + metrics.horizontalAdvance(title), at.x() - 16, width)
+
     def test_line_tracking_explains_its_steering_law(self):
         p = self.panel
         p.strategy.setCurrentText("Line tracking")
         self.assertEqual(p.result.case.strategy, "Line tracking")
         p.more.click()
         self.assertIn("Line tracking aims at its lane 150 m ahead", p.equations.text())
-        self.assertNotIn("Gradual correction", p.equations.text())
+        self.assertNotIn("Gradual wind correction", p.equations.text())
 
     def pause(self):
         if self.panel.timer.isActive():
@@ -198,10 +229,10 @@ class SurveyPanelTests(unittest.TestCase):
                     [table.item(r, c).text() for c in range(2, 7)] for r in range(table.rowCount())}
 
         self.assertEqual(rows()[("Heading hold", "Aircraft 1")], ["540.0", "312.6", "+540.0", "88.3", "Not settled"])
-        self.assertEqual(rows()[("Ideal correction", "Aircraft 2")], ["0.0", "0.0", "+0.0", "0.0", "0.0"])
-        self.assertEqual(rows()[("Gradual correction", "Aircraft 1")][3:], ["88.1", "Not settled"])
+        self.assertEqual(rows()[("Wind correction", "Aircraft 2")], ["0.0", "0.0", "+0.0", "0.0", "0.0"])
+        self.assertEqual(rows()[("Gradual wind correction", "Aircraft 1")][3:], ["88.1", "Not settled"])
         p.tolerance.setValue(50)
-        self.assertEqual(rows()[("Gradual correction", "Aircraft 1")][3:], ["0.0", "0.0"])
+        self.assertEqual(rows()[("Gradual wind correction", "Aircraft 1")][3:], ["0.0", "0.0"])
         self.assertEqual(p.error_chart.tolerance, 50)
 
     def test_settling_waits_for_a_full_variable_wind_cycle(self):
