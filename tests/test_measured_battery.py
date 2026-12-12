@@ -75,6 +75,45 @@ class MeasuredBatteryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "baseline must reach"):
             lab.compare(measured, base)
 
+    def test_reopen_bundled_run_recomputes_cached_results(self):
+        traces = lab.reference_traces()
+        original = lab.compare(traces["3"], traces["945"])
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "run.json"
+            payload = json.loads(lab.recipe(original))
+            payload["result"]["rmse_v"] = 100
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            self.assertEqual(lab.load_run(path), original)
+
+            payload["measured"]["samples"][1]["voltage_v"] += 0.001
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "NASA attribution"):
+                lab.load_run(path)
+
+    def test_reopen_rejects_bad_versions_conditions_and_sample_values(self):
+        traces = lab.reference_traces()
+        encoded = lab.recipe(lab.compare(traces["3"], traces["5"]))
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "run.json"
+            for key, value, message in (
+                ("lab_version", True, "unsupported"),
+                ("cutoff_v", 2.8, "conditions differ"),
+                ("nominal_current_a", True, "conditions differ"),
+            ):
+                with self.subTest(field=key):
+                    payload = json.loads(encoded)
+                    payload[key] = value
+                    path.write_text(json.dumps(payload), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, message):
+                        lab.load_run(path)
+            for value, message in ((True, "numeric samples"), (float("nan"), "non-finite"), (20, "0.95")):
+                with self.subTest(current=value):
+                    payload = json.loads(encoded)
+                    payload["measured"]["samples"][1]["current_a"] = value
+                    path.write_text(json.dumps(payload), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, message):
+                        lab.load_run(path)
+
 
 class MeasuredBatteryPanelTests(unittest.TestCase):
     @classmethod
@@ -121,3 +160,18 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
             self.assertEqual(payload["measured"]["samples"][-1]["temperature_c"], 25)
             self.assertIsNone(payload["result"]["observed_cutoff_s"])
             self.assertEqual(len(re.findall(rb"/Type\s*/Page\b", report.read_bytes())), 1)
+
+            imported = panel.result
+            panel.runs.setCurrentIndex(0)
+            with patch("PySide6.QtWidgets.QFileDialog.getOpenFileName", return_value=(str(data), "")):
+                panel._open_run()
+                self.assertEqual(panel.result, imported)
+                self.assertEqual(panel.runs.currentIndex(), -1)
+                self.assertIn("Opened run.json", panel.feedback.text())
+                data.write_text("invalid", encoding="utf-8")
+                prior = panel.result
+                panel._open_run()
+                self.assertIs(panel.result, prior)
+                self.assertIs(panel.plot.result, prior)
+                self.assertEqual(panel.runs.currentIndex(), -1)
+                self.assertIn("valid UTF-8", panel.feedback.text())

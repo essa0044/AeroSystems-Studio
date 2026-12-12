@@ -275,7 +275,7 @@ class FlightPanel(QWidget):
 
     @property
     def aircraft_name(self):
-        return TRAINERS[self.aircraft.currentData()].name
+        return TRAINERS[self.replay.view.aircraft].name
 
     def start_experiment(self):
         self._start()
@@ -301,12 +301,20 @@ class FlightPanel(QWidget):
             index = 0 if self.result.case.aircraft == profile.model else 1
             self.replay_aircraft.setCurrentIndex(index)
         elif self.result is not None and self.result.case.aircraft == profile.model:
-            self.replay.set_result(self.result)
+            self._set_replay(self.result)
         else:
-            self.replay.preview(profile.model)
+            self._set_replay()
             self.explanation.clear()
         self._inputs_changed()
-        self.aircraft_changed.emit()
+
+    def _set_replay(self, result=None):
+        aircraft = self.replay.view.aircraft
+        if result is None:
+            self.replay.preview(self.aircraft.currentData())
+        else:
+            self.replay.set_result(result)
+        if self.replay.view.aircraft != aircraft:
+            self.aircraft_changed.emit()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -454,7 +462,7 @@ class FlightPanel(QWidget):
                 self.replay_aircraft.addItem(f"Replay {TRAINERS[run.case.aircraft].name}", run)
             self.overlay.setChecked(True)
         self.replay_aircraft.blockSignals(False)
-        self.replay.set_result(result)
+        self._set_replay(result)
         self._inputs_changed()
         self._plot()
         self._run_queued_comparison()
@@ -462,7 +470,7 @@ class FlightPanel(QWidget):
     def _show_comparison_replay(self):
         result = self.replay_aircraft.currentData()
         if result is not None:
-            self.replay.set_result(result)
+            self._set_replay(result)
             self._inputs_changed()
 
     def _display_sample(self, index):

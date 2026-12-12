@@ -23,7 +23,7 @@ Residual means predicted voltage minus measured voltage at the same elapsed time
 1. Select the initial repeat. Record each cutoff time, the signed cutoff error and voltage RMSE. Predict how the residual near the discharge knee will change after cycling.
 2. Select the post-cycling run. Compare the residuals at 60, 100 and 115 minutes. Explain what happens near the knee and whether the baseline overpredicts or underpredicts runtime.
 3. Identify the conditions both runs share and one difference besides elapsed cycling. Explain what a controlled repeat would need to measure to attribute the change.
-4. Save **Export one-page PDF** and **Export run data** together. The A4 report records the inputs, plot, residual, observed result and version. The JSON contains both complete input traces, units in field names, checksums, model version and full-precision results.
+4. Save **Export one-page PDF** and **Export run data** together. The A4 report records the inputs, plot, residual, observed result and version. The JSON contains both complete input traces, units in field names, checksums, model version and full-precision results. A teammate can open the JSON using **Open run** in the measured battery lab.
 
 ### Instructor values
 
@@ -49,7 +49,11 @@ time_s,voltage_v,current_a
 
 Files can contain 3 to 20,000 sample rows and up to 2 MB. Time must increase strictly from 0 s to at most 18,000 s. Accepted voltage is 3.00–4.25 V and the first loaded reading must be 3.95–4.25 V. Every recorded current must be 0.95–1.05 A. If present, the cell-sensor reading must be 15–40 °C. End at the first cutoff crossing or earlier for a partial held-out measurement. Omit post-cutoff rest or discharge rows. The earlier baseline must reach 3.20 V.
 
-To replay the shipped case, select the same measured step in the workspace. To replay a shared JSON run, write each of its `baseline.samples` and `measured.samples` arrays as a CSV in the column order shown above. Include the optional temperature column for a trace only when every sample has a numeric temperature. Import both reconstructed CSVs in that order. The JSON file hashes identify the original CSV bytes and can differ from a reconstructed CSV’s hashes if formatting changes.
+## Reopen a shared run
+
+Select **Open run** and choose the JSON created by **Export run data**. The lab checks the format and method version, validates both traces against the lab conditions and recalculates the result directly from the samples. The saved metrics are included for reference. Runs claiming NASA provenance must match the bundled comparison data. For user-supplied runs, the stored hashes identify the source CSVs reported in the export.
+
+Run files can contain up to 20,000 samples per trace and take up to 10 MB. The lab keeps the active comparison if reopening fails and shows the reason above the plot.
 
 ## Archive provenance and reuse
 

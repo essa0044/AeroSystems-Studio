@@ -47,7 +47,7 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 **DC feeder (2.3)** adds a selectable constant-power regulated branch. It separates source and load currents, derives loop length from source and load stations, and reports copper and converter losses. For the 12 V to 5 V example with 9.52 W at the instrument, 80% efficiency and 0.10 Ω loop resistance, the rail supplies 1.904 A, the source supplies 1.00 A and the converter input is 11.90 V. [Feeder example and equations](dc-feeder.md)
 
-**Measured Battery Lab** compares an earlier NASA RW3 discharge with separate held-out traces. The later case gives +236 s cutoff-time error and 31.8 mV voltage RMSE. The lab accepts a CSV pair and exports a reproducible JSON record and one-page PDF. [Measured lab exercise](measured-battery-lab.md)
+**Measured Battery Lab** compares an earlier NASA RW3 discharge with separate held-out traces. The later case gives +236 s cutoff-time error and 31.8 mV voltage RMSE. The lab accepts a CSV pair and exports a one-page PDF. A teammate can open the exported JSON and recalculate the result from the samples. [Measured lab exercise](measured-battery-lab.md)
 
 **Trainer flight** compares the Cessna 172P and Piper J-3 Cub at their respective cruise speeds with the same throttle step. The replay and CSV identify the selected model, and the chart retains the two traces for direct comparison. [Trainer flight guide](trainer-flight.md)
 

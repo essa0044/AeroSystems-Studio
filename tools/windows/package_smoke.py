@@ -18,6 +18,7 @@ def _check(window, bundle, report):
     from aerostudio.catalogue import CATALOG
     from aerostudio.flight import FlightCase, run_flight
     from aerostudio.guides import ROOT, Guides
+    from aerostudio.measured_battery import load_run, recipe
     from aerostudio.measured_battery_panel import write_report
     from aerostudio.model import load_project
 
@@ -63,8 +64,12 @@ def _check(window, bundle, report):
         assert result.engine_version == version("jsbsim")
 
     # Render the same measured-data report available from the desktop workspace.
+    saved_run = report.with_suffix(".json")
+    saved_run.write_text(recipe(window.measured_battery.result), encoding="utf-8")
+    reopened = load_run(saved_run)
+    assert isclose(reopened.cutoff_error_s, 236.0, abs_tol=0.1)
     pdf = report.with_suffix(".pdf")
-    write_report(pdf, window.measured_battery.result)
+    write_report(pdf, reopened)
     assert pdf.read_bytes().startswith(b"%PDF-")
 
 

@@ -25,3 +25,10 @@ class FeederTests(unittest.TestCase):
         self.assertEqual((idle.source_w, idle.minimum_area_mm2), (0, 0))
         with self.assertRaisesRegex(ValueError, "cannot supply"):
             calculate_feeder(Feeder(12, 5, 500, 0.8, 50, 0.1, 0.03))
+
+    def test_wire_at_calculated_minimum_reaches_chosen_drop_limit(self):
+        bench = Feeder(12, 5, 9.52, 0.8, 2.9, 1, 0.03)
+        limit = calculate_feeder(bench).minimum_area_mm2
+        at_limit = calculate_feeder(Feeder(12, 5, 9.52, 0.8, 2.9, limit, 0.03))
+        self.assertAlmostEqual(at_limit.converter_input_v, 11.64)
+        self.assertAlmostEqual(at_limit.source_w, at_limit.wire_loss_w + at_limit.converter_loss_w + 9.52)

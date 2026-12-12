@@ -2,9 +2,11 @@
 
 A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, reconcile a battery prediction with measured data, compare trainer cruise responses, or study survey aircraft flying in wind.
 
+**Windows x64:** download the ZIP from a successful private build, extract it, and open **AeroSystems Studio.exe**. [Windows builds on the shared branch](https://github.com/essa0044/AeroSystems-Studio/actions/workflows/windows-package.yml?query=branch%3Aclaude%2Froadmap-phase-1) · [Download instructions](docs/windows-download.md)
+
 ## Start an experiment
 
-On the home screen, choose a guided experiment. The [first-experiments guide](docs/first-experiments.md) walks through the controls and expected results.
+On the home screen, compare two trainers, test four steering methods in crosswind, or change the temperature of a battery under load. Each preset opens with results you can reproduce. [First experiments](docs/first-experiments.md)
 
 - **Measured Battery Lab** compares a prediction made from one NASA RW3 discharge with a separate measured discharge. In the post-cycling case it overpredicts time to the 3.20 V cutoff by 236 s and gives a 31.8 mV voltage RMSE. Export the recorded inputs and results as JSON and a one-page PDF. [Lab exercise and measurement provenance](docs/measured-battery-lab.md)
 - **Trainer flight** runs the Cessna 172P and Piper J-3 Cub. Compare their response to the same throttle step at each aircraft's trimmed cruise speed, inspect the chart and switch replay aircraft. [Cruise assumptions and worked comparison](docs/trainer-flight.md)

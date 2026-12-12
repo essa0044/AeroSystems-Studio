@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 from dataclasses import asdict, dataclass
 from math import isfinite, sqrt
 from pathlib import Path
@@ -13,6 +14,7 @@ import numpy as np
 from . import __version__
 
 LAB_VERSION = 1
+RUN_FORMAT = "aerostudio.measured-battery.v1"
 CUTOFF_V = 3.2
 NOMINAL_A = 1.0
 CURRENT_TOLERANCE_A = 0.05
@@ -26,6 +28,7 @@ NASA_RUNS = {
 HEADER = ["time_s", "voltage_v", "current_a"]
 TEMPERATURE = "temperature_c"
 MAX_CSV_BYTES = 2_000_000
+MAX_RUN_BYTES = 10_000_000
 MAX_ROWS = 20_000
 METHOD = "Piecewise-linear same-cell baseline from the earlier run, on elapsed loaded time."
 BOUNDS = (
@@ -156,11 +159,13 @@ def compare(baseline: Trace, measured: Trace) -> Comparison:
     knots = np.union1d(baseline_t, measured_t)
     times = np.append(knots[knots < end], end)
     residual = np.interp(times, baseline_t, baseline_v) - np.interp(times, measured_t, measured_v)
+    if not np.isfinite(residual).all():
+        raise ValueError("Sample times are too close for a finite voltage comparison.")
     left, right = residual[:-1], residual[1:]
-    intervals = np.diff(times)
+    weights = np.diff(times) / end
     # Integrate the linear residual and its square exactly over each interval.
-    bias = float(np.sum(intervals * (left + right) / 2) / end)
-    rmse = sqrt(float(np.sum(intervals * (left**2 + left * right + right**2) / 3) / end))
+    bias = float(np.sum(weights * (left + right) / 2))
+    rmse = sqrt(float(np.sum(weights * (left**2 + left * right + right**2) / 3)))
     return Comparison(
         baseline, measured, end, tuple(zip(times.tolist(), residual.tolist())),
         bias, rmse, float(np.max(np.abs(residual))),
@@ -184,7 +189,7 @@ def trace_curve(trace: Trace) -> tuple[tuple[float, float], ...]:
 
 def recipe(result: Comparison) -> str:
     return json.dumps({
-        "format": "aerostudio.measured-battery.v1",
+        "format": RUN_FORMAT,
         "studio_version": __version__,
         "lab_version": LAB_VERSION,
         "method": METHOD,
@@ -204,3 +209,79 @@ def recipe(result: Comparison) -> str:
             "predicted_minus_observed_cutoff_s": result.cutoff_error_s,
         },
     }, indent=2, allow_nan=False) + "\n"
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Run JSON contains duplicate fields.")
+    return fields
+
+
+def _finite_json_float(value):
+    number = float(value)
+    if not isfinite(number):
+        raise ValueError("Run JSON contains a non-finite number.")
+    return number
+
+
+def _run_trace(entry, role):
+    if not isinstance(entry, dict) or entry.keys() != {"name", "samples", "sha256", "source"}:
+        raise ValueError(f"{role} must contain a trace name, samples, checksum and source.")
+    name, samples, sha256, source = (entry[key] for key in ("name", "samples", "sha256", "source"))
+    if not isinstance(name, str) or not name.strip() or len(name) > 255 or not name.isprintable():
+        raise ValueError(f"{role} has an invalid trace name.")
+    if not isinstance(sha256, str) or re.fullmatch(r"[a-f0-9]{64}", sha256) is None:
+        raise ValueError(f"{role} has an invalid SHA-256 checksum.")
+    if source not in ("", SOURCE) or (not source and name in NASA_RUNS.values()):
+        raise ValueError(f"{role} has an unrecognized or missing data source.")
+    if not isinstance(samples, list) or not 3 <= len(samples) <= MAX_ROWS:
+        raise ValueError(f"{role} requires 3 to {MAX_ROWS:,} samples.")
+    rows = []
+    fields = set(HEADER + [TEMPERATURE])
+    for sample in samples:
+        if not isinstance(sample, dict) or sample.keys() != fields:
+            raise ValueError(f"{role} sample must contain time, voltage, current and cell temperature.")
+        values = [sample[key] for key in HEADER]
+        if sample[TEMPERATURE] is not None:
+            values.append(sample[TEMPERATURE])
+        if any(type(value) not in (int, float) for value in values) or (rows and len(values) != len(rows[0])):
+            raise ValueError(f"{role} requires numeric samples and a consistently available or omitted temperature.")
+        rows.append(values)
+    try:
+        return _trace(name, rows, sha256, source)
+    except OverflowError as exc:
+        raise ValueError(f"{role} contains an out-of-range number.") from exc
+
+
+def load_run(path: Path) -> Comparison:
+    """Recalculate a saved experiment from its inputs and verify bundled data attribution."""
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_RUN_BYTES + 1)
+    if len(raw) > MAX_RUN_BYTES:
+        raise ValueError("Run JSON exceeds the 10 MB import limit.")
+    try:
+        payload = json.loads(
+            raw.decode("utf-8-sig"), object_pairs_hook=_unique_fields,
+            parse_float=_finite_json_float, parse_constant=_finite_json_float,
+        )
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("Choose a valid UTF-8 measured battery run JSON file.") from exc
+    if (
+        not isinstance(payload, dict) or payload.get("format") != RUN_FORMAT
+        or type(payload.get("lab_version")) is not int or payload["lab_version"] != LAB_VERSION
+    ):
+        raise ValueError("This measured battery run format or lab version is unsupported.")
+    for key, value in (
+        ("nominal_current_a", NOMINAL_A), ("current_tolerance_a", CURRENT_TOLERANCE_A), ("cutoff_v", CUTOFF_V),
+    ):
+        saved = payload.get(key)
+        if type(saved) not in (int, float) or saved != value:
+            raise ValueError("The saved test conditions differ from this lab's supported current and cutoff.")
+    baseline = _run_trace(payload.get("baseline"), "Baseline")
+    measured = _run_trace(payload.get("measured"), "Measurement")
+    if baseline.source or measured.source:
+        references = reference_traces()
+        if baseline != references["3"] or measured not in (references["5"], references["945"]):
+            raise ValueError("The run's NASA attribution does not match the bundled NASA measurements.")
+    return compare(baseline, measured)

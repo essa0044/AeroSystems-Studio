@@ -48,7 +48,7 @@ def calculate_feeder(case: Feeder) -> FeederResult:
     allowed_v = case.source_v * case.allowed_drop_fraction
     minimum_area = length_factor * input_w / (allowed_v * (case.source_v - allowed_v))
     if discriminant < 0:
-        raise ValueError(f"The feeder cannot supply this constant-power load. "
+        raise ValueError("The feeder cannot supply this constant-power load. "
                          f"The drop budget requires at least {minimum_area:.4g} mm² per conductor.")
     # Rationalized low-current root also handles an ideal zero-length feeder.
     amps = 2 * input_w / (case.source_v + sqrt(discriminant))

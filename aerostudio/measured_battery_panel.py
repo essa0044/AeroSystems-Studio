@@ -3,7 +3,16 @@
 from math import ceil, floor
 from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QMarginsF, QPointF, QRectF, QSaveFile, Qt, QUrl
+from PySide6.QtCore import (
+    QIODevice,
+    QMarginsF,
+    QPointF,
+    QRectF,
+    QSaveFile,
+    QSignalBlocker,
+    Qt,
+    QUrl,
+)
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
@@ -32,7 +41,7 @@ from PySide6.QtWidgets import (
 
 from . import __version__
 from . import measured_battery as lab
-from .theme import card, label
+from .theme import card, label, sized_font, ui_font
 
 PREDICTED = QColor("#125b9d")
 MEASURED = QColor("#a4460c")
@@ -62,7 +71,7 @@ def _draw_plot(painter, area, result):
     painter.setRenderHint(QPainter.Antialiasing)
     width, height = area.width(), area.height()
     painter.fillRect(QRectF(0, 0, width, height), Qt.white)
-    painter.setFont(QFont("Segoe UI", 9))
+    painter.setFont(sized_font(painter.font(), 9))
     curves = (lab.trace_curve(result.baseline), lab.trace_curve(result.measured))
     duration = max(curve[-1][0] for curve in curves)
     time_unit, divisor = ("min", 60) if duration >= 600 else ("s", 1)
@@ -164,15 +173,20 @@ def write_report(path, result):
     try:
         painter.scale(painter.viewport().width() / 520, painter.viewport().height() / 744)
         painter.setPen(INK)
-        painter.setFont(QFont("Segoe UI", 22, QFont.DemiBold))
+        body_font = ui_font(9)
+        title_font = sized_font(body_font, 22)
+        title_font.setWeight(QFont.Weight.DemiBold)
+        heading_font = sized_font(body_font, 10)
+        heading_font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(title_font)
         painter.drawText(QPointF(0, 28), "Measured battery lab")
-        painter.setFont(QFont("Segoe UI", 9))
+        painter.setFont(body_font)
         painter.drawText(QPointF(0, 49), f"AeroSystems Studio {__version__}  /  Lab method v{lab.LAB_VERSION}")
 
         def section(title, content, top, height):
-            painter.setFont(QFont("Segoe UI", 10, QFont.DemiBold))
+            painter.setFont(heading_font)
             painter.drawText(QPointF(0, top + 12), title)
-            painter.setFont(QFont("Segoe UI", 9))
+            painter.setFont(body_font)
             painter.drawText(QRectF(0, top + 17, 520, height - 17), Qt.TextWordWrap, content)
 
         names = "\n".join(f"{role}  {trace.name[:105]} ({trace.temperature})" for role, trace in (
@@ -208,6 +222,7 @@ class DischargePlot(QWidget):
         if self.result:
             painter = QPainter(self)
             try:
+                painter.setFont(self.font())
                 _draw_plot(painter, QRectF(self.rect()), self.result)
             finally:
                 painter.end()
@@ -239,6 +254,9 @@ class MeasuredBatteryPanel(QWidget):
         self.runs.currentIndexChanged.connect(self._select_reference)
         sources.addWidget(run_label)
         sources.addWidget(self.runs, 1)
+        open_button = QPushButton("Open run…")
+        open_button.clicked.connect(self._open_run)
+        sources.addWidget(open_button)
         import_button = QPushButton("Import CSV pair…")
         import_button.clicked.connect(self._import_pair)
         sources.addWidget(import_button)
@@ -267,6 +285,12 @@ class MeasuredBatteryPanel(QWidget):
         summary_layout.addWidget(self.result_details)
         layout.addWidget(summary)
 
+        self.feedback = label("", "detail")
+        self.feedback.setTextFormat(Qt.PlainText)
+        self.feedback.setWordWrap(True)
+        self.feedback.hide()
+        layout.addWidget(self.feedback)
+
         self.plot = DischargePlot()
         layout.addWidget(self.plot, 1)
         bounds = label(lab.BOUNDS, "detail")
@@ -275,11 +299,6 @@ class MeasuredBatteryPanel(QWidget):
         self.exercise = label("", "detail")
         self.exercise.setWordWrap(True)
         layout.addWidget(self.exercise)
-        self.feedback = label("", "detail")
-        self.feedback.setTextFormat(Qt.PlainText)
-        self.feedback.setWordWrap(True)
-        self.feedback.hide()
-        layout.addWidget(self.feedback)
         self._select_reference()
 
     def _select_reference(self):
@@ -291,7 +310,9 @@ class MeasuredBatteryPanel(QWidget):
         self.result = result
         self.plot.result = result
         self.plot.update()
+        source = "Bundled NASA runs" if result.baseline.source else "User-supplied runs"
         self.run_details.setText(
+            f"{source}\n"
             f"Baseline  {result.baseline.name} · {result.baseline.temperature}\n"
             f"Measured  {result.measured.name} · {result.measured.temperature}"
         )
@@ -343,6 +364,21 @@ class MeasuredBatteryPanel(QWidget):
             return
         self.runs.setCurrentIndex(-1)
         self._display(result)
+
+    def _open_run(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Open measured battery run", "", "JSON files (*.json)")
+        if not path:
+            return
+        try:
+            result = lab.load_run(Path(path))
+        except (OSError, ValueError) as exc:
+            self._show_feedback(exc)
+            return
+        key = next((key for key, trace in self.traces.items() if trace == result.measured), None)
+        with QSignalBlocker(self.runs):
+            self.runs.setCurrentIndex(self.runs.findData(key) if key else -1)
+        self._display(result)
+        self._show_feedback(f"Opened {Path(path).name}")
 
     def _export_run(self):
         path, _ = QFileDialog.getSaveFileName(self, "Export run data", "measured-battery.json", "JSON files (*.json)")
