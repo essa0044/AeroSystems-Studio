@@ -1,3 +1,4 @@
+import copy
 import json
 import tempfile
 import unittest
@@ -141,6 +142,64 @@ class ModelTests(unittest.TestCase):
             path.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_project(path)
+
+
+class ProjectLoaderTests(unittest.TestCase):
+    """Malformed project files are rejected with a reason (review finding SC-04)."""
+
+    def test_malformed_files_are_rejected_with_a_reason(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "shared.json"
+            save_project(default_project(), path)
+            valid = json.loads(path.read_text(encoding="utf-8"))
+
+            def edited(change):
+                data = copy.deepcopy(valid)
+                change(data)
+                return json.dumps(data).encode()
+
+            def avionics(data):
+                return next(part for part in data["components"] if part["kind"] == "avionics")
+
+            cases = [
+                ("not JSON", b"{", "valid UTF-8 JSON"),
+                ("not UTF-8", b"\xff\xfe\x00", "valid UTF-8 JSON"),
+                ("nested too deeply", b"[" * 200_000, "valid UTF-8 JSON"),
+                ("over 2 MB", b" " * 2_000_001, "exceeds 2 MB"),
+                ("a list", b"[]", "Unsupported project file version"),
+                ("float version", edited(lambda d: d.update(schema_version=1.0)), "Unsupported project file version"),
+                ("future version", edited(lambda d: d.update(schema_version=99)), "Unsupported project file version"),
+                ("extra key", edited(lambda d: d.update(extra=1)), "must specify a name, components, and a scenario"),
+                ("no scenario", edited(lambda d: d.pop("scenario")), "must specify a name, components, and a scenario"),
+                ("components object", edited(lambda d: d.update(components={})), "Invalid component list"),
+                ("501 components", edited(lambda d: d.update(components=d["components"] * 100)), "Invalid component list"),
+                ("unknown field", edited(lambda d: d["components"][0].update(colour="red")),
+                 "Invalid project field.*colour"),
+                ("unknown type", edited(lambda d: d["components"][0].update(kind="warp_drive")),
+                 "Unknown component type: 'warp_drive'"),
+                ("duplicate ID", edited(lambda d: d["components"][1].update(id=d["components"][0]["id"])),
+                 "Duplicate component ID"),
+                ("NaN station", edited(lambda d: d["components"][0].update(station_m=float("nan"))),
+                 r"Station \(m\) must be a number"),
+                ("control character", edited(lambda d: d.update(name="Bad\u0007name")), "contains a control character"),
+                ("empty name", edited(lambda d: d.update(name="")), "must contain 1–160 characters"),
+                ("text connection", edited(lambda d: d["components"][0].update(enabled="yes")),
+                 "connection state must be true or false"),
+                ("unknown fault", edited(lambda d: d["scenario"].update(fault="Meteor strike")),
+                 "Unknown fault: 'Meteor strike'"),
+                ("scenario field", edited(lambda d: d["scenario"].update(gusts=True)), "Invalid project field.*gusts"),
+                ("capacity on a load", edited(lambda d: avionics(d).update(capacity_wh=10)),
+                 "has no battery capacity rating"),
+                ("negative load", edited(lambda d: avionics(d).update(power_w=-5)),
+                 r"Installed load \(W\) must be a number from 0 to 100000"),
+                ("text duration", edited(lambda d: d["scenario"].update(duration_min="45")),
+                 r"Duration \(min\) must be a number"),
+            ]
+            for name, raw, reason in cases:
+                with self.subTest(name):
+                    path.write_bytes(raw)
+                    with self.assertRaisesRegex(ValueError, reason):
+                        load_project(path)
 
 
 if __name__ == "__main__":
