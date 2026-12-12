@@ -10,8 +10,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from aerostudio.aero_lab import (WingCase, atmosphere, polar_curve, section_point, solve, steep_segments,
-                                 tunnel_runs)
+from aerostudio.aero_lab import (WingCase, atmosphere, polar_curve, rectangular_wing_loading, section_point,
+                                 solve, steep_segments, tunnel_runs)
 from aerostudio.aero_lab_panel import AeroLabPanel
 
 
@@ -147,6 +147,86 @@ class WingStudyTests(unittest.TestCase):
             for row in rows[1:]:  # knots blended from the other run at 7.15 and 8.22 deg fall inside too
                 inside = 7.11 < float(row["sample_alpha_deg"]) < 8.29
                 self.assertEqual(row["inside_steep_segment"], str(inside), row["sample_alpha_deg"])
+        finally:
+            panel.close()
+
+    def test_lifting_line_matches_an_independent_solve(self):
+        # The review's own Glauert solve, with the section slope 6.07 per radian taken from the data, gave root
+        # cl/CL of 1.168, 1.135, 1.109 and 1.061, and e = 0.918 (induced drag) and 0.813 (lift slope) at AR 10.
+        for aspect_ratio, root in ((4, 1.168), (6.67, 1.135), (10, 1.109), (25, 1.061)):
+            with self.subTest(aspect_ratio=aspect_ratio):
+                self.assertAlmostEqual(rectangular_wing_loading(aspect_ratio, 6.07).root_cl_ratio, root, delta=0.001)
+                self.assertAlmostEqual(rectangular_wing_loading(aspect_ratio).root_cl_ratio, root, delta=0.005)
+                self.assertAlmostEqual(rectangular_wing_loading(aspect_ratio, terms=80).root_cl_ratio,
+                                       rectangular_wing_loading(aspect_ratio).root_cl_ratio, places=5)
+        loading = rectangular_wing_loading(10, 6.07)
+        self.assertAlmostEqual(loading.drag_efficiency, 0.918, delta=0.001)
+        self.assertAlmostEqual(loading.slope_efficiency, 0.813, delta=0.001)
+
+    def test_level_lift_keeps_the_root_inside_the_data(self):
+        # Review finding ENG-AERO-4: 6.8 kg on the default wing was accepted at CL 1.2097, with the data
+        # ending at 1.218 and the root section about 11 % above the wing CL.
+        case = WingCase(balance_lift=True)
+        with self.assertRaisesRegex(ValueError, r"Level lift needs CL 1\.210\. .* at cl 1\.345, .*at most 6\.16 kg"):
+            solve(replace(case, mass_kg=6.8))
+        direct = solve(WingCase())
+        heaviest = direct.q_pa * case.area_m2 * direct.usable_cl / 9.80665
+        at_limit = solve(replace(case, mass_kg=heaviest * (1 - 1e-9)))
+        self.assertAlmostEqual(at_limit.speed_margin, 1.0, places=6)
+        self.assertAlmostEqual(at_limit.root_cl, at_limit.cl_max_data, places=6)
+        with self.assertRaises(ValueError):
+            solve(replace(case, mass_kg=heaviest * 1.001))
+        # 3.5 kg needs CL 0.623, so the root reaches the end of the data at 15 m/s / 1.327 = 11.3 m/s.
+        self.assertAlmostEqual(solve(replace(case, mass_kg=3.5)).speed_margin, 1.327, delta=0.001)
+        self.assertAlmostEqual(direct.speed_margin, 1.327, delta=0.001)
+        self.assertTrue(solve(WingCase(effective_alpha_deg=10)).root_beyond_data)
+        self.assertFalse(direct.root_beyond_data)
+
+    def test_panel_shows_speed_margin_root_warning_and_limit_line(self):
+        app = QApplication.instance() or QApplication([])
+        panel = AeroLabPanel()
+        try:
+            panel.resize(900, 760)
+            panel.show()
+            app.processEvents()
+            self.assertEqual(panel.metrics[-1].text(), "1.33")
+            self.assertNotIn("Root beyond the data", panel.condition.text())
+            self.assertIn("Dashed line", panel.legend.text())
+            panel.inspector.setChecked(True)
+            self.assertIn("e = 0.921 for induced drag and 0.816 for the lift slope", panel.notes.text())
+
+            def longest_dashed_row():
+                image = panel.plot.grab().toImage()
+                bounds = panel.plot.area()
+                counts = []
+                for y in range(int(bounds.top()), int(bounds.bottom())):
+                    colours = (image.pixelColor(x, y) for x in range(int(bounds.left()), int(bounds.right())))
+                    counts.append(sum(c.red() > 150 and c.blue() > 100 and c.red() - c.green() > 40 for c in colours))
+                return max(counts) / bounds.width()
+            self.assertGreater(longest_dashed_row(), 0.4)
+            panel.channel.setCurrentIndex(1)  # drag has no lift limit to draw
+            app.processEvents()
+            self.assertLess(longest_dashed_row(), 0.1)
+            self.assertNotIn("Dashed line", panel.legend.text())
+            panel.channel.setCurrentIndex(0)
+
+            with tempfile.TemporaryDirectory() as directory:
+                file = Path(directory)/"polar.csv"
+                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(file), "")):
+                    panel.export.click()
+                with file.open(encoding="utf-8") as source:
+                    point = next(csv.DictReader(source))
+            self.assertAlmostEqual(float(point["root_section_cl"]), 1.1115 * float(point["section_cl"]), delta=0.0005)
+
+            panel.inputs["effective_alpha_deg"].setValue(10)
+            self.assertIn("Root beyond the data: on this rectangular wing the root section runs 1.111 times the wing CL",
+                          panel.condition.text())
+            panel.mode.setCurrentIndex(1)
+            panel.inputs["mass_kg"].setValue(6.8)
+            self.assertIsNone(panel.result)
+            self.assertIn("at most 6.16 kg", panel.condition.text())
+            self.assertFalse(panel.export.isEnabled())
+            self.assertEqual({metric.text() for metric in panel.metrics}, {"—"})
         finally:
             panel.close()
 

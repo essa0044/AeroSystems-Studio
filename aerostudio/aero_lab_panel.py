@@ -17,6 +17,7 @@ from . import aero_lab as aero
 from .theme import card, label
 
 STEEP_FILL = QColor(236, 120, 92, 60)  # translucent coral behind angles that cannot be interpolated
+ROOT_LIMIT_COLOR = QColor("#f0a08c")    # dashed line at the highest wing CL with the root inside the data
 
 
 class PolarPlot(QWidget):
@@ -81,6 +82,10 @@ class PolarPlot(QWidget):
             for start, end in r.steep_ranges:  # unreliable interpolation (review finding ENG-AERO-3)
                 left, right = (project(aero.PolarPoint(angle, 0, 0)).x() for angle in (start, end))
                 p.fillRect(QRectF(left, bounds.top(), right - left, bounds.height()), STEEP_FILL)
+            if self.field == "cl":  # the highest wing CL that keeps the root inside the data (ENG-AERO-4)
+                y = bounds.bottom() - bounds.height() * (r.usable_cl - ymin) / (ymax - ymin)
+                p.setPen(QPen(ROOT_LIMIT_COLOR, 1.4, Qt.DashLine))
+                p.drawLine(QPointF(bounds.left(), y), QPointF(bounds.right(), y))
             path = QPainterPath(project(r.curve[0]))
             for point in r.curve[1:]:
                 path.lineTo(project(point))
@@ -174,11 +179,13 @@ class AeroLabPanel(QWidget):
         self.metrics = []
         readings = QGridLayout()
         chart.addLayout(readings)
-        for i,title in enumerate(("Wing lift", "Wing drag", "Lift minus weight","Wing lift / drag")):
+        for i,title in enumerate(("Wing lift", "Wing drag", "Lift minus weight","Wing lift / drag","Speed margin")):
             readings.addWidget(label(title,"muted"),0,i)
             reading = label("—","metric")
             self.metrics.append(reading)
             readings.addWidget(reading,1,i)
+        self.metrics[-1].setToolTip("Speed over the lowest level-lift speed for this mass at which the root "
+                                    "section stays inside the lift data. Below 1, level flight is not supported.")
         self.condition = label()
         self.condition.setWordWrap(True)
         chart.addWidget(self.condition)
@@ -276,11 +283,14 @@ class AeroLabPanel(QWidget):
                        f"Measured runs {a.reynolds:,} (amber circles) and {b.reynolds:,} (gray circles).")
         shaded = (" Shaded angles: lift or drag changes too fast between measured angles to interpolate."
                   if r.steep_ranges else "")
+        if self.plot.field == "cl":
+            shaded += " Dashed line: the highest wing lift coefficient that keeps the root section inside the data."
         self.legend.setText(f"Teal line at Re {r.reynolds:,.0f} · White point at {r.operating_point.alpha_deg:.2f}° · "
                             + measurement + shaded)
         drag = r.profile_drag_n + r.induced_drag_n
         for metric,value in zip(self.metrics,(f"{r.lift_n:.1f} N",f"{drag:.2f} N",
-                                              f"{r.lift_n-r.weight_n:+.1f} N",f"{r.lift_n/drag:.1f}")):
+                                              f"{r.lift_n-r.weight_n:+.1f} N",f"{r.lift_n/drag:.1f}",
+                                              f"{r.speed_margin:.2f}")):
             metric.setText(value)
         warning = ""
         if r.steep_range:
@@ -289,10 +299,16 @@ class AeroLabPanel(QWidget):
                        f"{start:g}° and {end:g}°, where lift or drag changes too fast to interpolate. At low Reynolds "
                        "numbers a laminar separation bubble can collapse there, and the real value may depend on "
                        "whether the angle is rising or falling.\n")
+        if r.root_beyond_data:
+            warning += (f"Root beyond the data: on this rectangular wing the root section runs "
+                        f"{r.loading.root_cl_ratio:.3f} times the wing CL, at cl {r.root_cl:.3f}, above the highest lift "
+                        f"coefficient in the data at this Reynolds number, {r.cl_max_data:.3f}. The root may be stalled, "
+                        "so the measurements do not support this wing lift.\n")
         self.condition.setText(
             warning +
             f"Air density {r.atmosphere.density_kg_m3:.4f} kg/m³   ·   Dynamic pressure {r.q_pa:.1f} Pa   ·   "
-            f"Mach {r.mach:.3f}   ·   Aspect ratio {r.aspect_ratio:.2f}   ·   Estimated wing incidence to flow {r.geometric_alpha_deg:+.2f}°"
+            f"Mach {r.mach:.3f}   ·   Aspect ratio {r.aspect_ratio:.2f}   ·   Estimated wing incidence to flow {r.geometric_alpha_deg:+.2f}°   ·   "
+            f"End-of-data speed for this mass {r.end_of_data_speed_m_s:.2f} m/s"
         )
         p = r.operating_point
         if case.balance_lift:
@@ -314,7 +330,19 @@ class AeroLabPanel(QWidget):
             f"Profile drag is {r.profile_drag_n:.2f} N and induced drag is {r.induced_drag_n:.2f} N. "
             "The geometric angle adds C<sub>L</sub>/(πeAR) radians of induced angle. "
             "The wing estimate assumes steady, attached, incompressible flow, a rectangular planform and uniform effective incidence. "
-            "The model omits fuselage drag, trim forces and spatial variations across the span.<br><br>"
+            "The model omits fuselage drag and trim forces, and apart from the root check below it ignores how "
+            "lift varies across the span.<br><br>"
+            "<b>Spanwise loading and speed margin</b><br>"
+            "An untwisted rectangular wing does not carry uniform lift. Prandtl's lifting line, solved by Glauert's "
+            "method with the thin-airfoil section slope 2π per radian, puts the highest local c<sub>l</sub> at the root: "
+            f"{r.loading.root_cl_ratio:.3f} × C<sub>L</sub> at aspect ratio {r.aspect_ratio:.2f}, here "
+            f"c<sub>l</sub> = {r.root_cl:.3f} against the data's highest {r.cl_max_data:.3f} at this Reynolds number. "
+            "Level-lift mode keeps the root inside the data, so the lowest speed for this mass is "
+            f"{r.end_of_data_speed_m_s:.2f} m/s and the speed margin is {r.speed_margin:.2f}. The measured lift is still "
+            "rising at the last angle of every bundled run, so this is a margin to the end of the measurements, "
+            "not to stall. For this planform lifting line gives e = "
+            f"{r.loading.drag_efficiency:.3f} for induced drag and {r.loading.slope_efficiency:.3f} for the lift slope; "
+            f"the lab uses the input e = {case.span_efficiency:.2f} for both.<br><br>"
             f"<b>Reference checks</b><br>At sea level the 1976 reference density is 1.2250 kg/m³. "
             "At Re 199,604 and α 4.15°, UIUC measured c<sub>l</sub> = 0.779 and c<sub>d</sub> = 0.0141. "
             "Omitting that Reynolds-number run and interpolating from its neighbors gives 0.774 and 0.01564, "
@@ -339,14 +367,15 @@ class AeroLabPanel(QWidget):
         conditions = asdict(case)
         writer.writerow(["source","section","row_type","reynolds","q_pa",*conditions,"sample_alpha_deg",
                          "section_cl","section_cd","wing_lift_n","profile_drag_n","induced_drag_n",
-                         "inside_steep_segment"])
+                         "inside_steep_segment","root_section_cl"])
         rows = [("operating_point",r.operating_point), *(("polar_knot",p) for p in r.curve)]
         for row_type,p in rows:
             qs = r.q_pa*case.area_m2
             writer.writerow(["UIUC Low-Speed Airfoil Test Program, volume 3","E387 (C)",row_type,r.reynolds,r.q_pa,
                              *conditions.values(),p.alpha_deg,p.cl,p.cd,qs*p.cl,qs*p.cd,
                              qs*p.cl**2/(pi*case.span_efficiency*r.aspect_ratio),
-                             any(lo < p.alpha_deg < hi for lo, hi in r.steep_ranges)])
+                             any(lo < p.alpha_deg < hi for lo, hi in r.steep_ranges),
+                             r.loading.root_cl_ratio*p.cl])
         payload = buffer.getvalue().encode("utf-8")
         output = QSaveFile(filename)
         if not output.open(QIODevice.WriteOnly) or output.write(payload)!=len(payload) or not output.commit():

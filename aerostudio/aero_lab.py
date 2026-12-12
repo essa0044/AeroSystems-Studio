@@ -4,6 +4,8 @@ from bisect import bisect_left
 from dataclasses import dataclass
 from functools import lru_cache
 from math import degrees, exp, isfinite, log, pi, sqrt
+
+import numpy as np
 from pathlib import Path
 import re
 
@@ -146,6 +148,44 @@ class WingCase:
     balance_lift: bool = False
 
 
+# Review finding ENG-AERO-4. Prandtl's lifting line, solved by Glauert's method, gives the spanwise loading of
+# the untwisted rectangular wing. The thin-airfoil section slope 2 pi per radian sets only the loading shape.
+# The measured slopes between -2 and 5 deg run from 4.47 per radian at Re 59,885 to 6.28 at Re 458,992;
+# 5.5 per radian would lower the root factor at aspect ratio 10 from 1.112 to 1.103, so 2 pi errs toward a
+# smaller margin. Twenty odd harmonics converge the root factor to better than 1e-5.
+SECTION_LIFT_SLOPE_PER_RAD = 2 * pi
+LIFTING_LINE_TERMS = 20
+
+
+@dataclass(frozen=True)
+class SpanLoading:
+    root_cl_ratio: float     # local cl at the root over wing CL, the highest local cl on this planform
+    drag_efficiency: float   # e in CDi = CL^2 / (pi e AR)
+    slope_efficiency: float  # e in CL_alpha = a0 / (1 + a0 / (pi e AR))
+
+
+def rectangular_wing_loading(aspect_ratio, section_slope_per_rad=SECTION_LIFT_SLOPE_PER_RAD,
+                             terms=LIFTING_LINE_TERMS):
+    """Lifting-line loading of an untwisted rectangular wing, by Glauert's method with symmetric terms.
+
+    The circulation is 2 b V sum(A_n sin n theta) over odd n, with y = -(b/2) cos theta across the span.
+    Collocating sum A_n sin n theta (mu n + sin theta) = mu alpha sin theta, with mu = a0 c / (4 b) = a0 / (4 AR),
+    on the half span gives the A_n for alpha = 1 rad. Then CL = pi AR A_1, CDi = pi AR sum n A_n^2 and the
+    local cl = 4 AR sum A_n sin n theta, which peaks at the root (theta = pi / 2).
+    """
+    n = 2 * np.arange(terms) + 1
+    theta = (np.arange(terms) + 1) * pi / (2 * terms)
+    mu = section_slope_per_rad / (4 * aspect_ratio)
+    a = np.linalg.solve(np.sin(np.outer(theta, n)) * (mu * n + np.sin(theta)[:, None]), mu * np.sin(theta))
+    ratios = a / a[0]
+    cl_alpha = pi * aspect_ratio * a[0]
+    return SpanLoading(
+        root_cl_ratio=float(4 / pi * np.sum(ratios * np.sin(n * pi / 2))),
+        drag_efficiency=float(1 / np.sum(n * ratios**2)),
+        slope_efficiency=float(section_slope_per_rad / (pi * aspect_ratio * (section_slope_per_rad / cl_alpha - 1))),
+    )
+
+
 @dataclass(frozen=True)
 class WingResult:
     atmosphere: Atmosphere
@@ -163,6 +203,28 @@ class WingResult:
     induced_drag_n: float
     weight_n: float
     steep_ranges: tuple[tuple[float, float], ...] = ()  # from steep_segments(curve)
+    loading: SpanLoading | None = None                  # lifting-line loading of this planform
+    cl_max_data: float = float("nan")                   # highest lift coefficient of the curve
+    end_of_data_speed_m_s: float = float("nan")         # level-lift speed that puts the root at cl_max_data
+
+    @property
+    def usable_cl(self):
+        """The highest wing CL that keeps the root section inside the data."""
+        return self.cl_max_data / self.loading.root_cl_ratio
+
+    @property
+    def root_cl(self):
+        """Local lift coefficient at the root, the highest on an untwisted rectangular wing."""
+        return self.loading.root_cl_ratio * self.operating_point.cl
+
+    @property
+    def root_beyond_data(self):
+        return self.root_cl > self.cl_max_data
+
+    @property
+    def speed_margin(self):
+        """Speed over end_of_data_speed_m_s. Below 1, level lift at this mass takes the root beyond the data."""
+        return sqrt(2 * self.q_pa / self.atmosphere.density_kg_m3) / self.end_of_data_speed_m_s
 
     @property
     def steep_range(self):
@@ -188,9 +250,19 @@ def solve(case: WingCase) -> WingResult:
     q = .5 * atm.density_kg_m3 * case.speed_m_s**2
     qs = q*case.area_m2
     weight = G*case.mass_kg
+    loading = rectangular_wing_loading(ar)
+    cl_max = max(p.cl for p in curve)
+    usable_cl = cl_max / loading.root_cl_ratio
+    end_speed = sqrt(2 * weight / (atm.density_kg_m3 * case.area_m2 * usable_cl))
     if case.balance_lift:
-        # Restrict the inverse to the rising branch up to the first lift peak.
         target = weight / qs
+        if target > usable_cl:
+            raise ValueError(
+                f"Level lift needs CL {target:.3f}. On a rectangular wing of aspect ratio {ar:.2f} the root section "
+                f"runs {loading.root_cl_ratio:.3f} times higher, at cl {target*loading.root_cl_ratio:.3f}, beyond the "
+                f"highest lift coefficient in the data at Re {re_c:,.0f}, {cl_max:.3f}. The root reaches the end of "
+                f"the data near {end_speed:.1f} m/s; at this speed the wing carries at most {qs*usable_cl/G:.2f} kg.")
+        # Restrict the inverse to the rising branch up to the first lift peak.
         point = None
         for a,b in zip(curve,curve[1:]):
             if b.cl <= a.cl:
@@ -207,4 +279,5 @@ def solve(case: WingCase) -> WingResult:
     induced_cd = point.cl ** 2 / efficiency
     return WingResult(atm, re_c, mach, q, ar, curve, bracket, point,
                       point.alpha_deg + degrees(point.cl/efficiency), induced_cd,
-                      qs*point.cl, qs*point.cd, qs*induced_cd, weight, steep_segments(curve))
+                      qs*point.cl, qs*point.cd, qs*induced_cd, weight, steep_segments(curve),
+                      loading, cl_max, end_speed)
