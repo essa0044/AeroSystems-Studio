@@ -60,13 +60,38 @@ class InspectorTests(unittest.TestCase):
         project.components[0].enabled = False
         project.components[0].label = "<Survey & sampling>"
         d = self.open(project, mode="balance")
+        self.assertIn("Within the synthetic CG envelope", d.browser.toPlainText())
+        self.assertIn("Pitch inertia about the loaded centre of gravity", d.browser.toPlainText())
         d.depth.setCurrentIndex(1)
         display = d.browser.toPlainText()
         self.assertIn("<Survey & sampling>", display)
         self.assertIn("697.5 kg", display)
+        self.assertIn("Offset from CG (m)", display)
+        self.assertIn("1,552.5 kg·m²", display)
         d.depth.setCurrentIndex(2)
         self.assertIn("Move one installation", d.browser.toPlainText())
         self.assertIn("1.075 mm", d.browser.toPlainText())
+        self.assertIn("<Survey & sampling>", d.browser.toPlainText())
+        self.assertIn("parallel-axis theorem", d.browser.toPlainText())
+        self.assertIn("Signed envelope margin", d.browser.toPlainText())
+
+    def test_balance_reports_aft_boundary_and_signed_outside_margin(self):
+        part = model.make_component("sensor")
+        part.mass_kg = 69.0
+        part.enabled = False
+        project = model.Project("Loading bench", [part])
+        for station, status, margin, inertia in (
+            (6.45, "At the synthetic aft CG limit", "0 m", "2,235.6 kg·m²"),
+            (7.55, "Aft of the synthetic CG envelope", "-0.1 m", "2,766.9 kg·m²"),
+        ):
+            with self.subTest(station=station):
+                part.station_m = station
+                dialog = self.open(project, mode="balance")
+                display = dialog.browser.toPlainText()
+                self.assertIn(status, display)
+                self.assertIn(f"Signed margin {margin}", display)
+                self.assertIn(inertia, display)
+
 
     def test_cooling_failure_uses_actual_fan_state(self):
         project = model.default_project()

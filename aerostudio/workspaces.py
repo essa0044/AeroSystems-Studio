@@ -25,8 +25,8 @@ START_WORKSPACE = "home"
 WORKSPACES = (
     Workspace(
         DEFAULT_WORKSPACE, "editor", "AIRCRAFT", "Configuration", "Aircraft configuration",
-        "Equipment placement and mass properties", saveable=True, inspector_mode="balance",
-        guide_section="Configuration, component library and architecture",
+        "Equipment placement, centre of gravity and pitch inertia", saveable=True, inspector_mode="balance",
+        guide_topic="Mass properties",
     ),
     Workspace(
         "architecture", "architecture", "AIRCRAFT", "Architecture", "System architecture",

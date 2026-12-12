@@ -14,6 +14,7 @@ GUIDES = {
     "Trainer flight": "trainer-flight.md",
     "Measured battery lab": "measured-battery-lab.md",
     "DC feeder": "dc-feeder.md",
+    "Mass properties": "mass-properties.md",
     "Start a study": "workbench-guide.md",
     "Systems uncertainty": "uncertainty.md",
     "Electrical loads": "electrical-loads.md",

@@ -8,6 +8,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 
 ### Added
 
+- **CG envelope and pitch inertia (2.4).** Configuration reports signed CG margin and pitch inertia as equipment moves. The model inspector breaks down the moments of individual installations. The bundled loading bench starts exactly at the synthetic airframe’s aft limit. [Worked loading experiment](docs/mass-properties.md)
 - **First experiments.** The home screen launches the trainer comparison, crosswind survey and cold-battery endurance exercises, with a shortcut to the Measured Battery Lab. [First experiments](docs/first-experiments.md)
 - **Measured Battery Lab.** Compare an earlier NASA RW3 discharge with a separate measured record or import your own matching CSV pair. The later held-out run gives +236 s cutoff-time error and 31.8 mV voltage RMSE. Export the two traces and computed metrics as JSON or save a one-page PDF report. [Lab exercise and measurement provenance](docs/measured-battery-lab.md)
 - **Trainer flight.** Select the Cessna 172P or Piper J-3 Cub and run each model at its own cruise conditions. The throttle-step comparison overlays both responses at 3,000 ft, with the same 15-percentage-point command change. The replay and telemetry export follow the selected run. [Trainer flight guide](docs/trainer-flight.md)

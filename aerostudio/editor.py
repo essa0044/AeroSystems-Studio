@@ -1,4 +1,7 @@
-from PySide6.QtCore import Qt, Signal
+import math
+
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                QFormLayout, QHBoxLayout, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QSplitter, QVBoxLayout, QWidget)
@@ -7,6 +10,42 @@ from . import model
 from .library_panel import LibraryPanel
 from .theme import button, card, label
 from .viewport import AircraftViewport
+
+
+class CGEnvelope(QWidget):
+    """Station scale with a synthetic CG interval and a loaded-CG marker."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(20)
+        self.setAccessibleName("Loaded centre of gravity on the longitudinal station scale")
+        self.cg_m = model.AIRFRAME_CG_M
+        self.status = "within"
+
+    def set_properties(self, properties):
+        self.cg_m = properties.cg_m
+        self.status = properties.status
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        track = QRectF(8, 8, self.width() - 16, 8)
+
+        def x(station_m):
+            return track.left() + track.width() * station_m / model.AIRFRAME_LENGTH_M
+
+        painter.setBrush(QColor("#dce6e9"))
+        painter.drawRoundedRect(track, 4, 4)
+        forward = x(model.CG_FORWARD_LIMIT_M)
+        aft = x(model.CG_AFT_LIMIT_M)
+        painter.setBrush(QColor("#3a8b7b"))
+        painter.drawRect(QRectF(forward, track.top(), aft - forward, track.height()))
+        marker = x(self.cg_m)
+        painter.setBrush(QColor("#142d38" if self.status == "within" else "#933d28"))
+        painter.drawPolygon(QPolygonF([QPointF(marker - 5, 1), QPointF(marker + 5, 1),
+                                       QPointF(marker, 12)]))
 
 
 class Editor(QWidget):
@@ -33,13 +72,34 @@ class Editor(QWidget):
         canvas, left = card()
         left.addWidget(label("Airframe view", "section"))
         self.canvas = AircraftViewport()
+        self.canvas.setMinimumHeight(155)
         left.addWidget(self.canvas, 1)
         key = label("Stations measured aft from the nose  ·  Equipment shown on the centreline", "muted")
         key.setWordWrap(True)
         left.addWidget(key)
+        cg_section = QVBoxLayout()
+        cg_section.setSpacing(2)
+        cg_heading = QHBoxLayout()
+        cg_heading.addWidget(label("Synthetic airframe CG envelope", "section"))
+        cg_heading.addStretch()
+        cg_heading.addWidget(label("▼ Loaded CG", "muted"))
+        cg_section.addLayout(cg_heading)
+        self.cg_envelope = CGEnvelope()
+        cg_section.addWidget(self.cg_envelope)
+        self.cg_limits = label(f"Forward limit {model.CG_FORWARD_LIMIT_M:.2f} m  ·  "
+                               f"Aft limit {model.CG_AFT_LIMIT_M:.2f} m", "muted")
+        self.cg_limits.setWordWrap(True)
+        cg_section.addWidget(self.cg_limits)
+        self.cg_margin = label()
+        self.cg_margin.setWordWrap(True)
+        cg_section.addWidget(self.cg_margin)
+        self.pitch_inertia = label()
+        cg_section.addWidget(self.pitch_inertia)
+        left.addLayout(cg_section)
         split.addWidget(canvas)
         side, right = card()
         side.setMinimumWidth(255)
+        right.setSpacing(6)
         row = QHBoxLayout()
         right.addLayout(row)
         row.addWidget(label("Equipment", "section"))
@@ -47,12 +107,13 @@ class Editor(QWidget):
         row.addWidget(button("+ Add", self.add, "primary"))
         self.parts = QListWidget()
         self.parts.setAccessibleName("Installed equipment")
-        self.parts.setMinimumHeight(68)
+        self.parts.setMinimumHeight(60)
         right.addWidget(self.parts, 1)
         right.addWidget(label("Installation properties", "section"))
         self.inspector = QWidget()
         form = QFormLayout(self.inspector)
         form.setContentsMargins(0, 0, 0, 0)
+        form.setVerticalSpacing(4)
         self.title = QLineEdit()
         self.title.setMaxLength(160)
         self.station = self.measure(0, model.AIRFRAME_LENGTH_M, " m")
@@ -113,10 +174,33 @@ class Editor(QWidget):
 
     def refresh(self):
         metrics = model.analyze(self.project)
-        values = [f"{metrics.mass_kg:,.1f} kg", f"{metrics.cg_m:.3f} m",
+        properties = model.mass_properties(self.project)
+        values = [f"{properties.mass_kg:,.1f} kg", f"{properties.cg_m:.3f} m",
                   f"{metrics.margin_w:+,.0f} W", f"{metrics.battery_wh:,.0f} Wh"]
         for widget, value in zip(self.metrics, values):
             widget.setText(value)
+        direction = {
+            "within": "inside limits",
+            "forward-limit": "at forward limit",
+            "aft-limit": "at aft limit",
+            "forward": "forward of limit",
+            "aft": "aft of limit",
+        }[properties.status]
+        if properties.status == "within":
+            forward_gap = properties.cg_m - model.CG_FORWARD_LIMIT_M
+            aft_gap = model.CG_AFT_LIMIT_M - properties.cg_m
+            if not math.isclose(forward_gap, aft_gap, abs_tol=1e-12):
+                nearest = "forward" if forward_gap < aft_gap else "aft"
+                direction = f"inside limits, nearest {nearest} limit"
+        margin_m = properties.margin_m
+        margin = (f"{margin_m * 1000:+.2g} mm" if 0 < abs(margin_m) < .001
+                  else f"{margin_m:+.3f} m")
+        self.cg_margin.setText(f"CG margin {margin} · {direction}")
+        self.pitch_inertia.setText(f"Pitch inertia {properties.pitch_inertia_kg_m2:,.1f} kg·m²")
+        envelope_description = f"Loaded CG {values[1]}. {self.cg_limits.text()}. {self.cg_margin.text()}."
+        self.cg_envelope.setAccessibleDescription(envelope_description)
+        self.cg_envelope.setToolTip(envelope_description)
+        self.cg_envelope.set_properties(properties)
         self.canvas.set_components([{"id": p.id, "name": p.label, "x_m": p.station_m, "y_m": 0,
                                      "z_m": 0} for p in self.project.components])
         self.canvas.set_selected(self.current.id if self.current else "")

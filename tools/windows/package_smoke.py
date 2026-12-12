@@ -20,7 +20,7 @@ def _check(window, bundle, report):
     from aerostudio.guides import ROOT, Guides
     from aerostudio.measured_battery import load_run, recipe
     from aerostudio.measured_battery_panel import write_report
-    from aerostudio.model import load_project
+    from aerostudio.model import load_project, mass_properties
 
     assert QApplication.platformName() == "windows"
     assert ROOT == bundle
@@ -36,6 +36,7 @@ def _check(window, bundle, report):
 
     for key, document in (
         ("home", "first-experiments.md"),
+        ("configuration", "mass-properties.md"),
         ("feeder", "dc-feeder.md"),
         ("aerodynamics", "aerodynamics-data.md"),
     ):
@@ -51,6 +52,10 @@ def _check(window, bundle, report):
     assert CATALOG and len(tunnel_runs()) == 5
     assert isclose(solve(WingCase()).lift_n, 42.15, abs_tol=0.1)
     load_project(bundle / "examples" / "battery-temperature-bench.json")
+    window.open_project(bundle / "examples" / "cg-loading-bench.json")
+    balance = mass_properties(window.project)
+    assert window.current_workspace.key == "configuration" and balance.status == "aft-limit"
+    assert isclose(balance.pitch_inertia_kg_m2, 2235.6)
 
     aircraft = bundle / "jsbsim" / "aircraft"
     assert {path.name for path in aircraft.iterdir() if path.is_dir()} == {"c172p", "J3Cub"}

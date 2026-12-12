@@ -67,7 +67,7 @@ In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1, includi
 
 **Private Windows distribution (1.7)** uses a versioned portable ZIP built and smoke-tested in GitHub Actions. The extracted build carries guides, examples and notices. Public distribution still awaits the licence decision. [Windows download guide](windows-download.md)
 
-**Next implementation milestone** is the CG envelope and pitch inertia for the synthetic airframe (2.4). [Development handoff](next-steps.md)
+**Next implementation milestone** is a prediction record captured before testing (3.1). [Development handoff](next-steps.md)
 
 Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, landed in f24d012 and 30d355f.
 
@@ -82,6 +82,8 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 | **1.7 Release groundwork.** PyInstaller workflow for a private Windows build with offline guides and third-party notices. Packaging metadata and broader lint and coverage gates remain future work. | Students need a download that works on a clean machine. | The workflow checks the extracted executable on a Windows runner. Verify the download guide on a clean collaborator’s machine before a broader trial. |
 
 ### Phase 2 — Systems realism
+
+**CG envelope and pitch inertia (2.4) is implemented.** Configuration displays live loading results against the synthetic airframe’s forward and aft limits. The loading bench reaches the aft boundary at 759 kg with a loaded pitch inertia of 2,235.6 kg·m². [Worked calculation and assumptions](mass-properties.md)
 
 **Battery performance (2.2) is implemented.** The worksheet and time histories use four product-specific discharge profiles. The CSPower bench demonstrates the temperature effect at the published ten-hour rate. The evidence guide reports errors against manufacturer ratings withheld from the fits. Independent bench validation remains open under 3.4. [Battery evidence](battery-data.md)
 

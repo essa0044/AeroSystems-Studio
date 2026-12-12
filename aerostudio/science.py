@@ -35,38 +35,80 @@ def _table(headers, rows):
     return f"<table cellspacing='0' cellpadding='5'><tr>{titles}</tr>{''.join(entries)}</table>"
 
 
-def _balance(project, budget, depth):
+def _balance(project, properties, depth):
     rows = [("Empty airframe", model.AIRFRAME_MASS_KG, model.AIRFRAME_CG_M)]
     rows.extend((part.label, model.effective_spec(part).mass_kg, part.station_m) for part in project.components)
-    moment = sum(m * x for _, m, x in rows)
+    lower = model.CG_FORWARD_LIMIT_M
+    upper = model.CG_AFT_LIMIT_M
+    cg = properties.cg_m
+    margin = properties.margin_m
+    displayed_margin = f"{margin:.3g}" if 0 < abs(margin) < 0.001 else _n(margin)
+    inertia = properties.pitch_inertia_kg_m2
+    radius = model.AIRFRAME_PITCH_RADIUS_M
+    airframe_inertia = model.AIRFRAME_MASS_KG * radius**2
+    status = {
+        "within": "Within the synthetic CG envelope",
+        "forward-limit": "At the synthetic forward CG limit",
+        "aft-limit": "At the synthetic aft CG limit",
+        "forward": "Forward of the synthetic CG envelope",
+        "aft": "Aft of the synthetic CG envelope",
+    }[properties.status]
+    envelope = (
+        f"<p><b>{status}</b>. Signed margin <b>{displayed_margin} m</b>. "
+        f"The synthetic limits stay fixed at {_n(lower)}–{_n(upper)} m aft of the nose at every mass. "
+        "These limits apply only to the synthetic loading exercise.</p>"
+    )
     if depth == "Overview":
-        return (f"<h2>{_n(budget.cg_m)} m aft of the nose</h2>"
-                f"<p>The centre of gravity is the balance point for <b>{_n(budget.mass_kg)} kg</b> "
+        return (f"<h2>{_n(cg)} m aft of the nose</h2>"
+                f"<p>The centre of gravity is the balance point for <b>{_n(properties.mass_kg)} kg</b> "
                 "of aircraft and installed equipment. A part farther aft pulls the balance point "
-                "toward the tail. Switching a part off leaves its weight in place.</p>"
-                f"<p>The empty airframe contributes {_n(model.AIRFRAME_MASS_KG)} kg "
-                f"at {_n(model.AIRFRAME_CG_M)} m. The {len(rows)-1} installations add "
-                f"{_n(budget.mass_kg-model.AIRFRAME_MASS_KG)} kg.</p>")
+                "toward the tail. Disconnected equipment still counts toward mass and balance.</p>"
+                + envelope
+                + f"<p>Pitch inertia about the loaded centre of gravity is <b>{_n(inertia)} kg·m²</b>. "
+                "Mass farther from that axis contributes more inertia and resists changes in pitch rate.</p>")
     if depth == "Engineering":
-        return ("<h2>Installed mass moments</h2><p>Each station is measured aft from the nose datum. "
-                "A moment equals mass multiplied by station. The table includes disconnected equipment.</p>"
-                + _table(("Installation", "Mass (kg)", "Station (m)", "Moment (kg·m)"),
-                         [(name, _n(m), _n(x), _n(m*x)) for name, m, x in rows])
-                + f"<p>Total mass <b>{_n(budget.mass_kg)} kg</b> &nbsp; Total moment <b>{_n(moment)} kg·m</b></p>"
-                "<p>This calculation resolves longitudinal balance for a fixed airframe. It assumes "
-                "each installed mass is concentrated at its assigned station.</p>")
-    result = (f"<h2>Longitudinal centre of gravity</h2><p>M = Σ mᵢ = <b>{_n(budget.mass_kg)} kg</b></p>"
-              f"<p>J = Σ mᵢ xᵢ = <b>{_n(moment)} kg·m</b></p>"
-              f"<p>x<sub>CG</sub> = J / M = {_n(moment)} kg·m / {_n(budget.mass_kg)} kg "
-              f"= <b>{_n(budget.cg_m)} m</b></p>")
+        contributions = [
+            (name, _n(mass), _n(station), _n(mass * station), _n(station - cg),
+             _n(mass * (station - cg)**2 + (airframe_inertia if index == 0 else 0)))
+            for index, (name, mass, station) in enumerate(rows)
+        ]
+        return ("<h2>Installed mass moments and pitch inertia</h2>"
+                "<p>Each station is measured aft from the nose datum. "
+                "A mass moment equals mass multiplied by station. The table includes disconnected equipment.</p>"
+                + _table(("Installation", "Mass (kg)", "Station (m)", "Moment (kg·m)",
+                          "Offset from CG (m)", "Pitch inertia (kg·m²)"), contributions)
+                + f"<p>Total mass <b>{_n(properties.mass_kg)} kg</b> &nbsp; "
+                f"Total moment <b>{_n(properties.moment_kg_m)} kg·m</b> &nbsp; "
+                f"Pitch inertia <b>{_n(inertia)} kg·m²</b>.</p>"
+                "<p>Installed equipment is modelled as point masses. The empty airframe contribution "
+                f"includes its intrinsic {_n(airframe_inertia)} kg·m² plus its shift to the loaded axis.</p>"
+                + envelope)
+
+    result = (f"<h2>Longitudinal centre of gravity</h2><p>M = Σ mᵢ = <b>{_n(properties.mass_kg)} kg</b></p>"
+              f"<p>J = Σ mᵢ xᵢ = <b>{_n(properties.moment_kg_m)} kg·m</b></p>"
+              f"<p>x<sub>CG</sub> = J / M = {_n(properties.moment_kg_m)} kg·m / "
+              f"{_n(properties.mass_kg)} kg = <b>{_n(cg)} m</b></p>"
+              "<h3>Signed envelope margin</h3>"
+              f"<p>min(x<sub>CG</sub> − x<sub>forward</sub>, x<sub>aft</sub> − x<sub>CG</sub>) = "
+              f"min(x<sub>CG</sub> − {_n(lower)}, {_n(upper)} − x<sub>CG</sub>) m = <b>{displayed_margin} m</b>. "
+              "Positive is inside, zero is on a boundary and negative is outside.</p>"
+              + envelope
+              + "<h3>Pitch inertia about the loaded CG</h3>"
+              "<p>The parallel-axis theorem shifts the empty airframe inertia from its own CG to "
+              "the transverse pitch axis through the loaded CG. Each installed point mass contributes "
+              "its mass times the square of its longitudinal offset from that axis.</p>"
+              f"<p>I<sub>empty</sub> = m<sub>empty</sub> r² = {_n(model.AIRFRAME_MASS_KG)} kg "
+              f"× ({_n(radius)} m)² = {_n(airframe_inertia)} kg·m².</p>"
+              "<p>I<sub>pitch</sub> = I<sub>empty</sub> + Σ mᵢ (xᵢ − x<sub>CG</sub>)² "
+              f"= <b>{_n(inertia)} kg·m²</b>. The sum includes the empty airframe and all installed equipment.</p>")
     installed = [row for row in rows[1:] if row[1] > 0]
     if installed:
         name, mass, station = max(installed, key=lambda row: row[1])
         delta = 0.1 if station <= model.AIRFRAME_LENGTH_M - 0.1 else -0.1
         result += (f"<h3>Move one installation</h3><p>Moving {escape(name)} from {_n(station)} m "
                    f"to {_n(station+delta)} m would change CG by m Δx / M = "
-                   f"{_n(mass)} × {_n(delta)} / {_n(budget.mass_kg)} m = "
-                   f"<b>{_n(1000*mass*delta/budget.mass_kg)} mm</b>. Positive shifts are aft.</p>")
+                   f"{_n(mass)} × {_n(delta)} / {_n(properties.mass_kg)} m = "
+                   f"<b>{_n(1000*mass*delta/properties.mass_kg)} mm</b>. Positive shifts are aft.</p>")
     return result
 
 
@@ -295,7 +337,7 @@ class ModelInspector(QDialog):
         if self.samples:
             self.time_label.setText(f"{_n(self.samples[index].time_min)} min")
         if self.mode == "balance":
-            body = _balance(self.project, self.budget, depth)
+            body = _balance(self.project, model.mass_properties(self.project), depth)
         else:
             body = _power(self.project, self.budget, self.samples, self.battery_flows, index, self.mode, depth)
             if self.battery_warnings:

@@ -12,10 +12,11 @@ On the home screen, compare two trainers, test four steering methods in crosswin
 - **Trainer flight** runs the Cessna 172P and Piper J-3 Cub. Compare their response to the same throttle step at each aircraft's trimmed cruise speed, inspect the chart and switch replay aircraft. [Cruise assumptions and worked comparison](docs/trainer-flight.md)
 - **DC feeder** calculates voltage, current and losses for a selected regulated branch. In the worked example a 12 V source supplies 1.00 A, while the 5 V instrument draws 1.904 A and the converter input sees 11.90 V. [Worked feeder balance and equations](docs/dc-feeder.md)
 
-The [next-steps page](docs/next-steps.md) describes active development and the next milestone, the synthetic airframe’s CG envelope and pitch inertia. See the [roadmap](docs/roadmap.md) and [changelog](CHANGELOG.md) for the full plan and completed work.
+The next roadmap milestone is to save a prediction and its uncertainty before attaching test measurements. [Next steps](docs/next-steps.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)
 
 ## Engineering workspaces
 
+- **Configuration** shows how moving installed equipment shifts the synthetic aircraft’s centre of gravity and changes its pitch inertia. Open the loading bench and move the 69 kg test mass from 6.45 m to 7.55 m. The loaded CG goes from exactly on the aft limit to 0.100 m beyond it. [Loading bench project](examples/cg-loading-bench.json) · [Equations and assumptions](docs/mass-properties.md)
 - **Electrical loads** shows which equipment stays powered in each flight phase. Open the two-generator survey example and try losing either generator, losing the battery, or shedding the main bus on emergency power. Each load's demand, served power, shed power and shortfall are visible in watts. [Worked example and equations](docs/electrical-loads.md)
 - **Uncertainty** samples equipment and bay ratings using ranges tied to their evidence. Replay a study with the same seed, inspect the middle 90% of predictions, and see which measurement could narrow an outcome. The included generator-outage example compares the distribution with a hand-calculated battery depletion time. [Worked uncertainty experiment](docs/uncertainty.md)
 - **Equipment library** lets you search civilian avionics, sensors, fans, storage and power sources. Select a field to see its value, unit, source and operating condition. One click installs the equipment in the current aircraft. [Catalogue guide](docs/component-data.md)

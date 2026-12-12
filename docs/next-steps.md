@@ -6,7 +6,7 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 
 | Branch | State |
 | --- | --- |
-| `claude/roadmap-phase-1` | **Shared working branch.** It contains the Phase 1 work, the Phase 2 electrical work through milestone 2.3, and the guided experiments. |
+| `claude/roadmap-phase-1` | **Shared working branch.** It includes the guided experiments, Phase 2 electrical studies and the synthetic airframe’s mass properties (2.4). |
 | `codex/engineering-workbench` | The base of the active branch (4711275), already contained in it. |
 | `codex/flight-exploration` | Already contained in the active branch. |
 | `main` | Still at 327063c, behind every branch above. Merging waits for the owner (see the last section). |
@@ -35,9 +35,9 @@ Done since this page was first written: the wing study's speed margin (ENG-AERO-
 
 The shared branch includes the survey scenario version check (FS-6) and the desktop shell work through commit `f3f339f`. Exercise them by saving and reopening a Survey flight scenario and pressing F1 in each workspace. The Help menu includes the third-party notices.
 
-### CG envelope and pitch inertia (2.4)
+### Prediction records (3.1)
 
-Work in the synthetic survey airframe’s shared mass model and Configuration workspace. Define an explicit forward and aft CG limit tied to the airframe datum, and report the installed CG and margin to the nearest limit. Calculate pitch inertia about the loaded CG from a documented empty-airframe inertia and component masses using the parallel-axis theorem. Cover centred, boundary and out-of-envelope cases with independently calculated mass, moment and inertia values. Keep older project files loadable and preserve each trainer's upstream mass model. [Phase 2 scope](roadmap.md#phase-2--systems-realism)
+Let a student record a prediction with its uncertainty, model version and configuration fingerprint before a test. Attach measurements to that record and preserve the original prediction for comparison. [Phase 3 scope](roadmap.md#phase-3--predict-test-reconcile)
 
 ### Private Windows build review (1.7)
 
@@ -45,6 +45,7 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
+**CG envelope and pitch inertia (2.4)** adds a live loading check to Configuration and a component-by-component explanation in Explore model. The loading bench puts a 69 kg test mass at 6.45 m. The resulting CG is exactly at the 3.45 m aft limit with 2,235.6 kg·m² pitch inertia. [Loading bench](../examples/cg-loading-bench.json) · [Worked calculation](mass-properties.md)
 **DC feeder (2.3)** adds a selectable constant-power regulated branch. It separates source and load currents, derives loop length from source and load stations, and reports copper and converter losses. For the 12 V to 5 V example with 9.52 W at the instrument, 80% efficiency and 0.10 Ω loop resistance, the rail supplies 1.904 A, the source supplies 1.00 A and the converter input is 11.90 V. [Feeder example and equations](dc-feeder.md)
 
 **Measured Battery Lab** compares an earlier NASA RW3 discharge with separate held-out traces. The later case gives +236 s cutoff-time error and 31.8 mV voltage RMSE. The lab accepts a CSV pair and exports a one-page PDF. A teammate can open the exported JSON and recalculate the result from the samples. [Measured lab exercise](measured-battery-lab.md)
