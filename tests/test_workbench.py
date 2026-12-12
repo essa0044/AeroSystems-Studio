@@ -6,7 +6,9 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QFileDialog, QPushButton
+from PySide6.QtGui import QAccessible
+from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QComboBox, QFileDialog, QHeaderView,
+                               QLineEdit, QPlainTextEdit, QPushButton, QSlider, QTextEdit, QWidget)
 
 from aerostudio import model
 from aerostudio.theme import apply_theme
@@ -41,6 +43,29 @@ class WorkbenchTests(unittest.TestCase):
                 self.window.editor.parts.setCurrentRow(i)
                 return part
         self.fail("Example project should have a survey sensor")
+
+    def test_every_input_has_an_accessible_name(self):
+        # Review finding SHELL-05: 17 of 56 inputs had neither an accessible name nor a buddy label.
+        def name(widget):
+            return QAccessible.queryAccessibleInterface(widget).text(QAccessible.Text.Name)
+        inputs = (QLineEdit, QAbstractSpinBox, QComboBox, QAbstractItemView, QSlider, QPlainTextEdit, QTextEdit)
+        pages = [self.window.pages.widget(i) for i in range(self.window.pages.count())]
+        unnamed, count = [], 0
+        for index, page in enumerate(pages):
+            self.window.pages.setCurrentIndex(index)
+            self.app.processEvents()
+            for widget in page.findChildren(QWidget):
+                if (not isinstance(widget, inputs) or isinstance(widget, QHeaderView)
+                        or widget.window() is not self.window
+                        or isinstance(widget.parent(), (QComboBox, QAbstractSpinBox))):
+                    continue
+                count += 1
+                if not name(widget).strip():
+                    unnamed.append(f"{type(page).__name__}: {type(widget).__name__}")
+        self.assertGreaterEqual(count, 58)
+        self.assertEqual(unnamed, [])
+        systems = next(page for page in pages if type(page).__name__ == "Experiments")
+        self.assertEqual(name(systems.duration), "Duration")  # from its caption, through the buddy
 
     def test_edit_installation_and_follow_architecture_back_to_inspector(self):
         editor = self.window.editor

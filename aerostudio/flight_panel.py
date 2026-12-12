@@ -212,6 +212,7 @@ class FlightPanel(QWidget):
         layout.addLayout(toolbar)
         self.channel = QComboBox()
         self.channel.addItems(CHANNELS)
+        self.channel.setAccessibleName("Flight chart channel")
         toolbar.addWidget(self.channel)
         self.overlay = QCheckBox("Overlay previous run")
         self.overlay.setEnabled(False)

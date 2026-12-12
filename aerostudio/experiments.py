@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog,
                                QScrollArea, QVBoxLayout, QWidget)
 
 from . import model
-from .theme import button, card, label, warn
+from .theme import button, caption, card, label, warn
 from .viewport import AircraftViewport
 from .science import ModelInspector
 
@@ -197,7 +197,7 @@ class Experiments(QWidget):
         self.fault_at = self.spin(0, 1440, " min")
         for i, (name, control) in enumerate([("Duration", self.duration), ("Ambient temperature", self.ambient),
                                              ("Fault", self.fault), ("Fault onset", self.fault_at)]):
-            form.addWidget(label(name, "muted"), 0, i)
+            form.addWidget(caption(name, control), 0, i)
             form.addWidget(control, 1, i)
         for spin in (self.duration, self.ambient, self.fault_at):
             spin.valueChanged.connect(self.edit)
@@ -226,6 +226,7 @@ class Experiments(QWidget):
         row.addStretch()
         self.channel = QComboBox()
         self.channel.addItems(CHANNELS)
+        self.channel.setAccessibleName("Run results channel")
         row.addWidget(self.channel)
         self.explore = button("Explore this run", self.inspect_run)
         row.addWidget(self.explore)

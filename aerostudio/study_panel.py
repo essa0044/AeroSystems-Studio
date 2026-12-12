@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFi
 from . import model
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
-from .theme import button, card, label, warn
+from .theme import button, caption, card, label, warn
 
 
 class _Signals(QObject):
@@ -142,7 +142,7 @@ class StudyPanel(QWidget):
         for i, (name, control) in enumerate([("Ambient cases (°C)", self.temps), ("Fault", self.fault),
                                              ("Onsets (min)", self.onsets), ("Bay limit", self.temp_limit),
                                              ("Charge floor", self.reserve)]):
-            form.addWidget(label(name, "muted"), 0, i)
+            form.addWidget(caption(name, control), 0, i)
             form.addWidget(control, 1, i)
         for edit in (self.temps, self.onsets):
             edit.setMaxLength(100)
@@ -172,6 +172,7 @@ class StudyPanel(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setAccessibleName("Case comparison")
         self.table.setMinimumHeight(90)
         self.table.setMaximumHeight(165)
         data.addWidget(self.table)
@@ -181,6 +182,7 @@ class StudyPanel(QWidget):
         self.channel = QComboBox()
         for key,(title,unit) in CHANNELS.items():
             self.channel.addItem(f"{title} ({unit})", key)
+        self.channel.setAccessibleName("Case comparison channel")
         channel_row.addWidget(self.channel)
         channel_row.addStretch()
         self.import_btn = button("Compare bench CSV…", self.import_trace)

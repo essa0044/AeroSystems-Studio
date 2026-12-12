@@ -46,6 +46,7 @@ class Editor(QWidget):
         row.addStretch()
         row.addWidget(button("+ Add", self.add, "primary"))
         self.parts = QListWidget()
+        self.parts.setAccessibleName("Installed equipment")
         self.parts.setMinimumHeight(68)
         right.addWidget(self.parts, 1)
         right.addWidget(label("Installation properties", "section"))

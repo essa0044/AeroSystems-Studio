@@ -58,6 +58,13 @@ def label(text="", role=""):
     return widget
 
 
+def caption(text, control):
+    """A field caption that names its control for screen readers (review finding SHELL-05)."""
+    widget = label(text, "muted")
+    widget.setBuddy(control)
+    return widget
+
+
 def button(text, callback, role=""):
     widget = QPushButton(text)
     widget.setProperty("role", role)
@@ -134,6 +141,9 @@ def apply_theme(app: QApplication):
                      padding:10px 12px; background:transparent;}
         QPushButton[role="nav"]:hover {background:#1b3c48;}
         QPushButton[role="nav"]:checked {color:white; background:#24514f;}
+        QPushButton:focus {border:2px solid #168376; padding:5px 11px;}
+        QPushButton[role="primary"]:focus {border-color:#052a26;}
+        QPushButton[role="nav"]:focus {border:1px solid #7fd8c9; padding:9px 11px;}
         QPushButton:disabled {background:#e8edef; color:#89999e; border-color:#d6dfe1;}
         QLineEdit, QComboBox, QAbstractSpinBox {background:white;
                      border:1px solid #7f949b; border-radius:4px; padding:4px;}

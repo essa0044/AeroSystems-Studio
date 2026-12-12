@@ -233,6 +233,7 @@ class FlightReplay(QWidget):
         self.speed = QComboBox()
         for speed in (1,2,4):
             self.speed.addItem(f"{speed}×", speed)
+        self.speed.setAccessibleName("Replay speed")
         self.speed.currentIndexChanged.connect(self._restart_clock)
         controls.addWidget(self.speed)
         self.play.setEnabled(False)
