@@ -6,7 +6,7 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 
 | Branch | State |
 | --- | --- |
-| `claude/roadmap-phase-1` | **Active. Start new work from here.** It contains the two branches below plus the Phase 1 fixes in the changelog. All 145 tests pass. Not yet merged into `main`. |
+| `claude/roadmap-phase-1` | **Active. Start new work from here.** It contains the two branches below plus the Phase 1 fixes in the changelog. All 148 tests pass. Not yet merged into `main`. |
 | `codex/engineering-workbench` | The base of the active branch (4711275), already contained in it. |
 | `codex/flight-exploration` | Already contained in the active branch. |
 | `main` | Still at 327063c, behind every branch above. Merging waits for the owner (see the last section). |
@@ -18,7 +18,7 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 2. Branch from the active branch:
    ```bash
    git fetch origin
-   git switch -c fix/stall-margin origin/claude/roadmap-phase-1
+   git switch -c fix/theme-states origin/claude/roadmap-phase-1
    ```
 3. Follow [AGENTS.md](../AGENTS.md): physical quantities carry units, parameter changes cite a source, result changes get regression tests, and a change to `simulate()` results increases `SOLVER_VERSION`.
 4. Write the test first and check that it fails without your change. Then run the whole suite from the repository root:
@@ -31,17 +31,9 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 
 ## Next tasks, in order
 
-### 1. Stall margin for the wing study (ENG-AERO-4)
+Done since this page was first written: the wing study's speed margin (ENG-AERO-4, db6f3f0).
 
-*Where:* `aerostudio/aero_lab.py` (`solve`), `aerostudio/aero_lab_panel.py`, `tests/test_aero_lab.py`.
-
-*Problem.* Level-lift mode accepts any lift coefficient up to the last measured point. With the default wing (aspect ratio 10), 6.8 kg solves at C<sub>L</sub> 1.2097 against a data maximum of 1.2180, and nothing warns. On an untwisted rectangular wing the centre of the span carries more than the average: a Glauert lifting-line solve gives a peak local c<sub>l</sub>/C<sub>L</sub> of 1.167, 1.134, 1.109 and 1.061 at aspect ratios 4, 6.67, 10 and 25. At 6.5 kg the root section already runs near c<sub>l</sub> 1.28, above every measurement.
-
-*To do.* Apply the planform's peak-c<sub>l</sub>/C<sub>L</sub> factor, from a small lifting-line solve or the factors above. Require the peak local c<sub>l</sub> to stay inside the measured data, and report a stall margin, such as the speed over the speed at the end of the data. The inspector should also say that lifting line gives e = 0.918 for induced drag but 0.813 for the lift slope, while the lab uses one input e for both.
-
-*Check.* 6.8 kg on the default wing is no longer a normal solution. The margin is 1.0 at the end of the data. The factors match the lifting-line values above within 0.005.
-
-### 2. Theme and accessibility (SHELL-03 to SHELL-06)
+### 1. Theme and accessibility (SHELL-03 to SHELL-06)
 
 *Where:* `aerostudio/theme.py` and the shared field factories; tests in `tests/test_theme.py`.
 
@@ -52,7 +44,7 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 
 *Check.* Offscreen grabs differ between enabled and disabled inputs and between focused and unfocused buttons. A walk over every workspace finds an accessible name for every input. With an emulated dark base palette, links keep at least 4.5:1 contrast.
 
-### 3. Structures pass criteria (ENG-STR-1)
+### 2. Structures pass criteria (ENG-STR-1)
 
 *Where:* `aerostudio/structures_panel.py`, its material data and `docs/structures-data.md`.
 
@@ -62,21 +54,21 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 
 *Check.* None of the three beams above is reported as passing. The safety factor and the buckling load match hand calculations.
 
-### 4. Model versions in survey scenario files (FS-6)
+### 3. Model versions in survey scenario files (FS-6)
 
 *Where:* `save_scenario` and `open_scenario` in `aerostudio/survey_panel.py`.
 
 Scenario files store only their type, schema version and the two cases, and reopening one silently recomputes. Store the Studio version, a model block (8 s heading response, 1 s step, wind-law version) and the expected peak and RMS cross-track errors. Warn when a reopened file's results differ. Files without the block must still open.
 
-### 5. The rest of the shell work (1.6)
+### 4. The rest of the shell work (1.6)
 
 A page registry instead of numeric workspace indices (SHELL-10); a Help menu with About, licences and F1 guides; a crash dialog and log.
 
-### 6. Release groundwork (1.7), after the licence decision
+### 5. Release groundwork (1.7), after the licence decision
 
 `pyproject.toml` and an entry point; third-party notices for the UIUC data (GPL-2.0), PySide6 and Qt (LGPL-3.0), JSBSim (LGPL-2.1) and NumPy (BSD-3); guides that load from inside the package (SHELL-08); and a PyInstaller build with a start-up smoke test, lint and coverage in CI (SHELL-11).
 
-### 7. Evidence-weighted uncertainty (1.2)
+### 6. Evidence-weighted uncertainty (1.2)
 
 Turn each input's evidence basis into an uncertainty and propagate it through the systems solver with a seeded Monte Carlo run. The roadmap row lists the acceptance checks.
 
