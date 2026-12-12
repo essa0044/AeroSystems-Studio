@@ -9,11 +9,11 @@ from dataclasses import asdict, dataclass, fields
 from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog,
-                               QGridLayout, QHBoxLayout, QMenu, QMessageBox,
+                               QGridLayout, QHBoxLayout, QMenu,
                                QScrollArea, QVBoxLayout, QWidget)
 
 from . import model
-from .theme import button, card, label
+from .theme import button, card, label, warn
 from .viewport import AircraftViewport
 from .science import ModelInspector
 
@@ -287,7 +287,7 @@ class Experiments(QWidget):
             try:
                 model.save_project(self.last.project, path)
             except (ValueError, OSError) as exc:
-                QMessageBox.warning(self, "Snapshot save failed", str(exc))
+                warn(self, "Snapshot save failed", str(exc))
 
     def load_baseline(self):
         path, _ = QFileDialog.getOpenFileName(self, "Load a project to simulate as baseline", "",
@@ -297,7 +297,7 @@ class Experiments(QWidget):
         try:
             baseline = Experiment.capture(model.load_project(path))
         except (ValueError, OSError) as exc:
-            QMessageBox.warning(self, "Baseline load failed", str(exc))
+            warn(self, "Baseline load failed", str(exc))
             return
         if self.last is None:
             self.last = Experiment.capture(self.project)
@@ -364,4 +364,4 @@ class Experiments(QWidget):
         contents = file.getvalue().encode("utf-8")
         dest = QSaveFile(path)
         if not dest.open(QIODevice.WriteOnly) or dest.write(contents) != len(contents) or not dest.commit():
-            QMessageBox.warning(self, "Export failed", dest.errorString())
+            warn(self, "Export failed", dest.errorString())

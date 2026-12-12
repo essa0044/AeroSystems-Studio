@@ -18,7 +18,7 @@ from .guides import Guides
 from .library_panel import LibraryPanel
 from .study_panel import StudyPanel
 from .structures_panel import StructurePanel
-from .theme import button, label
+from .theme import button, label, warn
 
 
 PROJECT_FILTER = "Aircraft project (*.json)"
@@ -242,7 +242,7 @@ class Studio(QMainWindow):
         try:
             project = model.load_project(path)
         except (ValueError, OSError) as exc:
-            QMessageBox.warning(self, "Open failed", str(exc))
+            warn(self, "Open failed", str(exc))
             return
         if self.confirm_changes():
             self.bind(project, Path(path))
@@ -259,7 +259,7 @@ class Studio(QMainWindow):
         try:
             model.save_project(self.project, target)
         except (ValueError, OSError) as exc:
-            QMessageBox.warning(self, "Save failed", str(exc))
+            warn(self, "Save failed", str(exc))
             return False
         self.path, self.dirty = target, False
         self.refresh_title()

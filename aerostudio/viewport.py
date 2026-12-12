@@ -10,7 +10,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QToolButton, QWidget
 
-from .theme import sized_font
+from .theme import plain_tooltip, sized_font
 
 
 Vec3 = tuple[float, float, float]
@@ -424,7 +424,7 @@ class AircraftViewport(QWidget):
         if self._press is None:
             marker = self._hit(pos)
             self.setCursor(Qt.CursorShape.PointingHandCursor if marker else Qt.CursorShape.OpenHandCursor)
-            self.setToolTip(next((name for cid, name, _ in self._markers if cid == marker),
+            self.setToolTip(next((plain_tooltip(name) for cid, name, _ in self._markers if cid == marker),
                                  "Drag to orbit · Middle-drag to pan · Scroll to zoom · Double-click to fit"))
             return
         if not self._dragged and (pos-self._press).manhattanLength() < 4:

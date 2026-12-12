@@ -1,5 +1,8 @@
+import html
+
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QColor, QFontDatabase, QPalette
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QFrame, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton, QFrame, QVBoxLayout
 
 
 # Inter is the design font but is not bundled. A missing family silently falls back to whatever
@@ -22,6 +25,18 @@ def sized_font(base, points):
     font = QFont(base)
     font.setPointSizeF(points)
     return font
+
+
+def plain_tooltip(text):
+    """Tooltip markup that shows text exactly as written, so names from files are never read as markup."""
+    return "<p style='white-space:pre'>" + html.escape(text).replace("\n", "<br>") + "</p>"
+
+
+def warn(parent, title, text):
+    """Show a warning with its text exactly as written, never interpreted as markup."""
+    box = QMessageBox(QMessageBox.Icon.Warning, title, text, QMessageBox.StandardButton.Ok, parent)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    return box.exec()
 
 
 def label(text="", role=""):

@@ -8,13 +8,13 @@ from PySide6.QtCore import QObject, QPointF, QRectF, QRunnable, Qt, QThreadPool,
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLineEdit,
-                               QMessageBox, QScrollArea, QTableWidget, QTableWidgetItem,
+                               QScrollArea, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from . import model
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
-from .theme import button, card, label
+from .theme import button, card, label, warn
 
 
 class _Signals(QObject):
@@ -333,7 +333,7 @@ class StudyPanel(QWidget):
                 trace = read_trace(path, field)
                 match_trace(self.study.cases[self.table.currentRow()], field, trace)
             except (ValueError, OSError, csv.Error) as err:
-                QMessageBox.warning(self, "Trace import failed", str(err))
+                warn(self, "Trace import failed", str(err))
                 return
             self.trace = field, Path(path).name, trace
             self.render_case()
@@ -355,4 +355,4 @@ class StudyPanel(QWidget):
             self.refresh_status()
             self.status.setText(self.status.text() + f" Exported {Path(path).name}.")
         except (ValueError, OSError) as exc:
-            QMessageBox.warning(self,"Export failed",str(exc))
+            warn(self, "Export failed", str(exc))

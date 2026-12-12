@@ -1,5 +1,6 @@
 """Systems lab results without a battery (SC-05) and user text shown as text (SHELL-17)."""
 import csv
+import json
 import os
 import tempfile
 import unittest
@@ -9,13 +10,15 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QTextDocument
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from aerostudio import model
+from aerostudio.architecture import ArchitecturePanel, _Node
 from aerostudio.editor import Editor
 from aerostudio.experiments import Experiments
+from aerostudio.window import Studio
 
 TEAL = QColor("#087b73").rgb()
 
@@ -179,6 +182,41 @@ class UserTextTests(unittest.TestCase):
             self.assertEqual(len(project.components), count)
         finally:
             editor.deleteLater()
+
+    def test_architecture_tooltip_shows_label_as_text(self):
+        panel = ArchitecturePanel()
+        try:
+            project = model.default_project()
+            project.components[0].label = self.NAME
+            panel.bind(project)
+            node = next(node for node in panel.findChildren(_Node) if node.title == self.NAME)
+            shown = QTextDocument()
+            shown.setHtml(node.toolTip())  # how Qt renders the tooltip
+            self.assertEqual(shown.toPlainText().replace("\u2028", "\n").split("\n")[0], self.NAME)
+        finally:
+            panel.deleteLater()
+
+    def test_open_failure_quotes_the_file_as_text(self):
+        window = Studio()
+        seen = []
+
+        def answer(box):
+            seen.append((box.text(), box.textFormat()))
+            return QMessageBox.Ok
+
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "shared.json"
+                model.save_project(model.default_project(), path)
+                data = json.loads(path.read_text(encoding="utf-8"))
+                for part in data["components"][:2]:
+                    part["id"] = self.NAME
+                path.write_text(json.dumps(data), encoding="utf-8")
+                with patch.object(QMessageBox, "exec", answer):
+                    window.open_project(path)
+            self.assertEqual(seen, [(f"Duplicate component ID: {self.NAME}", Qt.PlainText)])
+        finally:
+            window.deleteLater()
 
 
 if __name__ == "__main__":
