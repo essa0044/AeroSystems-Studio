@@ -1,4 +1,5 @@
 import html
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QDir, Qt
@@ -38,6 +39,29 @@ def bearing(degrees, pad=False):
     """Compass reading in [0, 360) after rounding, so 359.96° reads 0.0°."""
     value = round(degrees % 360, 1) % 360 or 0.0
     return f"{value:05.1f}" if pad else f"{value:.1f}"
+
+
+@dataclass(frozen=True)
+class ChartStyle:
+    """Colours around a chart's data: surface, grid, plot frame and zero line, tick labels, axis titles, cursor."""
+    background: str
+    grid: str
+    frame: str
+    ink: str
+    title: str
+    cursor: str
+
+
+# Every chart uses the light style (review finding SHELL-09), except the survey error chart: its lines are the
+# survey map's strategy colours, chosen for the dark map, and three of them fall below 3:1 on white.
+CHART = ChartStyle("#ffffff", "#dce6e8", "#9fb1b8", "#46616a", "#172d37", "#46616a")
+CHART_DARK = ChartStyle("#122430", "#29414d", "#5d7682", "#c4d2da", "#c4d2da", "#d2dfe5")
+# Series colours on the light style, named as the chart captions describe them; each reaches 3:1 on white.
+CHART_TEAL = "#087b73"   # the current run or selected case
+CHART_AMBER = "#bc6b29"  # a baseline, previous run or measurement
+CHART_GREY = "#7d949f"   # other cases and a second measured run
+CHART_LIMIT = "#c85a6e"  # dashed limit lines
+CHART_SHADE = (236, 120, 92, 60)  # translucent coral over ranges the data cannot support
 
 
 def plain_tooltip(text):
