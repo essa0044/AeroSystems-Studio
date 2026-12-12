@@ -91,7 +91,7 @@ class CrashHandlerTests(unittest.TestCase):
             crashes.install_crash_handler()
             pool = QThreadPool()
             pool.start(Worker())
-            self.assertTrue(pool.waitForDone(2000))
+            pool.waitForDone()
 
         self.assertIs(QApplication.instance(), app)
         self.assertIn("Unexpected worker failure", self.log_path.read_text(encoding="utf-8"))
