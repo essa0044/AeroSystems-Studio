@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGr
                                QScrollArea, QVBoxLayout, QWidget)
 
 from . import model
-from .structures import MATERIALS, solve
+from .structures import MATERIALS, SAFETY_THRESHOLD, solve
 from .theme import card, label
 
 
@@ -160,9 +160,40 @@ class StructurePanel(QWidget):
             cues.append("This short beam can show significant shear deflection.")
         if r.tip_span_ratio > .05:
             cues.append("Large deflection makes the linear beam prediction unreliable.")
+        # Review finding ENG-STR-1: the old cue said the geometry passed while the beam yielded or buckled.
+        if r.safety_factor < 1:
+            cues.append(f"The root stress exceeds the {material.yield_pa/1e6:g} MPa yield stress, so the beam "
+                        f"yields (safety factor {r.safety_factor:.2f}).")
+        elif r.safety_factor < SAFETY_THRESHOLD:
+            cues.append(f"The safety factor against yield, {r.safety_factor:.2f}, is below {SAFETY_THRESHOLD:g}.")
+        if r.buckling_utilisation >= 1:
+            cues.append("The load exceeds the lateral-torsional buckling load of this deep, narrow section, "
+                        "so the beam would twist sideways.")
+        elif r.buckling_utilisation * SAFETY_THRESHOLD > 1:
+            cues.append(f"The lateral-torsional buckling margin, {1/r.buckling_utilisation:.2f}, is below "
+                        f"{SAFETY_THRESHOLD:g}.")
         if len(cues) == 1:
-            cues.append("The geometry passes the lab’s slenderness and small-deflection screens.")
+            if r.stress_pa > 0:
+                buckling = (f" and a buckling margin of {1/r.buckling_utilisation:.2f}"
+                            if r.buckling_utilisation > 0 else "")
+                cues.append(f"No check flags this beam: safety factor {r.safety_factor:.2f} against yield{buckling}.")
+            else:
+                cues.append("No check flags this beam: it carries no load.")
+        cues.append("Not checked: fatigue, creep, stress concentrations, local buckling, and clamp and "
+                    "attachment stresses.")
         self.cue.setText(" ".join(cues))
+        if r.buckling_end_load_n < float("inf"):
+            buckling = ("A section deeper than it is wide can buckle sideways and twist. The lateral second "
+                        "moment is I<sub>y</sub> = hb³/12 and the torsion constant J = hb³[1/3 − 0.21(b/h)"
+                        "(1 − b⁴/(12h⁴))]. For a cantilever loaded at the centroid, a tip load alone buckles it at "
+                        "P<sub>cr</sub> = 4.013√(EI<sub>y</sub>GJ)/L² and a uniform load alone at a total of "
+                        "12.85√(EI<sub>y</sub>GJ)/L² (Timoshenko and Gere). "
+                        f"Here P<sub>cr</sub> = {r.buckling_end_load_n:.4g} N and the uniform-load limit is "
+                        f"{r.buckling_weight_n:.4g} N. The lab adds the two load ratios: "
+                        f"P/P<sub>cr</sub> + wL/(wL)<sub>cr</sub> = {r.buckling_utilisation:.3g}.")
+        else:
+            buckling = "This section is at least as wide as it is deep, so it does not buckle sideways."
+        safety = f"{r.safety_factor:.3g}" if r.stress_pa > 0 else "not defined without load"
         self.details.setText(
             f"<p><b>{material.name}</b> · E = {material.modulus_pa/1e9:g} GPa · "
             f"ρ = {material.density_kg_m3:g} kg/m³. {material.conditions} "
@@ -174,7 +205,13 @@ class StructurePanel(QWidget):
             "<p>Moment at clamp M = PL + wL²/2. Outer-fibre stress magnitude σ = M(h/2)/I. "
             "The point-load contribution to downward deflection at x is Px²(3L − x)/(6EI). "
             "Beam self-weight adds wx²(6L² − 4Lx + x²)/(24EI).</p>"
+            f"<p><b>Strength.</b> σ<sub>y</sub> = {material.yield_pa/1e6:g} MPa and "
+            f"G = {material.shear_modulus_pa/1e9:.3g} GPa. {material.strength} "
+            f"<a href='{material.strength_url}'>{material.strength_source}</a></p>"
+            f"<p>Safety factor against yield σ<sub>y</sub>/σ = {safety}. {buckling}</p>"
             "<p>The model assumes static gravity, a rigid clamp and a uniform, linearly elastic beam. "
-            "The lab flags L/h below 10 and tip deflection above 5% of span as teaching cues. "
-            "Material yield, clamp compliance, attachment stresses and creep require separate evidence.</p>"
+            "The lab flags L/h below 10, tip deflection above 5% of span, and yield and lateral-torsional "
+            "buckling margins below 1.5, the conventional aircraft factor of safety, as teaching cues. "
+            "Fatigue, creep, stress concentrations, local buckling, clamp compliance and attachment stresses "
+            "require separate evidence.</p>"
         )
