@@ -59,14 +59,14 @@ Condensed from the [market study](market-study.md), which gives each tool's pric
 
 ### Phase 1 — Trust and the comparison lab
 
-In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, the model fingerprint and reproduction report for repeated studies, tolerant bench-CSV import, exact physics regression values and the no-battery display; from 1.4, Reset, interpolation in log Reynolds number and log drag, flagged steep segments, and a speed margin that keeps the wing's root inside the data; all of 1.5 (the explained throttle experiment with lateral channels and an optional wings-level hold, golden-value flight tests and replay seeking); from 1.6, typed edits are kept on save and close, names from files are shown as plain text, every label uses the interface font, disabled and focused controls are visible, outlines reach 3:1 contrast, every input has an accessible name, and the palette is complete and pinned to the light scheme. A follow-up review of these commits found 13 more issues, all now fixed. The [changelog](../CHANGELOG.md) lists each change.
+In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, the model fingerprint and reproduction report for repeated studies, tolerant bench-CSV import, exact physics regression values and the no-battery display; all of 1.4 (Reset, interpolation in log Reynolds number and log drag, flagged steep segments, a speed margin that keeps the wing's root inside the data, and yield, safety-factor and lateral-torsional buckling checks with sourced strengths); all of 1.5 (the explained throttle experiment with lateral channels and an optional wings-level hold, golden-value flight tests and replay seeking); from 1.6, typed edits are kept on save and close, names from files are shown as plain text, every label uses the interface font, disabled and focused controls are visible, outlines reach 3:1 contrast, every input has an accessible name, and the palette is complete and pinned to the light scheme. A follow-up review of these commits found 13 more issues, all now fixed. The [changelog](../CHANGELOG.md) lists each change.
 
 **Suggested next steps.** The [next-steps page](next-steps.md) gives each task's problem, files and checks.
 
-1. 1.4: the structures pass criteria (ENG-STR-1), which need sourced yield and proof stresses for each material and temper.
-2. Model versions in survey scenario files (FS-6).
-3. 1.6: a page registry, a Help menu with About, licences and F1 guides, and a crash dialog and log.
-4. 1.7: packaging, which waits on the licence decision below.
+1. Model versions in survey scenario files (FS-6).
+2. 1.6: a page registry, a Help menu with About, licences and F1 guides, and a crash dialog and log.
+3. 1.7: packaging, which waits on the licence decision below.
+4. 1.2: evidence-weighted uncertainty.
 
 Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, landed in f24d012 and 30d355f.
 
@@ -144,7 +144,7 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | ENG-AERO-2 | Aerodynamics | Medium | Straight-line interpolation in Reynolds number and drag biases drag high: holding out the Re 199,604 run gives +21.5 % mean drag error, and +39 % at 4.15°. | Fixed in 2d41312 |
 | ENG-AERO-3 | Aerodynamics | Medium | Interpolation passes silently through the laminar-bubble jump at Re 59,885 (lift slope 0.258 per degree between 7.11° and 8.29°). | Fixed in 0a80f47 |
 | ENG-AERO-4 | Aerodynamics | Medium | No stall margin: a 6.8 kg glider is accepted at CL 1.2097 against a data maximum of 1.2180. | Fixed in db6f3f0 |
-| ENG-STR-1 | Structures | Medium | The cue says a beam "passes" when it is stressed beyond yield or deep enough to buckle sideways. | Open |
+| ENG-STR-1 | Structures | Medium | The cue says a beam "passes" when it is stressed beyond yield or deep enough to buckle sideways. | Fixed in 66dc88b |
 | SHELL-03 | Theme | Medium | Disabled inputs look enabled. | Fixed in c4a2677 |
 | SHELL-04 | Theme | Medium | Spin-box arrows are hidden, input borders reach 1.65:1 contrast and checkboxes are faint. | Fixed in c4a2677 |
 | SHELL-05 | Accessibility | Medium | Buttons show no keyboard focus; 17 of 56 inputs lack accessible names. | Fixed in 90002e7 |
