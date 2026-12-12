@@ -40,6 +40,10 @@ MAX_EMERGENCY_TARGET_MIN = 1440.0
 AIRFRAME_MASS_KG = 690.0
 AIRFRAME_CG_M = 3.15
 AIRFRAME_LENGTH_M = 8.0
+# Synthetic longitudinal envelope and empty-airframe pitch radius of gyration.
+CG_FORWARD_LIMIT_M = 2.85
+CG_AFT_LIMIT_M = 3.45
+AIRFRAME_PITCH_RADIUS_M = 1.50
 THERMAL_CAPACITY_J_K = 8000.0
 PASSIVE_COOLING_W_K = 4.0
 SAMPLE_STEP_MIN = 0.5
@@ -80,6 +84,22 @@ class Project:
     components: list[Component] = field(default_factory=list)
     scenario: Scenario = field(default_factory=Scenario)
     emergency_target_min: float = DEFAULT_EMERGENCY_TARGET_MIN
+
+
+@dataclass(frozen=True)
+class MassProperties:
+    """Installed mass properties for the synthetic airframe.
+
+    CG and first moment use the nose datum. Pitch inertia is about the
+    installed CG. Margin is the signed distance to the nearest CG limit.
+    """
+
+    mass_kg: float
+    moment_kg_m: float
+    cg_m: float
+    pitch_inertia_kg_m2: float
+    margin_m: float
+    status: str
 
 
 @dataclass(frozen=True)
@@ -214,21 +234,49 @@ def validate(project: Project) -> None:
     _number(scene.fault_min, "Fault time (min)", 0, 1440)
 
 
+def _mass_properties(components: list[Component], specs: list[Spec]) -> MassProperties:
+    mass = AIRFRAME_MASS_KG
+    moment = mass * AIRFRAME_CG_M
+    for part, spec in zip(components, specs):
+        mass += spec.mass_kg
+        moment += spec.mass_kg * part.station_m
+    cg = moment / mass
+    # Transfer the empty-airframe inertia to the installed CG and add equipment
+    # as point masses at their installation stations.
+    inertia = AIRFRAME_MASS_KG * (AIRFRAME_PITCH_RADIUS_M**2 + (AIRFRAME_CG_M - cg)**2)
+    inertia += sum(spec.mass_kg * (part.station_m - cg)**2 for part, spec in zip(components, specs))
+
+    forward_margin = cg - CG_FORWARD_LIMIT_M
+    aft_margin = CG_AFT_LIMIT_M - cg
+    margin = min(forward_margin, aft_margin)
+    status = "within"
+    if math.isclose(margin, 0.0, abs_tol=1e-12):
+        margin = 0.0
+        status = "forward-limit" if forward_margin < aft_margin else "aft-limit"
+    elif margin < 0:
+        status = "forward" if forward_margin < aft_margin else "aft"
+    return MassProperties(mass, moment, cg, inertia, margin, status)
+
+
+def mass_properties(project: Project) -> MassProperties:
+    """Calculate mass properties using all installed equipment, including disconnected parts."""
+    validate(project)
+    specs = [effective_spec(part) for part in project.components]
+    return _mass_properties(project.components, specs)
+
+
 def analyze(project: Project) -> Metrics:
     """Installed mass, longitudinal CG, and nominal pre-fault electrical budget."""
     validate(project)
-    mass = AIRFRAME_MASS_KG
-    moment = mass * AIRFRAME_CG_M
+    specs = [effective_spec(part) for part in project.components]
+    properties = _mass_properties(project.components, specs)
     demand = generation = capacity = 0.0
-    for part in project.components:
-        spec = effective_spec(part)
-        mass += spec.mass_kg
-        moment += spec.mass_kg * part.station_m
+    for part, spec in zip(project.components, specs):
         if part.enabled:
             demand += spec.power_w
             generation += spec.supply_w
             capacity += spec.capacity_wh
-    return Metrics(mass, moment / mass, demand, generation, generation - demand, capacity)
+    return Metrics(properties.mass_kg, properties.cg_m, demand, generation, generation - demand, capacity)
 
 
 @dataclass(frozen=True)

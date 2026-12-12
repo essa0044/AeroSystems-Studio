@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "name": "Centre of gravity loading bench",
+  "components": [
+    {
+      "id": "test-mass",
+      "kind": "sensor",
+      "label": "Movable test mass",
+      "mass_kg": 69.0,
+      "station_m": 6.45,
+      "power_w": 0.0,
+      "enabled": false
+    }
+  ],
+  "scenario": {
+    "duration_min": 45,
+    "ambient_c": 20,
+    "fault": "None",
+    "fault_min": 0
+  }
+}
