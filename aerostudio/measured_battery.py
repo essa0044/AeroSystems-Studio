@@ -20,6 +20,10 @@ NOMINAL_A = 1.0
 CURRENT_TOLERANCE_A = 0.05
 DATA = Path(__file__).with_name("data") / "measured-battery-reference.csv"
 SOURCE = "https://data.nasa.gov/dataset/randomized-battery-usage-2-room-temperature-random-walk"
+# Dataset credit as docs/third-party-notices.md records it; the notices also give the terms.
+CREDIT = ("NASA Ames Research Center's Randomized Battery Usage Data Set, Part 2, "
+          "by Brian Bole, Chetan S. Kulkarni and Matthew Daigle")
+TERMS = "See docs/third-party-notices.md"
 NASA_RUNS = {
     "3": "NASA RW3 step 3 (30 Dec 2013, 00:42:36)",
     "5": "NASA RW3 step 5 (30 Dec 2013, 05:43:27)",
@@ -188,12 +192,17 @@ def trace_curve(trace: Trace) -> tuple[tuple[float, float], ...]:
 
 
 def recipe(result: Comparison) -> str:
+    # Runs of the bundled NASA traces carry the dataset credit. Like the method, bounds and saved
+    # metrics, it is for readers: load_run ignores it, so files written before it was added still open.
+    nasa = SOURCE in (result.baseline.source, result.measured.source)
+    credit = {"data_source": {"credit": CREDIT, "url": SOURCE, "terms": TERMS}} if nasa else {}
     return json.dumps({
         "format": RUN_FORMAT,
         "studio_version": __version__,
         "lab_version": LAB_VERSION,
         "method": METHOD,
         "bounds": BOUNDS,
+        **credit,
         "nominal_current_a": NOMINAL_A,
         "current_tolerance_a": CURRENT_TOLERANCE_A,
         "cutoff_v": CUTOFF_V,

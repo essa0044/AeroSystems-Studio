@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication
 from aerostudio import measured_battery as lab
 from aerostudio.measured_battery_panel import MeasuredBatteryPanel
 
+ROOT = Path(__file__).resolve().parents[1]
 CSV = "time_s,voltage_v,current_a\n0,4.1,1\n30,3.8,1\n60,3.19,1\n"
 PARTIAL = "time_s,voltage_v,current_a,temperature_c\n0,4.1,1,23\n16,3.9,1,24\n41,3.6,1,25\n"
 
@@ -107,6 +108,26 @@ class MeasuredBatteryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "NASA attribution"):
                 lab.load_run(path)
 
+    def test_nasa_export_credits_the_dataset_and_earlier_exports_still_open(self):
+        traces = lab.reference_traces()
+        original = lab.compare(traces["3"], traces["5"])
+        payload = json.loads(lab.recipe(original))
+        # The credit is copied from docs/third-party-notices.md (without its Markdown emphasis).
+        credit = ("NASA Ames Research Center's Randomized Battery Usage Data Set, Part 2, "
+                  "by Brian Bole, Chetan S. Kulkarni and Matthew Daigle")
+        notices = (ROOT / "docs" / "third-party-notices.md").read_text(encoding="utf-8").replace("*", "")
+        self.assertIn(credit, notices)
+        self.assertEqual(payload["data_source"],
+                         {"credit": credit, "url": lab.SOURCE, "terms": "See docs/third-party-notices.md"})
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "run.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            self.assertEqual(lab.load_run(path), original)
+            # An export written before the credit was added has no data_source field.
+            del payload["data_source"]
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            self.assertEqual(lab.load_run(path), original)
+
     def test_reopen_rejects_bad_versions_conditions_and_sample_values(self):
         traces = lab.reference_traces()
         encoded = lab.recipe(lab.compare(traces["3"], traces["5"]))
@@ -173,6 +194,7 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
                 panel._export_run()
                 panel._export_report()
             payload = json.loads(data.read_text(encoding="utf-8"))
+            self.assertNotIn("data_source", payload)  # the NASA credit is only for the NASA traces
             self.assertEqual(len(payload["baseline"]["samples"]), 3)
             self.assertEqual(payload["measured"]["samples"][-1]["temperature_c"], 25)
             self.assertIsNone(payload["result"]["observed_cutoff_s"])

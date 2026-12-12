@@ -23,7 +23,7 @@ Residual means predicted voltage minus measured voltage at the same elapsed time
 1. Select the initial repeat. Record each cutoff time, the signed cutoff error and voltage RMSE. Predict how the residual near the discharge knee will change after cycling.
 2. Select the post-cycling run. Compare the residuals at 60, 100 and 115 minutes. Explain what happens near the knee and whether the baseline overpredicts or underpredicts runtime.
 3. Identify the conditions both runs share and one difference besides elapsed cycling. Explain what a controlled repeat would need to measure to attribute the change.
-4. Save **Export one-page PDF** and **Export run data** together. The A4 report records the inputs, plot, residual, observed result and version. The JSON contains both complete input traces, units in field names, checksums, model version and full-precision results. A teammate can open the JSON using **Open run** in the measured battery lab.
+4. Save **Export one-page PDF** and **Export run data** together. The A4 report records the inputs, plot, residual, observed result and version. The JSON contains both complete input traces, units in field names, checksums, model version and full-precision results. For the NASA runs it also credits the dataset, its authors and NASA Ames Research Center, and points to the third-party notices for the terms. A teammate can open the JSON using **Open run** in the measured battery lab.
 
 ### Instructor values
 
@@ -51,7 +51,7 @@ Files can contain 3 to 20,000 sample rows and up to 2 MB. Time must increase str
 
 ## Reopen a shared run
 
-Select **Open run** and choose the JSON created by **Export run data**. The lab checks the format and method version, validates both traces against the lab conditions and recalculates the result directly from the samples. The saved metrics are included for reference. Runs claiming NASA provenance must match the bundled comparison data. For user-supplied runs, the stored hashes identify the source CSVs reported in the export.
+Select **Open run** and choose the JSON created by **Export run data**. The lab checks the format and method version, validates both traces against the lab conditions and recalculates the result directly from the samples. The saved metrics and the dataset credit are included for reference, and files exported before the credit was added still open. Runs claiming NASA provenance must match the bundled comparison data. For user-supplied runs, the stored hashes identify the source CSVs reported in the export.
 
 Run files can contain up to 20,000 samples per trace and take up to 10 MB. The lab keeps the active comparison if reopening fails and shows the reason above the plot.
 
