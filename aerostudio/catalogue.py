@@ -38,6 +38,9 @@ class EntrySource:
     fields: dict[str, FieldSource]
 
 
+# How each catalogue value was obtained. Manufacturer and derived values cite a source; the loader
+# marks fields a record omits as "not applicable". Any other status is a typo that would skip that rule.
+EVIDENCE_STATUSES = ("manufacturer", "derived", "assumed", "synthetic")
 UNITS = {"mass_kg": "kg", "station_m": "m", "power_w": "W", "supply_w": "W",
          "capacity_wh": "Wh", "battery_limit_w": "W", "heat_fraction": "fraction", "cooling_w_k": "W/K"}
 
@@ -49,6 +52,8 @@ def _assemble(record, sources):
     for key, unit in UNITS.items():
         if key in record["fields"]:
             value, status, note, *reference = record["fields"][key]
+            if status not in EVIDENCE_STATUSES:
+                raise ValueError(f"Catalogue entry {record['id']}: unknown evidence status {status!r} for {key}")
             source_url = sources[reference[0]][1] if reference else url
             if not reference and status in ("assumed", "synthetic", "not applicable"):
                 source_url = ""

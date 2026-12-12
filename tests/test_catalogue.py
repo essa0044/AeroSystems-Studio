@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 from aerostudio import model
-from aerostudio.catalogue import UNITS, provenance
+from aerostudio import catalogue
+from aerostudio.catalogue import EVIDENCE_STATUSES, UNITS, provenance
 
 
 class CatalogueTests(unittest.TestCase):
@@ -17,6 +18,7 @@ class CatalogueTests(unittest.TestCase):
                     self.assertEqual(info.value, getattr(spec, field))
                     self.assertEqual(info.unit, UNITS[field])
                     self.assertTrue(info.note)
+                    self.assertIn(info.status, (*EVIDENCE_STATUSES, "not applicable"))
                     if info.status in ("manufacturer", "derived"):
                         self.assertTrue(info.url.startswith("https://"))
                 if entry.url:
@@ -24,6 +26,14 @@ class CatalogueTests(unittest.TestCase):
                     self.assertIn(entry.fields["mass_kg"].status, ("manufacturer", "derived"))
                     self.assertEqual(entry.fields["station_m"].status, "assumed")
         self.assertGreaterEqual(source_count, 15)
+
+    def test_misspelt_evidence_status_is_rejected(self):
+        # Review finding SC-04: "manufactuer" used to load, and its value then skipped the source check.
+        record = {"id": "typo", "name": "Typo", "category": "Test", "role": "load", "source": "family",
+                  "description": "A record with a misspelt status.",
+                  "fields": {"mass_kg": [1.0, "manufactuer", "Datasheet mass."]}}
+        with self.assertRaisesRegex(ValueError, "typo: unknown evidence status 'manufactuer' for mass_kg"):
+            catalogue._assemble(record, {"family": ("Datasheet", "https://example.com/datasheet")})
 
     def test_generation_storage_and_zero_ratings_round_trip(self):
         source = model.make_component("victron_bluesolar_40w")

@@ -22,6 +22,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - Survey flight keeps the playhead when the case changes (part of FS-7).
 - Each steering method has one name in the selector, the chart legends, the comparison table, Model details and the CSV export. The error chart moves its line-style key to the title row when the chart is too narrow to show it after the method names.
 - While comparing steering methods, the telemetry and the full-run summary name the method they describe. The map legend explains the solid and dashed lines and wraps to a second row on narrow windows, and the disabled **Pin baseline** button says why it is disabled.
+- A misspelt evidence status in the component catalogue now stops the catalogue loading, instead of silently skipping the rule that manufacturer and derived values cite a source (part of SC-04).
 - Survey readouts never show a negative zero such as -0.0 m, and a heading just west of north reads 000.0° instead of 360.0°.
 - Names and IDs read from project files are shown as plain text, never interpreted as markup, in labels, confirmations, tooltips and error messages (SHELL-17).
 - When Inter is not installed, the application uses the first installed interface font instead of an arbitrary fallback. Labels painted in the 3D view, the replays and the charts follow the same font (SHELL-13).
@@ -29,7 +30,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 ### Tests
 
 - Exact regression values pin the systems solver: bay temperatures, a battery refill time, a battery power limit and the figures quoted in the README and guides. Each of eight deliberate physics changes now fails a test; five of six used to pass (SC-04).
-- The suite grows from 63 to 110 tests. New tests include an independent Runge–Kutta check of every steering method, GUI tests that type without pressing Enter, and checks on rendered charts for note placement, legend fit and contrast.
+- The suite grows from 63 to 119 tests. New tests include an independent Runge–Kutta check of every steering method, GUI tests that type without pressing Enter, and checks on rendered charts for note placement, legend fit and contrast.
 
 ### Known issues
 
