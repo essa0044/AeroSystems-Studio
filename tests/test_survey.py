@@ -77,9 +77,6 @@ class SurveyTests(unittest.TestCase):
                 run_survey(SurveyCase(**overrides))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 def rk4_reference(case, dt=0.05):
     """Independent fourth-order Runge-Kutta solution of the steering equations in survey.py."""
@@ -208,3 +205,7 @@ class SteeringComparisonTests(unittest.TestCase):
                 run_survey(SurveyCase(airspeed_mps=35))
         with self.assertRaises(ValueError):
             survey._crab_angle(36.0, 35.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
