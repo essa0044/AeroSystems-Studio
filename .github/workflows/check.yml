@@ -19,4 +19,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
       - run: python -m pip install -r requirements.txt
-      - run: python -m unittest discover -s tests -v
+      - run: python -X faulthandler tests/run_desktop_suite.py
+      - if: failure() && runner.os == 'Linux'
+        name: Get native backtrace for a failing desktop suite
+        run: gdb --batch --return-child-result -ex run -ex bt --args python -X faulthandler tests/run_desktop_suite.py
