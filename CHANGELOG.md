@@ -20,6 +20,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - Clicking a replay timeline jumps a twentieth of the run, at least one second, instead of 10 ms. A seek during flight-replay playback is kept (FS-2, SHELL-07).
 - Survey cases whose wind reaches the airspeed are rejected with an explanation instead of failing inside the solver (FS-8).
 - Survey flight keeps the playhead when the case changes (part of FS-7).
+- Survey readouts never show a negative zero such as -0.0 m, and a heading just west of north reads 000.0° instead of 360.0°.
 - Names and IDs read from project files are shown as plain text, never interpreted as markup, in labels, confirmations, tooltips and error messages (SHELL-17).
 - When Inter is not installed, the application uses the first installed interface font instead of an arbitrary fallback. Labels painted in the 3D view, the replays and the charts follow the same font (SHELL-13).
 

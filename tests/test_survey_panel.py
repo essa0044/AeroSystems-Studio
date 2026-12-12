@@ -212,6 +212,20 @@ class SurveyPanelTests(unittest.TestCase):
         p.tolerance.setValue(10)
         self.assertEqual(line_tracking().text(), "Not settled")
 
+    def test_readouts_never_show_negative_zero(self):
+        p = self.panel
+        p.more.setChecked(True)  # Model details: equations as well as telemetry
+        negative_zero = r"-0(\.0+)?(?![\d.])"
+        for strategy in STRATEGIES:
+            for wind in ("Calm", "Steady crosswind"):
+                p.strategy.setCurrentText(strategy)
+                p.wind.setCurrentText(wind)
+                for t in (0, 45, 60, 90):
+                    p._seek(t)
+                    for text in (p.telemetry.text(), p.equations.text()):
+                        self.assertNotRegex(text, negative_zero, (strategy, wind, t))
+                        self.assertNotIn("360.0°", text)
+
     def test_clicking_the_error_chart_moves_the_playhead(self):
         p = self.panel
         p.compare.setChecked(True)

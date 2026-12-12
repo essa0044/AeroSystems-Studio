@@ -464,6 +464,18 @@ class _ErrorChart(QWidget):
             p.end()
 
 
+def _signed(value, digits=1):
+    """Signed readout that never shows a negative zero."""
+    value = round(value, digits) or 0.0
+    return f"{value:+.{digits}f}"
+
+
+def _bearing(degrees, pad=False):
+    """Compass reading in [0, 360) after rounding, so 359.96° reads 0.0°."""
+    value = round(degrees % 360, 1) % 360 or 0.0
+    return f"{value:05.1f}" if pad else f"{value:.1f}"
+
+
 def _swatch(color):
     pixmap = QPixmap(12, 12)
     pixmap.fill(QColor(color))
@@ -805,10 +817,10 @@ class SurveyPanel(QWidget):
         s = track.samples[i]
         self.time.setText(f"{self.playhead:.1f} / {self.result.case.duration_s} s")
         telemetry = (
-            f"{s.time_s:g} s sample   ·   Heading {s.heading_deg % 360:05.1f}° true   ·   "
-            f"Ground speed {s.groundspeed_mps:.1f} m/s   ·   Lane error {s.cross_track_m:+.1f} m\n"
-            f"Position E {s.east_m:+.0f} m, N {s.north_m:+.0f} m   ·   "
-            f"Local wind E {s.wind_east_mps:+.1f}, N {s.wind_north_mps:+.1f} m/s"
+            f"{s.time_s:g} s sample   ·   Heading {_bearing(s.heading_deg, pad=True)}° true   ·   "
+            f"Ground speed {s.groundspeed_mps:.1f} m/s   ·   Lane error {_signed(s.cross_track_m)} m\n"
+            f"Position E {_signed(s.east_m, 0)} m, N {_signed(s.north_m, 0)} m   ·   "
+            f"Local wind E {_signed(s.wind_east_mps)}, N {_signed(s.wind_north_mps)} m/s"
         )
         if len(self.result.tracks) == 2:
             left, right = self.result.tracks
@@ -830,13 +842,13 @@ class SurveyPanel(QWidget):
             steer = math.degrees(math.atan2(-s.cross_track_m, LINE_LOOKAHEAD_M))
             strategy = (
                 f"Line tracking aims at its lane {LINE_LOOKAHEAD_M:g} m ahead. Commanded heading = crab angle "
-                f"{crab:+.1f}° + atan2(−e, {LINE_LOOKAHEAD_M:g} m) {steer:+.1f}° = {(crab + steer) % 360:.1f}°, "
+                f"{_signed(crab)}° + atan2(−e, {LINE_LOOKAHEAD_M:g} m) {_signed(steer)}° = {_bearing(crab + steer)}°, "
                 f"followed with an {HEADING_RESPONSE_S:g} s time constant and at most {MAX_TURN_RATE_DEG_S:g}°/s."
             )
         else:
-            target = math.degrees(math.asin(-s.wind_east_mps / s.airspeed_mps)) % 360
+            target = math.degrees(math.asin(-s.wind_east_mps / s.airspeed_mps))
             strategy = (
-                f"Gradual correction approaches the local wind-cancelling heading {target:.1f}° "
+                f"Gradual correction approaches the local wind-cancelling heading {_bearing(target)}° "
                 f"with an {HEADING_RESPONSE_S:g} s time constant. Drift accumulates while heading changes."
             )
         wind_law = {
@@ -850,9 +862,12 @@ class SurveyPanel(QWidget):
         north_air = s.airspeed_mps * math.cos(psi)
         self.equations.setText(
             f"Ground velocity is air velocity plus wind. With heading ψ measured clockwise from north,\n"
-            f"vE = V sin(ψ) + wE = {east_air:+.2f} + ({s.wind_east_mps:+.2f}) = {east_air + s.wind_east_mps:+.2f} m/s\n"
-            f"vN = V cos(ψ) + wN = {north_air:+.2f} + ({s.wind_north_mps:+.2f}) = {north_air + s.wind_north_mps:+.2f} m/s\n"
-            f"Lane error = E − Eₗₐₙₑ = {s.east_m:.1f} − ({track.lane_east_m:.1f}) = {s.cross_track_m:+.1f} m. "
+            f"vE = V sin(ψ) + wE = {_signed(east_air, 2)} + ({_signed(s.wind_east_mps, 2)}) = "
+            f"{_signed(east_air + s.wind_east_mps, 2)} m/s\n"
+            f"vN = V cos(ψ) + wN = {_signed(north_air, 2)} + ({_signed(s.wind_north_mps, 2)}) = "
+            f"{_signed(north_air + s.wind_north_mps, 2)} m/s\n"
+            f"Lane error = E − Eₗₐₙₑ = {round(s.east_m, 1) or 0.0:.1f} − ({round(track.lane_east_m, 1) or 0.0:.1f}) = "
+            f"{_signed(s.cross_track_m)} m. "
             + strategy
             + " "
             + wind_law
@@ -900,9 +915,8 @@ class SurveyPanel(QWidget):
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         for r, (strategy, track, wind, m) in enumerate(rows):
             settled, settled_tip = self._settling_text(m, track, wind)
-            final = round(m.final_m, 1) or 0.0  # no "-0.0"
             values = (STRATEGY_SHORT[strategy], track.name, f"{m.peak_abs_m:.1f}", f"{m.rms_m:.1f}",
-                      f"{final:+.1f}", f"{m.time_outside_s:.1f}", settled)
+                      _signed(m.final_m), f"{m.time_outside_s:.1f}", settled)
             for c, value in enumerate(values):
                 item = QTableWidgetItem(value)
                 if c == 0:
@@ -953,8 +967,8 @@ class SurveyPanel(QWidget):
             msg += (
                 f"\nBaseline  ·  {c.strategy} / {c.layout} / {c.wind} / {c.airspeed_mps:g} m/s / "
                 f"{c.duration_s} s / {c.spacing_m:g} m spacing"
-                f"\nChange from baseline  ·  Peak {r.max_cross_track_m - b.max_cross_track_m:+.1f} m  ·  "
-                f"RMS {r.rms_cross_track_m - b.rms_cross_track_m:+.1f} m"
+                f"\nChange from baseline  ·  Peak {_signed(r.max_cross_track_m - b.max_cross_track_m)} m  ·  "
+                f"RMS {_signed(r.rms_cross_track_m - b.rms_cross_track_m)} m"
             )
         self.comparison.setText(msg)
 
