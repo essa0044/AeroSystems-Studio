@@ -1,0 +1,208 @@
+{
+  "schema_version": 2,
+  "name": "Two-bus survey aircraft",
+  "components": [
+    {
+      "id": "generator-left",
+      "kind": "generator",
+      "label": "Left DC generator",
+      "station_m": 1.15,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": 300,
+      "capacity_wh": null,
+      "load_bus": "main",
+      "load_priority": 3,
+      "load_phases": [
+        "ground",
+        "engine_start",
+        "taxi",
+        "takeoff_climb",
+        "cruise",
+        "approach_landing",
+        "emergency"
+      ],
+      "load_time_band": "continuous"
+    },
+    {
+      "id": "generator-right",
+      "kind": "generator",
+      "label": "Right DC generator",
+      "station_m": 1.15,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": 300,
+      "capacity_wh": null,
+      "load_bus": "main",
+      "load_priority": 3,
+      "load_phases": [
+        "ground",
+        "engine_start",
+        "taxi",
+        "takeoff_climb",
+        "cruise",
+        "approach_landing",
+        "emergency"
+      ],
+      "load_time_band": "continuous"
+    },
+    {
+      "id": "battery-01",
+      "kind": "battery",
+      "label": "Backup battery",
+      "station_m": 2.45,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null,
+      "load_bus": "main",
+      "load_priority": 3,
+      "load_phases": [
+        "ground",
+        "engine_start",
+        "taxi",
+        "takeoff_climb",
+        "cruise",
+        "approach_landing",
+        "emergency"
+      ],
+      "load_time_band": "continuous"
+    },
+    {
+      "id": "avionics-01",
+      "kind": "avionics",
+      "label": "Avionics computer",
+      "station_m": 2.8,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null,
+      "load_bus": "essential",
+      "load_priority": 1,
+      "load_phases": [
+        "ground",
+        "engine_start",
+        "taxi",
+        "takeoff_climb",
+        "cruise",
+        "approach_landing",
+        "emergency"
+      ],
+      "load_time_band": "continuous"
+    },
+    {
+      "id": "sensor-01",
+      "kind": "sensor",
+      "label": "Survey sensor",
+      "station_m": 3.85,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null,
+      "load_bus": "main",
+      "load_priority": 3,
+      "load_phases": [
+        "ground",
+        "engine_start",
+        "taxi",
+        "takeoff_climb",
+        "cruise",
+        "approach_landing",
+        "emergency"
+      ],
+      "load_time_band": "continuous"
+    },
+    {
+      "id": "radio-01",
+      "kind": "radio",
+      "label": "Communications radio",
+      "station_m": 3.1,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null,
+      "load_bus": "essential",
+      "load_priority": 1,
+      "load_phases": [
+        "ground",
+        "engine_start",
+        "taxi",
+        "takeoff_climb",
+        "cruise",
+        "approach_landing",
+        "emergency"
+      ],
+      "load_time_band": "continuous"
+    },
+    {
+      "id": "cooling-01",
+      "kind": "cooling",
+      "label": "Bay ventilation fan",
+      "station_m": 4.6,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": null,
+      "generation_w": null,
+      "capacity_wh": null,
+      "load_bus": "essential",
+      "load_priority": 2,
+      "load_phases": [
+        "ground",
+        "engine_start",
+        "taxi",
+        "takeoff_climb",
+        "cruise",
+        "approach_landing",
+        "emergency"
+      ],
+      "load_time_band": "continuous"
+    },
+    {
+      "id": "start-instrumentation",
+      "kind": "recorder",
+      "label": "Engine-start instrumentation",
+      "station_m": 5.85,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": 50,
+      "generation_w": null,
+      "capacity_wh": null,
+      "load_bus": "main",
+      "load_priority": 3,
+      "load_phases": [
+        "engine_start"
+      ],
+      "load_time_band": "5min"
+    },
+    {
+      "id": "starter-test-load",
+      "kind": "sensor",
+      "label": "Starter transient test load",
+      "station_m": 3.85,
+      "enabled": true,
+      "mass_kg": null,
+      "power_w": 120,
+      "generation_w": null,
+      "capacity_wh": null,
+      "load_bus": "main",
+      "load_priority": 3,
+      "load_phases": [
+        "engine_start"
+      ],
+      "load_time_band": "5s"
+    }
+  ],
+  "scenario": {
+    "duration_min": 45.0,
+    "ambient_c": 20.0,
+    "fault": "None",
+    "fault_min": 15.0
+  },
+  "emergency_target_min": 30.0
+}

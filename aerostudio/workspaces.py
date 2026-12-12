@@ -72,5 +72,10 @@ WORKSPACES = (
         "See how uncertainty in equipment ratings affects battery endurance and bay temperature",
         guide_topic="Systems uncertainty",
     ),
+    Workspace(
+        "loads", "loads", "AIRCRAFT", "Electrical loads", "Electrical load analysis",
+        "Compare main and essential bus loads, source failures and emergency endurance",
+        guide_topic="Electrical loads", saveable=True, sidebar_order=2,
+    ),
 )
 WORKSPACES_BY_KEY = {workspace.key: workspace for workspace in WORKSPACES}

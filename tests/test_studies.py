@@ -305,6 +305,43 @@ class ModelFingerprintTests(unittest.TestCase):
         code, message, _, written = self.export_and_rerun()
         self.assertEqual((code, message, written), (0, "", True))
 
+    def test_repeat_historical_schema_one_study(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        # These hashes and results come from running the schema 1 exporter on the original example.
+        settings = {
+            "format": "aerostudio.study.v1",
+            "studio_version": "0.3.0",
+            "project_hash": "0fe468dff9",
+            "model_fingerprint": "7e0c241c25",
+            "recipe": {"ambient_c": [20], "fault_min": [10], "fault": "Generator outage",
+                       "max_temp_c": 45, "min_soc_pct": 20},
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            aircraft = root / "aircraft.json"
+            aircraft.write_bytes((examples / "survey-nominal.json").read_bytes())
+            config = root / "study.json"
+            config.write_text(json.dumps(settings), encoding="utf-8")
+            output = root / "repeat.zip"
+            argv = ["aerostudio.studies", str(aircraft), str(config), str(output)]
+            with patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                studies.main()
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(json.loads(archive.read("aircraft.json"))["schema_version"], 2)
+                self.assertEqual(json.loads(archive.read("study.json"))["aircraft_schema_version"], 2)
+                case, = csv.DictReader(archive.read("cases.csv").decode().splitlines())
+                self.assertAlmostEqual(float(case["peak_temp_c"]), 35.40526094757427)
+                self.assertAlmostEqual(float(case["energy_unserved_wh"]), 47.5)
+
+            project = model.load_project(aircraft)
+            project.emergency_target_min = 42.5
+            model.save_project(project, aircraft)
+            with patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()) as errors:
+                with self.assertRaises(SystemExit) as failure:
+                    studies.main()
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn("load worksheet settings", errors.getvalue())
+
     def test_repeat_reports_how_closely_it_matches_the_exported_cases(self):
         code, _, output, _ = self.export_and_rerun()
         self.assertEqual(code, 0)

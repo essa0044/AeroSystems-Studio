@@ -17,6 +17,10 @@ The bundled library has **29 definitions**. Seven preserve the original syntheti
 
 **Reproducible accounting check.** Start with the generic airframe, remove all original equipment, then install the four parts above and the Raspberry Pi Camera Module 3. Leave each at its catalogue settings. The camera adds a 1.25 W assumed allowance. Together the loads draw 4.145 W, giving a 35.855 W generation margin before an outage. With generation disabled at minute zero, the ideal 180 Wh battery supplies 4.145 Wh in one hour, ending at 97.697% charge. This checks that the catalogue operating points reach the electrical solver. A discharge log would be needed to compare that estimate with the physical battery.
 
+## Electrical loads
+
+The worksheet uses each enabled installation's demand, source power limit and nominal storage capacity. Bus assignments, priorities, phases, duration bands and the endurance target are teaching assumptions that students can edit. The two-generator example adds synthetic equipment for engine-start loads. Its cruise case draws 390 W from 600 W of generation. After one generator fails, the remaining 300 W generator and a 90 W battery contribution serve the same equipment. This checks power accounting against arithmetic. Comparison with an installation requires measured phase loads, source limits, switching behavior and usable energy at the discharge conditions. [Worked table, references and limitations](electrical-loads.md)
+
 ## Systems lab and trade studies
 
 **Electrical and thermal response.** One ideal bus distributes available generator and battery power proportionally to demand, in W. The shared battery starts full and has ideal charge and discharge efficiency. The equipment bay starts at ambient temperature and uses a single thermal mass of 8,000 J/K with 4 W/K of passive cooling. Component heat fractions and installed fan conductances are synthetic or assumed. The solver produces time in minutes, temperature in °C, charge in percent, unmet power in W and unmet energy in Wh. Samples include 30 s intervals and discrete fault or storage-limit events. [Systems solver](../aerostudio/model.py)

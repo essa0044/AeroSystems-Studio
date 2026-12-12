@@ -66,7 +66,7 @@ In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1, includi
 **Suggested next steps.** The [next-steps page](next-steps.md) gives each task's problem, files and checks.
 
 1. 1.7: release groundwork after the owner chooses a licence. Include the third-party notices with the build.
-2. 2.1: electrical load analysis with schema migration, main and essential buses and priority load shedding.
+2. 2.2: rate- and temperature-dependent battery capacity, starting with the two Victron AGM ratings and an independent discharge curve.
 
 Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, landed in f24d012 and 30d355f.
 
@@ -81,6 +81,8 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 | **1.7 Release groundwork** (README step 4). `pyproject.toml` and entry point; third-party notices and terms for the bundled data; guides that work when packaged; a PyInstaller build with a smoke test in CI; lint and coverage gates; clearer launcher errors. | Students need a download that works on a clean machine. | CI builds a Windows folder that starts, opens every workspace and every guide. Publishing waits for the licence decision. |
 
 ### Phase 2 — Systems realism
+
+**Electrical load analysis (2.1) is implemented.** The worked two-generator survey aircraft reproduces its hand-built load table, and the original single-generator example retains its transient results. [Electrical loads guide](electrical-loads.md)
 
 | Work | Why | How to check it |
 | --- | --- | --- |

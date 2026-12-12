@@ -23,6 +23,7 @@ class WorkspaceRoutingTests(unittest.TestCase):
             ("Configuration", "configuration", "editor", "balance", True, "Model evidence"),
             ("Equipment library", "library", "library", None, False, "Equipment data"),
             ("Architecture", "architecture", "architecture", "bus", True, "Model evidence"),
+            ("Electrical loads", "loads", "loads", None, True, "Electrical loads"),
             ("Systems lab", "systems", "experiments", None, True, "Model evidence"),
             ("Cessna flight", "cessna", "flight", None, False, "Model evidence"),
             ("Survey flight", "survey", "survey", None, False, "Model evidence"),

@@ -17,6 +17,7 @@ from .science import ModelInspector
 from .guides import Guides
 from .help_menu import install_help_menu
 from .library_panel import LibraryPanel
+from .load_panel import LoadPanel
 from .study_panel import StudyPanel
 from .structures_panel import StructurePanel
 from .uncertainty_panel import UncertaintyPanel
@@ -106,7 +107,7 @@ class Studio(QMainWindow):
             self.addAction(act)
         top.addWidget(menu_button)
         self.save_button = button("Save", self.save, "primary")
-        self.save_button.setToolTip("Save the aircraft configuration and systems scenario")
+        self.save_button.setToolTip("Save the aircraft configuration, systems scenario and electrical load schedule")
         top.addWidget(self.save_button)
         self.pages = QStackedWidget()
         layout.addWidget(self.pages, 1)
@@ -120,6 +121,7 @@ class Studio(QMainWindow):
         self.aero = AeroLabPanel()
         self.structures = StructurePanel()
         self.uncertainty = UncertaintyPanel()
+        self.loads = LoadPanel()
         self._workspace_by_panel = {}
         for workspace in WORKSPACES:
             panel = getattr(self, workspace.panel)
@@ -127,10 +129,12 @@ class Studio(QMainWindow):
             self._workspace_by_panel[panel] = workspace
         self.editor.changed.connect(self.changed)
         self.experiments.changed.connect(self.changed)
+        self.loads.changed.connect(self.changed)
         self.project_changed.connect(self.update_payload)
         self.project_changed.connect(self.experiments.redraw)
         self.project_changed.connect(self.studies.refresh_status)
         self.project_changed.connect(self.uncertainty.refresh_status)
+        self.project_changed.connect(self.loads.refresh_status)
         self.project_changed.connect(self.structures.bind)
         self.architecture.selected.connect(self.inspect_part)
         self.experiments.open_survey.connect(lambda: self.show_workspace("survey"))
@@ -146,6 +150,7 @@ class Studio(QMainWindow):
         self.studies.bind(project)
         self.structures.bind(project)
         self.uncertainty.bind(project)
+        self.loads.bind(project)
         self.update_payload()
         self.show_workspace(DEFAULT_WORKSPACE)
 
@@ -210,6 +215,7 @@ class Studio(QMainWindow):
 
     def confirm_changes(self):
         self.editor.commit_pending()
+        self.loads.commit_pending()
         if not self.dirty:
             return True
         box = QMessageBox
@@ -257,6 +263,7 @@ class Studio(QMainWindow):
 
     def save(self, checked=False, *, choose=False):
         self.editor.commit_pending()
+        self.loads.commit_pending()
         target = self.path
         if choose or target is None:
             filename, _ = QFileDialog.getSaveFileName(self, "Save aircraft project",

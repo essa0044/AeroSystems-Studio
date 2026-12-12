@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from aerostudio.model import (
-    AIRFRAME_CG_M, AIRFRAME_MASS_KG, CATALOG, Project, Scenario, analyze,
+    AIRFRAME_CG_M, AIRFRAME_MASS_KG, CATALOG, LOAD_PHASES, Project, Scenario, analyze,
     default_project, effective_spec, load_project, make_component, save_project, simulate,
 )
 
@@ -143,6 +143,32 @@ class ModelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_project(path)
 
+    def test_schema_one_migration_and_worksheet_round_trip(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        project = load_project(examples / "survey-generator-outage.json")
+        original_run = simulate(project)
+        self.assertEqual(project.emergency_target_min, 30)
+        load_assignments = {part.kind: (part.load_bus, part.load_priority) for part in project.components}
+        self.assertEqual(load_assignments["avionics"], ("essential", 1))
+        self.assertEqual(load_assignments["radio"], ("essential", 1))
+        self.assertEqual(load_assignments["cooling"], ("essential", 2))
+        self.assertEqual(load_assignments["sensor"], ("main", 3))
+        sensor = next(part for part in project.components if part.kind == "sensor")
+        self.assertEqual((sensor.load_phases, sensor.load_time_band), (LOAD_PHASES, "continuous"))
+        sensor.load_phases = ("cruise",)
+        sensor.load_time_band = "5min"
+        sensor.load_bus = "essential"
+        sensor.load_priority = 2
+        project.emergency_target_min = 42.5
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "worksheet.json"
+            save_project(project, path)
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["schema_version"], 2)
+            restored = load_project(path)
+        self.assertEqual(restored, project)
+        self.assertEqual(simulate(restored), original_run)
+
 
 class ProjectLoaderTests(unittest.TestCase):
     """Malformed project files are rejected with a reason (review finding SC-04)."""
@@ -194,6 +220,15 @@ class ProjectLoaderTests(unittest.TestCase):
                  r"Installed load \(W\) must be a number from 0 to 100000"),
                 ("text duration", edited(lambda d: d["scenario"].update(duration_min="45")),
                  r"Duration \(min\) must be a number"),
+                ("bad load bus", edited(lambda d: avionics(d).update(load_bus="standby")), "Unknown load bus"),
+                ("boolean priority", edited(lambda d: avionics(d).update(load_priority=True)), "Load priority"),
+                ("out of range priority", edited(lambda d: avionics(d).update(load_priority=4)), "Load priority"),
+                ("invalid phase", edited(lambda d: avionics(d).update(load_phases=[{}])), "Load phases"),
+                ("duplicate phase", edited(lambda d: avionics(d).update(load_phases=["taxi", "taxi"])), "Load phases"),
+                ("text phases", edited(lambda d: avionics(d).update(load_phases="cruise")), "Load phases"),
+                ("bad time band", edited(lambda d: avionics(d).update(load_time_band="10s")), "Unknown load time band"),
+                ("boolean target", edited(lambda d: d.update(emergency_target_min=True)), "Emergency endurance target"),
+                ("zero target", edited(lambda d: d.update(emergency_target_min=0)), "Emergency endurance target"),
             ]
             for name, raw, reason in cases:
                 with self.subTest(name):

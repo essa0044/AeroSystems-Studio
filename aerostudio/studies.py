@@ -71,6 +71,10 @@ def model_fingerprint(project):
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:10]
 
 
+def _project_fingerprint(data: dict) -> str:
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:10]
+
+
 def _finite(x, lower, upper):
     return type(x) in (float, int) and lower <= x <= upper
 
@@ -136,9 +140,8 @@ def run_study(project, recipe):
             windows += intervals(run.samples, "unserved_w", 0)
             cases.append(Case(f"C{len(cases)+1:02d}", scenario, run,
                               tuple(sorted(windows, key=lambda w: (w.start_min, w.condition))), has_storage))
-    content = json.dumps(asdict(snapshot), sort_keys=True).encode()
     return Study(snapshot, replace(recipe, ambient_c=temps, fault_min=onsets), cases,
-                 hashlib.sha256(content).hexdigest()[:10], model_fingerprint(snapshot))
+                 _project_fingerprint(asdict(snapshot)), model_fingerprint(snapshot))
 
 
 TRACE_DELIMITERS = (",", ";", "\t")
@@ -308,6 +311,7 @@ def export_study(study, path, comparison=None):
             write_json("aircraft.json", {"schema_version": model.SCHEMA_VERSION, **asdict(study.aircraft)})
             write_json("installed_equipment.json", _installed_evidence(study.aircraft))
             settings = {"format": "aerostudio.study.v1", "studio_version": __version__,
+                        "aircraft_schema_version": model.SCHEMA_VERSION,
                         "project_hash": study.fingerprint, "model_fingerprint": study.model_fingerprint,
                         "recipe": asdict(study.recipe)}
             if comparison:
@@ -399,19 +403,25 @@ def main():
         inputs = json.loads(args.settings.read_text(encoding="utf-8-sig"))
         if not isinstance(inputs, dict) or inputs.get("format") != "aerostudio.study.v1":
             raise ValueError("Unsupported study format.")
+        aircraft_version = inputs.get("aircraft_schema_version", 1)
+        if type(aircraft_version) is not int or aircraft_version not in (1, model.SCHEMA_VERSION):
+            raise ValueError("Unsupported study aircraft file version.")
         project = model.load_project(args.aircraft)
         study = run_study(project, Recipe(**inputs["recipe"]))
         recorded = inputs.get("model_fingerprint")
         model_changed = recorded is not None and recorded != study.model_fingerprint
         changes = "".join(f"\n  {line}" for line in (
             _changed_ratings(args.settings.parent / "installed_equipment.json", study.aircraft) if model_changed else ()))
-        # The aircraft check stays exact so that a repeat matches the original byte for byte.
-        if inputs.get("project_hash") != study.fingerprint:
+        repeated_hash = study.fingerprint
+        if aircraft_version == 1:
+            legacy_data = model.legacy_project_data(project)
+            repeated_hash = _project_fingerprint(legacy_data) if legacy_data is not None else None
+        if repeated_hash is None or inputs.get("project_hash") != repeated_hash:
             if recorded == study.model_fingerprint:
                 raise ValueError("The aircraft file differs from the exported one, but not in anything the results "
-                                 "depend on: only in names, IDs, number formatting, or the scenario's ambient "
-                                 "temperature and fault, which each study case sets. Use the aircraft.json from "
-                                 "the study to repeat it exactly.")
+                                 "depend on: only in names, IDs, number formatting, load worksheet settings, or "
+                                 "the scenario's ambient temperature and fault, which each study case sets. "
+                                 "Use the aircraft.json from the study to repeat it exactly.")
             raise ValueError("Aircraft configuration differs from the exported study." + changes)
         notes = []
         if recorded is None:

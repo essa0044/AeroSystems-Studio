@@ -6,6 +6,8 @@ A desktop workbench for civilian aircraft experiments. Configure aircraft equipm
 
 **Working on Studio?** Start new work from branch `claude/roadmap-phase-1`. The [next-steps page](docs/next-steps.md) lists the tasks in order, with each one's problem, files and checks, and explains how to pick one up.
 
+The shared branch now includes the two-bus electrical load worksheet. The next systems milestone is to measure how discharge rate and temperature affect usable battery capacity. [Worked load table](docs/electrical-loads.md) · [Battery evidence](docs/model-evidence.md)
+
 The [roadmap](docs/roadmap.md) sets out the market position, the phased plan and a log of confirmed review findings with their status. It draws on a [market study](docs/market-study.md) of 69 tools and a [code review](docs/review-2026-12.md) of version 0.3.0. The [changelog](CHANGELOG.md) lists what has changed since. The near-term milestones are:
 
 | Priority | Work | How to check it |
@@ -17,6 +19,7 @@ The [roadmap](docs/roadmap.md) sets out the market position, the phased plan and
 
 ## Engineering workspaces
 
+- **Electrical loads** shows which equipment stays powered in each flight phase. Open the two-generator survey example and try losing either generator, losing the battery, or shedding the main bus on emergency power. Each load's demand, served power, shed power and shortfall are visible in watts. [Worked example and equations](docs/electrical-loads.md)
 - **Uncertainty** samples equipment and bay ratings using ranges tied to their evidence. Replay a study with the same seed, inspect the middle 90% of predictions, and see which measurement could narrow an outcome. The included generator-outage example compares the distribution with a hand-calculated battery depletion time. [Worked uncertainty experiment](docs/uncertainty.md)
 - **Equipment library** lets you search civilian avionics, sensors, fans, storage and power sources. Select a field to see its value, unit, source and operating condition. One click installs the equipment in the current aircraft. [Catalogue guide](docs/component-data.md)
 - **Trade studies** runs a matrix of ambient temperatures and fault times. Compare histories, inspect the exact case, find when limits are crossed, import a bench CSV and export the complete experiment for a teammate. [Worked instrumentation-bench example](docs/workbench-guide.md)

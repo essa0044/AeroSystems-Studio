@@ -6,7 +6,7 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 
 | Branch | State |
 | --- | --- |
-| `claude/roadmap-phase-1` | **Shared working branch.** It contains the two branches below plus the Phase 1 changes in the changelog. |
+| `claude/roadmap-phase-1` | **Shared working branch.** It contains the two branches below, the Phase 1 work and the Phase 2 electrical load worksheet. |
 | `codex/engineering-workbench` | The base of the active branch (4711275), already contained in it. |
 | `codex/flight-exploration` | Already contained in the active branch. |
 | `main` | Still at 327063c, behind every branch above. Merging waits for the owner (see the last section). |
@@ -39,11 +39,13 @@ The shared branch includes the survey scenario version check (FS-6) and the desk
 
 `pyproject.toml` and an entry point; include the [third-party notices](third-party-notices.md) and required licence texts in the build; guides that load from inside the package (SHELL-08); package data that includes `aerostudio/assets/` (the theme's arrows and tick) and `aerostudio/data/`; and a PyInstaller build with a start-up smoke test, lint and coverage in CI (SHELL-11).
 
-### 2. Electrical load analysis (2.1)
+### 2. Battery capacity under load (2.2)
 
-The first Phase 2 systems milestone adds main and essential buses, flight phases and priority load shedding. Begin with a schema-1 migration test against the existing generator-outage example. Preserve its 390 W connected load and 15 Wh of unmet energy when the new settings use legacy behavior. Then compare a two-bus example against a hand-built load table. [Phase 2 scope](roadmap.md#phase-2--systems-realism)
+Start with the Victron 15 Ah AGM installation. Its datasheet gives 15 Ah at the 20-hour rate and 13 Ah at the 5-hour rate to the same 10.8 V endpoint. Fit a rate-dependent capacity model for this battery, document the temperature and cutoff, and check both rated points. Seek an independent discharge curve at a third rate for validation. Add temperature corrections only where data support them. Keep synthetic packs identifiable and show which capacity assumption each result uses. [Battery evidence and datasheet](model-evidence.md) · [Phase 2 scope](roadmap.md#phase-2--systems-realism)
 
 ## Recently completed
+
+**Electrical load analysis (2.1)** adds equipment schedules, seven flight phases, three duration bands and individual generator or battery failures. The two-generator example serves 255 W of essential loads after any single source failure in cruise. Schema 1 aircraft open with editable defaults. [Run the hand calculation](electrical-loads.md)
 
 **Systems uncertainty (1.2)** runs seeded ensembles from the Uncertainty workspace and ranks the input measurements for each outcome. The shipped outage guide uses 512 draws with seed 57. [Reproduce the example](uncertainty.md)
 

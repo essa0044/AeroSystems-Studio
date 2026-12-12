@@ -28,7 +28,13 @@ from uuid import uuid4
 from .catalogue import CATALOG, Spec
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+LOAD_BUSES = ("main", "essential")
+LOAD_PHASES = ("ground", "engine_start", "taxi", "takeoff_climb", "cruise", "approach_landing", "emergency")
+LOAD_TIME_BANDS = ("5s", "5min", "continuous")
+DEFAULT_EMERGENCY_TARGET_MIN = 30.0
+MIN_EMERGENCY_TARGET_MIN = 0.1
+MAX_EMERGENCY_TARGET_MIN = 1440.0
 AIRFRAME_MASS_KG = 690.0
 AIRFRAME_CG_M = 3.15
 AIRFRAME_LENGTH_M = 8.0
@@ -52,6 +58,10 @@ class Component:
     power_w: float | None = None
     generation_w: float | None = None
     capacity_wh: float | None = None
+    load_bus: str = "main"
+    load_priority: int = 3
+    load_phases: tuple[str, ...] = LOAD_PHASES
+    load_time_band: str = "continuous"
 
 
 @dataclass
@@ -67,6 +77,7 @@ class Project:
     name: str
     components: list[Component] = field(default_factory=list)
     scenario: Scenario = field(default_factory=Scenario)
+    emergency_target_min: float = DEFAULT_EMERGENCY_TARGET_MIN
 
 
 @dataclass(frozen=True)
@@ -101,7 +112,17 @@ def make_component(kind: str) -> Component:
     if not isinstance(kind, str) or kind not in CATALOG:
         raise ValueError(f"Unknown component type: {kind!r}")
     spec = CATALOG[kind]
-    return Component(uuid4().hex, kind, spec.name, spec.station_m, enabled=spec.connected_by_default)
+    bus, priority = _default_load_assignment(kind)
+    return Component(uuid4().hex, kind, spec.name, spec.station_m, enabled=spec.connected_by_default,
+                     load_bus=bus, load_priority=priority)
+
+
+def _default_load_assignment(kind: str) -> tuple[str, int]:
+    if kind in ("avionics", "radio"):
+        return "essential", 1
+    if kind == "cooling":
+        return "essential", 2
+    return "main", 3
 
 
 def default_project() -> Project:
@@ -152,6 +173,8 @@ def validate(project: Project) -> None:
     if not isinstance(project, Project):
         raise ValueError("Expected an aircraft project.")
     _text(project.name, "Project name")
+    _number(project.emergency_target_min, "Emergency endurance target (min)", MIN_EMERGENCY_TARGET_MIN,
+            MAX_EMERGENCY_TARGET_MIN)
     if not isinstance(project.components, list) or len(project.components) > 500:
         raise ValueError("The component list must contain at most 500 installations.")
     identifiers = set()
@@ -167,6 +190,16 @@ def validate(project: Project) -> None:
         _number(part.station_m, "Station (m)", 0, AIRFRAME_LENGTH_M)
         if type(part.enabled) is not bool:
             raise ValueError("Component connection state must be true or false.")
+        if part.load_bus not in LOAD_BUSES:
+            raise ValueError(f"Unknown load bus: {part.load_bus!r}")
+        if type(part.load_priority) is not int or not 1 <= part.load_priority <= 3:
+            raise ValueError("Load priority must be an integer from 1 to 3.")
+        if (not isinstance(part.load_phases, tuple) or len(part.load_phases) > len(LOAD_PHASES)
+                or any(phase not in LOAD_PHASES for phase in part.load_phases)
+                or len(set(part.load_phases)) != len(part.load_phases)):
+            raise ValueError("Load phases must be distinct known flight phases.")
+        if part.load_time_band not in LOAD_TIME_BANDS:
+            raise ValueError(f"Unknown load time band: {part.load_time_band!r}")
     scene = project.scenario
     if not isinstance(scene, Scenario):
         raise ValueError("Invalid scenario.")
@@ -361,6 +394,39 @@ def save_project(project: Project, path: str | Path) -> None:
             tmp_path.unlink(missing_ok=True)
 
 
+_V1_COMPONENT_FIELDS = (
+    "id", "kind", "label", "station_m", "enabled", "mass_kg", "power_w", "generation_w", "capacity_wh",
+)
+
+
+def legacy_project_data(project: Project) -> dict | None:
+    """Return the version 1 project identity if its migrated worksheet defaults still match."""
+    if project.emergency_target_min != DEFAULT_EMERGENCY_TARGET_MIN:
+        return None
+    parts = []
+    for part in project.components:
+        bus, priority = _default_load_assignment(part.kind)
+        if (part.load_bus != bus or part.load_priority != priority or part.load_phases != LOAD_PHASES
+                or part.load_time_band != "continuous"):
+            return None
+        parts.append({key: getattr(part, key) for key in _V1_COMPONENT_FIELDS})
+    return {"name": project.name, "components": parts, "scenario": asdict(project.scenario)}
+
+
+def _load_component(data: dict, version: int) -> Component:
+    if not isinstance(data, dict):
+        raise ValueError("Invalid project field: component must be an object.")
+    if version == 1 and (unknown := data.keys() - set(_V1_COMPONENT_FIELDS)):
+        raise ValueError(f"Invalid project field: {min(unknown)} is not available in schema 1.")
+    fields = data.copy()
+    if isinstance(fields.get("load_phases"), list):
+        fields["load_phases"] = tuple(fields["load_phases"])
+    bus, priority = _default_load_assignment(fields.get("kind"))
+    fields.setdefault("load_bus", bus)
+    fields.setdefault("load_priority", priority)
+    return Component(**fields)
+
+
 def load_project(path: str | Path) -> Project:
     """Read a versioned project and reject incompatible or malformed input."""
     with Path(path).open("rb") as handle:
@@ -371,15 +437,19 @@ def load_project(path: str | Path) -> Project:
         data = json.loads(raw.decode("utf-8-sig"))
     except (ValueError, RecursionError) as exc:
         raise ValueError("Project file must contain valid UTF-8 JSON.") from exc
-    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != SCHEMA_VERSION:
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] not in (1, 2):
         raise ValueError("Unsupported project file version.")
-    if set(data) != {"schema_version", "name", "components", "scenario"}:
+    version = data["schema_version"]
+    required = {"schema_version", "name", "components", "scenario"}
+    optional = {"emergency_target_min"} if version == 2 else set()
+    if not required <= data.keys() <= required | optional:
         raise ValueError("Project must specify a name, components, and a scenario.")
     if not isinstance(data["components"], list) or len(data["components"]) > 500:
         raise ValueError("Invalid component list.")
     try:
-        parts = [Component(**part) for part in data["components"]]
-        project = Project(data["name"], parts, Scenario(**data["scenario"]))
+        parts = [_load_component(part, version) for part in data["components"]]
+        project = Project(data["name"], parts, Scenario(**data["scenario"]),
+                          emergency_target_min=data.get("emergency_target_min", DEFAULT_EMERGENCY_TARGET_MIN))
     except TypeError as exc:
         raise ValueError(f"Invalid project field: {exc}") from exc
     validate(project)

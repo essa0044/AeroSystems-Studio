@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDES = {
     "Start a study": "workbench-guide.md",
     "Systems uncertainty": "uncertainty.md",
+    "Electrical loads": "electrical-loads.md",
     "Model evidence": "model-evidence.md",
     "Equipment data": "component-data.md",
     "Airfoil measurements": "aerodynamics-data.md",
