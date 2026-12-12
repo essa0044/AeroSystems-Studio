@@ -59,11 +59,11 @@ Condensed from the [market study](market-study.md), which gives each tool's pric
 
 ### Phase 1 — Trust and the comparison lab
 
-In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, the no-battery display; from 1.4, Reset; from 1.5, replay seeking; from 1.6, typed edits are kept on save and close, names from files are shown as plain text, and every label uses the interface font. A follow-up review of these commits found 13 more issues, all now fixed. The [changelog](../CHANGELOG.md) lists each change.
+In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1 except versioned scenario files; from 1.3, exact physics regression values and the no-battery display; from 1.4, Reset; from 1.5, replay seeking; from 1.6, typed edits are kept on save and close, names from files are shown as plain text, and every label uses the interface font. A follow-up review of these commits found 13 more issues, all now fixed. The [changelog](../CHANGELOG.md) lists each change.
 
 **Suggested next steps.**
 
-1. 1.3: the model fingerprint (SC-01) and exact physics regression values (SC-04), which protect every study result.
+1. 1.3: the model fingerprint (SC-01), so that a re-run study detects a changed catalogue or solver.
 2. 1.5: explain the default throttle turn (FS-1) and add golden-value flight tests (FS-3). Branch `claude/wip-flight-turn` holds an unverified start in `aerostudio/flight.py`: a wings-level hold option, and sideslip, ground-track and aileron channels. Its explanation still has to be checked, and it needs tests and controls in the Cessna flight page before it can be merged.
 3. 1.3 and 1.4: tolerant bench-CSV import (SC-03), a warning where interpolation crosses the laminar-bubble jump, and a stall margin (ENG-AERO-3, ENG-AERO-4), and the structures pass criteria (ENG-STR-1).
 4. 1.6: disabled and focus states, input contrast, accessible names and a complete palette (SHELL-03 to SHELL-06).
@@ -133,7 +133,7 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SHELL-01 | Configuration | High | Typed but unconfirmed inspector edits (spin boxes and name) are lost on Save, Save As or close, because the fields commit only on Enter or focus change. | Fixed in 32b4c54 |
 | SC-01 | Trade studies | Medium | The study fingerprint covers the project file only: catalogue or solver changes go undetected, `studio_version` is not checked, and cosmetic edits (480 against 480.0, labels) trip it. | Open |
 | SC-03 | Trade studies | Medium | Bench-CSV import rejects `;` and tab delimiters, spaces after commas, trailing empty columns and comment lines with a misleading message, and silently drops extra fields. | Open |
-| SC-04 | Tests | Medium | Five of six deliberate physics changes (no charging, halved bay capacity, Euler step, unscaled heat, unscaled fan cooling, higher passive conductance) pass the suite. | Open |
+| SC-04 | Tests | Medium | Five of six deliberate physics changes (no charging, halved bay capacity, Euler step, unscaled heat, unscaled fan cooling, higher passive conductance) pass the suite. | Fixed in da1c979, b962dbe and c26b56c |
 | SC-05 | Systems lab | Medium | With no battery connected the lab reports "Final charge 0.0 %" and draws a flat zero line. | Fixed in de1b720, 72fda7f and 1ef7bec |
 | FS-1 | Cessna flight | Medium | The default throttle experiment enters an unexplained descending right turn (heading 31.7° and −256 ft at 40 s). | Open |
 | FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Fixed in 61c132c |
