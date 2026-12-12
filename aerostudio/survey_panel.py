@@ -378,7 +378,8 @@ class _ErrorChart(QWidget):
         self.update()
 
     def plot_rect(self):
-        return QRectF(58, 46, max(10.0, self.width() - 72), max(10.0, self.height() - 82))
+        top = 64 if self.off_scale else 46  # a strip above the data for the off-scale note
+        return QRectF(58, top, max(10.0, self.width() - 72), max(10.0, self.height() - top - 36))
 
     def mousePressEvent(self, event):
         r = self.plot_rect()
@@ -455,10 +456,10 @@ class _ErrorChart(QWidget):
             if self.off_scale:
                 note = "   ".join(f"{STRATEGY_SHORT[s]} leaves the scale (peak {peak:,.0f} m)"
                                    for s, peak in self.off_scale)
-                box = QRectF(r.left() + 6, r.top() + 5, metrics.horizontalAdvance(note) + 12, 18)
-                p.fillRect(box, QColor(18, 36, 48, 215))
                 p.setPen(QColor("#e7bb78"))
-                p.drawText(box, Qt.AlignmentFlag.AlignCenter, note)
+                p.drawText(QRectF(r.left(), r.top() - 19, r.width(), 16),
+                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                           metrics.elidedText(note, Qt.TextElideMode.ElideRight, int(r.width())))
         finally:
             p.end()
 

@@ -9,6 +9,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
@@ -229,6 +230,17 @@ class SurveyPanelTests(unittest.TestCase):
         chart = p.error_chart
         self.assertEqual([s for s, _ in chart.off_scale], ["Heading hold"])
         self.assertTrue(47.8 < chart.limit < 100)
+        # The note sits in a strip above the data, so it hides none of the curves.
+        self.app.processEvents()
+        image = chart.grab().toImage()
+        plot = chart.plot_rect()
+        note = QColor("#e7bb78").rgb()
+
+        def note_pixels(top, bottom):
+            return sum(image.pixel(x, y) == note for x in range(image.width()) for y in range(int(top), int(bottom)))
+
+        self.assertGreater(note_pixels(0, plot.top()), 0)
+        self.assertEqual(note_pixels(plot.top(), plot.bottom()), 0)
         p.wind.setCurrentText("Calm")
         self.assertEqual(chart.off_scale, [])
         self.assertEqual(chart.limit, 30)  # three times the 10 m tolerance
