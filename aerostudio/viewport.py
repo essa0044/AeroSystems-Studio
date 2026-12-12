@@ -7,8 +7,10 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QToolButton, QWidget
+
+from .theme import sized_font
 
 
 Vec3 = tuple[float, float, float]
@@ -337,7 +339,7 @@ class AircraftViewport(QWidget):
             p.setPen(QPen(QColor("#91e9d8"), 1.5))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawEllipse(location, 9.0, 9.0)
-            p.setFont(QFont("Inter", 9))
+            p.setFont(sized_font(self.font(), 9))
             fm = p.fontMetrics()
             name = fm.elidedText(name, Qt.TextElideMode.ElideRight, min(210, self.width()-58))
             width = fm.horizontalAdvance(name)+18
@@ -352,7 +354,7 @@ class AircraftViewport(QWidget):
             p.drawText(rect, Qt.AlignmentFlag.AlignCenter, name)
 
     def _hud(self, p):
-        p.setFont(QFont("Inter", 8))
+        p.setFont(sized_font(self.font(), 8))
         anchor = QPointF(39, self.height()-35)
         for vector, label, color in [((1,0,0), "X", "#d0a397"), ((0,1,0), "Y", "#9eb799"),
                                      ((0,0,1), "Z", "#8fb9d8")]:

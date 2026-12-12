@@ -4,9 +4,10 @@ from bisect import bisect_right
 from math import cos, floor, hypot, log10, radians, sin, sqrt
 
 from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 
+from .theme import sized_font
 from .viewport import aircraft_faces
 
 
@@ -135,7 +136,7 @@ class _FlightView(QWidget):
         p.setPen(QPen(QColor("#66808b"), 1))
         p.setBrush(QColor(14, 33, 42, 225))
         p.drawRoundedRect(frame, 5, 5)
-        p.setFont(QFont("Inter", 8))
+        p.setFont(sized_font(self.font(), 8))
         p.setPen(QColor("#e2f2eb"))
         p.drawText(frame.adjusted(6,3,-4,-1), Qt.AlignLeft | Qt.AlignTop, "N ↑  Track")
         ex, ny = zip(*self.track)

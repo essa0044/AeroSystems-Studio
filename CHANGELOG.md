@@ -21,7 +21,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - Survey cases whose wind reaches the airspeed are rejected with an explanation instead of failing inside the solver (FS-8).
 - Survey flight keeps the playhead when the case changes (part of FS-7).
 - Names read from project files are shown as plain text rather than interpreted as markup (SHELL-17).
-- When Inter is not installed, the application uses the first installed interface font instead of an arbitrary fallback (part of SHELL-13).
+- When Inter is not installed, the application uses the first installed interface font instead of an arbitrary fallback. Labels painted in the 3D view, the replays and the charts follow the same font (SHELL-13).
 
 ### Tests
 

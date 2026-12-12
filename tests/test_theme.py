@@ -1,6 +1,8 @@
 """The interface font is an installed family, never Qt's arbitrary fallback (review finding SHELL-13)."""
 import os
+import re
 import unittest
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -23,6 +25,15 @@ class ThemeFontTests(unittest.TestCase):
         if expected:
             self.assertEqual(font.family(), expected)
             self.assertEqual(QFontInfo(font).family(), expected)
+
+    def test_painted_text_does_not_name_a_font_family(self):
+        # A named family that is not installed falls back to Tahoma or a symbol font. Painters copy the
+        # widget font instead, which follows the theme.
+        package = Path(__file__).resolve().parents[1] / "aerostudio"
+        named = [f"{path.name}:{number}" for path in sorted(package.glob("*.py")) if path.name != "theme.py"
+                 for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+                 if re.search(r"QFont\(\s*[\"']", line)]
+        self.assertEqual(named, [])
 
     def test_application_font_follows_the_theme(self):
         font, palette, style = self.app.font(), self.app.palette(), self.app.style().name()

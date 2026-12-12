@@ -59,7 +59,7 @@ from .survey import (
     run_survey,
     settling_dwell_s,
 )
-from .theme import button, card, label
+from .theme import button, card, label, sized_font
 
 TRACK_COLORS = ("#77e4c8", "#86b8ff")
 BASELINE = "#e7bb78"
@@ -275,7 +275,7 @@ class _TransectMap(QWidget):
                 markers.append((point, position, color, name))
             for i, (point, position, color, name) in enumerate(markers):
                 self._aircraft(p, point, position.heading_deg, color, i == self.inspect)
-                p.setFont(QFont("Segoe UI", 8))
+                p.setFont(sized_font(self.font(), 8))
                 bounds = p.fontMetrics().boundingRect(name)
                 left = min(w - bounds.width() - 12, max(5, point.x() + 10))
                 top = point.y() - 29 if i == 0 else point.y() + 10
@@ -292,7 +292,7 @@ class _TransectMap(QWidget):
 
     def _legend(self, p, scale):
         width, height = self.width(), self.height()
-        p.setFont(QFont("Segoe UI", 8))
+        p.setFont(sized_font(self.font(), 8))
         x = 14
         legend = [("Planned lane", "#acbdc6", Qt.PenStyle.DashLine)]
         if self.comparison:

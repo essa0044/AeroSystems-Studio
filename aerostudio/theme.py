@@ -17,6 +17,13 @@ def ui_font(size=10):
     return font
 
 
+def sized_font(base, points):
+    """A copy of a widget's font at another point size, so painted text follows the interface font."""
+    font = QFont(base)
+    font.setPointSizeF(points)
+    return font
+
+
 def label(text="", role=""):
     widget = QLabel(text)
     widget.setProperty("role", role)

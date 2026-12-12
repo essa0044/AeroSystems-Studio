@@ -5,7 +5,7 @@ import io
 from math import ceil, floor
 
 from PySide6.QtCore import QIODevice, QObject, QPointF, QRectF, QRunnable, QSaveFile, Qt, QThreadPool, QTimer, Signal, Slot
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
     QPushButton, QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from .flight import DT_HZ, MODEL_NAME, MODEL_SOURCE, FlightCase, FlightResult, run_flight
 from .flight_replay import FlightReplay
+from .theme import sized_font
 
 
 class _Signals(QObject):
@@ -64,7 +65,7 @@ class _Trace(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.fillRect(self.rect(), QColor("#10202d"))
-        painter.setFont(QFont("Segoe UI", 9))
+        painter.setFont(sized_font(self.font(), 9))
         if self.result is None:
             painter.setPen(QColor("#bed0de"))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Run a flight to plot telemetry")
@@ -79,7 +80,7 @@ class _Trace(QWidget):
         high = ceil((max(values) + tick / 4) / tick) * tick
         xmax = max(result.case.duration_s for result, _ in series)
         rect = QRectF(73, 24, self.width() - 96, self.height() - 64)
-        painter.setFont(QFont("Segoe UI", 8))
+        painter.setFont(sized_font(self.font(), 8))
         for i in range(5):
             ratio = i / 4
             x = rect.left() + ratio * rect.width()
