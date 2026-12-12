@@ -35,8 +35,21 @@ class WingStudyTests(unittest.TestCase):
         self.assertEqual((p.cl,p.cd), (.779,.0141))
         omitted = tuple(run for run in all_runs if run.reynolds != 199604)
         held_out = section_point(polar_curve(199604, omitted)[0], 4.15)
-        self.assertAlmostEqual(held_out.cl,.76489,places=5)
-        self.assertAlmostEqual(held_out.cd,.01963,places=5)
+        # Straight-line interpolation in Re and cd gave 0.76489 (-1.81 %) and 0.01963 (+39.2 %).
+        self.assertAlmostEqual(held_out.cl,.77377,places=5)
+        self.assertAlmostEqual(held_out.cd,.01564,places=5)
+
+    def test_log_reynolds_interpolation_predicts_a_held_out_run(self):
+        # Review finding ENG-AERO-2: straight-line interpolation gave a mean drag error of +21.5 %
+        # (RMSE 25.5 %) across the held-out run's angles.
+        runs = tunnel_runs()
+        held = next(run for run in runs if run.reynolds == 199604)
+        curve = polar_curve(held.reynolds, tuple(run for run in runs if run is not held))[0]
+        errors = [section_point(curve, p.alpha_deg).cd / p.cd - 1 for p in held.points
+                  if curve[0].alpha_deg <= p.alpha_deg <= curve[-1].alpha_deg]
+        self.assertEqual(len(errors), 15)
+        self.assertAlmostEqual(sum(errors) / len(errors), 0.067, delta=0.005)
+        self.assertAlmostEqual((sum(e * e for e in errors) / len(errors)) ** 0.5, 0.087, delta=0.005)
 
     def test_induced_drag_and_inverse_lift_condition(self):
         case = WingCase()
@@ -94,13 +107,15 @@ class WingStudyTests(unittest.TestCase):
         self.assertEqual(steep_segments(runs[59885].points), ((7.11, 8.29),))
         for reynolds in (99744, 199604, 299856):
             self.assertEqual(steep_segments(runs[reynolds].points), ())
-        curve, _ = polar_curve(80000)  # blends the 59,885 run, so it inherits the jump, merged into one range
-        self.assertEqual(steep_segments(curve), ((7.11, 8.29),))
+        # Re 80,000 gives the 59,885 run 43 % of the weight, so the blend inherits most of the jump, merged
+        # into one range. Its last 0.07 deg, from 8.22 deg, falls just under the slope threshold.
+        curve, _ = polar_curve(80000)
+        self.assertEqual(steep_segments(curve), ((7.11, 8.22),))
 
     def test_level_lift_inside_the_jump_is_flagged_shaded_and_exported(self):
         glider = WingCase(speed_m_s=9, chord_m=0.10, area_m2=0.10, mass_kg=0.45, balance_lift=True)
         result = solve(glider)
-        self.assertAlmostEqual(result.operating_point.alpha_deg, 7.58, delta=0.01)
+        self.assertAlmostEqual(result.operating_point.alpha_deg, 7.57, delta=0.01)
         self.assertEqual(result.steep_range, (7.11, 8.29))
         self.assertIsNone(solve(WingCase()).steep_range)
         app = QApplication.instance() or QApplication([])
@@ -113,7 +128,7 @@ class WingStudyTests(unittest.TestCase):
                 panel.inputs[name].setValue(value)
             app.processEvents()
             self.assertEqual(panel.result.steep_range, (7.11, 8.29))
-            self.assertIn("Unmeasured regime change: 7.58° lies between the measured angles 7.11° and 8.29°",
+            self.assertIn("Unmeasured regime change: 7.57° lies between the measured angles 7.11° and 8.29°",
                           panel.condition.text())
             self.assertIn("Shaded angles", panel.legend.text())
             image = panel.plot.grab().toImage()

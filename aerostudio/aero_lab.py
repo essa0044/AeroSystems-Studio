@@ -3,7 +3,7 @@
 from bisect import bisect_left
 from dataclasses import dataclass
 from functools import lru_cache
-from math import degrees, isfinite, pi, sqrt
+from math import degrees, exp, isfinite, log, pi, sqrt
 from pathlib import Path
 import re
 
@@ -114,17 +114,23 @@ def steep_segments(points):
 
 
 def polar_curve(reynolds, runs=None):
-    """Interpolate within common support, retaining both runs' angle knots."""
+    """Interpolate within common support, retaining both runs' angle knots.
+
+    Between the bracketing runs the weight follows log Reynolds number and drag is interpolated in log
+    space, which suits drag's power-law fall with Reynolds number (review finding ENG-AERO-2).
+    """
     runs = tunnel_runs() if runs is None else runs
-    lo, hi, t = _bracket([r.reynolds for r in runs], reynolds, "Reynolds number")
+    lo, hi, _ = _bracket([r.reynolds for r in runs], reynolds, "Reynolds number")
     a, b = runs[lo], runs[hi]
+    t = 0.0 if a is b else log(reynolds / a.reynolds) / log(b.reynolds / a.reynolds)
     minimum = max(a.points[0].alpha_deg, b.points[0].alpha_deg)
     maximum = min(a.points[-1].alpha_deg, b.points[-1].alpha_deg)
     angles = sorted({p.alpha_deg for p in (*a.points,*b.points) if minimum <= p.alpha_deg <= maximum})
     curve = []
     for alpha in angles:
         ca, cb = section_point(a.points, alpha), section_point(b.points, alpha)
-        curve.append(PolarPoint(alpha, _lerp(ca.cl, cb.cl, t), _lerp(ca.cd, cb.cd, t)))
+        cd = ca.cd if a is b else exp(_lerp(log(ca.cd), log(cb.cd), t))
+        curve.append(PolarPoint(alpha, _lerp(ca.cl, cb.cl, t), cd))
     return tuple(curve), (a,b)
 
 
