@@ -35,5 +35,5 @@ Decisions that affect both contributors belong in the repository or issue discus
 Follow the [launch instructions](README.md#run-locally). Run the unit suite from the repository root with the project environment active.
 
 ```bash
-python -m unittest discover -s tests -v
+python tests/run_desktop_suite.py
 ```

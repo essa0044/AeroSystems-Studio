@@ -5,21 +5,33 @@ permissions:
 jobs:
   check:
     strategy:
+      # Report each operating system's own result, even when the other one fails.
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: pip
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
       - run: python -m pip install -r requirements.txt
-      - run: python -X faulthandler tests/run_desktop_suite.py
-      - if: failure() && runner.os == 'Linux'
-        name: Get native backtrace for a failing desktop suite
-        run: gdb --batch --return-child-result -ex run -ex bt --args python -X faulthandler tests/run_desktop_suite.py
+      - name: Run the desktop test suite
+        id: suite
+        shell: bash
+        run: |
+          status=0
+          python -X faulthandler tests/run_desktop_suite.py || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      # A status of 128 or more means the suite died from a signal, such as a native crash.
+      - name: Get a native backtrace after a crash
+        if: failure() && runner.os == 'Linux' && steps.suite.outputs.status >= 128
+        run: |
+          sudo apt-get install -y gdb
+          gdb --batch --return-child-result -ex run -ex "thread apply all bt" --args python -X faulthandler tests/run_desktop_suite.py
