@@ -4,6 +4,8 @@ A desktop workbench for civilian aircraft experiments. Configure aircraft equipm
 
 ## Next steps
 
+**Working on Studio?** Start new work from branch `claude/roadmap-phase-1`. The [next-steps page](docs/next-steps.md) lists the tasks in order, with each one's problem, files and checks, and explains how to pick one up.
+
 The [roadmap](docs/roadmap.md) sets out the market position, the phased plan and a log of confirmed review findings with their status. It draws on a [market study](docs/market-study.md) of 69 tools and a [code review](docs/review-2026-12.md) of version 0.3.0. The [changelog](CHANGELOG.md) lists what has changed since. The near-term milestones are:
 
 | Priority | Work | How to check it |
