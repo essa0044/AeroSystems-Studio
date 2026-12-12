@@ -27,7 +27,7 @@ The interval report treats charge below its floor, temperature above its limit, 
 python -m aerostudio.studies path/to/aircraft.json path/to/study.json repeated-study.zip
 ```
 
-The runner checks that the aircraft matches the recorded configuration hash. It also checks a model fingerprint of the effective equipment ratings, solver constants and solver version. If any of them changed, it refuses to repeat the study and names any changed rating. It notes when the study was exported by another Studio version, or before model fingerprints existed. When the extracted `cases.csv` is in the same folder as `study.json`, the runner also reports the largest difference between the repeated and exported case results. A repeatable simulation tests consistency. A physical measurement from a documented setup is needed to evaluate predictive accuracy.
+The runner checks that the aircraft file matches the recorded configuration hash exactly, so that the repeat matches the original byte for byte. If the file differs only in names, IDs or number formatting, the runner says so; otherwise it names any changed rating. It also checks a model fingerprint of the effective equipment ratings, solver constants and solver version. If any of them changed, it refuses to repeat the study and names any changed rating. It notes when the study was exported by another Studio version, or before model fingerprints existed. When the extracted `cases.csv` is in the same folder as `study.json`, the runner also reports the largest difference between the repeated and exported case results. A repeatable simulation tests consistency. A physical measurement from a documented setup is needed to evaluate predictive accuracy.
 
 ## Two more experiments
 

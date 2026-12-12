@@ -22,7 +22,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - Survey flight keeps the playhead when the case changes (part of FS-7).
 - Each steering method has one name in the selector, the chart legends, the comparison table, Model details and the CSV export. The error chart moves its line-style key to the title row when the chart is too narrow to show it after the method names.
 - While comparing steering methods, the telemetry and the full-run summary name the method they describe. The map legend explains the solid and dashed lines and wraps to a second row on narrow windows, and the disabled **Pin baseline** button says why it is disabled.
-- Repeating an exported study refuses when equipment ratings, solver constants or the solver version have changed since the export, and names any changed rating. It notes when the study came from another Studio version or predates this check. Renaming a part or writing 480 as 480.0 does not change the new model fingerprint. When the extracted `cases.csv` is present, the runner reports the largest difference between the repeated and exported results (SC-01, SHELL-14).
+- Repeating an exported study refuses when equipment ratings, solver constants or the solver version have changed since the export, and names any changed rating. It notes when the study came from another Studio version or predates this check. Renaming a part or writing 480 as 480.0 does not change the new model fingerprint. When the extracted `cases.csv` is present, the runner reports the largest difference between the repeated and exported results. A refused aircraft file is explained: the runner says when it differs only in names, IDs or number formatting, and otherwise names any changed rating (SC-01, SHELL-14).
 - A misspelt evidence status in the component catalogue now stops the catalogue loading, instead of silently skipping the rule that manufacturer and derived values cite a source (part of SC-04).
 - Survey readouts never show a negative zero such as -0.0 m, and a heading just west of north reads 000.0° instead of 360.0°.
 - Names and IDs read from project files are shown as plain text, never interpreted as markup, in labels, confirmations, tooltips and error messages (SHELL-17).
@@ -31,7 +31,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 ### Tests
 
 - Exact regression values pin the systems solver: bay temperatures, a battery refill time, a battery power limit and the figures quoted in the README and guides. Each of eight deliberate physics changes now fails a test; five of six used to pass. A table of 23 malformed project files checks that each is rejected with a reason (SC-04).
-- The suite grows from 63 to 125 tests. New tests include an independent Runge–Kutta check of every steering method, GUI tests that type without pressing Enter, and checks on rendered charts for note placement, legend fit and contrast.
+- The suite grows from 63 to 126 tests. New tests include an independent Runge–Kutta check of every steering method, GUI tests that type without pressing Enter, and checks on rendered charts for note placement, legend fit and contrast.
 
 ### Known issues
 

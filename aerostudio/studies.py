@@ -328,18 +328,25 @@ def main():
             raise ValueError("Unsupported study format.")
         project = model.load_project(args.aircraft)
         study = run_study(project, Recipe(**inputs["recipe"]))
-        if inputs.get("project_hash") != study.fingerprint:
-            raise ValueError("Aircraft configuration differs from the exported study.")
-        notes = []
         recorded = inputs.get("model_fingerprint")
+        model_changed = recorded is not None and recorded != study.model_fingerprint
+        changes = "".join(f"\n  {line}" for line in (
+            _changed_ratings(args.settings.parent / "installed_equipment.json", study.aircraft) if model_changed else ()))
+        # The aircraft check stays exact so that a repeat matches the original byte for byte.
+        if inputs.get("project_hash") != study.fingerprint:
+            if recorded == study.model_fingerprint:
+                raise ValueError("The aircraft file differs from the exported one, but not in anything the results "
+                                 "depend on: only in names, IDs, number formatting, or the scenario's ambient "
+                                 "temperature and fault, which each study case sets. Use the aircraft.json from "
+                                 "the study to repeat it exactly.")
+            raise ValueError("Aircraft configuration differs from the exported study." + changes)
+        notes = []
         if recorded is None:
             notes.append("This study was exported before model fingerprints, so changed equipment ratings "
                          "or solver constants cannot be detected.")
-        elif recorded != study.model_fingerprint:
-            changes = _changed_ratings(args.settings.parent / "installed_equipment.json", study.aircraft)
+        elif model_changed:
             raise ValueError("Equipment ratings, solver constants or the solver version differ from those that "
-                             "produced the study, so its results cannot be repeated."
-                             + "".join(f"\n  {line}" for line in changes))
+                             "produced the study, so its results cannot be repeated." + changes)
         if inputs.get("studio_version") != __version__:
             notes.append(f"The study was exported by Studio {inputs.get('studio_version', 'of unknown version')}; "
                          f"this is Studio {__version__}.")

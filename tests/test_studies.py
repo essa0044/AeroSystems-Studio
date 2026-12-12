@@ -174,7 +174,7 @@ class ModelFingerprintTests(unittest.TestCase):
         with patch.object(model, "SOLVER_VERSION", model.SOLVER_VERSION + 1):
             self.assertNotEqual(studies.model_fingerprint(project), base)
 
-    def export_and_rerun(self, edit_settings=None, edit_cases=None, **changes):
+    def export_and_rerun(self, edit_settings=None, edit_cases=None, edit_aircraft=None, **changes):
         """Export a study, extract it, then repeat it with the model changed.
 
         Returns the exit code, stderr and stdout, and whether the repeat was written.
@@ -189,6 +189,10 @@ class ModelFingerprintTests(unittest.TestCase):
                 settings = json.loads((root/"study.json").read_text(encoding="utf-8"))
                 edit_settings(settings)
                 (root/"study.json").write_text(json.dumps(settings), encoding="utf-8")
+            if edit_aircraft:
+                project = model.load_project(root/"aircraft.json")
+                edit_aircraft(project)
+                model.save_project(project, root/"aircraft.json")
             if edit_cases:
                 with open(root/"cases.csv", encoding="utf-8", newline="") as file:
                     rows = list(csv.DictReader(file))
@@ -215,6 +219,25 @@ class ModelFingerprintTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertFalse(written)
         self.assertIn("Equipment ratings, solver constants or the solver version differ", message)
+        self.assertIn("Avionics computer power_w: 145 -> 150 W", message)
+
+    def test_repeat_says_whether_an_edited_aircraft_changes_the_results(self):
+        def rename(project):
+            project.name = "Renamed aircraft"
+            project.components[0].label = "Renamed generator"
+            project.scenario = replace(project.scenario, ambient_c=-5.0)
+
+        code, message, _, written = self.export_and_rerun(edit_aircraft=rename)
+        self.assertEqual((code, written), (2, False))
+        self.assertIn("but not in anything the results depend on", message)
+
+        def rerate(project):
+            avionics = next(part for part in project.components if part.kind == "avionics")
+            avionics.power_w = 150.0
+
+        code, message, _, written = self.export_and_rerun(edit_aircraft=rerate)
+        self.assertEqual((code, written), (2, False))
+        self.assertIn("Aircraft configuration differs from the exported study.", message)
         self.assertIn("Avionics computer power_w: 145 -> 150 W", message)
 
     def test_repeat_refuses_changed_solver_constants(self):
