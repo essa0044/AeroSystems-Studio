@@ -1,5 +1,6 @@
 import math
 import unittest
+from dataclasses import replace
 
 from aerostudio.battery import BATTERY_PROFILES, battery_profile_for_catalogue_id, evaluate_battery
 
@@ -29,6 +30,19 @@ class BatteryEvidenceTests(unittest.TestCase):
                     else:
                         self.assertAlmostEqual(estimate.runtime_h, expected_held_out_h[profile.id])
                         self.assertLess(abs(estimate.runtime_h / rate.duration_h - 1), 0.03)
+
+    def test_fit_does_not_depend_on_declared_rate_order(self):
+        for profile in BATTERY_PROFILES:
+            with self.subTest(profile=profile.id):
+                # The shipped rates are declared in ascending current, so sorting changes no result.
+                self.assertEqual(profile.fit_rates, tuple(rate for rate in profile.rates if rate.used_for_fit))
+                reversed_profile = replace(profile, rates=profile.rates[::-1])
+                self.assertEqual(reversed_profile.peukert_exponents, profile.peukert_exponents)
+                fit_range = [(fit[0].current_a, fit[-1].current_a)
+                             for fit in (reversed_profile.fit_rates, profile.fit_rates)]
+                self.assertEqual(fit_range[0], fit_range[1])
+                for current in (0, *(rate.current_a for rate in profile.rates), 2 * profile.rates[-1].current_a):
+                    self.assertEqual(evaluate_battery(reversed_profile, current), evaluate_battery(profile, current))
 
     def test_rate_shapes_and_out_of_range_bounds(self):
         for profile in BATTERY_PROFILES:

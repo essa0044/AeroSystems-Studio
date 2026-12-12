@@ -49,7 +49,7 @@ class BatteryProfile:
     @property
     def fit_rates(self) -> tuple[BatteryRate, ...]:
         """Points used to fit adjacent rate segments, sorted by current."""
-        return tuple(rate for rate in self.rates if rate.used_for_fit)
+        return tuple(sorted((rate for rate in self.rates if rate.used_for_fit), key=lambda rate: rate.current_a))
 
     @property
     def peukert_exponents(self) -> tuple[float, ...]:
