@@ -211,7 +211,7 @@ class SurveyPanelTests(unittest.TestCase):
         chart = p.error_chart
         font = QFont(chart.font())  # as painted
         font.setPointSizeF(max(7.5, font.pointSizeF() - 1))
-        metrics = QFontMetrics(font)
+        metrics = QFontMetrics(font, chart)
         names = 10 + sum(36 + metrics.horizontalAdvance(s) for s in STRATEGIES)
         _, key, _ = chart.legend_layout(metrics)
         self.assertTrue(key)  # two aircraft per method
@@ -240,7 +240,7 @@ class SurveyPanelTests(unittest.TestCase):
         p = self.panel
         p.compare.setChecked(True)
         key = ["Solid: aircraft 1", "Dashed: aircraft 2"]
-        metrics = QFontMetrics(sized_font(p.map.font(), 8))  # as painted
+        metrics = QFontMetrics(sized_font(p.map.font(), 8), p.map)  # as painted
 
         def size(color, caption):
             return (22 if color else 0) + metrics.horizontalAdvance(caption)
@@ -249,11 +249,14 @@ class SurveyPanelTests(unittest.TestCase):
         self.assertEqual([c for _, _, c, _, _ in placed][1:], [*STRATEGIES, *key])
         widest = max(size(color, caption) for _, _, caption, color, _ in placed)
         total = sum(size(color, caption) + 16 for _, _, caption, color, _ in placed) - 16
-        for width in (14 + widest + 60, 14 + total // 2 + 60, 14 + total + 60):
+        narrow = max(p.map.minimumWidth(), 14 + widest + 60)
+        for width in (narrow, 14 + total // 2 + 60, 14 + total + 60):
             p.map.resize(width, p.map.height())
             placed = p.map.legend_rows(metrics)
             for x, _, caption, color, _ in placed:  # each entry stays clear of the north arrow
-                self.assertLessEqual(x + size(color, caption), width - 60, (width, caption))
+                self.assertLessEqual(x + size(color, caption), p.map.width() - 60, (p.map.width(), caption))
+            if width == narrow:
+                self.assertGreater(placed[-1][1], 0)
         self.assertEqual({row for _, row, *_ in placed}, {0})  # a wide map keeps a single row
         p.compare.setChecked(False)
         self.assertFalse(set(key) & {c for _, _, c, _, _ in p.map.legend_rows(metrics)})
@@ -377,16 +380,23 @@ class SurveyPanelTests(unittest.TestCase):
         self.assertEqual([s for s, _ in chart.off_scale], ["Heading hold"])
         self.assertTrue(47.8 < chart.limit < 100)
         # The note sits in a strip above the data, so it hides none of the curves.
+        self.pause()
         self.app.processEvents()
-        image = chart.grab().toImage()
         plot = chart.plot_rect()
-        note = QColor("#e7bb78").rgb()
+        with_note = chart.grab().toImage()
+        # Render the same geometry without the note to isolate the antialiased glyphs.
+        with patch.object(chart, "off_scale", []), patch.object(chart, "plot_rect", return_value=plot):
+            without_note = chart.grab().toImage()
+        ratio = with_note.devicePixelRatio()
 
-        def note_pixels(top, bottom):
-            return sum(image.pixel(x, y) == note for x in range(image.width()) for y in range(int(top), int(bottom)))
+        def strip(top, bottom):
+            top, bottom = round(top * ratio), round(bottom * ratio)
+            return (0, top, with_note.width(), bottom - top)
 
-        self.assertGreater(note_pixels(0, plot.top()), 0)
-        self.assertEqual(note_pixels(plot.top(), plot.bottom()), 0)
+        above = strip(0, plot.top())
+        data = strip(plot.top(), plot.bottom())
+        self.assertNotEqual(with_note.copy(*above), without_note.copy(*above))
+        self.assertEqual(with_note.copy(*data), without_note.copy(*data))
         p.wind.setCurrentText("Calm")
         self.assertEqual(chart.off_scale, [])
         self.assertEqual(chart.limit, 30)  # three times the 10 m tolerance
@@ -404,11 +414,25 @@ class SurveyPanelTests(unittest.TestCase):
         self.app.processEvents()
         image = chart.grab().toImage()
         r = chart.plot_rect()
+        ratio = image.devicePixelRatio()
+        left, right = round(r.left() * ratio), round(r.right() * ratio)
+
+        def edge_pixel(x, y):
+            painted = image.pixelColor(x, y)
+            # Fractional display scaling can blend the edge into the background.
+            return all(abs(a - b) < 24 for a, b in zip(painted.getRgb()[:3], edge.getRgb()[:3]))
+
         for limit in (chart.tolerance, -chart.tolerance):
-            row = round(r.center().y() - limit / chart.limit * r.height() / 2)
-            drawn = sum(image.pixel(x, row) == edge.rgb() for x in range(int(r.left()), int(r.right())))
-            self.assertGreater(drawn, 0.3 * r.width(), limit)  # a dotted line: 2 px on, 3 px off
-        above = sum(image.pixel(x, y) == edge.rgb() for x in range(image.width()) for y in range(int(r.top()) - 1))
+            center = r.center().y() - limit / chart.limit * r.height() / 2
+            row = int(center * ratio)
+            drawn = sum(edge_pixel(x, row) for x in range(left, right))
+            # The dash pattern covers 2/5 of the row before antialiasing and curve overlays.
+            self.assertGreater(drawn, 0.25 * (right - left), limit)
+        above = sum(
+            image.pixel(x, y) == edge.rgb()
+            for x in range(image.width())
+            for y in range(round((r.top() - 1) * ratio))
+        )
         self.assertEqual(above, 0)  # the title and legend keep their own colour
 
     def test_export_comparison_csv(self):

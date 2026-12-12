@@ -125,8 +125,13 @@ class CrashHandlerTests(unittest.TestCase):
                 details = dialog.findChild(QTextEdit)
                 if details is not None:
                     details.selectAll()
-                    details.copy()
-                    observed["clipboard"] = app.clipboard().text()
+                    observed["selection"] = details.textCursor().selectedText()
+                    # Check Qt's Copy action and shortcut without changing the system clipboard.
+                    menu = details.createStandardContextMenu()
+                    for action in menu.actions():
+                        if action.objectName() == "edit-copy":
+                            observed["copy_enabled"] = action.isEnabled()
+                            observed["copy_shortcut"] = action.text().partition("\t")[2]
                 dialog.accept()
 
         def fail_in_slot():
@@ -146,5 +151,7 @@ class CrashHandlerTests(unittest.TestCase):
         self.assertEqual(observed["format"], Qt.TextFormat.PlainText)
         self.assertIn(str(self.log_path), observed["location"])
         self.assertIn("RuntimeError: Unexpected <failure>", observed["traceback"])
-        self.assertIn("RuntimeError: Unexpected <failure>", observed["clipboard"])
+        self.assertIn("RuntimeError: Unexpected <failure>", observed["selection"])
+        self.assertTrue(observed["copy_enabled"])
+        self.assertTrue(observed["copy_shortcut"])
         previous.assert_called_once()

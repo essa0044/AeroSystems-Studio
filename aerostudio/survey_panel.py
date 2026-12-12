@@ -519,8 +519,10 @@ class _ErrorChart(QWidget):
             edge.setCapStyle(Qt.PenCapStyle.FlatCap)
             edge.setDashPattern([2, 3])
             p.setPen(edge)
-            for limit in (self.tolerance, -self.tolerance):  # whole pixel rows, so the edge stays crisp
-                y = round(y_at(limit)) + 0.5
+            ratio = p.device().devicePixelRatioF()
+            for limit in (self.tolerance, -self.tolerance):
+                # Centre each edge on a device pixel, including at fractional display scales.
+                y = (math.floor(y_at(limit) * ratio) + 0.5) / ratio
                 p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
             p.save()
             p.setClipRect(r.adjusted(-1, -1, 1, 1))

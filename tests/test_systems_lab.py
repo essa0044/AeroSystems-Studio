@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QTextDocument
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
@@ -115,12 +115,19 @@ class NoStorageTests(unittest.TestCase):
         self.assertEqual(plot.hidden_note(), "Teal run not plotted: no battery connected")
         self.assertIn("· no battery connected", self.panel.legend.text().splitlines()[0])
         self.assertNotIn("no battery", self.panel.legend.text().splitlines()[1])  # amber has one
-        rect = plot.chart_rect()
-        image = plot.grab().toImage()
-        note = QColor("#46616a").rgb()
-        above = sum(image.pixel(x, y) == note
-                    for x in range(int(rect.left()), int(rect.right())) for y in range(int(rect.top())))
-        self.assertGreater(above, 20)  # the note is drawn above the plot, not over the amber run
+        chart_rect = plot.chart_rect()
+        rect = chart_rect.toRect()
+        note_region = QRect(rect.left(), 0, rect.width(), rect.top())
+        with_note = plot.grab(note_region).toImage()
+        # Hold the chart position fixed so only the warning text changes. Antialiasing can
+        # blend every glyph pixel with the background, depending on the platform and font.
+        with patch.object(plot, "hidden_note", return_value=""), patch.object(
+            plot, "chart_rect", return_value=chart_rect
+        ):
+            without_note = plot.grab(note_region).toImage()
+        changed_pixels = sum(with_note.pixel(x, y) != without_note.pixel(x, y)
+                             for x in range(with_note.width()) for y in range(with_note.height()))
+        self.assertGreater(changed_pixels, 20)
         self.panel.channel.setCurrentText("Bay temperature (°C)")
         self.assertEqual(plot.hidden_note(), "")
         self.assertEqual(plot.chart_rect().top(), 12)
