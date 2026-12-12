@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
 from . import aero_lab as aero
 from .theme import card, label
 
+STEEP_FILL = QColor(236, 120, 92, 60)  # translucent coral behind angles that cannot be interpolated
+
 
 class PolarPlot(QWidget):
     picked_angle = Signal(float)
@@ -76,6 +78,9 @@ class PolarPlot(QWidget):
                 for point in run.points:
                     if lo <= point.alpha_deg <= hi:
                         p.drawEllipse(project(point),3.0,3.0)
+            for start, end in r.steep_ranges:  # unreliable interpolation (review finding ENG-AERO-3)
+                left, right = (project(aero.PolarPoint(angle, 0, 0)).x() for angle in (start, end))
+                p.fillRect(QRectF(left, bounds.top(), right - left, bounds.height()), STEEP_FILL)
             path = QPainterPath(project(r.curve[0]))
             for point in r.curve[1:]:
                 path.lineTo(project(point))
@@ -269,12 +274,23 @@ class AeroLabPanel(QWidget):
         a,b = r.bracket
         measurement = (f"Measured run {a.reynolds:,} (amber circles)." if a == b else
                        f"Measured runs {a.reynolds:,} (amber circles) and {b.reynolds:,} (gray circles).")
-        self.legend.setText(f"Teal line at Re {r.reynolds:,.0f} · White point at {r.operating_point.alpha_deg:.2f}° · "+measurement)
+        shaded = (" Shaded angles: lift or drag changes too fast between measured angles to interpolate."
+                  if r.steep_ranges else "")
+        self.legend.setText(f"Teal line at Re {r.reynolds:,.0f} · White point at {r.operating_point.alpha_deg:.2f}° · "
+                            + measurement + shaded)
         drag = r.profile_drag_n + r.induced_drag_n
         for metric,value in zip(self.metrics,(f"{r.lift_n:.1f} N",f"{drag:.2f} N",
                                               f"{r.lift_n-r.weight_n:+.1f} N",f"{r.lift_n/drag:.1f}")):
             metric.setText(value)
+        warning = ""
+        if r.steep_range:
+            start, end = r.steep_range
+            warning = (f"Unmeasured regime change: {r.operating_point.alpha_deg:.2f}° lies between the measured angles "
+                       f"{start:g}° and {end:g}°, where lift or drag changes too fast to interpolate. At low Reynolds "
+                       "numbers a laminar separation bubble can collapse there, and the real value may depend on "
+                       "whether the angle is rising or falling.\n")
         self.condition.setText(
+            warning +
             f"Air density {r.atmosphere.density_kg_m3:.4f} kg/m³   ·   Dynamic pressure {r.q_pa:.1f} Pa   ·   "
             f"Mach {r.mach:.3f}   ·   Aspect ratio {r.aspect_ratio:.2f}   ·   Estimated wing incidence to flow {r.geometric_alpha_deg:+.2f}°"
         )
@@ -302,7 +318,10 @@ class AeroLabPanel(QWidget):
             "At Re 199,604 and α 4.15°, UIUC measured c<sub>l</sub> = 0.779 and c<sub>d</sub> = 0.0141. "
             "Omitting that Reynolds-number run and interpolating from its neighbors gives 0.765 and 0.01963. "
             f"This run's common measured angle interval is {r.curve[0].alpha_deg:g}° to {r.curve[-1].alpha_deg:g}°. "
-            "Interpolation between tested conditions introduces uncertainty.<br><br>"+refs
+            "Interpolation between tested conditions introduces uncertainty. Where lift rises faster than "
+            f"{aero.STEEP_LIFT_SLOPE_PER_DEG:g} per degree, or drag changes by more than half, between measured angles, "
+            "the plot shades the range: the flow regime changes there, as when the laminar separation bubble collapses "
+            "at Re 59,885 between 7.11° and 8.29°.<br><br>"+refs
         )
 
     def export_curve(self):
@@ -317,13 +336,15 @@ class AeroLabPanel(QWidget):
         writer = csv.writer(buffer)
         conditions = asdict(case)
         writer.writerow(["source","section","row_type","reynolds","q_pa",*conditions,"sample_alpha_deg",
-                         "section_cl","section_cd","wing_lift_n","profile_drag_n","induced_drag_n"])
+                         "section_cl","section_cd","wing_lift_n","profile_drag_n","induced_drag_n",
+                         "inside_steep_segment"])
         rows = [("operating_point",r.operating_point), *(("polar_knot",p) for p in r.curve)]
         for row_type,p in rows:
             qs = r.q_pa*case.area_m2
             writer.writerow(["UIUC Low-Speed Airfoil Test Program, volume 3","E387 (C)",row_type,r.reynolds,r.q_pa,
                              *conditions.values(),p.alpha_deg,p.cl,p.cd,qs*p.cl,qs*p.cd,
-                             qs*p.cl**2/(pi*case.span_efficiency*r.aspect_ratio)])
+                             qs*p.cl**2/(pi*case.span_efficiency*r.aspect_ratio),
+                             any(lo < p.alpha_deg < hi for lo, hi in r.steep_ranges)])
         payload = buffer.getvalue().encode("utf-8")
         output = QSaveFile(filename)
         if not output.open(QIODevice.WriteOnly) or output.write(payload)!=len(payload) or not output.commit():

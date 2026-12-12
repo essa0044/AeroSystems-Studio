@@ -88,6 +88,31 @@ def section_point(points, alpha):
                       _lerp(points[lo].cd, points[hi].cd, t))
 
 
+# Review finding ENG-AERO-3. Between two measured angles, a lift slope above 0.15 per degree (about
+# 1.4 times thin-airfoil theory's 2 pi per radian, 0.11 per degree) or a drag change of more than half
+# the smaller value marks a change of flow regime rather than a smooth trend.
+STEEP_LIFT_SLOPE_PER_DEG = 0.15
+STEEP_DRAG_CHANGE = 0.5
+
+
+def steep_segments(points):
+    """Angle ranges where straight-line interpolation between measured angles cannot be trusted.
+
+    At Re 59,885 a laminar separation bubble collapses between 7.11 and 8.29 deg: lift jumps from 0.760
+    to 1.064 while drag falls from 0.0844 to 0.0356. Such changes are typically hysteretic, so values
+    interpolated inside the range were never measured. Adjacent flagged segments merge into one range.
+    """
+    ranges = []
+    for a, b in zip(points, points[1:]):
+        slope = (b.cl - a.cl) / (b.alpha_deg - a.alpha_deg)
+        if slope > STEEP_LIFT_SLOPE_PER_DEG or abs(b.cd - a.cd) > STEEP_DRAG_CHANGE * min(a.cd, b.cd):
+            if ranges and ranges[-1][1] == a.alpha_deg:
+                ranges[-1] = (ranges[-1][0], b.alpha_deg)
+            else:
+                ranges.append((a.alpha_deg, b.alpha_deg))
+    return tuple(ranges)
+
+
 def polar_curve(reynolds, runs=None):
     """Interpolate within common support, retaining both runs' angle knots."""
     runs = tunnel_runs() if runs is None else runs
@@ -131,6 +156,13 @@ class WingResult:
     profile_drag_n: float
     induced_drag_n: float
     weight_n: float
+    steep_ranges: tuple[tuple[float, float], ...] = ()  # from steep_segments(curve)
+
+    @property
+    def steep_range(self):
+        """The steep range that strictly contains the operating point, or None."""
+        alpha = self.operating_point.alpha_deg
+        return next(((lo, hi) for lo, hi in self.steep_ranges if lo < alpha < hi), None)
 
 
 def solve(case: WingCase) -> WingResult:
@@ -169,4 +201,4 @@ def solve(case: WingCase) -> WingResult:
     induced_cd = point.cl ** 2 / efficiency
     return WingResult(atm, re_c, mach, q, ar, curve, bracket, point,
                       point.alpha_deg + degrees(point.cl/efficiency), induced_cd,
-                      qs*point.cl, qs*point.cd, qs*induced_cd, weight)
+                      qs*point.cl, qs*point.cd, qs*induced_cd, weight, steep_segments(curve))

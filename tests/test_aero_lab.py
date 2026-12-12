@@ -10,7 +10,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from aerostudio.aero_lab import WingCase, atmosphere, polar_curve, section_point, solve, tunnel_runs
+from aerostudio.aero_lab import (WingCase, atmosphere, polar_curve, section_point, solve, steep_segments,
+                                 tunnel_runs)
 from aerostudio.aero_lab_panel import AeroLabPanel
 
 
@@ -84,6 +85,53 @@ class WingStudyTests(unittest.TestCase):
             self.assertFalse(panel.export.isEnabled())
             panel.reset()
             self.assertIsNotNone(panel.result)
+        finally:
+            panel.close()
+
+    def test_steep_segments_flag_the_laminar_bubble_jump(self):
+        # Review finding ENG-AERO-3: lift jumps 0.760 -> 1.064 and drag falls 0.0844 -> 0.0356.
+        runs = {run.reynolds: run for run in tunnel_runs()}
+        self.assertEqual(steep_segments(runs[59885].points), ((7.11, 8.29),))
+        for reynolds in (99744, 199604, 299856):
+            self.assertEqual(steep_segments(runs[reynolds].points), ())
+        curve, _ = polar_curve(80000)  # blends the 59,885 run, so it inherits the jump, merged into one range
+        self.assertEqual(steep_segments(curve), ((7.11, 8.29),))
+
+    def test_level_lift_inside_the_jump_is_flagged_shaded_and_exported(self):
+        glider = WingCase(speed_m_s=9, chord_m=0.10, area_m2=0.10, mass_kg=0.45, balance_lift=True)
+        result = solve(glider)
+        self.assertAlmostEqual(result.operating_point.alpha_deg, 7.58, delta=0.01)
+        self.assertEqual(result.steep_range, (7.11, 8.29))
+        self.assertIsNone(solve(WingCase()).steep_range)
+        app = QApplication.instance() or QApplication([])
+        panel = AeroLabPanel()
+        try:
+            panel.resize(820, 680)
+            panel.show()
+            panel.mode.setCurrentIndex(1)
+            for name, value in (("chord_m", 0.10), ("area_m2", 0.10), ("speed_m_s", 9), ("mass_kg", 0.45)):
+                panel.inputs[name].setValue(value)
+            app.processEvents()
+            self.assertEqual(panel.result.steep_range, (7.11, 8.29))
+            self.assertIn("Unmeasured regime change: 7.58° lies between the measured angles 7.11° and 8.29°",
+                          panel.condition.text())
+            self.assertIn("Shaded angles", panel.legend.text())
+            image = panel.plot.grab().toImage()
+            bounds, curve = panel.plot.area(), panel.result.curve
+            def pixel_at(angle):
+                x = bounds.left() + bounds.width() * (angle - curve[0].alpha_deg) / (curve[-1].alpha_deg - curve[0].alpha_deg)
+                return image.pixelColor(int(x), int(bounds.top()) + 4)
+            self.assertGreater(pixel_at(7.7).red(), pixel_at(3.0).red() + 30)
+            with tempfile.TemporaryDirectory() as directory:
+                file = Path(directory)/"polar.csv"
+                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(file), "")):
+                    panel.export.click()
+                with file.open(encoding="utf-8") as source:
+                    rows = list(csv.DictReader(source))
+            self.assertEqual(rows[0]["inside_steep_segment"], "True")
+            for row in rows[1:]:  # knots blended from the other run at 7.15 and 8.22 deg fall inside too
+                inside = 7.11 < float(row["sample_alpha_deg"]) < 8.29
+                self.assertEqual(row["inside_steep_segment"], str(inside), row["sample_alpha_deg"])
         finally:
             panel.close()
 
