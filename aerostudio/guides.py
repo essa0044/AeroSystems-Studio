@@ -1,8 +1,9 @@
 """Offline engineering guides and source notes."""
 from pathlib import Path
+import re
 
 from PySide6.QtCore import QSignalBlocker, QUrl
-from PySide6.QtGui import QDesktopServices, QTextCursor
+from PySide6.QtGui import QDesktopServices, QKeySequence, QTextCursor
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout,
                                QPushButton, QTextBrowser, QVBoxLayout)
 
@@ -34,6 +35,7 @@ class Guides(QDialog):
         layout.addLayout(toolbar)
         self.back = QPushButton("Back")
         self.back.setEnabled(False)
+        self.back.setShortcut(QKeySequence(QKeySequence.StandardKey.Back))
         self.back.clicked.connect(self.go_back)
         toolbar.addWidget(self.back)
         self.topics = QComboBox()
@@ -53,9 +55,14 @@ class Guides(QDialog):
     def open_topic(self, title):
         self.display(ROOT / "docs" / GUIDES[title])
 
-    def display(self, path, *, remember=True):
+    def display(self, path, *, remember=True, fragment=""):
         path = path.resolve()
         if not path.is_relative_to(ROOT) or path.suffix.lower() not in (".md", ".txt", ".json", ".drg", ".py"):
+            return
+        if fragment and path == self.current:
+            if remember:
+                self.remember_position()
+            self.focus_fragment(fragment)
             return
         try:
             content = path.read_text(encoding="utf-8-sig", errors="replace")
@@ -63,7 +70,7 @@ class Guides(QDialog):
             self.reader.setPlainText(str(err))
             return
         if remember and self.current and self.current != path:
-            self.history.append((self.current, self.reader.verticalScrollBar().value()))
+            self.remember_position()
         self.current = path
         self.back.setEnabled(bool(self.history))
         with QSignalBlocker(self.topics):
@@ -77,6 +84,12 @@ class Guides(QDialog):
         else:
             self.reader.setPlainText(content)
         self.reader.verticalScrollBar().setValue(0)
+        if fragment:
+            self.focus_fragment(fragment)
+
+    def remember_position(self):
+        self.history.append((self.current, self.reader.verticalScrollBar().value()))
+        self.back.setEnabled(True)
 
     def go_back(self):
         if self.history:
@@ -84,20 +97,27 @@ class Guides(QDialog):
             self.display(path, remember=False)
             self.reader.verticalScrollBar().setValue(scroll)
 
-    def focus_section(self, heading):
+    def focus_section(self, heading, *, fragment=False):
         block = self.reader.document().begin()
         while block.isValid():
-            if block.blockFormat().headingLevel() and block.text() == heading:
-                self.reader.setTextCursor(QTextCursor(block))
-                self.reader.ensureCursorVisible()
-                return
+            if block.blockFormat().headingLevel():
+                title = block.text()
+                if fragment:
+                    title = re.sub(r"[^\w\s-]", "", title.lower()).replace(" ", "-")
+                if title == heading:
+                    self.reader.setTextCursor(QTextCursor(block))
+                    self.reader.ensureCursorVisible()
+                    return True
             block = block.next()
+        return False
+
+    def focus_fragment(self, fragment):
+        if not self.focus_section(fragment, fragment=True):
+            self.reader.scrollToAnchor(fragment)
 
     def follow(self, target):
         if target.scheme() == "https":
             QDesktopServices.openUrl(target)
         elif target.isLocalFile() or target.isRelative():
             url = QUrl.fromLocalFile(str(self.current)).resolved(target)
-            self.display(Path(url.toLocalFile()))
-            if target.fragment():
-                self.reader.scrollToAnchor(target.fragment())
+            self.display(Path(url.toLocalFile()), fragment=url.fragment())

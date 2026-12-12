@@ -90,6 +90,33 @@ class DesktopIntegrationTests(unittest.TestCase):
         self.assertEqual(fixture.load.currentData(), part.id)
         self.assertAlmostEqual(fixture.plot.result.load_n, 9.80665*(initial+1))
 
+    def test_guide_heading_links_scroll_and_back_restores_position(self):
+        guides = Guides("Equipment data", self.window)
+        guides.show()
+        try:
+            for topic, link in (("Equipment data", "#battery-discharge-evidence"),
+                                ("Electrical loads", "component-data.md#battery-discharge-evidence")):
+                with self.subTest(topic=topic):
+                    guides.open_topic(topic)
+                    self.app.processEvents()
+                    source = guides.current
+                    scroll = guides.reader.verticalScrollBar()
+                    scroll.setValue(30)
+                    position = scroll.value()
+                    self.assertGreater(position, 0)
+                    guides.reader.anchorClicked.emit(QUrl(link))
+                    self.app.processEvents()
+                    self.assertEqual(guides.topics.currentText(), "Equipment data")
+                    self.assertEqual(guides.reader.textCursor().block().text(), "Battery discharge evidence")
+                    self.assertGreater(scroll.value(), position)
+                    guides.back.click()
+                    self.app.processEvents()
+                    self.assertEqual(guides.current, source)
+                    self.assertEqual(scroll.value(), position)
+        finally:
+            guides.close()
+            guides.deleteLater()
+
     def test_all_rendered_local_guide_links_open_readonly_text(self):
         guides = Guides("Model evidence",self.window)
         for title in GUIDES:
