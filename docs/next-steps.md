@@ -61,7 +61,7 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 **Systems uncertainty (1.2)** runs seeded ensembles from the Uncertainty workspace and ranks the input measurements for each outcome. The shipped outage guide uses 512 draws with seed 57. [Reproduce the example](uncertainty.md)
 
-The workspace registry, project-change notification and public model functions for the equation inspector complete SHELL-10. The two charts that still draw their own axes (SHELL-09) and the other open findings are tracked in the [review log](roadmap.md).
+The workspace registry, project-change notification and public model functions for the equation inspector complete SHELL-10. All eight charts now share the axes in `charts.py` (SHELL-09, 3235c44). The other open findings are tracked in the [review log](roadmap.md).
 
 ## Decisions for the owner
 
