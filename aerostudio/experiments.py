@@ -6,14 +6,14 @@ import json
 from copy import deepcopy
 from dataclasses import asdict, dataclass, fields
 
-from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QIODevice, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog,
                                QGridLayout, QHBoxLayout, QMenu,
                                QScrollArea, QVBoxLayout, QWidget)
 
-from . import model
-from .theme import button, caption, card, label, warn
+from . import charts, model
+from .theme import CHART, CHART_AMBER, CHART_TEAL, button, caption, card, label, warn
 from .viewport import AircraftViewport
 from .science import ModelInspector
 
@@ -23,8 +23,7 @@ CHANNELS = {
     "Unserved demand (W)": ("unserved_w", "W"), "Available generation (W)": ("supply_w", "W"),
     "Requested load (W)": ("demand_w", "W"),
 }
-RUN_COLOURS = {"#bc6b29": "Amber", "#087b73": "Teal"}  # baseline, current
-NOTE_COLOUR = "#46616a"
+RUN_COLOURS = {CHART_AMBER: "Amber", CHART_TEAL: "Teal"}  # baseline, current
 
 
 @dataclass
@@ -65,12 +64,33 @@ class Plot(QWidget):
         self.inspectable = False  # the teal run is drawn, so a click can open it at that time
         self.setAccessibleName("System response chart")
 
+    def axis_titles(self):
+        return "Time (min)", self.channel  # the channel names carry their units
+
+    def series(self):
+        """(time, value) points of each drawn run on the current channel."""
+        field = CHANNELS[self.channel][0]
+        return [[(s.time_min, getattr(s, field)) for s in run.result.samples] for run, _ in self.shown_runs()]
+
+    def axes(self, series):
+        """Time and value axes for the drawn runs. Charge spans 0-100 % and watts start at zero."""
+        field = CHANNELS[self.channel][0]
+        values = [v for line in series for _, v in line] or [0.0]
+        if field == "soc_pct":
+            lo, hi = 0.0, 100.0
+        elif field == "temp_c":
+            lo, hi = charts.padded(min(values), max(values), 0.08, minimum=1.0)
+        else:
+            lo, hi = 0.0, 1.08 * max(max(values), 1.0)
+        x_title, y_title = self.axis_titles()
+        return charts.Axis(0.0, self.span_min(), x_title), charts.Axis(lo, hi, y_title)
+
     def chart_rect(self):
-        top = 32 if self.shown_runs() and self.hidden_note() else 12  # room to name a run left off
-        return QRectF(49, top, max(10, self.width() - 69), max(10, self.height() - top - 38))
+        rows = 1 if self.shown_runs() and self.hidden_note() else 0  # a row to name a run left off
+        return charts.plot_rect(QRectF(self.rect()), charts.metrics(self), self.axes(self.series())[1], rows)
 
     def coloured_runs(self):
-        colours = ("#bc6b29", "#087b73") if len(self.runs) == 2 else ("#087b73",)
+        colours = (CHART_AMBER, CHART_TEAL) if len(self.runs) == 2 else (CHART_TEAL,)
         return list(zip(self.runs, colours))
 
     def shown_runs(self):
@@ -100,55 +120,32 @@ class Plot(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = self.chart_rect()
+        metrics = charts.begin(p, self)
+        bounds = QRectF(self.rect())
         if not self.runs:
-            p.drawText(r, Qt.AlignCenter, "Run a scenario to plot its time history.")
+            charts.draw_message(p, bounds, "Run a scenario to plot its time history.")
             return
-        field, unit = CHANNELS[self.channel]
         shown, note = self.shown_runs(), self.hidden_note()
         if not shown:
-            p.setPen(QColor(NOTE_COLOUR))
-            p.drawText(r, Qt.AlignCenter, note.replace("   ·   ", "\n")
-                       + "\nBattery charge applies only to a connected battery with capacity.")
+            charts.draw_message(p, bounds, note.replace("   ·   ", "\n")
+                                + "\nBattery charge applies only to a connected battery with capacity.")
             return
-        if note:  # above the plot, so it never covers a drawn run
-            p.setPen(QColor(NOTE_COLOUR))
-            p.drawText(QRectF(r.left(), r.top() - 24, r.width(), 18), Qt.AlignLeft | Qt.AlignVCenter,
-                       p.fontMetrics().elidedText(note, Qt.ElideRight, int(r.width())))
-        series = [[(s.time_min, getattr(s, field)) for s in run.result.samples] for run, _ in shown]
-        xs = self.span_min()
-        values = [v for line in series for _, v in line]
-        if field == "soc_pct":
-            ymin, ymax = 0, 100
-        else:
-            ymin = min(values) if field == "temp_c" else 0
-            ymax = max(max(values), ymin + 1)
-            padding = (ymax - ymin) * .08
-            if field == "temp_c":
-                ymin -= padding
-            ymax += padding
-        def point(x, y):
-            return QPointF(r.left() + x / xs * r.width(), r.bottom() - (y-ymin)/(ymax-ymin)*r.height())
-        for i in range(5):
-            v = ymin + (ymax-ymin) * i/4
-            y = point(0, v).y()
-            p.setPen(QColor("#dce6e8"))
-            p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
-            p.setPen(QColor("#46616a"))
-            p.drawText(QRectF(0, y-10, 43, 20), Qt.AlignRight | Qt.AlignVCenter, f"{v:.1f}")
-        for i in range(5):
-            x = xs*i/4
-            loc = point(x, ymin)
-            p.drawText(QRectF(loc.x()-22, loc.y()+2, 44, 18), Qt.AlignCenter, f"{x:g}")
-        p.drawText(QRectF(0, r.bottom()+18, self.width(), 19), Qt.AlignCenter, "Time (min)")
+        series = self.series()
+        frame = charts.fit(bounds, self.chart_rect(), *self.axes(series))
+        charts.draw_axes(p, frame, metrics)
+        if note:  # in a row above the plot, so it never covers a drawn run
+            r, row = frame.rect, charts.text_row(bounds, metrics, 1)
+            p.setPen(QColor(CHART.ink))
+            p.drawText(QRectF(r.left(), row.top(), r.width(), row.height()), Qt.AlignLeft | Qt.AlignVCenter,
+                       metrics.elidedText(note, Qt.ElideRight, r.width()))
+        stepped = CHANNELS[self.channel][0] in ("unserved_w", "supply_w", "demand_w")
         for line, (_, color) in zip(series, shown):
-            path = QPainterPath(point(*line[0]))
+            path = QPainterPath(frame.point(*line[0]))
             prev = line[0][1]
             for x, y in line[1:]:
-                if field in ("unserved_w", "supply_w", "demand_w"):
-                    path.lineTo(point(x, prev))
-                path.lineTo(point(x, y))
+                if stepped:
+                    path.lineTo(frame.point(x, prev))
+                path.lineTo(frame.point(x, y))
                 prev = y
             p.setPen(QPen(QColor(color), 2.4))
             p.drawPath(path)

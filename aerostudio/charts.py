@@ -19,7 +19,7 @@ from .theme import CHART, sized_font
 PAD = 10        # between the widget edge and any text
 TOP = 6         # above the first row of text
 ROW_GAP = 6     # between rows of text above the plot
-PLOT_GAP = 4    # between the last row of text and the plot
+PLOT_GAP = 3    # between the last row of text and the top tick label, half a line above the plot
 LABEL_GAP = 5   # between the tick labels and the plot frame
 RIGHT = 16      # right of the plot, so the last x label can centre on its tick
 X_SPACING = 80  # least room for each labelled tick across the plot, in pixels
@@ -158,14 +158,15 @@ def text_row(bounds, metrics, index):
 
 def plot_rect(bounds, metrics, y, rows=0):
     """The plot rectangle in bounds, below the title row and `rows` more rows of text, with room on the left
-    for the y tick labels and below for the x tick labels and the x-axis title."""
+    for the y tick labels and below for the x tick labels and the x-axis title. Its edges fall on whole
+    pixels, so a line along an edge, such as a full battery at 100 %, stays crisp."""
     line = metrics.height()
-    top = text_row(bounds, metrics, rows).bottom() + PLOT_GAP
-    height = max(10.0, bounds.bottom() - 2 * line - 2 * LABEL_GAP - top)
+    top = math.ceil(text_row(bounds, metrics, rows).bottom() + PLOT_GAP + line / 2)
+    height = max(10.0, math.floor(bounds.bottom() - 2 * line - 2 * LABEL_GAP) - top)
     y = _fitted(y, height, Y_SPACING)
     widest = max((metrics.horizontalAdvance(text) for text in tick_labels(y.ticks, y.plus)), default=0.0)
-    left = bounds.left() + PAD + widest + LABEL_GAP
-    return QRectF(left, top, max(10.0, bounds.right() - RIGHT - left), height)
+    left = math.ceil(bounds.left() + PAD + widest + LABEL_GAP)
+    return QRectF(left, top, max(10.0, math.floor(bounds.right() - RIGHT) - left), height)
 
 
 def fit(bounds, rect, x, y):

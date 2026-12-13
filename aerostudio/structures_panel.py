@@ -1,12 +1,12 @@
 """Rectangular bench cantilever with an installed component as its test mass."""
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout,
                                QScrollArea, QVBoxLayout, QWidget)
 
-from . import model
+from . import charts, model
 from .structures import MATERIALS, SAFETY_THRESHOLD, solve
-from .theme import card, label
+from .theme import CHART_TEAL, card, label
 
 
 class BeamPlot(QWidget):
@@ -16,33 +16,27 @@ class BeamPlot(QWidget):
         self.setMinimumHeight(190)
         self.setAccessibleName("Bench beam deflection versus distance from the clamp")
 
+    def axis_titles(self):
+        return "Distance from clamp (mm)", "Downward deflection (mm)"
+
     def paintEvent(self, event):
-        if self.result is None:
-            return
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        area = QRectF(76, 33, max(10, self.width() - 115), max(10, self.height() - 82))
-        end = self.result.points[-1][0]
-        scale = max(self.result.tip_m * 1.15, 1e-6)
-        painter.setPen(QColor("#4e6970"))
-        painter.drawText(QRectF(0, 0, self.width(), 20), Qt.AlignLeft, "Downward deflection (mm)")
-        for i in range(5):
-            y = area.top() + area.height() * i / 4
-            painter.setPen(QPen(QColor("#d9e6e5")))
-            painter.drawLine(QPointF(area.left(), y), QPointF(area.right(), y))
-            painter.setPen(QColor("#4e6970"))
-            painter.drawText(QRectF(0, y-9, area.left()-10, 18), Qt.AlignRight | Qt.AlignVCenter,
-                             f"{1000*scale*i/4:.3g}")
-            x = area.left() + area.width() * i / 4
-            painter.drawText(QRectF(x-24, area.bottom()+5, 48, 18), Qt.AlignCenter, f"{1000*end*i/4:g}")
-        path = QPainterPath(QPointF(area.left(), area.top()))
+        metrics = charts.begin(painter, self)
+        bounds = QRectF(self.rect())
+        if self.result is None:
+            charts.draw_message(painter, bounds, "Choose a beam and load to plot its deflection.")
+            return
+        end_mm = 1000 * self.result.points[-1][0]
+        scale_mm = 1000 * max(self.result.tip_m * 1.15, 1e-6)
+        x_title, y_title = self.axis_titles()
+        frame = charts.layout(bounds, metrics, charts.Axis(0, end_mm, x_title),
+                              charts.Axis(0, scale_mm, y_title, inverted=True))  # the beam bends down the chart
+        charts.draw_axes(painter, frame, metrics)
+        path = QPainterPath(frame.point(0, 0))
         for x, deflection in self.result.points:
-            path.lineTo(QPointF(area.left() + area.width()*x/end, area.top() + area.height()*deflection/scale))
-        painter.setPen(QPen(QColor("#16766a"), 3))
+            path.lineTo(frame.point(1000 * x, 1000 * deflection))
+        painter.setPen(QPen(QColor(CHART_TEAL), 3))
         painter.drawPath(path)
-        painter.setPen(QColor("#4e6970"))
-        painter.drawText(QRectF(0, area.bottom()+25, self.width(), 18), Qt.AlignCenter,
-                         "Distance from clamp (mm)")
 
 
 class StructurePanel(QWidget):

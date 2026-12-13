@@ -4,17 +4,17 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, QRectF, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRectF, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLineEdit,
                                QScrollArea, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
-from . import model
+from . import charts, model
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
-from .theme import button, caption, card, label, warn
+from .theme import CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_TEAL, button, caption, card, label, warn
 
 
 class _Signals(QObject):
@@ -47,17 +47,21 @@ class _ResponsePlot(QWidget):
         self.field = "temp_c"
         self.setAccessibleName("Study time histories")
 
+    def axis_titles(self):
+        title, unit = CHANNELS[self.field]
+        return "Time (min)", f"{title} ({unit})"
+
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(62, 16, max(10, self.width()-85), max(10, self.height()-59))
+        metrics = charts.begin(p, self)
+        bounds = QRectF(self.rect())
         if not self.study:
-            p.drawText(r, Qt.AlignCenter, "Run a study to compare responses.")
+            charts.draw_message(p, bounds, "Run a study to compare responses.")
             return
         cases = self.study.cases
         field = self.field
         if field == "soc_pct" and not cases[0].has_storage:
-            p.drawText(r, Qt.AlignCenter, "No connected storage capacity in this aircraft.")
+            charts.draw_message(p, bounds, "No connected storage capacity in this aircraft.")
             return
         xmax = cases[0].scenario.duration_min
         series = [[(s.time_min, getattr(s, field)) for s in case.run.samples] for case in cases]
@@ -70,42 +74,30 @@ class _ResponsePlot(QWidget):
         lo, hi = min(values), max(values)
         pad = max(1.0, .07*(hi-lo))
         lo, hi = (0, 100) if field == "soc_pct" else (min(0,lo) if field == "unserved_w" else lo-pad, hi+pad)
-
-        def xy(t, y):
-            return QPointF(r.left()+t/xmax*r.width(), r.bottom()-(y-lo)/(hi-lo)*r.height())
-
-        p.setPen(QColor("#405d68"))
-        for i in range(5):
-            y = lo + (hi-lo)*i/4
-            py = xy(0, y).y()
-            p.setPen(QColor("#dce7e9"))
-            p.drawLine(QPointF(r.left(), py), QPointF(r.right(), py))
-            p.setPen(QColor("#405d68"))
-            p.drawText(QRectF(0, py-10, 56, 20), Qt.AlignRight | Qt.AlignVCenter, f"{y:.1f}")
-            t = xmax*i/4
-            p.drawText(QRectF(xy(t,lo).x()-25, r.bottom()+2, 50, 20), Qt.AlignCenter, f"{t:g}")
-        p.drawText(QRectF(0,r.bottom()+19,self.width(),20), Qt.AlignCenter, "Time (min)")
-        p.setPen(QPen(QColor("#a66032"), 1, Qt.DashLine))
-        p.drawLine(xy(0, limit), xy(xmax, limit))
+        x_title, y_title = self.axis_titles()
+        frame = charts.layout(bounds, metrics, charts.Axis(0, xmax, x_title), charts.Axis(lo, hi, y_title))
+        charts.draw_axes(p, frame, metrics)
+        p.setPen(QPen(QColor(CHART_LIMIT), 1, Qt.DashLine))
+        p.drawLine(frame.point(0, limit), frame.point(xmax, limit))
         for idx in [i for i in range(len(cases)) if i != self.index] + [self.index]:
             line = series[idx]
-            path = QPainterPath(xy(*line[0]))
+            path = QPainterPath(frame.point(*line[0]))
             prev = line[0][1]
             for t, y in line[1:]:
                 if field == "unserved_w":
-                    path.lineTo(xy(t, prev))
-                path.lineTo(xy(t, y))
+                    path.lineTo(frame.point(t, prev))
+                path.lineTo(frame.point(t, y))
                 prev = y
             selected = idx == self.index
-            p.setPen(QPen(QColor("#006e68" if selected else "#9eb5c0"), 2.4 if selected else 1))
+            p.setPen(QPen(QColor(CHART_TEAL if selected else CHART_GREY), 2.4 if selected else 1))
             p.drawPath(path)
         if self.match:
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor("#cb6b25"))
+            p.setBrush(QColor(CHART_AMBER))
             # Thin only rendered markers; error metrics always use every overlapping observation.
             step = max(1, len(self.match.rows)//1000)
             for t, y, *_ in self.match.rows[::step]:
-                p.drawEllipse(xy(t, y), 2.6, 2.6)
+                p.drawEllipse(frame.point(t, y), 2.6, 2.6)
 
 
 class StudyPanel(QWidget):

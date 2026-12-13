@@ -1,7 +1,9 @@
 """Shared chart axes: round ticks, their labels, the plot layout and the chart colours (review finding SHELL-09)."""
 import math
 import os
+import re
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -9,10 +11,14 @@ from PySide6.QtCore import QRectF
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QWidget
 
-from aerostudio import charts, theme
+from aerostudio import charts, experiments, model, studies, theme
 from aerostudio.charts import Axis, nice_ticks, padded, tick_labels
+from aerostudio.structures import MATERIALS, solve
+from aerostudio.structures_panel import BeamPlot
+from aerostudio.study_panel import _ResponsePlot
 
 NAN, INF = float("nan"), float("inf")
+UNIT = re.compile(r"\(([^()]+)\)$")  # "Time (min)", "Heading (° from north)"
 
 
 def _luminance(color):
@@ -211,6 +217,65 @@ class ChartColourTests(unittest.TestCase):
         for color in (theme.CHART_TEAL, theme.CHART_AMBER, theme.CHART_GREY, theme.CHART_LIMIT):
             with self.subTest(color=color):
                 self.assertGreaterEqual(_contrast(color, theme.CHART.background), 3)
+
+
+class AxisTitleTests(unittest.TestCase):
+    """Every migrated chart names the unit of each axis quantity that has one, in parentheses (SHELL-09)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def drawn_titles(self, chart):
+        """The axis titles a chart paints, read from the frame it hands to the shared axes."""
+        chart.resize(640, 400)
+        draw_axes, drawn = charts.draw_axes, []
+
+        def record(painter, frame, *args, **kwargs):
+            # Keep only the titles: holding the painter past paintEvent would outlive its device.
+            drawn.append((frame.x.title, frame.y.title))
+            draw_axes(painter, frame, *args, **kwargs)
+
+        with patch("aerostudio.charts.draw_axes", record):
+            self.assertFalse(chart.grab().isNull())
+        self.assertEqual(len(drawn), 1)
+        self.assertEqual(drawn[0], chart.axis_titles())
+        return drawn[0]
+
+    def assertUnit(self, title, unit):
+        match = UNIT.search(title)
+        self.assertIsNotNone(match, f"{title!r} names no unit")
+        self.assertTrue(match.group(1).startswith(unit), (title, unit))
+
+    def test_systems_lab_chart(self):
+        plot = experiments.Plot()
+        self.addCleanup(plot.deleteLater)
+        plot.runs = [experiments.Experiment.capture(model.default_project())]
+        for channel, (_, unit) in experiments.CHANNELS.items():
+            with self.subTest(channel=channel):
+                plot.channel = channel
+                x_title, y_title = self.drawn_titles(plot)
+                self.assertUnit(x_title, "min")
+                self.assertUnit(y_title, unit)
+
+    def test_trade_study_chart(self):
+        plot = _ResponsePlot()
+        self.addCleanup(plot.deleteLater)
+        plot.study = studies.run_study(model.default_project(), studies.Recipe((20,), (15,)))
+        for field, (_, unit) in studies.CHANNELS.items():
+            with self.subTest(field=field):
+                plot.field = field
+                x_title, y_title = self.drawn_titles(plot)
+                self.assertUnit(x_title, "min")
+                self.assertUnit(y_title, unit)
+
+    def test_structures_chart(self):
+        plot = BeamPlot()
+        self.addCleanup(plot.deleteLater)
+        plot.result = solve(0.4, 0.03, 0.01, 1, MATERIALS["al5052"])
+        x_title, y_title = self.drawn_titles(plot)
+        self.assertUnit(x_title, "mm")
+        self.assertUnit(y_title, "mm")
 
 
 if __name__ == "__main__":

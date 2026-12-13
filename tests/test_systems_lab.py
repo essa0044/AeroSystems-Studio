@@ -130,7 +130,8 @@ class NoStorageTests(unittest.TestCase):
         self.assertGreater(changed_pixels, 20)
         self.panel.channel.setCurrentText("Bay temperature (°C)")
         self.assertEqual(plot.hidden_note(), "")
-        self.assertEqual(plot.chart_rect().top(), 12)
+        # Without a note its row goes, and the plot rises to just below the y-axis title (SHELL-09).
+        self.assertLess(plot.chart_rect().top(), chart_rect.top())
 
     def test_zero_capacity_battery_is_not_called_disconnected(self):
         project = model.default_project()
