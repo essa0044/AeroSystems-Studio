@@ -94,7 +94,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 ### csv_import — `aerostudio/csv_import.py` (112)
 - **Purpose:** a shared tolerant reader for Excel/locale CSV (SC-03/10/16/17).
 - **Key:** `:14 DELIMITERS`, `:20 decode()` (UTF-8 or BOM UTF-16), `:37 read_header(text, accepts)` (first delimiter whose header satisfies `accepts`), `:58 uses_decimal_comma()` (decided once per file; rejects mixed marks and ambiguous `1,234`), `:107 reading()`.
-- **Used by:** studies, measured_battery. **Tests:** indirect (test_studies TraceImportTests, test_measured_battery CsvFormatTests).
+- **Used by:** studies, measured_battery. **Tests:** test_csv_import (33), plus indirect via test_studies and test_measured_battery.
 
 ### predictions — `aerostudio/predictions.py` (638)
 - **Purpose:** prediction records (roadmap 3.1). A frozen ensemble prediction is stored with SHA-256 plus hash-chained measurements, and reproduction is checked.
@@ -119,7 +119,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 ### aero_lab — `aerostudio/aero_lab.py` (435)
 - **Purpose:** ISA troposphere + UIUC E387 polars (5 runs, Re about 60k–460k) + Glauert lifting line for a rectangular wing.
 - **Key:** `:14-19` constants and data paths, `:23 Atmosphere`, `:31 atmosphere(h)` (0–11 km), `:43 PolarPoint`, `:50 TunnelRun`, `:67 parse_tunnel_runs()` (ENG-AERO-7: header-driven, refuses return sweeps), `:163 bundled_data()` (lru_cache: runs + SHA-256), `:175 data_sha256()`, `:193 section_point()`, `:202-203` steep thresholds, `:206 steep_segments()` (ENG-AERO-3), `:224 polar_curve()` (log-Re/log-cd, ENG-AERO-2), `:245 OutsideData`, `:272-273` AR range 4–25 ± 1e-9 relative, `:277 WingCase`, `:304 rectangular_wing_loading()`, `:327 WingResult` (`speed_margin`, `root_cl`, `usable_cl`), `:373 solve(case)` (Mach < 0.3).
-- **Used by:** aero_lab_panel, package_smoke. **Tests:** test_aero_lab (20), test_charts.
+- **Used by:** aero_lab_panel, package_smoke. **Tests:** test_aero_lab (32), test_charts.
 
 ### structures — `aerostudio/structures.py` (117)
 - **Purpose:** Euler–Bernoulli cantilever with yield safety factor and lateral-torsional buckling (ENG-STR-1).
@@ -151,7 +151,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `study_panel` (355) | `:24 _Job`, `:41 _ResponsePlot`, `:103 StudyPanel` (`:239 start`, `:253 finish`, `:324 import_trace`, `:342 export_zip`) | studies, science | test_study_panel |
 | `uncertainty_panel` (495) | `:39 _Rows`, `:90 _Job`, `:111 _BandPlot`, `:200 RecordPredictionDialog`, `:246 UncertaintyPanel` (`prediction_saved`, `:426 record_prediction`) | uncertainty, predictions | test_uncertainty_panel, test_prediction_panel |
 | `prediction_panel` (358) | `:38 _Rerun`, `:57 AttachMeasurementDialog`, `:160 PredictionPanel` (`:223 open_record`, `:303 _check_reproduction`, `:330 attach`) | predictions, uncertainty | test_prediction_panel |
-| `aero_lab_panel` (495) | `:26 PolarPlot`, `:176 AeroLabPanel` (`:272 reset`, `:354 update_case`, `:461 export_curve`) | aero_lab | test_aero_lab |
+| `aero_lab_panel` (512) | `:25 HOLDOUT_RE`, `HOLDOUT_ALPHA_DEG`, `:29 holdout_check()` (lru_cached; computes the inspector's hold-out text from the data, ENG-TEST-1), `:41 PolarPlot`, `:191 AeroLabPanel` (`:287 reset`, `:369 update_case`, `:478 export_curve`) | aero_lab | test_aero_lab (32) |
 | `structures_panel` (299) | `:17 BeamPlot` (`:33 scale_mm()` shared vertical axis; `:14 SCALE_HEADROOM`), `:61 StructurePanel` (inputs `width_input`, `depth_input`; `:174 pin()` baseline, Lock vertical scale, `:182 export_deflection()` writes `cantilever-deflection.csv`) | structures, model | test_structures (12) |
 | `measured_battery_panel` (407) | `:70 _draw_plot()`, `:160 write_report()` (PDF), `:216 DischargePlot`, `:233 MeasuredBatteryPanel` | measured_battery | test_measured_battery |
 | `home_panel` (121) | `:11 EXPERIMENTS` (trainer, crosswind, cold), `:40 HomePanel` (`launch` signal) | theme | indirect (test_first_experiments) |

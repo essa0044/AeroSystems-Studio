@@ -1,6 +1,6 @@
 # E387 wing study
 
-The lab links a standard atmosphere, a flight condition, measured airfoil coefficients and a finite-wing estimate. Its default case represents a small rectangular model-aircraft wing. At sea level, 15 m/s, 0.20 m chord, 0.40 m² planform area, 3.50 kg supported mass, span efficiency 0.85 and effective angle 4°, it estimates 42.15 N lift, 1.97 N wing drag and +7.83 N lift above weight.
+The lab links a standard atmosphere, a flight condition, measured airfoil coefficients and a finite-wing estimate. Its default case represents a small rectangular model-aircraft wing. At sea level, 15 m/s, 0.20 m chord, 0.40 m² planform area, 3.50 kg supported mass, span efficiency 0.85 and effective angle 4°, it estimates 42.17 N lift, 1.97 N wing drag and +7.84 N lift above weight.
 
 ## Wind-tunnel measurements
 

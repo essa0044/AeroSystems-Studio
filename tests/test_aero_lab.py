@@ -1,6 +1,7 @@
 import csv
 import hashlib
 import os
+import re
 import tempfile
 import unittest
 from dataclasses import replace
@@ -600,3 +601,134 @@ class WingStudyTests(unittest.TestCase):
             self.assertAlmostEqual(panel.result.operating_point.alpha_deg, WingCase().effective_alpha_deg)
         finally:
             panel.close()
+
+
+class GuardAndDerivedQuantityTests(unittest.TestCase):
+    """Review finding ENG-TEST-1: input guards, derived quantities and the text that quotes them."""
+
+    def test_atmosphere_viscosity_and_sound_speed_at_both_ends(self):
+        # Sutherland's law mu = 1.458e-6 T^1.5 / (T + 110.4) and a = sqrt(1.4 R T), by hand at 288.15 K and 216.65 K.
+        for height_m, viscosity, sound_speed in ((0, 1.78938e-5, 340.294), (11000, 1.42161e-5, 295.069)):
+            with self.subTest(height_m=height_m):
+                result = atmosphere(height_m)
+                self.assertAlmostEqual(result.viscosity_pa_s, viscosity, delta=1e-10)
+                self.assertAlmostEqual(result.sound_speed_m_s, sound_speed, delta=0.001)
+
+    def test_atmosphere_at_the_tropopause_matches_the_published_table(self):
+        # 1976 standard atmosphere at 11 km: 216.65 K, 22,632.06 Pa, 0.36392 kg/m3.
+        result = atmosphere(11000)
+        self.assertAlmostEqual(result.temperature_k, 216.65, delta=0.01)
+        self.assertAlmostEqual(result.pressure_pa, 22632.06, delta=1)
+        self.assertAlmostEqual(result.density_kg_m3, 0.36392, delta=0.00005)
+
+    def test_altitude_just_outside_zero_to_11_km_is_rejected(self):
+        for height_m in (-1, 11000.5, float("nan")):
+            with self.subTest(height_m=height_m), self.assertRaisesRegex(ValueError, "between 0 and 11,000 m"):
+                atmosphere(height_m)
+        with self.assertRaisesRegex(ValueError, "between 0 and 11,000 m"):
+            solve(WingCase(altitude_m=-1))
+
+    def test_non_positive_and_non_finite_inputs_are_rejected_with_one_message(self):
+        message = "Speed, chord, area and mass must be positive finite values."
+        for name in ("speed_m_s", "chord_m", "area_m2", "mass_kg"):
+            for value in (0, -1, float("nan"), float("inf")):
+                with self.subTest(name=name, value=value), self.assertRaises(ValueError) as caught:
+                    solve(replace(WingCase(), **{name: value}))
+                self.assertEqual(str(caught.exception), message)
+
+    def test_span_efficiency_must_be_above_zero_and_at_most_one(self):
+        message = "Span efficiency must be greater than zero and at most one."
+        for value in (0, -0.1, 1.01):
+            with self.subTest(value=value), self.assertRaises(ValueError) as caught:
+                solve(replace(WingCase(), span_efficiency=value))
+            self.assertEqual(str(caught.exception), message)
+        # One is allowed: induced drag is then CL^2 / (pi AR), 0.85 times that of the default case.
+        full = solve(replace(WingCase(), span_efficiency=1))
+        self.assertAlmostEqual(full.induced_drag_n, solve(WingCase()).induced_drag_n * 0.85, places=9)
+
+    def test_mach_limit_rejects_a_fast_flow_at_altitude(self):
+        # At 11 km the speed of sound is 295.07 m/s, so 90 m/s is Mach 0.305 and 80 m/s is Mach 0.271.
+        with self.assertRaises(ValueError) as caught:
+            solve(WingCase(altitude_m=11000, speed_m_s=90))
+        self.assertEqual(str(caught.exception), "Mach 0.305 falls outside this low-speed model (M < 0.3).")
+        # 80 m/s there is Mach 0.271 and Re 409,000, inside the data, so it solves.
+        self.assertAlmostEqual(solve(WingCase(altitude_m=11000, speed_m_s=80)).mach, 80 / 295.069, places=4)
+
+    def test_default_case_matches_hand_calculated_flow_and_loads(self):
+        # rho = 1.225 kg/m3 at sea level, so q = 0.5 * 1.225 * 15^2 = 137.8125 Pa and Mach = 15 / 340.294.
+        result = solve(WingCase())
+        self.assertAlmostEqual(result.q_pa, 137.8125, delta=1e-4)
+        self.assertAlmostEqual(result.mach, 15 / 340.294, places=6)
+        self.assertAlmostEqual(result.aspect_ratio, 10, places=9)  # 0.40 m2 / (0.20 m)^2 is a 2.0 m span
+        self.assertAlmostEqual(result.reynolds, 1.225 * 15 * 0.2 / 1.78938e-5, delta=1)
+        self.assertAlmostEqual(result.weight_n, 3.5 * 9.80665, places=9)
+        cl, cd = result.operating_point.cl, result.operating_point.cd
+        self.assertAlmostEqual(result.lift_n, result.q_pa * 0.4 * cl, places=9)
+        self.assertAlmostEqual(result.profile_drag_n, result.q_pa * 0.4 * cd, places=9)
+        # Pinned values: the log-Reynolds interpolation gives cl 0.76493 at 4 deg and Re 205,378.
+        self.assertAlmostEqual(result.lift_n, 42.1667, places=3)
+        self.assertAlmostEqual(result.profile_drag_n, 0.7588, places=3)
+        self.assertAlmostEqual(result.induced_drag_n, 1.2079, places=3)
+        self.assertAlmostEqual(result.lift_n - result.weight_n, 7.8434, places=3)
+
+    def test_induced_drag_coefficient_and_geometric_angle_are_numeric(self):
+        # CDi = CL^2 / (pi e AR) = 0.76493^2 / (pi * 0.85 * 10) and alpha_geo = alpha + CL / (pi e AR) in degrees.
+        result = solve(WingCase())
+        cl = result.operating_point.cl
+        self.assertAlmostEqual(result.induced_cd, cl ** 2 / (pi * 0.85 * 10), places=12)
+        self.assertAlmostEqual(result.induced_cd, 0.021912, places=6)
+        self.assertAlmostEqual(result.geometric_alpha_deg, 4 + degrees(cl / (pi * 0.85 * 10)), places=9)
+        self.assertAlmostEqual(result.geometric_alpha_deg, 5.64125, places=5)
+        self.assertAlmostEqual(result.induced_drag_n, result.q_pa * 0.4 * result.induced_cd, places=12)
+
+    def test_documented_default_case_numbers_match_the_solver(self):
+        # The guide quoted 42.15 N lift and +7.83 N above weight from before the log-Reynolds interpolation
+        # (ENG-AERO-2). Keep its default-case figures in step with solve().
+        guide = (Path(__file__).resolve().parents[1] / "docs" / "aerodynamics-data.md").read_text(encoding="utf-8")
+        result = solve(WingCase())
+        self.assertIn(f"{result.lift_n:.2f} N lift", guide)
+        self.assertIn(f"{result.profile_drag_n + result.induced_drag_n:.2f} N wing drag", guide)
+        self.assertIn(f"+{result.lift_n - result.weight_n:.2f} N lift above weight", guide)
+
+    def test_inspector_holdout_text_agrees_with_the_data(self):
+        # Review finding ENG-TEST-1: aero_lab_panel.py quotes the held-out numbers as literals. This test
+        # recomputes them from the runs, so the text cannot drift from the data unnoticed.
+        runs = tunnel_runs()
+        measured = section_point(polar_curve(199604)[0], 4.15)
+        held_out = section_point(polar_curve(199604, tuple(run for run in runs if run.reynolds != 199604))[0], 4.15)
+        cl_error = 100 * (held_out.cl / measured.cl - 1)
+        cd_error = 100 * (held_out.cd / measured.cd - 1)
+        app = QApplication.instance() or QApplication([])
+        panel = AeroLabPanel()
+        try:
+            panel.show()
+            app.processEvents()
+            text = panel.notes.text()
+        finally:
+            panel.close()
+        self.assertIn(f"c<sub>l</sub> = {measured.cl:.3f} and c<sub>d</sub> = {measured.cd:.4f}", text)
+        self.assertIn(f"gives {held_out.cl:.3f} and {held_out.cd:.5f}", text)
+        self.assertIn(f"errors of {cl_error:+.1f} % and {cd_error:+.1f} %".replace("-", "\u2212"), text)
+
+    def test_inspector_text_quotes_the_current_result(self):
+        app = QApplication.instance() or QApplication([])
+        panel = AeroLabPanel()
+        try:
+            panel.show()
+            app.processEvents()
+            result, text = panel.result, panel.notes.text()
+        finally:
+            panel.close()
+        self.assertIn(f"{result.lift_n:.2f} N. W = mg = {result.weight_n:.2f} N", text)
+        self.assertIn(f"Re = \u03c1 V c / \u03bc = {result.reynolds:,.0f}", text)
+        self.assertIn(f"= {result.induced_cd:.5f}", text)
+        self.assertEqual(len(re.findall(r"1\.2250 kg/m", text)), 1)  # the sea-level reference density
+
+    def test_bundled_licence_and_provenance_files_ship_with_the_data(self):
+        # docs/aerodynamics-data.md: the licence, copyright notice and manifesto accompany the data.
+        for name, phrase in (("GPL.TXT", "GNU GENERAL PUBLIC LICENSE"), ("README03.TXT", ""),
+                             ("MANIFEST.TXT", "Manifesto"), ("E387C.DRG", "Average Reynolds #:")):
+            with self.subTest(name=name):
+                text = (aero_lab.DATA_DIR / name).read_text(encoding="latin-1")
+                self.assertTrue(text.strip())
+                self.assertIn(phrase, text)

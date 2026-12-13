@@ -3,6 +3,7 @@
 import csv
 import io
 from dataclasses import asdict
+from functools import lru_cache
 from math import degrees, pi
 
 from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
@@ -21,6 +22,20 @@ ROOT_LIMIT_COLOR = QColor(CHART_LIMIT)  # dashed line at the highest wing CL wit
 Y_TITLES = {"cl": "Lift coefficient, cl", "cd": "Profile drag coefficient, cd"}  # dimensionless
 OUTSIDE_MESSAGE = "Choose a condition inside the measured envelope."
 NO_DATA_MESSAGE = "The wind-tunnel data could not be loaded."
+HOLDOUT_RE, HOLDOUT_ALPHA_DEG = 199604, 4.15  # the bundled run left out of the inspector's hold-out check
+
+
+@lru_cache(maxsize=1)
+def holdout_check():
+    """The measured section point and the one interpolated with its run left out (review finding ENG-TEST-1)."""
+    others = tuple(run for run in aero.tunnel_runs() if run.reynolds != HOLDOUT_RE)
+    measured = aero.section_point(aero.polar_curve(HOLDOUT_RE)[0], HOLDOUT_ALPHA_DEG)
+    held_out = aero.section_point(aero.polar_curve(HOLDOUT_RE, others)[0], HOLDOUT_ALPHA_DEG)
+    return measured, held_out
+
+
+def _signed_percent(value):
+    return f"{value:+.1f} %".replace("-", "\u2212")
 
 
 class PolarPlot(QWidget):
@@ -418,6 +433,7 @@ class AeroLabPanel(QWidget):
         if case.balance_lift:
             with QSignalBlocker(self.inputs["effective_alpha_deg"]):
                 self.inputs["effective_alpha_deg"].setValue(p.alpha_deg)
+        measured, held_out = holdout_check()
         self.notes.setText(
             "<b>Atmosphere → flow → polar → wing loads</b><br>"
             f"T = 288.15 − 0.0065 H = {r.atmosphere.temperature_k:.2f} K. "
@@ -448,9 +464,10 @@ class AeroLabPanel(QWidget):
             f"{r.loading.drag_efficiency:.3f} for induced drag and {r.loading.slope_efficiency:.3f} for the lift slope; "
             f"the lab uses the input e = {case.span_efficiency:.2f} for both.<br><br>"
             f"<b>Reference checks</b><br>At sea level the 1976 reference density is 1.2250 kg/m³. "
-            "At Re 199,604 and α 4.15°, UIUC measured c<sub>l</sub> = 0.779 and c<sub>d</sub> = 0.0141. "
-            "Omitting that Reynolds-number run and interpolating from its neighbors gives 0.774 and 0.01564, "
-            "errors of −0.7 % and +10.9 %. "
+            f"At Re {HOLDOUT_RE:,} and α {HOLDOUT_ALPHA_DEG:g}°, UIUC measured c<sub>l</sub> = {measured.cl:.3f} and "
+            f"c<sub>d</sub> = {measured.cd:.4f}. Omitting that Reynolds-number run and interpolating from its neighbors "
+            f"gives {held_out.cl:.3f} and {held_out.cd:.5f}, errors of {_signed_percent(100 * (held_out.cl / measured.cl - 1))} "
+            f"and {_signed_percent(100 * (held_out.cd / measured.cd - 1))}. "
             f"This run's common measured angle interval is {r.curve[0].alpha_deg:g}° to {r.curve[-1].alpha_deg:g}°. "
             "Interpolation between tested conditions introduces uncertainty. Where lift rises faster than "
             f"{aero.STEEP_LIFT_SLOPE_PER_DEG:g} per degree, or drag changes by more than half, between measured angles, "

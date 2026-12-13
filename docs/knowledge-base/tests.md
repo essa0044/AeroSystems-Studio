@@ -3,7 +3,7 @@
 ## 1. How the suite runs
 - Framework: stdlib `unittest`, 42 files `tests/test_*.py`, **340 tests**. No pytest and no conftest.
 - **Runner** `tests/run_desktop_suite.py:14 main()`: sets `QT_QPA_PLATFORM=offscreen` (default), puts the repo root on `sys.path`, creates **one shared `QApplication([])`** and runs `unittest.defaultTestLoader.discover("tests")` with verbosity 2. In `finally` it calls `QThreadPool.globalInstance().waitForDone()`, `app.processEvents()`, `gc.collect()`, `sendPostedEvents(DeferredDelete)` and `app.shutdown()`. The shutdown happens before interpreter teardown (commit 49f6897). Tests reuse it via `QApplication.instance() or QApplication([])` in `setUpClass`.
-- **Must run from the repo root:** `test_regression_values.DocumentedExampleTests` opens `examples/*.json` by relative path. `test_studies.test_archive_cli_rerun…` runs `python -m aerostudio.studies` in a subprocess with no `cwd`. Run from another cwd these 3 tests fail (verified).
+- **Working directory:** `test_regression_values` resolves `examples/` from `__file__`, so it runs from any directory. Only the `test_studies` CLI-rerun test (a subprocess with no `cwd`) still depends on the working directory, so run the suite from the repo root.
 - Single module: `python -m unittest tests.test_survey -v` from the root, with the project environment active. Some files also run directly (`unittest.main()` at the bottom; test_survey was fixed in 28869f1).
 - Subprocess tests: `test_app_exit` (a child Studio runs a flight and quits; checks that the JSBSim worker thread has exited; skipped unless win32 or linux), `test_predictions.ReproductionTests.test_rerun_is_bit_identical_in_another_process`, and `test_studies` (the CLI).
 
@@ -31,9 +31,10 @@
 | test_flight (13) | Cub trim/mass, C172P trim, payload, **golden values** (FS-3: default case right turn; held trim straight; east wind carries east), lateral channels, hold removes the turn, anti-windup |
 | test_flight_panel (4) / test_flight_replay (4) / test_app_exit (1) | case note, comparison, continuous heading plot, lateral CSV; aviation signs, seek during playback (FS-2); exit after flight (SHELL-23) |
 | test_survey (16) / test_survey_panel (21) | closed form, calm tracks, variable/sheared wind, **RK4 reference within 0.1 m**, README acceptance, line tracking, settling, wind ≥ airspeed; scenario v1/v2 round trip, compare mode, legends, width, CSV |
-| test_aero_lab (20) | ISA table, UIUC knots, hold-out log-Re interpolation, AR ends, loader faults (ENG-AERO-7), outside-data polar, data SHA-256 pin, CSV provenance (ENG-AERO-8), steep segments, lifting line, reset (ENG-AERO-1) |
+| test_aero_lab (32) | ISA table, UIUC knots, hold-out log-Re interpolation, AR ends, loader faults (ENG-AERO-7), outside-data polar, data SHA-256 pin, CSV provenance (ENG-AERO-8), steep segments, lifting line, reset (ENG-AERO-1), input guards, 0 and 11 km air properties, default-case loads against the guide, hold-out text, licence files (ENG-TEST-1) |
 | test_structures (12) | point/distributed load, yield and LTB flags, cue text, binding, panel controls, baseline, scale lock, CSV export, combined loads |
 | test_measured_battery (14) | provenance, held-out errors, instructor values, CSV formats (SC-16/17), exports and credit (ENG-LIC-2), panel import/export |
+| test_csv_import (33) | decode, read_header, uses_decimal_comma, reading, pinned thousands-separator behaviour |
 | test_charts (29) | nice ticks, labels, padding, layout, per-chart rendering |
 | test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
 | test_crashes (6) | headless log, rotation, worker thread, KeyboardInterrupt, slot exceptions |
@@ -42,7 +43,7 @@
 | test_unsaved_edits (5) / test_project_dialogs (11) | SHELL-01 typed edits; real New/Open/Save/Close dialogs (SHELL-11) |
 | test_desktop_integration (4), test_help_menu (3), test_first_experiments (3), test_workspace_routing (4), test_library_panel (4), test_science (5) | sidebar and guides, F1/About/licences, home presets incl. cold, CLI routing, library install, Explore-model inspector |
 
-No test imports `csv_import`, `viewport`, `home_panel`, `help_menu` or `workspaces` directly. They are covered through other modules and `window`.
+No test imports `viewport`, `home_panel`, `help_menu` or `workspaces` directly. They are covered through other modules and `window`.
 
 ## 4. CI (`.github/workflows/check.yml`)
 - `check` matrix: windows-latest and ubuntu-24.04, `fail-fast: false` (SHELL-24), Python 3.12, `QT_QPA_PLATFORM=offscreen`. Linux installs libegl1 libgl1 libxkbcommon0. Steps: `pip install -r requirements.txt`; `python -X faulthandler tests/run_desktop_suite.py`; on a signal death (status ≥128) on Linux, rerun under gdb with `thread apply all bt`; then `tests/startup_smoke.py` (5 min timeout).
@@ -63,7 +64,7 @@ Expected noise in logs: "This plugin does not support propagateSizeHints()" (off
 | `python -X faulthandler tests/startup_smoke.py` | **OK**, about 1 s: "Studio 0.3.0 opened 15 workspaces on the offscreen platform." |
 | `python -m ruff check .` | **All checks passed!** |
 | coverage | not re-run (CI enforces the floor; about 95% at this SHA) |
-Environment problems: none. The only gotcha found is cwd dependence (§1).
+Environment problems: none. The only gotcha found is the cwd dependence of the `test_studies` CLI-rerun test (§1).
 
 ## 7. Adding tests (rules)
 - Put physics or format changes in `test_regression_values.py` or the module's test file, with exact values (`assertAlmostEqual(places=5..9)`). Show that the test fails without the change (next-steps.md).

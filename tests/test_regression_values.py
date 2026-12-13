@@ -10,10 +10,12 @@ The default parts are the catalogue's generic generator, battery, avionics, sens
 cooling fan at their catalogue ratings.
 """
 import unittest
+from pathlib import Path
 
 from aerostudio import model, studies
 from aerostudio.model import Project, Scenario, make_component
 
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"  # not the working directory
 DEFAULT_KINDS = ("generator", "battery", "avionics", "sensor", "radio", "cooling")
 
 
@@ -76,7 +78,7 @@ class EnergyRegressionTests(unittest.TestCase):
 
 class DocumentedExampleTests(unittest.TestCase):
     def test_readme_generator_outage(self):
-        result = model.simulate(model.load_project("examples/survey-generator-outage.json"))
+        result = model.simulate(model.load_project(EXAMPLES / "survey-generator-outage.json"))
         # 180 Wh at 390 W lasts 27.69 min after the outage at 15 min; the last 2.31 min go unserved.
         empty = first_sample(result, lambda s: s.soc_pct == 0)
         self.assertIsNotNone(empty, "the battery never emptied")
@@ -87,7 +89,7 @@ class DocumentedExampleTests(unittest.TestCase):
     def test_instrumentation_bench_case(self):
         # Fitting the 0.75 A/C20 and 2.6 A/C5 rows gives 156.5532684 Wh at 30.255 W.
         # An eight-hour run with a fault at 30 min leaves 70.3592316 Wh unserved.
-        project = model.load_project("examples/instrumentation-bench.json")
+        project = model.load_project(EXAMPLES / "instrumentation-bench.json")
         study = studies.run_study(project, studies.Recipe((15, 25, 35), (0, 30, 60)))
         case = next(c for c in study.cases if c.scenario.ambient_c == 25 and c.scenario.fault_min == 30)
         self.assertEqual(case.scenario.duration_min, 480)
