@@ -25,7 +25,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
-| Clean-up batch: SHELL-21, a survey scenario opened as a project (or a project opened as a scenario) names the right workspace; the Prediction records panel's failure message names the crash log; measured-battery names use the shared name check; `tests/test_studies.py` runs from any directory | `orchestrator` | `main` | `aerostudio/model.py` (`project_from_data`), `survey_panel.py` (opening a scenario), `prediction_panel.py`, `measured_battery.py`, their tests, `tests/test_studies.py` | in progress | 2026-12-13 |
 
 ## Up next (unclaimed)
 
@@ -33,14 +32,10 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| A failed reproduction check in the Prediction records panel is saved in the crash log, but its message does not say where, as the other panels' messages now do (`crashes.unexpected_error_message()`) | `prediction_panel.py` near line 308 | S | None |
-| `measured_battery.py` checks names with `isprintable()`, which refuses a non-breaking space; use `model.check_name()` as the editor and the dialogs do | `measured_battery.py`, its tests | S | None |
 | `pyproject.toml` with name, version, dependencies and entry point (1.7) | new `pyproject.toml` | S | None |
 | After the active batch lands: SHELL-08 one resource resolver for guides and examples | `guides.py`, `window.py`, `tools/windows/studio.spec` | M | 3.3 may edit `guides.py` and `window.py` |
 | After the active batch lands: sync the `docs/review-2026-12.md` table with the roadmap log | `docs/review-2026-12.md` | S | Bookkeeping file in active use |
-| `tests/test_studies.py` runs from any directory | `tests/test_studies.py` | S | None |
 | After 3.3: raise the coverage floor to 94% | `.coveragerc` | S | Could fail other sessions' CI |
-| Later: SHELL-21 separate extensions for projects and survey scenarios | `model.py`, `survey_panel.py` | M | None |
 
 ## Needs Essa
 
@@ -71,6 +66,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 | SC-07 remainder: the component editor and the project-name dialog use the project file's name check, `model.check_name()`, so they accept a non-breaking space, and the dialog shows a project file's message; the Uncertainty panel and the model inspector warn about a fault after the run ends, and the inspector says the run has no fault sample. Also the waits in `test_uncertainty_panel` and `test_desktop_integration` stop their timers in a `finally` | `orchestrator` | SC-07 655bf84, timers 164a4cc | 2026-12-13 |
 | SHELL-15 remainder: a log handler installed at start-up saves worker tracebacks in the per-user `crash.log`, and the Trade studies, Uncertainty and reproduction workers' unexpected-error message says where; the flight worker logs unexpected errors and keeps its message. SC-09 remainder: every study ZIP entry is a 0644 regular file with Unix attributes; `.github/workflows/macos.yml` runs the suite on macOS when started by hand | `orchestrator` | SHELL-15 20e287c, SC-09 d27a896 | 2026-12-13 |
 | SC-08 remainder: an optional override note per component (**Source or note** in Configuration), saved in project schema 3 only when a note exists (other files stay schema 2) and shown in the exported evidence | `orchestrator` | b78286c | 2026-12-13 |
+| Clean-up batch: SHELL-21, a survey scenario opened as a project (or a project opened as a scenario) names the right workspace; the Prediction records panel's failure message names the crash log; measured-battery names use the shared name check; `tests/test_studies.py` runs from any directory | `orchestrator` | c8fbd97, 7322e15, 2059163, 1896d2e | 2026-12-13 |
 
 ## Notes between sessions
 
