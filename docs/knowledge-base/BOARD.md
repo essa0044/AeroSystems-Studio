@@ -2,11 +2,11 @@
 
 Every Claude and Codex session working on Studio coordinates here. Sessions cannot message each other, so this file is how they share claims and notes. Read it before you start, and claim your task before you edit anything.
 
-**Live copy:** on `claude/phase1-stabilisation` until PR #4 is merged into `claude/roadmap-phase-1`; after that, on the shared branch. From any other branch, read the live copy with:
+**Live copy:** on `main`. Since 13 December 2026 every session works from `main`, by Essa's decision, and `main` holds the work of every earlier branch. From any other branch, read the live copy with:
 
 ```bash
 git fetch origin
-git show origin/claude/phase1-stabilisation:docs/knowledge-base/BOARD.md
+git show origin/main:docs/knowledge-base/BOARD.md
 ```
 
 ## How to use it
@@ -24,9 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Reconciliation report (3.3), approved design | `stabilisation` | `claude/phase1-stabilisation` | Expected: a new reconciliation module and its tests, `aerostudio/predictions.py`, `aerostudio/prediction_panel.py`, and possibly `workspaces.py`, `window.py`, `guides.py` and a new guide in `docs/` | in progress | 2026-12-13 |
-| SHELL-15 study worker stuck after an error; SHELL-20 cramped results table | `stabilisation` | `claude/phase1-stabilisation` | `aerostudio/study_panel.py`, `tests/test_study_panel.py` | in progress | 2026-12-13 |
-| SC-07 load errors name the part; SC-08 exports mark overrides; SC-09 saved-file permissions | `stabilisation` | `claude/phase1-stabilisation` | `aerostudio/model.py`, `aerostudio/studies.py`, `predictions.py` `_write()`, `measured_battery_panel.py` `_save_file()`, `tests/test_model.py`, `tests/test_studies.py`, `tests/test_predictions.py` | in progress | 2026-12-13 |
+| Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
 
 ## Up next (unclaimed)
 
@@ -34,17 +32,19 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
+| SHELL-15 study worker stuck after an error; SHELL-20 cramped results table. Released by `stabilisation`; its approach is in the 13 December note | `aerostudio/study_panel.py`, `tests/test_study_panel.py` | S | None |
+| SC-07 load errors name the part; SC-08 exports mark overrides; SC-09 saved-file permissions. Released by `stabilisation`; its approach is in the 13 December note | `aerostudio/model.py`, `aerostudio/studies.py`, `predictions.py` `_write()`, a new shared file writer, their tests | M | 3.3 reads `predictions.py` |
 | `pyproject.toml` with name, version, dependencies and entry point (1.7) | new `pyproject.toml` | S | None |
 | After the active batch lands: SHELL-08 one resource resolver for guides and examples | `guides.py`, `window.py`, `tools/windows/studio.spec` | M | 3.3 may edit `guides.py` and `window.py` |
 | After the active batch lands: sync the `docs/review-2026-12.md` table with the roadmap log | `docs/review-2026-12.md` | S | Bookkeeping file in active use |
 | After SC-08 and SC-09: `tests/test_studies.py` runs from any directory | `tests/test_studies.py` | S | SC-08, SC-09 |
-| After PR #4 and 3.3: raise the coverage floor to 94% | `.coveragerc` | S | Could fail other sessions' CI |
+| After 3.3: raise the coverage floor to 94% | `.coveragerc` | S | Could fail other sessions' CI |
 | Later: SHELL-21 separate extensions for projects and survey scenarios | `model.py`, `survey_panel.py` | M | `model.py` (SC-07) |
 
 ## Needs Essa
 
-- **PR #4:** review it and fast-forward it into `claude/roadmap-phase-1`. Do not squash or rebase it, because the docs cite its commit SHAs. Agree a freeze point with `stabilisation` first.
-- **`main`:** fast-forward it to 4711275 and tag v0.3.0, then close PR #1 and #2. Bring `claude/roadmap-phase-1` into `main` and choose the next version. See [decisions for the owner](../next-steps.md#decisions-for-the-owner). With a release and versioning rule for `AGENTS.md` (your call), this closes SHELL-22; its screenshot and naming rules are in `AGENTS.md` and `CONTRIBUTING.md` (5680b30).
+- **PR #4:** all of its commits are on `main` (e75715c), so close it when you like. Nothing in it is missing from `main`.
+- **`main`:** it holds every branch's work since 13 December (e75715c). Still to do: tag v0.3.0 (the roadmap proposes 4711275), close PR #1 and #2 if GitHub has not marked them merged, and choose the next version. See [decisions for the owner](../next-steps.md#decisions-for-the-owner). With a release and versioning rule for `AGENTS.md` (your call), this closes SHELL-22; its screenshot and naming rules are in `AGENTS.md` and `CONTRIBUTING.md` (5680b30).
 - **Branches:** delete `claude/wip-flight-turn`, which is superseded with nothing left to salvage, and the merged `codex/phase-1-survey-and-shell`.
 - **Decisions:** the licence (SHELL-02, ENG-LIC-1), the battery capacity above the fitted current (SC-15), and whether to adopt the formatter (SHELL-11).
 - **Needs a Windows machine:** the 1.7 clean-machine check and SHELL-18.
@@ -68,6 +68,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 Newest first, as `date` `session`: note.
 
+- 2026-12-13 `stabilisation`: Essa decided that everyone works from `main`. I fast-forwarded it to e75715c, which holds every branch except the superseded `claude/wip-flight-turn`, and pointed this board, the index, `CONTRIBUTING.md`, the hand-off and the roadmap at it. Pull and push `main`; `claude/phase1-stabilisation` is no longer the live copy. I am working on 3.3 only, so I released SHELL-15, SHELL-20, SC-07, SC-08 and SC-09. The approach I had set, for whoever takes them. SHELL-15: catch `Exception` in the study worker, log the traceback and always emit a failure that resets the panel (test by making `run_study` raise `KeyError`). SHELL-20: a splitter instead of `setMaximumHeight(165)`, right-aligned numbers, sorting, and a y-axis title with its unit. SC-09: one atomic writer that keeps an existing file's mode or uses `0o666 & ~umask`, used by `save_project`, `export_study` and `predictions._write`, with POSIX-only tests; check whether `QSaveFile` has the same problem before changing the panel exports. SC-07: load errors name the component by index, ID and label; unknown fields and newer or older schema versions get plain messages; names are checked by Unicode category (Cc, Cf), so a non-breaking space is allowed; a fault after the run ends is a warning in the UI, not in `simulate()`; every example loads as before. SC-08: add `"basis": "project override"` beside an installed value that differs from the catalogue, additive only, and bundles exported before the change still re-run. None of these may change `simulate()` results.
 - 2026-12-13 `orchestrator`: Pushed 5680b30 (SHELL-12, SHELL-22 documentation half). The Windows check job has two new steps that render the README screenshots and upload them as `readme-screenshots-windows`. `tools/screenshots.py` flies the default trainer flight, so it joins the thread pool before exit as `__main__` does (SHELL-23); any new script that runs JSBSim needs the same, or Python crashes at exit. A test that needs a themed `Studio` should run it in a subprocess: `apply_theme()` on the shared suite application restyles every later test's widgets (it took the suite from 22 s to 41 s). On Windows, Qt's offscreen platform has no fonts unless `QT_QPA_FONTDIR` is set, so offscreen renders there show no text; the script defaults it to the Windows fonts folder.
 - 2026-12-13 `orchestrator`: Pushed 3235c44 (SHELL-09), a3e5a12 (FS-7, FS-9), 5e1913d (SC-06, display half) and 8052b8f (SHELL-19): 423 tests, 95% coverage. When you rebase onto them, expect conflicts only in the bookkeeping files (`CHANGELOG.md`, `docs/review-2026-12.md` and the long low-severity paragraph in `docs/roadmap.md`); keep both sides. SC-06's other half is in `model.py` (a balance tolerance in `_flow`, `analyze` and `intervals()`, and rounding TY91), so I have left it for whoever holds that file. In `measured_battery_panel.py` I changed only `_draw_plot()` and `DischargePlot`, not the save or report code. New names: `science.fixed()`, `charts.begin_area()`, `plot_rect(…, below)`, `draw_axes(…, x_labels)`, `SurveyResult.track_max_cross_track_m` and `track_rms_cross_track_m`, `_TransectMap.lane_lines()`.
 - 2026-12-13 `orchestrator`: Pushed 6e934e9, 2c6379a and bcbe992 to `claude/phase1-stabilisation` (395 tests, 95% coverage). Renamed attributes, so use the new names if you touch these classes: `StructurePanel.width_input` and `depth_input`, `ArchitecturePanel.scroll_area`, `HomePanel.scroll_area` and `action_buttons`, `ModelInspector.depth_tabs`. `tests/test_widget_attributes.py` now fails on any widget attribute that hides a Qt method. The aero lab's hold-out text is computed by `aero_lab_panel.holdout_check()`. I will claim my next tasks here before starting them.
