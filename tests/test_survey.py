@@ -99,7 +99,7 @@ def rk4_reference(case, dt=0.05):
     state, positions = (0.0, 0.0, 0.0), [(0.0, 0.0)]
     for second in range(case.duration_s):
         for k in range(round(1 / dt)):
-            t, (east, north, heading) = second + k * dt, state
+            t, (east, _north, heading) = second + k * dt, state
             k1 = rates(t, east, heading)
             k2 = rates(t + dt / 2, east + dt / 2 * k1[0], heading + dt / 2 * k1[2])
             k3 = rates(t + dt / 2, east + dt / 2 * k2[0], heading + dt / 2 * k2[2])

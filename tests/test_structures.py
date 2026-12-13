@@ -55,7 +55,7 @@ class BenchTests(unittest.TestCase):
         self.assertEqual(solve(.400, .030, .010, 0, MATERIALS["al5052"], False).safety_factor, inf)
 
     def test_cue_names_yield_buckling_and_what_it_does_not_check(self):
-        app = QApplication.instance() or QApplication([])
+        _app = QApplication.instance() or QApplication([])
         w = StructurePanel()
         self.addCleanup(w.deleteLater)
         self.addCleanup(w.close)

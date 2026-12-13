@@ -43,3 +43,14 @@ CI also starts Studio from source on Windows and Ubuntu. The check opens the two
 ```bash
 python tests/startup_smoke.py
 ```
+
+### Lint
+
+CI checks the code with [ruff](https://docs.astral.sh/ruff/) in a separate Ubuntu job. `ruff.toml` selects ruff's long-standing default rules, pycodestyle errors E4, E7 and E9 and Pyflakes F. They catch syntax errors, undefined names, unused imports and variables, and similar slips. Ruff does not check or change formatting here. Run it from the repository root before you push:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m ruff check .
+```
+
+`requirements-dev.txt` pins the ruff version that CI uses. You get the same result as CI, and a new ruff release, which can add or change checks, cannot fail a build until someone updates the pin. Studio and its Windows package do not use ruff, so it stays out of `requirements.txt`.

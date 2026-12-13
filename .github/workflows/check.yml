@@ -41,3 +41,16 @@ jobs:
         if: ${{ !cancelled() && steps.suite.conclusion != 'skipped' }}
         timeout-minutes: 5
         run: python -X faulthandler tests/startup_smoke.py
+  # A separate job, so that a lint failure cannot hide the test results.
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Lint with ruff
+        run: python -m ruff check --output-format=github .

@@ -1,0 +1,2 @@
+# Checks that CI runs and contributors can run locally. Studio and its Windows package do not use them.
+ruff==0.17.7

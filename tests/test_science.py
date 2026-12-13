@@ -44,14 +44,14 @@ class InspectorTests(unittest.TestCase):
         project.scenario.fault = "None"
         project.name = "Changed"
         self.assertEqual(d.project.scenario.fault, "Generator outage")
-        self.assertTrue(any("Run snapshot" in l.text() for l in d.findChildren(QLabel)))
+        self.assertTrue(any("Run snapshot" in label.text() for label in d.findChildren(QLabel)))
 
     def test_readonly_preview_and_zero_storage(self):
         project = model.Project("Empty")
         d = self.open(project, mode="bus")
         self.assertFalse(d.time_controls.isVisible())
         self.assertIn("static budget figures", d.browser.toPlainText())
-        self.assertTrue(any("Current configuration preview" in l.text() for l in d.findChildren(QLabel)))
+        self.assertTrue(any("Current configuration preview" in label.text() for label in d.findChildren(QLabel)))
         d.depth.setCurrentIndex(2)
         self.assertIn("Storage capacity is zero", d.browser.toPlainText())
 
