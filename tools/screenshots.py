@@ -36,6 +36,8 @@ def render(names, out):
     app = QApplication.instance() or QApplication([])
     app.setApplicationName("AeroSystems Studio")
     apply_theme(app)
+    if not QFontInfo(app.font()).family():
+        raise RuntimeError("no UI font is available, so the images would have no text; pass --font-dir")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     window = Studio()
@@ -81,11 +83,16 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, default=ROOT / "docs", help="output directory (default: docs/)")
     parser.add_argument("--only", nargs="+", choices=sorted(SHOTS), metavar="NAME",
                         help="render only these files: " + ", ".join(sorted(SHOTS)))
-    parser.add_argument("--font-dir", type=Path, help="directory of fonts to use (sets QT_QPA_FONTDIR)")
+    parser.add_argument("--font-dir", type=Path, help="folder of fonts for the offscreen platform on Windows, which defaults to the Windows fonts "
+                             "(sets QT_QPA_FONTDIR; Linux finds fonts through fontconfig)")
     args = parser.parse_args(argv)
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     if args.font_dir:
         os.environ["QT_QPA_FONTDIR"] = str(args.font_dir)
+    elif sys.platform == "win32" and os.environ["QT_QPA_PLATFORM"] == "offscreen":
+        # On Windows the offscreen platform reads fonts only from QT_QPA_FONTDIR, not from the system, so without
+        # this every label would render without text. Use the fonts that Windows users have.
+        os.environ.setdefault("QT_QPA_FONTDIR", str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"))
     sys.path.insert(0, str(ROOT))
     written, family = render(args.only or list(SHOTS), args.out)
     for path in written:
