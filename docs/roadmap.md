@@ -67,7 +67,7 @@ In progress on branch `claude/roadmap-phase-1`. Done so far: all of 1.1, includi
 
 **Private Windows distribution (1.7)** uses a versioned portable ZIP built and smoke-tested in GitHub Actions. The extracted build carries guides, examples and notices. Public distribution still awaits the licence decision. [Windows download guide](windows-download.md)
 
-**Next implementation milestone** is a prediction record captured before testing (3.1). [Development handoff](next-steps.md)
+**Next implementation milestone** is the reconciliation report (3.3), built on prediction records. [Development handoff](next-steps.md)
 
 Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, landed in f24d012 and 30d355f.
 
@@ -101,6 +101,8 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 ### Phase 3 — Predict, test, reconcile
 
 **Measured Battery Lab** exercises the prediction and reconciliation workflow on NASA cell RW3, using a fixed earlier trace and independent held-out discharges. The 50-cycle comparison yields +236 s cutoff-time error and 31.8 mV voltage RMSE. The lab accepts a CSV pair and exports both inputs and results as JSON and a one-page PDF. [Measured lab and evidence](measured-battery-lab.md)
+
+**Prediction records (3.1) are implemented.** A record freezes the aircraft, ensemble settings, sampled input ranges and predicted bands with a SHA-256 of their canonical JSON. Measurements are appended and chained to that hash. Edits to the prediction or to earlier measurements are detected, and a record that fails verification opens read-only. Opening a record re-runs its ensemble; the outage example at 512 samples reproduces exactly. [Prediction records guide](prediction-records.md)
 
 | Work | Why | How to check it |
 | --- | --- | --- |

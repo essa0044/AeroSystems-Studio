@@ -17,6 +17,7 @@ GUIDES = {
     "Mass properties": "mass-properties.md",
     "Start a study": "workbench-guide.md",
     "Systems uncertainty": "uncertainty.md",
+    "Prediction records": "prediction-records.md",
     "Electrical loads": "electrical-loads.md",
     "Battery performance": "battery-data.md",
     "Model evidence": "model-evidence.md",

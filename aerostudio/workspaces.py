@@ -96,7 +96,7 @@ WORKSPACES = (
     Workspace(
         "predictions", "predictions", "ENGINEERING", "Predictions", "Prediction records",
         "Freeze a prediction before a test, then compare measurements with it",
-        guide_topic="Systems uncertainty", identity="Evidence   /   Prediction records",
+        guide_topic="Prediction records", identity="Evidence   /   Prediction records",
     ),
 )
 WORKSPACES_BY_KEY = {workspace.key: workspace for workspace in WORKSPACES}

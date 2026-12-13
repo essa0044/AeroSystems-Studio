@@ -35,15 +35,17 @@ Done since this page was first written: the wing study's speed margin (ENG-AERO-
 
 The shared branch includes the survey scenario version check (FS-6) and the desktop shell work through commit `f3f339f`. Exercise them by saving and reopening a Survey flight scenario and pressing F1 in each workspace. The Help menu includes the third-party notices.
 
-### Prediction records (3.1)
+### Reconciliation report (3.3)
 
-Let a student record a prediction with its uncertainty, model version and configuration fingerprint before a test. Attach measurements to that record and preserve the original prediction for comparison. [Phase 3 scope](roadmap.md#phase-3--predict-test-reconcile)
+Build the report on prediction records: predicted-versus-measured plots, bias and RMSE with one condition withheld, and a differences-and-improvements table that maps to the Design/Build/Fly rubric, exported as HTML or PDF. A teammate must be able to reproduce every number from the exported bundle. `predictions.compare()` already gives each attached measurement's band position and predicted-minus-measured error with its unit. The importers (3.2) need redistributable public sample files chosen by the maintainers. [Phase 3 scope](roadmap.md#phase-3--predict-test-reconcile) · [Prediction records](prediction-records.md)
 
 ### Private Windows build review (1.7)
 
 On a clean Windows x64 machine, follow the download guide for a successful **Package Studio for Windows** run. Open the extracted executable and use the offline guides, try a trainer comparison and export the measured battery exercise. Record the ZIP's version and commit alongside the checks. The workflow smoke test exercises the extracted build on a Windows runner before upload. [Windows download guide](windows-download.md) · [First experiments](first-experiments.md)
 
 ## Recently completed
+
+**Prediction records (3.1)** let a student save an uncertainty ensemble before a test and attach measurements afterwards. The record's SHA-256 detects edits to the prediction, and each measurement is chained to it. Opening a record re-runs the ensemble and reports whether it reproduces exactly, within floating-point rounding or not at all. `ENSEMBLE_VERSION` in `aerostudio/uncertainty.py` must increase whenever ensemble results change for the same inputs and seed. [Record the outage prediction](prediction-records.md)
 
 **CG envelope and pitch inertia (2.4)** adds a live loading check to Configuration and a component-by-component explanation in Explore model. The loading bench puts a 69 kg test mass at 6.45 m. The resulting CG is exactly at the 3.45 m aft limit with 2,235.6 kg·m² pitch inertia. [Loading bench](../examples/cg-loading-bench.json) · [Worked calculation](mass-properties.md)
 **DC feeder (2.3)** adds a selectable constant-power regulated branch. It separates source and load currents, derives loop length from source and load stations, and reports copper and converter losses. For the 12 V to 5 V example with 9.52 W at the instrument, 80% efficiency and 0.10 Ω loop resistance, the rail supplies 1.904 A, the source supplies 1.00 A and the converter input is 11.90 V. [Feeder example and equations](dc-feeder.md)

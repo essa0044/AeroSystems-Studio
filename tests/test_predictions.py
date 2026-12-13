@@ -330,7 +330,7 @@ class ComparisonTests(RecordTestCase):
 
 
 class ReproductionTests(RecordTestCase):
-    def test_uncertainty_guide_example_reproduces_exactly(self):
+    def test_uncertainty_guide_example_reproduces_exactly_with_the_documented_numbers(self):
         self.save(samples=512)
         record = predictions.load_record(self.path)
         reproduction = predictions.reproduce(record)
@@ -343,6 +343,19 @@ class ReproductionTests(RecordTestCase):
                                    "peak_temp_c": (30.62, 34.81, 40.21, 512),
                                    "energy_unserved_wh": (0.0, 17.37, 71.62, 512),
                                    "final_soc_pct": (0.0, 0.0, 19.97, 512)})
+        # The prediction records guide quotes these bands and the worked comparison of 37.5 min.
+        guide = (ROOT / "docs" / "prediction-records.md").read_text(encoding="utf-8")
+        for text in ("time to empty 34.11–44.45 min, median 39.67 min, from the 331 of 512 runs",
+                     "peak bay temperature 30.62–40.21 °C, median 34.81 °C",
+                     "unserved energy 0–71.62 Wh, median 17.37 Wh", "final battery charge 0–19.97 %, median 0 %",
+                     "181 runs were still charged"):
+            self.assertIn(text, guide)
+        data = copy.deepcopy(record.data)
+        data["measurements"] = [{"outcome": "time_to_empty_min", "value": 37.5, "unit": "min", "recorded_utc": LATER,
+                                 "origin": ORIGIN, "method_note": "Illustrative", "file": None, "sha256": "0" * 64}]
+        row = predictions.compare(Record(data))[0]
+        self.assertEqual(row.status, "Inside band")
+        self.assertIn(f"**Median − measured** is {row.error:+.3g} min.", guide)
 
     def test_rounding_and_mismatch_tiers_use_explicit_tolerances(self):
         _, result, record = self.save()
