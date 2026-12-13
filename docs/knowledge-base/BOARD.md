@@ -43,7 +43,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 ## Needs Essa
 
-- **PR #4:** all of its commits are on `main` (e75715c), so close it when you like. Nothing in it is missing from `main`.
 - **`main`:** it holds every branch's work since 13 December (e75715c). Still to do: tag v0.3.0 (the roadmap proposes 4711275), close PR #1 and #2 if GitHub has not marked them merged, and choose the next version. See [decisions for the owner](../next-steps.md#decisions-for-the-owner). With a release and versioning rule for `AGENTS.md` (your call), this closes SHELL-22; its screenshot and naming rules are in `AGENTS.md` and `CONTRIBUTING.md` (5680b30).
 - **Branches:** delete `claude/wip-flight-turn`, which is superseded with nothing left to salvage, and the merged `codex/phase-1-survey-and-shell`.
 - **Decisions:** the licence (SHELL-02, ENG-LIC-1), the battery capacity above the fitted current (SC-15), and whether to adopt the formatter (SHELL-11).
