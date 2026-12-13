@@ -40,7 +40,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 ---
 ## Core systems model
 
-### model — `aerostudio/model.py` (616 lines)
+### model — `aerostudio/model.py` (640 lines)
 - **Purpose:** the single source of truth for aircraft project, scenario, mass properties, the electrical/thermal solver and project I/O (AGENTS.md).
 - **Dataclasses:** `:58 Component` (id, kind, label, station_m, enabled, mass_kg/power_w/generation_w/capacity_wh overrides or None, load_bus, load_priority 1–3, load_phases, load_time_band, override_note "" or ≤240 characters, saved only when non-empty, SC-08); `:76 Scenario` (duration_min 45, ambient_c 20, fault "None", fault_min 15); `:84 Project` (name, components, scenario, emergency_target_min 30); `:92 MassProperties`; `:108 Metrics`; `:118 Sample` (time_min, soc_pct, temp_c, demand_w, supply_w, unserved_w); `:128 Run` (samples, peak_temp_c, energy_unserved_wh, final_soc_pct, battery_flows_w, battery_warnings); `:313 BusState`.
 - **Constants:** `:34 SCHEMA_VERSION=3` (a project without override notes still saves as 2), `:53 SOLVER_VERSION=2`, `:54 FAULTS`, `:35-37 LOAD_BUSES/LOAD_PHASES/LOAD_TIME_BANDS`, `:41-47` airframe (690 kg, CG 3.15 m, length 8 m, limits 2.85/3.45 m, pitch radius 1.5 m), `:48 THERMAL_CAPACITY_J_K=8000`, `:49 PASSIVE_COOLING_W_K=4`, `:50 SAMPLE_STEP_MIN=0.5`.
@@ -120,7 +120,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Purpose:** kinematic wind-triangle lane keeping with four steering strategies, four wind fields and three layouts.
 - **Key:** `:48-50 STRATEGIES/WINDS/LAYOUTS`, `:51-55` step 1 s, heading response 8 s, line-tracking step 0.25 s, lookahead 150 m, 3°/s, `:60 SETTLE_DWELL_S`, `:66 WIND_PEAK_EAST_MPS`, `:68 WIND_LAW_VERSION=1`, `:69 COMPARISON_COLUMNS` (11 columns, ending with `aircraft_peak_cross_track_m` and `aircraft_rms_cross_track_m`), `:75 SurveyCase`, `:85 SurveySample`, `:106 SurveyResult` (`track_max_cross_track_m`, `track_rms_cross_track_m`), `:125 LaneMetrics`, `:139 model_parameters()`, `:173 _wind()`, `:184 _crab_angle()`, `:256 run_survey()`, `:269 compare_strategies()`, `:297 lane_metrics()`, `:339 comparison_rows()`.
 - **Gotchas:** Scenario files of schema 2 record WIND_LAW_VERSION through `model_parameters()`; schema 1 files carry no model settings. Pooled max/RMS includes t=0 and all aircraft; `SurveyResult.track_max_cross_track_m` and `track_rms_cross_track_m` give per-aircraft values (FS-7). The model is accurate to within 0.1 m of RK4 over 300 s.
-- **Used by:** survey_panel. **Tests:** test_survey (19), test_survey_panel (26).
+- **Used by:** survey_panel. **Tests:** test_survey (19), test_survey_panel (27).
 
 ### aero_lab — `aerostudio/aero_lab.py` (435)
 - **Purpose:** ISA troposphere + UIUC E387 polars (5 runs, Re about 60k–460k) + Glauert lifting line for a rectangular wing.
@@ -150,7 +150,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `viewport` (473) | `:95 _aircraft()`, `:191 aircraft_faces()`, `:196 AircraftViewport` | theme | indirect |
 | `flight_panel` (570) | `:26 _FlightJob` (an unexpected error is logged, SHELL-15), `:71 channel_values()`, `:133 FlightPanel` (`:327 set_payload`, `:398 start_comparison`, `:421 _launch`, `:548 _export`) | flight, flight_replay | test_flight_panel |
 | `flight_replay` (389) | `:17 cub_faces()`, `:93 _FlightView`, `:256 FlightReplay` (`:335 _seek`) | flight, viewport | test_flight_replay |
-| `survey_panel` (1190, largest) | `:69 _expected_errors()`, `:78 _scenario_warnings()`, `:110 BASELINE_LANE`, `:111 LANE_MATCH_M`, `:158 _TransectMap` (`:191 lane_lines()`: current and baseline planned lanes, a baseline lane within `LANE_MATCH_M` of a current one is not drawn again; the legend shows "Baseline lane" only when baseline lanes are drawn), `:423 _ErrorChart`, `:567 SurveyPanel` (`:811 _rebuild`, `:1008 _update_comparison`, `:1036 export_comparison`, `:1088 save_scenario`, `:1120 open_scenario`; the comparison readout labels the pooled peak/RMS and adds a per-aircraft line, `_describe_comparison()` `:1059`) | survey | test_survey_panel |
+| `survey_panel` (1196, largest) | `:69 _expected_errors()`, `:78 _scenario_warnings()`, `:110 BASELINE_LANE`, `:111 LANE_MATCH_M`, `:158 _TransectMap` (`:191 lane_lines()`: current and baseline planned lanes, a baseline lane within `LANE_MATCH_M` of a current one is not drawn again; the legend shows "Baseline lane" only when baseline lanes are drawn), `:423 _ErrorChart`, `:567 SurveyPanel` (`:811 _rebuild`, `:1008 _update_comparison`, `:1036 export_comparison`, `:1088 save_scenario`, `:1120 open_scenario`; the comparison readout labels the pooled peak/RMS and adds a per-aircraft line, `_describe_comparison()` `:1059`) | survey | test_survey_panel |
 | `library_panel` (292) | `:81 LibraryPanel` (`install_requested`) | catalogue.provenance, CATALOG | test_library_panel |
 | `load_panel` (380) | `:138 LoadPanel` (`:318 commit_pending`, `:329 _render_case`) | load_analysis | test_load_panel |
 | `feeder_panel` (199) | `:35 FeederPanel` (`:110 bind`, `:187 export_csv`) | dc_feeder | test_feeder_panel |

@@ -1129,6 +1129,12 @@ class SurveyPanel(QWidget):
             if len(payload) > 65536:
                 raise ValueError("Survey files must be 64 KiB or smaller.")
             data = json.loads(payload)
+            if isinstance(data, dict) and "type" not in data and "components" in data:
+                # Aircraft projects are .json files too, and they carry no type field (SHELL-21).
+                raise ValueError(
+                    "This file is an aircraft project, not a survey scenario. "
+                    "Open it with Project → Open project…"
+                )
             if (
                 not isinstance(data, dict)
                 or data.get("type") != "aerostudio.survey"

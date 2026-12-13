@@ -607,6 +607,9 @@ def load_project(path: str | Path) -> Project:
 
 def project_from_data(data) -> Project:
     """Build a validated project from project-file content, migrating schema 1. The data is not modified."""
+    if isinstance(data, dict) and data.get("type") == "aerostudio.survey":  # scenarios are .json too (SHELL-21)
+        raise ValueError("This file is a survey scenario, not an aircraft project. "
+                         "Open it in the Survey flight workspace with Scenario → Open survey scenario…")
     if not isinstance(data, dict) or type(data.get("schema_version")) is not int:
         raise ValueError("Unsupported project file version.")
     version = data["schema_version"]

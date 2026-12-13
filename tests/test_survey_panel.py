@@ -181,6 +181,14 @@ class SurveyPanelTests(unittest.TestCase):
                 self.assertIn(message, text)
                 self.assertEqual(p.result, before)
 
+    def test_an_aircraft_project_names_the_project_menu(self):
+        """An aircraft project is a .json file too; opened here it got the scenario error with no hint (SHELL-21)."""
+        before = self.panel.result
+        project = Path(__file__).resolve().parents[1] / "examples" / "survey-generator-outage.json"
+        self.assertEqual(self._open(project.read_bytes()), "Could not open scenario. This file is an aircraft project, "
+                         "not a survey scenario. Open it with Project → Open project…")
+        self.assertEqual(self.panel.result, before)
+
     def test_non_finite_saved_errors_warn_instead_of_verifying(self):
         good = self._saved()
         text = json.dumps(good).replace(

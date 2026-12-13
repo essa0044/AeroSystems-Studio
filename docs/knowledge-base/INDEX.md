@@ -7,7 +7,7 @@ This is a token-efficient map of the code for people and their Codex/Claude agen
 | --- | --- |
 | Built from | `claude/phase1-stabilisation` @ `372bbee7d69e6ca79497cc7ea1f97e7bc2696ccd` (2026-12-13) |
 | Verified at build | 340 tests OK, start-up smoke OK, ruff clean (tests.md §6) |
-| Refreshed | 2026-12-13: cards updated for ENG-STR-2, ENG-STR-3, ENG-TEST-1, SHELL-16, SHELL-09, FS-7, FS-9, SC-06, SHELL-19, SHELL-12, SHELL-22, SHELL-15, SHELL-20, SHELL-02, ENG-LIC-1, SC-09, SC-08 and SC-07; 461 tests OK, ruff clean, 96% coverage |
+| Refreshed | 2026-12-13: cards updated for ENG-STR-2, ENG-STR-3, ENG-TEST-1, SHELL-16, SHELL-09, FS-7, FS-9, SC-06, SHELL-19, SHELL-12, SHELL-22, SHELL-15, SHELL-20, SHELL-02, ENG-LIC-1, SC-09, SC-08, SC-07 and SHELL-21; 463 tests OK, ruff clean, 96% coverage |
 | Root files | `LICENSE` (all rights reserved; third-party data and libraries keep their own licences) |
 | Files | INDEX.md, [BOARD.md](BOARD.md) (who is doing what), modules.md, domain.md, ui.md, tests.md, graph_semantic.json (hand-edited), kg.py. `graph.json` is generated and not committed |
 | Branches | On `main`, which every session works from since 13 December 2026 and which holds all earlier branches' work. Read the live board with `git show origin/main:docs/knowledge-base/BOARD.md` |
@@ -53,7 +53,7 @@ Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. Run tests f
 | `aerostudio/data/` | `equipment.json` (30 catalogue entries, 16 sources). `measured-battery-reference.csv` (NASA RW3 runs 3, 5, 945). `uiuc_e387/` (E387C.DRG + GPL.TXT, MANIFEST.TXT, README03.TXT) |
 | `aerostudio/assets/` | SVG arrows and check mark, home preview PNGs |
 | `examples/` | Projects: survey-nominal (schema 1), survey-generator-outage (1), instrumentation-bench (1), two-bus-survey (2), battery-temperature-bench (2), cg-loading-bench (2). Survey scenario: survey-crosswind-comparison (survey schema 1) |
-| `tests/` | 47 `test_*.py` (461 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
+| `tests/` | 47 `test_*.py` (463 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
 | `tools/` | `screenshots.py` renders the README screenshots from the real Studio window (offscreen, 1440×900 and 1440×1080) |
 | `tools/windows/` | PyInstaller `studio.spec`, `studio_boot.py`, `package_smoke.py` (`--package-smoke`), pinned build requirements |
 | `docs/` | User guides, `roadmap.md`, `next-steps.md`, `review-2026-12.md`, `market-study.md`, `model-evidence.md`, this KB |

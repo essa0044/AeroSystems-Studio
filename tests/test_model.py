@@ -353,6 +353,14 @@ class LoadMessageTests(unittest.TestCase):
                          f"This project file has schema version 0, older than this Studio reads (1 to {SCHEMA_VERSION}).")
         self.assertEqual(self.message(lambda d: d.update(schema_version="2")), "Unsupported project file version.")
 
+    def test_a_survey_scenario_names_the_survey_flight_workspace(self):
+        """A survey scenario is a .json file too; opened as a project it got a project error with no hint (SHELL-21)."""
+        scenario = json.loads((EXAMPLES / "survey-crosswind-comparison.json").read_text(encoding="utf-8"))
+        with self.assertRaises(ValueError) as caught:
+            project_from_data(scenario)
+        self.assertEqual(str(caught.exception), "This file is a survey scenario, not an aircraft project. Open it in "
+                         "the Survey flight workspace with Scenario → Open survey scenario…")
+
     def test_names_are_checked_by_unicode_category(self):
         data = copy.deepcopy(self.data)
         data["name"] = "Survey\u00a0aircraft"
