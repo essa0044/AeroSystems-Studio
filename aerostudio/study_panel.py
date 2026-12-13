@@ -9,7 +9,7 @@ from PySide6.QtCore import QObject, QRectF, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLineEdit,
-                               QScrollArea, QTableWidget, QTableWidgetItem,
+                               QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from . import charts, model
@@ -45,10 +45,24 @@ class _Job(QRunnable):
             self.signals.done.emit(self.serial, result, "")
 
 
+class _Cell(QTableWidgetItem):
+    """A results cell that sorts by its value, not its text (review finding SHELL-20).
+
+    The Case cell's value is the case's index in the study, so a row keeps its case when the table is sorted.
+    """
+
+    def __init__(self, text, value):
+        super().__init__(text)
+        self.setData(Qt.ItemDataRole.UserRole, value)
+
+    def __lt__(self, other):
+        return self.data(Qt.ItemDataRole.UserRole) < other.data(Qt.ItemDataRole.UserRole)
+
+
 class _ResponsePlot(QWidget):
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(190)
+        self.setMinimumHeight(150)  # still readable; the reader can give the cases the rest of the card
         self.study = self.match = None
         self.index = 0
         self.field = "temp_c"
@@ -167,17 +181,32 @@ class StudyPanel(QWidget):
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(["Case", "Ambient", "Fault onset", "Peak bay", "Final charge", "Unserved"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        # Qt's default indicator would sort by Case, descending: keep the run order until a heading is clicked.
+        self.table.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        self.table.setSortingEnabled(True)
         self.table.verticalHeader().hide()
+        self.table.verticalHeader().setDefaultSectionSize(self.table.fontMetrics().height() + 8)  # compact: 64 cases
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setAccessibleName("Case comparison")
         self.table.setMinimumHeight(90)
-        self.table.setMaximumHeight(165)
-        data.addWidget(self.table)
         self.table.currentCellChanged.connect(self.render_case)
+        chart = QWidget()
+        chart_column = QVBoxLayout(chart)
+        chart_column.setContentsMargins(0,0,0,0)
+        chart_column.setSpacing(data.spacing())
+        # The reader divides the card between the cases and their chart (review finding SHELL-20).
+        split = QSplitter(Qt.Orientation.Vertical)
+        split.setChildrenCollapsible(False)
+        split.setHandleWidth(data.spacing())
+        split.addWidget(self.table)
+        split.addWidget(chart)
+        split.setStretchFactor(0, 1)
+        split.setStretchFactor(1, 1)
+        data.addWidget(split, 1)
         channel_row = QHBoxLayout()
-        data.addLayout(channel_row)
+        chart_column.addLayout(channel_row)
         self.channel = QComboBox()
         for key,(title,unit) in CHANNELS.items():
             self.channel.addItem(f"{title} ({unit})", key)
@@ -189,11 +218,11 @@ class StudyPanel(QWidget):
         channel_row.addWidget(self.import_btn)
         channel_row.addWidget(self.clear)
         self.plot = _ResponsePlot()
-        data.addWidget(self.plot, 1)
+        chart_column.addWidget(self.plot, 1)
         self.notes = label("", "muted")
         self.notes.setWordWrap(True)
         self.notes.setTextFormat(Qt.PlainText)
-        data.addWidget(self.notes)
+        chart_column.addWidget(self.notes)
         self.channel.currentIndexChanged.connect(self.render_case)
 
     @staticmethod
@@ -268,35 +297,47 @@ class StudyPanel(QWidget):
         self.study = result
         self.trace = None
         self.table.blockSignals(True)
+        self.table.setSortingEnabled(False)  # or setItem() would move a row as soon as its sort column is filled
         self.table.setRowCount(len(result.cases))
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         for row, c in enumerate(result.cases):
-            values = [c.key, f"{c.scenario.ambient_c:g} °C",
-                      f"{c.scenario.fault_min:g} min" if c.scenario.fault != "None" else "—",
-                      f"{c.run.peak_temp_c:.1f} °C", f"{c.run.final_soc_pct:.1f}%" if c.has_storage else "N/A",
-                      f"{c.run.energy_unserved_wh:.2f} Wh"]
-            for col, value in enumerate(values):
-                self.table.setItem(row,col,QTableWidgetItem(value))
+            cells = [(c.key, row), (f"{c.scenario.ambient_c:g} °C", c.scenario.ambient_c),
+                     (f"{c.scenario.fault_min:g} min" if c.scenario.fault != "None" else "—", c.scenario.fault_min),
+                     (f"{c.run.peak_temp_c:.1f} °C", c.run.peak_temp_c),
+                     (f"{c.run.final_soc_pct:.1f}%" if c.has_storage else "N/A", c.run.final_soc_pct),
+                     (f"{c.run.energy_unserved_wh:.2f} Wh", c.run.energy_unserved_wh)]
+            for col, (text, value) in enumerate(cells):
+                item = _Cell(text, value)
+                if col:
+                    item.setTextAlignment(right)
+                self.table.setItem(row,col,item)
+        self.table.setSortingEnabled(True)  # sorts the new rows by the heading the reader last chose, if any
         self.table.setCurrentCell(0,0)
         self.table.blockSignals(False)
         self.refresh_status()
         self.render_case()
 
+    def case_index(self):
+        """Index in the study of the selected row's case, or None. Rows move when the table is sorted."""
+        item = self.table.item(self.table.currentRow(), 0)
+        return None if self.study is None or item is None else item.data(Qt.ItemDataRole.UserRole)
+
     def render_case(self, *args):
         if not hasattr(self,"plot"):
             return
         self.match = None
-        row = self.table.currentRow()
-        active = self.study is not None and 0 <= row < len(self.study.cases)
+        index = self.case_index()
+        active = index is not None
         self.plot.study = self.study if active else None
         self.plot.field = field = self.channel.currentData()
-        self.plot.index = row
+        self.plot.index = index if active else -1
         self.plot.match = None
         for widget in (self.inspect,self.export,self.import_btn):
             widget.setEnabled(active)
         self.clear.setVisible(self.trace is not None)
         message = ""
         if active:
-            c = self.study.cases[row]
+            c = self.study.cases[index]
             unit = CHANNELS[field][1]
             condition = {"temp_c": f"Bay above {self.study.recipe.max_temp_c:g} °C",
                          "soc_pct": f"Charge below {self.study.recipe.min_soc_pct:g}%",
@@ -323,8 +364,9 @@ class StudyPanel(QWidget):
         self.plot.update()
 
     def inspect_case(self):
-        if self.study and self.table.currentRow() >= 0:
-            c = self.study.cases[self.table.currentRow()]
+        index = self.case_index()
+        if index is not None:
+            c = self.study.cases[index]
             snapshot = replace(self.study.aircraft, scenario=c.scenario)
             ModelInspector(snapshot, mode="systems", run=c.run, parent=self).exec()
 
@@ -335,7 +377,7 @@ class StudyPanel(QWidget):
         if path:
             try:
                 trace = read_trace(path, field)
-                match_trace(self.study.cases[self.table.currentRow()], field, trace)
+                match_trace(self.study.cases[self.case_index()], field, trace)
             except (ValueError, OSError, csv.Error) as err:
                 warn(self, "Trace import failed", str(err))
                 return
@@ -352,7 +394,7 @@ class StudyPanel(QWidget):
             return
         comparison = None
         if self.match is not None:
-            c = self.study.cases[self.table.currentRow()]
+            c = self.study.cases[self.case_index()]
             comparison = c.key, self.channel.currentData(), self.match
         try:
             export_study(self.study, path, comparison)

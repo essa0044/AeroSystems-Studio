@@ -76,6 +76,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - The architecture node tooltip, the user guides and the README workspace table use the workspace and menu names the app shows (SHELL-19). Tests check the tooltip and the README table against the workspace registry.
 - The README screenshots show the current Studio (15 workspaces, v0.3.0), and the unused `docs/workbench.png` is gone (SHELL-12). AGENTS.md and CONTRIBUTING.md give the workspace-naming and screenshot rules (SHELL-22).
 - When a trade study stops on an error that the solver does not expect, Trade studies logs the traceback, says "An unexpected solver error occurred.", keeps the previous results and lets you run the study again (SHELL-15). Run study used to stay disabled, with "Running the case matrix…" on screen. A failure with an empty message is no longer taken for a result.
+- Trade studies no longer holds its case table to about four rows. The table and the response chart share the results card, divided by a handle you can drag, and the table's rows are more compact: at the default window size it shows about seven rows of a 64-case matrix, and more in a larger window. Numbers are right-aligned, and clicking a column heading sorts the cases by value rather than as text, with the chart, Explore case, the bench comparison and the export following the selected case (SHELL-20).
 
 ### Tests
 

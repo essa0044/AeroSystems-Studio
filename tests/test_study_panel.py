@@ -8,13 +8,20 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEventLoop, QTimer
-from PySide6.QtWidgets import QApplication, QFileDialog
+from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFileDialog, QSplitter
 
 from aerostudio import model
 from aerostudio.study_panel import StudyPanel
 
 UNEXPECTED = "An unexpected solver error occurred."
+
+
+def whole_rows(table):
+    """Rows the table shows in full, from the top of its viewport."""
+    height = table.viewport().height()
+    return sum(table.rowViewportPosition(row) + table.rowHeight(row) <= height for row in range(table.rowCount()))
 
 
 class StudyPanelTests(unittest.TestCase):
@@ -60,6 +67,15 @@ class StudyPanelTests(unittest.TestCase):
         self.panel.run_button.click()
         self.wait_for_study()
         return self.panel.study
+
+    def click_heading(self, column):
+        header = self.panel.table.horizontalHeader()
+        x = header.sectionViewportPosition(column) + header.sectionSize(column) // 2
+        QTest.mouseClick(header.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         QPoint(x, header.height() // 2))
+
+    def keys(self):
+        return [self.panel.table.item(row, 0).text() for row in range(self.panel.table.rowCount())]
 
     def test_run_change_inputs_import_measurements_and_export_frozen_results(self):
         p = self.panel
@@ -159,3 +175,89 @@ class StudyPanelTests(unittest.TestCase):
         self.assertIsNone(p.study)
         self.assertTrue(p.run_button.isEnabled())
         self.assertFalse(p.table.signalsBlocked())
+
+    def test_a_64_case_study_gets_a_resizable_share_of_the_page(self):
+        # Review finding SHELL-20: setMaximumHeight(165) showed about four of up to 64 rows.
+        p = self.panel
+        p.resize(1100, 760)
+        study = self.run_matrix("-30, -20, -10, 0, 10, 20, 30, 40", "0, 5, 10, 15, 20, 25, 30, 35")
+        self.assertEqual(len(study.cases), 64)
+        table = p.table
+        split = table.parentWidget()
+        self.assertIsInstance(split, QSplitter)
+        self.assertEqual(split.orientation(), Qt.Orientation.Vertical)
+        self.assertTrue(split.isAncestorOf(p.plot))
+        self.assertFalse(split.childrenCollapsible())
+        self.app.processEvents()
+        shown = whole_rows(table)
+        self.assertGreaterEqual(shown, 8)
+        split.setSizes([sum(split.sizes()), 0])  # the handle dragged down as far as it goes
+        self.app.processEvents()
+        self.assertGreater(whole_rows(table), shown)
+        self.assertEqual(p.plot.height(), p.plot.minimumHeight())  # the chart keeps its minimum
+        split.setSizes([0, sum(split.sizes())])  # and up
+        self.app.processEvents()
+        self.assertEqual(table.height(), table.minimumHeight())
+        self.assertGreater(p.plot.height(), p.plot.minimumHeight())
+
+    def test_numbers_are_right_aligned(self):
+        p = self.panel
+        self.run_matrix("20", "5")
+        for column in range(p.table.columnCount()):
+            with self.subTest(column=p.table.horizontalHeaderItem(column).text()):
+                aligned = Qt.AlignmentFlag(p.table.item(0, column).textAlignment())
+                self.assertEqual(bool(aligned & Qt.AlignmentFlag.AlignRight), column > 0)
+
+    def test_sorting_orders_values_by_number_and_rows_keep_their_case(self):
+        # Review finding SHELL-20: the table could not be sorted, and every action took the row number as the case.
+        p = self.panel
+        study = self.run_matrix("30, -10, 5, 0", "0, 20")
+        self.assertEqual(self.keys(), [c.key for c in study.cases])  # run order until a heading is clicked
+        text = {p.table.item(row, 0).text(): [p.table.item(row, column).text() for column in range(6)]
+                for row in range(len(study.cases))}
+
+        def ordered(value, reverse=False):
+            return [c.key for c in sorted(study.cases, key=value, reverse=reverse)]
+
+        coldest = ordered(lambda c: c.scenario.ambient_c)
+        hottest = ordered(lambda c: c.run.peak_temp_c, reverse=True)
+        # Guards: coldest first is not the run order, and as text "30 °C" would sort before "5 °C" and "5.5 °C"
+        # before "45.5 °C".
+        self.assertNotEqual(coldest, self.keys())
+        self.assertNotEqual(coldest, sorted(text, key=lambda key: text[key][1]))
+        self.assertNotEqual(hottest, sorted(text, key=lambda key: text[key][3], reverse=True))
+        self.click_heading(1)
+        self.assertEqual(self.keys(), coldest)
+        self.click_heading(3)
+        self.assertEqual(self.keys(), ordered(lambda c: c.run.peak_temp_c))  # a new heading sorts up first
+        self.click_heading(3)  # and a second click reverses it
+        self.assertEqual(self.keys(), hottest)
+
+        p.table.setCurrentCell(0, 0)
+        case = next(c for c in study.cases if c.key == hottest[0])
+        self.assertEqual(p.plot.index, study.cases.index(case))
+        self.assertTrue(p.notes.text().startswith(f"{case.key} in teal"), p.notes.text())
+        with patch("aerostudio.study_panel.ModelInspector") as inspector:
+            p.inspect.click()
+        self.assertIs(inspector.call_args.kwargs["run"], case.run)
+        self.assertIs(inspector.call_args.args[0].scenario, case.scenario)
+        with tempfile.TemporaryDirectory() as folder:
+            trace = Path(folder)/"sensors.csv"
+            rows = "".join(f"{s.time_min},{s.temp_c-1}\n" for s in case.run.samples[:3])
+            trace.write_text("time_min,temp_c\n" + rows, encoding="utf-8")
+            with patch.object(QFileDialog, "getOpenFileName", return_value=(str(trace), "")):
+                p.import_btn.click()
+            self.assertAlmostEqual(p.match.bias, 1)  # matched against the selected case, not the first one
+            target = Path(folder)/"sorted.zip"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+                p.export.click()
+            with zipfile.ZipFile(target) as z:
+                self.assertEqual(json.loads(z.read("comparison.json"))["case"], case.key)
+
+        rerun = self.run_matrix("-10, 5, 30, 0", "0")  # a new study keeps the reader's order
+        by_peak = sorted(rerun.cases, key=lambda c: c.run.peak_temp_c, reverse=True)
+        self.assertEqual(self.keys(), [c.key for c in by_peak])
+        self.assertEqual(p.table.currentRow(), 0)
+        self.assertEqual(p.plot.index, rerun.cases.index(by_peak[0]))  # C03, the 30 °C case
+        self.click_heading(0)  # Case sorts up first too, which restores the run order
+        self.assertEqual(self.keys(), [c.key for c in rerun.cases])
