@@ -9,7 +9,7 @@ This is a token-efficient map of the code for people and their Codex/Claude agen
 | Verified at build | 340 tests OK, start-up smoke OK, ruff clean (tests.md §6) |
 | Refreshed | 2026-12-13: cards updated for ENG-STR-2, ENG-STR-3, ENG-TEST-1, SHELL-16, SHELL-09, FS-7, FS-9, SC-06, SHELL-19, SHELL-12 and SHELL-22; 426 tests OK, ruff clean, 95% coverage |
 | Files | INDEX.md, [BOARD.md](BOARD.md) (who is doing what), modules.md, domain.md, ui.md, tests.md, graph_semantic.json (hand-edited), kg.py. `graph.json` is generated and not committed |
-| Branches | Committed on `claude/roadmap-phase-1` and `claude/phase1-stabilisation`. On `claude/roadmap-phase-1` it also describes code that arrives with PR #4 (prediction records 3.1 and the fixes in [next steps](../next-steps.md#where-the-work-is)) |
+| Branches | On `main`, which every session works from since 13 December 2026 and which holds all earlier branches' work. Read the live board with `git show origin/main:docs/knowledge-base/BOARD.md` |
 
 ## Rules for agents
 - **Read INDEX.md before exploring the repo.** Then open only the anchored lines you need. Anchors are `path:line symbol()`; if a line has drifted, search for the symbol or run `python docs/knowledge-base/kg.py query <symbol>`.

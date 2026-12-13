@@ -4,7 +4,7 @@ Use one shared GitHub repository and one local clone per person. For a private r
 
 ## Start a change
 
-During Phase 1, both contributors share tested commits directly on `claude/roadmap-phase-1`. Follow the [Phase 1 handoff](docs/next-steps.md#how-to-pick-up-a-task) for the active workflow. The feature-branch example below applies when working against `main`.
+Everyone works from `main`. Claim a task on the [board](docs/knowledge-base/BOARD.md), then share tested commits directly on `main`. Follow the [hand-off](docs/next-steps.md#how-to-pick-up-a-task) for the active workflow. For a change that needs review before it lands, use the feature-branch example below.
 
 1. Choose a GitHub issue with a concrete outcome. Assign it to yourself so the other contributor can work independently. For example, one person can improve the electrical model while the other works on viewport selection.
 2. On your computer, clone the repository using the URL under GitHub’s **Code** button. Open the clone in Codex or Claude Code. The root agent guides point both tools to the same development instructions.

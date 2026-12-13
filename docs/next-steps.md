@@ -6,20 +6,20 @@ Last updated 13 December 2026. This page is the hand-off for everyone working on
 
 | Branch | State |
 | --- | --- |
-| `claude/roadmap-phase-1` | **Shared working branch.** It includes the guided experiments, Phase 2 electrical studies and the synthetic airframe’s mass properties (2.4). |
-| `claude/phase1-stabilisation` | Open pull request #4 into the shared branch, waiting for review: the exit-crash fix (SHELL-23), separate Windows and Ubuntu CI results (SHELL-24), the review fixes listed in the changelog, shared chart axes (SHELL-09), CI lint, coverage and start-up checks (SHELL-11) and prediction records (3.1). |
-| `codex/engineering-workbench` | The base of the active branch (4711275), already contained in it. |
-| `codex/flight-exploration` | Already contained in the active branch. |
-| `main` | Still at 327063c, behind every branch above. Merging waits for the owner (see the last section). |
-| `claude/wip-flight-turn` | Superseded. Its work, checked and corrected, landed on the active branch in f24d012 and 30d355f. Do not build on it. |
+| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It holds the work of every branch below except the superseded one. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
+| `claude/roadmap-phase-1` | The earlier shared branch, contained in `main`. No new work goes here. |
+| `claude/phase1-stabilisation` | Pull request #4. All of its commits are on `main`, and no new work goes here. |
+| `codex/engineering-workbench` | Contained in `main`. Its tip, 4711275, is the proposed v0.3.0 tag. |
+| `codex/flight-exploration` | Contained in `main`. |
+| `claude/wip-flight-turn` | Superseded. Its work, checked and corrected, landed in f24d012 and 30d355f. Do not build on it. |
 
 ## How to pick up a task
 
 1. Take one task from the list below and claim it on the [board](knowledge-base/BOARD.md), so that two sessions do not take the same one.
 2. Bring your local copy of the shared branch up to date before editing.
    ```bash
-   git switch claude/roadmap-phase-1
-   git pull --ff-only origin claude/roadmap-phase-1
+   git switch main
+   git pull --ff-only origin main
    ```
 3. Follow [AGENTS.md](../AGENTS.md): physical quantities carry units, parameter changes cite a source, result changes get regression tests, a change to `simulate()` results increases `SOLVER_VERSION`, and a change to `run_uncertainty()` results for the same inputs and seed increases `ENSEMBLE_VERSION`.
 4. Write the test first and check that it fails without your change. Then run the whole suite from the repository root:
@@ -28,7 +28,7 @@ Last updated 13 December 2026. This page is the hand-off for everyone working on
    ```
    For a UI change, also open the workspace and use the control you changed.
 5. In the same commit, update the changelog, and change the finding's status in the roadmap's review log and in its entry in the [code review](review-2026-12.md).
-6. Push tested commits directly with `git push origin claude/roadmap-phase-1` so both contributors see the latest work. If the remote has advanced, fetch, integrate your teammate’s commits, and rerun the tests before pushing.
+6. Push tested commits directly with `git push origin main` so every session sees the latest work. If the remote has advanced, fetch, integrate your teammate’s commits, and rerun the tests before pushing.
 
 ## Next tasks, in order
 
@@ -66,5 +66,5 @@ The workspace registry, project-change notification and public model functions f
 ## Decisions for the owner
 
 1. **Licence** for Studio's own code before public distribution. Private workflow artifacts are available to repository collaborators after a successful build. The UIUC airfoil data stays under GPL-2.0 and the UIUC terms.
-2. **Merging.** Fast-forward `main` to `codex/engineering-workbench` and tag v0.3.0, as the roadmap proposes. Then review `claude/roadmap-phase-1` as a pull request into `main`.
+2. **Release tag.** `main` holds all the work since 13 December 2026 (e75715c). Tag v0.3.0 at 4711275, as the roadmap proposes, and choose the next version.
 3. **Clean-up.** Delete the superseded branch `claude/wip-flight-turn`.
