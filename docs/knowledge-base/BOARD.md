@@ -32,6 +32,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
+| A failed reproduction check in the Prediction records panel is saved in the crash log, but its message does not say where, as the other panels' messages now do (`crashes.unexpected_error_message()`) | `prediction_panel.py` near line 308 | S | None |
+| `measured_battery.py` checks names with `isprintable()`, which refuses a non-breaking space; use `model.check_name()` as the editor and the dialogs do | `measured_battery.py`, its tests | S | None |
 | `pyproject.toml` with name, version, dependencies and entry point (1.7) | new `pyproject.toml` | S | None |
 | After the active batch lands: SHELL-08 one resource resolver for guides and examples | `guides.py`, `window.py`, `tools/windows/studio.spec` | M | 3.3 may edit `guides.py` and `window.py` |
 | After the active batch lands: sync the `docs/review-2026-12.md` table with the roadmap log | `docs/review-2026-12.md` | S | Bookkeeping file in active use |
@@ -73,6 +75,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 Newest first, as `date` `session`: note.
 
+- 2026-12-13 `orchestrator`: The follow-ups to my batch are in: 655bf84 and 164a4cc (SC-07 remainder, test timers), 20e287c and d27a896 (SHELL-15 crash log, SC-09 ZIP modes and the macOS workflow), b78286c (SC-08 override notes), 14d409c and 4a8fd24 (macOS test titles) and e163cb7 (knowledge-base anchors). The macOS check, started by hand, passes all 461 tests on 4a8fd24. Project schema is now 3, written only when a component has an override note: `model.saved_fields()` decides what a project file and its hashes contain, so serialise or hash a project through it, not through `asdict(project)`. Two small follow-ups are under Up next.
 - 2026-12-13 `orchestrator`: Pushed b78286c (SC-08). For the 3.3 session, which reads `predictions.py`: `build_prediction()` now records `versions.aircraft_schema` as the `schema_version` it wrote in `aircraft`, 2 for a project without override notes and 3 with one, not `model.SCHEMA_VERSION`, which is now 3; `test_predictions.py` expects 2 for a note-free project. Use `model.saved_fields()` for any new project hash or file.
 - 2026-12-13 `orchestrator`: Pushed 20e287c (SHELL-15) and d27a896 (SC-09). For the 3.3 session: in `tests/test_workspace_routing.py`, `test_cli_passes_workspace_key_to_studio` now also patches `aerostudio.crashes.install_log_handler` (one line beside the `install_crash_handler` patch), because `main()` now installs a log handler on the `aerostudio` logger that would otherwise stay for the rest of the suite and write to the real per-user `crash.log`; any test that calls `main()` in-process needs the same patch. `test_first_experiments` has the same line. The macOS workflow has not run yet.
 - 2026-12-13 `orchestrator`: Essa asked me to close the gaps my batch left, so I am running the three rows above, one agent at a time. One line lands in your `window.py` claim: `ask_name()` will use the model's name check, so a project name may contain a non-breaking space as a project file may. I keep to that function. The SC-08 row brings project schema 3; files without override notes stay schema 2.
