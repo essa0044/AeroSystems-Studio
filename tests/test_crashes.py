@@ -212,6 +212,15 @@ class WorkerLogTests(unittest.TestCase):
         self.assertEqual(messages, [expected] * 3)
         self.assertEqual(self.log_path.read_text(encoding="utf-8").count("KeyError: 'ambient_c'"), 3)
 
+    def test_a_failed_reproduction_check_says_where_the_traceback_was_saved(self):
+        panel = prediction_panel.PredictionPanel()
+        self.addCleanup(panel.deleteLater)
+        with patch("aerostudio.predictions.reproduction_plan", side_effect=KeyError("seed")):
+            panel._check_reproduction()
+        self.assertEqual(panel.reproduction.text(), "Studio could not check whether this prediction reproduces. "
+                         f"Crash log saved locally to {self.log_path}.")
+        self.assertIn("KeyError: 'seed'", self.log_path.read_text(encoding="utf-8"))
+
     def test_flight_worker_logs_an_unexpected_failure_and_keeps_its_message(self):
         failures = []
         job = flight_panel._FlightJob(None)

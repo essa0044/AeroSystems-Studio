@@ -308,7 +308,7 @@ class PredictionPanel(QWidget):
         except Exception:
             logging.getLogger(__name__).exception("Reproduction plan failed")
             self.plan = None
-            self.reproduction.setText("Studio could not check whether this prediction reproduces.")
+            self.reproduction.setText(crashes.unexpected_error_message("Studio could not check whether this prediction reproduces."))
             return
         if not self.plan.runnable:
             self.reproduction.setText(predictions.not_run(self.plan).message)
