@@ -1,0 +1,241 @@
+"""Studio's own unsaved-changes, project-name and file-error dialogs (review finding SHELL-11).
+
+The tests answer QMessageBox, QInputDialog and QFileDialog, never confirm_changes, so that each one runs
+the window's real confirm, ask-name, New, Rename, Open, Save and close code.
+"""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox, QPushButton
+
+from aerostudio import model
+from aerostudio.guides import ROOT
+from aerostudio.window import PROJECT_FILTER, Studio
+
+EXAMPLE = ROOT / "examples" / "two-bus-survey.json"
+CHOICES = QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel
+NAME_RULE = "Enter a project name of 1–160 printable characters."
+
+
+class ProjectDialogTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        # An unanswered modal dialog would wait for a click forever, so any dialog a test does not
+        # answer raises instead.
+        for owner, name in ((QMessageBox, "question"), (QMessageBox, "warning"), (QMessageBox, "exec"),
+                            (QInputDialog, "getText"), (QFileDialog, "getOpenFileName"),
+                            (QFileDialog, "getSaveFileName")):
+            unexpected = AssertionError(f"unexpected {owner.__name__}.{name}")
+            self.enterContext(patch.object(owner, name, side_effect=unexpected))
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.window = Studio()
+        self.window.show()
+        self.app.processEvents()
+
+    def tearDown(self):
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Discard):
+            self.window.close()
+        self.window.deleteLater()
+        self.app.processEvents()
+
+    def menu(self, text):
+        action = next(a for a in self.window.actions() if a.text() == text)
+        action.trigger()
+        self.app.processEvents()
+
+    def edit_mass(self, kg=12.34):
+        """Change the first installation's mass in the Configuration inspector."""
+        editor = self.window.editor
+        editor.parts.setCurrentRow(0)
+        editor.mass.setValue(kg)
+        self.assertTrue(self.window.dirty)
+        return editor.current
+
+    def answer_warnings(self):
+        """Answer each warning box for the rest of the test with OK, and list its title and text."""
+        shown = []
+
+        def answer(box):
+            shown.append((box.windowTitle(), box.text()))
+            return QMessageBox.Ok
+
+        self.enterContext(patch.object(QMessageBox, "exec", answer))
+        return shown
+
+    def test_save_answer_saves_before_starting_a_new_project(self):
+        path = self.folder / "aircraft.json"
+        self.window.path = path
+        part = self.edit_mass()
+        with (patch.object(QInputDialog, "getText", return_value=("Glider", True)) as ask,
+              patch.object(QMessageBox, "question", return_value=QMessageBox.Save) as question):
+            self.menu("New project…")
+        ask.assert_called_once_with(self.window, "New project", "Project name", text="Survey aircraft")
+        question.assert_called_once_with(self.window, "Unsaved project", "Save changes to this project?",
+                                         CHOICES, QMessageBox.Save)
+        saved = next(p for p in model.load_project(path).components if p.id == part.id)
+        self.assertEqual(saved.mass_kg, 12.34)
+        self.assertEqual(self.window.project.name, "Glider")
+        self.assertIsNone(self.window.path)
+        self.assertTrue(self.window.dirty, "the new project has not been saved")
+
+    def test_discard_answer_opens_another_project_without_saving(self):
+        path = self.folder / "aircraft.json"
+        self.window.path = path
+        self.edit_mass()
+        self.window.show_workspace("home")
+        open_button = next(b for b in self.window.home.findChildren(QPushButton) if b.text() == "Open project…")
+        with (patch.object(QFileDialog, "getOpenFileName", return_value=(str(EXAMPLE), PROJECT_FILTER)) as choose,
+              patch.object(QMessageBox, "question", return_value=QMessageBox.Discard) as question):
+            open_button.click()
+        choose.assert_called_once_with(self.window, "Open aircraft project", "", PROJECT_FILTER)
+        question.assert_called_once()
+        self.assertFalse(path.exists())
+        self.assertEqual(self.window.path, EXAMPLE)
+        self.assertEqual(self.window.project.name, "Two-bus survey aircraft")
+        self.assertFalse(self.window.dirty)
+
+    def test_cancel_answer_keeps_the_unsaved_project(self):
+        project = self.window.project
+        self.edit_mass()
+        with (patch.object(QInputDialog, "getText", return_value=("Glider", True)),
+              patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel) as question):
+            self.menu("New project…")
+        question.assert_called_once()
+        self.assertIs(self.window.project, project)
+        self.assertTrue(self.window.dirty)
+        self.assertTrue(self.window.windowTitle().startswith("*Survey aircraft"))
+
+    def test_close_is_ignored_on_cancel_and_accepted_on_discard(self):
+        self.edit_mass()
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel):
+            self.assertFalse(self.window.close())
+        self.assertTrue(self.window.isVisible())
+        self.assertTrue(self.window.dirty)
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Discard):
+            self.assertTrue(self.window.close())
+        self.assertFalse(self.window.isVisible())
+
+    def test_close_with_save_answer_asks_where_to_save_a_new_project(self):
+        path = self.folder / "aircraft.json"
+        part = self.edit_mass()
+        with (patch.object(QMessageBox, "question", return_value=QMessageBox.Save),
+              patch.object(QFileDialog, "getSaveFileName", return_value=("", "")) as choose):
+            self.assertFalse(self.window.close(), "cancelling the file dialog cancels the close")
+        choose.assert_called_once_with(self.window, "Save aircraft project", "aircraft.json", PROJECT_FILTER)
+        self.assertTrue(self.window.isVisible())
+        self.assertTrue(self.window.dirty)
+        self.assertIsNone(self.window.path)
+        with (patch.object(QMessageBox, "question", return_value=QMessageBox.Save),
+              patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), PROJECT_FILTER))):
+            self.assertTrue(self.window.close())
+        saved = next(p for p in model.load_project(path).components if p.id == part.id)
+        self.assertEqual(saved.mass_kg, 12.34)
+
+    def test_new_project_takes_the_typed_name(self):
+        with (patch.object(QInputDialog, "getText", return_value=("  Glider trainer  ", True)),
+              patch.object(QMessageBox, "question") as question):
+            self.menu("New project…")
+        question.assert_not_called()  # there were no changes to save
+        self.assertEqual(self.window.project.name, "Glider trainer")
+        self.assertIsNone(self.window.path)
+        self.assertTrue(self.window.dirty)
+        self.assertTrue(self.window.windowTitle().startswith("*Glider trainer — "))
+        self.assertEqual(self.window.current_workspace.key, "configuration")
+
+    def test_rename_takes_the_typed_name(self):
+        with patch.object(QInputDialog, "getText", return_value=("Survey aircraft", True)) as ask:
+            self.menu("Rename project…")
+        ask.assert_called_once_with(self.window, "Rename project", "Project name", text="Survey aircraft")
+        self.assertFalse(self.window.dirty, "the same name is not a change")
+        longest = "Camera ship " + "x" * 148
+        with patch.object(QInputDialog, "getText", return_value=(longest, True)):
+            self.menu("Rename project…")
+        self.assertEqual(self.window.project.name, longest)
+        self.assertTrue(self.window.dirty)
+        self.assertTrue(self.window.windowTitle().startswith(f"*{longest} — "))
+        self.assertIn(longest, self.window.project_label.text())
+
+    def test_cancelled_or_invalid_names_change_nothing(self):
+        for action, title in (("New project…", "New project"), ("Rename project…", "Rename project")):
+            for answer in (("Glider", False), ("   ", True), ("x" * 161, True), ("Tab\tname", True)):
+                with self.subTest(action=action, answer=answer):
+                    project = self.window.project
+                    with (patch.object(QInputDialog, "getText", return_value=answer),
+                          patch.object(QMessageBox, "warning") as warning,
+                          patch.object(QMessageBox, "question") as question):
+                        self.menu(action)
+                    if answer[1]:
+                        warning.assert_called_once_with(self.window, title, NAME_RULE)
+                    else:
+                        warning.assert_not_called()
+                    question.assert_not_called()
+                    self.assertIs(self.window.project, project)
+                    self.assertEqual(project.name, "Survey aircraft")
+                    self.assertFalse(self.window.dirty)
+
+    def test_open_failure_is_shown_and_keeps_unsaved_work(self):
+        broken = self.folder / "broken.json"
+        broken.write_text("{not json", encoding="utf-8")
+        missing = self.folder / "missing.json"
+        project = self.window.project
+        part = self.edit_mass()
+        shown = self.answer_warnings()
+        for path, reason in ((broken, "Project file must contain valid UTF-8 JSON."), (missing, "missing.json")):
+            with self.subTest(file=path.name):
+                shown.clear()
+                with (patch.object(QMessageBox, "question") as question,
+                      patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), PROJECT_FILTER))):
+                    self.menu("Open project…")
+                self.assertEqual(len(shown), 1, shown)
+                self.assertEqual(shown[0][0], "Open failed")
+                self.assertIn(reason, shown[0][1])
+                question.assert_not_called()  # the open stops before anything is replaced
+                self.assertIs(self.window.project, project)
+                self.assertEqual(part.mass_kg, 12.34)
+                self.assertTrue(self.window.dirty)
+                self.assertIsNone(self.window.path)
+
+    def test_save_failure_is_shown_and_the_project_stays_modified(self):
+        removed = self.folder / "removed folder"
+        target = removed / "aircraft.json"
+        self.window.path = target
+        self.edit_mass()
+        shown = self.answer_warnings()
+        self.menu("Save project")
+        self.assertEqual(len(shown), 1, shown)
+        self.assertEqual(shown[0][0], "Save failed")
+        self.assertIn("removed folder", shown[0][1])
+        self.assertTrue(self.window.dirty)
+        self.assertEqual(self.window.path, target)
+        self.assertTrue(self.window.windowTitle().startswith("*"))
+        # Closing with the Save answer meets the same failure, reports it and keeps the window open.
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Save):
+            self.assertFalse(self.window.close())
+        self.assertEqual([title for title, _ in shown], ["Save failed", "Save failed"])
+        self.assertTrue(self.window.isVisible())
+        self.assertFalse(removed.exists())
+
+    def test_cancelled_save_as_keeps_the_current_file(self):
+        path = self.folder / "aircraft.json"
+        self.window.path = path
+        self.edit_mass()
+        with patch.object(QFileDialog, "getSaveFileName", return_value=("", "")) as choose:
+            self.menu("Save project as…")
+        choose.assert_called_once_with(self.window, "Save aircraft project", str(path), PROJECT_FILTER)
+        self.assertFalse(path.exists())
+        self.assertTrue(self.window.dirty)
+        self.assertEqual(self.window.path, path)
+
+
+if __name__ == "__main__":
+    unittest.main()
