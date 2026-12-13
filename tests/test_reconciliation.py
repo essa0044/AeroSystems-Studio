@@ -619,6 +619,10 @@ class BundleTests(unittest.TestCase):
         code, out, err = self.run_main(self.path)
         self.assertEqual((code, err), (0, ""))
         self.assertIn(f"Report SHA-256 {self.index['report_sha256']}", out)
+        # Exit 0 shows a consistent bundle; the hashes to compare with those handed in show whose it is.
+        self.assertIn("Prediction SHA-256 of each condition:\n" + "".join(
+            f"  C{number} {condition.record.prediction_sha256}\n" for number, condition in enumerate(self.conditions, 1))
+            + reconciliation.NO_SIGNATURE + "\n", out)
         self.assertIn("Peak bay temperature (°C): 4 counted, scored 4; inside band 3 of 4; bias +3.75 °C (n = 4); "
                       "RMSE 3.79 °C (n = 4); held-out RMSE 0.745 °C (n = 4); largest C3: +4.5 °C", out)
         self.assertIn('marked "entered by student" in each record', out)
@@ -754,6 +758,58 @@ class BundleTests(unittest.TestCase):
         check = reconciliation.check_bundle(reconciliation.read_bundle(self.path), rerun=False)
         self.assertEqual((check.exit_code, check.differences), (2, ()))
         self.assertEqual(check.report.results["conditions"][0]["reproduction"], "not checked")
+
+    def test_a_condition_the_exporting_studio_could_not_rerun_is_noted_when_it_reproduces_here(self):
+        # A later Studio, at the next solver version, cannot re-run these records and exports them as not run.
+        with patch.object(model, "SOLVER_VERSION", model.SOLVER_VERSION + 1):
+            conditions = reconciliation.numbered(parsed(MAIN[0], "edited-band.json"))
+            reruns = reconciliation.rerun_all(conditions)
+            for name, items in (("later-C1.zip", conditions[:1]), ("later.zip", conditions)):
+                reconciliation.write_bundle(self.folder / name, reconciliation.build_report("Later", items, None, reruns))
+            later = reconciliation.current_versions()
+        self.assertEqual({rerun.status for rerun in reruns.values()}, {"not run"})
+        # Untouched and checked by this Studio, which re-runs C1 and reproduces it: a note, not a difference.
+        note = (f"C1 was re-run here and reproduces its record; the exporting Studio {later['studio']} (solver "
+                f"{later['solver']}, ensemble {later['ensemble']}) could not re-run it, so the reproduction and input "
+                "rankings it stored are not compared.")
+        code, out, err = self.run_main(self.folder / "later-C1.zip")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(f"Note: {note}", out)
+        # A re-run here that does not reproduce stays a difference: C2's band was edited.
+        check = self.check(self.folder / "later.zip")
+        self.assertEqual((check.exit_code, check.notes), (1, (note,)))
+        self.assertEqual([line for line in check.differences if "C1" in line], [])
+        self.assertTrue(check.differences[0].startswith("C2: re-running its ensemble does not reproduce the record."))
+
+        # Exported by a Studio of this one's versions, which could have re-run it, "not run" is a difference.
+        def not_run(report):
+            report["results"]["conditions"][0].update(reproduction="not run",
+                                                      not_run_reasons=["Solver version 2 → 3."])
+            for entry in report["results"]["outcomes"]:
+                if entry["sensitivity"] and entry["sensitivity"]["condition"] == "C1":
+                    entry["sensitivity"]["inputs"] = None
+        check = self.check(self.edited(not_run))
+        self.assertEqual((check.exit_code, check.notes), (1, ()))
+        self.assertIn('results › conditions › C1 › reproduction: bundle "not run", recomputed "reproduced".',
+                      check.differences)
+
+    def test_anything_a_check_does_not_anticipate_ends_without_a_traceback(self):
+        for target, error, message in (
+                ("summary_lines", OverflowError("int too large to convert to float"), "int too large to convert to "
+                                                                                      "float"),
+                ("check_bundle", ArithmeticError(), "ArithmeticError")):
+            with self.subTest(target), patch.object(reconciliation, target, side_effect=error):
+                self.assertEqual(self.run_main(self.path), (2, "", f"Cannot check {self.path}: {message}\n"))
+        with patch.object(reconciliation, "read_bundle", side_effect=TypeError("unexpected")):
+            self.assertEqual(self.run_main(self.path), (2, "", f"Cannot read {self.path}: unexpected\n"))
+        # --help says what exit 0 can and cannot show.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            reconciliation.main(["--help"])
+        text = " ".join(out.getvalue().split())
+        self.assertIn("A bundle has no signature, so this cannot show that nobody edited the report or a record and "
+                      "recomputed its hashes", text)
+        self.assertIn("compare the SHA-256s the check prints with those handed in", text)
 
     def test_reproduction_failures_and_refused_contents_are_reported(self):
         cases = [

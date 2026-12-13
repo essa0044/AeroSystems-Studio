@@ -8,8 +8,10 @@ bundle matches exactly on any machine.
 
 A bundle is a ZIP holding each record's exact bytes and reconciliation.json, which holds the report title, the
 student's text and every computed result with the SHA-256 of their canonical JSON. Like a record's hashes, it
-detects edits but is not a signature. `python -m aerostudio.reconciliation bundle.zip` checks a bundle and exits
-with the status EXIT_STATUS describes.
+detects edits but is not a signature: anyone can edit a bundle and recompute its hashes. So a check that finds no
+difference shows that a bundle is internally consistent and that its ensembles reproduce, not that it is the one
+handed in; for that, compare the report and prediction SHA-256s the check prints with those handed in.
+`python -m aerostudio.reconciliation bundle.zip` checks a bundle and exits with the status EXIT_STATUS describes.
 """
 
 from __future__ import annotations
@@ -62,12 +64,18 @@ ASSOCIATION = "association within the ensemble, not the cause of the difference"
 NOT_WITHHELD = "Not computed: needs at least 2 scored conditions"
 STATISTIC_NAMES = {"bias": "bias", "rmse": "RMSE", "withheld_rmse": "held-out RMSE"}
 EXIT_STATUS = (
-    "Exit status 0: every record verifies, every number matches a recomputation from the records exactly, and "
-    "every ensemble re-runs and reproduces its record with the listed input rankings. 1: something differs, and "
-    "each difference is named, such as an edited number, text or record, or an ensemble that re-runs here but does "
+    "Exit status 0: the bundle is internally consistent. Every record verifies, every number matches a "
+    "recomputation from the records exactly, and every ensemble re-runs here and reproduces its record with the "
+    "listed input rankings; one that the exporting Studio could not re-run but this one reproduces is noted. A "
+    "bundle has no signature, so this cannot show that nobody edited the report or a record and recomputed its "
+    "hashes: compare the report and prediction SHA-256s that the check prints with those handed in. 1: something "
+    "differs, and each difference is named, such as a report that no longer matches its SHA-256, a number that "
+    "does not match its recomputation, a record that no longer verifies, or an ensemble that re-runs here but does "
     "not reproduce its record. 2: the bundle cannot be read or is refused, or nothing differs but an ensemble "
     "cannot be re-run here, for example because its record names another solver or ensemble method version; the "
     "numbers are still recomputed and compared.")
+NO_SIGNATURE = ("A bundle has no signature, so no check can show that nobody edited it and recomputed its hashes: "
+                "compare these SHA-256s with the ones handed in.")
 
 _INDEX_FIELDS = ("format", "report", "report_sha256")
 _REPORT_FIELDS = ("title", "versions", "counting", "conditions", "text", "results")
@@ -158,10 +166,12 @@ class Bundle:
 
 @dataclass(frozen=True)
 class Check:
-    """What a bundle check found. Differences are definite; unchecked items could not be checked here."""
+    """What a bundle check found. Differences are definite; unchecked items could not be checked here; notes,
+    such as a condition re-run here that the exporting Studio could not re-run, change no exit status."""
     report: Report | None
     differences: tuple[str, ...]
     unchecked: tuple[str, ...]
+    notes: tuple[str, ...] = ()
 
     @property
     def exit_code(self) -> int:
@@ -1433,12 +1443,22 @@ def bundle_conditions(bundle) -> tuple[list, list[str]]:
     return conditions, found
 
 
+def _stored_statuses(results) -> dict:
+    """Condition ID → the reproduction status the bundle stores, read without trusting the results' structure."""
+    conditions = results.get("conditions") if isinstance(results, dict) else None
+    return {entry["id"]: entry.get("reproduction") for entry in conditions or ()
+            if isinstance(entry, dict) and isinstance(entry.get("id"), str)} if isinstance(conditions, list) else {}
+
+
 def check_bundle(bundle: Bundle, rerun=True) -> Check:
     """Verify the records against the index and recompute every result, re-running each ensemble.
 
     A condition re-run here that does not reproduce its record is a difference. One this Studio cannot re-run, such
     as a record of another solver or ensemble method version, is unchecked, and so is every one when rerun is
-    False; their reproduction and input rankings are not compared. Pure Python: the panel can run it in a worker.
+    False; their reproduction and input rankings are not compared. Nor are they for a condition that reproduces
+    here but was stored as not run by an exporting Studio of other versions, which could not re-run it: that is a
+    note. With the exporter's versions equal to this Studio's, it would be a difference, as the exporter would have
+    re-run it too. Pure Python: the panel can run it in a worker.
     """
     stored = bundle.index["report"]
     found, unchecked = [], []
@@ -1458,7 +1478,8 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
         reruns = {item.record.prediction_sha256: Rerun("not checked", "The ensembles were not re-run.")
                   for item in conditions}
         unchecked.append("The ensembles were not re-run, so reproduction and input rankings are not checked.")
-    skipped = set()
+    skipped, notes = set(), []
+    statuses, exporter = _stored_statuses(stored["results"]), stored["versions"]
     for item in conditions:
         outcome = reruns[item.record.prediction_sha256]
         if outcome.status in ("not run", "not checked"):
@@ -1468,6 +1489,11 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
                              f"are not checked. {' '.join(outcome.reasons)}")
         elif outcome.status == "not reproduced":
             found.append(f"{item.id}: re-running its ensemble does not reproduce the record. {outcome.message}")
+        elif statuses.get(item.id) == "not run" and exporter != current_versions():
+            skipped.add(item.id)
+            notes.append(f"{item.id} was re-run here and reproduces its record; the exporting Studio "
+                         f"{exporter['studio']} (solver {exporter['solver']}, ensemble {exporter['ensemble']}) could "
+                         "not re-run it, so the reproduction and input rankings it stored are not compared.")
     report = build_report(stored["title"], conditions, stored["text"], reruns)
     found += compare_results(stored["results"], report, reruns, skipped)
     shown = {entry["outcome"] for entry in report.results["outcomes"]}
@@ -1475,13 +1501,38 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
               for key in stored["text"] if key not in shown]
     if any(entry != report.text.get(key) for key, entry in stored["text"].items() if key in shown):
         found.append("The report text is not stored as Studio stores it: stripped, and only where written.")
-    return Check(report, tuple(found), tuple(unchecked))
+    return Check(report, tuple(found), tuple(unchecked), tuple(notes))
+
+
+def check_lines(path, bundle: Bundle, check: Check) -> list[str]:
+    """The headless check's output: the hashes to compare with those handed in, the report and what was found."""
+    lines = [f"Reconciliation bundle {path}",
+             f"Report SHA-256 {predictions.sha256_hex(predictions.canonical_json(bundle.index['report']))}",
+             "Prediction SHA-256 of each condition:"]
+    lines += [f"  {entry['id']} {entry['prediction_sha256']}" for entry in bundle.index["report"]["conditions"]]
+    lines.append(NO_SIGNATURE)
+    if check.report is not None:
+        lines += ["", *summary_lines(check.report)]
+    lines.append("")
+    if check.differences:
+        lines.append(f"Differences ({len(check.differences)}):")
+        lines += [f"  - {line}" for line in check.differences]
+    lines += [f"Not checked: {line}" for line in check.unchecked]
+    lines += [f"Note: {line}" for line in check.notes]
+    if check.exit_code == 0:
+        lines.append("Everything matches: every record verifies, and every number matches a recomputation from the "
+                     "records, including the re-run ensembles.")
+    elif check.exit_code == 2:
+        lines.append("Nothing checked differs, but the check is incomplete: see what was not checked above.")
+    return lines
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m aerostudio.reconciliation",
-        description="Check a reconciliation bundle: verify its records and recompute every number in its report.",
+        description="Check a reconciliation bundle: verify its records, recompute every number in its report and "
+                    "re-run its ensembles. A bundle has no signature, so compare the SHA-256s the check prints with "
+                    "those handed in.",
         epilog=EXIT_STATUS)
     parser.add_argument("bundle", type=Path, help="a reconciliation bundle (.zip) exported by Studio")
     args = parser.parse_args(argv)
@@ -1490,31 +1541,16 @@ def main(argv=None) -> int:
             stream.reconfigure(errors="replace")  # a console that cannot show a character prints "?"
     try:
         bundle = read_bundle(args.bundle)
-    except (OSError, ValueError) as err:
-        print(f"Cannot read {args.bundle}: {err}", file=sys.stderr)
+    except Exception as err:  # read_bundle() refuses in plain words; anything else still ends without a traceback
+        print(f"Cannot read {args.bundle}: {str(err) or type(err).__name__}", file=sys.stderr)
         return 2
-    try:
+    try:  # the whole output is built first, so a failure prints no partial report
         check = check_bundle(bundle)
-    except (ValueError, TypeError, KeyError, RecursionError) as err:  # content no check anticipates: no traceback
-        print(f"Cannot check {args.bundle}: {err}", file=sys.stderr)
+        lines = check_lines(args.bundle, bundle, check)
+    except Exception as err:  # content no check anticipates, such as a number too large: no traceback
+        print(f"Cannot check {args.bundle}: {str(err) or type(err).__name__}", file=sys.stderr)
         return 2
-    print(f"Reconciliation bundle {args.bundle}")
-    print(f"Report SHA-256 {predictions.sha256_hex(predictions.canonical_json(bundle.index['report']))}")
-    print("Compare it with the SHA-256 printed on the report that was handed in.")
-    if check.report is not None:
-        print()
-        print("\n".join(summary_lines(check.report)))
-    print()
-    if check.differences:
-        print(f"Differences ({len(check.differences)}):")
-        print("\n".join(f"  - {line}" for line in check.differences))
-    for line in check.unchecked:
-        print(f"Not checked: {line}")
-    if check.exit_code == 0:
-        print("Everything matches: every record verifies, and every number matches a recomputation from the "
-              "records, including the re-run ensembles.")
-    elif check.exit_code == 2:
-        print("Nothing checked differs, but the check is incomplete: see what was not checked above.")
+    print("\n".join(lines))
     return check.exit_code
 
 
