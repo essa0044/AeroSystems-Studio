@@ -259,7 +259,9 @@ def _installed_evidence(project):
         parameters = {}
         for key, record in source.fields.items():
             value = part.station_m if key == "station_m" else getattr(effective, key)
-            parameters[key] = {"installed_value": value, "catalogue": asdict(record)}
+            # Mark a value the project supplies, so a reader does not credit it to the catalogue source (SC-08).
+            basis = {"basis": "project override"} if value != record.value else {}
+            parameters[key] = {"installed_value": value, **basis, "catalogue": asdict(record)}
         entry = {"id": part.id, "label": part.label, "kind": part.kind,
                  "connected": part.enabled, "source": source.title, "url": source.url,
                  "parameters": parameters}

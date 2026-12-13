@@ -55,7 +55,7 @@
 | --- | --- | --- | --- |
 | Aircraft project `.json` | `model.py:500 save_project()` → `:541 load_project()` / `:554 project_from_data()` | `schema_version` 2 (current). Schema 1: components restricted to `_V1_COMPONENT_FIELDS` (`:508`), load fields defaulted; `legacy_project_data()` rebuilds the v1 identity for study hashes | 2 MB; strict key set |
 | Survey scenario `.json` | `survey_panel.py:1088 save_scenario()` → `:1120 open_scenario()` | `type: aerostudio.survey`, `schema_version` 2 (`studio_version`, `model`=model_parameters(), `case`, `baseline`, `expected` peak/RMS m). v1 opens without verification. A recompute mismatch > 1e-6 m warns | 64 KiB |
-| Study bundle `.zip` | `studies.py:272 export_study()` → CLI `:397 main()` | `study.json` format `aerostudio.study.v1` + studio_version, aircraft_schema_version, solver_version, project_hash, model_fingerprint, recipe, optional bench_trace and battery_warnings. Solver-1 bundles replay if `_legacy_results_match()` | — |
+| Study bundle `.zip` | `studies.py:274 export_study()` → CLI `:399 main()` | `study.json` format `aerostudio.study.v1` + studio_version, aircraft_schema_version, solver_version, project_hash, model_fingerprint, recipe, optional bench_trace and battery_warnings. Solver-1 bundles replay if `_legacy_results_match()` | — |
 | Prediction record `.json` | `predictions.py:430 save_record()` / `:460 append_measurement()` → `:407 load_record()` | `format: aerostudio.prediction.v1`: `prediction{created_utc, versions{studio, solver, ensemble, aircraft_schema}, environment{python, numpy, os}, aircraft, aircraft_fingerprint, model_fingerprint, method{samples, seed, spread}, sampled_inputs[], outcomes{key:{label, unit, p05, p50, p95, observed}}, hypothesis}`, `prediction_sha256` = SHA-256 of canonical JSON, `measurements[]` chained (`sha256` = H({previous_sha256, measurement})) | 4 MB; ≤500 measurements; supporting file ≤100 MB (hash only) |
 | Measured-battery run `.json` (+ PDF) | `measured_battery.py:210 recipe()` → `:282 load_run()` | `format: aerostudio.measured-battery.v1`, lab_version 1; NASA credit block ignored on load | 10 MB run, 2 MB CSV, 20k rows |
 | Systems snapshot | `experiments.py:306 save_snapshot()` | the same project JSON as above | — |
@@ -66,7 +66,7 @@ Fingerprints: `model.project_fingerprint()` = sha256(json.dumps(asdict(project),
 | Export | Writer | Columns |
 | --- | --- | --- |
 | Systems run | `experiments.py:382 export_csv()` | series (current\|baseline), configuration_hash, time_min, soc_pct (blank without battery), temp_c, demand_w, supply_w, unserved_w |
-| Study ZIP `cases.csv` | `studies.py:272` | case, ambient_c, fault, fault_min, duration_min, peak_temp_c, final_soc_pct, energy_unserved_wh, storage_present |
+| Study ZIP `cases.csv` | `studies.py:274` | case, ambient_c, fault, fault_min, duration_min, peak_temp_c, final_soc_pct, energy_unserved_wh, storage_present |
 | Study `intervals.csv` / `samples.csv` | same | case, channel, start_min, end_min, duration_min / case + Sample fields |
 | Study bench | same | `bench.csv` (time_min, field); `measurement_comparison.csv` (case, time_min, measured_/predicted_/residual_<field>); `comparison.json` (rmse, mean_model_minus_measured, unit) |
 | Flight telemetry | `flight_panel.py:544 _export()` | model, jsbsim_version, integration_hz, gross_mass_kg, cg_x_in, cg_y_in, case_<FlightCase fields>, then all FlightSample fields (§5) |

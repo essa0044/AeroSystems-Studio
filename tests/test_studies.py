@@ -415,5 +415,59 @@ class ModelFingerprintTests(unittest.TestCase):
         self.assertIn("Largest difference from the exported cases.csv: 0.5 °C in C01 peak_temp_c.", output)
 
 
+class OverrideEvidenceTests(unittest.TestCase):
+    """Exported evidence marks the values that the project supplies, not the catalogue (review finding SC-08)."""
+
+    def setUp(self):
+        project = model.default_project()
+        display = model.make_component("dynon_sv_d700")
+        # The review's case: 30 W in place of Dynon's 25.2 W. The display also moves aft of its
+        # catalogue station, and its mass is typed in as the catalogue's own 1.09 kg.
+        display.power_w, display.station_m, display.mass_kg = 30.0, 3.0, 1.09
+        project.components.append(display)
+        self.study = studies.run_study(project, studies.Recipe((20,), (10,)))
+
+    def test_export_marks_installed_values_that_differ_from_the_catalogue(self):
+        with tempfile.TemporaryDirectory() as folder:
+            studies.export_study(self.study, Path(folder)/"study.zip")
+            with zipfile.ZipFile(Path(folder)/"study.zip") as archive:
+                evidence = json.loads(archive.read("installed_equipment.json"))
+        marked = {(entry["kind"], key) for entry in evidence
+                  for key, item in entry["parameters"].items() if "basis" in item}
+        self.assertEqual(marked, {("dynon_sv_d700", "power_w"), ("dynon_sv_d700", "station_m")})
+        power = evidence[-1]["parameters"]["power_w"]
+        self.assertEqual(list(power), ["installed_value", "basis", "catalogue"])
+        self.assertEqual((power["installed_value"], power["basis"]), (30.0, "project override"))
+        self.assertEqual((power["catalogue"]["value"], power["catalogue"]["status"]), (25.2, "derived"))
+
+    def test_a_bundle_exported_before_the_marker_still_repeats(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            studies.export_study(self.study, root/"study.zip")
+            with zipfile.ZipFile(root/"study.zip") as archive:
+                archive.extractall(root)
+            # The evidence as Studio wrote it before SC-08: the same records with no "basis" key.
+            evidence = json.loads((root/"installed_equipment.json").read_text(encoding="utf-8"))
+            for entry in evidence:
+                for item in entry["parameters"].values():
+                    item.pop("basis", None)
+            (root/"installed_equipment.json").write_text(json.dumps(evidence), encoding="utf-8")
+            argv = ["aerostudio.studies", str(root/"aircraft.json"), str(root/"study.json"), str(root/"repeat.zip")]
+            with patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()) as notes, \
+                    redirect_stdout(io.StringIO()) as report:
+                studies.main()
+            self.assertEqual(notes.getvalue(), "")
+            self.assertIn("The repeated case matches the exported cases.csv exactly.", report.getvalue())
+            with zipfile.ZipFile(root/"repeat.zip") as archive:
+                repeated = json.loads(archive.read("installed_equipment.json"))
+            self.assertEqual(repeated[-1]["parameters"]["power_w"].get("basis"), "project override")
+            # The runner still names a changed catalogue rating from the older evidence file.
+            avionics = replace(model.CATALOG["avionics"], power_w=150.0)
+            with patch.object(sys, "argv", argv), patch.dict(model.CATALOG, {"avionics": avionics}), \
+                    redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
+                studies.main()
+            self.assertIn("Avionics computer power_w: 145 -> 150 W", errors.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
