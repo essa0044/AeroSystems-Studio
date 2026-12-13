@@ -21,10 +21,10 @@ import json
 import math
 import os
 import re
+import struct
 import sys
 import tempfile
 import zipfile
-import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,6 +42,7 @@ DEFAULT_TITLE = "Reconciliation report"
 MAX_INDEX_BYTES = 8_000_000
 MAX_BUNDLE_BYTES = MAX_CONDITIONS * predictions.MAX_RECORD_BYTES + MAX_INDEX_BYTES
 MAX_ARCHIVE_BYTES = MAX_BUNDLE_BYTES + 1_000_000  # ZIP headers can add a little to stored data
+MAX_DIRECTORY_BYTES = 65_536  # a ZIP central directory of MAX_CONDITIONS + 1 short names needs a few kB
 TOP_INPUTS = 3
 RESIDUE = 1e-12  # a statistic below this fraction of its outcome's largest |error| is shown as 0
 SCORED = ("Inside band", "Below band", "Above band")
@@ -989,10 +990,12 @@ def summary_lines(report: Report) -> list[str]:
 # Bundles
 
 def _unique(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        repeated = next(key for index, (key, _) in enumerate(pairs) if key in dict(pairs[:index]))
-        raise _Refused(f"{INDEX_NAME} repeats the field {repeated!r}.")
+    # One pass, naming the first field that appears a second time.
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise _Refused(f"{INDEX_NAME} repeats the field {_clip(repr(key))}.")
+        fields[key] = value
     return fields
 
 
@@ -1024,8 +1027,8 @@ def _check_index(index):
         if type(versions[key]) is not int or not 1 <= versions[key] <= 1_000_000:
             raise ValueError(f"The report's {key} version must be a whole number from 1.")
     if report["counting"] != COUNTING:
-        raise ValueError(f"The report counts measurements as {report['counting']!r}; Studio counts the latest "
-                         "entry for each outcome.")
+        raise ValueError(f"The report counts measurements as {_clip(repr(report['counting']))}; Studio counts the "
+                         "latest entry for each outcome.")
     conditions = report["conditions"]
     if not isinstance(conditions, list) or not 1 <= len(conditions) <= MAX_CONDITIONS:
         raise ValueError(f"The report must list 1–{MAX_CONDITIONS} conditions.")
@@ -1046,7 +1049,7 @@ def _check_index(index):
         raise ValueError("The report text must be a JSON object.")
     for key, entry in text.items():
         if key not in OUTCOMES:
-            raise ValueError(f"The report text names an unknown outcome: {key!r}.")
+            raise ValueError(f"The report text names an unknown outcome: {_clip(repr(key))}.")
         predictions._fields(entry, TEXT_FIELDS, f"The report text for {key}")
         for field in TEXT_FIELDS:
             where = f"The {TEXT_NAMES[field]} for {_lower(OUTCOMES[key][0])}"
@@ -1080,34 +1083,100 @@ def write_bundle(path, report: Report) -> dict:
     if len(encoded) > MAX_INDEX_BYTES:
         raise ValueError("The report would be larger than 8 MB, so it was not exported.")
     target = Path(path)
-    with tempfile.NamedTemporaryFile(prefix=".aerostudio-", suffix=".tmp", dir=target.parent, delete=False) as handle:
-        temp = Path(handle.name)
+    temp = None
     try:
-        with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr(INDEX_NAME, encoded)
-            for condition, entry in zip(report.conditions, index["report"]["conditions"]):
-                archive.writestr(entry["file"], condition.raw)
+        with tempfile.NamedTemporaryFile(prefix=".aerostudio-", suffix=".tmp", dir=target.parent,
+                                         delete=False) as handle:
+            temp = Path(handle.name)
+            with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(INDEX_NAME, encoded)
+                for condition, entry in zip(report.conditions, index["report"]["conditions"]):
+                    archive.writestr(entry["file"], condition.raw)
+            handle.flush()
+            os.fsync(handle.fileno())  # on disk before the rename, as a saved record is
         os.replace(temp, target)
     finally:
-        temp.unlink(missing_ok=True)
+        if temp:
+            temp.unlink(missing_ok=True)
     return index
 
 
+_END = struct.Struct("<4s4H2LH")  # a ZIP's end of central directory record
+_END_SIGNATURE, _ZIP64_LOCATOR = b"PK\x05\x06", b"PK\x06\x07"
+_MEMBER_NAME = re.compile(r"records/C([1-9][0-9]?)\.json")
+_METHODS = {zipfile.ZIP_BZIP2: "BZIP2", zipfile.ZIP_LZMA: "LZMA"}
+
+
+def _check_directory(handle, size):
+    """Refuse a ZIP whose central directory is larger than a bundle's could be, before zipfile parses it.
+
+    zipfile makes an entry for every record in the central directory, whatever count the archive states, so the
+    stated count and the directory's size are limited here, and ZIP64, which no bundle needs, is refused. The end
+    record is found as zipfile finds it: in the last 22 bytes, or else as the last signature in the final 64 kB.
+    """
+    handle.seek(max(size - (1 << 16) - _END.size, 0))
+    tail = handle.read()
+    start = len(tail) - _END.size
+    if start < 0 or tail[start:start + 4] != _END_SIGNATURE or tail[-2:] != b"\0\0":
+        start = tail.rfind(_END_SIGNATURE)
+    if start < 0 or len(tail) - start < _END.size:
+        raise zipfile.BadZipFile("File is not a zip file")
+    _, _, _, here, total, directory, _, _ = _END.unpack_from(tail, start)
+    position = size - len(tail) + start
+    if position >= 20:
+        handle.seek(position - 20)
+        if handle.read(4) == _ZIP64_LOCATOR:
+            raise ValueError("The bundle uses ZIP64, which a reconciliation bundle never needs, so it was not read.")
+    count = max(here, total)
+    if count > MAX_CONDITIONS + 1:
+        raise ValueError(f"The bundle holds {count} files; a reconciliation bundle holds at most "
+                         f"{MAX_CONDITIONS + 1}.")
+    if directory > MAX_DIRECTORY_BYTES:
+        raise ValueError(f"The bundle's list of files takes {directory:,} bytes; a reconciliation bundle's takes at "
+                         f"most {MAX_DIRECTORY_BYTES:,}, so it was not read.")
+
+
+def _extra_ids(extra) -> list[int]:
+    """The IDs of a ZIP entry's extra fields."""
+    ids, index = [], 0
+    while index + 4 <= len(extra):
+        kind, length = struct.unpack_from("<HH", extra, index)
+        ids.append(kind)
+        index += 4 + length
+    return ids
+
+
 def _member_problem(name) -> str | None:
-    if name.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", name):
-        return f"The bundle holds a file with an absolute path, {name!r}, so it was not read."
-    if ".." in re.split(r"[/\\]", name):
-        return f"The bundle holds a path that leaves its folder, {name!r}, so it was not read."
+    """Why a member name, exactly as the archive stores it, is refused, or None.
+
+    A backslash or NUL is refused outright: zipfile and some unzip tools read "records\\C1.json" as a folder on
+    Windows, and cut a name at NUL. Otherwise only reconciliation.json and records/C1.json… are accepted.
+    """
+    shown = _clip(repr(name))
+    if "\\" in name or "\0" in name:
+        return f"The bundle holds a file name with a backslash or NUL character, {shown}, so it was not read."
+    if name.startswith("/") or re.match(r"[A-Za-z]:", name):
+        return f"The bundle holds a file with an absolute path, {shown}, so it was not read."
+    if ".." in name.split("/"):
+        return f"The bundle holds a path that leaves its folder, {shown}, so it was not read."
+    if name != INDEX_NAME and not _MEMBER_NAME.fullmatch(name):
+        return f"The bundle holds an unexpected file, {shown}, so it was not read."
     return None
 
 
 def _member(archive, info, limit) -> bytes:
+    name = info.orig_filename
     if info.file_size > limit:
-        raise ValueError(f"{info.filename} in the bundle is larger than {limit // 1_000_000} MB.")
-    with archive.open(info) as handle:
-        data = handle.read(limit + 1)
+        raise ValueError(f"{name} in the bundle is larger than {limit // 1_000_000} MB.")
+    try:
+        with archive.open(info) as handle:
+            data = handle.read(limit + 1)
+    except UnicodeDecodeError:
+        raise  # a stored name that is not valid UTF-8, which read_bundle() reports
+    except Exception as exc:  # a damaged member, such as a bad CRC or deflate stream
+        raise ValueError(f"{name} in the bundle could not be read: {str(exc) or type(exc).__name__}") from exc
     if len(data) > limit:
-        raise ValueError(f"{info.filename} in the bundle is larger than {limit // 1_000_000} MB.")
+        raise ValueError(f"{name} in the bundle is larger than {limit // 1_000_000} MB.")
     return data
 
 
@@ -1120,53 +1189,80 @@ def _parse_index(raw) -> dict:
     except (ValueError, RecursionError) as exc:
         raise ValueError(f"{INDEX_NAME} must contain valid UTF-8 JSON.") from exc
     _check_index(data)
+    try:
+        predictions.canonical_json(data)
+    except UnicodeEncodeError as exc:  # a lone surrogate escape such as "\ud800" parses but cannot be hashed
+        raise ValueError(f"{INDEX_NAME} contains text that is not valid Unicode, so it was not read.") from exc
     return data
 
 
 def _read_archive(archive) -> Bundle:
+    """The bundle's index and records, by the names exactly as the archive stores them.
+
+    zipfile also offers a cleaned-up name, cut at NUL, with backslashes turned into slashes on Windows or taken
+    from a Unicode path field, so two different stored names could otherwise pass as one expected name.
+    """
     infos = archive.infolist()
     if len(infos) > MAX_CONDITIONS + 1:
         raise ValueError(f"The bundle holds {len(infos)} files; a reconciliation bundle holds at most "
                          f"{MAX_CONDITIONS + 1}.")
-    names = [info.filename for info in infos]
-    for name in names:
+    members = {}
+    for info in infos:
+        name = info.orig_filename
         problem = _member_problem(name)
         if problem:
             raise ValueError(problem)
-    if len(set(names)) != len(names):
-        raise ValueError("The bundle holds two files with the same name, so it was not read.")
+        if name in members:
+            raise ValueError("The bundle holds two files with the same name, so it was not read.")
+        members[name] = info
+    for name, info in members.items():  # before any member is opened
+        if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            method = _METHODS.get(info.compress_type, f"method {info.compress_type}")
+            raise ValueError(f"{name} in the bundle is compressed with {method}; Studio reads only bundles stored "
+                             "or deflated, as it writes them.")
+        if info.extract_version >= 45 or 1 in _extra_ids(info.extra):
+            raise ValueError(f"{name} in the bundle uses ZIP64, which a reconciliation bundle never needs, so it was "
+                             "not read.")
+        if info.flag_bits & 0x1:
+            raise ValueError(f"{name} in the bundle is encrypted, so it was not read.")
     total = sum(info.file_size for info in infos)
     if total > MAX_BUNDLE_BYTES:
         raise ValueError(f"The bundle's files would take {total:,} bytes; at most {MAX_BUNDLE_BYTES:,} are read.")
-    encrypted = next((info.filename for info in infos if info.flag_bits & 0x1), None)
-    if encrypted:
-        raise ValueError(f"{encrypted} in the bundle is encrypted, so it was not read.")
-    if INDEX_NAME not in names:
+    if INDEX_NAME not in members:
         raise ValueError(f"The bundle has no {INDEX_NAME}, so it is not a reconciliation bundle.")
-    index = _parse_index(_member(archive, archive.getinfo(INDEX_NAME), MAX_INDEX_BYTES))
+    index = _parse_index(_member(archive, members[INDEX_NAME], MAX_INDEX_BYTES))
     expected = [INDEX_NAME] + [entry["file"] for entry in index["report"]["conditions"]]
-    unexpected = next((name for name in names if name not in expected), None)
+    unexpected = next((name for name in members if name not in expected), None)
     if unexpected:
         raise ValueError(f"The bundle holds an unexpected file, {unexpected!r}, so it was not read.")
-    missing = next((name for name in expected if name not in names), None)
+    missing = next((name for name in expected if name not in members), None)
     if missing:
         raise ValueError(f"The bundle is missing {missing}.")
-    return Bundle(index, tuple(_member(archive, archive.getinfo(name), predictions.MAX_RECORD_BYTES)
-                               for name in expected[1:]))
+    return Bundle(index, tuple(_member(archive, members[name], predictions.MAX_RECORD_BYTES) for name in expected[1:]))
 
 
 def read_bundle(path) -> Bundle:
-    """Read a bundle in place, accepting only the expected member names and sizes."""
+    """Read a bundle in place, accepting only the expected member names, compression and sizes.
+
+    Every error of the ZIP layer, such as a damaged member, becomes a ValueError in plain words.
+    """
     source = Path(path)
-    if source.stat().st_size > MAX_ARCHIVE_BYTES:
+    size = source.stat().st_size
+    if size > MAX_ARCHIVE_BYTES:
         raise ValueError(f"Reconciliation bundles must be {MAX_ARCHIVE_BYTES // 1_000_000} MB or smaller.")
-    try:
-        with zipfile.ZipFile(source) as archive:
-            return _read_archive(archive)
-    except zipfile.BadZipFile as exc:
-        raise ValueError(f"This file is not a readable ZIP bundle: {exc}") from exc
-    except (zlib.error, EOFError, NotImplementedError) as exc:
-        raise ValueError(f"The bundle could not be read: {exc}") from exc
+    with source.open("rb") as handle:
+        try:
+            _check_directory(handle, size)
+            with zipfile.ZipFile(handle) as archive:
+                return _read_archive(archive)
+        except zipfile.BadZipFile as exc:
+            raise ValueError(f"This file is not a readable ZIP bundle: {exc}") from exc
+        except UnicodeDecodeError as exc:  # a name marked as UTF-8 that is not
+            raise ValueError("A file name in the bundle is not valid UTF-8, so it was not read.") from exc
+        except ValueError:
+            raise
+        except Exception as exc:  # zlib, EOF and other errors from inside the ZIP layer
+            raise ValueError(f"The bundle could not be read: {str(exc) or type(exc).__name__}") from exc
 
 
 # Checks
@@ -1237,16 +1333,17 @@ def _compare_inputs(stored, ranked, record, where) -> list[str]:
         identity = (entry["key"], entry["component_id"])
         score = fresh.get(identity)
         if score is None or identity in listed:
-            found.append(f"{place}: {entry['key']} for {entry['component_id'] or 'the bay'} is not among the "
-                         "re-run's associated inputs." if score is None else f"{place}: listed twice.")
+            found.append(f"{place}: {_clip(entry['key'])} for {_clip(entry['component_id'] or 'the bay')} is not "
+                         "among the re-run's associated inputs." if score is None else f"{place}: listed twice.")
             continue
         listed.add(identity)
         recomputed = _input_entry(record, score)
-        found += [f"{place} › {field}: bundle {json.dumps(entry[field])}, recomputed {json.dumps(recomputed[field])}."
-                  for field in ("label", "basis") if entry[field] != recomputed[field]]
+        found += [f"{place} › {field}: bundle {_clip(json.dumps(entry[field]), 200)}, recomputed "
+                  f"{json.dumps(recomputed[field])}." for field in ("label", "basis") if entry[field] != recomputed[field]]
         rho = entry["correlation"]
         if not predictions._number(rho) or not _close(rho, score.correlation):
-            found.append(f"{place} › correlation: bundle {json.dumps(rho)}, recomputed {score.correlation!r}.")
+            found.append(f"{place} › correlation: bundle {_clip(json.dumps(rho), 80)}, recomputed "
+                         f"{score.correlation!r}.")
         magnitudes.append(abs(score.correlation))
     if found:
         return found

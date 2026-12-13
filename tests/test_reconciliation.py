@@ -4,11 +4,14 @@ import functools
 import io
 import itertools
 import json
+import lzma
 import math
 import os
+import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import warnings
 import zipfile
@@ -530,7 +533,7 @@ class BundleTests(unittest.TestCase):
         cls.conditions = reconciliation.numbered(parsed(*MAIN))
         report = reconciliation.build_report("Outage", cls.conditions, TEXT, reconciliation.rerun_all(cls.conditions))
         cls.path = Path(folder.name) / "bundle.zip"
-        cls.index = reconciliation.write_bundle(cls.path, report)
+        cls.report, cls.index = report, reconciliation.write_bundle(cls.path, report)
         with zipfile.ZipFile(cls.path) as archive:
             cls.members = [(info.filename, archive.read(info)) for info in archive.infolist()]
 
@@ -547,6 +550,31 @@ class BundleTests(unittest.TestCase):
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
                 for member, data in members:
                     archive.writestr(member, data)
+        return path
+
+    def rewritten(self, old, new):
+        """The bundle with a stored name replaced by one of the same length in both of its headers, as a ZIP tool
+        other than Studio could write it."""
+        data = self.path.read_bytes()
+        self.assertEqual((len(new), data.count(old)), (len(old), 2))
+        path = self.folder / f"rewritten-{next(self.numbers)}.zip"
+        path.write_bytes(data.replace(old, new))
+        return path
+
+    def written(self, member=None, **options):
+        """The bundle written member by member with ZipInfo options, such as a compression method or comment, or
+        with force_zip64 through ZipFile.open()."""
+        path = self.folder / f"written-{next(self.numbers)}.zip"
+        zip64 = options.pop("force_zip64", False)
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name, data in self.members:
+                info = zipfile.ZipInfo(name, date_time=(2026, 12, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                if member in (None, name):
+                    for key, value in options.items():
+                        setattr(info, key, value)
+                with archive.open(info, "w", force_zip64=zip64 and member in (None, name)) as handle:
+                    handle.write(data)
         return path
 
     def edited(self, change, *, rehash=True):
@@ -759,6 +787,7 @@ class BundleTests(unittest.TestCase):
             "drive": ([*self.members, ("C:/evil.json", b"{}")], "an absolute path, 'C:/evil.json'"),
             "duplicate": ([*self.members, records[0]], "two files with the same name"),
             "extra": ([*self.members, ("notes.txt", b"Hello")], "an unexpected file, 'notes.txt'"),
+            "unlisted": ([*self.members, ("records/C5.json", b"{}")], "an unexpected file, 'records/C5.json'"),
             "missing": (self.members[:-1], "The bundle is missing records/C4.json."),
             "oversize": ([index, ("records/C1.json", b" " * (predictions.MAX_RECORD_BYTES + 1)), *records[1:]],
                          "records/C1.json in the bundle is larger than 4 MB."),
@@ -801,7 +830,8 @@ class BundleTests(unittest.TestCase):
             (self.folder / f"{name}.zip").write_bytes(data)
         (self.folder / "text.zip").write_text("Not a ZIP file.", encoding="utf-8")
         paths.update({"encrypted": (self.folder / "encrypted.zip", "is encrypted, so it was not read."),
-                      "corrupt": (self.folder / "corrupt.zip", f"Cannot read {self.folder / 'corrupt.zip'}: "),
+                      "corrupt": (self.folder / "corrupt.zip", f"Cannot read {self.folder / 'corrupt.zip'}: "
+                                                               "records/C1.json in the bundle could not be read: "),
                       "not a ZIP": (self.folder / "text.zip", "This file is not a readable ZIP bundle"),
                       "absent": (self.folder / "absent.zip", f"Cannot read {self.folder / 'absent.zip'}: "),
                       "folder": (self.folder, f"Cannot read {self.folder}: ")})
@@ -820,6 +850,118 @@ class BundleTests(unittest.TestCase):
         with patch.object(reconciliation, "check_bundle", side_effect=KeyError("results")):
             code, out, err = self.run_main(self.path)
         self.assertEqual((code, out, err), (2, "", f"Cannot check {self.path}: 'results'\n"))
+
+    def test_archives_unlike_studio_bundles_are_refused_before_any_member_is_read(self):
+        # Every case read, unpacked and checked before this release: each method below is read without a bound
+        # on its output, and a corrupt LZMA member ended in a traceback.
+        cases = {
+            "LZMA": (self.written("records/C2.json", compress_type=zipfile.ZIP_LZMA),
+                     "records/C2.json in the bundle is compressed with LZMA; Studio reads only bundles stored or "
+                     "deflated, as it writes them."),
+            "BZIP2": (self.written("records/C3.json", compress_type=zipfile.ZIP_BZIP2),
+                      "records/C3.json in the bundle is compressed with BZIP2"),
+            "ZIP64 entry": (self.written(INDEX_NAME, force_zip64=True),
+                            "reconciliation.json in the bundle uses ZIP64, which a reconciliation bundle never "
+                            "needs, so it was not read."),
+            "ZIP64 field": (self.written("records/C1.json", extra=struct.pack("<HHQ", 1, 8, 0)),
+                            "records/C1.json in the bundle uses ZIP64"),
+            "long comments": (self.written(comment=b"x" * 20_000),
+                              "The bundle's list of files takes 100,"),
+            "backslash": (self.rewritten(b"records/C1.json", b"records\\C1.json"),
+                          "a file name with a backslash or NUL character, 'records\\\\C1.json', so it was not read."),
+            "NUL": (self.rewritten(b"records/C4.json", b"records/C4.json"), None),  # replaced below
+        }
+        # zipfile cuts a stored name at NUL, so "reconciliation.json\0exe" would pass as reconciliation.json.
+        index, records = self.members[0], self.members[1:]
+        placeholder = self.bundle([("reconciliation.json.exe", index[1]), *records])
+        data = placeholder.read_bytes()
+        self.assertEqual(data.count(b"reconciliation.json.exe"), 2)
+        placeholder.write_bytes(data.replace(b"reconciliation.json.exe", b"reconciliation.json\0exe"))
+        cases["NUL"] = (placeholder, "a file name with a backslash or NUL character, 'reconciliation.json\\x00exe'")
+        with patch.object(zipfile, "ZIP_FILECOUNT_LIMIT", 1):  # zipfile then ends the archive with ZIP64 records
+            cases["ZIP64 directory"] = (self.bundle(self.members), "The bundle uses ZIP64, which a reconciliation "
+                                                                   "bundle never needs, so it was not read.")
+        for name, (path, message) in cases.items():
+            with self.subTest(name):
+                code, out, err = self.run_main(path)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(message, err)
+                self.assertNotIn("Traceback", err)
+        # The stated number of files is checked before zipfile parses the central directory, and the files
+        # zipfile finds are counted again.
+        data = bytearray(self.path.read_bytes())
+        struct.pack_into("<HH", data, data.rfind(b"PK\x05\x06") + 8, 1000, 1000)
+        (self.folder / "count.zip").write_bytes(data)
+        with patch.object(zipfile, "ZipFile", side_effect=AssertionError("zipfile parsed the archive")):
+            with self.assertRaisesRegex(ValueError, "^The bundle holds 1000 files; a reconciliation bundle holds at "
+                                                    "most 41.$"):
+                reconciliation.read_bundle(self.folder / "count.zip")
+        data = bytearray(self.bundle([*self.members, *((f"records/C{n}.json", b"{}") for n in range(5, 46))])
+                         .read_bytes())
+        struct.pack_into("<HH", data, data.rfind(b"PK\x05\x06") + 8, 5, 5)
+        (self.folder / "understated.zip").write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "^The bundle holds 46 files; a reconciliation bundle holds at most "
+                                                "41.$"):
+            reconciliation.read_bundle(self.folder / "understated.zip")
+
+    def test_errors_inside_the_zip_layer_are_refused_in_plain_words(self):
+        with patch.object(zipfile.ZipExtFile, "read", side_effect=lzma.LZMAError("Corrupt input data")):
+            with self.assertRaisesRegex(ValueError, "^reconciliation.json in the bundle could not be read: Corrupt "
+                                                    "input data$"):
+                reconciliation.read_bundle(self.path)
+        with patch.object(zipfile, "ZipFile", side_effect=RuntimeError):
+            with self.assertRaisesRegex(ValueError, "^The bundle could not be read: RuntimeError$"):
+                reconciliation.read_bundle(self.path)
+        # A stored name marked as UTF-8 that is not, and text that cannot be encoded, are named plainly.
+        named = []
+        for headers in (2, 1):  # the name in the central directory and the member's header, then only the latter
+            data = bytearray(self.path.read_bytes().replace(b"records/C1.json", b"records/C\xff.json", headers))
+            if headers == 2:
+                flags = data.rfind(b"records/C\xff.json") - 46 + 9  # in the central directory entry
+            else:
+                flags = data.find(b"records/C\xff.json") - 30 + 7  # in the member's own header
+            data[flags] |= 0x08  # general purpose flag bit 11: the name is UTF-8
+            named.append(self.folder / f"named-{headers}.zip")
+            named[-1].write_bytes(data)
+        surrogate = self.edited(lambda report: report["results"].update(flag="\ud800"), rehash=False)
+        for path, message in ((named[0], "A file name in the bundle is not valid UTF-8, so it was not read."),
+                              (named[1], "A file name in the bundle is not valid UTF-8, so it was not read."),
+                              (surrogate, "reconciliation.json contains text that is not valid Unicode, so it was "
+                                          "not read.")):
+            with self.subTest(message):
+                code, out, err = self.run_main(path)
+                self.assertEqual((code, out, err), (2, "", f"Cannot read {path}: {message}\n"))
+
+    def test_a_long_value_is_named_briefly(self):
+        code, _, err = self.run_main(self.edited(lambda report: report.update(counting="x" * 100_000)))
+        self.assertEqual(code, 2)
+        self.assertIn("The report counts measurements as 'xxxxxxxx", err)
+        self.assertLess(len(err), 400)
+        check = self.check(self.edited(lambda report: self.peak(report)["sensitivity"]["inputs"][0].update(
+            key="drag" * 25_000)))
+        self.assertEqual(check.exit_code, 1)
+        self.assertLess(max(len(line) for line in check.differences), 400)
+
+    def test_a_repeated_field_is_found_in_one_pass(self):
+        # 50,000 distinct fields and one repeat are refused quickly, not by comparing every pair.
+        fields = ", ".join(f'"k{number}": {number}' for number in range(50_000))
+        path = self.bundle([(INDEX_NAME, f'{{"format": "{reconciliation.FORMAT}", {fields}, "k0": 0}}'.encode()),
+                            *self.members[1:]])
+        start = time.perf_counter()
+        with self.assertRaisesRegex(ValueError, "^reconciliation.json repeats the field 'k0'.$"):
+            reconciliation.read_bundle(path)
+        self.assertLess(time.perf_counter() - start, 5)
+
+    def test_a_bundle_is_on_disk_before_it_replaces_the_target(self):
+        calls = []
+        fsync, replace_file = os.fsync, os.replace
+        with patch.object(reconciliation.os, "fsync", side_effect=lambda fd: (calls.append("fsync"), fsync(fd))[1]), \
+                patch.object(reconciliation.os, "replace",
+                             side_effect=lambda *paths: (calls.append("replace"), replace_file(*paths))[1]):
+            reconciliation.write_bundle(self.folder / "synced.zip", self.report)
+        self.assertEqual(calls, ["fsync", "replace"])
+        self.assertEqual(self.check(self.folder / "synced.zip").exit_code, 0)
+        self.assertEqual([path.name for path in self.folder.iterdir()], ["synced.zip"])
 
     def test_the_module_runs_as_a_command_in_the_console_encoding(self):
         environment = {key: value for key, value in os.environ.items()
