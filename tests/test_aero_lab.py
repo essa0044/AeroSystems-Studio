@@ -10,9 +10,101 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from aerostudio.aero_lab import (WingCase, atmosphere, polar_curve, rectangular_wing_loading, section_point,
-                                 solve, steep_segments, tunnel_runs)
+from aerostudio import aero_lab
+from aerostudio.aero_lab import (WingCase, atmosphere, polar_curve, read_tunnel_runs, rectangular_wing_loading,
+                                 section_point, solve, steep_segments, tunnel_runs)
 from aerostudio.aero_lab_panel import AeroLabPanel
+
+# A small drag-polar file in the UIUC layout of E387C.DRG, for the loader's malformed-file checks.
+SYNTHETIC_DRG = """TEST.DRG
+::::::::::::::
+Airfoil: TEST
+Comment: two short synthetic runs
+
+Number of Reynolds #'s:
+2
+
+Average Reynolds #:
+100000
+Number of angles of attack:
+3
+ alpha  /   Cl   /  Cd   /  Spanwise Cd's >>>
+ -2.00   0.100   0.0200  0.0201   0.0199
+  0.00   0.300   0.0150  0.0149   0.0151
+  2.00   0.500   0.0160  0.0161   0.0159
+Tabulated from data in file test1.dat & reduced using program C06.01
+
+Average Reynolds #:
+200000
+Number of angles of attack:
+3
+ alpha  /   Cl   /  Cd   /  Spanwise Cd's >>>
+ -2.10   0.120   0.0150  0.0151   0.0149
+  0.10   0.320   0.0100  0.0099   0.0101
+  2.10   0.520   0.0110  0.0111   0.0109
+Tabulated from data in file test2.dat & reduced using program C06.01
+
+File test.drg created using program C06.01
+::::::::::::::
+"""
+MIDDLE_ROW = "  0.00   0.300   0.0150  0.0149   0.0151\n"
+LAST_ROW = "  2.00   0.500   0.0160  0.0161   0.0159\n"
+SECOND_RUN = SYNTHETIC_DRG[SYNTHETIC_DRG.index("Average Reynolds #:\n200000"):SYNTHETIC_DRG.index("File test")]
+
+# Each malformed variant of SYNTHETIC_DRG, with the message the loader gives after the file name.
+MALFORMED_DRG = [
+    ("empty file", "", ": the header has no 'Number of Reynolds #'s:' line."),
+    ("missing header line", SYNTHETIC_DRG.replace("Number of Reynolds #'s:\n2\n", ""),
+     ": the header has no 'Number of Reynolds #'s:' line."),
+    ("file ends after the header line", SYNTHETIC_DRG[:SYNTHETIC_DRG.index("#'s:\n") + 5],
+     ", line 6: 'Number of Reynolds #'s:' must be followed by a whole number, but the file ends."),
+    ("missing run count", SYNTHETIC_DRG.replace("#'s:\n2\n", "#'s:\n"),
+     ", line 8: 'Number of Reynolds #'s:' must be followed by a whole number, not 'Average Reynolds #:'."),
+    ("run count not a number", SYNTHETIC_DRG.replace("#'s:\n2\n", "#'s:\ntwo\n"),
+     ", line 7: 'Number of Reynolds #'s:' must be followed by a whole number, not 'two'."),
+    ("wrong run count", SYNTHETIC_DRG.replace("#'s:\n2\n", "#'s:\n5\n"),
+     ", line 7: the header declares 5 Reynolds-number runs, but the file holds 2."),
+    ("no runs declared", SYNTHETIC_DRG.replace("#'s:\n2\n", "#'s:\n0\n"),
+     ", line 7: the header declares 0 Reynolds-number runs; a file needs at least one."),
+    ("two airfoils in one file", SYNTHETIC_DRG + SYNTHETIC_DRG,
+     ": the file has 2 'Number of Reynolds #'s:' lines; the lab reads one airfoil per file."),
+    ("bad Reynolds number", SYNTHETIC_DRG.replace("100000", "1OOOOO"),
+     ", line 10: 'Average Reynolds #:' must be followed by a whole number, not '1OOOOO'."),
+    ("zero Reynolds number", SYNTHETIC_DRG.replace("100000", "0"), ", line 10: Reynolds number 0 is not positive."),
+    ("runs out of Reynolds-number order", SYNTHETIC_DRG.replace("100000", "300000"),
+     ", line 20: the run at Re 200,000 follows the run at Re 300,000; runs must be in increasing "
+     "Reynolds-number order."),
+    ("missing angle count line", SYNTHETIC_DRG.replace("Number of angles of attack:\n3\n", "", 1),
+     ", line 9: the run at Re 100,000 has no 'Number of angles of attack:' line."),
+    ("missing angle count", SYNTHETIC_DRG.replace("attack:\n3\n", "attack:\n", 1),
+     ", line 12: 'Number of angles of attack:' must be followed by a whole number, not "
+     "'alpha  /   Cl   /  Cd   /  Spanwise Cd's >>>'."),
+    ("wrong angle count", SYNTHETIC_DRG.replace("attack:\n3\n", "attack:\n4\n", 1),
+     ", line 12: the run at Re 100,000 declares 4 angles of attack but lists 3."),
+    ("single angle", SYNTHETIC_DRG.replace("attack:\n3\n", "attack:\n1\n", 1).replace(MIDDLE_ROW + LAST_ROW, ""),
+     ", line 12: the run at Re 100,000 declares 1 angle of attack; a polar needs at least two."),
+    ("missing column header", SYNTHETIC_DRG.replace(" alpha  /   Cl   /  Cd   /  Spanwise Cd's >>>\n", "", 1),
+     ", line 12: the run at Re 100,000 has no column header ending in '>>>' after its angle count."),
+    ("bad number", SYNTHETIC_DRG.replace(MIDDLE_ROW, MIDDLE_ROW.replace("0.300", "0.3OO")),
+     ", line 15: '0.3OO' is not a number."),
+    ("short row", SYNTHETIC_DRG.replace(MIDDLE_ROW, "  0.00   0.300\n"),
+     ", line 15: expected angle, lift coefficient and drag coefficient, found '0.00   0.300'."),
+    ("value not finite", SYNTHETIC_DRG.replace(MIDDLE_ROW, MIDDLE_ROW.replace("0.0150", "nan", 1)),
+     ", line 15: 'nan' is not a finite number."),
+    ("drag coefficient not positive", SYNTHETIC_DRG.replace(MIDDLE_ROW, MIDDLE_ROW.replace("0.0150", "0.0000", 1)),
+     ", line 15: drag coefficient 0.0000 is not positive."),
+    ("return (hysteresis) sweep", SYNTHETIC_DRG.replace("attack:\n3\n", "attack:\n4\n", 1).replace(
+        LAST_ROW, LAST_ROW + "  1.00   0.420   0.0170  0.0171   0.0169\n"),
+     ", line 17: angle 1.00° does not increase from 2.00° in the run at Re 100,000. The lab reads one sweep of "
+     "increasing angle per run; return (hysteresis) sweeps are not supported."),
+    ("repeated angle", SYNTHETIC_DRG.replace(LAST_ROW, LAST_ROW.replace("2.00", "0.00")),
+     ", line 16: angle 0.00° does not increase from 0.00° in the run at Re 100,000. The lab reads one sweep of "
+     "increasing angle per run; return (hysteresis) sweeps are not supported."),
+    ("runs without common angles", SYNTHETIC_DRG.replace(SECOND_RUN, SECOND_RUN.replace(" -2.10", "  4.10")
+                                                         .replace("  0.10", "  5.10").replace("  2.10", "  6.10")),
+     ": the runs at Re 100,000 and 200,000 share no angle range, so no polar can be interpolated between them."),
+    ("not ASCII", SYNTHETIC_DRG.replace("synthetic", "synthétique"), ", line 4: the file is not ASCII text."),
+]
 
 
 class WingStudyTests(unittest.TestCase):
@@ -61,6 +153,92 @@ class WingStudyTests(unittest.TestCase):
         lower_efficiency = solve(replace(case,span_efficiency=.65))
         self.assertEqual(lower_efficiency.lift_n, direct.lift_n)
         self.assertGreater(lower_efficiency.induced_drag_n, direct.induced_drag_n)
+
+    def test_aspect_ratio_range_includes_both_ends(self):
+        # Review finding ENG-AERO-5: 0.16 / 0.2**2 is 3.999999999999999 in floating point, so chord 0.200 m with
+        # area 0.160 m² was rejected as "Aspect ratio is 4.00", against the documented 4 <= AR <= 25.
+        for chord, area, aspect_ratio in ((0.2, 0.16, 4), (0.1, 0.04, 4), (0.18, 0.81, 25), (0.2, 1.0, 25)):
+            with self.subTest(chord=chord, area=area):
+                result = solve(replace(WingCase(), chord_m=chord, area_m2=area))
+                self.assertAlmostEqual(result.aspect_ratio, aspect_ratio, places=12)
+        # Just outside: one step of the area input either side, and the nearest misses that three-decimal
+        # inputs allow, which differ from an end by about 3e-7 of it and so still show their digits.
+        for chord, area, shown in ((0.2, 0.159, "3.97"), (0.2, 1.001, "25.02"), (0.18, 0.811, "25.03"),
+                                   (1.999, 15.984, "3.999999"), (0.894, 19.981, "25.00013")):
+            with self.subTest(chord=chord, area=area):
+                with self.assertRaises(ValueError) as caught:
+                    solve(replace(WingCase(), chord_m=chord, area_m2=area))
+                self.assertEqual(str(caught.exception),
+                                 f"Aspect ratio is {shown}. Choose area and chord for a study range of 4–25.")
+
+    def test_loader_reads_the_header_counts_of_a_synthetic_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for ending in ("\n", "\r\n"):  # the bundled file has Windows line endings
+                path = Path(directory) / "TEST.DRG"
+                path.write_bytes(SYNTHETIC_DRG.replace("\n", ending).encode("ascii"))
+                with self.subTest(ending=repr(ending)):
+                    runs = read_tunnel_runs(path)
+                    self.assertEqual([run.reynolds for run in runs], [100000, 200000])
+                    self.assertEqual([(p.alpha_deg, p.cl, p.cd) for p in runs[0].points],
+                                     [(-2.0, 0.1, 0.02), (0.0, 0.3, 0.015), (2.0, 0.5, 0.016)])
+                    self.assertEqual(runs[1].points[-1], aero_lab.PolarPoint(2.1, 0.52, 0.011))
+        bundled = read_tunnel_runs(aero_lab.DATA_FILE)
+        self.assertEqual(bundled, tunnel_runs())
+        self.assertEqual([len(run.points) for run in bundled], [16, 15, 15, 15, 15])
+
+    def test_loader_names_the_problem_in_each_malformed_file(self):
+        # Review finding ENG-AERO-7: a missing 'Number of angles of attack' line raised TypeError, a missing
+        # column header IndexError, and other faults bare conversion errors or a generic message.
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "TEST.DRG"
+            for problem, text, message in MALFORMED_DRG:
+                with self.subTest(problem=problem):
+                    path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+                    with self.assertRaises(ValueError) as caught:
+                        read_tunnel_runs(path)
+                    self.assertEqual(str(caught.exception), "TEST.DRG" + message)
+
+    def test_panel_and_studio_start_when_the_data_cannot_be_read(self):
+        # Review finding ENG-AERO-7: the panel solves while it is built, so a loader error other than
+        # ValueError escaped its constructor and Studio could not start.
+        from aerostudio.window import Studio
+        app = QApplication.instance() or QApplication([])
+        self.addCleanup(tunnel_runs.cache_clear)  # after the patches end, so later tests read the real file
+        with tempfile.TemporaryDirectory() as directory:
+            broken = Path(directory) / "E387C.DRG"
+            broken.write_bytes(aero_lab.DATA_FILE.read_bytes().replace(b"Number of angles of attack:", b"Angles:", 1))
+            for path, problem in ((broken, "E387C.DRG, line 10: the run at Re 59,885 has no 'Number of angles of "
+                                           "attack:' line."),
+                                  (Path(directory) / "missing" / "E387C.DRG", "No such file or directory")):
+                with self.subTest(path=path), patch.object(aero_lab, "DATA_FILE", path):
+                    tunnel_runs.cache_clear()
+                    panel = AeroLabPanel()
+                    try:
+                        panel.resize(820, 680)
+                        panel.show()
+                        app.processEvents()
+                        self.assertIsNone(panel.result)
+                        self.assertIn("The E387 wind-tunnel data could not be loaded", panel.condition.text())
+                        self.assertIn(problem, panel.condition.text())
+                        self.assertFalse(panel.export.isEnabled())
+                        self.assertFalse(panel.tunnel_data.isEnabled())
+                        self.assertEqual({metric.text() for metric in panel.metrics}, {"—"})
+                        self.assertIn("could not be loaded", panel.plot.empty_message)
+                        panel.plot.grab()
+                        panel.inputs["speed_m_s"].setValue(12)  # still no data, still no exception
+                        self.assertIn(problem, panel.condition.text())
+                    finally:
+                        panel.close()
+            with patch.object(aero_lab, "DATA_FILE", broken):
+                tunnel_runs.cache_clear()
+                window = Studio()
+                try:
+                    self.assertIn("could not be loaded", window.aero.condition.text())
+                finally:
+                    with patch.object(window, "confirm_changes", return_value=True):
+                        window.close()
+                    window.deleteLater()
+                    app.processEvents()
 
     def test_outside_measured_angles_and_reynolds_are_rejected(self):
         for changes in ({"speed_m_s":1}, {"effective_alpha_deg":18}, {"altitude_m":12000},

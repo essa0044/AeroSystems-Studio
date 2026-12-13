@@ -13,6 +13,7 @@ import re
 G = 9.80665
 R_AIR = 287.05287
 DATA_DIR = Path(__file__).parent / "data" / "uiuc_e387"
+DATA_FILE = DATA_DIR / "E387C.DRG"
 DATA_URL = "https://m-selig.ae.illinois.edu/pd.html"
 ATMOS_URL = "https://ntrs.nasa.gov/citations/19770009539"
 
@@ -50,25 +51,117 @@ class TunnelRun:
     points: tuple[PolarPoint, ...]
 
 
+RUN_COUNT_LABEL = "Number of Reynolds #'s:"
+RUN_LABEL = "Average Reynolds #:"
+ANGLE_COUNT_LABEL = "Number of angles of attack:"
+
+
+def _float(text):
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def parse_tunnel_runs(raw: bytes, name: str) -> tuple[TunnelRun, ...]:
+    """The runs of one UIUC drag-polar file: Reynolds number, then angle, lift and drag coefficient per row.
+
+    Review finding ENG-AERO-7. The header's run count and each run's angle count must match the runs and
+    rows that follow, and anything malformed raises ValueError naming the file, the line and the problem.
+    Each run must be one sweep of increasing angle. A return (hysteresis) sweep is refused rather than split
+    at its highest angle: the lab interpolates one polar per run, and the falling branch can differ from
+    the rising one where a laminar bubble bursts or reattaches, so keeping either branch silently would
+    hide that. The bundled runs are single rising sweeps, so the check costs them nothing.
+    """
+    def fail(problem, index=None):
+        raise ValueError(f"{name}{'' if index is None else f', line {index + 1}'}: {problem}.")
+
+    def number_after(index, label):
+        """The whole number on the first non-blank line after lines[index], which holds label."""
+        following = next((i for i in range(index + 1, len(lines)) if lines[i].strip()), None)
+        if following is None:
+            fail(f"'{label}' must be followed by a whole number, but the file ends", index)
+        text = lines[following].strip()
+        if not re.fullmatch(r"[+-]?\d+", text):
+            fail(f"'{label}' must be followed by a whole number, not '{text}'", following)
+        return int(text), following
+
+    if not raw.isascii():
+        fail("the file is not ASCII text", raw[:next(i for i, byte in enumerate(raw) if byte > 127)].count(b"\n"))
+    lines = raw.decode("ascii").splitlines()
+    headers = [i for i, line in enumerate(lines) if line.strip() == RUN_COUNT_LABEL]
+    if not headers:
+        fail(f"the header has no '{RUN_COUNT_LABEL}' line")
+    if len(headers) > 1:
+        fail(f"the file has {len(headers)} '{RUN_COUNT_LABEL}' lines; the lab reads one airfoil per file")
+    declared, at = number_after(headers[0], RUN_COUNT_LABEL)
+    starts = [i for i, line in enumerate(lines) if line.strip() == RUN_LABEL]
+    if declared < 1:
+        fail(f"the header declares {declared} Reynolds-number runs; a file needs at least one", at)
+    if len(starts) != declared:
+        fail(f"the header declares {declared} Reynolds-number runs, but the file holds {len(starts)}", at)
+    runs = []
+    for start, end in zip(starts, [*starts[1:], len(lines)]):
+        reynolds, at = number_after(start, RUN_LABEL)
+        if reynolds <= 0:
+            fail(f"Reynolds number {reynolds} is not positive", at)
+        if runs and reynolds <= runs[-1].reynolds:
+            fail(f"the run at Re {reynolds:,} follows the run at Re {runs[-1].reynolds:,}; runs must be in "
+                 "increasing Reynolds-number order", at)
+        label = next((i for i in range(at + 1, end) if lines[i].strip() == ANGLE_COUNT_LABEL), None)
+        if label is None:
+            fail(f"the run at Re {reynolds:,} has no '{ANGLE_COUNT_LABEL}' line", start)
+        declared, at = number_after(label, ANGLE_COUNT_LABEL)
+        if declared < 2:
+            fail(f"the run at Re {reynolds:,} declares {declared} angle{'' if declared == 1 else 's'} of attack; "
+                 "a polar needs at least two", at)
+        header = next((i for i in range(at + 1, end) if lines[i].rstrip().endswith(">>>")), None)
+        if header is None:
+            fail(f"the run at Re {reynolds:,} has no column header ending in '>>>' after its angle count", at)
+        rows = []
+        for i in range(header + 1, end):
+            if not lines[i].strip() or lines[i].lstrip().startswith("Tabulated"):
+                break
+            rows.append(i)
+        if len(rows) != declared:
+            fail(f"the run at Re {reynolds:,} declares {declared} angles of attack but lists {len(rows)}", at)
+        points, previous = [], ""
+        for i in rows:
+            fields = lines[i].split()
+            if len(fields) < 3:
+                fail(f"expected angle, lift coefficient and drag coefficient, found '{lines[i].strip()}'", i)
+            values = [_float(field) for field in fields[:3]]
+            for field, value in zip(fields, values):
+                if value is None:
+                    fail(f"'{field}' is not a number", i)
+                if not isfinite(value):
+                    fail(f"'{field}' is not a finite number", i)
+            alpha, cl, cd = values
+            if cd <= 0:
+                fail(f"drag coefficient {fields[2]} is not positive", i)
+            if points and alpha <= points[-1].alpha_deg:
+                fail(f"angle {fields[0]}° does not increase from {previous}° in the run at Re {reynolds:,}. The lab "
+                     "reads one sweep of increasing angle per run; return (hysteresis) sweeps are not supported", i)
+            points.append(PolarPoint(alpha, cl, cd))
+            previous = fields[0]
+        runs.append(TunnelRun(reynolds, tuple(points)))
+    for a, b in zip(runs, runs[1:]):
+        if max(a.points[0].alpha_deg, b.points[0].alpha_deg) >= min(a.points[-1].alpha_deg, b.points[-1].alpha_deg):
+            fail(f"the runs at Re {a.reynolds:,} and {b.reynolds:,} share no angle range, so no polar can be "
+                 "interpolated between them")
+    return tuple(runs)
+
+
+def read_tunnel_runs(path) -> tuple[TunnelRun, ...]:
+    """The runs of a UIUC drag-polar file on disk; see parse_tunnel_runs."""
+    path = Path(path)
+    return parse_tunnel_runs(path.read_bytes(), path.name)
+
+
 @lru_cache(maxsize=1)
 def tunnel_runs() -> tuple[TunnelRun, ...]:
-    content = (DATA_DIR / "E387C.DRG").read_text(encoding="ascii")
-    runs = []
-    for section in content.split("Average Reynolds #:")[1:]:
-        reynolds = int(section.split()[0])
-        points = []
-        values = section.split(">>>", 1)[1].split("Tabulated", 1)[0]
-        for line in values.splitlines():
-            if line.strip():
-                alpha, cl, cd, *_ = line.split()
-                points.append(PolarPoint(float(alpha), float(cl), float(cd)))
-        declared_count = int(re.search(r"Number of angles of attack:\s*(\d+)", section)[1])
-        if len(points) != declared_count or any(a.alpha_deg >= b.alpha_deg for a,b in zip(points,points[1:])):
-            raise ValueError("The bundled E387 angle table is incomplete or unordered.")
-        runs.append(TunnelRun(reynolds, tuple(points)))
-    if len(runs) != 5:
-        raise ValueError("The bundled E387 dataset must contain five Reynolds-number runs.")
-    return tuple(runs)
+    """The runs of the bundled E387 (C) file, read once. Its header gives five."""
+    return read_tunnel_runs(DATA_FILE)
 
 
 def _lerp(a, b, t):
@@ -134,6 +227,13 @@ def polar_curve(reynolds, runs=None):
         cd = ca.cd if a is b else exp(_lerp(log(ca.cd), log(cb.cd), t))
         curve.append(PolarPoint(alpha, _lerp(ca.cl, cb.cl, t), cd))
     return tuple(curve), (a,b)
+
+
+# Review finding ENG-AERO-5. The study range is inclusive, but area / chord² carries rounding error: 0.16 / 0.2**2
+# is 3.999999999999999. A relative tolerance of 1e-9 admits such values, while three-decimal inputs, as the
+# panel takes them, that really lie outside the range miss an end by at least 2.5e-7 of it.
+ASPECT_RATIO_RANGE = (4, 25)
+ASPECT_RATIO_TOLERANCE = 1e-9
 
 
 @dataclass(frozen=True)
@@ -240,8 +340,12 @@ def solve(case: WingCase) -> WingResult:
     if not 0 < case.span_efficiency <= 1:
         raise ValueError("Span efficiency must be greater than zero and at most one.")
     ar = case.area_m2 / case.chord_m**2  # b = S/c for a rectangular wing
-    if not 4 <= ar <= 25:
-        raise ValueError(f"Aspect ratio is {ar:.2f}. Choose area and chord for a study range of 4–25.")
+    low, high = ASPECT_RATIO_RANGE
+    if not low * (1 - ASPECT_RATIO_TOLERANCE) <= ar <= high * (1 + ASPECT_RATIO_TOLERANCE):
+        shown = f"{ar:.2f}"
+        if float(shown) in ASPECT_RATIO_RANGE:  # rounds onto the end it misses, so show the digits that miss it
+            shown = f"{ar:.7g}"
+        raise ValueError(f"Aspect ratio is {shown}. Choose area and chord for a study range of 4–25.")
     re_c = atm.density_kg_m3 * case.speed_m_s * case.chord_m / atm.viscosity_pa_s
     mach = case.speed_m_s / atm.sound_speed_m_s
     if mach >= .3:

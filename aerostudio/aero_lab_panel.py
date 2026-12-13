@@ -19,6 +19,8 @@ from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHA
 STEEP_FILL = QColor(*CHART_SHADE)      # translucent coral over angles that cannot be interpolated
 ROOT_LIMIT_COLOR = QColor(CHART_LIMIT)  # dashed line at the highest wing CL with the root inside the data
 Y_TITLES = {"cl": "Lift coefficient, cl", "cd": "Profile drag coefficient, cd"}  # dimensionless
+OUTSIDE_MESSAGE = "Choose a condition inside the measured envelope."
+NO_DATA_MESSAGE = "The wind-tunnel data could not be loaded."
 
 
 class PolarPlot(QWidget):
@@ -27,6 +29,7 @@ class PolarPlot(QWidget):
     def __init__(self):
         super().__init__()
         self.result = None
+        self.empty_message = OUTSIDE_MESSAGE  # shown while there is nothing to draw
         self.field = "cl"
         self.setMinimumSize(250, 195)
         self.setAccessibleName("Wind-tunnel coefficient versus effective angle")
@@ -64,7 +67,7 @@ class PolarPlot(QWidget):
         try:
             metrics = charts.begin(p, self)
             if self.result is None:
-                charts.draw_message(p, QRectF(self.rect()), "Choose a condition inside the measured envelope.")
+                charts.draw_message(p, QRectF(self.rect()), self.empty_message)
                 return
             r = self.result
             frame = charts.fit(QRectF(self.rect()), self.area(), *self.axes())
@@ -165,9 +168,9 @@ class AeroLabPanel(QWidget):
         self.channel.addItems(["Lift coefficient", "Profile drag coefficient"])
         self.channel.setAccessibleName("Polar coefficient")
         toolbar.addWidget(self.channel)
-        measured = QPushButton("Tunnel data…")
-        measured.clicked.connect(self.show_measurements)
-        toolbar.addWidget(measured)
+        self.tunnel_data = QPushButton("Tunnel data…")
+        self.tunnel_data.clicked.connect(self.show_measurements)
+        toolbar.addWidget(self.tunnel_data)
         self.export = QPushButton("Export polar CSV…")
         self.export.clicked.connect(self.export_curve)
         toolbar.addWidget(self.export)
@@ -188,6 +191,7 @@ class AeroLabPanel(QWidget):
         self.metrics[-1].setToolTip("Speed over the lowest level-lift speed for this mass at which the root "
                                     "section stays inside the lift data. Below 1, level flight is not supported.")
         self.condition = label()
+        self.condition.setTextFormat(Qt.PlainText)  # it can quote a line of a damaged data file
         self.condition.setWordWrap(True)
         chart.addWidget(self.condition)
         self.inspector = QCheckBox("Inspect equations, limits and reference checks")
@@ -257,6 +261,18 @@ class AeroLabPanel(QWidget):
         layout.addWidget(close)
         dialog.exec()
 
+    def clear_result(self, condition, legend, notes, empty_message=OUTSIDE_MESSAGE):
+        """Show no estimate: dashes for the readings, no export, and the reason."""
+        self.result = self.plot.result = None
+        self.plot.empty_message = empty_message
+        self.plot.update()
+        self.export.setEnabled(False)
+        for metric in self.metrics:
+            metric.setText("—")
+        self.condition.setText(condition)
+        self.legend.setText(legend)
+        self.notes.setText(notes)
+
     def update_case(self, *_):
         case = self.case()
         self.inputs["effective_alpha_deg"].setEnabled(not case.balance_lift)
@@ -264,17 +280,22 @@ class AeroLabPanel(QWidget):
         refs = (f'<a href="{aero.DATA_URL}">UIUC source data and distribution terms</a> · '
                 f'<a href="{aero.ATMOS_URL}">1976 U.S. Standard Atmosphere</a> · '
                 '<a href="https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/">NASA induced drag</a>')
+        try:  # a missing or malformed data file leaves the lab unavailable, not Studio (review finding ENG-AERO-7)
+            aero.tunnel_runs()
+        except (OSError, ValueError) as exc:
+            self.clear_result(f"The E387 wind-tunnel data could not be loaded, so the wing study cannot run. {exc}",
+                              f"The lab reads the UIUC measurements from {aero.DATA_FILE.name} in Studio's "
+                              "aerostudio/data/uiuc_e387 folder. Restore that file from a Studio release.",
+                              refs, NO_DATA_MESSAGE)
+            self.tunnel_data.setEnabled(False)
+            return
+        self.tunnel_data.setEnabled(True)
         try:
             r = aero.solve(case)
         except ValueError as exc:
-            self.result = self.plot.result = None
-            self.plot.update()
-            self.export.setEnabled(False)
-            for metric in self.metrics:
-                metric.setText("—")
-            self.condition.setText(str(exc))
-            self.legend.setText("E387 test coverage spans Reynolds numbers 59,885–458,992. Reset restores a measured-domain study.")
-            self.notes.setText("Measurements support interpolation only inside their overlapping angle ranges.<br>"+refs)
+            self.clear_result(str(exc), "E387 test coverage spans Reynolds numbers 59,885–458,992. "
+                              "Reset restores a measured-domain study.",
+                              "Measurements support interpolation only inside their overlapping angle ranges.<br>"+refs)
             return
         self.result = self.plot.result = r
         self.plot.update()
