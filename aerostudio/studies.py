@@ -2,14 +2,12 @@
 from __future__ import annotations
 
 import argparse
-import codecs
 import csv
 import hashlib
 import io
 import json
 import math
 import os
-import re
 import sys
 import tempfile
 import zipfile
@@ -18,7 +16,7 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
-from . import __version__, model
+from . import __version__, csv_import, model
 from .catalogue import provenance
 
 
@@ -145,92 +143,17 @@ def run_study(project, recipe):
                  _project_fingerprint(asdict(snapshot)), model_fingerprint(snapshot))
 
 
-TRACE_DELIMITERS = (",", ";", "\t")
-SAVE_AS_UTF8 = "Save it as CSV UTF-8 and import it again."
-TRACE_NUMBER = re.compile(r"[+-]?(?:\d+[.,]?\d*|[.,]\d+)(?:[eE][+-]?\d+)?")  # at most one decimal mark
-AMBIGUOUS_COMMA = re.compile(r"[+-]?(?!0,)\d{1,3},\d{3}")  # 1,234 could be 1234 or 1.234
-
-
-def _trace_text(raw):
-    """Decode a bench trace, or say how to save it so that it can be read (review finding SC-03)."""
-    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):  # Excel's "Unicode Text" format
-        try:
-            return raw.decode("utf-16")
-        except UnicodeDecodeError:
-            raise ValueError(f"The trace is not valid UTF-16 text. {SAVE_AS_UTF8}") from None
-    if b"\x00" in raw[:4096]:
-        raise ValueError(f"The trace looks like UTF-16 text without a byte-order mark. {SAVE_AS_UTF8}")
-    try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError as error:
-        raise ValueError(f"The trace is not UTF-8 text: byte {error.start + 1} is 0x{raw[error.start]:02X}, which "
-                         f"suggests a Windows code page. {SAVE_AS_UTF8}") from None
-
-
 def _trace_reader(text, field):
     """A CSV reader past the header row, with its delimiter and stripped column names.
 
     The delimiter is the first of comma, semicolon and tab whose header row names both columns.
     """
-    widest = []
-    for delimiter in TRACE_DELIMITERS:
-        reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
-        try:
-            header = next((row for row in reader if any(cell.strip() for cell in row)), [])
-        except csv.Error:
-            continue
-        names = [cell.strip() for cell in header]
-        if {"time_min", field} <= set(names):
-            return reader, delimiter, names
-        widest = max(widest, names, key=len)
-    found = ", ".join(name for name in widest if name) or "no column names"
-    hint = " Convert time_s to minutes in a time_min column." if "time_s" in widest else ""
-    raise ValueError(f"The trace needs columns named time_min and {field}; its header row has {found}.{hint}")
-
-
-def _decimal_comma(reader, columns):
-    """Whether a tab-separated trace writes decimal commas, decided once for the whole file (SC-10).
-
-    Excel's Unicode Text export writes the Windows decimal mark, such as 21,5 in German or French.
-    Only numbers in the imported columns count. A '.' shows a decimal point. A comma shows a decimal
-    comma unless it could also separate thousands: it can in 1,234, but not in 21,5, 1,2345 or 0,125.
-    A file that mixes '.' and ',', or whose only commas are like 1,234, is rejected.
-    """
-    point = comma = ambiguous = None
-    proven = False
-    try:
-        for row in reader:
-            for name, index in columns:
-                cell = row[index].strip() if index < len(row) else ""
-                if not TRACE_NUMBER.fullmatch(cell):
-                    continue  # read_trace rejects it, whatever the decimal mark
-                if "." in cell:
-                    point = point or (reader.line_num, cell)
-                elif "," in cell:
-                    comma = comma or (reader.line_num, cell)
-                    if not AMBIGUOUS_COMMA.fullmatch(cell):
-                        proven = True
-                    elif not ambiguous:
-                        ambiguous = reader.line_num, name, cell
-    except csv.Error:
-        pass  # read_trace reports the line that cannot be read
-    if point and comma:
-        (line, first), (later, second) = sorted((point, comma), key=lambda found: found[0])
-        raise ValueError(f"The trace mixes '.' and ',' in its numbers: '{first}' on CSV line {line} and '{second}' "
-                         f"on CSV line {later}. Use one decimal mark throughout, without thousands separators.")
-    if ambiguous and not proven:
-        line, name, cell = ambiguous
-        raise ValueError(f"On CSV line {line}, {name} is '{cell}', which could mean {cell.replace(',', '')} or "
-                         f"{cell.replace(',', '.')}. Remove any thousands separators. If the comma is the decimal "
-                         "mark, save the file with semicolons as the separator.")
-    return proven
-
-
-def _reading(cell, decimal_comma):
-    text = cell.strip()
-    if decimal_comma and text.count(",") == 1 and "." not in text:
-        text = text.replace(",", ".")
-    return float(text)
+    reader, delimiter, names = csv_import.read_header(text, lambda names: {"time_min", field} <= set(names))
+    if reader is None:
+        found = ", ".join(name for name in names if name) or "no column names"
+        hint = " Convert time_s to minutes in a time_min column." if "time_s" in names else ""
+        raise ValueError(f"The trace needs columns named time_min and {field}; its header row has {found}.{hint}")
+    return reader, delimiter, names
 
 
 def read_trace(path, field):
@@ -249,16 +172,15 @@ def read_trace(path, field):
     if len(raw) > 4_000_000:
         raise ValueError("Trace exceeds 4 MB.")
     # Blank comment lines rather than removing them, so that messages give the right line numbers.
-    text = "\n".join("" if line.lstrip().startswith("#") else line for line in _trace_text(raw).split("\n"))
+    text = "\n".join("" if line.lstrip().startswith("#") else line for line in csv_import.decode(raw).split("\n"))
     reader, delimiter, names = _trace_reader(text, field)
     named = [name for name in names if name]
     repeated = sorted({name for name in named if named.count(name) > 1})
     if repeated:
         raise ValueError(f"The trace header names {', '.join(repeated)} more than once.")
     columns = (("time_min", names.index("time_min")), (field, names.index(field)))
-    decimal_comma = delimiter == ";"  # in a semicolon-separated file a comma is a decimal mark
-    if delimiter == "\t":  # a first pass over the rows decides once for the whole file
-        decimal_comma = _decimal_comma(_trace_reader(text, field)[0], columns)
+    # A tab-separated file is read twice: a first pass over its rows decides once for the whole file.
+    decimal_comma = csv_import.uses_decimal_comma(delimiter, _trace_reader(text, field)[0], columns)
     result = []
     try:
         for row in reader:
@@ -271,7 +193,7 @@ def read_trace(path, field):
             for name, index in columns:
                 cell = row[index].strip() if index < len(row) else ""
                 try:
-                    values.append(_reading(cell, decimal_comma))
+                    values.append(csv_import.reading(cell, decimal_comma))
                 except ValueError:
                     shown = f"'{cell}'" if cell else "an empty cell"
                     raise ValueError(f"Expected a number for {name} on CSV line {reader.line_num}, "

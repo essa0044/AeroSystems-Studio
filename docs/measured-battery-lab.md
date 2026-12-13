@@ -38,7 +38,7 @@ At 60, 100 and 115 minutes, the repeat residual is 0, +3 and +10 mV. The later r
 
 Use **CSV format** for the schema and **Import CSV pair** to select the earlier full discharge first and the held-out measurement second. Use two recordings from one cell under matching conditions and choose a cell whose approved test conditions match the lab envelope. CSV cannot establish chemistry, cell identity, state of health, ambient condition or sensor calibration. You supply those controls.
 
-Use comma-separated UTF-8 (a BOM is accepted). Enter the exact header below, optionally followed by `,temperature_c` with finite values on every row. Use positive amperes, volts, and elapsed seconds from the first loaded observation. The following three lines are an example of the format.
+Save each recording as CSV UTF-8, with or without a byte-order mark, or as Excel's Unicode Text, a tab-separated UTF-16 .txt file. Commas, semicolons or tabs may separate the columns, and a file separated by semicolons or tabs may use decimal commas; use one decimal mark throughout, without thousands separators, as for [bench traces](workbench-guide.md#compare-a-recorded-trace). Enter the exact header below, optionally followed by a `temperature_c` column with finite values on every row. Use positive amperes, volts, and elapsed seconds from the first loaded observation. The following three lines are an example of the format.
 
 ```csv
 time_s,voltage_v,current_a

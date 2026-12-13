@@ -55,6 +55,8 @@ IMPORTED_PROMPT = (
     "Where does your prediction first diverge from your measurement? Use the voltage residual and "
     "any observed cutoff to discuss how well the earlier discharge predicts the held-out run."
 )
+# Excel saves its Unicode Text export as .txt.
+RECORDING_FILES = "CSV (*.csv);;Text (*.txt *.tsv);;All files (*)"
 
 
 def _line(painter, points, project, color, width=1.6, style=Qt.SolidLine):
@@ -333,8 +335,11 @@ class MeasuredBatteryPanel(QWidget):
             "Choose the earlier complete run as baseline and the other as measurement. "
             "Use room temperature, a fully charged start, 1.00 A discharge and a 3.20 V cutoff. "
             "Choose a cell whose approved test conditions match these values.\n\n"
-            "Required UTF-8 header\ntime_s,voltage_v,current_a\n\n"
+            "Required header\ntime_s,voltage_v,current_a\n\n"
             "Optional fourth column\ntime_s,voltage_v,current_a,temperature_c\n\n"
+            "Save each file as CSV UTF-8 or as Excel's Unicode Text. Commas, semicolons or tabs may separate "
+            "the columns, and a file separated by semicolons or tabs may use decimal commas. Use one decimal "
+            "mark throughout, without thousands separators.\n\n"
             "Set the first loaded sample to 0 s. Record terminal voltage in V and positive discharge "
             "current in A. Record cell temperature in °C or omit its column. Include every numeric "
             "field on each row. Use at least 3 samples, strictly increasing times and 0.95–1.05 A. "
@@ -350,12 +355,12 @@ class MeasuredBatteryPanel(QWidget):
         dialog.exec()
 
     def _import_pair(self):
-        baseline, _ = QFileDialog.getOpenFileName(self, "Earlier discharge CSV", "", "CSV files (*.csv)")
+        baseline, _ = QFileDialog.getOpenFileName(self, "Earlier discharge CSV", "", RECORDING_FILES)
         if not baseline:
             return
         try:
             baseline_trace = lab.load_csv(Path(baseline))
-            measured, _ = QFileDialog.getOpenFileName(self, "Held-out discharge CSV", "", "CSV files (*.csv)")
+            measured, _ = QFileDialog.getOpenFileName(self, "Held-out discharge CSV", "", RECORDING_FILES)
             if not measured:
                 return
             result = lab.compare(baseline_trace, lab.load_csv(Path(measured)))

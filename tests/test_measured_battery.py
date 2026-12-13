@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -153,6 +154,94 @@ class MeasuredBatteryTests(unittest.TestCase):
                         lab.load_run(path)
 
 
+class CsvFormatTests(unittest.TestCase):
+    """Recordings import as Excel saves them on English, German and French Windows (review finding SC-16)."""
+
+    def load(self, data, name="trace.csv"):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / name
+            path.write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
+            return lab.load_csv(path)
+
+    def rejection(self, data):
+        with self.assertRaises(ValueError) as caught:
+            self.load(data)
+        return str(caught.exception)
+
+    def test_excel_and_locale_formats_import(self):
+        # (time_s, voltage_v, current_a, temperature_c): seconds, volts, amperes and °C
+        three = (lab.Sample(0, 4.105, 1.002), lab.Sample(30, 3.8, 1), lab.Sample(60, 3.19, 0.999))
+        cases = {
+            "comma-separated UTF-8": ("time_s,voltage_v,current_a\n0,4.105,1.002\n30,3.8,1\n60,3.19,0.999\n", three),
+            "Excel Unicode Text with decimal commas": (
+                "time_s\tvoltage_v\tcurrent_a\r\n0\t4,105\t1,002\r\n30\t3,8\t1\r\n60\t3,19\t0,999\r\n".encode("utf-16"),
+                three),
+            "German CSV UTF-8 with semicolons and decimal commas": (
+                "﻿time_s;voltage_v;current_a\r\n0;4,105;1,002\r\n30;3,8;1\r\n60;3,19;0,999\r\n", three),
+            "semicolons and decimal points": ("time_s;voltage_v;current_a\n0;4.105;1.002\n30;3.8;1\n60;3.19;0.999\n",
+                                              three),
+            "tabs and a byte-order mark": (
+                "﻿time_s\tvoltage_v\tcurrent_a\n0\t4.105\t1.002\n30\t3.8\t1\n60\t3.19\t0.999\n", three),
+            "semicolons with the cell temperature": (
+                "time_s;voltage_v;current_a;temperature_c\n0;4,1;1;23,5\n16;3,9;1;24\n41;3,6;1;25,25\n",
+                (lab.Sample(0, 4.1, 1, 23.5), lab.Sample(16, 3.9, 1, 24), lab.Sample(41, 3.6, 1, 25.25))),
+        }
+        for name, (data, samples) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.load(data).samples, samples)
+
+    def test_a_semicolon_file_with_the_right_header_is_checked_like_any_other(self):
+        # It used to be told "CSV header must be time_s,voltage_v,current_a with optional ,temperature_c."
+        cases = {
+            "a voltage out of range": ("time_s;voltage_v;current_a\n0;4,1;1\n30;4,5;1\n60;3,19;1\n",
+                                       "trace.csv, row 3 must have 3.00–4.25 V terminal voltage."),
+            "a missing value": ("time_s;voltage_v;current_a\n0;4,1;1\n30;3,8\n60;3,19;1\n",
+                                "CSV row 3 must have 3 fields."),
+        }
+        for name, (data, message) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.rejection(data), message)
+
+    def test_wrong_column_names_are_named(self):
+        needs = ("trace.csv needs the columns time_s, voltage_v and current_a in that order, optionally followed "
+                 "by temperature_c; its header row has ")
+        cases = {
+            "minutes in a semicolon file": ("time_min;voltage_v;current_a\n0;4,1;1\n", "time_min, voltage_v, current_a."),
+            "units in the names": ("time (s),voltage (V),current (A)\n0,4.1,1\n", "time (s), voltage (V), current (A)."),
+            "another order in a tab file": ("voltage_v\ttime_s\tcurrent_a\n4.1\t0\t1\n", "voltage_v, time_s, current_a."),
+            "Excel's empty columns": ("time_s,voltage_v,current_a,,\n0,4.1,1,,\n",
+                                      "time_s, voltage_v, current_a, (blank), (blank)."),
+            "an empty file": ("", "no column names."),
+        }
+        for name, (data, found) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.rejection(data), needs + found)
+
+    def test_bundled_nasa_runs_load_unchanged_from_each_format(self):
+        """Each bundled run, saved on its own as a student would save it, gives the bundled samples."""
+        raw = lab.DATA.read_bytes()
+        # The checksum and sample counts quoted in docs/measured-battery-lab.md
+        self.assertEqual(hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest(),
+                         "026a2e18fcac2e761143caa2b0653bd90afdaab147f7f6e2e3eea89d15ffe769")
+        header, *lines = raw.decode("ascii").splitlines()
+        self.assertEqual(header, "run,time_s,voltage_v,current_a,temperature_c")
+        traces = lab.reference_traces()
+        formats = {
+            "comma-separated UTF-8": (",", ".", "utf-8"),
+            "German CSV UTF-8": (";", ",", "utf-8-sig"),
+            "Excel Unicode Text with decimal commas": ("\t", ",", "utf-16"),
+            "tabs and a byte-order mark": ("\t", ".", "utf-8-sig"),
+        }
+        for run, count in (("3", 725), ("5", 723), ("945", 701)):
+            rows = [line.split(",")[1:] for line in lines if line.split(",")[0] == run]
+            self.assertEqual((len(rows), len(traces[run].samples)), (count, count))
+            for name, (separator, mark, encoding) in formats.items():
+                with self.subTest(run=run, format=name):
+                    table = [header.split(",")[1:], *([cell.replace(".", mark) for cell in row] for row in rows)]
+                    text = "".join(separator.join(row) + "\r\n" for row in table)
+                    self.assertEqual(self.load(text.encode(encoding)).samples, traces[run].samples)
+
+
 class MeasuredBatteryPanelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -214,3 +303,20 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
                 self.assertIs(panel.plot.result, prior)
                 self.assertEqual(panel.runs.currentIndex(), -1)
                 self.assertIn("valid UTF-8", panel.feedback.text())
+
+    def test_import_offers_text_files_such_as_excel_unicode_text(self):
+        # Excel saves Unicode Text as .txt (review finding SC-16).
+        panel = MeasuredBatteryPanel()
+        self.addCleanup(panel.close)
+        with tempfile.TemporaryDirectory() as work:
+            earlier, heldout = Path(work) / "earlier.txt", Path(work) / "heldout.txt"
+            earlier.write_bytes(CSV.replace(",", "\t").encode("utf-16"))
+            heldout.write_bytes(PARTIAL.replace(",", "\t").encode("utf-16"))
+            with patch("PySide6.QtWidgets.QFileDialog.getOpenFileName", side_effect=[
+                (str(earlier), ""), (str(heldout), ""),
+            ]) as choose:
+                panel._import_pair()
+        self.assertEqual(choose.call_count, 2)
+        for call in choose.call_args_list:
+            self.assertIn("*.txt", call.args[3])
+        self.assertEqual((panel.result.baseline.name, panel.result.measured.name), ("earlier.txt", "heldout.txt"))

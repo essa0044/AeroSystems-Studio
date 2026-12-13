@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__
+from . import __version__, csv_import
 
 LAB_VERSION = 1
 RUN_FORMAT = "aerostudio.measured-battery.v1"
@@ -90,13 +90,13 @@ class Comparison:
         return None if predicted is None or observed is None else predicted - observed
 
 
-def _trace(name, rows, sha256, source="") -> Trace:
+def _trace(name, rows, sha256, source="", *, parse=float, first=2) -> Trace:
     samples = []
-    for number, row in enumerate(rows, start=2):
+    for number, row in enumerate(rows, start=first):
         if len(samples) >= MAX_ROWS:
             raise ValueError(f"{name} exceeds {MAX_ROWS:,} samples.")
         try:
-            t, v, a, *temperature = map(float, row)
+            t, v, a, *temperature = map(parse, row)
         except ValueError as exc:
             raise ValueError(f"{name}, row {number} requires numeric time, voltage, current and optional temperature.") from exc
         if len(row) not in (3, 4) or not all(isfinite(x) for x in (t, v, a, *temperature)):
@@ -117,26 +117,42 @@ def _trace(name, rows, sha256, source="") -> Trace:
     return Trace(name, tuple(samples), sha256, source)
 
 
+def _lab_header(names):
+    return names in (HEADER, HEADER + [TEMPERATURE])
+
+
 def load_csv(path: Path) -> Trace:
+    """Read a recording as the trade-study bench traces are read (review finding SC-16).
+
+    It may be UTF-8 or UTF-16 text, such as Excel's CSV UTF-8 or Unicode Text, with columns
+    separated by commas, semicolons or tabs and one decimal mark for the whole file.
+    """
     with path.open("rb") as stream:
         raw = stream.read(MAX_CSV_BYTES + 1)
     if len(raw) > MAX_CSV_BYTES:
         raise ValueError("CSV exceeds the 2 MB import limit.")
+    text = csv_import.decode(raw, path.name)
+    reader, delimiter, header = csv_import.read_header(text, _lab_header)
+    if reader is None:
+        found = ", ".join(name or "(blank)" for name in header) or "no column names"
+        raise ValueError(f"{path.name} needs the columns time_s, voltage_v and current_a in that order, optionally "
+                         f"followed by temperature_c; its header row has {found}.")
+    columns = [(name, index) for index, name in enumerate(header)]
+    decimal_comma = csv_import.uses_decimal_comma(delimiter, csv_import.read_header(text, _lab_header)[0], columns,
+                                                  path.name)
+    first = reader.line_num + 1  # number rows by their line, after any blank lines above the header
+    rows = []
     try:
-        reader = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
-        header = next(reader, [])
-        if header not in (HEADER, HEADER + [TEMPERATURE]):
-            raise ValueError("CSV header must be time_s,voltage_v,current_a with optional ,temperature_c.")
-        rows = []
-        for number, row in enumerate(reader, start=2):
+        for number, row in enumerate(reader, start=first):
             if len(row) != len(header):
                 raise ValueError(f"CSV row {number} must have {len(header)} fields.")
             if len(rows) == MAX_ROWS:
                 raise ValueError(f"CSV exceeds {MAX_ROWS:,} samples.")
             rows.append(row)
-        return _trace(path.name, rows, hashlib.sha256(raw).hexdigest())
-    except (UnicodeError, csv.Error) as exc:
-        raise ValueError("Use a UTF-8, comma-separated CSV.") from exc
+    except csv.Error as error:
+        raise ValueError(f"{path.name}, CSV line {reader.line_num} could not be read: {error}.") from None
+    return _trace(path.name, rows, hashlib.sha256(raw).hexdigest(),
+                  parse=lambda cell: csv_import.reading(cell, decimal_comma), first=first)
 
 
 def reference_traces() -> dict[str, Trace]:
