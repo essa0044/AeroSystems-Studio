@@ -54,3 +54,15 @@ python -m ruff check .
 ```
 
 `requirements-dev.txt` pins the ruff version that CI uses. You get the same result as CI, and a new ruff release, which can add or change checks, cannot fail a build until someone updates the pin. Studio and its Windows package do not use ruff, so it stays out of `requirements.txt`.
+
+### Coverage
+
+The same Ubuntu job runs the suite under [coverage.py](https://coverage.readthedocs.io/) and fails if the tests run less than 93% of the lines in the `aerostudio` package. `.coveragerc` sets this floor. It also measures with Python's `sys.monitoring`, because on Python 3.12 the default method misses code that runs on Qt's worker threads, such as flights and studies. Check it before you push:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -X faulthandler -m coverage run tests/run_desktop_suite.py
+python -m coverage report
+```
+
+Add `-m` to `coverage report` to list the lines that no test runs. The floor is 1 point below the 94.9% that the suite reached when the floor was set. Raise it as coverage grows, so that it keeps catching untested code. `requirements-dev.txt` pins coverage.py too. Another release can count lines differently and move the total against the floor, and Studio does not use it.

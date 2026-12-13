@@ -41,16 +41,30 @@ jobs:
         if: ${{ !cancelled() && steps.suite.conclusion != 'skipped' }}
         timeout-minutes: 5
         run: python -X faulthandler tests/startup_smoke.py
-  # A separate job, so that a lint failure cannot hide the test results.
-  lint:
+  # A separate job, so that a lint or coverage failure cannot hide the test results.
+  lint-and-coverage:
     runs-on: ubuntu-24.04
+    env:
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install -r requirements-dev.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
+      - name: Install Studio and the pinned check tools
+        id: install
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - name: Lint with ruff
         run: python -m ruff check --output-format=github .
+      # Runs after a lint failure too. .coveragerc sets the measurement and the floor.
+      - name: Check line coverage
+        if: ${{ !cancelled() && steps.install.conclusion == 'success' }}
+        timeout-minutes: 15
+        run: |
+          python -X faulthandler -m coverage run tests/run_desktop_suite.py
+          python -m coverage report

@@ -1,0 +1,11 @@
+# Line coverage of the aerostudio package. CI checks it on Ubuntu (review finding SHELL-11).
+[run]
+source = aerostudio
+# On Python 3.12 the default tracer misses code that runs on Qt's thread-pool workers, such as flights and
+# studies. sys.monitoring sees every thread.
+core = sysmon
+
+[report]
+# The suite covered 94.9% of lines when this floor was set: rounded down, less 1 point. Raise it as
+# coverage grows.
+fail_under = 93

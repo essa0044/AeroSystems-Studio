@@ -1,2 +1,3 @@
 # Checks that CI runs and contributors can run locally. Studio and its Windows package do not use them.
+coverage==7.18.0
 ruff==0.17.7
