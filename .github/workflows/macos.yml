@@ -1,0 +1,22 @@
+name: Check Studio on macOS
+# Started by hand only (Actions > Check Studio on macOS > Run workflow): on a private repository,
+# macOS runners use ten times as many minutes as Linux runners.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-latest
+    # A hung suite would otherwise bill macOS minutes until GitHub's six-hour limit.
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run the desktop test suite
+        run: python -X faulthandler tests/run_desktop_suite.py

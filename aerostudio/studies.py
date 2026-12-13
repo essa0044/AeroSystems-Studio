@@ -8,6 +8,7 @@ import io
 import json
 import math
 import sys
+import time
 import zipfile
 from bisect import bisect_right
 from copy import deepcopy
@@ -244,8 +245,21 @@ def match_trace(case, field, trace):
                  math.fsum(e / len(rows) for e in residuals), len(trace)-len(rows), tuple(trace))
 
 
+def _zip_entry(archive, name, date_time=(1980, 1, 1, 0, 0, 0)):
+    """A bundle entry that unzips as a regular file readable by everyone (0644), wherever it was made (SC-09).
+
+    CPython stores each entry as 0600, and on Windows as an MS-DOS file; Unix attributes (create_system 3) and an
+    explicit mode give the same entry from every platform. The default date is the one `ZipFile.open()` gives.
+    """
+    entry = zipfile.ZipInfo(name, date_time)
+    entry.create_system = 3
+    entry.external_attr = 0o100644 << 16
+    entry.compress_type = archive.compression
+    return entry
+
+
 def _write_csv(archive, name, headers, rows):
-    with archive.open(name, "w") as stream, io.TextIOWrapper(stream, encoding="utf-8", newline="") as file:
+    with archive.open(_zip_entry(archive, name), "w") as stream, io.TextIOWrapper(stream, encoding="utf-8", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(headers)
         writer.writerows(rows)
@@ -276,7 +290,7 @@ def export_study(study, path, comparison=None):
     with atomic_write(path) as handle:
         with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as z:
             def write_json(name, data):
-                z.writestr(name, json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
+                z.writestr(_zip_entry(z, name, time.localtime()[:6]), json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
             write_json("aircraft.json", {"schema_version": model.SCHEMA_VERSION, **asdict(study.aircraft)})
             write_json("installed_equipment.json", _installed_evidence(study.aircraft))
             settings = {"format": "aerostudio.study.v1", "studio_version": __version__,

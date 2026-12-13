@@ -35,7 +35,7 @@ graph LR
   measured_battery_panel --> measured_battery
   help_menu --> guides
 ```
-Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `charts` and `theme` are Qt helpers. Private cross-module uses (fragile): `studies.py:387 _legacy_results_match()` → `model._simulate_ideal`; `prediction_panel.py:17` imports `uncertainty_panel._note/_table`; `flight_replay.py:13` imports `viewport._Mesh`.
+Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `charts` and `theme` are Qt helpers. Private cross-module uses (fragile): `studies.py:380 _legacy_results_match()` → `model._simulate_ideal`; `prediction_panel.py:17` imports `uncertainty_panel._note/_table`; `flight_replay.py:13` imports `viewport._Mesh`.
 
 ---
 ## Core systems model
@@ -85,9 +85,9 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Invariants:** draw order is fixed by assumption order, so reordering assumptions changes results and needs an ENSEMBLE_VERSION bump. `scale==0` returns the deterministic run. Time-to-empty is censored and uses only runs whose SOC hits exactly 0 (`:191`). Heat fraction is capped at 1.
 - **Used by:** predictions, uncertainty_panel, prediction_panel. **Tests:** test_uncertainty, test_uncertainty_acceptance, test_uncertainty_panel, test_predictions, test_battery_transient.
 
-### studies — `aerostudio/studies.py` (473)
+### studies — `aerostudio/studies.py` (487)
 - **Purpose:** trade-study matrix (ambient × fault onset), threshold intervals, bench-trace comparison, the reproducible ZIP bundle and a CLI re-runner.
-- **Key:** `:22 CHANNELS`, `:27 Recipe`, `:36 Interval`, `:43 Case`, `:52 Study`, `:60 model_fingerprint()` (SC-01), `:90 intervals()`, `:119 run_study()` (≤8 values per axis, so ≤64 cases), `:158 read_trace()` (`,`/`;`/tab, decimal commas, ≤4 MB), `:222 match_trace()` (RMSE/bias), `:254 _installed_evidence()` (installed_equipment.json), `:274 export_study()` (atomic ZIP through `atomic_file.atomic_write()`), `:316 _changed_ratings()`, `:339 _reproduction_report()` (SHELL-14), `:366 _legacy_results_match()`, `:399 main()` (CLI `python -m aerostudio.studies aircraft settings output`).
+- **Key:** `:23 CHANNELS`, `:28 Recipe`, `:37 Interval`, `:44 Case`, `:53 Study`, `:61 model_fingerprint()` (SC-01), `:91 intervals()`, `:120 run_study()` (≤8 values per axis, so ≤64 cases), `:159 read_trace()` (`,`/`;`/tab, decimal commas, ≤4 MB), `:223 match_trace()` (RMSE/bias), `:268 _installed_evidence()` (installed_equipment.json), `:288 export_study()` (atomic ZIP through `atomic_file.atomic_write()`; every entry comes from `:248 _zip_entry()`, a 0644 regular file with Unix attributes whatever the platform, SC-09), `:330 _changed_ratings()`, `:353 _reproduction_report()` (SHELL-14), `:380 _legacy_results_match()`, `:413 main()` (CLI `python -m aerostudio.studies aircraft settings output`).
 - **Gotchas:** study `fingerprint` = project hash (names count). `model_fingerprint` ignores names, ambient and fault (the recipe sets them). The CLI refuses an edited aircraft even when only names changed, and gives the reason. In `installed_equipment.json`, each parameter is `{installed_value, catalogue}`, plus `"basis": "project override"` between them when the installed value differs from the catalogue record (an author's rating, a moved station, or a battery limit zeroed by a 0 Wh capacity); an override equal to the catalogue value is not marked. Bundles without the key still repeat; only `_changed_ratings()` reads the file, and it ignores `basis` (SC-08).
 - **Used by:** study_panel, predictions (`model_fingerprint`). **Tests:** test_studies, test_model, test_regression_values, test_battery_transient, test_predictions.
 

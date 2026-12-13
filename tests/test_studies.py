@@ -156,6 +156,28 @@ class StudyTests(unittest.TestCase):
                 self.assertEqual(oct(stat.S_IMODE(target.stat().st_mode)), oct(mode))
             self.assertEqual(os.listdir(folder), ["study.zip"])
 
+    def test_every_entry_is_a_regular_file_readable_by_everyone(self):
+        """CPython stored each entry as 0600, so a bundle unzipped on Linux or macOS was its owner's alone (SC-09)."""
+        study = studies.run_study(model.default_project(), studies.Recipe((20,), (10,)))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            studies.export_study(study, root/"study.zip")
+            with zipfile.ZipFile(root/"study.zip") as archive:
+                for info in archive.infolist():
+                    with self.subTest(info.filename):
+                        self.assertEqual((info.create_system, oct(info.external_attr >> 16)), (3, "0o100644"))
+                        self.assertEqual(info.compress_type, zipfile.ZIP_DEFLATED)
+                # Timestamps are as before: the JSON files carry the export time, the CSV files 1980-01-01.
+                self.assertEqual(archive.getinfo("cases.csv").date_time, (1980, 1, 1, 0, 0, 0))
+                self.assertGreater(archive.getinfo("study.json").date_time, (1980, 1, 1, 0, 0, 0))
+                archive.extractall(root)
+            argv = ["aerostudio.studies", str(root/"aircraft.json"), str(root/"study.json"), str(root/"repeat.zip")]
+            with patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                studies.main()
+            with zipfile.ZipFile(root/"study.zip") as original, zipfile.ZipFile(root/"repeat.zip") as repeat:
+                self.assertEqual(original.read("cases.csv"), repeat.read("cases.csv"))
+                self.assertEqual(oct(repeat.getinfo("cases.csv").external_attr >> 16), "0o100644")
+
 
 class TraceImportTests(unittest.TestCase):
     """Logger and spreadsheet traces import, and a rejected file says why (review finding SC-03)."""
