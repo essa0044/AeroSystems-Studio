@@ -21,7 +21,7 @@
 | 5 | library | library → `library_panel.py:81 LibraryPanel` | AIRCRAFT | — | — | Equipment data | catalogue.provenance, model.CATALOG |
 | 6 | studies | studies → `study_panel.py:103 StudyPanel` (+ `_ResponsePlot`) | ENGINEERING | — | — | Start a study | studies.run_study (worker), read_trace, match_trace, export_study |
 | 7 | aerodynamics | aero → `aero_lab_panel.py:176 AeroLabPanel` (+ `PolarPlot`) | ENGINEERING | — | — | Airfoil measurements | aero_lab.solve, tunnel_runs, data_sha256, OutsideData (sync) |
-| 8 | structures | structures → `structures_panel.py:42 StructurePanel` (+ `BeamPlot`) | ENGINEERING | — | — | Structural materials | structures.solve, MATERIALS; installed component mass |
+| 8 | structures | structures → `structures_panel.py:61 StructurePanel` (+ `BeamPlot`, baseline pin, scale lock, CSV export) | ENGINEERING | — | — | Structural materials | structures.solve, MATERIALS; installed component mass |
 | 9 | uncertainty | uncertainty → `uncertainty_panel.py:246 UncertaintyPanel` (+ `_BandPlot`, `RecordPredictionDialog`) | ENGINEERING | — | — | Systems uncertainty | uncertainty.run_uncertainty (worker), assumptions_for; predictions.build_prediction/new_record/save_record |
 | 10 | loads | loads → `load_panel.py:138 LoadPanel` | AIRCRAFT | yes | — | Electrical loads | load_analysis.analyze_loads, failure_sources |
 | 11 | home | home → `home_panel.py:40 HomePanel` | START | — | — | First experiments | none (emits launch keys) |
@@ -34,7 +34,7 @@ Panels bound to the shared project: editor, architecture, experiments, studies, 
 **Dialogs:** `science.py:259 ModelInspector` (Overview/Engineering/Equations, scrub through run samples; opened by Explore model, by chart clicks in the Systems lab and by Studies inspect). `guides.Guides`. `uncertainty_panel.RecordPredictionDialog`. `prediction_panel.AttachMeasurementDialog`. Project dialogs use QMessageBox/QInputDialog/QFileDialog (the real ones, tested in `tests/test_project_dialogs.py`). `theme.warn()` shows warnings.
 
 ## 3. Charts and painting
-- Shared axes are in `charts.py` (SHELL-09): `nice_ticks()` (1-2-5), `Axis`, `Frame`, `layout()`, `draw_axes()`, `draw_message()`. Styles are `theme.CHART` (light) and `theme.CHART_DARK` (survey error chart). Users: experiments.Plot, study_panel._ResponsePlot, structures_panel.BeamPlot, aero_lab_panel.PolarPlot, flight_panel._Trace, survey_panel._ErrorChart.
+- Shared axes are in `charts.py` (SHELL-09): `nice_ticks()` (1-2-5), `Axis`, `Frame`, `layout()`, `draw_axes()`, `draw_message()`. Styles are `theme.CHART` (light) and `theme.CHART_DARK` (survey error chart). Users: experiments.Plot, study_panel._ResponsePlot, structures_panel.BeamPlot (`:33 scale_mm()`), aero_lab_panel.PolarPlot, flight_panel._Trace, survey_panel._ErrorChart.
 - **Still hand-drawn (remaining SHELL-09):** `uncertainty_panel.py:111 _BandPlot` and `measured_battery_panel.py:70 _draw_plot()`/`:216 DischargePlot` (also used for the PDF report).
 - 3D/2D views are custom QPainter widgets: `viewport.py:196 AircraftViewport` (orthographic mesh, pick, orbit, zoom), `flight_replay.py:93 _FlightView` (aircraft and ground track), `survey_panel.py:156 _TransectMap`.
 - Fonts: painters must use `theme.ui_font()` and never name a family (test_theme). Readouts use `theme.signed()`/`bearing()` to avoid −0 and 360.0.
@@ -56,7 +56,7 @@ Panels bound to the shared project: editor, architecture, experiments, studies, 
 - **Palette:** `theme.apply_theme()` pins a complete light palette and disabled colours (SHELL-03/04/06). Do not set ad-hoc colours that ignore `theme.DISABLED`.
 - **Exports** use `QSaveFile` (atomic) or tempfile + `os.replace`. Model saves are 0600 on POSIX (SC-09).
 - **Width:** the Survey page must fit the 900 px minimum (`test_survey_panel.comparison_controls_do_not_widen_the_page`).
-- **Attribute shadowing:** `structures_panel.py:73 self.width` shadows `QWidget.width()` (ENG-STR-3/SHELL-16). Avoid naming attributes `width`, `height`, `status` or `clear` on new widgets (several panels already use `status` and `clear`).
+- **Attribute shadowing:** the structures inputs are `width_input` and `depth_input` (`structures_panel.py:92`, ENG-STR-3). The general SHELL-16 rule is still to be written.
 - **Packaged builds:** `guides.ROOT` and `window.start_experiment('cold')` (`window.py:213`, unguarded `load_project`) read `docs/` and `examples/` from the repo root, outside the package. The Windows spec bundles both (`tools/windows/studio.spec`). A wheel would break (SHELL-08). The 'cold' preset sets ambient 0 °C without marking the project dirty (inferred from code).
 - **Workspace keys vs labels drift:** key `cessna` has the label "Trainer flight". The CLI also accepts `trainer`. Docs sometimes say "File → Open project" while the UI menu is "Project → Open project" (`docs/uncertainty.md` step 1; SHELL-19 family).
 - **Table sizing:** the trade-study results table shows about 4 of up to 64 rows (SHELL-20).

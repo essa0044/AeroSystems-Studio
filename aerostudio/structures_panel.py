@@ -1,23 +1,38 @@
 """Rectangular bench cantilever with an installed component as its test mass."""
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout,
-                               QScrollArea, QVBoxLayout, QWidget)
+import csv
+import io
 
-from . import charts, model
+from PySide6.QtCore import QIODevice, QRectF, QSaveFile, Qt
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
+                               QHBoxLayout, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+
+from . import __version__, charts, model
 from .structures import MATERIALS, SAFETY_THRESHOLD, solve
-from .theme import CHART_TEAL, card, label
+from .theme import CHART_GREY, CHART_TEAL, card, label
+
+SCALE_HEADROOM = 1.15  # the vertical axis ends 15% beyond the largest tip deflection it has to show
 
 
 class BeamPlot(QWidget):
     def __init__(self):
         super().__init__()
         self.result = None
+        self.baseline = None  # a pinned BeamResult drawn dashed on the same axes (review finding ENG-STR-2)
+        self.locked_m = None  # with the scale locked, the vertical axis never shrinks below this (m)
         self.setMinimumHeight(190)
         self.setAccessibleName("Bench beam deflection versus distance from the clamp")
 
     def axis_titles(self):
         return "Distance from clamp (mm)", "Downward deflection (mm)"
+
+    def needed_scale_m(self):
+        tips = [r.tip_m for r in (self.result, self.baseline) if r is not None]
+        return SCALE_HEADROOM * max(tips, default=0)
+
+    def scale_mm(self):
+        """Vertical axis end. It fits the shown curves, and every shown curve uses the same one."""
+        return 1000 * max(self.needed_scale_m(), self.locked_m or 0, 1e-6)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -26,17 +41,21 @@ class BeamPlot(QWidget):
         if self.result is None:
             charts.draw_message(painter, bounds, "Choose a beam and load to plot its deflection.")
             return
-        end_mm = 1000 * self.result.points[-1][0]
-        scale_mm = 1000 * max(self.result.tip_m * 1.15, 1e-6)
+        end_mm = 1000 * max(r.points[-1][0] for r in (self.result, self.baseline) if r is not None)
+        scale_mm = self.scale_mm()
         x_title, y_title = self.axis_titles()
         frame = charts.layout(bounds, metrics, charts.Axis(0, end_mm, x_title),
                               charts.Axis(0, scale_mm, y_title, inverted=True))  # the beam bends down the chart
         charts.draw_axes(painter, frame, metrics)
-        path = QPainterPath(frame.point(0, 0))
-        for x, deflection in self.result.points:
-            path.lineTo(frame.point(1000 * x, 1000 * deflection))
-        painter.setPen(QPen(QColor(CHART_TEAL), 3))
-        painter.drawPath(path)
+        for result, pen in ((self.baseline, QPen(QColor(CHART_GREY), 2, Qt.DashLine)),
+                            (self.result, QPen(QColor(CHART_TEAL), 3))):
+            if result is None:
+                continue
+            path = QPainterPath(frame.point(0, 0))
+            for x, deflection in result.points:
+                path.lineTo(frame.point(1000 * x, 1000 * deflection))
+            painter.setPen(pen)
+            painter.drawPath(path)
 
 
 class StructurePanel(QWidget):
@@ -70,11 +89,11 @@ class StructurePanel(QWidget):
         self.load.addItem("Manual test mass", None)
         self.mass = self._spin(0, 25, 1, " kg", 4)
         self.span = self._spin(50, 1000, 400, " mm")
-        self.width = self._spin(5, 100, 30, " mm")
-        self.depth = self._spin(2, 60, 10, " mm")
+        self.width_input = self._spin(5, 100, 30, " mm")
+        self.depth_input = self._spin(2, 60, 10, " mm")
         for i, (caption, widget) in enumerate([("Material", self.material), ("End load", self.load),
                                                 ("Manual mass", self.mass), ("Free span", self.span),
-                                                ("Section width", self.width), ("Vertical depth", self.depth)]):
+                                                ("Section width", self.width_input), ("Vertical depth", self.depth_input)]):
             row, col = divmod(i, 3)
             grid.addWidget(label(caption, "muted"), row*2, col)
             widget.setAccessibleName(caption)
@@ -91,6 +110,18 @@ class StructurePanel(QWidget):
         graph.addWidget(self.summary)
         self.plot = BeamPlot()
         graph.addWidget(self.plot)
+        controls = QHBoxLayout()
+        graph.addLayout(controls)
+        self.pin_baseline = QPushButton("Pin as baseline")
+        self.pin_baseline.setToolTip("Keep this beam's curve on the plot to compare later changes against it.")
+        self.clear_baseline = QPushButton("Clear baseline")
+        self.lock_scale = QCheckBox("Lock vertical scale")
+        self.lock_scale.setToolTip("Keep the deflection axis from shrinking when a stiffer beam is chosen.")
+        self.export_csv = QPushButton("Export deflection CSV…")
+        for widget in (self.pin_baseline, self.clear_baseline, self.lock_scale):
+            controls.addWidget(widget)
+        controls.addStretch()
+        controls.addWidget(self.export_csv)
         self.cue = label("", "muted")
         self.cue.setWordWrap(True)
         graph.addWidget(self.cue)
@@ -104,11 +135,17 @@ class StructurePanel(QWidget):
         graph.addWidget(self.details)
         layout.addStretch()
         self.show_details.toggled.connect(self.details.setVisible)
-        for spin in (self.mass, self.span, self.width, self.depth):
+        for spin in (self.mass, self.span, self.width_input, self.depth_input):
             spin.valueChanged.connect(self.refresh)
         self.load.currentIndexChanged.connect(self.refresh)
         self.material.currentIndexChanged.connect(self.refresh)
         self.weight.toggled.connect(self.refresh)
+        self.baseline = None  # snapshot of the pinned beam: its inputs and its BeamResult
+        self.current = None
+        self.pin_baseline.clicked.connect(self.pin)
+        self.clear_baseline.clicked.connect(self.unpin)
+        self.lock_scale.toggled.connect(self.refresh)
+        self.export_csv.clicked.connect(self.export_deflection)
         self.refresh()
 
     @staticmethod
@@ -134,6 +171,42 @@ class StructurePanel(QWidget):
         self.load.blockSignals(False)
         self.refresh()
 
+    def pin(self):
+        self.baseline = self.current
+        self.refresh()
+
+    def unpin(self):
+        self.baseline = None
+        self.refresh()
+
+    def export_deflection(self):
+        filename, _ = QFileDialog.getSaveFileName(self, "Export beam deflection", "cantilever-deflection.csv",
+                                                  "CSV (*.csv)")
+        if not filename:
+            return
+        buffer = io.StringIO(newline="")
+        writer = csv.writer(buffer)
+        # Every row repeats its inputs and the material source, each name with its unit (booleans and text have none).
+        writer.writerow(["row_type", "x_mm", "deflection_mm", "tip_deflection_mm", "root_stress_mpa",
+                         "root_moment_n_m", "span_mm", "width_mm", "depth_mm", "end_mass_kg",
+                         "self_weight_included", "end_load", "material", "modulus_gpa", "yield_mpa",
+                         "material_source", "strength_source", "studio_version"])
+        for row_type, case in (("baseline", self.baseline), ("current", self.current)):
+            if case is None:
+                continue
+            r, m = case["result"], case["material"]
+            for x, deflection in r.points:
+                writer.writerow([row_type, f"{1000*x:.10g}", f"{1000*deflection:.10g}", f"{1000*r.tip_m:.10g}",
+                                 f"{r.stress_pa/1e6:.10g}", f"{r.moment_nm:.10g}", f"{case['span_mm']:g}",
+                                 f"{case['width_mm']:g}", f"{case['depth_mm']:g}", f"{case['end_mass_kg']:g}",
+                                 str(case["self_weight"]).lower(), case["load"], m.name,
+                                 f"{m.modulus_pa/1e9:g}", f"{m.yield_pa/1e6:g}", m.source, m.strength_source,
+                                 __version__])
+        payload = buffer.getvalue().encode("utf-8")
+        output = QSaveFile(filename)
+        if not output.open(QIODevice.WriteOnly) or output.write(payload) != len(payload) or not output.commit():
+            self.cue.setText(f"Export failed. {output.errorString()}")
+
     def refresh(self):
         key = self.load.currentData()
         self.mass.setEnabled(key is None)
@@ -143,12 +216,27 @@ class StructurePanel(QWidget):
             if part:
                 end_mass = model.effective_spec(part).mass_kg
         material = MATERIALS[self.material.currentData()]
-        r = solve(self.span.value()/1000, self.width.value()/1000, self.depth.value()/1000,
+        r = solve(self.span.value()/1000, self.width_input.value()/1000, self.depth_input.value()/1000,
                   end_mass, material, self.weight.isChecked())
+        self.current = {"result": r, "material": material, "span_mm": self.span.value(),
+                        "width_mm": self.width_input.value(), "depth_mm": self.depth_input.value(),
+                        "end_mass_kg": end_mass, "self_weight": self.weight.isChecked(),
+                        "load": self.load.currentText() if key else "Manual test mass"}
         self.plot.result = r
+        self.plot.baseline = self.baseline["result"] if self.baseline else None
+        self.plot.locked_m = max(self.plot.locked_m or 0, self.plot.needed_scale_m()) \
+            if self.lock_scale.isChecked() else None
+        self.clear_baseline.setEnabled(self.baseline is not None)
         self.plot.update()
-        self.summary.setText(f"Tip deflection  {1000*r.tip_m:.4g} mm      Root bending stress  "
-                             f"{r.stress_pa/1e6:.4g} MPa      Root moment  {r.moment_nm:.4g} N·m")
+        summary = (f"Tip deflection  {1000*r.tip_m:.4g} mm      Root bending stress  "
+                   f"{r.stress_pa/1e6:.4g} MPa      Root moment  {r.moment_nm:.4g} N·m")
+        if self.baseline:
+            b = self.baseline
+            summary += (f"\nBaseline (dashed)  tip deflection {1000*b['result'].tip_m:.4g} mm  ·  "
+                        f"{b['material'].name}, span {b['span_mm']:g} mm, width {b['width_mm']:g} mm, "
+                        f"depth {b['depth_mm']:g} mm, end mass {b['end_mass_kg']:g} kg"
+                        f"{'' if b['self_weight'] else ', self-weight off'}")
+        self.summary.setText(summary)
         cues = [f"Span/depth {r.span_depth_ratio:.3g}  ·  Tip deflection/span {r.tip_span_ratio:.2%}."]
         if r.span_depth_ratio < 10:
             cues.append("This short beam can show significant shear deflection.")

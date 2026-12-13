@@ -152,7 +152,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `uncertainty_panel` (495) | `:39 _Rows`, `:90 _Job`, `:111 _BandPlot`, `:200 RecordPredictionDialog`, `:246 UncertaintyPanel` (`prediction_saved`, `:426 record_prediction`) | uncertainty, predictions | test_uncertainty_panel, test_prediction_panel |
 | `prediction_panel` (358) | `:38 _Rerun`, `:57 AttachMeasurementDialog`, `:160 PredictionPanel` (`:223 open_record`, `:303 _check_reproduction`, `:330 attach`) | predictions, uncertainty | test_prediction_panel |
 | `aero_lab_panel` (495) | `:26 PolarPlot`, `:176 AeroLabPanel` (`:272 reset`, `:354 update_case`, `:461 export_curve`) | aero_lab | test_aero_lab |
-| `structures_panel` (211) | `:12 BeamPlot`, `:42 StructurePanel` (`:73 self.width` shadows QWidget.width, ENG-STR-3) | structures, model | test_structures |
+| `structures_panel` (299) | `:17 BeamPlot` (`:33 scale_mm()` shared vertical axis; `:14 SCALE_HEADROOM`), `:61 StructurePanel` (inputs `width_input`, `depth_input`; `:174 pin()` baseline, Lock vertical scale, `:182 export_deflection()` writes `cantilever-deflection.csv`) | structures, model | test_structures (12) |
 | `measured_battery_panel` (407) | `:70 _draw_plot()`, `:160 write_report()` (PDF), `:216 DischargePlot`, `:233 MeasuredBatteryPanel` | measured_battery | test_measured_battery |
 | `home_panel` (121) | `:11 EXPERIMENTS` (trainer, crosswind, cold), `:40 HomePanel` (`launch` signal) | theme | indirect (test_first_experiments) |
 | `charts` (238) | `:55 nice_ticks()`, `:64 tick_label()`, `:83 padded()`, `:94 Axis`, `:125 Frame`, `:178 layout()`, `:196 draw_axes()`, `:234 draw_message()` | theme | test_charts (29) |

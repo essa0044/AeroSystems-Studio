@@ -32,7 +32,7 @@
 | test_flight_panel (4) / test_flight_replay (4) / test_app_exit (1) | case note, comparison, continuous heading plot, lateral CSV; aviation signs, seek during playback (FS-2); exit after flight (SHELL-23) |
 | test_survey (16) / test_survey_panel (21) | closed form, calm tracks, variable/sheared wind, **RK4 reference within 0.1 m**, README acceptance, line tracking, settling, wind ≥ airspeed; scenario v1/v2 round trip, compare mode, legends, width, CSV |
 | test_aero_lab (20) | ISA table, UIUC knots, hold-out log-Re interpolation, AR ends, loader faults (ENG-AERO-7), outside-data polar, data SHA-256 pin, CSV provenance (ENG-AERO-8), steep segments, lifting line, reset (ENG-AERO-1) |
-| test_structures (5) | point/distributed load, yield and LTB flags, cue text, binding |
+| test_structures (12) | point/distributed load, yield and LTB flags, cue text, binding, panel controls, baseline, scale lock, CSV export, combined loads |
 | test_measured_battery (14) | provenance, held-out errors, instructor values, CSV formats (SC-16/17), exports and credit (ENG-LIC-2), panel import/export |
 | test_charts (29) | nice ticks, labels, padding, layout, per-chart rendering |
 | test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
