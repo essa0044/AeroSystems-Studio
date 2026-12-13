@@ -25,6 +25,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
+| Clean-up batch: SHELL-21, a survey scenario opened as a project (or a project opened as a scenario) names the right workspace; the Prediction records panel's failure message names the crash log; measured-battery names use the shared name check; `tests/test_studies.py` runs from any directory | `orchestrator` | `main` | `aerostudio/model.py` (`project_from_data`), `survey_panel.py` (opening a scenario), `prediction_panel.py`, `measured_battery.py`, their tests, `tests/test_studies.py` | in progress | 2026-12-13 |
 
 ## Up next (unclaimed)
 
