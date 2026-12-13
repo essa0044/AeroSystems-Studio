@@ -36,7 +36,7 @@ Setup is in [README → run from source](../../README.md#download-or-run-from-so
 | Coverage (floor 93%) | `python -X faulthandler -m coverage run tests/run_desktop_suite.py` then `python -m coverage report` |
 | Repeat an exported study | `python -m aerostudio.studies aircraft.json study.json out.zip` |
 | Knowledge graph | `python docs/knowledge-base/kg.py query <text>` (builds graph.json if missing or stale) / `build` / `stats` |
-Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. Run tests from the repo root, because the `test_studies` CLI-rerun test depends on the working directory (tests.md §1). Pins: PySide6-Essentials 6.12.1, jsbsim 1.3.3, numpy 2.5.5 (`requirements.txt`); ruff 0.17.7 and coverage 7.18.0 (`requirements-dev.txt`).
+Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. The `test_studies` CLI-rerun test starts the study CLI in the repo root, so it no longer depends on the working directory (tests.md §1). Pins: PySide6-Essentials 6.12.1, jsbsim 1.3.3, numpy 2.5.5 (`requirements.txt`); ruff 0.17.7 and coverage 7.18.0 (`requirements-dev.txt`).
 
 ## Project rules in brief (sources: AGENTS.md, CONTRIBUTING.md, docs/next-steps.md)
 - **Placement:** configuration, systems calculations and project serialization live in `aerostudio/model.py`. Reference-aircraft integration lives in `aerostudio/flight.py`. Qt views consume the shared model.

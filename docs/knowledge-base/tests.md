@@ -3,7 +3,7 @@
 ## 1. How the suite runs
 - Framework: stdlib `unittest`, 47 files `tests/test_*.py`, **438 tests**. No pytest and no conftest.
 - **Runner** `tests/run_desktop_suite.py:14 main()`: sets `QT_QPA_PLATFORM=offscreen` (default), puts the repo root on `sys.path`, creates **one shared `QApplication([])`** and runs `unittest.defaultTestLoader.discover("tests")` with verbosity 2. In `finally` it calls `QThreadPool.globalInstance().waitForDone()`, `app.processEvents()`, `gc.collect()`, `sendPostedEvents(DeferredDelete)` and `app.shutdown()`. The shutdown happens before interpreter teardown (commit 49f6897). Tests reuse it via `QApplication.instance() or QApplication([])` in `setUpClass`.
-- **Working directory:** `test_regression_values` resolves `examples/` from `__file__`, so it runs from any directory. Only the `test_studies` CLI-rerun test (a subprocess with no `cwd`) still depends on the working directory, so run the suite from the repo root.
+- **Working directory:** `test_regression_values` resolves `examples/` from `__file__`, so it runs from any directory. The `test_studies` CLI-rerun test starts its subprocess in the repo root (`cwd=ROOT`, as `test_predictions` and `test_app_exit` do), so it runs from any directory too.
 - Single module: `python -m unittest tests.test_survey -v` from the root, with the project environment active. Some files also run directly (`unittest.main()` at the bottom; test_survey was fixed in 28869f1).
 - Subprocess tests: `test_app_exit` (a child Studio runs a flight and quits; checks that the JSBSim worker thread has exited; skipped unless win32 or linux), `test_predictions.ReproductionTests.test_rerun_is_bit_identical_in_another_process`, and `test_studies` (the CLI).
 
@@ -69,7 +69,7 @@ Expected noise in logs: "This plugin does not support propagateSizeHints()" (off
 | `python -X faulthandler tests/startup_smoke.py` | **OK**, about 1 s: "Studio 0.3.0 opened 15 workspaces on the offscreen platform." |
 | `python -m ruff check .` | **All checks passed!** |
 | coverage | not re-run (CI enforces the floor; about 95% at this SHA) |
-Environment problems: none. The only gotcha found is the cwd dependence of the `test_studies` CLI-rerun test (§1).
+Environment problems: none. The one gotcha found, the cwd dependence of the `test_studies` CLI-rerun test, is fixed (§1).
 
 ## 7. Adding tests (rules)
 - Put physics or format changes in `test_regression_values.py` or the module's test file, with exact values (`assertAlmostEqual(places=5..9)`). Show that the test fails without the change (next-steps.md).

@@ -17,6 +17,8 @@ from unittest.mock import patch
 
 from aerostudio import model, studies
 
+ROOT = Path(__file__).resolve().parents[1]  # the study CLI starts here, so any directory works
+
 
 def samples(field, values):
     rows = []
@@ -126,7 +128,7 @@ class StudyTests(unittest.TestCase):
                 self.assertEqual(len(rows_from_zip(original, "measurement_comparison.csv")), 2)
                 command = [sys.executable, "-m", "aerostudio.studies", str(root/"aircraft.json"),
                            str(root/"study.json"), str(repeated)]
-                output = subprocess.run(command, capture_output=True, timeout=30)
+                output = subprocess.run(command, cwd=ROOT, capture_output=True, timeout=30)
                 self.assertEqual(output.returncode, 0, output.stderr)
                 with zipfile.ZipFile(repeated) as rerun:
                     for name in ("cases.csv", "samples.csv", "intervals.csv", "installed_equipment.json",
@@ -137,7 +139,7 @@ class StudyTests(unittest.TestCase):
                 self.assertNotEqual(loaded, project)
                 loaded.name = "Edited after export"
                 model.save_project(loaded, root/"aircraft.json")
-                output = subprocess.run(command, capture_output=True, timeout=30)
+                output = subprocess.run(command, cwd=ROOT, capture_output=True, timeout=30)
                 self.assertNotEqual(output.returncode, 0)
                 self.assertEqual(repeated.read_bytes(), before)
 
@@ -388,7 +390,7 @@ class ModelFingerprintTests(unittest.TestCase):
         self.assertEqual((code, message, written), (0, "", True))
 
     def test_repeat_historical_schema_one_study(self):
-        examples = Path(__file__).resolve().parents[1] / "examples"
+        examples = ROOT / "examples"
         # These hashes and results come from running the schema 1 exporter on the original example.
         settings = {
             "format": "aerostudio.study.v1",
