@@ -7,6 +7,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -222,6 +223,20 @@ class RecordFormatTests(RecordTestCase):
                 self.path.write_bytes(raw)
                 with self.assertRaisesRegex(ValueError, reason):
                     predictions.load_record(self.path)
+
+    def test_a_repeated_field_is_found_in_one_pass(self):
+        # The first field that appears a second time is named, in reading order.
+        self.path.write_bytes(b'{"a": 1, "b": 2, "b": 3, "a": 4}')
+        with self.assertRaisesRegex(ValueError, "^Prediction record repeats the field 'b'.$"):
+            predictions.load_record(self.path)
+        # 50,000 distinct fields and one repeat took minutes when each field was checked against a new dict of
+        # the fields before it. The bound is generous so that a slow CI machine does not fail it.
+        fields = ", ".join(f'"k{number}": 0' for number in range(50_000))
+        self.path.write_text(f'{{{fields}, "k0": 1}}', encoding="utf-8")
+        start = time.perf_counter()
+        with self.assertRaisesRegex(ValueError, "^Prediction record repeats the field 'k0'.$"):
+            predictions.load_record(self.path)
+        self.assertLess(time.perf_counter() - start, 5)
 
 
 class IntegrityTests(RecordTestCase):

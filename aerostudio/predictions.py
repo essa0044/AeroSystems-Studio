@@ -390,10 +390,12 @@ def parse_record(data) -> Record:
 
 
 def _unique_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        repeated = next(key for index, (key, _) in enumerate(pairs) if key in dict(pairs[:index]))
-        raise _Refused(f"Prediction record repeats the field {repeated!r}.")
+    # One pass, naming the first field that appears a second time.
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise _Refused(f"Prediction record repeats the field {key!r}.")
+        fields[key] = value
     return fields
 
 
