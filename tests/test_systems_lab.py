@@ -365,6 +365,38 @@ class EditorNameTests(unittest.TestCase):
         finally:
             editor.deleteLater()
 
+    def test_editor_edits_the_override_note(self):
+        """A note on where the installed values come from, saved with the project (review finding SC-08)."""
+        editor = Editor()
+        try:
+            project = model.default_project()
+            part = project.components[1]
+            editor.bind(project, part.id)
+            self.assertEqual(editor.property_form.labelForField(editor.note).text(), "Source or note")
+            self.assertTrue(editor.note.toolTip())
+            self.assertEqual(editor.note.maxLength(), 240)
+            changes = []
+            editor.changed.connect(lambda: changes.append(part.override_note))
+            for typed, kept in (("  Datasheet rev. C  ", "Datasheet rev. C"), ("Bell\anote", "Datasheet rev. C"),
+                                ("Bench run, 12 May", "Bench run, 12 May"), ("   ", "")):
+                with self.subTest(typed=typed):
+                    editor.note.setText(typed)
+                    editor.note.editingFinished.emit()
+                    self.assertEqual(part.override_note, kept)
+                    self.assertEqual(editor.note.text(), kept)
+            self.assertEqual(changes, ["Datasheet rev. C", "Bench run, 12 May", ""])
+            part.override_note = "Measured on the bench"
+            editor.select(project.components[0].id)
+            self.assertEqual(editor.note.text(), "")
+            editor.select(part.id)
+            self.assertEqual(editor.note.text(), "Measured on the bench")
+            editor.note.setText("Measured on the bench, 13 May")
+            editor.commit_pending()
+            self.assertEqual(part.override_note, "Measured on the bench, 13 May")
+            self.assertEqual(model.project_data(project)["schema_version"], 3)
+        finally:
+            editor.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()

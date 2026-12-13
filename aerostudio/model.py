@@ -31,7 +31,7 @@ from .battery_pool import EVENT_TOLERANCE_MIN, BatteryPool, installed_profile
 from .catalogue import CATALOG, Spec
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3  # schema 3 added override_note; a project without notes still saves as 2 (saved_fields())
 LOAD_BUSES = ("main", "essential")
 LOAD_PHASES = ("ground", "engine_start", "taxi", "takeoff_climb", "cruise", "approach_landing", "emergency")
 LOAD_TIME_BANDS = ("5s", "5min", "continuous")
@@ -69,6 +69,7 @@ class Component:
     load_priority: int = 3
     load_phases: tuple[str, ...] = LOAD_PHASES
     load_time_band: str = "continuous"
+    override_note: str = ""  # where installed values come from, such as a datasheet (review finding SC-08)
 
 
 @dataclass
@@ -252,6 +253,8 @@ def _validate_component(part: Component, identifiers: dict[str, int]) -> None:
         raise ValueError("Load phases must be distinct known flight phases.")
     if part.load_time_band not in LOAD_TIME_BANDS:
         raise ValueError(f"Unknown load time band: {part.load_time_band!r}")
+    if part.override_note != "":
+        check_name(part.override_note, "Override note", 240)
 
 
 def fault_after_run(scene: Scenario) -> bool:
@@ -510,18 +513,32 @@ def _simulate_profiled(
     return Run(samples, peak, unserved_wh, samples[-1].soc_pct, tuple(flows), tuple(warnings))
 
 
+def saved_fields(project: Project) -> tuple[int, dict]:
+    """The schema version a project needs and the fields it saves, unvalidated: what files and hashes use.
+
+    An empty override note is left out, so a project without notes saves as schema 2, exactly as before
+    schema 3, and keeps its fingerprints; a project with a note needs schema 3 (review finding SC-08).
+    """
+    data = asdict(project)
+    for part in data["components"]:
+        if part["override_note"] == "":
+            del part["override_note"]
+    return (3 if any("override_note" in part for part in data["components"]) else 2), data
+
+
 def project_data(project: Project) -> dict:
     """The content of a project file: the schema version and every saved field, after validation."""
     validate(project)
-    return {"schema_version": SCHEMA_VERSION, **asdict(project)}
+    version, data = saved_fields(project)
+    return {"schema_version": version, **data}
 
 
 def project_fingerprint(project: Project) -> str:
-    """Ten hex digits identifying a project, including its names, IDs and scenario.
+    """Ten hex digits identifying a project, including its names, IDs, scenario and override notes.
 
     Study bundles record it as the project hash. Unlike the model fingerprint, renaming a part changes it.
     """
-    return hashlib.sha256(json.dumps(asdict(project), sort_keys=True).encode()).hexdigest()[:10]
+    return hashlib.sha256(json.dumps(saved_fields(project)[1], sort_keys=True).encode()).hexdigest()[:10]
 
 
 def save_project(project: Project, path: str | Path) -> None:
@@ -535,11 +552,13 @@ def save_project(project: Project, path: str | Path) -> None:
 _V1_COMPONENT_FIELDS = (
     "id", "kind", "label", "station_m", "enabled", "mass_kg", "power_w", "generation_w", "capacity_wh",
 )
+_V2_COMPONENT_FIELDS = (*_V1_COMPONENT_FIELDS, "load_bus", "load_priority", "load_phases", "load_time_band")
 
 
 def legacy_project_data(project: Project) -> dict | None:
-    """Return the version 1 project identity if its migrated worksheet defaults still match."""
-    if project.emergency_target_min != DEFAULT_EMERGENCY_TARGET_MIN:
+    """Return the version 1 project identity if its migrated worksheet defaults still match and it has no notes."""
+    if (project.emergency_target_min != DEFAULT_EMERGENCY_TARGET_MIN
+            or any(part.override_note != "" for part in project.components)):
         return None
     parts = []
     for part in project.components:
@@ -556,9 +575,11 @@ def _load_component(data: dict, version: int, index: int) -> Component:
         raise ValueError(f"Component {index} must be an object.")
     name = _component_name(index, data.get("id"), data.get("label"))
     known = {item.name for item in fields(Component)}
-    if unknown := data.keys() - (set(_V1_COMPONENT_FIELDS) if version == 1 else known):
+    available = {1: set(_V1_COMPONENT_FIELDS), 2: set(_V2_COMPONENT_FIELDS)}.get(version, known)
+    if unknown := data.keys() - available:
         key = min(unknown, key=str)
-        problem = f"Field {key!r} is not available in schema 1." if key in known else f"Unknown field {key!r}."
+        problem = (f"Field {key!r} is not available in schema {version}." if key in known
+                   else f"Unknown field {key!r}.")
         raise ValueError(f"{name}: {problem}")
     if missing := {item.name for item in fields(Component) if item.default is MISSING} - data.keys():
         raise ValueError(f"{name}: Missing field {min(missing)!r}.")

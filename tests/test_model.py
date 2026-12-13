@@ -4,22 +4,32 @@ import os
 import stat
 import tempfile
 import unittest
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from aerostudio import studies
 from aerostudio.model import (
     AIRFRAME_CG_M, AIRFRAME_MASS_KG, CATALOG, LOAD_PHASES, SCHEMA_VERSION, Project, Scenario, analyze,
-    default_project, effective_spec, load_project, make_component, project_data, project_fingerprint,
-    project_from_data, save_project, simulate,
+    default_project, effective_spec, legacy_project_data, load_project, make_component, project_data,
+    project_fingerprint, project_from_data, save_project, saved_fields, simulate,
 )
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
+def schema_2_data(project):
+    """What the schema 2 writer saved: every field but the override note, which schema 3 added (SC-08)."""
+    data = {"schema_version": 2, **asdict(project)}
+    for part in data["components"]:
+        del part["override_note"]
+    return data
+
+
 def previous_save_bytes(project):
-    """What save_project wrote before project_data() was factored out of it (3a8c1f6), as a fixed reference."""
-    payload = {"schema_version": SCHEMA_VERSION, **asdict(project)}
+    """What save_project wrote before project_data() was factored out of it (3a8c1f6), as a fixed reference.
+
+    A project without override notes must still save exactly this (review finding SC-08)."""
+    payload = schema_2_data(project)
     return (json.dumps(payload, indent=2, allow_nan=False, ensure_ascii=False) + "\n").encode("utf-8")
 
 
@@ -375,7 +385,7 @@ class ProjectDataTests(unittest.TestCase):
                     target = Path(directory) / "saved.json"
                     save_project(project, target)
                     self.assertEqual(target.read_bytes(), previous_save_bytes(project))
-                    self.assertEqual(project_data(project), {"schema_version": SCHEMA_VERSION, **asdict(project)})
+                    self.assertEqual(project_data(project), schema_2_data(project))
                     self.assertEqual(load_project(target), project)
 
     def test_loading_data_matches_loading_the_file(self):
@@ -392,7 +402,7 @@ class ProjectDataTests(unittest.TestCase):
         valid = project_data(default_project())
         cases = [
             [],
-            {**valid, "schema_version": 3},
+            {**valid, "schema_version": SCHEMA_VERSION + 1},
             {key: value for key, value in valid.items() if key != "scenario"},
             {**valid, "components": [{**valid["components"][0], "colour": "red"}]},
             {**valid, "name": "Bad\u0007name"},
@@ -411,9 +421,90 @@ class ProjectDataTests(unittest.TestCase):
     def test_project_fingerprint_is_the_study_bundle_project_hash(self):
         project = load_project(EXAMPLES / "survey-generator-outage.json")
         self.assertEqual(project_fingerprint(project), "6621d00fe4")
-        self.assertEqual(project_fingerprint(project), studies._project_fingerprint(asdict(project)))
+        study = studies.run_study(project, studies.Recipe((20,), (10,)))
+        self.assertEqual(project_fingerprint(project), study.fingerprint)
         project.components[0].label = "Renamed generator"
         self.assertNotEqual(project_fingerprint(project), "6621d00fe4")
+
+
+class OverrideNoteTests(unittest.TestCase):
+    """An optional note per component on its catalogue overrides, saved in schema 3 only when one exists (SC-08)."""
+
+    NOTE = "Capacity from the cell maker's datasheet, rev. C, at 25 °C"
+
+    def fixed_project(self):
+        project = default_project()
+        for index, part in enumerate(project.components, 1):
+            part.id = f"part-{index}"
+        return project
+
+    def test_note_free_projects_keep_their_schema_2_bytes_and_fingerprints(self):
+        example = EXAMPLES / "two-bus-survey.json"  # written by the schema 2 writer
+        # Fingerprints recorded before schema 3; experiments and the inspector show the same one.
+        cases = ((self.fixed_project(), "627cf921b1", None),
+                 (load_project(example), "4570da4983", example.read_bytes()))
+        with tempfile.TemporaryDirectory() as directory:
+            for project, fingerprint, expected in cases:
+                with self.subTest(project=project.name):
+                    project.components = [replace(part, override_note="") for part in project.components]
+                    target = Path(directory) / "saved.json"
+                    save_project(project, target)
+                    self.assertEqual(target.read_bytes(), expected or previous_save_bytes(project))
+                    data = schema_2_data(project)
+                    self.assertEqual(saved_fields(project), (2, {k: v for k, v in data.items() if k != "schema_version"}))
+                    self.assertEqual(project_fingerprint(project), fingerprint)
+                    self.assertEqual(load_project(target), project)
+
+    def test_a_note_saves_as_schema_3_only_where_it_exists_and_round_trips(self):
+        project = self.fixed_project()
+        project.components[1].override_note = self.NOTE
+        data = project_data(project)
+        self.assertEqual((data["schema_version"], SCHEMA_VERSION), (3, 3))
+        self.assertEqual([part.get("override_note") for part in data["components"]],
+                         [None, self.NOTE, None, None, None, None])
+        self.assertEqual(list(data["components"][1])[-1], "override_note")
+        self.assertEqual(project_from_data(data), project)
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "noted.json"
+            save_project(project, target)
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), json.loads(json.dumps(data)))
+            self.assertEqual(load_project(target), project)
+        self.assertNotEqual(project_fingerprint(project), "627cf921b1")
+        self.assertIsNone(legacy_project_data(project))
+        project.components[1].override_note = ""
+        self.assertEqual(project_data(project), schema_2_data(project))
+        self.assertIsNotNone(legacy_project_data(project))
+
+    def test_older_schemas_refuse_a_note_and_a_note_is_checked_like_a_name(self):
+        schema_2 = project_data(self.fixed_project())
+        self.assertEqual(schema_2["schema_version"], 2)
+        schema_2["components"][0]["override_note"] = self.NOTE
+        v1_fields = ("id", "kind", "label", "station_m", "enabled", "mass_kg", "power_w", "generation_w",
+                     "capacity_wh", "override_note")
+        schema_1 = {"schema_version": 1, "name": schema_2["name"], "scenario": schema_2["scenario"],
+                    "components": [{key: part[key] for key in v1_fields if key in part}
+                                   for part in schema_2["components"]]}
+        for version, data in ((1, schema_1), (2, schema_2)):
+            with self.subTest(version=version):
+                with self.assertRaises(ValueError) as caught:
+                    project_from_data(data)
+                self.assertEqual(str(caught.exception), "Component 1 (ID 'part-1', label 'DC generator'): "
+                                 f"Field 'override_note' is not available in schema {version}.")
+        data = project_data(self.fixed_project())
+        data["schema_version"] = 3
+        data["components"][0]["override_note"] = ""
+        self.assertEqual(project_from_data(data).components[0].override_note, "")
+        for note, problem in (("x" * 241, "Override note must contain 1–240 characters."),
+                              ("   ", "Override note must contain 1–240 characters."),
+                              (None, "Override note must contain 1–240 characters."),
+                              ("Bell\aline", "Override note contains a control character.")):
+            with self.subTest(note=note):
+                data["components"][0]["override_note"] = note
+                with self.assertRaises(ValueError) as caught:
+                    project_from_data(data)
+                self.assertEqual(str(caught.exception), f"Component 1 (ID 'part-1', label 'DC generator'): {problem}")
+        data["components"][0]["override_note"] = "x" * 240
+        self.assertEqual(project_from_data(data).components[0].override_note, "x" * 240)
 
 
 if __name__ == "__main__":

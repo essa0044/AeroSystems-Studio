@@ -462,6 +462,49 @@ class OverrideEvidenceTests(unittest.TestCase):
         self.assertEqual((power["installed_value"], power["basis"]), (30.0, "project override"))
         self.assertEqual((power["catalogue"]["value"], power["catalogue"]["status"]), (25.2, "derived"))
 
+    def noted_study(self, note):
+        project = deepcopy(self.study.aircraft)
+        project.components[-1].override_note = note
+        return studies.run_study(project, studies.Recipe((20,), (10,)))
+
+    def test_evidence_carries_the_note_beside_each_project_override(self):
+        note = "Measured at 28 V on the bench, 12 May"
+        with tempfile.TemporaryDirectory() as folder:
+            studies.export_study(self.noted_study(note), Path(folder)/"study.zip")
+            with zipfile.ZipFile(Path(folder)/"study.zip") as archive:
+                evidence = json.loads(archive.read("installed_equipment.json"))
+        noted = {(entry["kind"], key) for entry in evidence
+                 for key, item in entry["parameters"].items() if "note" in item}
+        self.assertEqual(noted, {("dynon_sv_d700", "power_w"), ("dynon_sv_d700", "station_m")})
+        power = evidence[-1]["parameters"]["power_w"]
+        self.assertEqual(list(power), ["installed_value", "basis", "note", "catalogue"])
+        self.assertEqual((power["basis"], power["note"]), ("project override", note))
+        self.assertEqual(list(evidence[-1]["parameters"]["mass_kg"]), ["installed_value", "catalogue"])
+
+    def test_schema_2_and_schema_3_bundles_both_repeat(self):
+        """A note-free bundle stays schema 2 with its old project hash; a noted one is schema 3 (SC-08)."""
+        for note, schema in (("", 2), ("Bench run, 12 May", 3)):
+            study = self.noted_study(note)
+            with self.subTest(schema=schema), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                studies.export_study(study, root/"study.zip")
+                with zipfile.ZipFile(root/"study.zip") as archive:
+                    archive.extractall(root)
+                settings = json.loads((root/"study.json").read_text(encoding="utf-8"))
+                aircraft = json.loads((root/"aircraft.json").read_text(encoding="utf-8"))
+                self.assertEqual((settings["aircraft_schema_version"], aircraft["schema_version"]), (schema, schema))
+                self.assertEqual([part.get("override_note") for part in aircraft["components"]][-1], note or None)
+                self.assertEqual(settings["project_hash"], model.project_fingerprint(study.aircraft))
+                if not note:
+                    self.assertEqual(settings["project_hash"], model.project_fingerprint(self.study.aircraft))
+                argv = ["aerostudio.studies", str(root/"aircraft.json"), str(root/"study.json"),
+                        str(root/"repeat.zip")]
+                with patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()) as notes, \
+                        redirect_stdout(io.StringIO()) as report:
+                    studies.main()
+                self.assertEqual(notes.getvalue(), "")
+                self.assertIn("The repeated case matches the exported cases.csv exactly.", report.getvalue())
+
     def test_a_bundle_exported_before_the_marker_still_repeats(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

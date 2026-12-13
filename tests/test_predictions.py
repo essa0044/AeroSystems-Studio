@@ -59,6 +59,28 @@ class RecordTestCase(unittest.TestCase):
 
 
 class RecordFormatTests(RecordTestCase):
+    def test_records_name_the_aircraft_schema_written_and_schema_2_records_still_reproduce(self):
+        """Schema 2 without override notes, 3 with one; both load and reproduce (review finding SC-08)."""
+        project, result, record = self.save()
+        prediction = record.prediction
+        self.assertEqual((prediction["versions"]["aircraft_schema"], prediction["aircraft"]["schema_version"]), (2, 2))
+        self.assertNotIn("override_note", json.dumps(prediction["aircraft"]))
+        self.assertEqual(predictions.reproduce(predictions.load_record(self.path)).status, "exact")
+        note = "Generator rating from the bench run of 12 May"
+        project.components[0].override_note = note
+        noted = predictions.build_prediction(project, result, created_utc=CREATED)
+        self.assertEqual((noted["versions"]["aircraft_schema"], noted["aircraft"]["schema_version"]), (3, 3))
+        self.assertEqual(noted["aircraft"]["components"][0]["override_note"], note)
+        self.assertEqual(noted["aircraft_fingerprint"], model.project_fingerprint(project))
+        self.assertNotEqual(noted["aircraft_fingerprint"], prediction["aircraft_fingerprint"])
+        self.assertEqual(noted["model_fingerprint"], prediction["model_fingerprint"])
+        path = self.directory / "noted.json"
+        predictions.save_record(predictions.new_record(noted), path)
+        loaded = predictions.load_record(path)
+        self.assertTrue(loaded.verified)
+        self.assertEqual(model.project_from_data(loaded.prediction["aircraft"]), project)
+        self.assertEqual(predictions.reproduce(loaded).status, "exact")
+
     def test_record_freezes_the_run_with_explicit_units_and_round_trips(self):
         project, result, record = self.save()
         prediction = record.prediction
@@ -70,7 +92,7 @@ class RecordFormatTests(RecordTestCase):
         self.assertEqual(prediction["created_utc"], CREATED)
         self.assertEqual(prediction["versions"], {"studio": __version__, "solver": model.SOLVER_VERSION,
                                                   "ensemble": uncertainty.ENSEMBLE_VERSION,
-                                                  "aircraft_schema": model.SCHEMA_VERSION})
+                                                  "aircraft_schema": 2})
         self.assertEqual(list(prediction["environment"]), ["python", "numpy", "os"])
         self.assertEqual(model.project_from_data(prediction["aircraft"]), project)
         self.assertEqual(prediction["aircraft_fingerprint"], model.project_fingerprint(project))

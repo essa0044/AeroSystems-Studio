@@ -123,6 +123,10 @@ class Editor(QWidget):
         self.load.setDecimals(4)
         self.generation = self.measure(0, 100000, " W")
         self.capacity = self.measure(0, 100000, " Wh")
+        self.note = QLineEdit()
+        self.note.setMaxLength(240)
+        self.note.setToolTip("Where this installation's values come from, such as a datasheet or a measurement. "
+                             "Saved with the project and shown in exported study evidence.")
         self.property_form = form
         self.connected = QCheckBox("Connected to DC bus")
         form.addRow("Name", self.title)
@@ -131,6 +135,7 @@ class Editor(QWidget):
         form.addRow("Demand", self.load)
         form.addRow("Generation", self.generation)
         form.addRow("Storage", self.capacity)
+        form.addRow("Source or note", self.note)
         form.addRow(self.connected)
         right.addWidget(self.inspector)
         self.remove = button("Remove installation", self.delete)
@@ -142,6 +147,7 @@ class Editor(QWidget):
         self.parts.currentRowChanged.connect(self.inspect)
         self.canvas.selected.connect(self.select)
         self.title.editingFinished.connect(self.write)
+        self.note.editingFinished.connect(self.write)
         for spin in (self.station, self.mass, self.load, self.generation, self.capacity):
             spin.valueChanged.connect(self.write)
         self.connected.toggled.connect(self.write)
@@ -226,6 +232,7 @@ class Editor(QWidget):
         try:
             self.canvas.set_selected(p.id if p else "")
             self.title.setText(p.label if p else "")
+            self.note.setText(p.override_note if p else "")
             self.station.setValue(p.station_m if p else 0)
             spec = model.effective_spec(p) if p else None
             self.mass.setValue(spec.mass_kg if spec else 0)
@@ -263,6 +270,13 @@ class Editor(QWidget):
         except ValueError:
             name = p.label
         self.title.setText(name)
+        note = self.note.text().strip()
+        try:  # empty clears the note (review finding SC-08)
+            if note:
+                model.check_name(note, "Override note", 240)
+        except ValueError:
+            note = p.override_note
+        self.note.setText(note)
         # A rounded display must not overwrite exact catalogue values on an unrelated edit.
         def override(spin, prior, catalogue_value):
             if spin.value() == self.shown_ratings[spin]:
@@ -274,10 +288,12 @@ class Editor(QWidget):
         load = override(self.load,p.power_w,spec.power_w)
         generation = override(self.generation,p.generation_w,spec.supply_w) if spec.role == "source" else None
         capacity = override(self.capacity,p.capacity_wh,spec.capacity_wh) if spec.role == "storage" else None
-        values = name, station, self.connected.isChecked(), mass, load, generation, capacity
-        if (p.label, p.station_m, p.enabled, p.mass_kg, p.power_w, p.generation_w, p.capacity_wh) == values:
+        values = name, station, self.connected.isChecked(), mass, load, generation, capacity, note
+        if (p.label, p.station_m, p.enabled, p.mass_kg, p.power_w, p.generation_w, p.capacity_wh,
+                p.override_note) == values:
             return
-        p.label, p.station_m, p.enabled, p.mass_kg, p.power_w, p.generation_w, p.capacity_wh = values
+        (p.label, p.station_m, p.enabled, p.mass_kg, p.power_w, p.generation_w, p.capacity_wh,
+         p.override_note) = values
         for spin in self.shown_ratings:
             self.shown_ratings[spin] = spin.value()
         self.parts.currentItem().setText(p.label)

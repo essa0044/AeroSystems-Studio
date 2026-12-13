@@ -1,5 +1,6 @@
 import os
 import unittest
+from dataclasses import replace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -7,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
 from aerostudio import model
+from aerostudio.experiments import Experiment
 from aerostudio.science import ModelInspector, _n, fixed
 
 
@@ -50,6 +52,23 @@ class InspectorTests(unittest.TestCase):
         dialog.show()
         self.app.processEvents()
         return dialog
+
+    def test_inspector_and_experiment_fingerprints_keep_note_free_values(self):
+        """They hash the fields a project file saves, so a note changes them only when there is one (SC-08)."""
+        project = model.default_project()
+        for index, part in enumerate(project.components, 1):
+            part.id = f"part-{index}"
+        project.components = [replace(part, override_note="") for part in project.components]
+        for note in ("", "Datasheet rev. C"):
+            with self.subTest(note=note):
+                project.components[1].override_note = note
+                expected = model.project_fingerprint(project)
+                self.assertEqual(expected == "627cf921b1", not note)  # recorded before schema 3
+                d = self.open(project)
+                context = next(label.text() for label in d.findChildren(QLabel)
+                               if "Current configuration preview" in label.text())
+                self.assertIn(f"{project.name} · {expected}", context)
+                self.assertEqual(Experiment.capture(project).fingerprint, expected)
 
     def test_outage_and_scrubbing_actual_samples(self):
         project = model.default_project()

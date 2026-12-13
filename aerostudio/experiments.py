@@ -1,10 +1,8 @@
 """Run a reproducible systems experiment and compare two configurations."""
 import csv
-import hashlib
 import io
-import json
 from copy import deepcopy
-from dataclasses import asdict, dataclass, fields
+from dataclasses import dataclass, fields
 
 from PySide6.QtCore import QIODevice, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
@@ -35,8 +33,7 @@ class Experiment:
     @classmethod
     def capture(cls, project):
         snapshot = deepcopy(project)
-        content = json.dumps(asdict(snapshot), sort_keys=True).encode()
-        return cls(snapshot, model.simulate(snapshot), hashlib.sha256(content).hexdigest()[:10])
+        return cls(snapshot, model.simulate(snapshot), model.project_fingerprint(snapshot))
 
     @property
     def has_storage(self):

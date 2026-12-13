@@ -140,7 +140,7 @@ def run_study(project, recipe):
             cases.append(Case(f"C{len(cases)+1:02d}", scenario, run,
                               tuple(sorted(windows, key=lambda w: (w.start_min, w.condition))), has_storage))
     return Study(snapshot, replace(recipe, ambient_c=temps, fault_min=onsets), cases,
-                 _project_fingerprint(asdict(snapshot)), model_fingerprint(snapshot))
+                 model.project_fingerprint(snapshot), model_fingerprint(snapshot))
 
 
 def _trace_reader(text, field):
@@ -275,6 +275,8 @@ def _installed_evidence(project):
             value = part.station_m if key == "station_m" else getattr(effective, key)
             # Mark a value the project supplies, so a reader does not credit it to the catalogue source (SC-08).
             basis = {"basis": "project override"} if value != record.value else {}
+            if basis and part.override_note:  # the component's source for its overrides
+                basis["note"] = part.override_note
             parameters[key] = {"installed_value": value, **basis, "catalogue": asdict(record)}
         entry = {"id": part.id, "label": part.label, "kind": part.kind,
                  "connected": part.enabled, "source": source.title, "url": source.url,
@@ -291,10 +293,11 @@ def export_study(study, path, comparison=None):
         with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as z:
             def write_json(name, data):
                 z.writestr(_zip_entry(z, name, time.localtime()[:6]), json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
-            write_json("aircraft.json", {"schema_version": model.SCHEMA_VERSION, **asdict(study.aircraft)})
+            aircraft_schema, aircraft = model.saved_fields(study.aircraft)  # schema 3 only with a note (SC-08)
+            write_json("aircraft.json", {"schema_version": aircraft_schema, **aircraft})
             write_json("installed_equipment.json", _installed_evidence(study.aircraft))
             settings = {"format": "aerostudio.study.v1", "studio_version": __version__,
-                        "aircraft_schema_version": model.SCHEMA_VERSION,
+                        "aircraft_schema_version": aircraft_schema,
                         "solver_version": model.SOLVER_VERSION,
                         "project_hash": study.fingerprint, "model_fingerprint": study.model_fingerprint,
                         "recipe": asdict(study.recipe)}
@@ -421,7 +424,7 @@ def main():
         if not isinstance(inputs, dict) or inputs.get("format") != "aerostudio.study.v1":
             raise ValueError("Unsupported study format.")
         aircraft_version = inputs.get("aircraft_schema_version", 1)
-        if type(aircraft_version) is not int or aircraft_version not in (1, model.SCHEMA_VERSION):
+        if type(aircraft_version) is not int or not 1 <= aircraft_version <= model.SCHEMA_VERSION:
             raise ValueError("Unsupported study aircraft file version.")
         project = model.load_project(args.aircraft)
         study = run_study(project, Recipe(**inputs["recipe"]))
@@ -438,7 +441,7 @@ def main():
         if repeated_hash is None or inputs.get("project_hash") != repeated_hash:
             if recorded == study.model_fingerprint or legacy_model and _legacy_results_match(study):
                 raise ValueError("The aircraft file differs from the exported one, but not in anything the results "
-                                 "depend on: only in names, IDs, number formatting, load worksheet settings, or "
+                                 "depend on: only in names, IDs, override notes, number formatting, load worksheet settings, or "
                                  "the scenario's ambient temperature and fault, which each study case sets. "
                                  "Use the aircraft.json from the study to repeat it exactly.")
             raise ValueError("Aircraft configuration differs from the exported study." + changes)

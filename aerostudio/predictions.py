@@ -172,7 +172,7 @@ def build_prediction(project: model.Project, result: uncertainty.UncertaintyResu
     prediction = {
         "created_utc": created_utc or _now(),
         "versions": {"studio": __version__, "solver": model.SOLVER_VERSION,
-                     "ensemble": uncertainty.ENSEMBLE_VERSION, "aircraft_schema": model.SCHEMA_VERSION},
+                     "ensemble": uncertainty.ENSEMBLE_VERSION, "aircraft_schema": aircraft["schema_version"]},
         "environment": {"python": platform.python_version(), "numpy": np.__version__, "os": platform.system()},
         "aircraft": aircraft,
         "aircraft_fingerprint": model.project_fingerprint(project),

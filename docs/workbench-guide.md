@@ -21,7 +21,7 @@ The interval report treats charge below its floor, temperature above its limit, 
 
 ## Share a case with a teammate
 
-**Export study** writes a ZIP containing the aircraft snapshot, settings, per-installation catalogue evidence, case summaries, time histories and excursion intervals. If a comparison is displayed, it also includes the imported observations and their residuals. Extract the archive and run the following command using the same Studio version and dependencies from the repository root:
+**Export study** writes a ZIP containing the aircraft snapshot, settings, per-installation catalogue evidence, case summaries, time histories and excursion intervals. The evidence marks an installed value that differs from the catalogue as a project override and adds the installation's **Source or note** from **Configuration**, such as the datasheet or measurement it comes from. If a comparison is displayed, it also includes the imported observations and their residuals. Extract the archive and run the following command using the same Studio version and dependencies from the repository root:
 
 ```text
 python -m aerostudio.studies path/to/aircraft.json path/to/study.json repeated-study.zip

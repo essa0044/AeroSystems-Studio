@@ -1,9 +1,6 @@
 """Explore the current static design or the exact snapshot and samples of a systems run."""
 
-import hashlib
-import json
 from copy import deepcopy
-from dataclasses import asdict
 from html import escape
 
 from PySide6.QtCore import Qt
@@ -283,7 +280,7 @@ class ModelInspector(QDialog):
         title.setWordWrap(True)
         outer.addWidget(title)
         category = "Run snapshot" if run is not None else "Current configuration preview"
-        fingerprint = hashlib.sha256(json.dumps(asdict(self.project), sort_keys=True).encode()).hexdigest()[:10]
+        fingerprint = model.project_fingerprint(self.project)
         context = f"{category} · {project.name} · {fingerprint}"
         scenario = self.project.scenario
         # A run never reaches a fault set after it ends, so no sample is the fault's (review finding SC-07).

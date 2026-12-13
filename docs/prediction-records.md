@@ -51,7 +51,7 @@ A record of 1024 samples of the battery-temperature bench takes about 15 s to re
 | Field | Content |
 | --- | --- |
 | `format` | `aerostudio.prediction.v1` |
-| `prediction` | The frozen part. It contains `created_utc`; `versions` (Studio, solver, ensemble method and aircraft schema) and `environment` (Python, NumPy and operating system). It also contains `aircraft` (the project file content), `aircraft_fingerprint` and `model_fingerprint`, and `method` (samples, seed and the dimensionless spread). The remaining fields are `sampled_inputs` (each input's evidence basis, nominal value and sampled range, with its unit), `outcomes` (5th, 50th and 95th percentiles with units, and the number of runs observed) and `hypothesis`. |
+| `prediction` | The frozen part. It contains `created_utc`; `versions` (Studio, solver, ensemble method and aircraft schema; the aircraft schema is the `schema_version` written in `aircraft`, 2, or 3 when a component has an override note) and `environment` (Python, NumPy and operating system). It also contains `aircraft` (the project file content), `aircraft_fingerprint` and `model_fingerprint`, and `method` (samples, seed and the dimensionless spread). The remaining fields are `sampled_inputs` (each input's evidence basis, nominal value and sampled range, with its unit), `outcomes` (5th, 50th and 95th percentiles with units, and the number of runs observed) and `hypothesis`. |
 | `prediction_sha256` | SHA-256 of the canonical prediction |
 | `measurements` | Appended entries with `outcome`, `value`, `unit`, `recorded_utc`, `origin`, `method_note`, `file` (name, SHA-256 and size in bytes, or null) and `sha256` |
 
