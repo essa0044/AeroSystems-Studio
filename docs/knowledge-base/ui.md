@@ -14,19 +14,19 @@
 | # | key | panel attr → class | group | saveable | inspector | Guide topic | Model APIs consumed |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | configuration | editor → `editor.py:51 Editor` (+ `:15 CGEnvelope`, `viewport.AircraftViewport`) | AIRCRAFT | yes | balance | Mass properties | model.make_component, effective_spec, analyze, mass_properties, CATALOG, CG limits |
-| 1 | architecture | architecture → `architecture.py:81 ArchitecturePanel` | AIRCRAFT | yes | bus | Model evidence § Configuration… | model.analyze, effective_spec, CATALOG |
+| 1 | architecture | architecture → `architecture.py:82 ArchitecturePanel` | AIRCRAFT | yes | bus | Model evidence § Configuration… | model.analyze, effective_spec, CATALOG |
 | 2 | systems | experiments → `experiments.py:154 Experiments` (+ `:56 Plot`) | SIMULATION | yes | — | Model evidence § Systems lab… | model.simulate, analyze, load/save_project (snapshots), science.ModelInspector |
 | 3 | cessna (alias `trainer`) | flight → `flight_panel.py:133 FlightPanel` (+ `flight_replay.FlightReplay`, `_Trace`) | SIMULATION | — | — | Trainer flight | flight.run_flight (worker), TRAINERS, FlightCase |
 | 4 | survey | survey → `survey_panel.py:567 SurveyPanel` (+ `_TransectMap`, `_ErrorChart`) | SIMULATION | — | — | Model evidence § Survey flight | survey.run_survey, compare_strategies, lane_metrics, comparison_rows, model_parameters (all synchronous) |
 | 5 | library | library → `library_panel.py:81 LibraryPanel` | AIRCRAFT | — | — | Equipment data | catalogue.provenance, model.CATALOG |
 | 6 | studies | studies → `study_panel.py:124 StudyPanel` (+ `_ResponsePlot`) | ENGINEERING | — | — | Start a study | studies.run_study (worker), read_trace, match_trace, export_study |
-| 7 | aerodynamics | aero → `aero_lab_panel.py:176 AeroLabPanel` (+ `PolarPlot`) | ENGINEERING | — | — | Airfoil measurements | aero_lab.solve, tunnel_runs, data_sha256, OutsideData (sync) |
+| 7 | aerodynamics | aero → `aero_lab_panel.py:191 AeroLabPanel` (+ `PolarPlot`) | ENGINEERING | — | — | Airfoil measurements | aero_lab.solve, tunnel_runs, data_sha256, OutsideData (sync) |
 | 8 | structures | structures → `structures_panel.py:61 StructurePanel` (+ `BeamPlot`, baseline pin, scale lock, CSV export) | ENGINEERING | — | — | Structural materials | structures.solve, MATERIALS; installed component mass |
 | 9 | uncertainty | uncertainty → `uncertainty_panel.py:242 UncertaintyPanel` (+ `_BandPlot`, `RecordPredictionDialog`) | ENGINEERING | — | — | Systems uncertainty | uncertainty.run_uncertainty (worker), assumptions_for; predictions.build_prediction/new_record/save_record |
 | 10 | loads | loads → `load_panel.py:138 LoadPanel` | AIRCRAFT | yes | — | Electrical loads | load_analysis.analyze_loads, failure_sources |
 | 11 | home | home → `home_panel.py:40 HomePanel` | START | — | — | First experiments | none (emits launch keys) |
 | 12 | feeder | feeder → `feeder_panel.py:35 FeederPanel` | AIRCRAFT | — | — | DC feeder | dc_feeder.calculate_feeder, export_rows; model.effective_spec |
-| 13 | measured-battery | measured_battery → `measured_battery_panel.py:233 MeasuredBatteryPanel` (+ `DischargePlot`, `write_report` PDF) | ENGINEERING | — | — | Measured battery lab | measured_battery.* (sync) |
+| 13 | measured-battery | measured_battery → `measured_battery_panel.py:225 MeasuredBatteryPanel` (+ `DischargePlot`, `write_report` PDF) | ENGINEERING | — | — | Measured battery lab | measured_battery.* (sync) |
 | 14 | predictions | predictions → `prediction_panel.py:160 PredictionPanel` (+ `AttachMeasurementDialog`) | ENGINEERING | — | — | Prediction records | predictions.load_record, reproduction_plan, rerun (worker), assess, compare, append_measurement, file_reference |
 
 Panels bound to the shared project: editor, architecture, experiments, studies, structures, uncertainty, loads and feeder. Panels that are project-independent: flight (payload only), survey, aero, library (catalogue), home, measured battery and predictions (the record carries its own aircraft).

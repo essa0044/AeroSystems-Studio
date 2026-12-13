@@ -35,7 +35,7 @@ graph LR
   measured_battery_panel --> measured_battery
   help_menu --> guides
 ```
-Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `charts` and `theme` are Qt helpers. Private cross-module uses (fragile): `studies.py:380 _legacy_results_match()` → `model._simulate_ideal`; `prediction_panel.py:17` imports `uncertainty_panel._note/_table`; `flight_replay.py:13` imports `viewport._Mesh`.
+Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `charts` and `theme` are Qt helpers. Private cross-module uses (fragile): `studies.py:383 _legacy_results_match()` → `model._simulate_ideal`; `prediction_panel.py:17` imports `uncertainty_panel._note/_table`; `flight_replay.py:13` imports `viewport._Mesh`.
 
 ---
 ## Core systems model
