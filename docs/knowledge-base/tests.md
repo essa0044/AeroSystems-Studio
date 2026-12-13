@@ -11,7 +11,7 @@
 - No shared fixtures module. Each GUI test builds `Studio()` or a panel in `setUp`, shows it and calls `processEvents()`. `tearDown` closes it with `confirm_changes` patched, then `deleteLater()` and `processEvents()` (e.g. `tests/test_desktop_integration.py:21-30`).
 - Real-dialog pattern: `tests/test_project_dialogs.py:32 setUp()` turns every unexpected QMessageBox/QInputDialog/QFileDialog call into an AssertionError. `tests/test_prediction_panel.py:46 Dialogs` wraps `exec()` for custom dialogs. `PanelTestCase.show()` (`:97`) waits for `panel.job is None` on cleanup.
 - Temporary files use `tempfile.TemporaryDirectory()` with `addCleanup`. Example projects are under `examples/`.
-- Workers: tests wait with `QThreadPool.globalInstance().waitForDone()` or a polling `wait_until` (test_prediction_panel).
+- Workers: tests wait with `QThreadPool.globalInstance().waitForDone()` or a polling `wait_until` (test_prediction_panel). `test_uncertainty_panel.wait_for_ensemble` and the flight wait in `test_desktop_integration` poll with a `QTimer` and stop it in a `finally` before asserting: a timer left running once turned a failed wait into a segfault.
 
 ## 3. Test file → coverage map (count)
 | File (n) | Covers |

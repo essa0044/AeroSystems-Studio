@@ -44,13 +44,17 @@ class DesktopIntegrationTests(unittest.TestCase):
                 loop = QEventLoop()
                 timer = QTimer()
                 timer.timeout.connect(lambda: loop.quit() if self.window.flight.job is None else None)
-                timer.start(10)
                 timeout = QTimer()
                 timeout.setSingleShot(True)
                 timeout.timeout.connect(loop.quit)
-                timeout.start(10000)
-                if self.window.flight.job:
-                    loop.exec()
+                try:
+                    timer.start(10)
+                    timeout.start(10000)
+                    if self.window.flight.job:
+                        loop.exec()
+                finally:  # a polling timer left running once turned a failed wait into a segfault
+                    timer.stop()
+                    timeout.stop()
                 self.assertIsNotNone(self.window.flight.result)
         self.window.nav[self.window.pages.indexOf(self.window.structures)].click()
         actual = []

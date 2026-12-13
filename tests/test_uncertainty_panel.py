@@ -31,13 +31,17 @@ class UncertaintyPanelTests(unittest.TestCase):
         loop = QEventLoop()
         check = QTimer()
         check.timeout.connect(lambda: loop.quit() if self.panel.job is None else None)
-        check.start(5)
         timeout = QTimer()
         timeout.setSingleShot(True)
         timeout.timeout.connect(loop.quit)
-        timeout.start(10000)
-        if self.panel.job is not None:
-            loop.exec()
+        try:
+            check.start(5)
+            timeout.start(10000)
+            if self.panel.job is not None:
+                loop.exec()
+        finally:  # a polling timer left running once turned a failed wait into a segfault
+            check.stop()
+            timeout.stop()
         self.assertIsNone(self.panel.job)
         self.assertIsNotNone(self.panel.result, self.panel.status.text())
 

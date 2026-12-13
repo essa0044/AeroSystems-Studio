@@ -100,3 +100,4 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - The regression-value tests no longer depend on the working directory.
 - A test opens every workspace and the model inspector, and fails if any Studio widget hides a Qt method behind an attribute of the same name (SHELL-16).
 - Tests for the FlightPanel CSV export, failed-run display, 54 kg payload gate and previous-run overlay, survey playback seeking, refused scenario files and a tighter gradual-correction drift check (FS-9).
+- The waits for an uncertainty ensemble (`test_uncertainty_panel`) and for the trainer flight (`test_desktop_integration`) stop their polling timers in a `finally` before asserting. During the SHELL-15 and SHELL-20 work, a timer left running turned a failed wait into a segfault.
