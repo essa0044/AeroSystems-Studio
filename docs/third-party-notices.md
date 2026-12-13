@@ -1,6 +1,12 @@
 # Licences and notices
 
-The project owner has yet to select a licence for AeroSystems Studio’s own code. The following notices identify the data and software used in the desktop checkout and its private Windows package.
+## Studio's own code
+
+AeroSystems Studio's own code, documentation and examples are proprietary and all rights are reserved under [LICENSE](../LICENSE), in the repository root and in the Windows build. Everything listed below keeps its own licence, and LICENSE does not restrict the rights those licences give you.
+
+## Third-party notices
+
+The following notices identify the data and software used in the desktop checkout and its private Windows package.
 
 ## Wind-tunnel measurements
 

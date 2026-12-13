@@ -8,7 +8,7 @@
 
 Studio's models are numerically sound and honestly documented. Every figure quoted in the README and guides reproduces exactly. The systems solver matches an independent fine-step reference to 5e-9 °C, the survey integrator stays within 0.09 m of RK4 over 300 s, the atmosphere matches the 1976 standard to 1e-6 Pa, and JSBSim runs are bit-for-bit reproducible.
 
-What holds Studio back is trust plumbing and reach. A study fingerprint misses catalogue and solver changes, most deliberate physics changes still pass the test suite, typed edits can be lost on save, there is no licence or package, and the evidence theme does not yet pay off in features users can act on: uncertainty, side-by-side comparison, and scoring predictions against measurements.
+What holds Studio back is trust plumbing and reach. A study fingerprint misses catalogue and solver changes, most deliberate physics changes still pass the test suite, typed edits can be lost on save, there is no package (the licence is settled, SHELL-02 and ENG-LIC-1, fixed), and the evidence theme does not yet pay off in features users can act on: uncertainty, side-by-side comparison, and scoring predictions against measurements.
 
 No open, student-friendly tool links where a number came from, how aircraft systems interact, and how well predictions match measurements. Studio should own that gap: **an open, offline evidence workbench for aircraft systems — predict, test, reconcile.**
 
@@ -21,7 +21,7 @@ As found by the review of commit 4711275. The [review log](#review-log) shows wh
 | Systems core | Fault and battery events land at exact times; bay temperature uses the exact exponential solution; the energy audit closes to 1e-9 Wh; 40 fuzzed malformed projects are all rejected cleanly | Study fingerprint ignores catalogue and solver changes and the recorded version (SC-01); bench-CSV import rejects `;`, tab and Excel files with a misleading message (SC-03); five of six deliberate physics mutations pass the suite (SC-04); "0.0 % charge" when no battery is connected (SC-05) | Electrical load analysis by flight phase; rate- and temperature-dependent battery capacity |
 | Flight and survey | C172P runs are reproducible and take 13–42 ms; replay attitude equals an independent direction-cosine matrix; every README survey number reproduces | The default throttle experiment enters an unexplained descending turn (FS-1); timeline clicks move 10 ms and flight-replay seeks are reverted during playback (FS-2, SHELL-07); no golden-value or wind-sign tests (FS-3) | Side-by-side steering comparison and validation against flight logs |
 | Engineering labs | Atmosphere and beam exact against closed form; the documented hold-out check reproduces | Reset restores the wrong angle (ENG-AERO-1); interpolation passes silently through the Re 60,000 laminar-bubble jump (ENG-AERO-3); no stall margin near the end of the data (ENG-AERO-4); a "passes" message for beams that would yield or buckle (ENG-STR-1) | A second airfoil, propeller data, static margin |
-| Shell and release | Atomic saves; bounded loaders survived 6,500 fuzzed inputs; flights and studies run off the GUI thread; 86 % branch coverage | Typed but uncommitted edits are lost on save or close (SHELL-01, high); disabled controls look enabled, focus is invisible and dark mode breaks links (SHELL-03…06); guides read from outside the package (SHELL-08); no licence or third-party notices (SHELL-02) | Packaged Windows build; first-run guidance; report export |
+| Shell and release | Atomic saves; bounded loaders survived 6,500 fuzzed inputs; flights and studies run off the GUI thread; 86 % branch coverage | Typed but uncommitted edits are lost on save or close (SHELL-01, high); disabled controls look enabled, focus is invisible and dark mode breaks links (SHELL-03…06); guides read from outside the package (SHELL-08); no licence or third-party notices (SHELL-02, fixed) | Packaged Windows build; first-run guidance; report export |
 | Repository | Linear history; CI on Windows and Ubuntu | `main` holds one of four commits; version 0.3.0 has no tag (SHELL-22, partly fixed) | — |
 
 ## Market position
@@ -65,7 +65,7 @@ In progress on `main`, which everyone works from since 13 December 2026. Done so
 
 **Trainer flight** adds the Piper J-3 Cub alongside the Cessna 172P, with separate JSBSim trim and loading assumptions. The comparison applies the same throttle step at each model’s cruise speed and overlays the recorded response. [Trainer flight guide](trainer-flight.md)
 
-**Private Windows distribution (1.7)** uses a versioned portable ZIP built and smoke-tested in GitHub Actions. The extracted build carries guides, examples and notices. Public distribution still awaits the licence decision. [Windows download guide](windows-download.md)
+**Private Windows distribution (1.7)** uses a versioned portable ZIP built and smoke-tested in GitHub Actions. The extracted build carries guides, examples and notices. The licence is all rights reserved (SHELL-02, ENG-LIC-1, fixed); public distribution awaits a commercial licence drafted by a lawyer. [Windows download guide](windows-download.md)
 
 **Next implementation milestone** is the reconciliation report (3.3), built on prediction records. [Development handoff](next-steps.md)
 
@@ -127,9 +127,8 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 
 ## Decisions for the owner
 
-1. **Licence.** This blocks the student release. A permissive licence such as Apache-2.0 or MIT for Studio's code maximises course adoption; GPL-3.0-or-later keeps derivatives open. Either way, `aerostudio/data/uiuc_e387/` stays under GPL-2.0 and the UIUC terms as a separately licensed data folder.
-2. **Integration.** Done on 13 December 2026: `main` was fast-forwarded to e75715c, which holds Phase 1 and every earlier branch, and everyone now works from it. Still open: the v0.3.0 tag, proposed at 4711275.
-3. **Release form.** An unsigned ZIP built by CI first; an installer and code signing later.
+1. **Integration.** Done on 13 December 2026: `main` was fast-forwarded to e75715c, which holds Phase 1 and every earlier branch, and everyone now works from it. Still open: the v0.3.0 tag, proposed at 4711275.
+2. **Release form.** An unsigned ZIP built by CI first; an installer and code signing later.
 
 ## Measures of progress
 
@@ -155,7 +154,7 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | FS-1 | Cessna flight | Medium | The default throttle experiment enters an unexplained descending right turn (heading 31.7° and −256 ft at 40 s). | Fixed in f24d012 and 30d355f |
 | FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Fixed in 61c132c |
 | FS-3 | Tests | Medium | No golden-value JSBSim tests; a mirrored-wind change passes. | Fixed in db0809f |
-| SHELL-02, ENG-LIC-1 | Release | Medium | No licence or third-party notices, although the build redistributes GPL-2.0 airfoil data and LGPL Qt and JSBSim libraries. | Notices and dependency licence texts accompany the private Windows build. Studio licence and public release pending. |
+| SHELL-02, ENG-LIC-1 | Release | Medium | No licence or third-party notices, although the build redistributes GPL-2.0 airfoil data and LGPL Qt and JSBSim libraries. | Fixed: LICENSE reserves all rights in Studio's own code, the bundled data and libraries keep their own licences, and a test pins the UIUC files and the Windows spec. The LGPL obligations of the frozen build still need a legal review before shipping |
 | ENG-AERO-1 | Aerodynamics | Medium | Reset from level-lift mode leaves the angle of attack at 2.65°. | Fixed in 3ce6467 |
 | ENG-AERO-2 | Aerodynamics | Medium | Straight-line interpolation in Reynolds number and drag biases drag high: holding out the Re 199,604 run gives +21.5 % mean drag error, and +39 % at 4.15°. | Fixed in 2d41312 |
 | ENG-AERO-3 | Aerodynamics | Medium | Interpolation passes silently through the laminar-bubble jump at Re 59,885 (lift slope 0.258 per degree between 7.11° and 8.29°). | Fixed in 0a80f47 |

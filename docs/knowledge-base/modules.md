@@ -166,6 +166,6 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | --- | --- | --- |
 | `tests/run_desktop_suite.py` | `:14 main()` | One QApplication, discovers `tests/`, then waits for QThreadPool, processEvents, gc, DeferredDelete, `app.shutdown()` |
 | `tests/startup_smoke.py` | `:20 main()` | `__main__.main(on_ready=…)` with `examples/two-bus-survey.json --workspace survey`. Visits all 15 workspaces. Fails if any exception reaches the crash hook |
-| `tools/windows/studio.spec` | `datas` | Bundles docs, examples, assets, data, the `*.py` sources (for guide links), the JSBSim c172p/J3Cub and licences |
+| `tools/windows/studio.spec` | `datas` | Bundles docs, examples, assets, data, the `*.py` sources (for guide links), the JSBSim c172p/J3Cub, `LICENSE` (root and `licenses/`) and dependency licences |
 | `tools/windows/studio_boot.py` | `__main__` | Frozen entry point. `--package-smoke` → `package_smoke.run()` |
 | `tools/windows/package_smoke.py` | `:8 _check()`, `:81 run()` | Checks the extracted build: versions, a flight, data loading and the guides |

@@ -9,10 +9,15 @@ from PyInstaller.utils.hooks import collect_delvewheel_libs_directory, get_packa
 spec_dir = Path(SPECPATH)
 root = spec_dir.parents[1]
 jsbsim_dir = Path(get_package_paths("jsbsim")[1])
+# "docs" carries third-party-notices.md and "aerostudio/data" carries uiuc_e387/ with its GPL and
+# UIUC terms, so the notices and the airfoil data travel together.
 datas = [
     (str(root / name), name)
     for name in ("docs", "examples", "aerostudio/assets", "aerostudio/data")
 ]
+# Studio's own licence sits in the build root (the notices page links to it) and with the others.
+datas.append((str(root / "LICENSE"), "."))
+datas.append((str(root / "LICENSE"), "licenses/AeroSystems Studio"))
 # The guides link to implementation files so readers can inspect the models offline.
 datas += [(str(path), "aerostudio") for path in sorted((root / "aerostudio").glob("*.py"))]
 datas += [(str(root / name), ".") for name in ("README.md", "CHANGELOG.md", "AGENTS.md", "CONTRIBUTING.md")]

@@ -65,6 +65,6 @@ The workspace registry, project-change notification and public model functions f
 
 ## Decisions for the owner
 
-1. **Licence** for Studio's own code before public distribution. Private workflow artifacts are available to repository collaborators after a successful build. The UIUC airfoil data stays under GPL-2.0 and the UIUC terms.
+1. **Licence (SHELL-02, ENG-LIC-1, fixed).** Studio's own code is all rights reserved under `LICENSE`. Before a paid release, a lawyer drafts the commercial licence and reviews the LGPL obligations of the Windows build.
 2. **Release tag.** `main` holds all the work since 13 December 2026 (e75715c). Tag v0.3.0 at 4711275, as the roadmap proposes, and choose the next version.
 3. **Clean-up.** Delete the superseded branch `claude/wip-flight-turn`.

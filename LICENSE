@@ -1,0 +1,19 @@
+AeroSystems Studio
+Copyright (c) 2026 Essa Ahmad. All rights reserved.
+
+This software, including its source code, documentation and examples, is the property of the
+copyright holder. No licence is granted to use, copy, modify, merge, publish, distribute,
+sublicense or sell it, in whole or in part, except under a separate written agreement with the
+copyright holder.
+
+Third-party components are not covered by this notice. They keep their own licences, and nothing
+here restricts the rights those licences give you. They are listed in docs/third-party-notices.md,
+and the Windows build ships their licence texts in its licenses folder. In particular:
+
+- The UIUC E387 airfoil data in aerostudio/data/uiuc_e387/ is distributed under the GNU General
+  Public License version 2 and the UIUC Low-Speed Airfoil Tests terms in that folder. It is
+  provided free of charge, and you may copy and redistribute it under those terms.
+- Qt for Python (PySide6 and shiboken6) is used under the GNU Lesser General Public License
+  version 3, and JSBSim under the GNU Lesser General Public License version 2.1. You may replace
+  these libraries with modified versions as those licences allow.
+- NumPy is used under the BSD 3-Clause License.

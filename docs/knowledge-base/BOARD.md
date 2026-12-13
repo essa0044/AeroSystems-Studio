@@ -27,7 +27,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
 | SC-09 one atomic writer that keeps file modes; SC-08 `"basis": "project override"` in exported evidence | `orchestrator` | `main` | `aerostudio/model.py` (`save_project` only), `aerostudio/studies.py` (export), `aerostudio/predictions.py` (`_write` only), a shared writer, their tests | queued after SHELL-15/20 | 2026-12-13 |
 | SC-07 load errors name the component, plain schema messages, names checked by Unicode category, late faults warn in the UI | `orchestrator` | `main` | `aerostudio/model.py` (loading and validation), the panel that shows the warning, their tests | queued after SC-09/08 | 2026-12-13 |
-| SHELL-02 and ENG-LIC-1: all-rights-reserved LICENSE, notices, Windows spec, licence test | `orchestrator` | `main` | `LICENSE`, `docs/third-party-notices.md`, `tools/windows/studio.spec`, new `tests/test_licence.py` | in progress | 2026-12-13 |
 
 ## Up next (unclaimed)
 
@@ -47,7 +46,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 - **`main`:** it holds every branch's work since 13 December (e75715c). Still to do: tag v0.3.0 (the roadmap proposes 4711275), close PR #1 and #2 if GitHub has not marked them merged, and choose the next version. See [decisions for the owner](../next-steps.md#decisions-for-the-owner). With a release and versioning rule for `AGENTS.md` (your call), this closes SHELL-22; its screenshot and naming rules are in `AGENTS.md` and `CONTRIBUTING.md` (5680b30).
 - **Branches:** delete `claude/wip-flight-turn`, which is superseded with nothing left to salvage, and the merged `codex/phase-1-survey-and-shell`.
-- **Decisions:** the licence (SHELL-02, ENG-LIC-1), the battery capacity above the fitted current (SC-15), and whether to adopt the formatter (SHELL-11).
+- **Decisions:** the battery capacity above the fitted current (SC-15), and whether to adopt the formatter (SHELL-11).
+- **Before a paid release:** a lawyer drafts the commercial licence that replaces the all-rights-reserved LICENSE and reviews the LGPL obligations of the Windows build. Get a contributor agreement from anyone else who commits.
 - **Needs a Windows machine:** the 1.7 clean-machine check and SHELL-18.
 - **Needs maintainer choices:** the sample files for 3.2 and the terms review for ENG-AERO-7.
 

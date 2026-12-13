@@ -1,7 +1,7 @@
 # Tests, CI and coverage
 
 ## 1. How the suite runs
-- Framework: stdlib `unittest`, 46 files `tests/test_*.py`, **431 tests**. No pytest and no conftest.
+- Framework: stdlib `unittest`, 47 files `tests/test_*.py`, **435 tests**. No pytest and no conftest.
 - **Runner** `tests/run_desktop_suite.py:14 main()`: sets `QT_QPA_PLATFORM=offscreen` (default), puts the repo root on `sys.path`, creates **one shared `QApplication([])`** and runs `unittest.defaultTestLoader.discover("tests")` with verbosity 2. In `finally` it calls `QThreadPool.globalInstance().waitForDone()`, `app.processEvents()`, `gc.collect()`, `sendPostedEvents(DeferredDelete)` and `app.shutdown()`. The shutdown happens before interpreter teardown (commit 49f6897). Tests reuse it via `QApplication.instance() or QApplication([])` in `setUpClass`.
 - **Working directory:** `test_regression_values` resolves `examples/` from `__file__`, so it runs from any directory. Only the `test_studies` CLI-rerun test (a subprocess with no `cwd`) still depends on the working directory, so run the suite from the repo root.
 - Single module: `python -m unittest tests.test_survey -v` from the root, with the project environment active. Some files also run directly (`unittest.main()` at the bottom; test_survey was fixed in 28869f1).
@@ -45,6 +45,7 @@
 | test_workbench (7) | accessible names, edits, pinned comparison, save/reopen, snapshots |
 | test_unsaved_edits (5) / test_project_dialogs (11) | SHELL-01 typed edits; real New/Open/Save/Close dialogs (SHELL-11) |
 | test_desktop_integration (4), test_help_menu (3), test_first_experiments (3), test_workspace_routing (4), test_library_panel (4), test_science (8) | sidebar and guides, F1/About/licences, home presets incl. cold, CLI routing, library install, Explore-model inspector, zero-rounding readouts (SC-06) |
+| test_licence (4) | SHELL-02, ENG-LIC-1: LICENSE text, SHA-256 pins of the four `uiuc_e387` files, `studio.spec` ships LICENSE, docs and data, notices page links LICENSE |
 
 No test imports `viewport`, `home_panel` or `help_menu` directly (`workspaces` is imported only by test_workspace_names). They are covered through other modules and `window`.
 

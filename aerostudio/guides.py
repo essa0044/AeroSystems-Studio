@@ -63,7 +63,7 @@ class Guides(QDialog):
 
     def display(self, path, *, remember=True, fragment=""):
         path = path.resolve()
-        if not path.is_relative_to(ROOT) or path.suffix.lower() not in (".md", ".txt", ".json", ".drg", ".py", ".csv"):
+        if not path.is_relative_to(ROOT) or (path.name != "LICENSE" and path.suffix.lower() not in (".md", ".txt", ".json", ".drg", ".py", ".csv")):
             return
         if fragment and path == self.current:
             if remember:
