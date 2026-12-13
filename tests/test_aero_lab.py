@@ -1,8 +1,10 @@
 import csv
+import hashlib
 import os
 import tempfile
 import unittest
 from dataclasses import replace
+from math import degrees, pi
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,12 +14,23 @@ from PySide6.QtCore import QPoint, QRectF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from aerostudio import aero_lab, charts
+from aerostudio import __version__, aero_lab, charts
 from aerostudio.aero_lab import (OutsideData, WingCase, atmosphere, polar_curve, read_tunnel_runs,
                                  rectangular_wing_loading, section_point, solve, steep_segments, tunnel_runs)
 from aerostudio.aero_lab_panel import AeroLabPanel
 
 # A small drag-polar file in the UIUC layout of E387C.DRG, for the loader's malformed-file checks.
+# The SHA-256 of the bundled data file, which docs/aerodynamics-data.md quotes (review finding ENG-AERO-8).
+E387C_SHA256 = "16a30226146ed17f3e3fe4e1da0a09266e54bb891d2347be7b8823558c492bfe"
+# The polar export's columns before ENG-AERO-8 added its provenance after them.
+EXPORT_COLUMNS = ["source", "section", "row_type", "reynolds", "q_pa", "altitude_m", "speed_m_s", "chord_m", "area_m2",
+                  "mass_kg", "effective_alpha_deg", "span_efficiency", "balance_lift", "sample_alpha_deg", "section_cl",
+                  "section_cd", "wing_lift_n", "profile_drag_n", "induced_drag_n", "inside_steep_segment",
+                  "root_section_cl"]
+PROVENANCE_COLUMNS = ["geometric_alpha_deg", "air_density_kg_m3", "dynamic_viscosity_pa_s", "temperature_k",
+                      "mach_number", "aspect_ratio", "lower_run_reynolds", "upper_run_reynolds", "studio_version",
+                      "data_file", "data_sha256"]
+
 SYNTHETIC_DRG = """TEST.DRG
 ::::::::::::::
 Airfoil: TEST
@@ -205,7 +218,7 @@ class WingStudyTests(unittest.TestCase):
         # ValueError escaped its constructor and Studio could not start.
         from aerostudio.window import Studio
         app = QApplication.instance() or QApplication([])
-        self.addCleanup(tunnel_runs.cache_clear)  # after the patches end, so later tests read the real file
+        self.addCleanup(aero_lab.bundled_data.cache_clear)  # after the patches end, so later tests read the real file
         with tempfile.TemporaryDirectory() as directory:
             broken = Path(directory) / "E387C.DRG"
             broken.write_bytes(aero_lab.DATA_FILE.read_bytes().replace(b"Number of angles of attack:", b"Angles:", 1))
@@ -213,7 +226,7 @@ class WingStudyTests(unittest.TestCase):
                                            "attack:' line."),
                                   (Path(directory) / "missing" / "E387C.DRG", "No such file or directory")):
                 with self.subTest(path=path), patch.object(aero_lab, "DATA_FILE", path):
-                    tunnel_runs.cache_clear()
+                    aero_lab.bundled_data.cache_clear()
                     panel = AeroLabPanel()
                     try:
                         panel.resize(820, 680)
@@ -232,7 +245,7 @@ class WingStudyTests(unittest.TestCase):
                     finally:
                         panel.close()
             with patch.object(aero_lab, "DATA_FILE", broken):
-                tunnel_runs.cache_clear()
+                aero_lab.bundled_data.cache_clear()
                 window = Studio()
                 try:
                     self.assertIn("could not be loaded", window.aero.condition.text())
@@ -393,6 +406,44 @@ class WingStudyTests(unittest.TestCase):
             self.assertGreater(y_axis.hi, max(point.cd for point in panel.result.curve))
             frame = charts.fit(QRectF(plot.rect()), plot.area(), *plot.axes())
             self.assertEqual(frame.y.ticks[0], 0.0)
+        finally:
+            panel.close()
+
+    def test_bundled_data_file_matches_its_documented_sha256(self):
+        self.assertEqual(hashlib.sha256(aero_lab.DATA_FILE.read_bytes()).hexdigest(), E387C_SHA256)
+        self.assertEqual(aero_lab.data_sha256(), E387C_SHA256)
+        guide = (Path(__file__).resolve().parents[1] / "docs" / "aerodynamics-data.md").read_text(encoding="utf-8")
+        self.assertIn(f"The excerpt's SHA-256 is `{E387C_SHA256}`", guide)
+
+    def test_polar_export_records_its_provenance(self):
+        # Review finding ENG-AERO-8: the CSV held only the inputs, Re, q and the per-row values, so a teammate
+        # could not tell which tunnel runs were blended or which Studio and data file produced it.
+        app = QApplication.instance() or QApplication([])
+        panel = AeroLabPanel()
+        try:
+            app.processEvents()
+            result = panel.result
+            with tempfile.TemporaryDirectory() as directory:
+                file = Path(directory)/"polar.csv"
+                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(file), "")):
+                    panel.export.click()
+                with file.open(encoding="utf-8") as source:
+                    reader = csv.DictReader(source)
+                    rows = list(reader)
+            self.assertEqual(reader.fieldnames, EXPORT_COLUMNS + PROVENANCE_COLUMNS)
+            self.assertEqual(len(rows), len(result.curve) + 1)
+            atm = result.atmosphere
+            for row in rows:
+                self.assertEqual([float(row[name]) for name in PROVENANCE_COLUMNS[1:6]],
+                                 [atm.density_kg_m3, atm.viscosity_pa_s, atm.temperature_k, result.mach,
+                                  result.aspect_ratio])
+                self.assertEqual([row[name] for name in PROVENANCE_COLUMNS[6:]],
+                                 ["199604", "299856", __version__, "E387C.DRG", E387C_SHA256])
+                alpha, cl = float(row["sample_alpha_deg"]), float(row["section_cl"])
+                self.assertAlmostEqual(float(row["geometric_alpha_deg"]), alpha + degrees(cl / (pi * 10 * 0.85)),
+                                       places=12)
+            self.assertEqual(float(rows[0]["geometric_alpha_deg"]), result.geometric_alpha_deg)  # +5.64° on the panel
+            self.assertEqual((rows[0]["air_density_kg_m3"], rows[0]["temperature_k"]), ("1.225000018124288", "288.15"))
         finally:
             panel.close()
 

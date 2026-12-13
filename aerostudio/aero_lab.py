@@ -1,5 +1,6 @@
 """Low-speed E387 wing study with measured section polars and an ISA atmosphere."""
 
+import hashlib
 from bisect import bisect_left
 from dataclasses import dataclass
 from functools import lru_cache
@@ -159,9 +160,21 @@ def read_tunnel_runs(path) -> tuple[TunnelRun, ...]:
 
 
 @lru_cache(maxsize=1)
+def bundled_data() -> tuple[tuple[TunnelRun, ...], str]:
+    """The runs of the bundled E387 (C) file and the SHA-256 of its bytes, read together once, so the hash an
+    export records always describes the measurements it used (review finding ENG-AERO-8)."""
+    raw = DATA_FILE.read_bytes()
+    return parse_tunnel_runs(raw, DATA_FILE.name), hashlib.sha256(raw).hexdigest()
+
+
 def tunnel_runs() -> tuple[TunnelRun, ...]:
-    """The runs of the bundled E387 (C) file, read once. Its header gives five."""
-    return read_tunnel_runs(DATA_FILE)
+    """The runs of the bundled E387 (C) file. Its header gives five."""
+    return bundled_data()[0]
+
+
+def data_sha256() -> str:
+    """SHA-256 of the bundled E387C.DRG, which docs/aerodynamics-data.md quotes."""
+    return bundled_data()[1]
 
 
 def _lerp(a, b, t):

@@ -3,7 +3,7 @@
 import csv
 import io
 from dataclasses import asdict
-from math import pi
+from math import degrees, pi
 
 from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import aero_lab as aero, charts
+from . import __version__, aero_lab as aero, charts
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 
 STEEP_FILL = QColor(*CHART_SHADE)      # translucent coral over angles that cannot be interpolated
@@ -469,9 +469,16 @@ class AeroLabPanel(QWidget):
         buffer = io.StringIO(newline="")
         writer = csv.writer(buffer)
         conditions = asdict(case)
+        # Provenance on every row, each name with its unit; Mach number, aspect ratio and Reynolds numbers are
+        # dimensionless (review finding ENG-AERO-8).
         writer.writerow(["source","section","row_type","reynolds","q_pa",*conditions,"sample_alpha_deg",
                          "section_cl","section_cd","wing_lift_n","profile_drag_n","induced_drag_n",
-                         "inside_steep_segment","root_section_cl"])
+                         "inside_steep_segment","root_section_cl","geometric_alpha_deg","air_density_kg_m3",
+                         "dynamic_viscosity_pa_s","temperature_k","mach_number","aspect_ratio",
+                         "lower_run_reynolds","upper_run_reynolds","studio_version","data_file","data_sha256"])
+        atm, (lower, upper) = r.atmosphere, r.bracket
+        provenance = [atm.density_kg_m3, atm.viscosity_pa_s, atm.temperature_k, r.mach, r.aspect_ratio,
+                      lower.reynolds, upper.reynolds, __version__, aero.DATA_FILE.name, aero.data_sha256()]
         rows = [("operating_point",r.operating_point), *(("polar_knot",p) for p in r.curve)]
         for row_type,p in rows:
             qs = r.q_pa*case.area_m2
@@ -479,7 +486,9 @@ class AeroLabPanel(QWidget):
                              *conditions.values(),p.alpha_deg,p.cl,p.cd,qs*p.cl,qs*p.cd,
                              qs*p.cl**2/(pi*case.span_efficiency*r.aspect_ratio),
                              any(lo < p.alpha_deg < hi for lo, hi in r.steep_ranges),
-                             r.loading.root_cl_ratio*p.cl])
+                             r.loading.root_cl_ratio*p.cl,
+                             p.alpha_deg + degrees(p.cl/(pi*r.aspect_ratio*case.span_efficiency)),  # as solve() does
+                             *provenance])
         payload = buffer.getvalue().encode("utf-8")
         output = QSaveFile(filename)
         if not output.open(QIODevice.WriteOnly) or output.write(payload)!=len(payload) or not output.commit():
