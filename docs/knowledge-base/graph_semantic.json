@@ -1,0 +1,1573 @@
+{
+ "nodes": [
+  {
+   "id": "concept:solver-version",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "Bump model.SOLVER_VERSION when simulate() results change; feeds model_fingerprint and prediction records"
+  },
+  {
+   "id": "concept:ensemble-version",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "Bump uncertainty.ENSEMBLE_VERSION when run_uncertainty() results change for same inputs+seed"
+  },
+  {
+   "id": "concept:project-schema",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "Aircraft project JSON schema_version 2 (loads 1 and 2; v1 migrated with default load worksheet)"
+  },
+  {
+   "id": "concept:model-fingerprint",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "10-hex SHA-256 of model_inputs(): effective ratings, constants, solver version, duration; ignores names/format (SC-01)"
+  },
+  {
+   "id": "concept:project-fingerprint",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "10-hex SHA-256 of asdict(project) incl. names/IDs; study project_hash and prediction aircraft_fingerprint"
+  },
+  {
+   "id": "concept:evidence-status",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "Every catalogue field carries manufacturer|derived|assumed|synthetic (+ 'not applicable'); drives uncertainty half-widths"
+  },
+  {
+   "id": "concept:evidence-register",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "docs/model-evidence.md: per-model sources, validity ranges, datasets; update when source/validity changes (AGENTS.md)"
+  },
+  {
+   "id": "concept:units-rule",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "Every physical quantity carries an explicit unit, incl. CSV column suffixes (_w, _min, _c, _kg_m3 ...)"
+  },
+  {
+   "id": "concept:ideal-dc-bus",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "One ideal DC bus: generators first, battery serves deficit up to limit, loads share proportionally; bay = 1 thermal mass"
+  },
+  {
+   "id": "concept:fault-timing",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "Faults (Generator outage, Cooling failure) switch bus state at scenario.fault_min; grid every 0.5 min + fault + battery events"
+  },
+  {
+   "id": "concept:battery-profile",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "Evidenced AGM packs: Peukert segments between datasheet rates + temperature factor; synthetic packs stay ideal"
+  },
+  {
+   "id": "concept:study-bundle",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "aerostudio.study.v1 ZIP: aircraft.json, installed_equipment.json, study.json, cases/intervals/samples.csv (+bench); re-run via python -m aerostudio.studies"
+  },
+  {
+   "id": "concept:prediction-record",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "aerostudio.prediction.v1 JSON: frozen prediction + SHA-256 + hash-chained measurements; re-run on open"
+  },
+  {
+   "id": "concept:survey-scenario",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "type aerostudio.survey, schema_version 2 (1 still opens): case, baseline, model params, expected peak/RMS cross-track"
+  },
+  {
+   "id": "concept:measured-battery-run",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "aerostudio.measured-battery.v1 JSON run export + one-page PDF report"
+  },
+  {
+   "id": "concept:shared-qapplication",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "tests/run_desktop_suite.py creates one QApplication, waits for QThreadPool, shuts Qt down before teardown"
+  },
+  {
+   "id": "concept:thread-pool-join",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-23: __main__.main joins QThreadPool after app.exec() so JSBSim thread-local loggers die before interpreter exit"
+  },
+  {
+   "id": "concept:workspace-registry",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "15 named workspaces (key, panel attr, group, guide topic, saveable, inspector mode); CLI --workspace uses keys"
+  },
+  {
+   "id": "concept:qrunnable-worker",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "Background work = QRunnable on QThreadPool.globalInstance() + QObject signals; serial numbers drop stale results"
+  },
+  {
+   "id": "concept:jsbsim-integration",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "JSBSim 1.3.3 c172p and J3Cub: full trim, 60 Hz, 1 s samples, throttle -0.15 at 5 s, wind ramp 5-10 s, optional wings-level PI"
+  },
+  {
+   "id": "concept:licence-decision",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "Studio code licence is an owner decision (docs/roadmap.md, Decisions); UIUC data stays GPL-2.0 + UIUC terms"
+  },
+  {
+   "id": "item:1.1",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 1.1: Steering comparison lab. Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:1.2",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 1.2: Evidence-weighted uncertainty. Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:1.3",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 1.3: Systems and study fixes (fingerprint, CSV import, regression pins, no-battery). Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:1.4",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 1.4: Lab fixes (aero + structures). Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:1.5",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 1.5: Flight fixes (explain turn, lateral channels, golden values, seeking). Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:1.6",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 1.6: Shell (edits, focus, a11y, palette, registry, help, crash log). Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:1.7",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 1.7: Release groundwork: private Windows ZIP done; clean-machine check, packaging metadata, public licence pending. Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:2.1",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 2.1: Electrical load analysis by phase/band/state. Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:2.2",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 2.2: Battery realism (Peukert + temperature). Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:2.3",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 2.3: DC feeder branch. Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:2.4",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 2.4: CG envelope and pitch inertia. Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:3.1",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 3.1: Prediction records. Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:3.2",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 3.2: Bring-your-own-data importers (bench, thrust, ArduPilot/PX4/GPX). Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:3.3",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 3.3: Reconciliation report (pred-vs-measured, bias/RMSE, HTML/PDF). Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:3.4",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 3.4: Validation datasets (measured battery lab exists; 2nd airfoil waits terms). Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:3.5",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 3.5: Grader and lab bundles. Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:4.x",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 4.x: Design loop: endurance chain, static margin, importers, survey quality. Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:5.x",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 5.x: Agent-safe CLI/MCP, tutor, interchange. Status: docs/roadmap.md"
+  },
+  {
+   "id": "item:SHELL-01",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-01: High: typed edits lost on save. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-02",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-02: Licence/notices. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-03",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-03: Disabled inputs look enabled. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-04",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-04: Spin arrows/contrast. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-05",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-05: Focus + accessible names. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-06",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-06: Partial palette. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-07",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-07: Replay seek snaps back. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-08",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-08: Guides read docs outside package (guides.ROOT). Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-09",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-09: Duplicate chart axes. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-10",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-10: Magic page indices. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-11",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-11: CI lint/coverage/smoke. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-12",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-12: Stale README screenshot. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-13",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-13: Font not bundled. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-14",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-14: Re-runner ignores version/results. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-15",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-15: Study worker catches only ValueError/ArithmeticError -> panel stuck. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-16",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-16: Attributes shadow Qt methods. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-17",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-17: Names rendered as rich text. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-18",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-18: Launch Studio.cmd fragile. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-19",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-19: Workspace names drift. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-20",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-20: Study table shows ~4 of 64 rows. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-21",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-21: Survey scenarios and projects share .json. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-22",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-22: Workflow not followed; no v0.3.0 tag. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-23",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-23: Exit crash after flight (JSBSim logger). Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SHELL-24",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SHELL-24: CI per-OS results, gdb backtrace. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-01",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-01: Study fingerprint misses catalogue/solver. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-02",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-02: AGM fixed capacity. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-03",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-03: Bench CSV import. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-04",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-04: Physics mutations survive suite. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-05",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-05: 0.0% charge with no battery. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-06",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-06: -0 W / 1e-15 W unserved. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-07",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-07: Load errors lack component name; faults after run end. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-08",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-08: Exported evidence does not mark overrides. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-09",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-09: Saved files become 0600 on POSIX. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-10",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-10: Tab traces with decimal commas. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-11",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-11: Feeder CSV units. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-12",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-12: Feeder collapse limit message. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-13",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-13: Rate fits sorted by current. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-14",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-14: Pin guide figures. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-15",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-15: Capacity held flat above fitted current (optimistic). Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-16",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-16: Measured lab Excel formats. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:SC-17",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "SC-17: Mixed decimal marks. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:FS-1",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "FS-1: Unexplained right turn. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:FS-2",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "FS-2: Timeline clicks / seeks. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:FS-3",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "FS-3: No golden JSBSim tests. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:FS-4",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "FS-4: Wind label. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:FS-5",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "FS-5: Sample-time noise. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:FS-6",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "FS-6: Scenario version/fingerprint. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:FS-7",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "FS-7: Pooled survey metrics. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:FS-8",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "FS-8: Wind >= airspeed guard. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:FS-9",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "FS-9: Survey panel/integration test gaps. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-AERO-1",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-AERO-1: Reset angle. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-AERO-2",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-AERO-2: Log-Re/log-cd interpolation. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-AERO-3",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-AERO-3: Laminar-bubble steep segments. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-AERO-4",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-AERO-4: Stall/root margin. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-AERO-5",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-AERO-5: AR exactly 4/25. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-AERO-6",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-AERO-6: Polar outside data. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-AERO-7",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-AERO-7: Loader errors; dataset registry. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-AERO-8",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-AERO-8: Polar CSV provenance. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-STR-1",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-STR-1: Yield/LTB checks. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-STR-2",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-STR-2: Beam plot renormalises; no baseline/export. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-STR-3",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-STR-3: StructurePanel.width shadows QWidget.width. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-TEST-1",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-TEST-1: Lab test gaps. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-LIC-1",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-LIC-1: No LICENSE for GPL data distribution. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "item:ENG-LIC-2",
+   "type": "finding",
+   "path": "",
+   "line": 0,
+   "summary": "ENG-LIC-2: NASA credit in exports. Status: docs/roadmap.md review log"
+  },
+  {
+   "id": "doc:AGENTS.md",
+   "type": "doc",
+   "path": "AGENTS.md",
+   "line": 1,
+   "summary": "Shared agent rules (CLAUDE.md -> AGENTS.md)"
+  },
+  {
+   "id": "doc:CONTRIBUTING.md",
+   "type": "doc",
+   "path": "CONTRIBUTING.md",
+   "line": 1,
+   "summary": "Team workflow, lint, coverage"
+  },
+  {
+   "id": "doc:CHANGELOG.md",
+   "type": "doc",
+   "path": "CHANGELOG.md",
+   "line": 1,
+   "summary": "Unreleased changes on roadmap-phase-1"
+  },
+  {
+   "id": "doc:README.md",
+   "type": "doc",
+   "path": "README.md",
+   "line": 1,
+   "summary": "Product overview and walkthroughs"
+  },
+  {
+   "id": "fn:aerostudio.flight_panel._FlightJob.run",
+   "type": "method",
+   "path": "aerostudio/flight_panel.py",
+   "line": 33,
+   "summary": "QRunnable.run on QThreadPool worker thread"
+  },
+  {
+   "id": "fn:aerostudio.study_panel._Job.run",
+   "type": "method",
+   "path": "aerostudio/study_panel.py",
+   "line": 32,
+   "summary": "QRunnable.run on QThreadPool worker thread"
+  },
+  {
+   "id": "fn:aerostudio.uncertainty_panel._Job.run",
+   "type": "method",
+   "path": "aerostudio/uncertainty_panel.py",
+   "line": 98,
+   "summary": "QRunnable.run on QThreadPool worker thread"
+  },
+  {
+   "id": "fn:aerostudio.prediction_panel._Rerun.run",
+   "type": "method",
+   "path": "aerostudio/prediction_panel.py",
+   "line": 45,
+   "summary": "QRunnable.run on QThreadPool worker thread"
+  }
+ ],
+ "edges": [
+  {
+   "from": "concept:solver-version",
+   "to": "const:aerostudio.model.SOLVER_VERSION",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:ensemble-version",
+   "to": "const:aerostudio.uncertainty.ENSEMBLE_VERSION",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:project-schema",
+   "to": "const:aerostudio.model.SCHEMA_VERSION",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:project-schema",
+   "to": "fn:aerostudio.model.project_from_data",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:project-schema",
+   "to": "fn:aerostudio.model.legacy_project_data",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:model-fingerprint",
+   "to": "fn:aerostudio.studies.model_fingerprint",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:model-fingerprint",
+   "to": "fn:aerostudio.model.model_inputs",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:project-fingerprint",
+   "to": "fn:aerostudio.model.project_fingerprint",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:evidence-status",
+   "to": "const:aerostudio.catalogue.EVIDENCE_STATUSES",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:evidence-status",
+   "to": "const:aerostudio.uncertainty.EVIDENCE_HALF_WIDTHS",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:ideal-dc-bus",
+   "to": "fn:aerostudio.model.bus_state",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:ideal-dc-bus",
+   "to": "fn:aerostudio.model.battery_flow",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:ideal-dc-bus",
+   "to": "fn:aerostudio.model.thermal_terms",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:fault-timing",
+   "to": "fn:aerostudio.model.sample_times",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:fault-timing",
+   "to": "const:aerostudio.model.FAULTS",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:battery-profile",
+   "to": "cls:aerostudio.battery.BatteryProfile",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:battery-profile",
+   "to": "cls:aerostudio.battery_pool.BatteryPool",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:study-bundle",
+   "to": "fn:aerostudio.studies.export_study",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:study-bundle",
+   "to": "fn:aerostudio.studies.main",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:prediction-record",
+   "to": "const:aerostudio.predictions.FORMAT",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:prediction-record",
+   "to": "fn:aerostudio.predictions.build_prediction",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:prediction-record",
+   "to": "fn:aerostudio.predictions.reproduction_plan",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:survey-scenario",
+   "to": "fn:aerostudio.survey.model_parameters",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:survey-scenario",
+   "to": "fn:aerostudio.survey_panel.SurveyPanel.save_scenario",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:measured-battery-run",
+   "to": "const:aerostudio.measured_battery.RUN_FORMAT",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:measured-battery-run",
+   "to": "fn:aerostudio.measured_battery.recipe",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:shared-qapplication",
+   "to": "mod:tests.run_desktop_suite",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:thread-pool-join",
+   "to": "fn:aerostudio.__main__.main",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:workspace-registry",
+   "to": "cls:aerostudio.workspaces.Workspace",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:workspace-registry",
+   "to": "const:aerostudio.workspaces.WORKSPACES",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:qrunnable-worker",
+   "to": "cls:aerostudio.flight_panel._FlightJob",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:qrunnable-worker",
+   "to": "cls:aerostudio.study_panel._Job",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:qrunnable-worker",
+   "to": "cls:aerostudio.uncertainty_panel._Job",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:qrunnable-worker",
+   "to": "cls:aerostudio.prediction_panel._Rerun",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:jsbsim-integration",
+   "to": "fn:aerostudio.flight.run_flight",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:jsbsim-integration",
+   "to": "const:aerostudio.flight.TRAINERS",
+   "rel": "depends_on"
+  },
+  {
+   "from": "mod:aerostudio.survey",
+   "to": "item:1.1",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.uncertainty",
+   "to": "item:1.2",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.studies",
+   "to": "item:1.3",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.aero_lab",
+   "to": "item:1.4",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.flight",
+   "to": "item:1.5",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.window",
+   "to": "item:1.6",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:tools.windows.package_smoke",
+   "to": "item:1.7",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.load_analysis",
+   "to": "item:2.1",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.battery",
+   "to": "item:2.2",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.dc_feeder",
+   "to": "item:2.3",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.model.mass_properties",
+   "to": "item:2.4",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.predictions",
+   "to": "item:3.1",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.measured_battery",
+   "to": "item:3.4",
+   "rel": "implements"
+  },
+  {
+   "from": "item:3.3",
+   "to": "item:3.1",
+   "rel": "depends_on"
+  },
+  {
+   "from": "item:3.3",
+   "to": "item:3.2",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:licence-decision",
+   "to": "item:1.7",
+   "rel": "blocks"
+  },
+  {
+   "from": "mod:aerostudio.editor",
+   "to": "item:SHELL-01",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.theme",
+   "to": "item:SHELL-03",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.theme",
+   "to": "item:SHELL-04",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.theme",
+   "to": "item:SHELL-05",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.theme",
+   "to": "item:SHELL-06",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.flight_replay",
+   "to": "item:SHELL-07",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.guides",
+   "to": "item:SHELL-08",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.charts",
+   "to": "item:SHELL-09",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.workspaces",
+   "to": "item:SHELL-10",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.theme",
+   "to": "item:SHELL-13",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.studies",
+   "to": "item:SHELL-14",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.study_panel",
+   "to": "item:SHELL-15",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.structures_panel",
+   "to": "item:SHELL-16",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.study_panel",
+   "to": "item:SHELL-20",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.__main__.main",
+   "to": "item:SHELL-23",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.studies.model_fingerprint",
+   "to": "item:SC-01",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.battery",
+   "to": "item:SC-02",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.csv_import",
+   "to": "item:SC-03",
+   "rel": "implements"
+  },
+  {
+   "from": "test:tests/test_regression_values.py",
+   "to": "item:SC-04",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.experiments",
+   "to": "item:SC-05",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.model.battery_flow",
+   "to": "item:SC-06",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.model.validate",
+   "to": "item:SC-07",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.studies",
+   "to": "item:SC-08",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.model.save_project",
+   "to": "item:SC-09",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.csv_import",
+   "to": "item:SC-10",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.dc_feeder.export_rows",
+   "to": "item:SC-11",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.dc_feeder.calculate_feeder",
+   "to": "item:SC-12",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.battery",
+   "to": "item:SC-13",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.battery.evaluate_battery",
+   "to": "item:SC-15",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.measured_battery",
+   "to": "item:SC-16",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.csv_import",
+   "to": "item:SC-17",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.flight",
+   "to": "item:FS-1",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.flight_replay",
+   "to": "item:FS-2",
+   "rel": "implements"
+  },
+  {
+   "from": "test:tests/test_flight.py",
+   "to": "item:FS-3",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.flight",
+   "to": "item:FS-5",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.survey_panel",
+   "to": "item:FS-6",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.survey",
+   "to": "item:FS-7",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.survey",
+   "to": "item:FS-8",
+   "rel": "implements"
+  },
+  {
+   "from": "test:tests/test_survey.py",
+   "to": "item:FS-9",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.aero_lab_panel",
+   "to": "item:ENG-AERO-1",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.aero_lab",
+   "to": "item:ENG-AERO-2",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.aero_lab.steep_segments",
+   "to": "item:ENG-AERO-3",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.aero_lab.rectangular_wing_loading",
+   "to": "item:ENG-AERO-4",
+   "rel": "implements"
+  },
+  {
+   "from": "const:aerostudio.aero_lab.ASPECT_RATIO_TOLERANCE",
+   "to": "item:ENG-AERO-5",
+   "rel": "implements"
+  },
+  {
+   "from": "cls:aerostudio.aero_lab.OutsideData",
+   "to": "item:ENG-AERO-6",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.aero_lab.parse_tunnel_runs",
+   "to": "item:ENG-AERO-7",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.aero_lab_panel.AeroLabPanel.export_curve",
+   "to": "item:ENG-AERO-8",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.structures.solve",
+   "to": "item:ENG-STR-1",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.structures_panel",
+   "to": "item:ENG-STR-2",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.structures_panel",
+   "to": "item:ENG-STR-3",
+   "rel": "implements"
+  },
+  {
+   "from": "test:tests/test_aero_lab.py",
+   "to": "item:ENG-TEST-1",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.measured_battery.recipe",
+   "to": "item:ENG-LIC-2",
+   "rel": "implements"
+  },
+  {
+   "from": "concept:licence-decision",
+   "to": "item:SHELL-02",
+   "rel": "blocks"
+  },
+  {
+   "from": "concept:licence-decision",
+   "to": "item:ENG-LIC-1",
+   "rel": "blocks"
+  },
+  {
+   "from": "doc:docs/roadmap.md",
+   "to": "concept:licence-decision",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/next-steps.md",
+   "to": "item:3.3",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/review-2026-12.md",
+   "to": "item:SC-01",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/review-2026-12.md",
+   "to": "item:SHELL-01",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/review-2026-12.md",
+   "to": "item:FS-1",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/review-2026-12.md",
+   "to": "item:ENG-AERO-1",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/model-evidence.md",
+   "to": "concept:evidence-register",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/prediction-records.md",
+   "to": "concept:prediction-record",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/prediction-records.md",
+   "to": "mod:aerostudio.predictions",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/uncertainty.md",
+   "to": "mod:aerostudio.uncertainty",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/trainer-flight.md",
+   "to": "mod:aerostudio.flight",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/trainer-flight.md",
+   "to": "concept:jsbsim-integration",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/aerodynamics-data.md",
+   "to": "mod:aerostudio.aero_lab",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/structures-data.md",
+   "to": "mod:aerostudio.structures",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/battery-data.md",
+   "to": "mod:aerostudio.battery",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/electrical-loads.md",
+   "to": "mod:aerostudio.load_analysis",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/dc-feeder.md",
+   "to": "mod:aerostudio.dc_feeder",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/mass-properties.md",
+   "to": "fn:aerostudio.model.mass_properties",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/measured-battery-lab.md",
+   "to": "mod:aerostudio.measured_battery",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/component-data.md",
+   "to": "mod:aerostudio.catalogue",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/workbench-guide.md",
+   "to": "mod:aerostudio.studies",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/workbench-guide.md",
+   "to": "concept:study-bundle",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/first-experiments.md",
+   "to": "mod:aerostudio.home_panel",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/third-party-notices.md",
+   "to": "concept:licence-decision",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/windows-download.md",
+   "to": "mod:tools.windows.package_smoke",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:AGENTS.md",
+   "to": "concept:solver-version",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:AGENTS.md",
+   "to": "concept:ensemble-version",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:AGENTS.md",
+   "to": "concept:units-rule",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:AGENTS.md",
+   "to": "concept:evidence-register",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:AGENTS.md",
+   "to": "concept:project-schema",
+   "rel": "documents"
+  },
+  {
+   "from": "mod:aerostudio.aero_lab",
+   "to": "data:aerostudio/data/uiuc_e387/E387C.DRG",
+   "rel": "reads"
+  },
+  {
+   "from": "mod:aerostudio.catalogue",
+   "to": "data:aerostudio/data/equipment.json",
+   "rel": "reads"
+  },
+  {
+   "from": "mod:aerostudio.measured_battery",
+   "to": "data:aerostudio/data/measured-battery-reference.csv",
+   "rel": "reads"
+  },
+  {
+   "from": "mod:aerostudio.window",
+   "to": "data:examples/battery-temperature-bench.json",
+   "rel": "reads"
+  },
+  {
+   "from": "mod:tests.startup_smoke",
+   "to": "data:examples/two-bus-survey.json",
+   "rel": "reads"
+  },
+  {
+   "from": "data:aerostudio/data/uiuc_e387/E387C.DRG",
+   "to": "data:aerostudio/data/uiuc_e387/GPL.TXT",
+   "rel": "depends_on"
+  },
+  {
+   "from": "data:aerostudio/data/uiuc_e387/E387C.DRG",
+   "to": "data:aerostudio/data/uiuc_e387/README03.TXT",
+   "rel": "depends_on"
+  },
+  {
+   "from": "data:aerostudio/data/uiuc_e387/E387C.DRG",
+   "to": "data:aerostudio/data/uiuc_e387/MANIFEST.TXT",
+   "rel": "depends_on"
+  },
+  {
+   "from": "fn:aerostudio.model.save_project",
+   "to": "concept:project-schema",
+   "rel": "writes"
+  },
+  {
+   "from": "fn:aerostudio.studies.export_study",
+   "to": "concept:study-bundle",
+   "rel": "writes"
+  },
+  {
+   "from": "fn:aerostudio.predictions.save_record",
+   "to": "concept:prediction-record",
+   "rel": "writes"
+  },
+  {
+   "from": "fn:aerostudio.survey_panel.SurveyPanel.save_scenario",
+   "to": "concept:survey-scenario",
+   "rel": "writes"
+  },
+  {
+   "from": "fn:aerostudio.measured_battery.recipe",
+   "to": "concept:measured-battery-run",
+   "rel": "writes"
+  },
+  {
+   "from": "fn:aerostudio.flight_panel._FlightJob.run",
+   "to": "fn:aerostudio.flight.run_flight",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.study_panel._Job.run",
+   "to": "fn:aerostudio.studies.run_study",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.uncertainty_panel._Job.run",
+   "to": "fn:aerostudio.uncertainty.run_uncertainty",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.prediction_panel._Rerun.run",
+   "to": "fn:aerostudio.predictions.rerun",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.uncertainty.run_uncertainty",
+   "to": "fn:aerostudio.model.simulate_resolved",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.model.simulate",
+   "to": "fn:aerostudio.model.simulate_resolved",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.studies.run_study",
+   "to": "fn:aerostudio.model.simulate",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.load_analysis.analyze_loads",
+   "to": "fn:aerostudio.battery_pool.estimate_endurance",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.predictions.rerun",
+   "to": "fn:aerostudio.uncertainty.run_uncertainty",
+   "rel": "calls"
+  }
+ ]
+}

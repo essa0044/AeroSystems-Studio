@@ -1,0 +1,73 @@
+# AeroSystems Studio knowledge base: INDEX (read first)
+
+This is a token-efficient map of the code for people and their Codex/Claude agents. It describes code and formats. Plans, task status and review findings stay in the team's own documents, which this KB links to and does not copy: [next steps](../next-steps.md), [roadmap and review log](../roadmap.md), [code review](../review-2026-12.md), [changelog](../../CHANGELOG.md).
+
+## Build meta
+| Key | Value |
+| --- | --- |
+| Built from | `claude/phase1-stabilisation` @ `372bbee7d69e6ca79497cc7ea1f97e7bc2696ccd` (2026-12-13) |
+| Verified at build | 340 tests OK, start-up smoke OK, ruff clean (tests.md §6) |
+| Files | INDEX.md, [BOARD.md](BOARD.md) (who is doing what), modules.md, domain.md, ui.md, tests.md, graph_semantic.json (hand-edited), kg.py. `graph.json` is generated and not committed |
+| Branches | Committed on `claude/roadmap-phase-1` and `claude/phase1-stabilisation`. On `claude/roadmap-phase-1` it also describes code that arrives with PR #4 (prediction records 3.1 and the fixes in [next steps](../next-steps.md#where-the-work-is)) |
+
+## Rules for agents
+- **Read INDEX.md before exploring the repo.** Then open only the anchored lines you need. Anchors are `path:line symbol()`; if a line has drifted, search for the symbol or run `python docs/knowledge-base/kg.py query <symbol>`.
+- **Before starting, check [BOARD.md](BOARD.md) and claim your task there.**
+- Follow [AGENTS.md](../../AGENTS.md) and the [next-steps workflow](../next-steps.md#how-to-pick-up-a-task).
+- **When a change makes a KB card wrong, update the card in the same commit.**
+- Refresh procedure: run `git diff --stat <built-sha>..HEAD` (built SHA in the table above), update the affected cards and the build meta, then run `python docs/knowledge-base/kg.py build`. Edit `graph_semantic.json` by hand only for stable facts (concepts, roadmap items, docs, data, cross-module calls). After a refresh, run `build --strict`: it lists any semantic edge that points at a missing node and exits 1.
+- Mark anything you inferred rather than read with "(inferred)".
+
+## Project summary
+AeroSystems Studio (`aerostudio/__init__.py:3 __version__`) is a Python 3.12 PySide6 desktop "evidence workbench" for civilian aircraft systems teaching: predict, test, reconcile. It has 15 workspaces (`aerostudio/workspaces.py:25 WORKSPACES`). They cover equipment configuration with CG/pitch inertia, an ideal-DC-bus electrical/thermal solver with faults (`model.simulate()`), electrical load analysis, a DC feeder, seeded Monte Carlo uncertainty, prediction records, trade studies with bench-CSV comparison, a JSBSim trainer flight (C172P, J-3 Cub), a kinematic survey-steering lab, an E387 airfoil lab (UIUC data), a cantilever structures lab, and a NASA measured-battery lab. The code is about 20k lines of Python in 149 files, with numpy and jsbsim 1.3.3. For progress and next tasks, see [next steps](../next-steps.md) and the [roadmap](../roadmap.md).
+
+## Commands (repo root, with the project environment active)
+Setup is in [README → run from source](../../README.md#download-or-run-from-source) and [CONTRIBUTING.md](../../CONTRIBUTING.md#development-setup). Dev tools come from `python -m pip install -r requirements-dev.txt`.
+| Task | Command |
+| --- | --- |
+| Run Studio | `python -m aerostudio [project.json] [--workspace KEY]` (KEY from `workspaces.py`, or `trainer`) |
+| Full suite (as CI; about 25 s) | `python tests/run_desktop_suite.py` (CI adds `-X faulthandler` and `QT_QPA_PLATFORM=offscreen`) |
+| One test module | `python -m unittest tests.test_model -v` |
+| Start-up smoke | `python tests/startup_smoke.py` |
+| Lint (E4, E7, E9, F) | `python -m ruff check .` |
+| Coverage (floor 93%) | `python -X faulthandler -m coverage run tests/run_desktop_suite.py` then `python -m coverage report` |
+| Repeat an exported study | `python -m aerostudio.studies aircraft.json study.json out.zip` |
+| Knowledge graph | `python docs/knowledge-base/kg.py query <text>` (builds graph.json if missing or stale) / `build` / `stats` |
+Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. Run tests from the repo root, because some open `examples/` by relative path (tests.md §1). Pins: PySide6-Essentials 6.12.1, jsbsim 1.3.3, numpy 2.5.5 (`requirements.txt`); ruff 0.17.7 and coverage 7.18.0 (`requirements-dev.txt`).
+
+## Project rules in brief (sources: AGENTS.md, CONTRIBUTING.md, docs/next-steps.md)
+- **Placement:** configuration, systems calculations and project serialization live in `aerostudio/model.py`. Reference-aircraft integration lives in `aerostudio/flight.py`. Qt views consume the shared model.
+- **Units:** every physical quantity carries a unit, including export column names (`_w`, `_wh`, `_min`, `_c`, `_m`, `_fraction`, `_mm2`…). Cite a source and state the assumptions for parameter changes.
+- **Evidence:** every installed rating keeps its catalogue evidence (`manufacturer|derived|assumed|synthetic`). Update `docs/model-evidence.md` when a source or validity range changes. Keep `aerostudio/data/uiuc_e387/` with its upstream terms unchanged.
+- **Version constants:** bump `SOLVER_VERSION` (`aerostudio/model.py:53`) when `simulate()` results change, and `ENSEMBLE_VERSION` (`aerostudio/uncertainty.py:18`) when `run_uncertainty()` results change for the same inputs and seed. Also `WIND_LAW_VERSION` (`aerostudio/survey.py:68`) for survey wind laws and `LAB_VERSION` (`aerostudio/measured_battery.py:16`) for the measured lab.
+- **Compatibility:** supported files must keep loading (formats and versions: domain.md §7). Add regression cases when changing results, schema loading or fault timing (`tests/test_regression_values.py`).
+- **Tests and workflow:** test first and see it fail; run the whole suite; for UI changes, exercise the control. Bookkeeping per commit (changelog, review-log status) and the branch to push to are in the [next-steps workflow](../next-steps.md#how-to-pick-up-a-task) and [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+## Directory map
+| Path | Contents |
+| --- | --- |
+| `aerostudio/` | 42 modules (incl. `__init__`, `__main__`). Pure models: model, catalogue, battery, battery_pool, load_analysis, dc_feeder, uncertainty, predictions, studies, csv_import, flight, survey, aero_lab, structures, measured_battery. Qt: window, workspaces, `*_panel`, editor, experiments, architecture, viewport, flight_replay, science, charts, theme, guides, help_menu, crashes, home_panel |
+| `aerostudio/data/` | `equipment.json` (30 catalogue entries, 16 sources). `measured-battery-reference.csv` (NASA RW3 runs 3, 5, 945). `uiuc_e387/` (E387C.DRG + GPL.TXT, MANIFEST.TXT, README03.TXT) |
+| `aerostudio/assets/` | SVG arrows and check mark, home preview PNGs |
+| `examples/` | Projects: survey-nominal (schema 1), survey-generator-outage (1), instrumentation-bench (1), two-bus-survey (2), battery-temperature-bench (2), cg-loading-bench (2). Survey scenario: survey-crosswind-comparison (survey schema 1) |
+| `tests/` | 42 `test_*.py` (340 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
+| `tools/windows/` | PyInstaller `studio.spec`, `studio_boot.py`, `package_smoke.py` (`--package-smoke`), pinned build requirements |
+| `docs/` | User guides, `roadmap.md`, `next-steps.md`, `review-2026-12.md`, `market-study.md`, `model-evidence.md`, this KB |
+| `.github/workflows/` | `check.yml` (suite and smoke on Windows and Ubuntu; lint and coverage job), `windows-package.yml` |
+
+## Graph conventions (`kg.py`, `graph.json`)
+Node ids: `mod:aerostudio.model`, `cls:aerostudio.model.Project`, `fn:aerostudio.model.simulate`, `fn:mod.Class.method`, `const:…`, `test:tests/test_x.py`, `doc:docs/x.md`, `data:path`, `item:SC-15` / `item:3.3`, `concept:…`. Edges: `imports` (module→module), `tests` (test→module), `calls`/`reads` (a module uses another module's function or class / constant; ast-derived at module level, plus hand-written function-level calls), `defines`, `implements` (code site → roadmap item or finding: the fix or defect location; status is in the roadmap log), `documents`, `writes` (function → file-format concept), `depends_on`, `blocks`.
+
+## Routing table
+| Task type | Read | Sections |
+| --- | --- | --- |
+| Status, priorities, what to do next | [next-steps.md](../next-steps.md), [roadmap.md](../roadmap.md) | "Next tasks, in order"; review log |
+| Systems solver, faults, batteries | domain.md, modules.md | domain §1–3, §9; cards model, battery, battery_pool; tests.md §3 |
+| Uncertainty, prediction records, reconciliation | domain.md, modules.md | domain §4, §7; cards uncertainty, predictions, studies |
+| Flight (JSBSim) or survey steering | domain.md, ui.md | domain §5–6; ui §2, §4 (flight worker) |
+| Aero, structures, measured-battery labs | domain.md, modules.md | domain §8; cards aero_lab, structures, measured_battery |
+| Project file, schema or export change | domain.md | §7, §7.1; rules "Compatibility" above |
+| New or changed workspace, panel, dialog | ui.md, modules.md | ui §1–5; table "Qt shell and panels" |
+| Charts | ui.md, modules.md | ui §3; cards charts, theme |
+| Tests, CI, coverage | tests.md | all |
+| Who uses symbol X | `python docs/knowledge-base/kg.py query X` | incoming `calls`/`reads`/`tests` edges |
