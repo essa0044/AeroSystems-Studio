@@ -4,6 +4,7 @@ The tests answer QMessageBox, QInputDialog and QFileDialog, never confirm_change
 the window's real confirm, ask-name, New, Rename, Open, Save and close code.
 """
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +17,11 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageB
 from aerostudio import model
 from aerostudio.guides import ROOT
 from aerostudio.window import PROJECT_FILTER, Studio
+
+# Qt keeps no title on a macOS message box: QMessageBox::setWindowTitle() does nothing there, as macOS alerts
+# have none. Elsewhere the title must be the one Studio sets.
+def box_title(title):
+    return "" if sys.platform == "darwin" else title
 
 EXAMPLE = ROOT / "examples" / "two-bus-survey.json"
 CHOICES = QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel
@@ -210,7 +216,7 @@ class ProjectDialogTests(unittest.TestCase):
                       patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), PROJECT_FILTER))):
                     self.menu("Open project…")
                 self.assertEqual(len(shown), 1, shown)
-                self.assertEqual(shown[0][0], "Open failed")
+                self.assertEqual(shown[0][0], box_title("Open failed"))
                 self.assertIn(reason, shown[0][1])
                 question.assert_not_called()  # the open stops before anything is replaced
                 self.assertIs(self.window.project, project)
@@ -226,7 +232,7 @@ class ProjectDialogTests(unittest.TestCase):
         shown = self.answer_warnings()
         self.menu("Save project")
         self.assertEqual(len(shown), 1, shown)
-        self.assertEqual(shown[0][0], "Save failed")
+        self.assertEqual(shown[0][0], box_title("Save failed"))
         self.assertIn("removed folder", shown[0][1])
         self.assertTrue(self.window.dirty)
         self.assertEqual(self.window.path, target)
