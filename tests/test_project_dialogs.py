@@ -240,7 +240,7 @@ class ProjectDialogTests(unittest.TestCase):
         # Closing with the Save answer meets the same failure, reports it and keeps the window open.
         with patch.object(QMessageBox, "question", return_value=QMessageBox.Save):
             self.assertFalse(self.window.close())
-        self.assertEqual([title for title, _ in shown], ["Save failed", "Save failed"])
+        self.assertEqual([title for title, _ in shown], [box_title("Save failed")] * 2)
         self.assertTrue(self.window.isVisible())
         self.assertFalse(removed.exists())
 
