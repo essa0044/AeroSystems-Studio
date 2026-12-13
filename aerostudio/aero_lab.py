@@ -229,6 +229,30 @@ def polar_curve(reynolds, runs=None):
     return tuple(curve), (a,b)
 
 
+class OutsideData(ValueError):
+    """A requested angle or Reynolds number outside the measurements (review finding ENG-AERO-6).
+
+    It carries the measured polar a chart can keep showing: the polar at the requested Reynolds number when
+    that lies inside the runs, otherwise the nearest run's own measurements. Nothing is evaluated at the
+    requested point, so it carries no coefficient or force for it.
+    """
+
+    def __init__(self, message, reynolds, curve, bracket, alpha_deg, reynolds_range):
+        super().__init__(message)
+        self.reynolds = reynolds              # the requested chord Reynolds number
+        self.curve = curve                    # the polar to show
+        self.bracket = bracket                # the tunnel runs behind it, as in WingResult
+        self.alpha_deg = alpha_deg            # the requested effective angle; None when level-lift mode solves for it
+        self.reynolds_range = reynolds_range  # lowest and highest Reynolds number of the runs
+        self.steep_ranges = steep_segments(curve)
+
+    @property
+    def reynolds_outside(self):
+        """Whether the Reynolds number, and not only the angle, lies outside the runs."""
+        low, high = self.reynolds_range
+        return not low <= self.reynolds <= high
+
+
 # Review finding ENG-AERO-5. The study range is inclusive, but area / chord² carries rounding error: 0.16 / 0.2**2
 # is 3.999999999999999. A relative tolerance of 1e-9 admits such values, while three-decimal inputs, as the
 # panel takes them, that really lie outside the range miss an end by at least 2.5e-7 of it.
@@ -350,7 +374,14 @@ def solve(case: WingCase) -> WingResult:
     mach = case.speed_m_s / atm.sound_speed_m_s
     if mach >= .3:
         raise ValueError(f"Mach {mach:.3f} falls outside this low-speed model (M < 0.3).")
-    curve, bracket = polar_curve(re_c)
+    runs = tunnel_runs()
+    requested_alpha = None if case.balance_lift else case.effective_alpha_deg
+    try:
+        curve, bracket = polar_curve(re_c, runs)
+    except ValueError as exc:  # with the runs read, only a Reynolds number outside them fails here
+        nearest = runs[0] if re_c < runs[0].reynolds else runs[-1]
+        raise OutsideData(str(exc), re_c, nearest.points, (nearest, nearest), requested_alpha,
+                          (runs[0].reynolds, runs[-1].reynolds)) from None
     q = .5 * atm.density_kg_m3 * case.speed_m_s**2
     qs = q*case.area_m2
     weight = G*case.mass_kg
@@ -378,7 +409,11 @@ def solve(case: WingCase) -> WingResult:
         if point is None:
             raise ValueError(f"Level lift requires CL {target:.3f} outside the measured rising branch. Adjust speed, area or mass.")
     else:
-        point = section_point(curve, case.effective_alpha_deg)
+        try:
+            point = section_point(curve, case.effective_alpha_deg)
+        except ValueError as exc:  # an angle outside the polar's measured angles
+            raise OutsideData(str(exc), re_c, curve, bracket, requested_alpha,
+                              (runs[0].reynolds, runs[-1].reynolds)) from None
     efficiency = pi*ar*case.span_efficiency
     induced_cd = point.cl ** 2 / efficiency
     return WingResult(atm, re_c, mach, q, ar, curve, bracket, point,

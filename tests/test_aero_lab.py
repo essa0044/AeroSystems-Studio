@@ -8,11 +8,13 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QPoint, QRectF, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from aerostudio import aero_lab
-from aerostudio.aero_lab import (WingCase, atmosphere, polar_curve, read_tunnel_runs, rectangular_wing_loading,
-                                 section_point, solve, steep_segments, tunnel_runs)
+from aerostudio import aero_lab, charts
+from aerostudio.aero_lab import (OutsideData, WingCase, atmosphere, polar_curve, read_tunnel_runs,
+                                 rectangular_wing_loading, section_point, solve, steep_segments, tunnel_runs)
 from aerostudio.aero_lab_panel import AeroLabPanel
 
 # A small drag-polar file in the UIUC layout of E387C.DRG, for the loader's malformed-file checks.
@@ -276,6 +278,121 @@ class WingStudyTests(unittest.TestCase):
             self.assertFalse(panel.export.isEnabled())
             panel.reset()
             self.assertIsNotNone(panel.result)
+        finally:
+            panel.close()
+
+    def test_outside_the_data_carries_the_polar_to_show(self):
+        # Review finding ENG-AERO-6: the solver refused these requests with nothing for a chart to keep showing.
+        with self.assertRaises(OutsideData) as caught:
+            solve(WingCase(effective_alpha_deg=11))
+        angle = caught.exception
+        self.assertEqual(str(angle), "Effective angle (°) 11.00 is outside the data range -3.99 to 10.26.")
+        self.assertEqual(angle.curve, solve(WingCase()).curve)
+        self.assertEqual([run.reynolds for run in angle.bracket], [199604, 299856])
+        self.assertEqual((angle.alpha_deg, angle.reynolds_outside), (11, False))
+        self.assertEqual(angle.steep_ranges, ())
+        runs = tunnel_runs()
+        for changes, nearest, alpha in (({"speed_m_s": 4}, runs[0], 4), ({"speed_m_s": 40}, runs[-1], 4),
+                                        ({"speed_m_s": 4, "balance_lift": True}, runs[0], None)):
+            with self.subTest(changes=changes):
+                with self.assertRaises(OutsideData) as caught:
+                    solve(replace(WingCase(), **changes))
+                slow = caught.exception
+                self.assertRegex(str(slow), r"^Reynolds number [\d,.]+ is outside the data range 59,885 to 458,992\.$")
+                self.assertEqual((slow.curve, slow.bracket), (nearest.points, (nearest, nearest)))
+                self.assertEqual((slow.alpha_deg, slow.reynolds_outside), (alpha, True))
+                self.assertEqual(slow.steep_ranges, steep_segments(nearest.points))  # (7.11, 8.29) at Re 59,885
+        # Other refusals are not about the measured envelope and carry nothing to draw.
+        for changes in ({"area_m2": 0.1}, {"speed_m_s": 110}, {"balance_lift": True, "mass_kg": 6.8}):
+            with self.subTest(changes=changes):
+                with self.assertRaises(ValueError) as caught:
+                    solve(replace(WingCase(), **changes))
+                self.assertNotIsInstance(caught.exception, OutsideData)
+
+    def test_panel_keeps_the_polar_and_marks_a_requested_point_outside_the_data(self):
+        # Review finding ENG-AERO-6: at 11° the Re 205,378 polar vanished behind "Choose a condition inside the
+        # measured envelope.", and the drag axis started at -0.002.
+        app = QApplication.instance() or QApplication([])
+        panel = AeroLabPanel()
+        try:
+            panel.resize(900, 760)
+            panel.show()
+            app.processEvents()
+            plot = panel.plot
+
+            def pixels():
+                image = plot.grab().toImage()
+                frame = charts.fit(QRectF(plot.rect()), plot.area(), *plot.axes())
+                return image, frame, frame.rect
+
+            def dark_in_column(x):
+                rows = range(int(rect.top()) + 2, int(rect.bottom()) - 2)
+                return sum(image.pixelColor(x, y).red() < 80 for y in rows)
+
+            panel.inputs["effective_alpha_deg"].setValue(11)
+            app.processEvents()
+            # Nothing is evaluated outside the data: no readings, no export, the same error text.
+            self.assertIsNone(panel.result)
+            self.assertFalse(panel.export.isEnabled())
+            self.assertEqual({metric.text() for metric in panel.metrics}, {"—"})
+            self.assertEqual(panel.condition.text(),
+                             "Effective angle (°) 11.00 is outside the data range -3.99 to 10.26.")
+            image, frame, rect = pixels()
+            teal = sum(c.green() > c.red() + 60 and c.blue() > c.red() + 60
+                       for c in (image.pixelColor(x, y) for x in range(int(rect.left()), int(rect.right()))
+                                 for y in range(int(rect.top()), int(rect.bottom()))))
+            self.assertGreater(teal, 1000)  # but the polar at this Reynolds number is still drawn
+            self.assertEqual(plot.axes()[0].lo, -3.99)
+            self.assertGreater(plot.axes()[0].hi, 11)  # out to the requested angle
+            marker = max(dark_in_column(int(frame.px(11)) + dx) for dx in (-1, 0, 1))
+            self.assertGreater(marker, 0.3 * rect.height())  # as a dashed line
+            self.assertLess(dark_in_column(int(frame.px(5))), 0.1 * rect.height())
+            self.assertEqual(plot.note(), "Requested 11.00° is outside the measured angles at Re 205,378: "
+                                          "-3.99° to 10.26°.")
+            row = charts.text_row(QRectF(plot.rect()), charts.metrics(plot), 1)
+            note_ink = sum(image.pixelColor(x, y).red() < 120 for x in range(int(row.left()), int(row.right()))
+                           for y in range(int(row.top()), int(row.bottom())))
+            self.assertGreater(note_ink, 100)  # the note sits in a row above the plot
+            self.assertGreater(rect.top(), row.bottom())
+            self.assertIn("Dashed line at the requested 11.00°, outside the measured angles", panel.legend.text())
+            self.assertIn("E387 test coverage spans Reynolds numbers 59,885–458,992. Reset restores a measured-domain "
+                          "study.", panel.legend.text())
+
+            # A click beyond the measured angles picks the nearest one, which brings the estimate back.
+            QTest.mouseClick(plot, Qt.LeftButton, pos=QPoint(int(rect.right()) - 3, int(rect.center().y())))
+            app.processEvents()
+            self.assertEqual(panel.result.operating_point.alpha_deg, 10.26)
+            self.assertTrue(panel.export.isEnabled())
+            self.assertEqual(plot.note(), "")
+            self.assertEqual(plot.area(), charts.plot_rect(QRectF(plot.rect()), charts.metrics(plot), plot.axes()[1]))
+
+            # Below the lowest run there is no polar at the requested Reynolds number, so the nearest run is shown.
+            panel.inputs["speed_m_s"].setValue(4)
+            app.processEvents()
+            self.assertIsNone(panel.result)
+            self.assertFalse(panel.export.isEnabled())
+            self.assertEqual(panel.condition.text(),
+                             "Reynolds number 54,767.57 is outside the data range 59,885 to 458,992.")
+            self.assertEqual(plot.note(), "Re 54,768 is outside the measured runs, Re 59,885 to 458,992. "
+                                          "The nearest run, Re 59,885, is shown.")
+            self.assertIn("Amber line and circles: the nearest measured run, Re 59,885", panel.legend.text())
+            self.assertEqual((plot.axes()[0].lo, plot.axes()[0].hi), (-4.13, 11.27))
+            image, frame, rect = pixels()
+            self.assertGreater(max(dark_in_column(int(frame.px(10.26)) + dx) for dx in (-1, 0, 1)),
+                               0.3 * rect.height())
+
+            # Drag is never negative, so its axis starts at zero, in range or not.
+            panel.channel.setCurrentIndex(1)
+            self.assertEqual(plot.axes()[1].lo, 0.0)
+            panel.reset()
+            panel.channel.setCurrentIndex(1)
+            app.processEvents()
+            self.assertIsNotNone(panel.result)
+            y_axis = plot.axes()[1]
+            self.assertEqual(y_axis.lo, 0.0)
+            self.assertGreater(y_axis.hi, max(point.cd for point in panel.result.curve))
+            frame = charts.fit(QRectF(plot.rect()), plot.area(), *plot.axes())
+            self.assertEqual(frame.y.ticks[0], 0.0)
         finally:
             panel.close()
 

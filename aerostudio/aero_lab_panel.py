@@ -5,7 +5,7 @@ import io
 from dataclasses import asdict
 from math import pi
 
-from PySide6.QtCore import QIODevice, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
@@ -29,6 +29,7 @@ class PolarPlot(QWidget):
     def __init__(self):
         super().__init__()
         self.result = None
+        self.outside = None  # an aero.OutsideData whose measured polar stays in view (review finding ENG-AERO-6)
         self.empty_message = OUTSIDE_MESSAGE  # shown while there is nothing to draw
         self.field = "cl"
         self.setMinimumSize(250, 195)
@@ -38,65 +39,125 @@ class PolarPlot(QWidget):
     def axis_titles(self):
         return "Effective section angle (°)", Y_TITLES[self.field]
 
+    def shown(self):
+        """The solved result, or the polar kept in view beside a request outside the data, or None."""
+        return self.result if self.result is not None else self.outside
+
     def measured(self):
         """Points of the bracketing wind-tunnel runs inside the curve's angles."""
-        lo, hi = self.result.curve[0].alpha_deg, self.result.curve[-1].alpha_deg
-        return [v for run in self.result.bracket for v in run.points if lo <= v.alpha_deg <= hi]
+        shown = self.shown()
+        lo, hi = shown.curve[0].alpha_deg, shown.curve[-1].alpha_deg
+        return [v for run in shown.bracket for v in run.points if lo <= v.alpha_deg <= hi]
+
+    def angle_range(self):
+        """The curve's angles, widened with a little room to show a requested angle outside them."""
+        curve = self.shown().curve
+        lo, hi = curve[0].alpha_deg, curve[-1].alpha_deg
+        alpha = None if self.outside is None or self.result is not None else self.outside.alpha_deg
+        if alpha is not None and not lo <= alpha <= hi:
+            room = 0.04 * (max(hi, alpha) - min(lo, alpha))
+            lo, hi = min(lo, alpha - room), max(hi, alpha + room)
+        return lo, hi
 
     def axes(self):
-        """The curve's angles across, and up from zero or below to the curve and measured points."""
+        """The curve's angles across, and up from zero or below to the curve and measured points.
+
+        Drag coefficients are never negative, so the drag axis starts at zero (review finding ENG-AERO-6).
+        """
         x_title, y_title = self.axis_titles()
-        if self.result is None:
+        shown = self.shown()
+        if shown is None:
             return charts.Axis(0.0, 1.0, x_title), charts.Axis(0.0, 1.0, y_title)
-        curve = self.result.curve
-        values = [getattr(point, self.field) for point in (*curve, *self.measured())]
+        values = [getattr(point, self.field) for point in (*shown.curve, *self.measured())]
         lo, hi = charts.padded(min(0, min(values)), max(values), 0.07, minimum=0.001)
-        return charts.Axis(curve[0].alpha_deg, curve[-1].alpha_deg, x_title), charts.Axis(lo, hi, y_title)
+        if self.field == "cd":
+            lo = 0.0
+        return charts.Axis(*self.angle_range(), x_title), charts.Axis(lo, hi, y_title)
+
+    def note(self):
+        """Why the requested point has no estimate, for the rows above the plot; empty when it has one."""
+        o = self.outside if self.result is None else None
+        if o is None:
+            return ""
+        if o.reynolds_outside:
+            low, high = o.reynolds_range
+            return (f"Re {o.reynolds:,.0f} is outside the measured runs, Re {low:,} to {high:,}. "
+                    f"The nearest run, Re {o.bracket[0].reynolds:,}, is shown.")
+        return (f"Requested {o.alpha_deg:.2f}° is outside the measured angles at Re {o.reynolds:,.0f}: "
+                f"{o.curve[0].alpha_deg:g}° to {o.curve[-1].alpha_deg:g}°.")
+
+    def note_rows(self, metrics):
+        """Rows of text the note takes above the plot at this width: none, or one to three."""
+        note = self.note()
+        if not note:
+            return 0
+        width = max(1.0, self.width() - 2 * charts.PAD)
+        height = metrics.boundingRect(QRectF(0, 0, width, 1e6), Qt.TextWordWrap, note).height()
+        return max(1, min(3, round(height / metrics.lineSpacing())))
 
     def area(self):
-        return charts.plot_rect(QRectF(self.rect()), charts.metrics(self), self.axes()[1])
+        metrics = charts.metrics(self)
+        return charts.plot_rect(QRectF(self.rect()), metrics, self.axes()[1], self.note_rows(metrics))
 
     def mousePressEvent(self, event):
-        if self.result and event.button() == Qt.LeftButton and self.area().contains(event.position()):
-            a, b = self.result.curve[0].alpha_deg, self.result.curve[-1].alpha_deg
-            self.picked_angle.emit(a+(b-a)*(event.position().x()-self.area().left())/self.area().width())
+        shown = self.shown()
+        if shown is not None and event.button() == Qt.LeftButton and self.area().contains(event.position()):
+            area, (lo, hi) = self.area(), self.angle_range()
+            angle = lo + (hi - lo) * (event.position().x() - area.left()) / area.width()
+            # A click beyond the measured angles picks the nearest of them.
+            self.picked_angle.emit(min(max(angle, shown.curve[0].alpha_deg), shown.curve[-1].alpha_deg))
         super().mousePressEvent(event)
 
     def paintEvent(self, event):
         p = QPainter(self)
         try:
             metrics = charts.begin(p, self)
-            if self.result is None:
+            r = self.shown()
+            if r is None:
                 charts.draw_message(p, QRectF(self.rect()), self.empty_message)
                 return
-            r = self.result
             frame = charts.fit(QRectF(self.rect()), self.area(), *self.axes())
             bounds = frame.rect
             charts.draw_axes(p, frame, metrics)
             def project(point):
                 return frame.point(point.alpha_deg, getattr(point, self.field))
             lo, hi = frame.x.lo, frame.x.hi
+            first, last = r.curve[0].alpha_deg, r.curve[-1].alpha_deg
             for run, color in zip(dict.fromkeys(r.bracket), (CHART_AMBER, CHART_GREY)):
                 p.setPen(QPen(QColor(color), 1.4))
                 p.setBrush(Qt.NoBrush)
                 for point in run.points:
-                    if lo <= point.alpha_deg <= hi:
+                    if first <= point.alpha_deg <= last:
                         p.drawEllipse(project(point),3.0,3.0)
             for start, end in r.steep_ranges:  # unreliable interpolation (review finding ENG-AERO-3)
                 left, right = frame.px(start), frame.px(end)
                 p.fillRect(QRectF(left, bounds.top(), right - left, bounds.height()), STEEP_FILL)
-            if self.field == "cl":  # the highest wing CL that keeps the root inside the data (ENG-AERO-4)
+            if self.result is not None and self.field == "cl":
+                # the highest wing CL that keeps the root inside the data (ENG-AERO-4)
                 p.setPen(QPen(ROOT_LIMIT_COLOR, 1.4, Qt.DashLine))
                 p.drawLine(frame.point(lo, r.usable_cl), frame.point(hi, r.usable_cl))
             path = QPainterPath(project(r.curve[0]))
             for point in r.curve[1:]:
                 path.lineTo(project(point))
-            p.setPen(QPen(QColor(CHART_TEAL), 2.4))
+            nearest_run = self.result is None and r.reynolds_outside  # a measured run, not a polar at this Re
+            p.setPen(QPen(QColor(CHART_AMBER), 1.4) if nearest_run else QPen(QColor(CHART_TEAL), 2.4))
             p.drawPath(path)
-            loc = project(r.operating_point)
-            p.setBrush(Qt.white)  # the legend's "White point"
-            p.setPen(QPen(QColor(CHART.title),2))
-            p.drawEllipse(loc,5,5)
+            if self.result is not None:
+                loc = project(r.operating_point)
+                p.setBrush(Qt.white)  # the legend's "White point"
+                p.setPen(QPen(QColor(CHART.title),2))
+                p.drawEllipse(loc,5,5)
+                return
+            # The requested point is outside the data: mark its angle, evaluate nothing, and say why.
+            if r.alpha_deg is not None:
+                p.setPen(QPen(QColor(CHART.title), 1.4, Qt.DashLine))
+                x = frame.px(r.alpha_deg)
+                p.drawLine(QPointF(x, bounds.top()), QPointF(x, bounds.bottom()))
+            rows = self.note_rows(metrics)
+            top, bottom = (charts.text_row(QRectF(self.rect()), metrics, row) for row in (1, rows))
+            p.setPen(QColor(CHART.title))
+            p.drawText(QRectF(top.left(), top.top(), top.width(), bottom.bottom() - top.top()),
+                       Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, self.note())
         finally:
             p.end()
 
@@ -261,9 +322,11 @@ class AeroLabPanel(QWidget):
         layout.addWidget(close)
         dialog.exec()
 
-    def clear_result(self, condition, legend, notes, empty_message=OUTSIDE_MESSAGE):
-        """Show no estimate: dashes for the readings, no export, and the reason."""
+    def clear_result(self, condition, legend, notes, empty_message=OUTSIDE_MESSAGE, outside=None):
+        """Show no estimate: dashes for the readings, no export, and the reason. With outside, an
+        aero.OutsideData, the plot keeps its measured polar in view and marks the requested point."""
         self.result = self.plot.result = None
+        self.plot.outside = outside
         self.plot.empty_message = empty_message
         self.plot.update()
         self.export.setEnabled(False)
@@ -272,6 +335,21 @@ class AeroLabPanel(QWidget):
         self.condition.setText(condition)
         self.legend.setText(legend)
         self.notes.setText(notes)
+
+    def outside_legend(self, outside):
+        """What the polar shows beside a requested point outside the data (review finding ENG-AERO-6)."""
+        marker = "" if outside.alpha_deg is None else f" · Dashed line at the requested {outside.alpha_deg:.2f}°"
+        if marker and not outside.reynolds_outside:
+            marker += ", outside the measured angles, so nothing is evaluated there"
+        shaded = (" Shaded angles: lift or drag changes too fast between measured angles to interpolate."
+                  if outside.steep_ranges else "")
+        if outside.reynolds_outside:
+            return (f"Amber line and circles: the nearest measured run, Re {outside.bracket[0].reynolds:,}{marker}. "
+                    f"No polar is interpolated outside the runs.{shaded}")
+        a, b = outside.bracket
+        measurement = (f"Measured run {a.reynolds:,} (amber circles)." if a == b else
+                       f"Measured runs {a.reynolds:,} (amber circles) and {b.reynolds:,} (gray circles).")
+        return f"Teal line at Re {outside.reynolds:,.0f}{marker} · {measurement}{shaded}"
 
     def update_case(self, *_):
         case = self.case()
@@ -293,11 +371,15 @@ class AeroLabPanel(QWidget):
         try:
             r = aero.solve(case)
         except ValueError as exc:
-            self.clear_result(str(exc), "E387 test coverage spans Reynolds numbers 59,885–458,992. "
-                              "Reset restores a measured-domain study.",
-                              "Measurements support interpolation only inside their overlapping angle ranges.<br>"+refs)
+            coverage = ("E387 test coverage spans Reynolds numbers 59,885–458,992. "
+                        "Reset restores a measured-domain study.")
+            outside = exc if isinstance(exc, aero.OutsideData) else None
+            self.clear_result(str(exc), coverage if outside is None else self.outside_legend(outside) + " " + coverage,
+                              "Measurements support interpolation only inside their overlapping angle ranges.<br>"+refs,
+                              outside=outside)
             return
         self.result = self.plot.result = r
+        self.plot.outside = None
         self.plot.update()
         self.export.setEnabled(True)
         a,b = r.bracket
