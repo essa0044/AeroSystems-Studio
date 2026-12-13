@@ -1,0 +1,71 @@
+# Tests, CI and coverage
+
+## 1. How the suite runs
+- Framework: stdlib `unittest`, 42 files `tests/test_*.py`, **340 tests**. No pytest and no conftest.
+- **Runner** `tests/run_desktop_suite.py:14 main()`: sets `QT_QPA_PLATFORM=offscreen` (default), puts the repo root on `sys.path`, creates **one shared `QApplication([])`** and runs `unittest.defaultTestLoader.discover("tests")` with verbosity 2. In `finally` it calls `QThreadPool.globalInstance().waitForDone()`, `app.processEvents()`, `gc.collect()`, `sendPostedEvents(DeferredDelete)` and `app.shutdown()`. The shutdown happens before interpreter teardown (commit 49f6897). Tests reuse it via `QApplication.instance() or QApplication([])` in `setUpClass`.
+- **Must run from the repo root:** `test_regression_values.DocumentedExampleTests` opens `examples/*.json` by relative path. `test_studies.test_archive_cli_rerun…` runs `python -m aerostudio.studies` in a subprocess with no `cwd`. Run from another cwd these 3 tests fail (verified).
+- Single module: `python -m unittest tests.test_survey -v` from the root, with the project environment active. Some files also run directly (`unittest.main()` at the bottom; test_survey was fixed in 28869f1).
+- Subprocess tests: `test_app_exit` (a child Studio runs a flight and quits; checks that the JSBSim worker thread has exited; skipped unless win32 or linux), `test_predictions.ReproductionTests.test_rerun_is_bit_identical_in_another_process`, and `test_studies` (the CLI).
+
+## 2. Fixtures and patterns
+- No shared fixtures module. Each GUI test builds `Studio()` or a panel in `setUp`, shows it and calls `processEvents()`. `tearDown` closes it with `confirm_changes` patched, then `deleteLater()` and `processEvents()` (e.g. `tests/test_desktop_integration.py:21-30`).
+- Real-dialog pattern: `tests/test_project_dialogs.py:30 setUp()` turns every unexpected QMessageBox/QInputDialog/QFileDialog call into an AssertionError. `tests/test_prediction_panel.py:46 Dialogs` wraps `exec()` for custom dialogs. `PanelTestCase.show()` (`:97`) waits for `panel.job is None` on cleanup.
+- Temporary files use `tempfile.TemporaryDirectory()` with `addCleanup`. Example projects are under `examples/`.
+- Workers: tests wait with `QThreadPool.globalInstance().waitForDone()` or a polling `wait_until` (test_prediction_panel).
+
+## 3. Test file → coverage map (count)
+| File (n) | Covers |
+| --- | --- |
+| test_model (16) | overrides, generation/storage, outage and battery exhaustion, load sharing, cooling loss, empty airframe, save/load round trip, failed save, schema-1 migration, malformed files rejected with a reason, byte-identical re-save of every example, `project_fingerprint` |
+| **test_regression_values (8)** | **Exact solver pins (SC-04):** nominal T(45) 35.482295 °C, cooling failure peak 67.649370, outage heat/cooling scaling, battery refill when the fan fails, AGM power limit, README generator outage, instrumentation bench, model-evidence accounting check |
+| test_mass_properties (5) / _panel (3) | CG, inertia, limits, signed margin, loading-bench example, live envelope |
+| test_catalogue (5) | evidence for every numeric field, misspelt status rejected, zero ratings, legacy entries |
+| test_battery (6) | rate fits, order independence (SC-13), bounds, temperature, input validation |
+| test_battery_bench (3) | temperature endpoints in worksheet and time history, guide steps (SC-14) |
+| test_battery_transient (5) | profiled pool dispatch, mixed pools, cooling-fault reversal, uncertainty uses the profiled solver, legacy replay |
+| test_load_analysis (7) / test_load_example (3) / test_load_panel (6) | hand-calculated load tables, single-source failures, emergency, priority, utilisation; two-bus example; panel edits and commit on save |
+| test_dc_feeder (5) / test_feeder_panel (2) | worked 12→5 V balance, collapse limit (SC-12), export units (SC-11) |
+| test_uncertainty (6) / _acceptance (5) / _panel (4) | zero-spread equals deterministic, seed repeatability, censored depletion, capacity is the top driver, no-battery handling, panel |
+| test_predictions (19) / test_prediction_panel (13) | record format and canonical hash, tamper detection, measurement chain, units, band comparison, exact/rounding/not-reproduced tiers, cross-process reproduction, UI record/attach/read-only flows |
+| test_studies (16) / test_study_panel (3) | intervals, crossings, no-storage CSV, bench CSV formats (SC-03/10/17), model fingerprint (SC-01), CLI repeat incl. schema-1 and solver-1 bundles (SHELL-14) |
+| test_flight (13) | Cub trim/mass, C172P trim, payload, **golden values** (FS-3: default case right turn; held trim straight; east wind carries east), lateral channels, hold removes the turn, anti-windup |
+| test_flight_panel (4) / test_flight_replay (4) / test_app_exit (1) | case note, comparison, continuous heading plot, lateral CSV; aviation signs, seek during playback (FS-2); exit after flight (SHELL-23) |
+| test_survey (16) / test_survey_panel (21) | closed form, calm tracks, variable/sheared wind, **RK4 reference within 0.1 m**, README acceptance, line tracking, settling, wind ≥ airspeed; scenario v1/v2 round trip, compare mode, legends, width, CSV |
+| test_aero_lab (20) | ISA table, UIUC knots, hold-out log-Re interpolation, AR ends, loader faults (ENG-AERO-7), outside-data polar, data SHA-256 pin, CSV provenance (ENG-AERO-8), steep segments, lifting line, reset (ENG-AERO-1) |
+| test_structures (5) | point/distributed load, yield and LTB flags, cue text, binding |
+| test_measured_battery (14) | provenance, held-out errors, instructor values, CSV formats (SC-16/17), exports and credit (ENG-LIC-2), panel import/export |
+| test_charts (29) | nice ticks, labels, padding, layout, per-chart rendering |
+| test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
+| test_crashes (6) | headless log, rotation, worker thread, KeyboardInterrupt, slot exceptions |
+| test_systems_lab (13) | no-battery charge display (SC-05), chart click mapping, plain-text names (SHELL-17) |
+| test_workbench (7) | accessible names, edits, pinned comparison, save/reopen, snapshots |
+| test_unsaved_edits (5) / test_project_dialogs (11) | SHELL-01 typed edits; real New/Open/Save/Close dialogs (SHELL-11) |
+| test_desktop_integration (4), test_help_menu (3), test_first_experiments (3), test_workspace_routing (4), test_library_panel (4), test_science (5) | sidebar and guides, F1/About/licences, home presets incl. cold, CLI routing, library install, Explore-model inspector |
+
+No test imports `csv_import`, `viewport`, `home_panel`, `help_menu` or `workspaces` directly. They are covered through other modules and `window`.
+
+## 4. CI (`.github/workflows/check.yml`)
+- `check` matrix: windows-latest and ubuntu-24.04, `fail-fast: false` (SHELL-24), Python 3.12, `QT_QPA_PLATFORM=offscreen`. Linux installs libegl1 libgl1 libxkbcommon0. Steps: `pip install -r requirements.txt`; `python -X faulthandler tests/run_desktop_suite.py`; on a signal death (status ≥128) on Linux, rerun under gdb with `thread apply all bt`; then `tests/startup_smoke.py` (5 min timeout).
+- `lint-and-coverage` (ubuntu-24.04): `pip install -r requirements.txt -r requirements-dev.txt`; `ruff check --output-format=github .`; `coverage run tests/run_desktop_suite.py` + `coverage report`.
+- **Coverage floor 93%** (`.coveragerc`: `source = aerostudio`, `core = sysmon` so Qt worker threads count, `fail_under = 93`). Coverage was 95% (about 440 of 8,988 statements missed) when this KB was built. The floor was set at 94.9 − 1, rounded down. Raise it as coverage grows.
+- Ruff: `ruff.toml` selects E4, E7, E9 and F only, with target py312. The formatter is **not** adopted (an owner decision; see SHELL-11 in the roadmap review log).
+- `windows-package.yml` (runs on push to `main` or `claude/roadmap-phase-1`, and on dispatch; private repo only): PyInstaller freeze, ZIP, then `--package-smoke` on the extracted exe with a clean PATH and the source renamed away.
+- CI status at 372bbee: all checks green (check windows, check ubuntu, lint-and-coverage) per the GitHub check-runs API.
+
+## 5. Slow and flaky tests (local timing, 2026-12-13)
+Whole suite: 340 tests in 22.9 s (24 s wall). Slowest: `test_theme…every_palette_role_is_set_in_every_colour_group` 2.95 s, `test_theme…application_font_follows_the_theme` 1.34 s, `test_app_exit` 0.77 s (subprocess), `test_predictions…rerun_is_bit_identical_in_another_process` 0.54 s, `test_workbench…every_input_has_an_accessible_name` 0.45 s. Per module: test_theme 4.6 s, test_workbench 2.0 s, test_predictions 1.5 s, test_prediction_panel 1.4 s, test_project_dialogs 1.4 s. There are no known flaky tests. The SHELL-23 exit crash was the historical flake; it is fixed, and the PR reports 20/20 exit-test passes. `test_app_exit` is the canary if JSBSim or Qt changes.
+Expected noise in logs: "This plugin does not support propagateSizeHints()" (offscreen QPA), "Error calling Python override of QRunnable::run()" (deliberate, from test_crashes worker test), and the JSBSim start-up banner.
+
+## 6. Verification at the build SHA (Linux, Python 3.12.3, PySide6 6.12.1, jsbsim 1.3.3, numpy 2.5.5, offscreen)
+| Command | Result |
+| --- | --- |
+| `python -X faulthandler tests/run_desktop_suite.py` | **340 tests OK**, 0 failures/errors/skips, 22.9 s (exit 0) |
+| `python -X faulthandler tests/startup_smoke.py` | **OK**, about 1 s: "Studio 0.3.0 opened 15 workspaces on the offscreen platform." |
+| `python -m ruff check .` | **All checks passed!** |
+| coverage | not re-run (CI enforces the floor; about 95% at this SHA) |
+Environment problems: none. The only gotcha found is cwd dependence (§1).
+
+## 7. Adding tests (rules)
+- Put physics or format changes in `test_regression_values.py` or the module's test file, with exact values (`assertAlmostEqual(places=5..9)`). Show that the test fails without the change (next-steps.md).
+- A GUI test needs no new QApplication. Close windows with `confirm_changes` patched. Answer every dialog.
+- When you add a workspace, update `WORKSPACES`. `startup_smoke` and `test_desktop_integration` iterate over all of them automatically.

@@ -15,7 +15,7 @@ Last updated 13 December 2026. This page is the hand-off for everyone working on
 
 ## How to pick up a task
 
-1. Take one task from the list below and say so in the team's issue or chat, so that two people do not take the same one.
+1. Take one task from the list below and claim it on the [board](knowledge-base/BOARD.md), so that two sessions do not take the same one.
 2. Bring your local copy of the shared branch up to date before editing.
    ```bash
    git switch claude/roadmap-phase-1

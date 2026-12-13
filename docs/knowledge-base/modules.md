@@ -1,0 +1,171 @@
+# Module cards (aerostudio/ @ 372bbee)
+
+Anchors are `path:line symbol()` and were verified with ast/grep. "Tests" are direct importers (graph `tests` edges). Indirect coverage through `window.Studio` is common. The diagram omits `theme`, `charts` and `__init__`, which nearly every UI module imports.
+
+```mermaid
+graph LR
+  subgraph Pure_models
+    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; csv_import; flight; survey; aero_lab; structures; measured_battery
+  end
+  __main__ --> crashes & window & workspaces
+  window --> workspaces & model & guides & help_menu & science
+  window --> editor & architecture & experiments & flight_panel & survey_panel & library_panel & study_panel & aero_lab_panel & structures_panel & uncertainty_panel & load_panel & home_panel & feeder_panel & measured_battery_panel & prediction_panel
+  model --> battery_pool & catalogue
+  battery_pool --> battery & catalogue
+  load_analysis --> battery_pool & catalogue & model
+  uncertainty --> catalogue & model
+  studies --> catalogue & csv_import & model
+  predictions --> model & studies & uncertainty
+  measured_battery --> csv_import
+  science --> battery_pool & model
+  editor --> library_panel & model & viewport
+  experiments --> model & science & viewport
+  architecture --> model
+  library_panel --> catalogue & model
+  load_panel --> load_analysis & model
+  feeder_panel --> dc_feeder & model
+  study_panel --> model & science & studies
+  uncertainty_panel --> predictions & uncertainty
+  prediction_panel --> predictions & uncertainty & uncertainty_panel
+  flight_panel --> flight & flight_replay
+  flight_replay --> flight & viewport
+  survey_panel --> survey
+  aero_lab_panel --> aero_lab
+  structures_panel --> model & structures
+  measured_battery_panel --> measured_battery
+  help_menu --> guides
+```
+Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `charts` and `theme` are Qt helpers. Private cross-module uses (fragile): `studies.py:392 _legacy_results_match()` → `model._simulate_ideal`; `prediction_panel.py:17` imports `uncertainty_panel._note/_table`; `flight_replay.py:13` imports `viewport._Mesh`.
+
+---
+## Core systems model
+
+### model — `aerostudio/model.py` (584 lines)
+- **Purpose:** the single source of truth for aircraft project, scenario, mass properties, the electrical/thermal solver and project I/O (AGENTS.md).
+- **Dataclasses:** `:58 Component` (id, kind, label, station_m, enabled, mass_kg/power_w/generation_w/capacity_wh overrides or None, load_bus, load_priority 1–3, load_phases, load_time_band); `:75 Scenario` (duration_min 45, ambient_c 20, fault "None", fault_min 15); `:83 Project` (name, components, scenario, emergency_target_min 30); `:91 MassProperties`; `:107 Metrics`; `:117 Sample` (time_min, soc_pct, temp_c, demand_w, supply_w, unserved_w); `:127 Run` (samples, peak_temp_c, energy_unserved_wh, final_soc_pct, battery_flows_w, battery_warnings); `:284 BusState`.
+- **Constants:** `:34 SCHEMA_VERSION=2`, `:53 SOLVER_VERSION=2`, `:54 FAULTS`, `:35-37 LOAD_BUSES/LOAD_PHASES/LOAD_TIME_BANDS`, `:41-47` airframe (690 kg, CG 3.15 m, length 8 m, limits 2.85/3.45 m, pitch radius 1.5 m), `:48 THERMAL_CAPACITY_J_K=8000`, `:49 PASSIVE_COOLING_W_K=4`, `:50 SAMPLE_STEP_MIN=0.5`.
+- **Functions:** `:136 make_component()`, `:153 default_project()` (generator, battery, avionics, sensor, radio, cooling), `:170 effective_spec()` (applies overrides; capacity 0 also zeroes battery_limit_w), `:197 validate()`, `:262 mass_properties()`, `:269 analyze()`, `:293 bus_state()`, `:301 battery_flow()`, `:317 thermal_terms()`, `:325 temperature_after()` (exact exponential), `:334 model_inputs()` (fingerprint input; `legacy=True` gives solver 1), `:362 simulate()`, `:369 sample_times()`, `:378 simulate_resolved()` (dispatches `:387 _simulate_ideal()` or `:441 _simulate_profiled()`), `:487 project_data()`, `:493 project_fingerprint()`, `:501 save_project()` (atomic tempfile + fsync + os.replace), `:525 legacy_project_data()`, `:553 load_project()` (≤2 MB, utf-8-sig), `:566 project_from_data()` (schema 1/2, migration).
+- **Depends on:** battery_pool (`BatteryPool`, `installed_profile`, `EVENT_TOLERANCE_MIN`, re-exported), catalogue (`CATALOG`, `Spec`).
+- **Used by:** nearly everything (graph: 15 modules, 27 test files).
+- **Invariants/gotchas:** mass includes disconnected parts, but only `enabled` parts enter the bus. `simulate()` takes the profiled path whenever any enabled spec has a battery profile (`installed_profile`), else the ideal path. Changing the results of either path means bumping SOLVER_VERSION and adding a regression pin. Validation raises ValueError with user-facing text. Error messages lack the component name (SC-07). `battery_flow()` can return about 1e-15 W unserved (SC-06). Saved files inherit tempfile's 0600 mode on POSIX (SC-09; `:508`).
+- **Tests:** test_model, test_regression_values, test_mass_properties(+_panel), test_battery_transient, test_catalogue, test_load_*, test_science, test_uncertainty*, test_predictions and others.
+
+### catalogue — `aerostudio/catalogue.py` (87)
+- **Purpose:** load `data/equipment.json` into immutable `Spec`s with per-field evidence.
+- **Key:** `:9 Spec` (name, category, mass_kg, station_m, power_w, supply_w, capacity_wh, battery_limit_w, heat_fraction, cooling_w_k, role load|source|storage, connected_by_default, catalogue_id); `:26 FieldSource`, `:35 EntrySource`; `:44 EVIDENCE_STATUSES`; `:45 UNITS`; `:49 _assemble()` rejects unknown statuses (SC-04) and marks missing fields "not applicable"; `:71 _load()` rejects duplicate IDs; `:82 CATALOG` (dict id→Spec, loaded at import); `:85 provenance(kind)`.
+- **Used by:** model, battery_pool, load_analysis, uncertainty, studies, library_panel, package_smoke. **Tests:** test_catalogue, test_library_panel.
+- **Gotcha:** `CATALOG` loads at import time via `importlib.resources`. A broken JSON breaks every import of model.
+
+### battery — `aerostudio/battery.py` (186)
+- **Purpose:** datasheet discharge evidence for four AGM packs (Victron 15/25/38 Ah, CSPower CS12-15), with piecewise Peukert rate fits and temperature factors.
+- **Key:** `:19 BatteryRate`, `:30 TemperaturePoint`, `:36 BatteryProfile` (`fit_rates` sorted by current, SC-13; `peukert_exponents`), `:64 BatteryEstimate`, `:72 _victron()`, `:90 BATTERY_PROFILES`, `:122 battery_profile_for_catalogue_id()`, `:126 _temperature_factor()`, `:149 evaluate_battery(profile, current_a, temperature_c)`.
+- **Gotcha:** above the highest fitted current, capacity is **held at the endpoint**, with a warning. This is optimistic (SC-15, an owner modelling decision; see the roadmap review log) (`:171`). Temperature is clamped to the data range, with a warning.
+- **Tests:** test_battery, test_battery_bench, test_battery_transient.
+
+### battery_pool — `aerostudio/battery_pool.py` (165)
+- **Purpose:** power sharing and SOC bookkeeping. Profiled packs are kept separate. Synthetic/ideal packs are aggregated into one "Ideal battery pool".
+- **Key:** `:11 EVENT_TOLERANCE_MIN=1e-9`, `:14 installed_profile(spec)` (profile only if capacity>0 and limit>0), `:21 BatteryDispatch`, `:31 BatteryEndurance`, `:54 BatteryStep` (`duration_min` = next pack boundary), `:67 BatteryPool` (`step(deficit_w)` with a memoised allocation, `advance(step, minutes)`, `soc_pct`), `:149 estimate_endurance(batteries, power_w, ambient_c)`.
+- **Invariants:** packs share power in proportion to their limits. An empty pack leaves discharge dispatch and a full pack leaves charge dispatch. A load change never jumps SOC. Recharge uses at least the low-current usable Wh.
+- **Used by:** model, load_analysis, science. **Tests:** test_battery_transient (+ indirect).
+
+### load_analysis — `aerostudio/load_analysis.py` (151)
+- **Purpose:** steady-state worksheet per flight phase × time band × state (normal / generator_failed / emergency), roadmap 2.1.
+- **Key:** `:15 LOAD_STATES`, `:16 CONTINUOUS_UTILIZATION_GUIDELINE_PCT=80` (AC 43.13 rule of thumb), `:21 LoadResult`, `:33 BusResult`, `:42 LoadAnalysis`, `:56 failure_sources()`, `:63 _allocate_loads()` (whole loads, essential first, then priority), `:98 analyze_loads(project, phase, band, state, failed_source_id)`.
+- **Gotcha:** emergency isolates the main bus and uses storage only. Endurance is computed only for the `continuous` band with no essential shortfall.
+- **Used by:** load_panel. **Tests:** test_load_analysis, test_load_example (two-bus example), test_battery_bench.
+
+### dc_feeder — `aerostudio/dc_feeder.py` (95)
+- **Purpose:** one regulated constant-power branch: P_in = I(V − I·R_loop), roadmap 2.3.
+- **Key:** `:8 COPPER_RESISTIVITY=1/58 Ω·mm²/m` (20 °C, no temperature correction), `:13 Feeder`, `:24 FeederResult`, `:35 calculate_feeder()` (low-current root; collapse when R > V²/4P, SC-12), `:66 export_rows()` (unit-suffixed names, SC-11).
+- **Used by:** feeder_panel. **Tests:** test_dc_feeder, test_feeder_panel. Worked case: 12 V→5 V, 9.52 W, η 0.8, gives source 1.00 A, rail 1.904 A, converter input 11.90 V.
+
+### uncertainty — `aerostudio/uncertainty.py` (254)
+- **Purpose:** seeded Monte Carlo over evidence-based uniform priors, propagated through `model.simulate_resolved`, roadmap 1.2.
+- **Key:** `:11-15` limits (samples 1–1024, default 256; scale 0–3; seed 0..2^64−1), `:18 ENSEMBLE_VERSION=1`, `:20 OUTCOMES` (time_to_empty_min, peak_temp_c, energy_unserved_wh, final_soc_pct with units), `:28 EVIDENCE_HALF_WIDTHS` (manufacturer 5%, derived 10%, assumed 20%, synthetic 30%, instance override 25%), `:51 Assumption`, `:65 Band`, `:78 Outcome`, `:87 UncertaintyResult`, `:151 assumptions_for()`, `:172 _sensitivity()` (Spearman rank correlation), `:190 _run_values()`, `:208 run_uncertainty(project, *, samples, seed, scale)`.
+- **Invariants:** draw order is fixed by assumption order, so reordering assumptions changes results and needs an ENSEMBLE_VERSION bump. `scale==0` returns the deterministic run. Time-to-empty is censored and uses only runs whose SOC hits exactly 0 (`:191`). Heat fraction is capped at 1.
+- **Used by:** predictions, uncertainty_panel, prediction_panel. **Tests:** test_uncertainty, test_uncertainty_acceptance, test_uncertainty_panel, test_predictions, test_battery_transient.
+
+### studies — `aerostudio/studies.py` (478)
+- **Purpose:** trade-study matrix (ambient × fault onset), threshold intervals, bench-trace comparison, the reproducible ZIP bundle and a CLI re-runner.
+- **Key:** `:23 CHANNELS`, `:28 Recipe`, `:37 Interval`, `:44 Case`, `:53 Study`, `:61 model_fingerprint()` (SC-01), `:91 intervals()`, `:120 run_study()` (≤8 values per axis, so ≤64 cases), `:159 read_trace()` (`,`/`;`/tab, decimal commas, ≤4 MB), `:223 match_trace()` (RMSE/bias), `:273 export_study()` (atomic ZIP), `:321 _changed_ratings()`, `:344 _reproduction_report()` (SHELL-14), `:371 _legacy_results_match()`, `:404 main()` (CLI `python -m aerostudio.studies aircraft settings output`).
+- **Gotchas:** study `fingerprint` = project hash (names count). `model_fingerprint` ignores names, ambient and fault (the recipe sets them). The CLI refuses an edited aircraft even when only names changed, and gives the reason. The exported evidence does not mark overrides (SC-08).
+- **Used by:** study_panel, predictions (`model_fingerprint`). **Tests:** test_studies, test_model, test_regression_values, test_battery_transient, test_predictions.
+
+### csv_import — `aerostudio/csv_import.py` (112)
+- **Purpose:** a shared tolerant reader for Excel/locale CSV (SC-03/10/16/17).
+- **Key:** `:14 DELIMITERS`, `:20 decode()` (UTF-8 or BOM UTF-16), `:37 read_header(text, accepts)` (first delimiter whose header satisfies `accepts`), `:58 uses_decimal_comma()` (decided once per file; rejects mixed marks and ambiguous `1,234`), `:107 reading()`.
+- **Used by:** studies, measured_battery. **Tests:** indirect (test_studies TraceImportTests, test_measured_battery CsvFormatTests).
+
+### predictions — `aerostudio/predictions.py` (638)
+- **Purpose:** prediction records (roadmap 3.1). A frozen ensemble prediction is stored with SHA-256 plus hash-chained measurements, and reproduction is checked.
+- **Key:** `:28 FORMAT='aerostudio.prediction.v1'`, `:29 ORIGIN='entered by student'`, limits `:30-35`, `:38 RELATIVE_TOLERANCE=1e-9`, `:41 MEASURED_RANGES`, `:64 Record` (`verified` = no problems), `:87 Comparison`, `:106 ReproductionPlan`, `:121 Reproduction` (exact|rounding|not reproduced|not run), `:130 canonical_json()`, `:160 _chain()`, `:165 build_prediction()`, `:193 new_record()`, `:353 _integrity_problems()`, `:373 parse_record()`, `:408 load_record()` (strict: unique keys, finite floats, ≤4 MB), `:442 save_record()`, `:451 attachable_outcomes()`, `:457 file_reference()`, `:472 append_measurement()`, `:500 compare()`, `:567 reproduction_plan()`, `:596 rerun()`, `:604 assess()`, `:635 reproduce()`.
+- **Gotchas:** the hash is not a signature, and removing the newest measurements is undetectable (documented). A record with problems opens read-only. A re-run is refused (`not run`) if solver, ensemble or model fingerprint or the sampled inputs changed.
+- **Used by:** uncertainty_panel, prediction_panel. **Tests:** test_predictions (19), test_prediction_panel (13).
+
+## Flight, survey, labs (pure)
+
+### flight — `aerostudio/flight.py` (253)
+- **Purpose:** JSBSim 1.3.3 trainer cruise experiments (c172p, J3Cub).
+- **Key:** `:40 MODEL_NAME='c172p'`, `:42 THROTTLE_REDUCTION=0.15`, `:43 DT_HZ=60`, `:52-54` bank-hold gains KP 0.04/deg, KI 0.01/deg·s, limit 1.0, `:58 Trainer`, `:72 TRAINERS`, `:85 FlightCase`, `:97 FlightSample` (20 fields), `:121 FlightResult` (incl. `cg_y_in`), `:130 compass_deg()`, `:137 WingsLevelHold` (PI with conditional integration), `:152 _sample()`, `:182 run_flight(case)`.
+- **Gotchas:** `jsbsim` is imported lazily inside run_flight. The wings-level hold is C172P-only. The Cub has no baggage station, so payload must be 0. Payload is 0–54 kg. The run raises ValueError if trim fails or the aircraft reaches the ground. JSBSim leaves a thread-local logger on pool threads, which is why `__main__` joins the pool (SHELL-23).
+- **Used by:** flight_panel, flight_replay, package_smoke. **Tests:** test_flight (golden values, lateral), test_flight_panel, test_flight_replay, test_app_exit.
+
+### survey — `aerostudio/survey.py` (331)
+- **Purpose:** kinematic wind-triangle lane keeping with four steering strategies, four wind fields and three layouts.
+- **Key:** `:48-50 STRATEGIES/WINDS/LAYOUTS`, `:51-55` step 1 s, heading response 8 s, line-tracking step 0.25 s, lookahead 150 m, 3°/s, `:60 SETTLE_DWELL_S`, `:66 WIND_PEAK_EAST_MPS`, `:68 WIND_LAW_VERSION=1`, `:69 COMPARISON_COLUMNS`, `:74 SurveyCase`, `:84 SurveySample`, `:105 SurveyResult`, `:113 LaneMetrics`, `:127 model_parameters()`, `:161 _wind()`, `:172 _crab_angle()`, `:244 run_survey()`, `:257 compare_strategies()`, `:285 lane_metrics()`, `:327 comparison_rows()`.
+- **Gotchas:** the comment at `:64-66` says scenario files "do not yet" record WIND_LAW_VERSION. **This is stale:** `model_parameters()` includes it and `survey_panel.save_scenario` writes it. Pooled max/RMS includes t=0 and all aircraft (FS-7). The model is accurate to within 0.1 m of RK4 over 300 s.
+- **Used by:** survey_panel. **Tests:** test_survey (16), test_survey_panel (21).
+
+### aero_lab — `aerostudio/aero_lab.py` (435)
+- **Purpose:** ISA troposphere + UIUC E387 polars (5 runs, Re about 60k–460k) + Glauert lifting line for a rectangular wing.
+- **Key:** `:14-19` constants and data paths, `:23 Atmosphere`, `:31 atmosphere(h)` (0–11 km), `:43 PolarPoint`, `:50 TunnelRun`, `:67 parse_tunnel_runs()` (ENG-AERO-7: header-driven, refuses return sweeps), `:163 bundled_data()` (lru_cache: runs + SHA-256), `:175 data_sha256()`, `:193 section_point()`, `:202-203` steep thresholds, `:206 steep_segments()` (ENG-AERO-3), `:224 polar_curve()` (log-Re/log-cd, ENG-AERO-2), `:245 OutsideData`, `:272-273` AR range 4–25 ± 1e-9 relative, `:277 WingCase`, `:304 rectangular_wing_loading()`, `:327 WingResult` (`speed_margin`, `root_cl`, `usable_cl`), `:373 solve(case)` (Mach < 0.3).
+- **Used by:** aero_lab_panel, package_smoke. **Tests:** test_aero_lab (20), test_charts.
+
+### structures — `aerostudio/structures.py` (117)
+- **Purpose:** Euler–Bernoulli cantilever with yield safety factor and lateral-torsional buckling (ENG-STR-1).
+- **Key:** `:9 SAFETY_THRESHOLD=1.5`, `:13-14 LTB coefficients`, `:18 Material`, `:34 MATERIALS` (sourced E, ρ, yield, G), `:69 BeamResult`, `:86 solve(span_m, width_m, depth_m, end_kg, material, self_weight)`.
+- **Used by:** structures_panel. **Tests:** test_structures, test_charts.
+
+### measured_battery — `aerostudio/measured_battery.py` (312)
+- **Purpose:** compare an earlier NASA RW3 discharge (prediction) with a held-out discharge: residual bias/RMSE and cutoff error.
+- **Key:** `:16 LAB_VERSION=1`, `:17 RUN_FORMAT`, `:18 CUTOFF_V=3.2`, `:19 NOMINAL_A=1.0`, `:21 DATA`, `:24 CREDIT`, `:27 NASA_RUNS` ('3', '5', '945'), `:46 Sample`, `:54 Trace` (`cutoff_s`), `:77 Comparison`, `:124 load_csv()`, `:158 reference_traces()`, `:171 compare()` (exact piecewise-linear integration), `:210 recipe()` (JSON export), `:282 load_run()`.
+- **Used by:** measured_battery_panel, package_smoke. **Tests:** test_measured_battery (14). Worked case: +236 s cutoff error, 31.8 mV RMSE.
+
+## Qt shell and panels (details in ui.md)
+| Module | Key anchors | Consumes | Tests |
+| --- | --- | --- | --- |
+| `__main__` (45) | `:8 main(*, on_ready)`; `:40` pool join | crashes, window, workspaces | test_workspace_routing, test_first_experiments, test_app_exit, startup_smoke |
+| `window` (331) | `:36 Studio`, `:162 bind()`, `:175 update_payload()`, `:189 show_workspace()`, `:204 start_experiment()`, `:245 changed()`, `:260 confirm_changes()`, `:299 open_project()`, `:308 save()`, `:327 closeEvent()` | every panel, model, guides | 11 test files |
+| `workspaces` (102) | `:5 Workspace`, `:21 DEFAULT_WORKSPACE='configuration'`, `:22 START_WORKSPACE='home'`, `:25 WORKSPACES`, `:102 WORKSPACES_BY_KEY` | — | indirect |
+| `editor` (326) | `:15 CGEnvelope`, `:51 Editor` (`:159 bind`, `:243 commit_pending`, `:285 install_component`) | model, viewport, library_panel | test_unsaved_edits, test_mass_properties_panel, test_systems_lab |
+| `architecture` (180) | `:81 ArchitecturePanel` (`selected` signal) | model.analyze/effective_spec | test_systems_lab |
+| `experiments` (398) | `:30 Experiment` (`:36 capture()`), `:56 Plot`, `:154 Experiments` (`:279 run`, `:298 pin_run`, `:306 save_snapshot`, `:382 export_csv`) | model.simulate, science | test_systems_lab, test_workbench |
+| `science` (346) | `:38 _balance()`, `:139 _power()`, `:259 ModelInspector` (Overview/Engineering/Equations) | model public bus/battery fns, battery_pool | test_science |
+| `viewport` (473) | `:95 _aircraft()`, `:191 aircraft_faces()`, `:196 AircraftViewport` | theme | indirect |
+| `flight_panel` (566) | `:25 _FlightJob`, `:67 channel_values()`, `:129 FlightPanel` (`:323 set_payload`, `:394 start_comparison`, `:417 _launch`, `:544 _export`) | flight, flight_replay | test_flight_panel |
+| `flight_replay` (389) | `:17 cub_faces()`, `:93 _FlightView`, `:256 FlightReplay` (`:335 _seek`) | flight, viewport | test_flight_replay |
+| `survey_panel` (1167, largest) | `:69 _expected_errors()`, `:78 _scenario_warnings()`, `:156 _TransectMap`, `:405 _ErrorChart`, `:549 SurveyPanel` (`:793 _rebuild`, `:990 _update_comparison`, `:1018 export_comparison`, `:1065 save_scenario`, `:1097 open_scenario`) | survey | test_survey_panel |
+| `library_panel` (292) | `:81 LibraryPanel` (`install_requested`) | catalogue.provenance, CATALOG | test_library_panel |
+| `load_panel` (380) | `:138 LoadPanel` (`:318 commit_pending`, `:329 _render_case`) | load_analysis | test_load_panel |
+| `feeder_panel` (199) | `:35 FeederPanel` (`:110 bind`, `:187 export_csv`) | dc_feeder | test_feeder_panel |
+| `study_panel` (355) | `:24 _Job`, `:41 _ResponsePlot`, `:103 StudyPanel` (`:239 start`, `:253 finish`, `:324 import_trace`, `:342 export_zip`) | studies, science | test_study_panel |
+| `uncertainty_panel` (495) | `:39 _Rows`, `:90 _Job`, `:111 _BandPlot`, `:200 RecordPredictionDialog`, `:246 UncertaintyPanel` (`prediction_saved`, `:426 record_prediction`) | uncertainty, predictions | test_uncertainty_panel, test_prediction_panel |
+| `prediction_panel` (358) | `:38 _Rerun`, `:57 AttachMeasurementDialog`, `:160 PredictionPanel` (`:223 open_record`, `:303 _check_reproduction`, `:330 attach`) | predictions, uncertainty | test_prediction_panel |
+| `aero_lab_panel` (495) | `:26 PolarPlot`, `:176 AeroLabPanel` (`:272 reset`, `:354 update_case`, `:461 export_curve`) | aero_lab | test_aero_lab |
+| `structures_panel` (211) | `:12 BeamPlot`, `:42 StructurePanel` (`:73 self.width` shadows QWidget.width, ENG-STR-3) | structures, model | test_structures |
+| `measured_battery_panel` (407) | `:70 _draw_plot()`, `:160 write_report()` (PDF), `:216 DischargePlot`, `:233 MeasuredBatteryPanel` | measured_battery | test_measured_battery |
+| `home_panel` (121) | `:11 EXPERIMENTS` (trainer, crosswind, cold), `:40 HomePanel` (`launch` signal) | theme | indirect (test_first_experiments) |
+| `charts` (238) | `:55 nice_ticks()`, `:64 tick_label()`, `:83 padded()`, `:94 Axis`, `:125 Frame`, `:178 layout()`, `:196 draw_axes()`, `:234 draw_message()` | theme | test_charts (29) |
+| `theme` (211) | `:12 UI_FONTS`, `:15 ui_font()`, `:32 signed()`, `:38 bearing()`, `:45 ChartStyle`, `:57 CHART`, `:58 CHART_DARK`, `:113 PALETTE`, `:131 theme_palette()`, `:139 apply_theme()` | — | test_theme |
+| `guides` (129) | `:11 ROOT` (repo root, outside package: SHELL-08), `:12 GUIDES`, `:32 Guides` | — | test_help_menu, test_desktop_integration |
+| `help_menu` (35) | `:13 install_help_menu()` (F1, licences, About) | guides | test_help_menu |
+| `crashes` (99) | `:16 _log_directory()`, `:23 _write_crash_log()` (256 KiB, rotate .1), `:66 install_crash_handler()` (no dialog offscreen or off the GUI thread) | — | test_crashes |
+
+## Test and tool helpers
+| File | Anchors | Role |
+| --- | --- | --- |
+| `tests/run_desktop_suite.py` | `:14 main()` | One QApplication, discovers `tests/`, then waits for QThreadPool, processEvents, gc, DeferredDelete, `app.shutdown()` |
+| `tests/startup_smoke.py` | `:20 main()` | `__main__.main(on_ready=…)` with `examples/two-bus-survey.json --workspace survey`. Visits all 15 workspaces. Fails if any exception reaches the crash hook |
+| `tools/windows/studio.spec` | `datas` | Bundles docs, examples, assets, data, the `*.py` sources (for guide links), the JSBSim c172p/J3Cub and licences |
+| `tools/windows/studio_boot.py` | `__main__` | Frozen entry point. `--package-smoke` → `package_smoke.run()` |
+| `tools/windows/package_smoke.py` | `:8 _check()`, `:81 run()` | Checks the extracted build: versions, a flight, data loading and the guides |

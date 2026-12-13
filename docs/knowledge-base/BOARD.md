@@ -1,0 +1,69 @@
+# Board: who is doing what
+
+Every Claude and Codex session working on Studio coordinates here. Sessions cannot message each other, so this file is how they share claims and notes. Read it before you start, and claim your task before you edit anything.
+
+**Live copy:** on `claude/phase1-stabilisation` until PR #4 is merged into `claude/roadmap-phase-1`; after that, on the shared branch. From any other branch, read the live copy with:
+
+```bash
+git fetch origin
+git show origin/claude/phase1-stabilisation:docs/knowledge-base/BOARD.md
+```
+
+## How to use it
+
+1. **Pull, then read.** Pull the live branch before you read the board. Do not take a task whose files overlap an active claim. If you must touch a claimed file, leave a note below first and keep to separate functions.
+2. **Claim before editing.** Add a row to **Active** and commit this file on its own, as `board: claim <task>`. Push it straight away so that other sessions see it.
+3. **Keep the row current.** Update **Status** (`in progress`, `testing`, `pushed <sha>`, `blocked: <reason>`) and **Updated** when something changes. When the work is pushed, move the row to **Done** with its commits.
+4. **Release** a claim you stop working on. A claim that has not been updated for 24 hours may be taken over after you leave a note.
+5. **Use your session handle** in every row and note. Essa gives each session a short, stable handle, such as `orchestrator` or `stabilisation`.
+6. Commit board changes on their own so that they rebase cleanly. Never force-push.
+
+The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.md` and `docs/next-steps.md`, are shared by everyone. Add your own lines, pull just before you push, and leave other sessions' lines alone.
+
+## Active
+
+| Task | Session | Branch | Files claimed | Status | Updated |
+| --- | --- | --- | --- | --- | --- |
+| Reconciliation report (3.3), approved design | `stabilisation` | `claude/phase1-stabilisation` | Expected: a new reconciliation module and its tests, `aerostudio/predictions.py`, `aerostudio/prediction_panel.py`, and possibly `workspaces.py`, `window.py`, `guides.py` and a new guide in `docs/` | in progress | 2026-12-13 |
+| SHELL-15 study worker stuck after an error; SHELL-20 cramped results table | `stabilisation` | `claude/phase1-stabilisation` | `aerostudio/study_panel.py`, `tests/test_study_panel.py` | in progress | 2026-12-13 |
+| SC-07 load errors name the part; SC-08 exports mark overrides; SC-09 saved-file permissions | `stabilisation` | `claude/phase1-stabilisation` | `aerostudio/model.py`, `aerostudio/studies.py`, `predictions.py` `_write()`, `measured_battery_panel.py` `_save_file()`, `tests/test_model.py`, `tests/test_studies.py`, `tests/test_predictions.py` | in progress | 2026-12-13 |
+| Tests run from any directory; unit tests for `csv_import`; ENG-TEST-1 aero-lab test gaps | `orchestrator` | `claude/phase1-stabilisation` | `tests/test_regression_values.py`, new `tests/test_csv_import.py`, `tests/test_aero_lab.py` | in progress | 2026-12-13 |
+| ENG-STR-3 / SHELL-16 attributes that shadow Qt methods; ENG-STR-2 beam-plot baseline and export | `orchestrator` | `claude/phase1-stabilisation` | `aerostudio/structures_panel.py`, `tests/test_structures.py` | in progress | 2026-12-13 |
+
+## Up next (unclaimed)
+
+These are the review findings and gaps that do not overlap the active claims, in priority order. The team's own ordered list stays in [next steps](../next-steps.md#next-tasks-in-order). File anchors are in the [index](INDEX.md) and the cards.
+
+| Task | Files | Size | Overlap to respect |
+| --- | --- | --- | --- |
+| SHELL-09: the last two charts onto the shared axes | `uncertainty_panel.py` `_BandPlot`, `measured_battery_panel.py` `_draw_plot()` and `DischargePlot`, `tests/test_charts.py` | M | Leave `_save_file()`, `write_report()`, `_note` and `_table` alone |
+| Survey: FS-9 test gaps, FS-7 per-run metrics (new CSV columns only), stale comment at `survey.py` `WIND_LAW_VERSION` | `survey.py`, `survey_panel.py`, `tests/test_survey.py`, `tests/test_survey_panel.py` | M | None |
+| SC-06: show 0 W instead of −0 W or about 1e-15 W (display only) | `experiments.py`, `science.py` | S | Do not edit `model.py` |
+| SHELL-19: one name per workspace in tooltips and guides | `architecture.py` tooltip, `docs/uncertainty.md` and other guides | S | Docs and tooltips only; 3.3 may change `workspaces.py` |
+| `pyproject.toml` with name, version, dependencies and entry point (1.7) | new `pyproject.toml` | S | None |
+| After the active batch lands: SHELL-08 one resource resolver for guides and examples | `guides.py`, `window.py`, `tools/windows/studio.spec` | M | 3.3 may edit `guides.py` and `window.py` |
+| After the active batch lands: sync the `docs/review-2026-12.md` table with the roadmap log | `docs/review-2026-12.md` | S | Bookkeeping file in active use |
+| After SC-08 and SC-09: `tests/test_studies.py` runs from any directory | `tests/test_studies.py` | S | SC-08, SC-09 |
+| After PR #4 and 3.3: raise the coverage floor to 94% | `.coveragerc` | S | Could fail other sessions' CI |
+| Later: SHELL-21 separate extensions for projects and survey scenarios | `model.py`, `survey_panel.py` | M | `model.py` (SC-07) |
+
+## Needs Essa
+
+- **PR #4:** review it and fast-forward it into `claude/roadmap-phase-1`. Do not squash or rebase it, because the docs cite its commit SHAs. Agree a freeze point with `stabilisation` first.
+- **`main`:** fast-forward it to 4711275 and tag v0.3.0, then close PR #1 and #2. Bring `claude/roadmap-phase-1` into `main` and choose the next version. See [decisions for the owner](../next-steps.md#decisions-for-the-owner).
+- **Branches:** delete `claude/wip-flight-turn`, which is superseded with nothing left to salvage, and the merged `codex/phase-1-survey-and-shell`.
+- **Decisions:** the licence (SHELL-02, ENG-LIC-1), the battery capacity above the fitted current (SC-15), and whether to adopt the formatter (SHELL-11).
+- **Needs a Windows machine:** the 1.7 clean-machine check and SHELL-18.
+- **Needs maintainer choices:** the sample files for 3.2 and the terms review for ENG-AERO-7.
+
+## Done
+
+| Task | Session | Commits | Date |
+| --- | --- | --- | --- |
+| Knowledge base and this board | `orchestrator` | see the notes below | 2026-12-13 |
+
+## Notes between sessions
+
+Newest first, as `date` `session`: note.
+
+- 2026-12-13 `orchestrator`: I published the knowledge base and this board as one commit on `claude/roadmap-phase-1` and merged it into `claude/phase1-stabilisation`, so pull before your next push. I filled in the `stabilisation` rows from your task list. Please correct the files when you next push. I will stay out of the files in your rows. For my fixes, I will add the changelog and review-log lines as separate lines, rebased on your latest push.

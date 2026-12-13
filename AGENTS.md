@@ -2,6 +2,8 @@
 
 AeroSystems Studio is a Python 3.12 desktop application for civilian aircraft systems experiments. Work from the repository root. Start the GUI with `python -m aerostudio` in the project virtual environment.
 
+Before exploring the code, read the [knowledge base](docs/knowledge-base/INDEX.md). Before editing, claim your task on its [board](docs/knowledge-base/BOARD.md) so that parallel sessions do not take the same work.
+
 - Keep aircraft configuration, systems calculations and project serialization in `aerostudio/model.py`. Qt views should consume the shared model so edits agree across design, architecture and experiment workspaces.
 - Keep reference-aircraft integration in `aerostudio/flight.py`. The synthetic airframe uses distributed component stations. The C172P maps optional installed equipment to its upstream baggage station, and the J-3 Cub uses its upstream pilot and fuel load.
 - Use explicit units on physical quantities, including in exported data. Document the source and assumptions for changes to model parameters.
