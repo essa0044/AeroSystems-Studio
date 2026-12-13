@@ -8,7 +8,7 @@ Last updated 13 December 2026. This page is the hand-off for everyone working on
 | --- | --- |
 | `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It holds the work of every branch below except the superseded one. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
 | `claude/roadmap-phase-1` | The earlier shared branch, contained in `main`. No new work goes here. |
-| `claude/phase1-stabilisation` | Pull request #4. All of its commits are on `main`, and no new work goes here. |
+| `claude/phase1-stabilisation` | Pull request #4, closed on 13 December 2026 because all of its commits are on `main`. No new work goes here. |
 | `codex/engineering-workbench` | Contained in `main`. Its tip, 4711275, is the proposed v0.3.0 tag. |
 | `codex/flight-exploration` | Contained in `main`. |
 | `claude/wip-flight-turn` | Superseded. Its work, checked and corrected, landed in f24d012 and 30d355f. Do not build on it. |
