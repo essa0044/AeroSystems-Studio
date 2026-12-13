@@ -37,3 +37,9 @@ Follow the [launch instructions](README.md#run-locally). Run the unit suite from
 ```bash
 python tests/run_desktop_suite.py
 ```
+
+CI also starts Studio from source on Windows and Ubuntu. The check opens the two-bus example in Survey flight, shows every workspace and quits. It fails if start-up raises or an exception reaches the crash handler. Run it the same way locally:
+
+```bash
+python tests/startup_smoke.py
+```
