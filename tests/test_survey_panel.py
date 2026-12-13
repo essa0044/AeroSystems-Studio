@@ -141,6 +141,106 @@ class SurveyPanelTests(unittest.TestCase):
                 self.assertEqual(p.result, saved)
                 self.assertEqual(p.baseline, baseline)
 
+    def _open(self, text_or_data):
+        text = text_or_data if isinstance(text_or_data, (str, bytes)) else json.dumps(text_or_data)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "scenario.json"
+            path.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+            with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+                self.panel.scenario_menu.menu().actions()[0].trigger()
+        return self.panel.file_status.text()
+
+    def _saved(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "saved.json"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                self.panel.scenario_menu.menu().actions()[1].trigger()
+            return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_bad_scenario_files_are_refused_and_keep_the_current_run(self):
+        p = self.panel
+        good = self._saved()
+        before = p.result
+        oversize = json.dumps(good) + " " * 65536
+        nan_airspeed = json.dumps(good).replace('"airspeed_mps": 35.0', '"airspeed_mps": NaN')
+        self.assertIn("NaN", nan_airspeed)
+        bool_duration = json.loads(json.dumps(good))
+        bool_duration["case"]["duration_s"] = True
+        for name, content, message in (
+            ("schema version 3", {**good, "schema_version": 3}, "version 1 or 2"),
+            ("boolean schema version", {**good, "schema_version": True}, "version 1 or 2"),
+            ("more than 64 KiB", oversize, "64 KiB"),
+            ("NaN airspeed", nan_airspeed, "Could not open"),
+            ("boolean duration", bool_duration, "Could not open"),
+            ("not JSON", b"{", "Could not open"),
+            ("not an object", "[1]", "version 1 or 2"),
+        ):
+            with self.subTest(name):
+                text = self._open(content)
+                self.assertIn("Could not open scenario", text)
+                self.assertIn(message, text)
+                self.assertEqual(p.result, before)
+
+    def test_non_finite_saved_errors_warn_instead_of_verifying(self):
+        good = self._saved()
+        text = json.dumps(good).replace(
+            f'"peak_cross_track_m": {good["expected"]["case"]["peak_cross_track_m"]!r}',
+            '"peak_cross_track_m": NaN', 1)
+        self.assertIn("NaN", text)
+        self.assertIn("Current run peak cross-track error could not be verified", self._open(text))
+
+    def test_seeking_while_playing_keeps_playing_from_the_new_time(self):
+        p = self.panel
+        self.assertTrue(p.timer.isActive())
+        p.slider.setValue(300)
+        self.assertEqual(p.map.playhead, 30)
+        self.assertTrue(p.timer.isActive())
+        QTest.qWait(120)
+        self.assertGreater(p.playhead, 30)
+        self.assertLess(p.playhead, 32)
+
+    def test_multi_aircraft_readout_labels_pooled_values_and_lists_each_aircraft(self):
+        p = self.panel
+        p.layout_choice.setCurrentText("Solo")
+        self.assertNotIn("pooled", p.comparison.text())
+        self.assertNotIn("Aircraft 1", p.comparison.text())
+        p.wind.setCurrentText("Sheared crosswind")
+        p.spacing.setValue(180)
+        p.layout_choice.setCurrentText("Line abreast")
+        text = p.comparison.text()
+        self.assertIn("Peak absolute lane error 710.2 m  ·  RMS lane error 362.0 m  (pooled", text)
+        self.assertIn("Aircraft 1  ·  peak 584.7 m  ·  RMS 308.5 m", text)
+        self.assertIn("Aircraft 2  ·  peak 710.2 m  ·  RMS 408.5 m", text)
+
+    def test_a_pinned_baseline_keeps_its_own_planned_lanes(self):
+        p = self.panel
+        p.layout_choice.setCurrentText("Line abreast")
+        p.spacing.setValue(180)
+        self.assertEqual([lane[3] for lane in p.map.lane_lines()], [False, False])
+        p.pin.click()
+        # Equal spacing: the baseline's lanes coincide with the current ones and are not drawn twice.
+        self.assertEqual([lane[3] for lane in p.map.lane_lines()], [False, False])
+        self.assertNotIn("Baseline lane", [row[2] for row in p.map.legend_rows(p.fontMetrics())])
+        p.spacing.setValue(120)
+        lanes = p.map.lane_lines()
+        current = sorted(east for east, _a, _b, baseline in lanes if not baseline)
+        pinned = sorted(east for east, _a, _b, baseline in lanes if baseline)
+        self.assertEqual(current, [-60.0, 60.0])
+        self.assertEqual(pinned, [-90.0, 90.0])
+        for east, low, high, baseline in lanes:
+            run = p.baseline if baseline else p.result
+            track = next(t for t in run.tracks if t.lane_east_m == east)
+            self.assertEqual(low, min(track.start_north_m, track.samples[-1].north_m))
+            self.assertEqual(high, max(track.start_north_m, track.samples[-1].north_m))
+        self.assertIn("Baseline lane", [row[2] for row in p.map.legend_rows(p.fontMetrics())])
+        self.assertFalse(p.map.grab().isNull())
+        # Comparing every method hides the baseline, and its lanes with it.
+        p.compare.setChecked(True)
+        self.assertFalse(any(lane[3] for lane in p.map.lane_lines()))
+        p.compare.setChecked(False)
+        p.clear.click()
+        self.assertFalse(any(lane[3] for lane in p.map.lane_lines()))
+
     def test_scenario_round_trip_without_baseline(self):
         p = self.panel
         with TemporaryDirectory() as directory:
@@ -446,4 +546,6 @@ class SurveyPanelTests(unittest.TestCase):
                 rows = list(csv.reader(file))
         self.assertEqual(tuple(rows[0]), COMPARISON_COLUMNS)
         self.assertEqual(len(rows) - 1, len(STRATEGIES) * 2 * 91)
+        self.assertEqual(len(rows[0]), 11)
+        self.assertTrue(all(len(row) == 11 for row in rows))
         self.assertIn("Exported comparison.csv", p.file_status.text())

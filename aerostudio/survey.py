@@ -61,13 +61,14 @@ SETTLE_DWELL_S = 2 * HEADING_RESPONSE_S
 WIND_CYCLE_S = {"Variable wind": 180.0}
 # Largest |wind_east| of each field in m/s. The sheared field approaches 8 m/s
 # far east of the origin without reaching it. Bump WIND_LAW_VERSION whenever a
-# wind law in _wind changes. Versioned scenario files (roadmap item 1.1) are
-# meant to record it; they do not yet.
+# wind law in _wind changes. Scenario files of schema 2 record it through
+# model_parameters(); schema 1 files predate it and carry no model settings.
 WIND_PEAK_EAST_MPS = {"Calm": 0.0, "Steady crosswind": 6.0, "Variable wind": 8.0,
                       "Sheared crosswind": 8.0}
 WIND_LAW_VERSION = 1
 COMPARISON_COLUMNS = ("strategy", "aircraft", "time_s", "east_m", "north_m", "heading_deg",
-                      "wind_east_mps", "wind_north_mps", "cross_track_m")
+                      "wind_east_mps", "wind_north_mps", "cross_track_m",
+                      "aircraft_peak_cross_track_m", "aircraft_rms_cross_track_m")
 
 
 @dataclass(frozen=True)
@@ -107,6 +108,17 @@ class SurveyResult:
     tracks: tuple[SurveyTrack, ...]
     max_cross_track_m: float  # pooled over all aircraft
     rms_cross_track_m: float  # pooled over all aircraft and samples, including t = 0
+
+    @property
+    def track_max_cross_track_m(self) -> tuple[float, ...]:
+        """Peak absolute lane error of each aircraft in m, in track order."""
+        return tuple(max(abs(s.cross_track_m) for s in track.samples) for track in self.tracks)
+
+    @property
+    def track_rms_cross_track_m(self) -> tuple[float, ...]:
+        """RMS lane error of each aircraft in m over its own samples, including t = 0."""
+        return tuple(sqrt(sum(s.cross_track_m ** 2 for s in track.samples) / len(track.samples))
+                     for track in self.tracks)
 
 
 @dataclass(frozen=True)
@@ -325,7 +337,13 @@ def lane_metrics(track: SurveyTrack, tolerance_m: float, dwell_s: float = SETTLE
 
 
 def comparison_rows(results: dict[str, SurveyResult]):
-    """Rows for COMPARISON_COLUMNS: one per strategy, aircraft and sample."""
+    """Rows for COMPARISON_COLUMNS: one per strategy, aircraft and sample.
+
+    The last two columns repeat that aircraft's own peak and RMS lane error on every row.
+    """
     return [(strategy, track.name, s.time_s, s.east_m, s.north_m, s.heading_deg,
-             s.wind_east_mps, s.wind_north_mps, s.cross_track_m)
-            for strategy, result in results.items() for track in result.tracks for s in track.samples]
+             s.wind_east_mps, s.wind_north_mps, s.cross_track_m, peak, rms)
+            for strategy, result in results.items()
+            for track, peak, rms in zip(result.tracks, result.track_max_cross_track_m,
+                                        result.track_rms_cross_track_m)
+            for s in track.samples]

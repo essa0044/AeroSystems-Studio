@@ -107,6 +107,8 @@ def _scenario_warnings(data, current, baseline):
 
 TRACK_COLORS = ("#77e4c8", "#86b8ff")
 BASELINE = "#e7bb78"
+BASELINE_LANE = "#a98f63"  # the baseline colour dimmed to the planned-lane weight
+LANE_MATCH_M = 0.5  # baseline lanes this close to a current lane are not drawn again
 # Okabe-Ito hues: distinguishable with the common colour-vision deficiencies and on the dark map.
 STRATEGY_COLORS = {
     "Heading hold": "#e69f00",
@@ -185,6 +187,24 @@ class _TransectMap(QWidget):
                 north.extend(s.north_m for s in track.samples)
         self.bounds = (min(east), max(east), min(north), max(north))
         self.update()
+
+    def lane_lines(self):
+        """Planned lanes as (east_m, north_min_m, north_max_m, is_baseline).
+
+        The current run's lanes come first. A pinned baseline adds its own lanes, except those
+        within LANE_MATCH_M of a current lane, which would be drawn twice.
+        """
+        lanes = []
+        for baseline, run in ((False, self.current), (True, self.baseline)):
+            if run is None:
+                continue
+            for track in run.tracks:
+                if baseline and any(abs(track.lane_east_m - east) <= LANE_MATCH_M
+                                    for east, _low, _high, other in lanes if not other):
+                    continue
+                norths = (track.start_north_m, track.samples[-1].north_m)
+                lanes.append((track.lane_east_m, min(norths), max(norths), baseline))
+        return lanes
 
     @staticmethod
     def _aircraft(painter, position, angle, color, inspected):
@@ -268,13 +288,9 @@ class _TransectMap(QWidget):
                 p.drawLine(QPointF(0, y), QPointF(w, y))
                 y += pitch
 
-            p.setPen(QPen(QColor("#8098a5"), 1.3, Qt.PenStyle.DashLine))
-            for track in self.current.tracks:
-                norths = [track.start_north_m, track.samples[-1].north_m]
-                p.drawLine(
-                    project(track.lane_east_m, min(norths)),
-                    project(track.lane_east_m, max(norths)),
-                )
+            for east, low, high, baseline in self.lane_lines():
+                p.setPen(QPen(QColor(BASELINE_LANE if baseline else "#8098a5"), 1.3, Qt.PenStyle.DashLine))
+                p.drawLine(project(east, low), project(east, high))
 
             def draw_track(track, times, color, baseline=False, style=None, width=None):
                 idx, here = _interpolated(track, times, self.playhead)
@@ -350,6 +366,8 @@ class _TransectMap(QWidget):
             legend.append(("Flown", TRACK_COLORS[0], Qt.PenStyle.SolidLine))
         if self.baseline:
             legend.append(("Baseline", BASELINE, Qt.PenStyle.DashDotLine))
+            if any(lane[3] for lane in self.lane_lines()):
+                legend.append(("Baseline lane", BASELINE_LANE, Qt.PenStyle.DashLine))
         if self.comparison and len(self.current.tracks) > 1:
             legend += [("Solid: aircraft 1", None, None), ("Dashed: aircraft 2", None, None)]
         placed, x, row = [], 14.0, 0
@@ -1041,10 +1059,15 @@ class SurveyPanel(QWidget):
     def _describe_comparison(self):
         r = self.result
         shown = f"{r.case.strategy}  ·  " if self.compared else ""
+        pooled = "  (pooled over all aircraft)" if len(r.tracks) > 1 else ""
         msg = (
             f"{shown}Full run  ·  Peak absolute lane error {r.max_cross_track_m:.1f} m  ·  "
-            f"RMS lane error {r.rms_cross_track_m:.1f} m"
+            f"RMS lane error {r.rms_cross_track_m:.1f} m{pooled}"
         )
+        if len(r.tracks) > 1:
+            msg += "\n" + "  ·  ".join(
+                f"{t.name}  ·  peak {peak:.1f} m  ·  RMS {rms:.1f} m"
+                for t, peak, rms in zip(r.tracks, r.track_max_cross_track_m, r.track_rms_cross_track_m))
         if self.baseline and self.compared:
             msg += "\nThe pinned baseline is hidden while every steering method is compared."
         elif self.baseline:

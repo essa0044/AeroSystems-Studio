@@ -17,7 +17,7 @@
 | 1 | architecture | architecture → `architecture.py:81 ArchitecturePanel` | AIRCRAFT | yes | bus | Model evidence § Configuration… | model.analyze, effective_spec, CATALOG |
 | 2 | systems | experiments → `experiments.py:154 Experiments` (+ `:56 Plot`) | SIMULATION | yes | — | Model evidence § Systems lab… | model.simulate, analyze, load/save_project (snapshots), science.ModelInspector |
 | 3 | cessna (alias `trainer`) | flight → `flight_panel.py:129 FlightPanel` (+ `flight_replay.FlightReplay`, `_Trace`) | SIMULATION | — | — | Trainer flight | flight.run_flight (worker), TRAINERS, FlightCase |
-| 4 | survey | survey → `survey_panel.py:549 SurveyPanel` (+ `_TransectMap`, `_ErrorChart`) | SIMULATION | — | — | Model evidence § Survey flight | survey.run_survey, compare_strategies, lane_metrics, comparison_rows, model_parameters (all synchronous) |
+| 4 | survey | survey → `survey_panel.py:567 SurveyPanel` (+ `_TransectMap`, `_ErrorChart`) | SIMULATION | — | — | Model evidence § Survey flight | survey.run_survey, compare_strategies, lane_metrics, comparison_rows, model_parameters (all synchronous) |
 | 5 | library | library → `library_panel.py:81 LibraryPanel` | AIRCRAFT | — | — | Equipment data | catalogue.provenance, model.CATALOG |
 | 6 | studies | studies → `study_panel.py:103 StudyPanel` (+ `_ResponsePlot`) | ENGINEERING | — | — | Start a study | studies.run_study (worker), read_trace, match_trace, export_study |
 | 7 | aerodynamics | aero → `aero_lab_panel.py:176 AeroLabPanel` (+ `PolarPlot`) | ENGINEERING | — | — | Airfoil measurements | aero_lab.solve, tunnel_runs, data_sha256, OutsideData (sync) |
@@ -35,7 +35,7 @@ Panels bound to the shared project: editor, architecture, experiments, studies, 
 
 ## 3. Charts and painting
 - Shared axes are in `charts.py` (SHELL-09): `nice_ticks()` (1-2-5), `Axis`, `Frame`, `begin()`, `begin_area()`, `layout()`, `plot_rect(…, below)`, `draw_axes(…, x_labels)`, `draw_message()`. Styles are `theme.CHART` (light) and `theme.CHART_DARK` (survey error chart). Users: experiments.Plot, study_panel._ResponsePlot, structures_panel.BeamPlot (`:33 scale_mm()`), aero_lab_panel.PolarPlot, flight_panel._Trace, survey_panel._ErrorChart, `uncertainty_panel.py:111 _BandPlot`, and `measured_battery_panel.py:68 _draw_plot()`/`:206 DischargePlot` (stacked voltage and residual; also drawn on the PDF report page).
-- 3D/2D views are custom QPainter widgets: `viewport.py:196 AircraftViewport` (orthographic mesh, pick, orbit, zoom), `flight_replay.py:93 _FlightView` (aircraft and ground track), `survey_panel.py:156 _TransectMap`.
+- 3D/2D views are custom QPainter widgets: `viewport.py:196 AircraftViewport` (orthographic mesh, pick, orbit, zoom), `flight_replay.py:93 _FlightView` (aircraft and ground track), `survey_panel.py:158 _TransectMap` (legend: Flown, Baseline, Baseline lane (only when baseline lanes are drawn), aircraft line styles).
 - Fonts: painters must use `theme.ui_font()` and never name a family (test_theme). Readouts use `theme.signed()`/`bearing()` to avoid −0 and 360.0.
 
 ## 4. Threading and workers
@@ -47,7 +47,7 @@ Panels bound to the shared project: editor, architecture, experiments, studies, 
 | `prediction_panel.py:38 _Rerun` | `predictions.rerun(plan)` | done | same as uncertainty | serial; pending check ignored after a new open |
 - Everything else (simulate, survey, aero, structures, feeder, loads, measured lab) runs **synchronously on the GUI thread**. That is fine for current sizes. A 64-case study or a 1024-sample ensemble is the reason those two use workers.
 - Signals emitted from worker threads are delivered queued to the GUI thread (QObject `_Signals` created in the GUI thread). Tests wait with `QThreadPool.waitForDone()` or polling helpers.
-- `FlightPanel.showEvent` (`flight_panel.py:306`) **auto-starts a flight on the first visit**, which spawns a JSBSim worker. Any test or smoke that shows the trainer workspace runs JSBSim, and exiting needs the pool join. `SurveyPanel.showEvent`/`hideEvent` (`survey_panel.py:772`) start and stop the playback timers.
+- `FlightPanel.showEvent` (`flight_panel.py:306`) **auto-starts a flight on the first visit**, which spawns a JSBSim worker. Any test or smoke that shows the trainer workspace runs JSBSim, and exiting needs the pool join. `SurveyPanel.showEvent`/`hideEvent` (`survey_panel.py:790`) start and stop the playback timers.
 
 ## 5. UI gotchas and conventions
 - **User text is plain text:** use `setTextFormat(Qt.PlainText)` or `theme.plain_tooltip()` (`theme.py:67`) for names from files (SHELL-17). Tests check this in `test_systems_lab.UserTextTests`.

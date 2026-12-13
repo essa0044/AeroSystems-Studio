@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from aerostudio.flight import run_flight
+from aerostudio.flight import DT_HZ, run_flight
 from aerostudio.flight_panel import CHANNELS, FlightPanel, channel_values
 
 
@@ -153,6 +153,123 @@ class FlightPanelTests(unittest.TestCase):
         for column in ("sideslip_deg", "ground_track_deg", "aileron_cmd_norm"):
             self.assertIn(column, rows[0])
         self.assertEqual(rows[7]["time_s"], "7.0")
+
+    def export_rows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "flight.csv"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+                self.panel.export.click()
+            with target.open(encoding="utf-8", newline="") as file:
+                reader = csv.reader(file)
+                header = next(reader)
+                return header, list(reader)
+
+    def test_csv_export_header_units_and_one_row_per_sample(self):
+        p = self.panel
+        self.assertFalse(p.export.isEnabled())
+        p.duration.setValue(15)
+        self.fly()
+        self.assertTrue(p.export.isEnabled())
+        header, rows = self.export_rows()
+        self.assertEqual(header, [
+            "model", "jsbsim_version", "integration_hz", "gross_mass_kg", "cg_x_in", "cg_y_in",
+            "case_payload_kg", "case_altitude_ft", "case_airspeed_kcas", "case_duration_s", "case_power_step",
+            "case_crosswind_kt", "case_wings_level", "case_aircraft",
+            "time_s", "altitude_ft", "airspeed_kcas", "pitch_deg", "bank_deg", "throttle", "latitude_deg",
+            "longitude_deg", "heading_deg", "vertical_speed_fpm", "true_airspeed_m_s", "density_kg_m3",
+            "dynamic_pressure_pa", "alpha_deg", "elevator_deg", "east_wind_kt", "engine_rpm", "sideslip_deg",
+            "ground_track_deg", "aileron_cmd_norm",
+        ])
+        self.assertEqual(len(rows), len(p.result.samples))
+        self.assertEqual(len(rows), 16)  # 0..15 s at 1 s samples
+        self.assertEqual([float(r[header.index("time_s")]) for r in rows], [float(i) for i in range(16)])
+        first = dict(zip(header, rows[0]))
+        self.assertEqual(first["model"], "c172p")
+        self.assertEqual(first["case_duration_s"], "15")
+        self.assertEqual(first["case_payload_kg"], "42.2")
+        self.assertEqual(first["integration_hz"], str(DT_HZ))
+        self.assertTrue(all(len(r) == len(header) for r in rows))
+
+    def test_failed_run_shows_the_message_and_frees_the_controls(self):
+        p = self.panel
+        with patch("aerostudio.flight_panel.run_flight", side_effect=RuntimeError("JSBSim exploded")):
+            p.run_button.click()
+            self.wait_for_flight()
+        self.assertEqual(p.status.text(), "JSBSim exploded")  # no earlier run, so no suffix
+        self.assertIsNone(p.result)
+        self.assertFalse(p.export.isEnabled())
+        self.assertTrue(p.run_button.isEnabled())
+        self.assertTrue(p.aircraft.isEnabled())
+        p.duration.setValue(15)
+        self.fly()
+        self.assertIn("Run complete", p.status.text())
+        with patch("aerostudio.flight_panel.run_flight", side_effect=RuntimeError("second failure")):
+            p.run_button.click()
+            self.wait_for_flight()
+        self.assertEqual(p.status.text(), "second failure The chart still shows the last completed run.")
+        self.assertIsNotNone(p.result)
+        self.assertTrue(p.export.isEnabled())
+
+    def test_payload_limit_of_54_kg_gates_the_run_button(self):
+        p = self.panel
+        for mass, allowed in ((53.9, True), (54.0, True), (54.1, False)):
+            with self.subTest(mass_kg=mass):
+                p.set_payload(mass, 2.4)
+                self.assertEqual(p.run_button.isEnabled(), allowed)
+                if allowed:
+                    self.assertNotIn("0–54 kg", p.status.text())
+                else:
+                    self.assertIn("This experiment accepts 0–54 kg", p.status.text())
+        # An empty baggage station makes an over-limit editor payload irrelevant.
+        p.loading.setCurrentIndex(1)
+        self.assertEqual(p._case().payload_kg, 0)
+        self.assertTrue(p.run_button.isEnabled())
+        self.assertNotIn("0–54 kg", p.status.text())
+        # The Cub ignores the editor payload entirely.
+        p.loading.setCurrentIndex(0)
+        self.assertFalse(p.run_button.isEnabled())
+        p.aircraft.setCurrentIndex(1)
+        self.assertTrue(p.run_button.isEnabled())
+
+    def test_first_visit_with_over_limit_payload_selects_empty_baggage_station(self):
+        panel = FlightPanel()
+        try:
+            panel.set_payload(60, 2.4)
+            self.assertFalse(panel.run_button.isEnabled())
+            with patch.object(FlightPanel, "start_experiment"):
+                panel.show()
+                self.app.processEvents()
+                self.app.processEvents()
+            self.assertEqual(panel.loading.currentIndex(), 1)
+            self.assertTrue(panel.run_button.isEnabled())
+        finally:
+            panel.close()
+            panel.deleteLater()
+
+    def test_overlay_is_enabled_by_a_second_run_and_shows_the_previous_run(self):
+        p = self.panel
+        p.duration.setValue(15)
+        self.assertFalse(p.overlay.isEnabled())
+        self.fly()
+        self.assertFalse(p.overlay.isEnabled())  # nothing to overlay on the first run
+        first = p.result
+        p.speed.setValue(90)
+        self.fly()
+        self.assertIs(p.previous, first)
+        self.assertTrue(p.overlay.isEnabled())
+        self.assertFalse(p.overlay.isChecked())
+        self.assertEqual(p.overlay.text(), "Overlay previous run")
+        self.assertIsNone(p.chart.previous)
+        self.assertNotIn("Amber trace", p.stats.text())
+        p.overlay.setChecked(True)
+        self.assertIs(p.chart.previous, first)
+        self.assertIn("Teal trace", p.stats.text())
+        self.assertIn("Amber trace", p.stats.text())
+        self.assertIn("90 KCAS", p.stats.text().split("\n")[0])
+        self.assertIn("95 KCAS", p.stats.text().split("\n")[1])
+        p.overlay.setChecked(False)
+        self.assertIsNone(p.chart.previous)
+        self.assertNotIn("Amber trace", p.stats.text())
 
 
 if __name__ == "__main__":

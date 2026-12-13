@@ -58,8 +58,8 @@ class SurveyTests(unittest.TestCase):
         start, end = run.tracks[0].samples[0], run.tracks[0].samples[-1]
         self.assertEqual(start.heading_deg, 0)
         self.assertAlmostEqual(end.heading_deg, 360 - math.degrees(math.asin(6/35)), places=3)
-        self.assertGreater(end.cross_track_m, 40)
-        self.assertLess(end.cross_track_m, 55)
+        # Closed form: drift = V_w * (t - tau * (1 - exp(-t/tau))) at 90 s is 47.801 m (FS-9).
+        self.assertAlmostEqual(end.cross_track_m, 47.80, delta=0.01)
 
     def test_sheared_wind_changes_lateral_spacing(self):
         case = SurveyCase(layout="Line abreast", wind="Sheared crosswind")
@@ -197,6 +197,53 @@ class SteeringComparisonTests(unittest.TestCase):
         self.assertEqual(len(rows), len(STRATEGIES) * 2 * (case.duration_s + 1))
         self.assertTrue(all(len(row) == len(COMPARISON_COLUMNS) for row in rows))
         self.assertEqual({row[0] for row in rows}, set(STRATEGIES))
+
+    def test_per_aircraft_metrics_sit_beside_the_unchanged_pooled_values(self):
+        # FS-7: sheared wind, heading hold, line abreast at 180 m. The pooled values were captured
+        # before the per-aircraft ones were added and must not change.
+        result = run_survey(SurveyCase(wind="Sheared crosswind", layout="Line abreast", spacing_m=180))
+        self.assertEqual(result.max_cross_track_m, 710.2178429775452)
+        self.assertEqual(result.rms_cross_track_m, 362.0025614282848)
+        self.assertEqual(len(result.track_max_cross_track_m), 2)
+        self.assertAlmostEqual(result.track_max_cross_track_m[0], 584.687, places=3)
+        self.assertAlmostEqual(result.track_max_cross_track_m[1], 710.218, places=3)
+        self.assertAlmostEqual(result.track_rms_cross_track_m[0], 308.5, delta=0.05)
+        self.assertAlmostEqual(result.track_rms_cross_track_m[1], 408.5, delta=0.05)
+        self.assertEqual(max(result.track_max_cross_track_m), result.max_cross_track_m)
+        for track, peak, rms in zip(result.tracks, result.track_max_cross_track_m,
+                                    result.track_rms_cross_track_m):
+            metrics = lane_metrics(track, 30.0)
+            self.assertAlmostEqual(peak, metrics.peak_abs_m)
+            self.assertAlmostEqual(rms, metrics.rms_m)
+        pooled = math.sqrt(sum(r * r for r in result.track_rms_cross_track_m) / 2)
+        self.assertAlmostEqual(pooled, result.rms_cross_track_m)  # equal sample counts
+        solo = run_survey(SurveyCase(wind="Sheared crosswind"))
+        self.assertEqual(solo.track_max_cross_track_m, (solo.max_cross_track_m,))
+        self.assertEqual(solo.track_rms_cross_track_m, (solo.rms_cross_track_m,))
+
+    def test_comparison_csv_keeps_its_columns_and_appends_per_aircraft_ones(self):
+        legacy = ("strategy", "aircraft", "time_s", "east_m", "north_m", "heading_deg",
+                  "wind_east_mps", "wind_north_mps", "cross_track_m")
+        self.assertEqual(COMPARISON_COLUMNS[:9], legacy)
+        self.assertEqual(COMPARISON_COLUMNS[9:],
+                         ("aircraft_peak_cross_track_m", "aircraft_rms_cross_track_m"))
+        results = compare_strategies(SurveyCase(layout="Line abreast", wind="Sheared crosswind",
+                                                duration_s=60))
+        rows = comparison_rows(results)
+        index = 0
+        for strategy, result in results.items():
+            for track, peak, rms in zip(result.tracks, result.track_max_cross_track_m,
+                                        result.track_rms_cross_track_m):
+                for s in track.samples:
+                    self.assertEqual(rows[index][:9], (strategy, track.name, s.time_s, s.east_m, s.north_m,
+                                                       s.heading_deg, s.wind_east_mps, s.wind_north_mps,
+                                                       s.cross_track_m))
+                    self.assertEqual(rows[index][9:], (peak, rms))
+                    index += 1
+        self.assertEqual(index, len(rows))
+
+    def test_the_wind_law_version_is_recorded_with_scenarios(self):
+        self.assertEqual(survey.model_parameters()["wind_law_version"], survey.WIND_LAW_VERSION)
 
     def test_wind_at_or_above_airspeed_is_rejected(self):
         with patch.dict(survey.WIND_PEAK_EAST_MPS, {"Steady crosswind": 35.0}):
