@@ -161,9 +161,9 @@ def read_trace(path, field):
 
     Columns may be separated by commas, semicolons or tabs. Lines starting with # and rows of empty
     cells are skipped, and unnamed columns are ignored. A file separated by semicolons or tabs, such
-    as Excel's Unicode Text, may use decimal commas. A tab-separated file must use one decimal mark
-    throughout, and a value such as 1,234 there needs another, such as 21,5, to show that the comma
-    is decimal. The file must be UTF-8, or UTF-16 with a byte-order mark.
+    as Excel's Unicode Text, may use decimal commas, with one decimal mark throughout. In a
+    tab-separated file a value such as 1,234 needs another, such as 21,5, to show that the comma is
+    decimal. The file must be UTF-8, or UTF-16 with a byte-order mark.
     """
     if field not in CHANNELS:
         raise ValueError("Unknown measurement channel.")
@@ -179,7 +179,7 @@ def read_trace(path, field):
     if repeated:
         raise ValueError(f"The trace header names {', '.join(repeated)} more than once.")
     columns = (("time_min", names.index("time_min")), (field, names.index(field)))
-    # A tab-separated file is read twice: a first pass over its rows decides once for the whole file.
+    # A file separated by semicolons or tabs is read twice: a first pass decides once for the whole file.
     decimal_comma = csv_import.uses_decimal_comma(delimiter, _trace_reader(text, field)[0], columns)
     result = []
     try:

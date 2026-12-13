@@ -58,16 +58,18 @@ def read_header(text, accepts):
 def uses_decimal_comma(delimiter, rows, columns, name=None):
     """Whether a recording writes decimal commas, decided once for the whole file.
 
-    A comma-separated file uses decimal points, and in a semicolon-separated file a comma is a
-    decimal mark. A tab-separated file, such as Excel's Unicode Text export, has the Windows decimal
-    mark, such as 21,5 in German or French (review finding SC-10). For it, rows is a second reader
-    past the header row, and only numbers in columns, a sequence of (name, index) pairs, count. A '.'
-    shows a decimal point. A comma shows a decimal comma unless it could also separate thousands: it
-    can in 1,234, but not in 21,5, 1,2345 or 0,125. A file that mixes '.' and ',', or whose only
-    commas are like 1,234, is rejected.
+    A comma-separated file uses decimal points. For a file separated by semicolons or tabs, rows is
+    a second reader past the header row, and only numbers in columns, a sequence of (name, index)
+    pairs, count. Such a file that mixes '.' and ',' is rejected: beside decimal commas, 1.234 most
+    likely means 1234 (review finding SC-17). Otherwise every comma in a semicolon-separated file is
+    a decimal mark. A tab-separated file, such as Excel's Unicode Text export, has the Windows
+    decimal mark, such as 21,5 in German or French (review finding SC-10). In it a '.' shows a
+    decimal point, and a comma shows a decimal comma unless it could also separate thousands: it can
+    in 1,234, but not in 21,5, 1,2345 or 0,125. A tab-separated file whose only commas are like
+    1,234 is rejected.
     """
-    if delimiter != "\t":
-        return delimiter == ";"
+    if delimiter == ",":
+        return False  # a decimal comma would separate the columns
     point = comma = ambiguous = None
     proven = False
     try:
@@ -91,6 +93,8 @@ def uses_decimal_comma(delimiter, rows, columns, name=None):
         raise ValueError(f"{name or 'The trace'} mixes '.' and ',' in its numbers: '{first}' on CSV line {line} and "
                          f"'{second}' on CSV line {later}. Use one decimal mark throughout, without thousands "
                          "separators.")
+    if delimiter == ";":
+        return True
     if ambiguous and not proven:
         line, column, cell = ambiguous
         place = f"CSV line {line} of {name}" if name else f"CSV line {line}"

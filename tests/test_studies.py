@@ -178,6 +178,24 @@ class TraceImportTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.read(data), expected)
 
+    def test_semicolon_file_takes_one_decimal_mark(self):
+        """Beside decimal commas, 1.234 most likely means 1234, so mixed marks are rejected (SC-17)."""
+        with self.assertRaises(ValueError) as caught:
+            self.read("time_min;unserved_w\n0,5;0\n1;1.234\n", "unserved_w")
+        self.assertEqual(str(caught.exception),
+                         "The trace mixes '.' and ',' in its numbers: '0,5' on CSV line 2 and '1.234' on CSV line 3. "
+                         "Use one decimal mark throughout, without thousands separators.")
+        cases = {
+            "decimal commas": ("time_min;unserved_w\n0,5;0\n1;1,234\n", [(0.5, 0), (1, 1.234)]),
+            "decimal points": ("time_min;unserved_w\n0.5;0\n1;1.234\n", [(0.5, 0), (1, 1.234)]),
+            "a '.' outside the imported columns": ("time_min;unserved_w;note\n0,5;0;v1.2\n1;12,5;\n",
+                                                   [(0.5, 0), (1, 12.5)]),
+        }
+        for name, (data, expected) in cases.items():
+            with self.subTest(name):
+                # (time_min, unserved_w) pairs: minutes and watts, read as before
+                self.assertEqual(self.read(data, "unserved_w"), expected)
+
     def test_rejected_files_say_what_is_wrong(self):
         cases = {
             "Windows code page": ("time_min,temp_c,note\n0,20,25\xb0C\n1,21,\n".encode("cp1252"),

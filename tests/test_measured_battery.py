@@ -241,6 +241,12 @@ class CsvFormatTests(unittest.TestCase):
                     text = "".join(separator.join(row) + "\r\n" for row in table)
                     self.assertEqual(self.load(text.encode(encoding)).samples, traces[run].samples)
 
+    def test_a_semicolon_file_uses_one_decimal_mark(self):
+        """With decimal commas, 3.800 may mean 3800, so a file that mixes marks is rejected (review finding SC-17)."""
+        self.assertEqual(self.rejection("time_s;voltage_v;current_a\n0;4,1;1\n30;3.8;1\n60;3,19;1\n"),
+                         "trace.csv mixes '.' and ',' in its numbers: '4,1' on CSV line 2 and '3.8' on CSV line 3. "
+                         "Use one decimal mark throughout, without thousands separators.")
+
 
 class MeasuredBatteryPanelTests(unittest.TestCase):
     @classmethod

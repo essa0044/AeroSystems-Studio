@@ -149,6 +149,7 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SC-05 | Systems lab | Medium | With no battery connected the lab reports "Final charge 0.0 %" and draws a flat zero line. | Fixed in de1b720, 72fda7f and 1ef7bec |
 | SC-10 | Trade studies | Medium | Tab-separated bench traces reject decimal commas, so Excel's Unicode Text export from German, French and other decimal-comma locales cannot be imported. | Fixed |
 | SC-16 | Measured battery lab | Medium | The CSV import accepts only comma-separated UTF-8, so Excel's Unicode Text (tab-separated UTF-16) and the semicolon-separated CSV UTF-8 of decimal-comma locales are rejected with "Use a UTF-8, comma-separated CSV." A semicolon-separated file with the right column names is told that its header is wrong. | Fixed |
+| SC-17 | Trade studies | Medium | A semicolon-separated bench trace reads a comma as the decimal mark but still reads a `.` in the same file as a decimal point, so `0,5` and `1.234` import as 0.5 and 1.234, although 1.234 there most likely means 1234. | Fixed |
 | FS-1 | Cessna flight | Medium | The default throttle experiment enters an unexplained descending right turn (heading 31.7° and −256 ft at 40 s). | Fixed in f24d012 and 30d355f |
 | FS-2, SHELL-07 | Replays | Medium | Clicking the timeline groove moves 10 ms; seeking during flight-replay playback snaps back. | Fixed in 61c132c |
 | FS-3 | Tests | Medium | No golden-value JSBSim tests; a mirrored-wind change passes. | Fixed in db0809f |
