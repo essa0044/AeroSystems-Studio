@@ -19,7 +19,7 @@
 | 3 | cessna (alias `trainer`) | flight → `flight_panel.py:129 FlightPanel` (+ `flight_replay.FlightReplay`, `_Trace`) | SIMULATION | — | — | Trainer flight | flight.run_flight (worker), TRAINERS, FlightCase |
 | 4 | survey | survey → `survey_panel.py:567 SurveyPanel` (+ `_TransectMap`, `_ErrorChart`) | SIMULATION | — | — | Model evidence § Survey flight | survey.run_survey, compare_strategies, lane_metrics, comparison_rows, model_parameters (all synchronous) |
 | 5 | library | library → `library_panel.py:81 LibraryPanel` | AIRCRAFT | — | — | Equipment data | catalogue.provenance, model.CATALOG |
-| 6 | studies | studies → `study_panel.py:103 StudyPanel` (+ `_ResponsePlot`) | ENGINEERING | — | — | Start a study | studies.run_study (worker), read_trace, match_trace, export_study |
+| 6 | studies | studies → `study_panel.py:110 StudyPanel` (+ `_ResponsePlot`) | ENGINEERING | — | — | Start a study | studies.run_study (worker), read_trace, match_trace, export_study |
 | 7 | aerodynamics | aero → `aero_lab_panel.py:176 AeroLabPanel` (+ `PolarPlot`) | ENGINEERING | — | — | Airfoil measurements | aero_lab.solve, tunnel_runs, data_sha256, OutsideData (sync) |
 | 8 | structures | structures → `structures_panel.py:61 StructurePanel` (+ `BeamPlot`, baseline pin, scale lock, CSV export) | ENGINEERING | — | — | Structural materials | structures.solve, MATERIALS; installed component mass |
 | 9 | uncertainty | uncertainty → `uncertainty_panel.py:246 UncertaintyPanel` (+ `_BandPlot`, `RecordPredictionDialog`) | ENGINEERING | — | — | Systems uncertainty | uncertainty.run_uncertainty (worker), assumptions_for; predictions.build_prediction/new_record/save_record |
@@ -42,7 +42,7 @@ Panels bound to the shared project: editor, architecture, experiments, studies, 
 | Worker (QRunnable on `QThreadPool.globalInstance()`) | Runs | Signals | Error handling | Stale-result guard |
 | --- | --- | --- | --- | --- |
 | `flight_panel.py:25 _FlightJob` | `flight.run_flight` (1 or 2 aircraft) | finished, compared, failed | `except Exception` → failed(str) | single job: `_launch` refuses while `self.job` is set |
-| `study_panel.py:24 _Job` | `studies.run_study` on a deepcopy | done(serial, result, err) | **only ValueError/ArithmeticError** (`:35`). Any other exception leaves `self.job` set and Run disabled (SHELL-15) | serial |
+| `study_panel.py:27 _Job` | `studies.run_study` on a deepcopy | done(serial, result, err) | Value/Arithmetic → message; other → logged + generic message (SHELL-15). `finish()` takes any missing result for a failure | serial |
 | `uncertainty_panel.py:90 _Job` | `uncertainty.run_uncertainty` on a deepcopy | done | Value/Arithmetic → message; other → logged + generic message | serial |
 | `prediction_panel.py:38 _Rerun` | `predictions.rerun(plan)` | done | same as uncertainty | serial; pending check ignored after a new open |
 - Everything else (simulate, survey, aero, structures, feeder, loads, measured lab) runs **synchronously on the GUI thread**. That is fine for current sizes. A 64-case study or a 1024-sample ensemble is the reason those two use workers.

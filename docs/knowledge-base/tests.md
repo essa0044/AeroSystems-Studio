@@ -1,7 +1,7 @@
 # Tests, CI and coverage
 
 ## 1. How the suite runs
-- Framework: stdlib `unittest`, 46 files `tests/test_*.py`, **426 tests**. No pytest and no conftest.
+- Framework: stdlib `unittest`, 46 files `tests/test_*.py`, **428 tests**. No pytest and no conftest.
 - **Runner** `tests/run_desktop_suite.py:14 main()`: sets `QT_QPA_PLATFORM=offscreen` (default), puts the repo root on `sys.path`, creates **one shared `QApplication([])`** and runs `unittest.defaultTestLoader.discover("tests")` with verbosity 2. In `finally` it calls `QThreadPool.globalInstance().waitForDone()`, `app.processEvents()`, `gc.collect()`, `sendPostedEvents(DeferredDelete)` and `app.shutdown()`. The shutdown happens before interpreter teardown (commit 49f6897). Tests reuse it via `QApplication.instance() or QApplication([])` in `setUpClass`.
 - **Working directory:** `test_regression_values` resolves `examples/` from `__file__`, so it runs from any directory. Only the `test_studies` CLI-rerun test (a subprocess with no `cwd`) still depends on the working directory, so run the suite from the repo root.
 - Single module: `python -m unittest tests.test_survey -v` from the root, with the project environment active. Some files also run directly (`unittest.main()` at the bottom; test_survey was fixed in 28869f1).
@@ -27,7 +27,7 @@
 | test_dc_feeder (5) / test_feeder_panel (2) | worked 12→5 V balance, collapse limit (SC-12), export units (SC-11) |
 | test_uncertainty (6) / _acceptance (5) / _panel (4) | zero-spread equals deterministic, seed repeatability, censored depletion, capacity is the top driver, no-battery handling, panel |
 | test_predictions (19) / test_prediction_panel (13) | record format and canonical hash, tamper detection, measurement chain, units, band comparison, exact/rounding/not-reproduced tiers, cross-process reproduction, UI record/attach/read-only flows |
-| test_studies (16) / test_study_panel (3) | intervals, crossings, no-storage CSV, bench CSV formats (SC-03/10/17), model fingerprint (SC-01), CLI repeat incl. schema-1 and solver-1 bundles (SHELL-14) |
+| test_studies (16) / test_study_panel (5) | intervals, crossings, no-storage CSV, bench CSV formats (SC-03/10/17), model fingerprint (SC-01), CLI repeat incl. schema-1 and solver-1 bundles (SHELL-14); a worker failure, including a `KeyError` and a `ValueError` with no message, frees the panel and logs unexpected errors (SHELL-15) |
 | test_flight (13) | Cub trim/mass, C172P trim, payload, **golden values** (FS-3: default case right turn; held trim straight; east wind carries east), lateral channels, hold removes the turn, anti-windup |
 | test_flight_panel (9) / test_flight_replay (4) / test_app_exit (1) | case note, comparison, continuous heading plot, lateral CSV, CSV export header/units/rows, failed run, 54 kg payload gate, previous-run overlay (FS-9); aviation signs, seek during playback (FS-2); exit after flight (SHELL-23) |
 | test_survey (19) / test_survey_panel (26) | closed form, calm tracks, variable/sheared wind, **RK4 reference within 0.1 m**, README acceptance (gradual drift 47.80 ± 0.01 m), line tracking, settling, wind ≥ airspeed, per-aircraft lane error (FS-7); scenario v1/v2 round trip, refused files (schema 3, over 64 KiB, NaN, boolean duration), compare mode, baseline lanes and legends, playback seeking, width, CSV (FS-9) |

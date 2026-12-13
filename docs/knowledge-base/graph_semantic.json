@@ -760,7 +760,7 @@
    "id": "fn:aerostudio.study_panel._Job.run",
    "type": "method",
    "path": "aerostudio/study_panel.py",
-   "line": 32,
+   "line": 35,
    "summary": "QRunnable.run on QThreadPool worker thread"
   },
   {

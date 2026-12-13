@@ -75,6 +75,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - Readouts no longer show a negative zero or floating-point residue (for example −0 W or 1e-15 W) for values that round to zero, including the Architecture generation margin, which no longer turns red for such a residue (SC-06, display only).
 - The architecture node tooltip, the user guides and the README workspace table use the workspace and menu names the app shows (SHELL-19). Tests check the tooltip and the README table against the workspace registry.
 - The README screenshots show the current Studio (15 workspaces, v0.3.0), and the unused `docs/workbench.png` is gone (SHELL-12). AGENTS.md and CONTRIBUTING.md give the workspace-naming and screenshot rules (SHELL-22).
+- When a trade study stops on an error that the solver does not expect, Trade studies logs the traceback, says "An unexpected solver error occurred.", keeps the previous results and lets you run the study again (SHELL-15). Run study used to stay disabled, with "Running the case matrix…" on screen. A failure with an empty message is no longer taken for a result.
 
 ### Tests
 

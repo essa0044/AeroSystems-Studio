@@ -1,5 +1,6 @@
 """Aircraft systems trade studies and bench-trace comparisons."""
 import csv
+import logging
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -15,6 +16,8 @@ from . import charts, model
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
 from .theme import CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_TEAL, button, caption, card, label, warn
+
+UNEXPECTED = "An unexpected solver error occurred."
 
 
 class _Signals(QObject):
@@ -34,6 +37,10 @@ class _Job(QRunnable):
             result = run_study(self.project, self.recipe)
         except (ValueError, ArithmeticError) as err:
             self.signals.done.emit(self.serial, None, str(err))
+        except Exception:
+            # A defect, not a refused input: keep its traceback, and still free the panel (review finding SHELL-15).
+            logging.getLogger(__name__).exception("Trade-study worker failed")
+            self.signals.done.emit(self.serial, None, UNEXPECTED)
         else:
             self.signals.done.emit(self.serial, result, "")
 
@@ -255,8 +262,8 @@ class StudyPanel(QWidget):
             return
         self.job = None
         self.run_button.setEnabled(True)
-        if error:
-            self.status.setText(error + (" Previous results remain displayed." if self.study else ""))
+        if result is None:  # a failure, whatever its message says (review finding SHELL-15)
+            self.status.setText((error or UNEXPECTED) + (" Previous results remain displayed." if self.study else ""))
             return
         self.study = result
         self.trace = None
