@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QHeaderView, QPlainTextEdit, QScrollArea, QSpinBox, QTableView, QVBoxLayout, QWidget,
 )
 
-from . import charts, predictions
+from . import charts, model, predictions
 from .theme import CHART_TEAL, button, caption, card, label, plain_tooltip, warn
 from .uncertainty import (
     DEFAULT_SAMPLES, MAX_SAMPLES, MAX_SCALE, MIN_SAMPLES, OUTCOMES, assumptions_for, run_uncertainty,
@@ -295,6 +295,11 @@ class UncertaintyPanel(QWidget):
             control.valueChanged.connect(self.refresh_status)
         self.scenario_context = _note()
         col.addWidget(self.scenario_context)
+        self.fault_warning = label()  # a fault set after the run ends (review finding SC-07)
+        self.fault_warning.setTextFormat(Qt.TextFormat.PlainText)
+        self.fault_warning.setWordWrap(True)
+        self.fault_warning.hide()
+        col.addWidget(self.fault_warning)
         self.status = _note()
         col.addWidget(self.status)
 
@@ -362,7 +367,14 @@ class UncertaintyPanel(QWidget):
         _, _, scale = self._settings()
         scene = self.project.scenario
         fault = "No fault" if scene.fault == "None" else f"{scene.fault} at {scene.fault_min:g} min"
+        late = model.fault_after_run(scene)
+        if late:
+            fault += " (after the run ends)"
         self.scenario_context.setText(f"{scene.duration_min:g} min duration · {scene.ambient_c:g} °C ambient · {fault}")
+        self.fault_warning.setText(f"Warning: {scene.fault} at {scene.fault_min:g} min is after the run ends at "
+                                   f"{scene.duration_min:g} min, so it does not happen in any run of the ensemble."
+                                   if late else "")
+        self.fault_warning.setHidden(not late)
         if self.project.components != self._preview_components or scale != self._preview_scale or self._preview_error:
             self._preview_components = deepcopy(self.project.components)
             self._preview_scale = scale

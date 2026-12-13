@@ -155,12 +155,12 @@ def default_project() -> Project:
     return Project("Survey aircraft", parts)
 
 
-# Refused in names: control (Cc) and format (Cf) characters, surrogates (Cs), which cannot be saved as UTF-8, and
-# line or paragraph separators. Other spaces, such as a non-breaking space, are allowed (review finding SC-07).
+# Refused in names: Cc, Cf, Cs (unsavable as UTF-8), Zl and Zp; other spaces, such as a non-breaking space, are allowed.
 _REFUSED_CATEGORIES = frozenset(("Cc", "Cf", "Cs", "Zl", "Zp"))
 
 
-def _text(value, label, max_length=160):
+def check_name(value, label, max_length=160):
+    """Raise ValueError unless a project file would accept the name; the editor and name dialog use it too (SC-07)."""
     if not isinstance(value, str) or not value.strip() or len(value) > max_length:
         raise ValueError(f"{label} must contain 1–{max_length} characters.")
     if not value.isprintable() and any(unicodedata.category(c) in _REFUSED_CATEGORIES for c in value):
@@ -209,7 +209,7 @@ def effective_spec(part: Component) -> Spec:
 def validate(project: Project) -> None:
     if not isinstance(project, Project):
         raise ValueError("Expected an aircraft project.")
-    _text(project.name, "Project name")
+    check_name(project.name, "Project name")
     _number(project.emergency_target_min, "Emergency endurance target (min)", MIN_EMERGENCY_TARGET_MIN,
             MAX_EMERGENCY_TARGET_MIN)
     if not isinstance(project.components, list) or len(project.components) > 500:
@@ -234,11 +234,11 @@ def validate(project: Project) -> None:
 
 
 def _validate_component(part: Component, identifiers: dict[str, int]) -> None:
-    _text(part.id, "Component ID", 80)
+    check_name(part.id, "Component ID", 80)
     if part.id in identifiers:
         raise ValueError(f"Duplicate component ID, also used by component {identifiers[part.id]}.")
     effective_spec(part)
-    _text(part.label, "Component label")
+    check_name(part.label, "Component label")
     _number(part.station_m, "Station (m)", 0, AIRFRAME_LENGTH_M)
     if type(part.enabled) is not bool:
         raise ValueError("Component connection state must be true or false.")

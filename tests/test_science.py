@@ -3,6 +3,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
 from aerostudio import model
@@ -131,6 +132,25 @@ class InspectorTests(unittest.TestCase):
         d.depth_tabs.setCurrentIndex(1)
         self.assertIn("345 W", d.browser.toPlainText())
         self.assertIn("4 W/K", d.browser.toPlainText())
+
+    def test_fault_after_the_run_ends_is_a_warning_with_no_fault_sample(self):
+        """The run never reaches a fault set after it ends, so no sample is its onset (review finding SC-07)."""
+        project = model.default_project()
+        project.scenario.fault, project.scenario.fault_min = "Generator outage", 1000.0
+        d = self.open(project, run=model.simulate(project))
+        context = next(label.text() for label in d.findChildren(QLabel) if "Run snapshot" in label.text())
+        self.assertIn("\nGenerator outage at 1,000 min (after the run ends) · 45 min · ", context)
+        self.assertTrue(d.fault_warning.isVisible())
+        self.assertEqual(d.fault_warning.textFormat(), Qt.PlainText)
+        self.assertEqual(d.fault_warning.text(), "Warning: Generator outage at 1,000 min is after the run ends at "
+                                                 "45 min, so it does not happen in this run. The run has no fault sample.")
+        self.assertEqual(d.slider.value(), 0)
+        self.assertIn("At 0 min · Nominal", d.browser.toPlainText())
+        project.scenario.fault_min = 45.0  # the last sample, so inside the run
+        d = self.open(project, run=model.simulate(project))
+        self.assertFalse(d.fault_warning.isVisible())
+        self.assertEqual(d.time_label.text(), "45 min")
+        self.assertIn("At 45 min · Generator outage", d.browser.toPlainText())
 
 
 if __name__ == "__main__":

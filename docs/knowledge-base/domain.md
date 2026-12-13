@@ -19,7 +19,7 @@
 - **Regression pins** (`tests/test_regression_values.py`): default project T(45 min) = 35.482295 °C; cooling failure at 0 gives peak 67.649370 °C; README generator outage: the battery lasts to about 42.7 min, 15 Wh unserved; instrumentation bench unserved 70.35923159789743 Wh.
 
 ## 3. Fault/experiment timing model
-- Grid (`model.py:395 sample_times()`): every `SAMPLE_STEP_MIN` = 0.5 min from 0, plus `duration_min`, plus `fault_min` when fault ≠ None and fault_min ≤ duration. A fault scheduled after the run ends is left out; `fault_after_run()` (`:257`) flags it and the Systems lab shows a warning (SC-07).
+- Grid (`model.py:395 sample_times()`): every `SAMPLE_STEP_MIN` = 0.5 min from 0, plus `duration_min`, plus `fault_min` when fault ≠ None and fault_min ≤ duration. A fault scheduled after the run ends is left out; `fault_after_run()` (`:257`) flags it, and the Systems lab, the Uncertainty panel and the model inspector show a warning (SC-07).
 - Within a grid interval the solver steps to the next **battery event** (empty or full; ideal: `time_to_limit`; profiled: `BatteryStep.duration_min`) and inserts an extra sample there. So samples are irregular, and event times are exact (tolerance `EVENT_TOLERANCE_MIN` 1e-9 min).
 - Fault state applies for `now >= fault_min` (closed at onset).
 - Trade studies (`studies.py:119 run_study()`) override ambient_c, fault and fault_min per case (≤8 × ≤8 = 64 cases). Fault "None" uses onset 0. Threshold intervals (`:90 intervals()`) interpolate temperature and SOC linearly. Unserved power is piecewise-constant (held until the next sample).

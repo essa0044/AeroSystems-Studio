@@ -19,7 +19,9 @@ from aerostudio.window import PROJECT_FILTER, Studio
 
 EXAMPLE = ROOT / "examples" / "two-bus-survey.json"
 CHOICES = QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel
-NAME_RULE = "Enter a project name of 1–160 printable characters."
+# A refused project name gets the message a project file with that name gets (review finding SC-07).
+LENGTH_RULE = "Project name must contain 1–160 characters."
+CONTROL_RULE = "Project name contains a control character."
 
 
 class ProjectDialogTests(unittest.TestCase):
@@ -167,21 +169,32 @@ class ProjectDialogTests(unittest.TestCase):
 
     def test_cancelled_or_invalid_names_change_nothing(self):
         for action, title in (("New project…", "New project"), ("Rename project…", "Rename project")):
-            for answer in (("Glider", False), ("   ", True), ("x" * 161, True), ("Tab\tname", True)):
+            for answer, message in ((("Glider", False), None), (("   ", True), LENGTH_RULE),
+                                    (("x" * 161, True), LENGTH_RULE), (("Tab\tname", True), CONTROL_RULE),
+                                    (("Zero​width", True), CONTROL_RULE)):
                 with self.subTest(action=action, answer=answer):
                     project = self.window.project
                     with (patch.object(QInputDialog, "getText", return_value=answer),
                           patch.object(QMessageBox, "warning") as warning,
                           patch.object(QMessageBox, "question") as question):
                         self.menu(action)
-                    if answer[1]:
-                        warning.assert_called_once_with(self.window, title, NAME_RULE)
+                    if message:
+                        warning.assert_called_once_with(self.window, title, message)
                     else:
                         warning.assert_not_called()
                     question.assert_not_called()
                     self.assertIs(self.window.project, project)
                     self.assertEqual(project.name, "Survey aircraft")
                     self.assertFalse(self.window.dirty)
+
+    def test_names_that_a_project_file_accepts_are_taken(self):
+        """A name may contain a non-breaking space, as a name in a project file may (review finding SC-07)."""
+        for action, name in (("New project…", "Glider trainer"), ("Rename project…", "Survey aircraft 2")):
+            with self.subTest(action=action):
+                with patch.object(QInputDialog, "getText", return_value=(name, True)):
+                    self.menu(action)
+                self.assertEqual(self.window.project.name, name)
+                model.validate(self.window.project)
 
     def test_open_failure_is_shown_and_keeps_unsaved_work(self):
         broken = self.folder / "broken.json"

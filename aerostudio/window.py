@@ -272,8 +272,10 @@ class Studio(QMainWindow):
         if not ok:
             return None
         value = value.strip()
-        if not value or len(value) > 160 or not value.isprintable():
-            QMessageBox.warning(self, title, "Enter a project name of 1–160 printable characters.")
+        try:  # the project file's rule and message, so a non-breaking space is allowed (review finding SC-07)
+            model.check_name(value, "Project name")
+        except ValueError as err:
+            QMessageBox.warning(self, title, str(err))
             return None
         return value
 

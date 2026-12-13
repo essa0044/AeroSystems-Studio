@@ -258,7 +258,9 @@ class Editor(QWidget):
             return
         spec = model.CATALOG[p.kind]
         name = self.title.text().strip()
-        if not name or not name.isprintable():
+        try:  # the project file's rule, so a non-breaking space is allowed (review finding SC-07)
+            model.check_name(name, "Component label")
+        except ValueError:
             name = p.label
         self.title.setText(name)
         # A rounded display must not overwrite exact catalogue values on an unrelated edit.

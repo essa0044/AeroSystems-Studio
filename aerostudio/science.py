@@ -285,14 +285,25 @@ class ModelInspector(QDialog):
         category = "Run snapshot" if run is not None else "Current configuration preview"
         fingerprint = hashlib.sha256(json.dumps(asdict(self.project), sort_keys=True).encode()).hexdigest()[:10]
         context = f"{category} · {project.name} · {fingerprint}"
+        scenario = self.project.scenario
+        # A run never reaches a fault set after it ends, so no sample is the fault's (review finding SC-07).
+        late = bool(self.samples) and model.fault_after_run(scenario)
         if self.samples:
-            scenario = self.project.scenario
             fault = "Nominal" if scenario.fault == "None" else f"{scenario.fault} at {_n(scenario.fault_min)} min"
+            if late:
+                fault += " (after the run ends)"
             context += f"\n{fault} · {_n(scenario.duration_min)} min · {_n(scenario.ambient_c)} °C ambient"
         provenance = label(context, "muted")
         provenance.setTextFormat(Qt.PlainText)
         provenance.setWordWrap(True)
         outer.addWidget(provenance)
+        self.fault_warning = label(f"Warning: {scenario.fault} at {_n(scenario.fault_min)} min is after the run ends at "
+                                   f"{_n(scenario.duration_min)} min, so it does not happen in this run. "
+                                   "The run has no fault sample." if late else "")
+        self.fault_warning.setTextFormat(Qt.PlainText)
+        self.fault_warning.setWordWrap(True)
+        self.fault_warning.setHidden(not late)
+        outer.addWidget(self.fault_warning)
         self.depth_tabs = QTabBar()
         self.depth_tabs.setAccessibleName("Explanation depth")
         self.depth_tabs.setExpanding(False)
@@ -311,8 +322,8 @@ class ModelInspector(QDialog):
         controls.addWidget(self.time_label)
         outer.addWidget(self.time_controls)
         self.time_controls.setVisible(bool(self.samples) and mode != "balance")
-        if sample_index is None and self.samples and project.scenario.fault != "None":
-            sample_index = next((i for i, s in enumerate(self.samples) if s.time_min >= project.scenario.fault_min), 0)
+        if sample_index is None and self.samples and scenario.fault != "None" and not late:
+            sample_index = next((i for i, s in enumerate(self.samples) if s.time_min >= scenario.fault_min), 0)
         self.slider.setValue(sample_index or 0)
         self.browser = QTextBrowser()
         self.browser.setAccessibleName("Model explanation")

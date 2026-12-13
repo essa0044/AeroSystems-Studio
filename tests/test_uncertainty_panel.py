@@ -3,7 +3,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtCore import QEventLoop, Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
 from aerostudio import model, uncertainty, uncertainty_panel
@@ -128,3 +128,19 @@ class UncertaintyPanelTests(unittest.TestCase):
         self.assertIsNotNone(panel.plot.band)
         panel.outcome.setCurrentIndex(panel.outcome.findData("peak_temp_c"))
         self.assertIn("°C", panel.summary.text())
+
+    def test_fault_after_the_run_ends_is_named_as_a_warning(self):
+        """No run of the ensemble reaches a fault set after the run ends, so the panel warns (review finding SC-07)."""
+        panel, scene = self.panel, self.project.scenario
+        self.assertTrue(panel.fault_warning.isHidden())
+        scene.fault, scene.fault_min = "Generator outage", 1000.0
+        panel.refresh_status()
+        self.assertTrue(panel.scenario_context.text().endswith("Generator outage at 1000 min (after the run ends)"))
+        self.assertFalse(panel.fault_warning.isHidden())
+        self.assertEqual(panel.fault_warning.textFormat(), Qt.TextFormat.PlainText)
+        self.assertEqual(panel.fault_warning.text(), "Warning: Generator outage at 1000 min is after the run ends at "
+                                                     "45 min, so it does not happen in any run of the ensemble.")
+        scene.fault_min = 45.0
+        panel.refresh_status()
+        self.assertTrue(panel.scenario_context.text().endswith("Generator outage at 45 min"))
+        self.assertTrue(panel.fault_warning.isHidden())

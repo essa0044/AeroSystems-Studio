@@ -9,7 +9,7 @@
 
 ## 2. Fixtures and patterns
 - No shared fixtures module. Each GUI test builds `Studio()` or a panel in `setUp`, shows it and calls `processEvents()`. `tearDown` closes it with `confirm_changes` patched, then `deleteLater()` and `processEvents()` (e.g. `tests/test_desktop_integration.py:21-30`).
-- Real-dialog pattern: `tests/test_project_dialogs.py:30 setUp()` turns every unexpected QMessageBox/QInputDialog/QFileDialog call into an AssertionError. `tests/test_prediction_panel.py:46 Dialogs` wraps `exec()` for custom dialogs. `PanelTestCase.show()` (`:97`) waits for `panel.job is None` on cleanup.
+- Real-dialog pattern: `tests/test_project_dialogs.py:32 setUp()` turns every unexpected QMessageBox/QInputDialog/QFileDialog call into an AssertionError. `tests/test_prediction_panel.py:46 Dialogs` wraps `exec()` for custom dialogs. `PanelTestCase.show()` (`:97`) waits for `panel.job is None` on cleanup.
 - Temporary files use `tempfile.TemporaryDirectory()` with `addCleanup`. Example projects are under `examples/`.
 - Workers: tests wait with `QThreadPool.globalInstance().waitForDone()` or a polling `wait_until` (test_prediction_panel).
 
@@ -25,7 +25,7 @@
 | test_battery_transient (5) | profiled pool dispatch, mixed pools, cooling-fault reversal, uncertainty uses the profiled solver, legacy replay |
 | test_load_analysis (7) / test_load_example (3) / test_load_panel (6) | hand-calculated load tables, single-source failures, emergency, priority, utilisation; two-bus example; panel edits and commit on save |
 | test_dc_feeder (5) / test_feeder_panel (2) | worked 12→5 V balance, collapse limit (SC-12), export units (SC-11) |
-| test_uncertainty (6) / _acceptance (5) / _panel (4) | zero-spread equals deterministic, seed repeatability, censored depletion, capacity is the top driver, no-battery handling, panel |
+| test_uncertainty (6) / _acceptance (5) / _panel (5) | zero-spread equals deterministic, seed repeatability, censored depletion, capacity is the top driver, no-battery handling, panel, a fault after the run ends shows a warning (SC-07) |
 | test_predictions (20) / test_prediction_panel (13) | record format and canonical hash, tamper detection, measurement chain, units, band comparison, exact/rounding/not-reproduced tiers, cross-process reproduction, UI record/attach/read-only flows; a save keeps the file's mode (SC-09, POSIX only) |
 | test_studies (19) / test_study_panel (8) | intervals, crossings, no-storage CSV, bench CSV formats (SC-03/10/17), model fingerprint (SC-01), CLI repeat incl. schema-1 and solver-1 bundles (SHELL-14), an export keeps the file's mode (SC-09, POSIX only); the exported evidence marks values that differ from the catalogue, and a bundle exported without the mark still repeats (SC-08); a worker failure, including a `KeyError` and a `ValueError` with no message, frees the panel and logs unexpected errors (SHELL-15); a 64-case table in a splitter, right-aligned numbers, heading clicks that sort by value with each row keeping its case (SHELL-20) |
 | test_flight (13) | Cub trim/mass, C172P trim, payload, **golden values** (FS-3: default case right turn; held trim straight; east wind carries east), lateral channels, hold removes the turn, anti-windup |
@@ -41,10 +41,10 @@
 | test_charts (35) | nice ticks, labels, padding, layout, per-chart rendering, including the uncertainty and measured-battery charts and their empty states |
 | test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
 | test_crashes (6) | headless log, rotation, worker thread, KeyboardInterrupt, slot exceptions |
-| test_systems_lab (18) | no-battery charge display (SC-05), chart click mapping, plain-text names (SHELL-17), zero-rounding readouts and the Architecture margin with and without a real deficit (SC-06); a fault set after the run ends shows a warning and the run is nominal (SC-07) |
+| test_systems_lab (19) | no-battery charge display (SC-05), chart click mapping, plain-text names (SHELL-17), zero-rounding readouts and the Architecture margin with and without a real deficit (SC-06); a fault set after the run ends shows a warning and the run is nominal, and the component editor takes a non-breaking space in a name but not a control character (SC-07) |
 | test_workbench (7) | accessible names, edits, pinned comparison, save/reopen, snapshots |
-| test_unsaved_edits (5) / test_project_dialogs (11) | SHELL-01 typed edits; real New/Open/Save/Close dialogs (SHELL-11) |
-| test_desktop_integration (4), test_help_menu (3), test_first_experiments (3), test_workspace_routing (4), test_library_panel (4), test_science (8) | sidebar and guides, F1/About/licences, home presets incl. cold, CLI routing, library install, Explore-model inspector, zero-rounding readouts (SC-06) |
+| test_unsaved_edits (5) / test_project_dialogs (12) | SHELL-01 typed edits; real New/Open/Save/Close dialogs (SHELL-11); project names follow the project file's rule and messages (SC-07) |
+| test_desktop_integration (4), test_help_menu (3), test_first_experiments (3), test_workspace_routing (4), test_library_panel (4), test_science (9) | sidebar and guides, F1/About/licences, home presets incl. cold, CLI routing, library install, Explore-model inspector, zero-rounding readouts (SC-06) |
 | test_licence (4) | SHELL-02, ENG-LIC-1: LICENSE text, SHA-256 pins of the four `uiuc_e387` files, `studio.spec` ships LICENSE, docs and data, notices page links LICENSE |
 
 No test imports `viewport`, `home_panel` or `help_menu` directly (`workspaces` is imported only by test_workspace_names). They are covered through other modules and `window`.

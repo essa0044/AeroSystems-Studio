@@ -340,5 +340,31 @@ class LateFaultTests(unittest.TestCase):
             panel.deleteLater()
 
 
+class EditorNameTests(unittest.TestCase):
+    """The component editor takes the names that a project file accepts (review finding SC-07)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_editor_takes_a_non_breaking_space_and_refuses_control_characters(self):
+        editor = Editor()
+        try:
+            project = model.default_project()
+            part = project.components[2]
+            editor.bind(project, part.id)
+            for typed, kept in (("Avionics bay", "Avionics bay"), ("Zero​width", "Avionics bay"),
+                                ("Bell\aname", "Avionics bay"), ("   ", "Avionics bay")):
+                with self.subTest(typed=typed):
+                    editor.title.setText(typed)
+                    editor.write()
+                    self.assertEqual(part.label, kept)
+                    self.assertEqual(editor.title.text(), kept)
+                    self.assertEqual(editor.parts.currentItem().text(), kept)
+            model.validate(project)
+        finally:
+            editor.deleteLater()
+
+
 if __name__ == "__main__":
     unittest.main()
