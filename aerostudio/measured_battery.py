@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, csv_import
+from . import __version__, csv_import, model
 
 LAB_VERSION = 1
 RUN_FORMAT = "aerostudio.measured-battery.v1"
@@ -254,8 +254,7 @@ def _run_trace(entry, role):
     if not isinstance(entry, dict) or entry.keys() != {"name", "samples", "sha256", "source"}:
         raise ValueError(f"{role} must contain a trace name, samples, checksum and source.")
     name, samples, sha256, source = (entry[key] for key in ("name", "samples", "sha256", "source"))
-    if not isinstance(name, str) or not name.strip() or len(name) > 255 or not name.isprintable():
-        raise ValueError(f"{role} has an invalid trace name.")
+    model.check_name(name, f"{role} trace name", 255)  # the project file's check: a non-breaking space is fine
     if not isinstance(sha256, str) or re.fullmatch(r"[a-f0-9]{64}", sha256) is None:
         raise ValueError(f"{role} has an invalid SHA-256 checksum.")
     if source not in ("", SOURCE) or (not source and name in NASA_RUNS.values()):

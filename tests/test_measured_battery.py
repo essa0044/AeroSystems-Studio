@@ -153,6 +153,26 @@ class MeasuredBatteryTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, message):
                         lab.load_run(path)
 
+    def test_a_trace_name_may_hold_a_non_breaking_space_as_a_project_name_may(self):
+        """Trace names use the project file's name check, model.check_name(), and keep their 255-character limit."""
+        with tempfile.TemporaryDirectory() as work:
+            baseline, recording = Path(work) / "baseline.csv", Path(work) / "bench\u00a0run.csv"
+            baseline.write_text(CSV.replace("60,3.19", "70,3.19"), encoding="utf-8")
+            recording.write_text(CSV, encoding="utf-8")
+            original = lab.compare(lab.load_csv(baseline), lab.load_csv(recording))
+            path = Path(work) / "run.json"
+            path.write_text(lab.recipe(original), encoding="utf-8")
+            self.assertEqual(lab.load_run(path), original)
+            for name, message in (("x" * 256, "Measurement trace name must contain 1–255 characters."),
+                                  ("bench\u0007run.csv", "Measurement trace name contains a control character.")):
+                with self.subTest(name=name[-8:]):
+                    payload = json.loads(lab.recipe(original))
+                    payload["measured"]["name"] = name
+                    path.write_text(json.dumps(payload), encoding="utf-8")
+                    with self.assertRaises(ValueError) as caught:
+                        lab.load_run(path)
+                    self.assertEqual(str(caught.exception), message)
+
 
 class CsvFormatTests(unittest.TestCase):
     """Recordings import as Excel saves them on English, German and French Windows (review finding SC-16)."""

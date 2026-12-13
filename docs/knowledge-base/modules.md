@@ -16,7 +16,7 @@ graph LR
   uncertainty --> catalogue & model
   studies --> atomic_file & catalogue & csv_import & model
   predictions --> atomic_file & model & studies & uncertainty
-  measured_battery --> csv_import
+  measured_battery --> csv_import & model
   science --> battery_pool & model
   editor --> library_panel & model & viewport
   experiments --> model & science & viewport
@@ -46,7 +46,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Constants:** `:34 SCHEMA_VERSION=3` (a project without override notes still saves as 2), `:53 SOLVER_VERSION=2`, `:54 FAULTS`, `:35-37 LOAD_BUSES/LOAD_PHASES/LOAD_TIME_BANDS`, `:41-47` airframe (690 kg, CG 3.15 m, length 8 m, limits 2.85/3.45 m, pitch radius 1.5 m), `:48 THERMAL_CAPACITY_J_K=8000`, `:49 PASSIVE_COOLING_W_K=4`, `:50 SAMPLE_STEP_MIN=0.5`.
 - **Functions:** `:137 make_component()`, `:154 default_project()` (generator, battery, avionics, sensor, radio, cooling), `:183 effective_spec()` (applies overrides; capacity 0 also zeroes battery_limit_w), `:210 validate()` (checks each part in `:237 _validate_component()`; an error names the component by index, ID and label, SC-07), `:260 fault_after_run()` (a fault set after the run ends, which `simulate()` leaves out; the Systems lab warns, SC-07), `:291 mass_properties()`, `:298 analyze()`, `:322 bus_state()`, `:330 battery_flow()`, `:346 thermal_terms()`, `:354 temperature_after()` (exact exponential), `:363 model_inputs()` (fingerprint input; `legacy=True` gives solver 1), `:391 simulate()`, `:398 sample_times()`, `:407 simulate_resolved()` (dispatches `:416 _simulate_ideal()` or `:470 _simulate_profiled()`), `:516 saved_fields()` (the schema version a project needs, 2 or 3, and its saved fields; files and every project hash use it, SC-08), `:529 project_data()`, `:536 project_fingerprint()`, `:544 save_project()` (through `atomic_file.atomic_write()`, so the file keeps its mode, SC-09), `:558 legacy_project_data()`, `:595 load_project()` (≤2 MB, utf-8-sig), `:608 project_from_data()` (schema 1/2, migration; plain messages for unknown or missing fields and for newer or older schema versions, SC-07).
 - **Depends on:** battery_pool (`BatteryPool`, `installed_profile`, `EVENT_TOLERANCE_MIN`, re-exported), catalogue (`CATALOG`, `Spec`).
-- **Used by:** nearly everything (graph: 15 modules, 27 test files).
+- **Used by:** nearly everything (graph: 16 modules, 27 test files).
 - **Invariants/gotchas:** mass includes disconnected parts, but only `enabled` parts enter the bus. `simulate()` takes the profiled path whenever any enabled spec has a battery profile (`installed_profile`), else the ideal path. Changing the results of either path means bumping SOLVER_VERSION and adding a regression pin. Validation raises ValueError with user-facing text. Names refuse Unicode categories Cc, Cf, Cs, Zl and Zp (`check_name()`, which the component editor and the project-name dialog also use), so a non-breaking space is allowed (SC-07). `battery_flow()` can return about 1e-15 W unserved (SC-06).
 - **Tests:** test_model, test_regression_values, test_mass_properties(+_panel), test_battery_transient, test_catalogue, test_load_*, test_science, test_uncertainty*, test_predictions and others.
 
@@ -132,10 +132,10 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Key:** `:9 SAFETY_THRESHOLD=1.5`, `:13-14 LTB coefficients`, `:18 Material`, `:34 MATERIALS` (sourced E, ρ, yield, G), `:69 BeamResult`, `:86 solve(span_m, width_m, depth_m, end_kg, material, self_weight)`.
 - **Used by:** structures_panel. **Tests:** test_structures, test_charts.
 
-### measured_battery — `aerostudio/measured_battery.py` (312)
+### measured_battery — `aerostudio/measured_battery.py` (311)
 - **Purpose:** compare an earlier NASA RW3 discharge (prediction) with a held-out discharge: residual bias/RMSE and cutoff error.
-- **Key:** `:16 LAB_VERSION=1`, `:17 RUN_FORMAT`, `:18 CUTOFF_V=3.2`, `:19 NOMINAL_A=1.0`, `:21 DATA`, `:24 CREDIT`, `:27 NASA_RUNS` ('3', '5', '945'), `:46 Sample`, `:54 Trace` (`cutoff_s`), `:77 Comparison`, `:124 load_csv()`, `:158 reference_traces()`, `:171 compare()` (exact piecewise-linear integration), `:210 recipe()` (JSON export), `:282 load_run()`.
-- **Used by:** measured_battery_panel, package_smoke. **Tests:** test_measured_battery (14). Worked case: +236 s cutoff error, 31.8 mV RMSE.
+- **Key:** `:16 LAB_VERSION=1`, `:17 RUN_FORMAT`, `:18 CUTOFF_V=3.2`, `:19 NOMINAL_A=1.0`, `:21 DATA`, `:24 CREDIT`, `:27 NASA_RUNS` ('3', '5', '945'), `:46 Sample`, `:54 Trace` (`cutoff_s`), `:77 Comparison`, `:124 load_csv()`, `:158 reference_traces()`, `:171 compare()` (exact piecewise-linear integration), `:210 recipe()` (JSON export), `:281 load_run()` (trace names through `model.check_name()`, 255 characters).
+- **Used by:** measured_battery_panel, package_smoke. **Tests:** test_measured_battery (15). Worked case: +236 s cutoff error, 31.8 mV RMSE.
 
 ## Qt shell and panels (details in ui.md)
 | Module | Key anchors | Consumes | Tests |
