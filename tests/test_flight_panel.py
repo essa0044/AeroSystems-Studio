@@ -192,7 +192,8 @@ class FlightPanelTests(unittest.TestCase):
 
     def test_failed_run_shows_the_message_and_frees_the_controls(self):
         p = self.panel
-        with patch("aerostudio.flight_panel.run_flight", side_effect=RuntimeError("JSBSim exploded")):
+        with patch("aerostudio.flight_panel.run_flight", side_effect=RuntimeError("JSBSim exploded")), \
+                self.assertLogs("aerostudio.flight_panel", "ERROR"):
             p.run_button.click()
             self.wait_for_flight()
         self.assertEqual(p.status.text(), "JSBSim exploded")  # no earlier run, so no suffix
@@ -203,7 +204,8 @@ class FlightPanelTests(unittest.TestCase):
         p.duration.setValue(15)
         self.fly()
         self.assertIn("Run complete", p.status.text())
-        with patch("aerostudio.flight_panel.run_flight", side_effect=RuntimeError("second failure")):
+        with patch("aerostudio.flight_panel.run_flight", side_effect=RuntimeError("second failure")), \
+                self.assertLogs("aerostudio.flight_panel", "ERROR"):
             p.run_button.click()
             self.wait_for_flight()
         self.assertEqual(p.status.text(), "second failure The chart still shows the last completed run.")

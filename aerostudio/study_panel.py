@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFi
                                QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
-from . import charts, model
+from . import charts, crashes, model
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
 from .theme import CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_TEAL, button, caption, card, label, warn
@@ -38,9 +38,9 @@ class _Job(QRunnable):
         except (ValueError, ArithmeticError) as err:
             self.signals.done.emit(self.serial, None, str(err))
         except Exception:
-            # A defect, not a refused input: keep its traceback, and still free the panel (review finding SHELL-15).
+            # A defect, not a refused input: keep its traceback in the crash log, say where, and free the panel (SHELL-15).
             logging.getLogger(__name__).exception("Trade-study worker failed")
-            self.signals.done.emit(self.serial, None, UNEXPECTED)
+            self.signals.done.emit(self.serial, None, crashes.unexpected_error_message(UNEXPECTED))
         else:
             self.signals.done.emit(self.serial, result, "")
 

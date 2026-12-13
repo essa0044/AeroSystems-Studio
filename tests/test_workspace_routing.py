@@ -72,6 +72,7 @@ class WorkspaceRoutingTests(unittest.TestCase):
             patch("aerostudio.window.Studio") as studio,
             patch("aerostudio.theme.apply_theme"),
             patch("aerostudio.crashes.install_crash_handler"),
+            patch("aerostudio.crashes.install_log_handler"),
             patch.object(cli.sys, "argv", ["aerostudio", "--workspace", "library"]),
         ):
             rect = app.return_value.primaryScreen.return_value.availableGeometry.return_value

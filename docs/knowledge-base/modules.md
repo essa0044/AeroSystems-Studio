@@ -140,7 +140,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 ## Qt shell and panels (details in ui.md)
 | Module | Key anchors | Consumes | Tests |
 | --- | --- | --- | --- |
-| `__main__` (45) | `:8 main(*, on_ready)`; `:40` pool join | crashes, window, workspaces | test_workspace_routing, test_first_experiments, test_app_exit, startup_smoke |
+| `__main__` (46) | `:8 main(*, on_ready)` (installs the crash hook and the log handler); `:41` pool join | crashes, window, workspaces | test_workspace_routing, test_first_experiments, test_app_exit, startup_smoke |
 | `window` (333) | `:36 Studio`, `:162 bind()`, `:175 update_payload()`, `:189 show_workspace()`, `:204 start_experiment()`, `:245 changed()`, `:260 confirm_changes()`, `:301 open_project()`, `:310 save()`, `:329 closeEvent()` | every panel, model, guides | 11 test files |
 | `workspaces` (102) | `:5 Workspace`, `:21 DEFAULT_WORKSPACE='configuration'`, `:22 START_WORKSPACE='home'`, `:25 WORKSPACES`, `:102 WORKSPACES_BY_KEY` | — | indirect |
 | `editor` (328) | `:15 CGEnvelope`, `:51 Editor` (`:159 bind`, `:243 commit_pending`, `:287 install_component`) | model, viewport, library_panel | test_unsaved_edits, test_mass_properties_panel, test_systems_lab |
@@ -148,13 +148,13 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `experiments` (414) | `:30 Experiment` (`:36 capture()`), `:56 Plot`, `:154 Experiments` (`:286 show_fault_warning`, SC-07; `:293 run`, `:312 pin_run`, `:320 save_snapshot`, `:398 export_csv`) | model.simulate, science (`fixed`), theme (`signed`) | test_systems_lab, test_workbench |
 | `science` (363) | `:25 fixed()` (fixed-point readout; a value that rounds to zero shows as plain 0, SC-06), `:44 _balance()`, `:145 _power()`, `:265 ModelInspector` (Overview/Engineering/Equations; a fault after the run ends is a warning, and the run has no fault sample, SC-07) | model public bus/battery fns, battery_pool | test_science (9) |
 | `viewport` (473) | `:95 _aircraft()`, `:191 aircraft_faces()`, `:196 AircraftViewport` | theme | indirect |
-| `flight_panel` (566) | `:25 _FlightJob`, `:67 channel_values()`, `:129 FlightPanel` (`:323 set_payload`, `:394 start_comparison`, `:417 _launch`, `:544 _export`) | flight, flight_replay | test_flight_panel |
+| `flight_panel` (570) | `:26 _FlightJob` (an unexpected error is logged, SHELL-15), `:71 channel_values()`, `:133 FlightPanel` (`:327 set_payload`, `:398 start_comparison`, `:421 _launch`, `:548 _export`) | flight, flight_replay | test_flight_panel |
 | `flight_replay` (389) | `:17 cub_faces()`, `:93 _FlightView`, `:256 FlightReplay` (`:335 _seek`) | flight, viewport | test_flight_replay |
 | `survey_panel` (1190, largest) | `:69 _expected_errors()`, `:78 _scenario_warnings()`, `:110 BASELINE_LANE`, `:111 LANE_MATCH_M`, `:158 _TransectMap` (`:191 lane_lines()`: current and baseline planned lanes, a baseline lane within `LANE_MATCH_M` of a current one is not drawn again; the legend shows "Baseline lane" only when baseline lanes are drawn), `:423 _ErrorChart`, `:567 SurveyPanel` (`:811 _rebuild`, `:1008 _update_comparison`, `:1036 export_comparison`, `:1088 save_scenario`, `:1120 open_scenario`; the comparison readout labels the pooled peak/RMS and adds a per-aircraft line, `_describe_comparison()` `:1059`) | survey | test_survey_panel |
 | `library_panel` (292) | `:81 LibraryPanel` (`install_requested`) | catalogue.provenance, CATALOG | test_library_panel |
 | `load_panel` (380) | `:138 LoadPanel` (`:318 commit_pending`, `:329 _render_case`) | load_analysis | test_load_panel |
 | `feeder_panel` (199) | `:35 FeederPanel` (`:110 bind`, `:187 export_csv`) | dc_feeder | test_feeder_panel |
-| `study_panel` (404) | `:27 _Job` (an unexpected error is logged and still reported as a failure, SHELL-15), `:48 _Cell` (sorts by value; the Case cell holds the case's index, SHELL-20), `:62 _ResponsePlot`, `:124 StudyPanel` (table and chart in a splitter; `:275 start`, `:289 finish`, `:320 case_index`, `:373 import_trace`, `:391 export_zip`) | studies, science | test_study_panel |
+| `study_panel` (404) | `:27 _Job` (an unexpected error is logged to the crash log and reported with its location, SHELL-15), `:48 _Cell` (sorts by value; the Case cell holds the case's index, SHELL-20), `:62 _ResponsePlot`, `:124 StudyPanel` (table and chart in a splitter; `:275 start`, `:289 finish`, `:320 case_index`, `:373 import_trace`, `:391 export_zip`) | studies, science | test_study_panel |
 | `uncertainty_panel` (503) | `:39 _Rows`, `:90 _Job`, `:111 _BandPlot` (draws through `charts`), `:196 RecordPredictionDialog`, `:242 UncertaintyPanel` (`prediction_saved`, `:434 record_prediction`) | uncertainty, predictions, charts, theme | test_uncertainty_panel, test_prediction_panel |
 | `prediction_panel` (358) | `:38 _Rerun`, `:57 AttachMeasurementDialog`, `:160 PredictionPanel` (`:223 open_record`, `:303 _check_reproduction`, `:330 attach`) | predictions, uncertainty | test_prediction_panel |
 | `aero_lab_panel` (512) | `:25 HOLDOUT_RE`, `HOLDOUT_ALPHA_DEG`, `:29 holdout_check()` (lru_cached; computes the inspector's hold-out text from the data, ENG-TEST-1), `:41 PolarPlot`, `:191 AeroLabPanel` (`:287 reset`, `:369 update_case`, `:478 export_curve`) | aero_lab | test_aero_lab (32) |
@@ -165,7 +165,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `theme` (211) | `:12 UI_FONTS`, `:15 ui_font()`, `:32 signed()`, `:38 bearing()`, `:45 ChartStyle`, `:57 CHART`, `:58 CHART_DARK`, `:113 PALETTE`, `:131 theme_palette()`, `:139 apply_theme()` | — | test_theme |
 | `guides` (129) | `:11 ROOT` (repo root, outside package: SHELL-08), `:12 GUIDES`, `:32 Guides` | — | test_help_menu, test_desktop_integration |
 | `help_menu` (35) | `:13 install_help_menu()` (F1, licences, About) | guides | test_help_menu |
-| `crashes` (99) | `:16 _log_directory()`, `:23 _write_crash_log()` (256 KiB, rotate .1), `:66 install_crash_handler()` (no dialog offscreen or off the GUI thread) | — | test_crashes |
+| `crashes` (152) | `:18 _log_directory()`, `:25 _write_crash_log()` (256 KiB, rotate .1), `:68 install_crash_handler()` (no dialog offscreen or off the GUI thread), `:108 _LogHandler` (writes each ERROR record with a traceback to crash.log and echoes every record to stderr; safe on pool threads, SHELL-15), `:134 install_log_handler()` (idempotent; only `__main__` calls it), `:145 unexpected_error_message()` (a panel's message plus where this thread's last traceback was saved) | — | test_crashes |
 
 ## Test and tool helpers
 | File | Anchors | Role |

@@ -40,7 +40,7 @@
 | test_workspace_names (2) | the architecture node tooltip and the README workspace table use the names in `WORKSPACES` (SHELL-19) |
 | test_charts (35) | nice ticks, labels, padding, layout, per-chart rendering, including the uncertainty and measured-battery charts and their empty states |
 | test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
-| test_crashes (6) | headless log, rotation, worker thread, KeyboardInterrupt, slot exceptions |
+| test_crashes (9) | headless log, rotation, worker thread, KeyboardInterrupt, slot exceptions; the log handler writes only errors with a traceback and installs once, the study, uncertainty and reproduction workers name the log from a pool thread, and the flight worker logs an unexpected error and keeps its message (SHELL-15) |
 | test_systems_lab (19) | no-battery charge display (SC-05), chart click mapping, plain-text names (SHELL-17), zero-rounding readouts and the Architecture margin with and without a real deficit (SC-06); a fault set after the run ends shows a warning and the run is nominal, and the component editor takes a non-breaking space in a name but not a control character (SC-07) |
 | test_workbench (7) | accessible names, edits, pinned comparison, save/reopen, snapshots |
 | test_unsaved_edits (5) / test_project_dialogs (12) | SHELL-01 typed edits; real New/Open/Save/Close dialogs (SHELL-11); project names follow the project file's rule and messages (SC-07) |

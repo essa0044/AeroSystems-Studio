@@ -1,6 +1,8 @@
 """Report uncaught desktop exceptions in a local log and, when available, Qt."""
 
+import logging
 import sys
+import threading
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
@@ -97,3 +99,54 @@ def install_crash_handler():
             showing_dialog = False
 
     sys.excepthook = report
+
+
+# Where the log handler saved the record last logged on each thread, for that thread's next panel message.
+_logged = threading.local()
+
+
+class _LogHandler(logging.Handler):
+    """Save each error that Studio's loggers record with a traceback in the crash log (SHELL-15).
+
+    Background workers log their unexpected failures, and the windowed Windows build has no console to keep
+    them. Every record also goes to stderr when there is one, as logging's last-resort handler did. Workers
+    log on pool threads, so the handler touches no widget; logging's handler lock writes one record at a
+    time, and the log's lock file keeps it apart from the exception hook and other Studio processes.
+    """
+
+    def __init__(self):
+        super().__init__(logging.WARNING)
+        self.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+
+    def emit(self, record):
+        _logged.status = None
+        try:
+            details = self.format(record) + "\n"
+            if record.levelno >= logging.ERROR and record.exc_info and record.exc_info[0] is not None:
+                _logged.status = _write_crash_log(details)
+                details += _logged.status + "\n"
+            if sys.stderr is not None:
+                sys.stderr.write(details)
+        except Exception:
+            self.handleError(record)
+
+
+def install_log_handler():
+    """Install the log handler on Studio's loggers once, at start-up; a repeat call returns the same handler."""
+    logger = logging.getLogger("aerostudio")
+    for handler in logger.handlers:
+        if isinstance(handler, _LogHandler):
+            return handler
+    handler = _LogHandler()
+    logger.addHandler(handler)
+    return handler
+
+
+def unexpected_error_message(text="An unexpected solver error occurred."):
+    """Return `text` and where the traceback just logged on this thread was saved, for a panel to show."""
+    status = getattr(_logged, "status", None)
+    _logged.status = None
+    if status is None:
+        return text
+    location = status.replace("\n", " ")
+    return f"{text} {location}."

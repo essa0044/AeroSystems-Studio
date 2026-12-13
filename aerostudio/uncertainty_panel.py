@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QHeaderView, QPlainTextEdit, QScrollArea, QSpinBox, QTableView, QVBoxLayout, QWidget,
 )
 
-from . import charts, model, predictions
+from . import charts, crashes, model, predictions
 from .theme import CHART_TEAL, button, caption, card, label, plain_tooltip, warn
 from .uncertainty import (
     DEFAULT_SAMPLES, MAX_SAMPLES, MAX_SCALE, MIN_SAMPLES, OUTCOMES, assumptions_for, run_uncertainty,
@@ -103,7 +103,7 @@ class _Job(QRunnable):
             self.signals.done.emit(self.serial, None, str(err))
         except Exception:
             logging.getLogger(__name__).exception("Ensemble worker failed")
-            self.signals.done.emit(self.serial, None, "An unexpected solver error occurred.")
+            self.signals.done.emit(self.serial, None, crashes.unexpected_error_message())
         else:
             self.signals.done.emit(self.serial, result, "")
 

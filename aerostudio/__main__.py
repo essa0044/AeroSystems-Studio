@@ -12,9 +12,10 @@ def main(*, on_ready=None):
                         help="workspace to open at startup")
     args = parser.parse_args()
 
-    from .crashes import install_crash_handler
+    from .crashes import install_crash_handler, install_log_handler
 
     install_crash_handler()
+    install_log_handler()
 
     from PySide6.QtCore import QThreadPool
     from PySide6.QtWidgets import QApplication

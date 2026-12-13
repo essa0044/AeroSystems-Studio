@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from . import predictions
+from . import crashes, predictions
 from .theme import button, caption, card, label, warn
 from .uncertainty import OUTCOMES
 from .uncertainty_panel import RECORD_FILTER, _note, _table
@@ -49,7 +49,7 @@ class _Rerun(QRunnable):
             self.signals.done.emit(self.serial, None, str(err))
         except Exception:
             logging.getLogger(__name__).exception("Reproduction worker failed")
-            self.signals.done.emit(self.serial, None, "An unexpected solver error occurred.")
+            self.signals.done.emit(self.serial, None, crashes.unexpected_error_message())
         else:
             self.signals.done.emit(self.serial, result, "")
 

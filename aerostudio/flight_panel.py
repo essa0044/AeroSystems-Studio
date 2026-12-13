@@ -2,6 +2,7 @@
 
 import csv
 import io
+import logging
 
 from PySide6.QtCore import QIODevice, QObject, QPointF, QRectF, QRunnable, QSaveFile, Qt, QThreadPool, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
@@ -35,7 +36,10 @@ class _FlightJob(QRunnable):
             result = run_flight(self.case)
             if self.comparison is not None:
                 other = run_flight(self.comparison)
+        except (ValueError, ArithmeticError) as exc:
+            self.signals.failed.emit(str(exc))
         except Exception as exc:
+            logging.getLogger(__name__).exception("Trainer flight worker failed")
             self.signals.failed.emit(str(exc))
         else:
             if self.comparison is None:

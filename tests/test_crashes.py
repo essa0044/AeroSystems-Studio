@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 import unittest
@@ -11,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QRunnable, Qt, QThreadPool, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox, QTextEdit
 
-from aerostudio import crashes
+from aerostudio import crashes, flight_panel, prediction_panel, study_panel, uncertainty_panel
 
 
 class CrashHandlerTests(unittest.TestCase):
@@ -155,3 +156,72 @@ class CrashHandlerTests(unittest.TestCase):
         self.assertTrue(observed["copy_enabled"])
         self.assertTrue(observed["copy_shortcut"])
         previous.assert_called_once()
+
+
+class WorkerLogTests(unittest.TestCase):
+    """Worker failures reach the crash log, which the windowed Windows build keeps (SHELL-15)."""
+
+    def setUp(self):
+        self.app = QApplication.instance() or QApplication([])
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.log_path = Path(tmp.name) / "AeroSystems Studio" / "crash.log"
+        directory = patch.object(crashes, "_log_directory", return_value=self.log_path.parent)
+        directory.start()
+        self.addCleanup(directory.stop)
+        stderr = patch.object(sys, "stderr", new_callable=StringIO)
+        self.stderr = stderr.start()
+        self.addCleanup(stderr.stop)
+        self.handler = crashes.install_log_handler()
+        self.addCleanup(logging.getLogger("aerostudio").removeHandler, self.handler)
+
+    def test_errors_logged_with_a_traceback_reach_the_crash_log_once(self):
+        self.assertIs(crashes.install_log_handler(), self.handler)
+        self.assertEqual([type(h) for h in logging.getLogger("aerostudio").handlers], [type(self.handler)])
+        log = logging.getLogger("aerostudio.study_panel")
+        log.error("An error without a traceback")
+        try:
+            raise KeyError("ambient_c")
+        except KeyError:
+            log.warning("A warning with a traceback", exc_info=True)
+            log.exception("Trade-study worker failed")
+
+        text = self.log_path.read_text(encoding="utf-8")
+        self.assertEqual(text.count("Traceback (most recent call last)"), 1)
+        self.assertIn("aerostudio.study_panel: Trade-study worker failed", text)
+        self.assertIn("KeyError: 'ambient_c'", text)
+        self.assertNotIn("A warning", text)
+        # A console run still shows every record, as logging's last-resort handler did.
+        self.assertIn("An error without a traceback", self.stderr.getvalue())
+        self.assertIn(str(self.log_path), self.stderr.getvalue())
+
+    def test_unexpected_worker_failures_say_where_the_traceback_was_saved(self):
+        messages = []
+        jobs = (("aerostudio.study_panel.run_study", study_panel._Job(None, None, 1)),
+                ("aerostudio.uncertainty_panel.run_uncertainty", uncertainty_panel._Job(1, None, (8, 1, 1.0))),
+                ("aerostudio.predictions.rerun", prediction_panel._Rerun(1, None)))
+        pool = QThreadPool()
+        for target, job in jobs:
+            job.signals.done.connect(lambda serial, result, error: messages.append(error))
+            with patch(target, side_effect=KeyError("ambient_c")):
+                pool.start(job)
+                pool.waitForDone()
+        self.app.processEvents()
+
+        expected = f"An unexpected solver error occurred. Crash log saved locally to {self.log_path}."
+        self.assertEqual(messages, [expected] * 3)
+        self.assertEqual(self.log_path.read_text(encoding="utf-8").count("KeyError: 'ambient_c'"), 3)
+
+    def test_flight_worker_logs_an_unexpected_failure_and_keeps_its_message(self):
+        failures = []
+        job = flight_panel._FlightJob(None)
+        job.signals.failed.connect(failures.append)
+        for error in (KeyError("pitch_deg"), ValueError("Choose a whole number of seconds between 15 and 90.")):
+            with patch("aerostudio.flight_panel.run_flight", side_effect=error):
+                job.run()
+
+        self.assertEqual(failures, ["'pitch_deg'", "Choose a whole number of seconds between 15 and 90."])
+        log = self.log_path.read_text(encoding="utf-8")
+        self.assertIn("aerostudio.flight_panel: Trainer flight worker failed", log)
+        self.assertIn("KeyError: 'pitch_deg'", log)
+        self.assertNotIn("ValueError", log)
