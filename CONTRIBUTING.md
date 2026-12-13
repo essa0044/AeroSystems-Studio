@@ -44,6 +44,10 @@ CI also starts Studio from source on Windows and Ubuntu. The check opens the two
 python tests/startup_smoke.py
 ```
 
+### README screenshots
+
+The two README images, `docs/airfoil-lab.png` and `docs/cessna-replay.png`, are rendered from the real Studio window on Qt's offscreen platform, not captured by hand. From the repository root with the project environment active, run `python tools/screenshots.py`. It writes both files to `docs/`, 1440 pixels wide (the replay is taller, so its altitude chart fits), and prints the UI font it used. `--out DIR` changes the folder, `--only NAME` renders one image, and `--font-dir DIR` sets `QT_QPA_FONTDIR` for a reproducible render. A local run uses your machine's fonts. The Windows job of the Check Studio workflow also renders the images and uploads them as the `readme-screenshots-windows` artifact (kept for 14 days), which shows Segoe UI, the font Windows users see. Download that artifact, copy the PNGs into `docs/` and commit them. Check that the alt text in `README.md` still describes each image.
+
 ### Lint
 
 CI checks the code with [ruff](https://docs.astral.sh/ruff/) in a separate Ubuntu job. `ruff.toml` selects ruff's long-standing default rules, pycodestyle errors E4, E7 and E9 and Pyflakes F. They catch syntax errors, undefined names, unused imports and variables, and similar slips. Ruff does not check or change formatting here. Run it from the repository root before you push:

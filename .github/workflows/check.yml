@@ -41,6 +41,18 @@ jobs:
         if: ${{ !cancelled() && steps.suite.conclusion != 'skipped' }}
         timeout-minutes: 5
         run: python -X faulthandler tests/startup_smoke.py
+      # Release screenshots show Segoe UI, the font Windows users see. Linux fonts differ.
+      - name: Render the README screenshots
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tools/screenshots.py --out readme-screenshots
+      - name: Upload the README screenshots
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: readme-screenshots-windows
+          path: readme-screenshots
+          retention-days: 14
   # A separate job, so that a lint or coverage failure cannot hide the test results.
   lint-and-coverage:
     runs-on: ubuntu-24.04

@@ -1,7 +1,7 @@
 # Tests, CI and coverage
 
 ## 1. How the suite runs
-- Framework: stdlib `unittest`, 45 files `tests/test_*.py`, **423 tests**. No pytest and no conftest.
+- Framework: stdlib `unittest`, 46 files `tests/test_*.py`, **426 tests**. No pytest and no conftest.
 - **Runner** `tests/run_desktop_suite.py:14 main()`: sets `QT_QPA_PLATFORM=offscreen` (default), puts the repo root on `sys.path`, creates **one shared `QApplication([])`** and runs `unittest.defaultTestLoader.discover("tests")` with verbosity 2. In `finally` it calls `QThreadPool.globalInstance().waitForDone()`, `app.processEvents()`, `gc.collect()`, `sendPostedEvents(DeferredDelete)` and `app.shutdown()`. The shutdown happens before interpreter teardown (commit 49f6897). Tests reuse it via `QApplication.instance() or QApplication([])` in `setUpClass`.
 - **Working directory:** `test_regression_values` resolves `examples/` from `__file__`, so it runs from any directory. Only the `test_studies` CLI-rerun test (a subprocess with no `cwd`) still depends on the working directory, so run the suite from the repo root.
 - Single module: `python -m unittest tests.test_survey -v` from the root, with the project environment active. Some files also run directly (`unittest.main()` at the bottom; test_survey was fixed in 28869f1).
@@ -36,6 +36,7 @@
 | test_measured_battery (14) | provenance, held-out errors, instructor values, CSV formats (SC-16/17), exports and credit (ENG-LIC-2), panel import/export |
 | test_csv_import (33) | decode, read_header, uses_decimal_comma, reading, pinned thousands-separator behaviour |
 | test_widget_attributes (3) | no Studio widget hides a Qt method |
+| test_screenshots (3) | Runs `tools/screenshots.py` in its own process into a temp dir: a clean exit, one `wrote` line per shot and the font line, and both README shots at their per-shot sizes, not blank; about 3 s (SHELL-12). A subprocess because the script applies the theme to its application, which would restyle every later test's widgets; the script joins the thread pool before exit, as `__main__` does (SHELL-23) |
 | test_workspace_names (2) | the architecture node tooltip and the README workspace table use the names in `WORKSPACES` (SHELL-19) |
 | test_charts (35) | nice ticks, labels, padding, layout, per-chart rendering, including the uncertainty and measured-battery charts and their empty states |
 | test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
@@ -48,7 +49,7 @@
 No test imports `viewport`, `home_panel` or `help_menu` directly (`workspaces` is imported only by test_workspace_names). They are covered through other modules and `window`.
 
 ## 4. CI (`.github/workflows/check.yml`)
-- `check` matrix: windows-latest and ubuntu-24.04, `fail-fast: false` (SHELL-24), Python 3.12, `QT_QPA_PLATFORM=offscreen`. Linux installs libegl1 libgl1 libxkbcommon0. Steps: `pip install -r requirements.txt`; `python -X faulthandler tests/run_desktop_suite.py`; on a signal death (status ≥128) on Linux, rerun under gdb with `thread apply all bt`; then `tests/startup_smoke.py` (5 min timeout).
+- `check` matrix: windows-latest and ubuntu-24.04, `fail-fast: false` (SHELL-24), Python 3.12, `QT_QPA_PLATFORM=offscreen`. Linux installs libegl1 libgl1 libxkbcommon0. Steps: `pip install -r requirements.txt`; `python -X faulthandler tests/run_desktop_suite.py`; on a signal death (status ≥128) on Linux, rerun under gdb with `thread apply all bt`; then `tests/startup_smoke.py` (5 min timeout). On Windows only, then `tools/screenshots.py --out readme-screenshots` and an `actions/upload-artifact@v4` upload named `readme-screenshots-windows` (14 days), so release images show Segoe UI (SHELL-12).
 - `lint-and-coverage` (ubuntu-24.04): `pip install -r requirements.txt -r requirements-dev.txt`; `ruff check --output-format=github .`; `coverage run tests/run_desktop_suite.py` + `coverage report`.
 - **Coverage floor 93%** (`.coveragerc`: `source = aerostudio`, `core = sysmon` so Qt worker threads count, `fail_under = 93`). Coverage was 95% (about 440 of 8,988 statements missed) when this KB was built. The floor was set at 94.9 − 1, rounded down. Raise it as coverage grows.
 - Ruff: `ruff.toml` selects E4, E7, E9 and F only, with target py312. The formatter is **not** adopted (an owner decision; see SHELL-11 in the roadmap review log).

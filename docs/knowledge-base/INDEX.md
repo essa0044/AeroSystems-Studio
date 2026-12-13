@@ -7,7 +7,7 @@ This is a token-efficient map of the code for people and their Codex/Claude agen
 | --- | --- |
 | Built from | `claude/phase1-stabilisation` @ `372bbee7d69e6ca79497cc7ea1f97e7bc2696ccd` (2026-12-13) |
 | Verified at build | 340 tests OK, start-up smoke OK, ruff clean (tests.md §6) |
-| Refreshed | 2026-12-13: cards updated for ENG-STR-2, ENG-STR-3, ENG-TEST-1, SHELL-16, SHELL-09, FS-7, FS-9, SC-06 and SHELL-19; 423 tests OK, ruff clean, 95% coverage |
+| Refreshed | 2026-12-13: cards updated for ENG-STR-2, ENG-STR-3, ENG-TEST-1, SHELL-16, SHELL-09, FS-7, FS-9, SC-06, SHELL-19, SHELL-12 and SHELL-22; 426 tests OK, ruff clean, 95% coverage |
 | Files | INDEX.md, [BOARD.md](BOARD.md) (who is doing what), modules.md, domain.md, ui.md, tests.md, graph_semantic.json (hand-edited), kg.py. `graph.json` is generated and not committed |
 | Branches | Committed on `claude/roadmap-phase-1` and `claude/phase1-stabilisation`. On `claude/roadmap-phase-1` it also describes code that arrives with PR #4 (prediction records 3.1 and the fixes in [next steps](../next-steps.md#where-the-work-is)) |
 
@@ -30,6 +30,7 @@ Setup is in [README → run from source](../../README.md#download-or-run-from-so
 | Full suite (as CI; about 25 s) | `python tests/run_desktop_suite.py` (CI adds `-X faulthandler` and `QT_QPA_PLATFORM=offscreen`) |
 | One test module | `python -m unittest tests.test_model -v` |
 | Start-up smoke | `python tests/startup_smoke.py` |
+| README screenshots | `python tools/screenshots.py [--out DIR] [--only NAME ...] [--font-dir DIR]` (default `--out docs/`; CI artifact `readme-screenshots-windows`) |
 | Lint (E4, E7, E9, F) | `python -m ruff check .` |
 | Coverage (floor 93%) | `python -X faulthandler -m coverage run tests/run_desktop_suite.py` then `python -m coverage report` |
 | Repeat an exported study | `python -m aerostudio.studies aircraft.json study.json out.zip` |
@@ -51,10 +52,11 @@ Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. Run tests f
 | `aerostudio/data/` | `equipment.json` (30 catalogue entries, 16 sources). `measured-battery-reference.csv` (NASA RW3 runs 3, 5, 945). `uiuc_e387/` (E387C.DRG + GPL.TXT, MANIFEST.TXT, README03.TXT) |
 | `aerostudio/assets/` | SVG arrows and check mark, home preview PNGs |
 | `examples/` | Projects: survey-nominal (schema 1), survey-generator-outage (1), instrumentation-bench (1), two-bus-survey (2), battery-temperature-bench (2), cg-loading-bench (2). Survey scenario: survey-crosswind-comparison (survey schema 1) |
-| `tests/` | 45 `test_*.py` (423 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
+| `tests/` | 46 `test_*.py` (426 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
+| `tools/` | `screenshots.py` renders the README screenshots from the real Studio window (offscreen, 1440×900 and 1440×1080) |
 | `tools/windows/` | PyInstaller `studio.spec`, `studio_boot.py`, `package_smoke.py` (`--package-smoke`), pinned build requirements |
 | `docs/` | User guides, `roadmap.md`, `next-steps.md`, `review-2026-12.md`, `market-study.md`, `model-evidence.md`, this KB |
-| `.github/workflows/` | `check.yml` (suite and smoke on Windows and Ubuntu; lint and coverage job), `windows-package.yml` |
+| `.github/workflows/` | `check.yml` (suite and smoke on Windows and Ubuntu, plus the Windows-only `readme-screenshots-windows` artifact; lint and coverage job), `windows-package.yml` |
 
 ## Graph conventions (`kg.py`, `graph.json`)
 Node ids: `mod:aerostudio.model`, `cls:aerostudio.model.Project`, `fn:aerostudio.model.simulate`, `fn:mod.Class.method`, `const:…`, `test:tests/test_x.py`, `doc:docs/x.md`, `data:path`, `item:SC-15` / `item:3.3`, `concept:…`. Edges: `imports` (module→module), `tests` (test→module), `calls`/`reads` (a module uses another module's function or class / constant; ast-derived at module level, plus hand-written function-level calls), `defines`, `implements` (code site → roadmap item or finding: the fix or defect location; status is in the roadmap log), `documents`, `writes` (function → file-format concept), `depends_on`, `blocks`.

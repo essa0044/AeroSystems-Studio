@@ -8,6 +8,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 
 ### Added
 
+- `tools/screenshots.py` renders the README screenshots from the real Studio window on the offscreen platform, and the Windows check uploads them as the `readme-screenshots-windows` artifact (SHELL-12).
 - **Prediction records (3.1).** **Record prediction…** in Uncertainty saves the displayed ensemble as a JSON record before a test. The record holds the aircraft, seed, sample count and spread, each sampled input range with its evidence basis, and all four outcome bands with units. The SHA-256 of the canonical prediction detects edits. The new **Predictions** workspace attaches values typed by the student and chains each one to the previous hash. It compares each value with its band and reports the predicted median minus the measured value. Opening a record re-runs the ensemble in the background and reports whether it reproduces exactly, within floating-point rounding or not at all, or why it cannot re-run. A new ensemble version number, which AGENTS.md says to increase when ensemble results change, lets old records detect a changed method. [Prediction records guide](docs/prediction-records.md)
 - **CG envelope and pitch inertia (2.4).** Configuration reports signed CG margin and pitch inertia as equipment moves. The model inspector breaks down the moments of individual installations. The bundled loading bench starts exactly at the synthetic airframe’s aft limit. [Worked loading experiment](docs/mass-properties.md)
 - **First experiments.** The home screen launches the trainer comparison, crosswind survey and cold-battery endurance exercises, with a shortcut to the Measured Battery Lab. [First experiments](docs/first-experiments.md)
@@ -73,6 +74,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - The Uncertainty band chart and the Measured battery discharge chart now use the shared chart axes: round ticks, axis titles with units, the chart surface, theme colours and an empty state. The lab's one-page PDF report draws the same chart, with terminal voltage over the predicted − measured residual on one labelled time axis (SHELL-09).
 - Readouts no longer show a negative zero or floating-point residue (for example −0 W or 1e-15 W) for values that round to zero, including the Architecture generation margin, which no longer turns red for such a residue (SC-06, display only).
 - The architecture node tooltip, the user guides and the README workspace table use the workspace and menu names the app shows (SHELL-19). Tests check the tooltip and the README table against the workspace registry.
+- The README screenshots show the current Studio (15 workspaces, v0.3.0), and the unused `docs/workbench.png` is gone (SHELL-12). AGENTS.md and CONTRIBUTING.md give the workspace-naming and screenshot rules (SHELL-22).
 
 ### Tests
 
