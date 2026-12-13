@@ -27,6 +27,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
 | SC-09 one atomic writer that keeps file modes; SC-08 `"basis": "project override"` in exported evidence | `orchestrator` | `main` | `aerostudio/model.py` (`save_project` only), `aerostudio/studies.py` (export), `aerostudio/predictions.py` (`_write` only), a shared writer, their tests | queued after SHELL-15/20 | 2026-12-13 |
 | SC-07 load errors name the component, plain schema messages, names checked by Unicode category, late faults warn in the UI | `orchestrator` | `main` | `aerostudio/model.py` (loading and validation), the panel that shows the warning, their tests | queued after SC-09/08 | 2026-12-13 |
+| SHELL-02 and ENG-LIC-1: all-rights-reserved LICENSE, notices, Windows spec, licence test | `orchestrator` | `main` | `LICENSE`, `docs/third-party-notices.md`, `tools/windows/studio.spec`, new `tests/test_licence.py` | in progress | 2026-12-13 |
 
 ## Up next (unclaimed)
 
