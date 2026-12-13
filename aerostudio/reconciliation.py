@@ -1489,7 +1489,7 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
                              f"are not checked. {' '.join(outcome.reasons)}")
         elif outcome.status == "not reproduced":
             found.append(f"{item.id}: re-running its ensemble does not reproduce the record. {outcome.message}")
-        elif statuses.get(item.id) == "not run" and exporter != current_versions():
+        elif outcome.status == "reproduced" and statuses.get(item.id) == "not run" and exporter != current_versions():
             skipped.add(item.id)
             notes.append(f"{item.id} was re-run here and reproduces its record; the exporting Studio "
                          f"{exporter['studio']} (solver {exporter['solver']}, ensemble {exporter['ensemble']}) could "

@@ -775,6 +775,11 @@ class BundleTests(unittest.TestCase):
         code, out, err = self.run_main(self.folder / "later-C1.zip")
         self.assertEqual((code, err), (0, ""))
         self.assertIn(f"Note: {note}", out)
+        # Checked without re-running, nothing was re-run here, so C1 is unchecked and no note says it reproduces.
+        check = reconciliation.check_bundle(reconciliation.read_bundle(self.folder / "later-C1.zip"), rerun=False)
+        self.assertEqual((check.exit_code, check.differences, check.notes), (2, (), ()))
+        self.assertEqual(check.unchecked, ("The ensembles were not re-run, so reproduction and input rankings are not "
+                                           "checked.",))
         # A re-run here that does not reproduce stays a difference: C2's band was edited.
         check = self.check(self.folder / "later.zip")
         self.assertEqual((check.exit_code, check.notes), (1, (note,)))
