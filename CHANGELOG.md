@@ -69,6 +69,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - The Aerodynamics polar CSV records where its numbers come from. Every row adds the air density, dynamic viscosity, temperature, Mach number, aspect ratio and the row's geometric angle, the Reynolds numbers of the two tunnel runs blended for the curve, the Studio version, and the name and SHA-256 of the bundled data file. Each new column name ends in its unit, as in the other exports. The existing columns and their values are unchanged, and the new ones follow them. The aerodynamics guide gives the data file's SHA-256 beside the archive hashes (ENG-AERO-8).
 - The Structures panel's width and depth inputs no longer replace `QWidget.width()` and `depth()` (ENG-STR-3).
 - The model inspector, the Architecture workspace and the home screen no longer hide Qt methods behind attributes named `depth`, `scroll` and `actions` (SHELL-16).
+- The Uncertainty band chart and the Measured battery discharge chart now use the shared chart axes: round ticks, axis titles with units, the chart surface, theme colours and an empty state. The lab's one-page PDF report draws the same chart, with terminal voltage over the predicted − measured residual on one labelled time axis (SHELL-09).
 
 ### Tests
 

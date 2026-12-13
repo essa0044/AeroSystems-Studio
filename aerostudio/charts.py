@@ -156,13 +156,15 @@ def text_row(bounds, metrics, index):
     return QRectF(bounds.left() + PAD, bounds.top() + TOP + index * (line + ROW_GAP), bounds.width() - 2 * PAD, line)
 
 
-def plot_rect(bounds, metrics, y, rows=0):
+def plot_rect(bounds, metrics, y, rows=0, below=2):
     """The plot rectangle in bounds, below the title row and `rows` more rows of text, with room on the left
-    for the y tick labels and below for the x tick labels and the x-axis title. Its edges fall on whole
-    pixels, so a line along an edge, such as a full battery at 100 %, stays crisp."""
+    for the y tick labels and below for the x tick labels and the x-axis title (`below` rows of text: 0 for a
+    chart stacked above another on the same x axis, which draws them once). Its edges fall on whole pixels,
+    so a line along an edge, such as a full battery at 100 %, stays crisp."""
     line = metrics.height()
     top = math.ceil(text_row(bounds, metrics, rows).bottom() + PLOT_GAP + line / 2)
-    height = max(10.0, math.floor(bounds.bottom() - 2 * line - 2 * LABEL_GAP) - top)
+    room = below * line + 2 * LABEL_GAP if below else LABEL_GAP
+    height = max(10.0, math.floor(bounds.bottom() - room) - top)
     y = _fitted(y, height, Y_SPACING)
     widest = max((metrics.horizontalAdvance(text) for text in tick_labels(y.ticks, y.plus)), default=0.0)
     left = math.ceil(bounds.left() + PAD + widest + LABEL_GAP)
@@ -175,8 +177,8 @@ def fit(bounds, rect, x, y):
                  _fitted(y, rect.height(), Y_SPACING))
 
 
-def layout(bounds, metrics, x, y, rows=0):
-    return fit(bounds, plot_rect(bounds, metrics, y, rows), x, y)
+def layout(bounds, metrics, x, y, rows=0, below=2):
+    return fit(bounds, plot_rect(bounds, metrics, y, rows, below), x, y)
 
 
 def begin(painter, widget, style=CHART):
@@ -187,16 +189,26 @@ def begin(painter, widget, style=CHART):
     return metrics(widget)
 
 
+def begin_area(painter, area, font, style=CHART):
+    """begin() for a chart painted into a rectangle of any paint device, such as a report page: `area` is
+    filled with the chart surface and `font` is the chart font. Returns the font metrics."""
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setFont(font)
+    painter.fillRect(QRectF(area), QColor(style.background))
+    return QFontMetricsF(font, painter.device())
+
+
 def _crisp(painter, value):
     """A coordinate on the middle of a device pixel, so one-pixel lines stay sharp at any display scale."""
     ratio = painter.device().devicePixelRatioF()
     return (math.floor(value * ratio) + 0.5) / ratio
 
 
-def draw_axes(painter, frame, metrics, style=CHART, title=None):
+def draw_axes(painter, frame, metrics, style=CHART, title=None, x_labels=True):
     """Grid, plot frame, zero line, tick labels and both axis titles.
 
-    The y-axis title fills the title row above the plot, or `title` does when a chart adds to it.
+    The y-axis title fills the title row above the plot, or `title` does when a chart adds to it. With
+    x_labels False the x tick labels and title are left out (lay the chart out with below=0).
     """
     r, line = frame.rect, metrics.height()
     left, top, right, bottom = (_crisp(painter, v) for v in (r.left(), r.top(), r.right(), r.bottom()))
@@ -218,13 +230,15 @@ def draw_axes(painter, frame, metrics, style=CHART, title=None):
         painter.drawText(QRectF(frame.bounds.left(), frame.py(tick) - line / 2,
                                 r.left() - LABEL_GAP - frame.bounds.left(), line),
                          Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, text)
-    for tick, text in zip(frame.x.ticks, tick_labels(frame.x.ticks, frame.x.plus)):
-        width = metrics.horizontalAdvance(text) + 4
-        x = min(max(frame.px(tick) - width / 2, frame.bounds.left()), frame.bounds.right() - width)  # stay inside
-        painter.drawText(QRectF(x, r.bottom() + LABEL_GAP, width, line), Qt.AlignmentFlag.AlignCenter, text)
+    if x_labels:
+        for tick, text in zip(frame.x.ticks, tick_labels(frame.x.ticks, frame.x.plus)):
+            width = metrics.horizontalAdvance(text) + 4
+            x = min(max(frame.px(tick) - width / 2, frame.bounds.left()), frame.bounds.right() - width)  # stay inside
+            painter.drawText(QRectF(x, r.bottom() + LABEL_GAP, width, line), Qt.AlignmentFlag.AlignCenter, text)
+        painter.setPen(QColor(style.title))
+        painter.drawText(QRectF(r.left(), r.bottom() + LABEL_GAP + line, r.width(), line),
+                         Qt.AlignmentFlag.AlignCenter, frame.x.title)
     painter.setPen(QColor(style.title))
-    painter.drawText(QRectF(r.left(), r.bottom() + LABEL_GAP + line, r.width(), line),
-                     Qt.AlignmentFlag.AlignCenter, frame.x.title)
     row = text_row(frame.bounds, metrics, 0)
     painter.drawText(row, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                      metrics.elidedText(frame.y.title if title is None else title, Qt.TextElideMode.ElideRight,

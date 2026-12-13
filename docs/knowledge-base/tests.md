@@ -36,7 +36,7 @@
 | test_measured_battery (14) | provenance, held-out errors, instructor values, CSV formats (SC-16/17), exports and credit (ENG-LIC-2), panel import/export |
 | test_csv_import (33) | decode, read_header, uses_decimal_comma, reading, pinned thousands-separator behaviour |
 | test_widget_attributes (3) | no Studio widget hides a Qt method |
-| test_charts (29) | nice ticks, labels, padding, layout, per-chart rendering |
+| test_charts (35) | nice ticks, labels, padding, layout, per-chart rendering, including the uncertainty and measured-battery charts and their empty states |
 | test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
 | test_crashes (6) | headless log, rotation, worker thread, KeyboardInterrupt, slot exceptions |
 | test_systems_lab (13) | no-battery charge display (SC-05), chart click mapping, plain-text names (SHELL-17) |

@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
     QHeaderView, QPlainTextEdit, QScrollArea, QSpinBox, QTableView, QVBoxLayout, QWidget,
 )
 
-from . import predictions
-from .theme import button, caption, card, label, plain_tooltip, warn
+from . import charts, predictions
+from .theme import CHART_TEAL, button, caption, card, label, plain_tooltip, warn
 from .uncertainty import (
     DEFAULT_SAMPLES, MAX_SAMPLES, MAX_SCALE, MIN_SAMPLES, OUTCOMES, assumptions_for, run_uncertainty,
 )
@@ -115,10 +115,14 @@ class _BandPlot(QWidget):
         self.setAccessibleName("Ensemble time history")
         self.median = self.band = None
         self.message = ""
+        self.title, self.unit = "", ""
+
+    def axis_titles(self):
+        return "Time (min)", f"{self.title} ({self.unit})"
 
     def set_series(self, times, series, title, unit, message):
         self.median = self.band = None
-        self.unit = unit
+        self.title, self.unit = title, unit
         self.message = message
         description = message
         if series is not None:
@@ -154,36 +158,28 @@ class _BandPlot(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        area = QRectF(62, 18, max(10, self.width() - 92), self.height() - 60)
-        ink, grid = QColor("#405d68"), QColor("#dce7e9")
-        painter.setPen(ink)
+        metrics = charts.begin(painter, self)
+        bounds = QRectF(self.rect())
         if self.median is None:
-            painter.drawText(area, Qt.AlignmentFlag.AlignCenter.value | Qt.TextFlag.TextWordWrap.value, self.message)
+            charts.draw_message(painter, bounds, self.message)
             return
-        for tick in range(5):
-            ratio = tick / 4
-            y = area.bottom() - ratio * area.height()
-            x = area.left() + ratio * area.width()
-            painter.setPen(grid)
-            painter.drawLine(QPointF(area.left(), y), QPointF(area.right(), y))
-            painter.setPen(ink)
-            value = self.ymin + ratio * (self.ymax - self.ymin)
-            painter.drawText(QRectF(1, y - 10, 55, 20),
-                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                             f"{value:.4g}")
-            painter.drawText(QRectF(x - 26, area.bottom() + 2, 52, 20), Qt.AlignmentFlag.AlignCenter,
-                             f"{ratio * self.xmax:.4g}")
-        painter.drawText(QRectF(1, 0, 55, 15), Qt.AlignmentFlag.AlignRight, self.unit)
-        painter.drawText(QRectF(0, area.bottom() + 20, self.width(), 19),
-                         Qt.AlignmentFlag.AlignCenter, "Time (min)")
+        x_title, y_title = self.axis_titles()
+        frame = charts.layout(bounds, metrics, charts.Axis(0, self.xmax, x_title),
+                              charts.Axis(self.ymin, self.ymax, y_title))
+        charts.draw_axes(painter, frame, metrics)
+        rect, x, y = frame.rect, frame.x, frame.y
         transform = QTransform()
-        transform.translate(area.left(), area.bottom())
-        transform.scale(area.width() / self.xmax, -area.height() / (self.ymax - self.ymin))
-        transform.translate(0, -self.ymin)
-        painter.fillPath(transform.map(self.band), QColor("#bae0d8"))
-        painter.setPen(QPen(QColor("#11675e"), 2.2))
+        transform.translate(rect.left(), rect.bottom())
+        transform.scale(rect.width() / (x.hi - x.lo), -rect.height() / (y.hi - y.lo))
+        transform.translate(-x.lo, -y.lo)
+        painter.save()
+        painter.setClipRect(rect)
+        shade = QColor(CHART_TEAL)
+        shade.setAlpha(60)
+        painter.fillPath(transform.map(self.band), shade)
+        painter.setPen(QPen(QColor(CHART_TEAL), 2.2))
         painter.drawPath(transform.map(self.median))
+        painter.restore()
 
 
 def _outcome_line(outcome, samples, key):

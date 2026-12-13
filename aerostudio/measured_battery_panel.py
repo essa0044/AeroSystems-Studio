@@ -1,6 +1,6 @@
 """Measured battery lab workspace and its single-page report."""
 
-from math import ceil, floor
+from math import ceil
 from pathlib import Path
 
 from PySide6.QtCore import (
@@ -40,13 +40,11 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__
+from . import charts
 from . import measured_battery as lab
-from .theme import card, label, sized_font, ui_font
+from .theme import CHART, CHART_AMBER, CHART_LIMIT, CHART_TEAL, card, label, sized_font, ui_font
 
-PREDICTED = QColor("#125b9d")
-MEASURED = QColor("#a4460c")
 INK = QColor("#203443")
-GRID = QColor("#d8e2e8")
 NASA_PROMPT = (
     "Compare the repeat run with the post-cycling run. Where does the baseline first diverge? "
     "Use the voltage error and cutoff timing to discuss what an earlier discharge can predict."
@@ -67,70 +65,62 @@ def _line(painter, points, project, color, width=1.6, style=Qt.SolidLine):
     painter.drawPath(path)
 
 
-def _draw_plot(painter, area, result):
+def _draw_plot(painter, area, result, font=None):
+    """The discharge chart in `area`: terminal voltage over the predicted-minus-measured residual on one time axis.
+
+    It draws on the widget and on the report page through the shared chart axes, so both show the same content.
+    """
     painter.save()
     painter.translate(area.topLeft())
-    painter.setRenderHint(QPainter.Antialiasing)
     width, height = area.width(), area.height()
-    painter.fillRect(QRectF(0, 0, width, height), Qt.white)
-    painter.setFont(sized_font(painter.font(), 9))
+    bounds = QRectF(0, 0, width, height)
+    font = font or sized_font(painter.font(), max(7.5, painter.font().pointSizeF() - 1))
+    metrics = charts.begin_area(painter, bounds, font)
     curves = (lab.trace_curve(result.baseline), lab.trace_curve(result.measured))
     duration = max(curve[-1][0] for curve in curves)
     time_unit, divisor = ("min", 60) if duration >= 600 else ("s", 1)
-    tick_interval = ceil(duration / (4 * divisor)) * divisor
-    t_max = 4 * tick_interval
-    v_min = floor((min(v for curve in curves for _, v in curve) - 0.02) * 5) / 5
-    v_max = ceil(max(v for curve in curves for _, v in curve) * 5) / 5
-    residual_mv = tuple((time, value * 1000) for time, value in result.residual)
+    volts = [v for curve in curves for _, v in curve] + [lab.CUTOFF_V]
+    residual_mv = tuple((time / divisor, value * 1000) for time, value in result.residual)
     residual_range = max(10, ceil(result.max_error_v * 100) * 10)
-    bottom = height - 43
-    voltage_end = bottom * 0.70
-    voltage_area = QRectF(62, 42, width - 84, voltage_end - 42)
-    residual_area = QRectF(62, voltage_end + 29, width - 84, bottom - voltage_end - 29)
-
-    def axes(rect, low, high, axis_title, count, formatter):
-        def project(t, value):
-            return QPointF(rect.left() + t / t_max * rect.width(),
-                           rect.bottom() - (value - low) / (high - low) * rect.height())
-
-        for i in range(count + 1):
-            value = low + (high - low) * i / count
-            y = project(0, value).y()
-            painter.setPen(GRID)
-            painter.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
-            painter.setPen(INK)
-            painter.drawText(QRectF(0, y - 9, 54, 18), Qt.AlignRight | Qt.AlignVCenter, formatter(value))
-        for i in range(5):
-            x = project(t_max * i / 4, low).x()
-            painter.setPen(GRID)
-            painter.drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()))
-        painter.setPen(INK)
-        painter.drawText(QPointF(rect.left(), rect.top() - 8), axis_title)
-        return project
-
-    project_voltage = axes(voltage_area, v_min, v_max, "Terminal voltage (V)", 4, lambda v: f"{v:.2f}")
-    project_residual = axes(
-        residual_area, -residual_range, residual_range, "Predicted − measured (mV)", 2, lambda v: f"{v:.0f}",
-    )
-    _line(painter, ((0, lab.CUTOFF_V), (t_max, lab.CUTOFF_V)), project_voltage, INK, 0.8, Qt.DotLine)
-    _line(painter, curves[0], project_voltage, PREDICTED, 1.8)
-    _line(painter, curves[1], project_voltage, MEASURED, 1.8, Qt.DashLine)
-    _line(painter, residual_mv, project_residual, PREDICTED)
-    painter.setPen(INK)
-    for i in range(5):
-        time = t_max * i / 4
-        x = project_residual(time, 0).x()
-        painter.drawText(QRectF(x - 24, bottom + 2, 48, 18), Qt.AlignCenter, f"{time / divisor:g}")
-    painter.drawText(QRectF(62, bottom + 22, width - 84, 18), Qt.AlignCenter, f"Elapsed discharge ({time_unit})")
-    for x, color, style, text in (
-        (62, PREDICTED, Qt.SolidLine, "Predicted"),
-        (161, MEASURED, Qt.DashLine, "Measured"),
-        (264, INK, Qt.DotLine, "3.20 V cutoff"),
+    x_axis = charts.Axis(0, duration / divisor, f"Elapsed discharge ({time_unit})")
+    y_voltage = charts.Axis(*charts.padded(min(volts), max(volts), 0.04), "Terminal voltage (V)")
+    y_residual = charts.Axis(-residual_range, residual_range, "Predicted − measured (mV)", plus=True)
+    # The residual plot gets room for two tick spacings, so its negative, zero and positive ticks show even on the
+    # report page; a tall area gives it at least 38 % of the height.
+    spare = QRectF(0, 0, width, 1000)
+    overhead = 1000 - charts.plot_rect(spare, metrics, y_residual).height()
+    split = round(height - max(overhead + 2 * charts.Y_SPACING, 0.38 * height))
+    upper, lower = QRectF(0, 0, width, split), QRectF(0, split, width, height - split)
+    # The time axis is labelled once, under the residual; both plots share its left and right edges.
+    voltage_rect = charts.plot_rect(upper, metrics, y_voltage, rows=1, below=0)
+    residual_rect = charts.plot_rect(lower, metrics, y_residual)
+    left = max(voltage_rect.left(), residual_rect.left())
+    voltage_rect.setLeft(left)
+    residual_rect.setLeft(left)
+    voltage = charts.fit(upper, voltage_rect, x_axis, y_voltage)
+    residual = charts.fit(lower, residual_rect, x_axis, y_residual)
+    charts.draw_axes(painter, voltage, metrics, x_labels=False)
+    charts.draw_axes(painter, residual, metrics)
+    cutoff = QColor(CHART_LIMIT)
+    cutoff_line = ((0, lab.CUTOFF_V), (x_axis.hi, lab.CUTOFF_V))
+    _line(painter, cutoff_line, lambda t, v: voltage.point(t, v), cutoff, 1.2, Qt.DashLine)
+    _line(painter, curves[0], lambda t, v: voltage.point(t / divisor, v), QColor(CHART_TEAL), 2)
+    _line(painter, curves[1], lambda t, v: voltage.point(t / divisor, v), QColor(CHART_AMBER), 2, Qt.DashLine)
+    _line(painter, residual_mv, lambda t, v: residual.point(t, v), QColor(CHART_TEAL), 1.6)
+    legend = charts.text_row(upper, metrics, 1)
+    x = legend.left()
+    for color, style, text in (
+        (QColor(CHART_TEAL), Qt.SolidLine, "Predicted"),
+        (QColor(CHART_AMBER), Qt.DashLine, "Measured"),
+        (cutoff, Qt.DashLine, f"{lab.CUTOFF_V:.2f} V cutoff"),
     ):
-        painter.setPen(QPen(color, 1.8, style))
-        painter.drawLine(QPointF(x, 12), QPointF(x + 24, 12))
-        painter.setPen(INK)
-        painter.drawText(QPointF(x + 30, 16), text)
+        y = legend.center().y()
+        painter.setPen(QPen(color, 2, style))
+        painter.drawLine(QPointF(x, y), QPointF(x + 24, y))
+        painter.setPen(QColor(CHART.ink))
+        painter.drawText(QRectF(x + 30, legend.top(), metrics.horizontalAdvance(text) + 4, legend.height()),
+                         Qt.AlignLeft | Qt.AlignVCenter, text)
+        x += 30 + metrics.horizontalAdvance(text) + 18
     painter.restore()
 
 
@@ -221,13 +211,15 @@ class DischargePlot(QWidget):
         self.setAccessibleName("Discharge voltage and predicted-minus-measured voltage residual over elapsed minutes")
 
     def paintEvent(self, event):
-        if self.result:
-            painter = QPainter(self)
-            try:
-                painter.setFont(self.font())
-                _draw_plot(painter, QRectF(self.rect()), self.result)
-            finally:
-                painter.end()
+        painter = QPainter(self)
+        try:
+            if self.result:
+                _draw_plot(painter, QRectF(self.rect()), self.result, charts.chart_font(self))
+            else:
+                charts.begin(painter, self)
+                charts.draw_message(painter, QRectF(self.rect()), "Select or import a run to plot its discharge.")
+        finally:
+            painter.end()
 
 
 class MeasuredBatteryPanel(QWidget):

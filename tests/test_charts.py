@@ -8,19 +8,21 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QRectF
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
-from aerostudio import aero_lab, charts, experiments, flight_panel, model, studies, theme
+from aerostudio import aero_lab, charts, experiments, flight_panel, model, studies, theme, uncertainty
 from aerostudio.aero_lab_panel import PolarPlot
 from aerostudio.charts import Axis, nice_ticks, padded, tick_labels
 from aerostudio.flight import FlightCase, run_flight
 from aerostudio.flight_panel import _Trace
+from aerostudio.measured_battery_panel import DischargePlot, MeasuredBatteryPanel, _draw_plot
 from aerostudio.structures import MATERIALS, solve
 from aerostudio.structures_panel import BeamPlot
 from aerostudio.study_panel import _ResponsePlot
 from aerostudio.survey import SurveyCase, compare_strategies
 from aerostudio.survey_panel import _ErrorChart
+from aerostudio.uncertainty_panel import HISTORIES, _BandPlot
 
 NAN, INF = float("nan"), float("inf")
 UNIT = re.compile(r"\(([^()]+)\)$")  # "Time (min)", "Heading (° from north)"
@@ -224,6 +226,43 @@ class ChartColourTests(unittest.TestCase):
                 self.assertGreaterEqual(_contrast(color, theme.CHART.background), 3)
 
 
+class StackedAxesTests(unittest.TestCase):
+    """Two charts stacked on one time axis show the x labels and title once, under the lower chart."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_a_chart_without_x_labels_gives_its_plot_the_room(self):
+        widget = QWidget()
+        self.addCleanup(widget.deleteLater)
+        metrics, bounds = charts.metrics(widget), QRectF(0, 0, 640, 200)
+        y = Axis(0, 1, "Voltage (V)")
+        full = charts.plot_rect(bounds, metrics, y)
+        bare = charts.plot_rect(bounds, metrics, y, below=0)
+        self.assertEqual(bare.top(), full.top())
+        self.assertGreater(bare.bottom(), full.bottom() + metrics.height())
+        self.assertLessEqual(bare.bottom(), bounds.bottom())
+        self.assertEqual(charts.layout(bounds, metrics, Axis(0, 1, "Time (s)"), y, below=0).rect, bare)
+
+    def test_x_labels_and_title_can_be_left_out(self):
+        def painted(**options):
+            image = QImage(400, 200, QImage.Format.Format_ARGB32)
+            image.fill(QColor(theme.CHART.background))
+            painter = QPainter(image)
+            metrics = charts.metrics(QWidget())
+            frame = charts.layout(QRectF(0, 0, 400, 200), metrics, Axis(0, 1, "Time (s)"), Axis(0, 1, "Voltage (V)"))
+            charts.draw_axes(painter, frame, metrics, **options)
+            painter.end()
+            return image, int(frame.rect.left()) + 1, int(frame.rect.bottom()) + 3
+
+        blank = QColor(theme.CHART.background).rgb()
+        with_labels, left, below = painted()
+        without, _, _ = painted(x_labels=False)
+        self.assertTrue(any(with_labels.pixel(x, y) != blank for x in range(left, 400) for y in range(below, 200)))
+        self.assertTrue(all(without.pixel(x, y) == blank for x in range(left, 400) for y in range(below, 200)))
+
+
 class AxisTitleTests(unittest.TestCase):
     """Every migrated chart names the unit of each axis quantity that has one, in parentheses (SHELL-09)."""
 
@@ -311,6 +350,82 @@ class AxisTitleTests(unittest.TestCase):
         x_title, y_title = self.drawn_titles(chart)
         self.assertUnit(x_title, "s")
         self.assertUnit(y_title, "m")
+
+    def test_uncertainty_band_chart(self):
+        plot = _BandPlot()
+        self.addCleanup(plot.deleteLater)
+        project = model.load_project(os.path.join(os.path.dirname(__file__), "..", "examples",
+                                                  "survey-generator-outage.json"))
+        result = uncertainty.run_uncertainty(project, samples=20, seed=1, scale=1.0)
+        for field, (title, unit) in HISTORIES.items():
+            with self.subTest(field=field):
+                plot.set_series(result.times_min, getattr(result, field), title, unit, "")
+                x_title, y_title = self.drawn_titles(plot)
+                self.assertUnit(x_title, "min")
+                self.assertUnit(y_title, unit)
+                self.assertTrue(y_title.startswith(title))
+
+    def test_measured_battery_chart_stacks_voltage_over_residual_with_one_time_axis(self):
+        panel = MeasuredBatteryPanel()
+        self.addCleanup(panel.deleteLater)
+        plot = panel.plot
+        plot.resize(640, 480)
+        draw_axes, frames = charts.draw_axes, []
+
+        def record(painter, frame, *args, **kwargs):
+            frames.append((frame.x.title, frame.y.title, kwargs.get("x_labels", True), frame.rect))
+            draw_axes(painter, frame, *args, **kwargs)
+
+        with patch("aerostudio.charts.draw_axes", record):
+            self.assertFalse(plot.grab().isNull())
+        (_, volts, volts_labels, volts_rect), (x_title, residual, residual_labels, residual_rect) = frames
+        self.assertUnit(volts, "V")
+        self.assertUnit(residual, "mV")
+        self.assertUnit(x_title, "min")
+        self.assertEqual((volts_labels, residual_labels), (False, True))
+        self.assertEqual((volts_rect.left(), volts_rect.right()), (residual_rect.left(), residual_rect.right()))
+        self.assertLess(volts_rect.bottom(), residual_rect.top())
+
+    def test_the_report_draws_the_same_chart_at_its_own_size(self):
+        panel = MeasuredBatteryPanel()
+        self.addCleanup(panel.deleteLater)
+        drawn, ticks = [], []
+        draw_axes = charts.draw_axes
+
+        def record(painter, frame, *args, **kwargs):
+            drawn.append((frame.x.title, frame.y.title, frame.bounds.size().toTuple()))
+            ticks.append(frame.y.ticks)
+            draw_axes(painter, frame, *args, **kwargs)
+
+        image = QImage(520, 285, QImage.Format.Format_ARGB32)
+        painter = QPainter(image)
+        try:
+            with patch("aerostudio.charts.draw_axes", record):
+                _draw_plot(painter, QRectF(0, 0, 520, 285), panel.result)
+        finally:
+            painter.end()
+        self.assertEqual([titles[:2] for titles in drawn], [
+            ("Elapsed discharge (min)", "Terminal voltage (V)"), ("Elapsed discharge (min)", "Predicted − measured (mV)")])
+        self.assertTrue(all(size[0] == 520 and size[1] < 285 for *_, size in drawn))
+        volts, residual = ticks
+        self.assertGreaterEqual(len(volts), 2)
+        self.assertLess(min(residual), 0)  # the residual scale survives at the report size
+        self.assertIn(0, residual)
+        self.assertGreater(max(residual), 0)
+        self.assertEqual(image.pixelColor(2, 2), QColor(theme.CHART.background))
+
+    def test_both_remaining_charts_use_the_chart_surface_and_their_empty_states(self):
+        band, discharge = _BandPlot(), DischargePlot()
+        self.addCleanup(band.deleteLater)
+        self.addCleanup(discharge.deleteLater)
+        band.set_series((), None, "Battery charge", "%", "Run an ensemble to see time histories.")
+        for chart in (band, discharge):
+            with self.subTest(chart=type(chart).__name__):
+                chart.resize(640, 300)
+                image = chart.grab().toImage()
+                self.assertEqual(image.pixelColor(2, 2), QColor(theme.CHART.background))
+                painted = {image.pixel(x, y) for x in range(0, 640, 4) for y in range(0, 300, 4)}
+                self.assertGreater(len(painted), 1)  # the message is drawn
 
 
 if __name__ == "__main__":
