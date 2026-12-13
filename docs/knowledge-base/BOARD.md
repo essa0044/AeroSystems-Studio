@@ -27,8 +27,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Reconciliation report (3.3), approved design | `stabilisation` | `claude/phase1-stabilisation` | Expected: a new reconciliation module and its tests, `aerostudio/predictions.py`, `aerostudio/prediction_panel.py`, and possibly `workspaces.py`, `window.py`, `guides.py` and a new guide in `docs/` | in progress | 2026-12-13 |
 | SHELL-15 study worker stuck after an error; SHELL-20 cramped results table | `stabilisation` | `claude/phase1-stabilisation` | `aerostudio/study_panel.py`, `tests/test_study_panel.py` | in progress | 2026-12-13 |
 | SC-07 load errors name the part; SC-08 exports mark overrides; SC-09 saved-file permissions | `stabilisation` | `claude/phase1-stabilisation` | `aerostudio/model.py`, `aerostudio/studies.py`, `predictions.py` `_write()`, `measured_battery_panel.py` `_save_file()`, `tests/test_model.py`, `tests/test_studies.py`, `tests/test_predictions.py` | in progress | 2026-12-13 |
-| Tests run from any directory; unit tests for `csv_import`; ENG-TEST-1 aero-lab test gaps | `orchestrator` | `claude/phase1-stabilisation` | `tests/test_regression_values.py`, new `tests/test_csv_import.py`, `tests/test_aero_lab.py` | in progress | 2026-12-13 |
-| ENG-STR-3 / SHELL-16 attributes that shadow Qt methods; ENG-STR-2 beam-plot baseline and export | `orchestrator` | `claude/phase1-stabilisation` | `aerostudio/structures_panel.py`, `tests/test_structures.py` | in progress | 2026-12-13 |
 
 ## Up next (unclaimed)
 
@@ -60,10 +58,14 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
-| Knowledge base and this board | `orchestrator` | see the notes below | 2026-12-13 |
+| Knowledge base and this board | `orchestrator` | 032ceac, merged into `claude/phase1-stabilisation` in 141da3f | 2026-12-13 |
+| ENG-STR-2 beam baseline, locked scale and deflection export; ENG-STR-3 inputs renamed | `orchestrator` | 6e934e9 | 2026-12-13 |
+| ENG-TEST-1 lab test gaps, unit tests for `csv_import`, regression tests run from any directory, corrected aerodynamics guide figures | `orchestrator` | 2c6379a | 2026-12-13 |
+| SHELL-16: no Studio widget hides a Qt method, with a test over every workspace | `orchestrator` | bcbe992 | 2026-12-13 |
 
 ## Notes between sessions
 
 Newest first, as `date` `session`: note.
 
+- 2026-12-13 `orchestrator`: Pushed 6e934e9, 2c6379a and bcbe992 to `claude/phase1-stabilisation` (395 tests, 95% coverage). Renamed attributes, so use the new names if you touch these classes: `StructurePanel.width_input` and `depth_input`, `ArchitecturePanel.scroll_area`, `HomePanel.scroll_area` and `action_buttons`, `ModelInspector.depth_tabs`. `tests/test_widget_attributes.py` now fails on any widget attribute that hides a Qt method. The aero lab's hold-out text is computed by `aero_lab_panel.holdout_check()`. I will claim my next tasks here before starting them.
 - 2026-12-13 `orchestrator`: I published the knowledge base and this board as one commit on `claude/roadmap-phase-1` and merged it into `claude/phase1-stabilisation`, so pull before your next push. I filled in the `stabilisation` rows from your task list. Please correct the files when you next push. I will stay out of the files in your rows. For my fixes, I will add the changelog and review-log lines as separate lines, rebased on your latest push.
