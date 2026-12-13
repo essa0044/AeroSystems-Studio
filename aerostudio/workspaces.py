@@ -93,5 +93,10 @@ WORKSPACES = (
         "Check a discharge prediction against a recorded cell test and share the result",
         guide_topic="Measured battery lab", identity="Test data   /   Battery discharge",
     ),
+    Workspace(
+        "predictions", "predictions", "ENGINEERING", "Predictions", "Prediction records",
+        "Freeze a prediction before a test, then compare measurements with it",
+        guide_topic="Systems uncertainty", identity="Evidence   /   Prediction records",
+    ),
 )
 WORKSPACES_BY_KEY = {workspace.key: workspace for workspace in WORKSPACES}

@@ -8,14 +8,17 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QTransform
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
-    QScrollArea, QSpinBox, QTableView, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+    QHeaderView, QPlainTextEdit, QScrollArea, QSpinBox, QTableView, QVBoxLayout, QWidget,
 )
 
-from .theme import button, caption, card, label, plain_tooltip
+from . import predictions
+from .theme import button, caption, card, label, plain_tooltip, warn
 from .uncertainty import (
     DEFAULT_SAMPLES, MAX_SAMPLES, MAX_SCALE, MIN_SAMPLES, OUTCOMES, assumptions_for, run_uncertainty,
 )
+
+RECORD_FILTER = "Prediction record (*.json)"
 
 
 HISTORIES = {
@@ -183,7 +186,66 @@ class _BandPlot(QWidget):
         painter.drawPath(transform.map(self.median))
 
 
+def _outcome_line(outcome, samples, key):
+    """One line per outcome, in the unit of the prediction, for dialogs and summaries."""
+    title, unit = OUTCOMES[key]
+    if not outcome.observed:
+        return f"{title}: not observed in any run."
+    line = f"{title}: {outcome.p05:.4g}–{outcome.p95:.4g} {unit}, median {outcome.p50:.4g} {unit}"
+    if outcome.observed < samples:
+        line += f" ({outcome.observed} of {samples} runs)"
+    return line + "."
+
+
+class RecordPredictionDialog(QDialog):
+    """Save the displayed ensemble as a prediction record before testing (roadmap 3.1)."""
+
+    def __init__(self, project, result, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Record prediction")
+        self.resize(560, 470)
+        # Not self.result, which would hide QDialog.result().
+        self.project, self.ensemble, self.saved_path = project, result, None
+        layout = QVBoxLayout(self)
+        layout.addWidget(label("Freeze this prediction before you test", "section"))
+        battery = bool(result.outcomes["final_soc_pct"].observed)
+        lines = [f"{project.name} · {result.samples} samples · seed {result.seed} · spread {result.scale:g}×"]
+        lines += [_outcome_line(result.outcomes[key], result.samples, key) for key in OUTCOMES
+                  if battery or key not in predictions.BATTERY_OUTCOMES]
+        layout.addWidget(_note("\n".join(lines)))
+        layout.addWidget(_note(
+            "The record stores the aircraft, these settings, the sampled input ranges and the predicted bands, "
+            "with a SHA-256 that changes if any of them is edited. Give the SHA-256 to your instructor before "
+            "you test. Measurements are attached later and cannot be edited or removed."))
+        self.hypothesis = QPlainTextEdit()
+        self.hypothesis.setAccessibleName("Hypothesis")
+        self.hypothesis.setPlaceholderText("What do you expect the test to show, and why?")
+        layout.addWidget(caption("Hypothesis (optional)", self.hypothesis))
+        layout.addWidget(self.hypothesis, 1)
+        row = QHBoxLayout()
+        layout.addLayout(row)
+        row.addStretch()
+        row.addWidget(button("Cancel", self.reject))
+        self.save_button = button("Save prediction…", self.save, "primary")
+        row.addWidget(self.save_button)
+
+    def save(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Save prediction record", "prediction-record.json", RECORD_FILTER)
+        if not path:
+            return
+        try:
+            prediction = predictions.build_prediction(self.project, self.ensemble, self.hypothesis.toPlainText())
+            predictions.save_record(predictions.new_record(prediction), path)
+        except (OSError, ValueError) as err:
+            warn(self, "Save failed", str(err))
+            return
+        self.saved_path = path
+        self.accept()
+
+
 class UncertaintyPanel(QWidget):
+    prediction_saved = Signal(str)
+
     def __init__(self):
         super().__init__()
         self.project = self.job = self.result = self._result_project = None
@@ -209,6 +271,10 @@ class UncertaintyPanel(QWidget):
         col.addLayout(header)
         header.addWidget(label("Ensemble settings", "section"))
         header.addStretch()
+        self.record_button = button("Record prediction…", self.record_prediction)
+        self.record_button.setEnabled(False)
+        self.record_button.setToolTip("Run an ensemble first, then record its prediction before you test.")
+        header.addWidget(self.record_button)
         self.run_button = button("Run ensemble", self.start, "primary")
         self.run_button.setEnabled(False)
         header.addWidget(self.run_button)
@@ -319,6 +385,7 @@ class UncertaintyPanel(QWidget):
             self._show_evidence()
         self.run_button.setEnabled(self.job is None and not self._preview_error)
         message = ""
+        recordable = False
         if self.job:
             message = ("Running the ensemble from a snapshot of the aircraft and settings."
                        if self.job.serial == self._serial else "Finishing the ensemble for the previous aircraft.")
@@ -329,7 +396,13 @@ class UncertaintyPanel(QWidget):
                      or self._settings() != (result.samples, result.seed, result.scale))
             if stale:
                 completed += " Inputs have changed. Run again to update the displayed results."
+            recordable = not stale
             message = f"{message} {completed}".strip()
+        self.record_button.setEnabled(recordable)
+        self.record_button.setToolTip(
+            "Save this ensemble as a prediction record before you test." if recordable
+            else "Inputs have changed since the last run. Run the ensemble again to record its prediction."
+            if self.result else "Run an ensemble first, then record its prediction before you test.")
         if self._preview_error:
             message = f"{message} {self._preview_error}".strip()
         self.status.setText(message or "Run an ensemble using the current aircraft and scenario.")
@@ -349,6 +422,16 @@ class UncertaintyPanel(QWidget):
         self.job.signals.done.connect(self._finish)
         self.refresh_status()
         QThreadPool.globalInstance().start(self.job)
+
+    def record_prediction(self):
+        if not self.record_button.isEnabled():
+            return
+        dialog = RecordPredictionDialog(self._result_project, self.result, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted and dialog.saved_path
+        path = dialog.saved_path
+        dialog.deleteLater()
+        if accepted:
+            self.prediction_saved.emit(path)
 
     def _finish(self, serial, result, error):
         job = self.job

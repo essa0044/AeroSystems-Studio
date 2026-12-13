@@ -15,6 +15,7 @@ from .flight_panel import FlightPanel
 from .feeder_panel import FeederPanel
 from .home_panel import HomePanel
 from .measured_battery_panel import MeasuredBatteryPanel
+from .prediction_panel import PredictionPanel
 from .survey_panel import SurveyPanel
 from .science import ModelInspector
 from .guides import Guides, ROOT
@@ -133,6 +134,7 @@ class Studio(QMainWindow):
         self.home = HomePanel()
         self.feeder = FeederPanel()
         self.measured_battery = MeasuredBatteryPanel(self)
+        self.predictions = PredictionPanel()
         self._workspace_by_panel = {}
         for workspace in WORKSPACES:
             panel = getattr(self, workspace.panel)
@@ -152,6 +154,7 @@ class Studio(QMainWindow):
         self.project_changed.connect(self.feeder.bind)
         self.architecture.selected.connect(self.inspect_part)
         self.experiments.open_survey.connect(lambda: self.show_workspace("survey"))
+        self.uncertainty.prediction_saved.connect(self.open_prediction)
         self.library.install_requested.connect(self.install_from_library)
         self.bind(self.project)
         install_help_menu(self)
@@ -215,6 +218,10 @@ class Studio(QMainWindow):
             self.open_dialog()
         elif key == "measured-battery":
             self.show_workspace(key)
+
+    def open_prediction(self, path):
+        self.show_workspace("predictions")
+        self.predictions.open_record(path)
 
     def inspect_part(self, identifier):
         self.show_workspace(DEFAULT_WORKSPACE)
