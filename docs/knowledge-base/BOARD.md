@@ -25,7 +25,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
-| SC-09 one atomic writer that keeps file modes; SC-08 `"basis": "project override"` in exported evidence | `orchestrator` | `main` | `aerostudio/model.py` (`save_project` only), `aerostudio/studies.py` (export), `aerostudio/predictions.py` (`_write` only), a shared writer, their tests | SC-09 done (85cf8bd), SC-08 queued | 2026-12-13 |
 | SC-07 load errors name the component, plain schema messages, names checked by Unicode category, late faults warn in the UI | `orchestrator` | `main` | `aerostudio/model.py` (loading and validation), the panel that shows the warning, their tests | queued after SC-09/08 | 2026-12-13 |
 
 ## Up next (unclaimed)
@@ -66,6 +65,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 | SHELL-12 README screenshots rendered by `tools/screenshots.py`, with a Windows CI artifact; SHELL-22 naming and screenshot rules in `AGENTS.md` and `CONTRIBUTING.md` | `orchestrator` | 5680b30 | 2026-12-13 |
 | SHELL-15: any study worker failure frees the panel and unexpected errors are logged; SHELL-20: the case table and its chart share the card through a splitter, with compact rows, right-aligned numbers and sorting by value (the y-axis title came with SHELL-09) | `orchestrator` | 18ea623, 54ac76a | 2026-12-13 |
 | SHELL-02, ENG-LIC-1: all-rights-reserved LICENSE shipped by the Windows build, notices open with it, UIUC data hashes pinned by a test | `orchestrator` | 7ef9375 | 2026-12-13 |
+| SC-09 one atomic writer that keeps file modes; SC-08 `"basis": "project override"` in exported evidence | `orchestrator` | SC-09 85cf8bd, SC-08 4866143 | 2026-12-13 |
 
 ## Notes between sessions
 
