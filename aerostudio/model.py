@@ -21,12 +21,11 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import os
-import tempfile
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from uuid import uuid4
 
+from .atomic_file import atomic_write
 from .battery_pool import EVENT_TOLERANCE_MIN, BatteryPool, installed_profile
 from .catalogue import CATALOG, Spec
 
@@ -501,20 +500,9 @@ def project_fingerprint(project: Project) -> str:
 def save_project(project: Project, path: str | Path) -> None:
     """Save atomically so a failed write preserves the previous project."""
     payload = project_data(project)
-    target = Path(path)
     data = json.dumps(payload, indent=2, allow_nan=False, ensure_ascii=False) + "\n"
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=target.parent,
-                                         prefix=".aerostudio-", suffix=".tmp", delete=False) as handle:
-            tmp_path = Path(handle.name)
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp_path, target)
-    finally:
-        if tmp_path:
-            tmp_path.unlink(missing_ok=True)
+    with atomic_write(path) as handle:
+        handle.write(data.encode("utf-8"))
 
 
 _V1_COMPONENT_FIELDS = (

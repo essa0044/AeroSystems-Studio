@@ -7,9 +7,7 @@ import hashlib
 import io
 import json
 import math
-import os
 import sys
-import tempfile
 import zipfile
 from bisect import bisect_right
 from copy import deepcopy
@@ -17,6 +15,7 @@ from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
 from . import __version__, csv_import, model
+from .atomic_file import atomic_write
 from .catalogue import provenance
 
 
@@ -272,11 +271,8 @@ def _installed_evidence(project):
 
 def export_study(study, path, comparison=None):
     """Atomic portable bundle. A settings file plus the aircraft file reproduce every run."""
-    target = Path(path)
-    with tempfile.NamedTemporaryFile(prefix=".study-", suffix=".tmp", dir=target.parent, delete=False) as tmp:
-        temp = Path(tmp.name)
-    try:
-        with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+    with atomic_write(path) as handle:
+        with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as z:
             def write_json(name, data):
                 z.writestr(name, json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
             write_json("aircraft.json", {"schema_version": model.SCHEMA_VERSION, **asdict(study.aircraft)})
@@ -313,9 +309,6 @@ def export_study(study, path, comparison=None):
                 write_json("comparison.json", {"case": case_key, "channel": field, "unit": CHANNELS[field][1],
                                                "rmse": match.rmse, "mean_model_minus_measured": match.bias,
                                                "excluded_samples": match.excluded})
-        os.replace(temp, target)
-    finally:
-        temp.unlink(missing_ok=True)
 
 
 def _changed_ratings(path, project):

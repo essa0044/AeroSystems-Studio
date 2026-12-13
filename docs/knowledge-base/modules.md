@@ -5,17 +5,17 @@ Anchors are `path:line symbol()` and were verified with ast/grep. "Tests" are di
 ```mermaid
 graph LR
   subgraph Pure_models
-    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; csv_import; flight; survey; aero_lab; structures; measured_battery
+    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; csv_import; atomic_file; flight; survey; aero_lab; structures; measured_battery
   end
   __main__ --> crashes & window & workspaces
   window --> workspaces & model & guides & help_menu & science
   window --> editor & architecture & experiments & flight_panel & survey_panel & library_panel & study_panel & aero_lab_panel & structures_panel & uncertainty_panel & load_panel & home_panel & feeder_panel & measured_battery_panel & prediction_panel
-  model --> battery_pool & catalogue
+  model --> atomic_file & battery_pool & catalogue
   battery_pool --> battery & catalogue
   load_analysis --> battery_pool & catalogue & model
   uncertainty --> catalogue & model
-  studies --> catalogue & csv_import & model
-  predictions --> model & studies & uncertainty
+  studies --> atomic_file & catalogue & csv_import & model
+  predictions --> atomic_file & model & studies & uncertainty
   measured_battery --> csv_import
   science --> battery_pool & model
   editor --> library_panel & model & viewport
@@ -35,19 +35,19 @@ graph LR
   measured_battery_panel --> measured_battery
   help_menu --> guides
 ```
-Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `charts` and `theme` are Qt helpers. Private cross-module uses (fragile): `studies.py:392 _legacy_results_match()` → `model._simulate_ideal`; `prediction_panel.py:17` imports `uncertainty_panel._note/_table`; `flight_replay.py:13` imports `viewport._Mesh`.
+Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `charts` and `theme` are Qt helpers. Private cross-module uses (fragile): `studies.py:385 _legacy_results_match()` → `model._simulate_ideal`; `prediction_panel.py:17` imports `uncertainty_panel._note/_table`; `flight_replay.py:13` imports `viewport._Mesh`.
 
 ---
 ## Core systems model
 
-### model — `aerostudio/model.py` (584 lines)
+### model — `aerostudio/model.py` (572 lines)
 - **Purpose:** the single source of truth for aircraft project, scenario, mass properties, the electrical/thermal solver and project I/O (AGENTS.md).
-- **Dataclasses:** `:58 Component` (id, kind, label, station_m, enabled, mass_kg/power_w/generation_w/capacity_wh overrides or None, load_bus, load_priority 1–3, load_phases, load_time_band); `:75 Scenario` (duration_min 45, ambient_c 20, fault "None", fault_min 15); `:83 Project` (name, components, scenario, emergency_target_min 30); `:91 MassProperties`; `:107 Metrics`; `:117 Sample` (time_min, soc_pct, temp_c, demand_w, supply_w, unserved_w); `:127 Run` (samples, peak_temp_c, energy_unserved_wh, final_soc_pct, battery_flows_w, battery_warnings); `:284 BusState`.
-- **Constants:** `:34 SCHEMA_VERSION=2`, `:53 SOLVER_VERSION=2`, `:54 FAULTS`, `:35-37 LOAD_BUSES/LOAD_PHASES/LOAD_TIME_BANDS`, `:41-47` airframe (690 kg, CG 3.15 m, length 8 m, limits 2.85/3.45 m, pitch radius 1.5 m), `:48 THERMAL_CAPACITY_J_K=8000`, `:49 PASSIVE_COOLING_W_K=4`, `:50 SAMPLE_STEP_MIN=0.5`.
-- **Functions:** `:136 make_component()`, `:153 default_project()` (generator, battery, avionics, sensor, radio, cooling), `:170 effective_spec()` (applies overrides; capacity 0 also zeroes battery_limit_w), `:197 validate()`, `:262 mass_properties()`, `:269 analyze()`, `:293 bus_state()`, `:301 battery_flow()`, `:317 thermal_terms()`, `:325 temperature_after()` (exact exponential), `:334 model_inputs()` (fingerprint input; `legacy=True` gives solver 1), `:362 simulate()`, `:369 sample_times()`, `:378 simulate_resolved()` (dispatches `:387 _simulate_ideal()` or `:441 _simulate_profiled()`), `:487 project_data()`, `:493 project_fingerprint()`, `:501 save_project()` (atomic tempfile + fsync + os.replace), `:525 legacy_project_data()`, `:553 load_project()` (≤2 MB, utf-8-sig), `:566 project_from_data()` (schema 1/2, migration).
+- **Dataclasses:** `:57 Component` (id, kind, label, station_m, enabled, mass_kg/power_w/generation_w/capacity_wh overrides or None, load_bus, load_priority 1–3, load_phases, load_time_band); `:74 Scenario` (duration_min 45, ambient_c 20, fault "None", fault_min 15); `:82 Project` (name, components, scenario, emergency_target_min 30); `:90 MassProperties`; `:106 Metrics`; `:116 Sample` (time_min, soc_pct, temp_c, demand_w, supply_w, unserved_w); `:126 Run` (samples, peak_temp_c, energy_unserved_wh, final_soc_pct, battery_flows_w, battery_warnings); `:283 BusState`.
+- **Constants:** `:33 SCHEMA_VERSION=2`, `:52 SOLVER_VERSION=2`, `:53 FAULTS`, `:34-36 LOAD_BUSES/LOAD_PHASES/LOAD_TIME_BANDS`, `:40-46` airframe (690 kg, CG 3.15 m, length 8 m, limits 2.85/3.45 m, pitch radius 1.5 m), `:47 THERMAL_CAPACITY_J_K=8000`, `:48 PASSIVE_COOLING_W_K=4`, `:49 SAMPLE_STEP_MIN=0.5`.
+- **Functions:** `:135 make_component()`, `:152 default_project()` (generator, battery, avionics, sensor, radio, cooling), `:169 effective_spec()` (applies overrides; capacity 0 also zeroes battery_limit_w), `:196 validate()`, `:261 mass_properties()`, `:268 analyze()`, `:292 bus_state()`, `:300 battery_flow()`, `:316 thermal_terms()`, `:324 temperature_after()` (exact exponential), `:333 model_inputs()` (fingerprint input; `legacy=True` gives solver 1), `:361 simulate()`, `:368 sample_times()`, `:377 simulate_resolved()` (dispatches `:386 _simulate_ideal()` or `:440 _simulate_profiled()`), `:486 project_data()`, `:492 project_fingerprint()`, `:500 save_project()` (through `atomic_file.atomic_write()`, so the file keeps its mode, SC-09), `:513 legacy_project_data()`, `:541 load_project()` (≤2 MB, utf-8-sig), `:554 project_from_data()` (schema 1/2, migration).
 - **Depends on:** battery_pool (`BatteryPool`, `installed_profile`, `EVENT_TOLERANCE_MIN`, re-exported), catalogue (`CATALOG`, `Spec`).
 - **Used by:** nearly everything (graph: 15 modules, 27 test files).
-- **Invariants/gotchas:** mass includes disconnected parts, but only `enabled` parts enter the bus. `simulate()` takes the profiled path whenever any enabled spec has a battery profile (`installed_profile`), else the ideal path. Changing the results of either path means bumping SOLVER_VERSION and adding a regression pin. Validation raises ValueError with user-facing text. Error messages lack the component name (SC-07). `battery_flow()` can return about 1e-15 W unserved (SC-06). Saved files inherit tempfile's 0600 mode on POSIX (SC-09; `:508`).
+- **Invariants/gotchas:** mass includes disconnected parts, but only `enabled` parts enter the bus. `simulate()` takes the profiled path whenever any enabled spec has a battery profile (`installed_profile`), else the ideal path. Changing the results of either path means bumping SOLVER_VERSION and adding a regression pin. Validation raises ValueError with user-facing text. Error messages lack the component name (SC-07). `battery_flow()` can return about 1e-15 W unserved (SC-06).
 - **Tests:** test_model, test_regression_values, test_mass_properties(+_panel), test_battery_transient, test_catalogue, test_load_*, test_science, test_uncertainty*, test_predictions and others.
 
 ### catalogue — `aerostudio/catalogue.py` (87)
@@ -85,9 +85,9 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Invariants:** draw order is fixed by assumption order, so reordering assumptions changes results and needs an ENSEMBLE_VERSION bump. `scale==0` returns the deterministic run. Time-to-empty is censored and uses only runs whose SOC hits exactly 0 (`:191`). Heat fraction is capped at 1.
 - **Used by:** predictions, uncertainty_panel, prediction_panel. **Tests:** test_uncertainty, test_uncertainty_acceptance, test_uncertainty_panel, test_predictions, test_battery_transient.
 
-### studies — `aerostudio/studies.py` (478)
+### studies — `aerostudio/studies.py` (471)
 - **Purpose:** trade-study matrix (ambient × fault onset), threshold intervals, bench-trace comparison, the reproducible ZIP bundle and a CLI re-runner.
-- **Key:** `:23 CHANNELS`, `:28 Recipe`, `:37 Interval`, `:44 Case`, `:53 Study`, `:61 model_fingerprint()` (SC-01), `:91 intervals()`, `:120 run_study()` (≤8 values per axis, so ≤64 cases), `:159 read_trace()` (`,`/`;`/tab, decimal commas, ≤4 MB), `:223 match_trace()` (RMSE/bias), `:273 export_study()` (atomic ZIP), `:321 _changed_ratings()`, `:344 _reproduction_report()` (SHELL-14), `:371 _legacy_results_match()`, `:404 main()` (CLI `python -m aerostudio.studies aircraft settings output`).
+- **Key:** `:22 CHANNELS`, `:27 Recipe`, `:36 Interval`, `:43 Case`, `:52 Study`, `:60 model_fingerprint()` (SC-01), `:90 intervals()`, `:119 run_study()` (≤8 values per axis, so ≤64 cases), `:158 read_trace()` (`,`/`;`/tab, decimal commas, ≤4 MB), `:222 match_trace()` (RMSE/bias), `:272 export_study()` (atomic ZIP through `atomic_file.atomic_write()`), `:314 _changed_ratings()`, `:337 _reproduction_report()` (SHELL-14), `:364 _legacy_results_match()`, `:397 main()` (CLI `python -m aerostudio.studies aircraft settings output`).
 - **Gotchas:** study `fingerprint` = project hash (names count). `model_fingerprint` ignores names, ambient and fault (the recipe sets them). The CLI refuses an edited aircraft even when only names changed, and gives the reason. The exported evidence does not mark overrides (SC-08).
 - **Used by:** study_panel, predictions (`model_fingerprint`). **Tests:** test_studies, test_model, test_regression_values, test_battery_transient, test_predictions.
 
@@ -96,11 +96,17 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Key:** `:14 DELIMITERS`, `:20 decode()` (UTF-8 or BOM UTF-16), `:37 read_header(text, accepts)` (first delimiter whose header satisfies `accepts`), `:58 uses_decimal_comma()` (decided once per file; rejects mixed marks and ambiguous `1,234`), `:107 reading()`.
 - **Used by:** studies, measured_battery. **Tests:** test_csv_import (33), plus indirect via test_studies and test_measured_battery.
 
-### predictions — `aerostudio/predictions.py` (638)
+### atomic_file — `aerostudio/atomic_file.py` (44)
+- **Purpose:** the one atomic writer for saved projects, prediction records and study ZIPs (SC-09).
+- **Key:** `:29 atomic_write(path)`, a context manager that yields a binary file made beside the target, then fsyncs it and `os.replace`s the target; if the block raises, the target is untouched and the temporary file is removed. `:18 _mode()` gives the replaced file's mode, or 0o666 less the umask for a new file.
+- **Gotchas:** on POSIX the temporary file is `fchmod`ed to that mode, best effort, because some network and FUSE mounts refuse chmod. Windows is left as before. The panel exports use `QSaveFile`, which already keeps an existing file's mode and gives a new file 0o666 less the umask (checked with Qt 6.12.1), so they do not use this writer.
+- **Used by:** model (`save_project`), studies (`export_study`), predictions (`_write`). **Tests:** indirect via test_model, test_studies and test_predictions (file modes, POSIX only).
+
+### predictions — `aerostudio/predictions.py` (626)
 - **Purpose:** prediction records (roadmap 3.1). A frozen ensemble prediction is stored with SHA-256 plus hash-chained measurements, and reproduction is checked.
-- **Key:** `:28 FORMAT='aerostudio.prediction.v1'`, `:29 ORIGIN='entered by student'`, limits `:30-35`, `:38 RELATIVE_TOLERANCE=1e-9`, `:41 MEASURED_RANGES`, `:64 Record` (`verified` = no problems), `:87 Comparison`, `:106 ReproductionPlan`, `:121 Reproduction` (exact|rounding|not reproduced|not run), `:130 canonical_json()`, `:160 _chain()`, `:165 build_prediction()`, `:193 new_record()`, `:353 _integrity_problems()`, `:373 parse_record()`, `:408 load_record()` (strict: unique keys, finite floats, ≤4 MB), `:442 save_record()`, `:451 attachable_outcomes()`, `:457 file_reference()`, `:472 append_measurement()`, `:500 compare()`, `:567 reproduction_plan()`, `:596 rerun()`, `:604 assess()`, `:635 reproduce()`.
+- **Key:** `:27 FORMAT='aerostudio.prediction.v1'`, `:28 ORIGIN='entered by student'`, limits `:29-34`, `:37 RELATIVE_TOLERANCE=1e-9`, `:40 MEASURED_RANGES`, `:63 Record` (`verified` = no problems), `:86 Comparison`, `:105 ReproductionPlan`, `:120 Reproduction` (exact|rounding|not reproduced|not run), `:129 canonical_json()`, `:159 _chain()`, `:164 build_prediction()`, `:192 new_record()`, `:352 _integrity_problems()`, `:372 parse_record()`, `:407 load_record()` (strict: unique keys, finite floats, ≤4 MB), `:430 save_record()`, `:439 attachable_outcomes()`, `:445 file_reference()`, `:460 append_measurement()`, `:488 compare()`, `:555 reproduction_plan()`, `:584 rerun()`, `:592 assess()`, `:623 reproduce()`.
 - **Gotchas:** the hash is not a signature, and removing the newest measurements is undetectable (documented). A record with problems opens read-only. A re-run is refused (`not run`) if solver, ensemble or model fingerprint or the sampled inputs changed.
-- **Used by:** uncertainty_panel, prediction_panel. **Tests:** test_predictions (19), test_prediction_panel (13).
+- **Used by:** uncertainty_panel, prediction_panel. **Tests:** test_predictions (20), test_prediction_panel (13).
 
 ## Flight, survey, labs (pure)
 

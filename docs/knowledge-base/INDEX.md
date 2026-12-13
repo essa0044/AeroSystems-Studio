@@ -7,7 +7,7 @@ This is a token-efficient map of the code for people and their Codex/Claude agen
 | --- | --- |
 | Built from | `claude/phase1-stabilisation` @ `372bbee7d69e6ca79497cc7ea1f97e7bc2696ccd` (2026-12-13) |
 | Verified at build | 340 tests OK, start-up smoke OK, ruff clean (tests.md §6) |
-| Refreshed | 2026-12-13: cards updated for ENG-STR-2, ENG-STR-3, ENG-TEST-1, SHELL-16, SHELL-09, FS-7, FS-9, SC-06, SHELL-19, SHELL-12, SHELL-22, SHELL-15, SHELL-20, SHELL-02 and ENG-LIC-1; 435 tests OK, ruff clean, 96% coverage |
+| Refreshed | 2026-12-13: cards updated for ENG-STR-2, ENG-STR-3, ENG-TEST-1, SHELL-16, SHELL-09, FS-7, FS-9, SC-06, SHELL-19, SHELL-12, SHELL-22, SHELL-15, SHELL-20, SHELL-02, ENG-LIC-1 and SC-09; 438 tests OK, ruff clean, 96% coverage |
 | Root files | `LICENSE` (all rights reserved; third-party data and libraries keep their own licences) |
 | Files | INDEX.md, [BOARD.md](BOARD.md) (who is doing what), modules.md, domain.md, ui.md, tests.md, graph_semantic.json (hand-edited), kg.py. `graph.json` is generated and not committed |
 | Branches | On `main`, which every session works from since 13 December 2026 and which holds all earlier branches' work. Read the live board with `git show origin/main:docs/knowledge-base/BOARD.md` |
@@ -42,18 +42,18 @@ Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. Run tests f
 - **Placement:** configuration, systems calculations and project serialization live in `aerostudio/model.py`. Reference-aircraft integration lives in `aerostudio/flight.py`. Qt views consume the shared model.
 - **Units:** every physical quantity carries a unit, including export column names (`_w`, `_wh`, `_min`, `_c`, `_m`, `_fraction`, `_mm2`…). Cite a source and state the assumptions for parameter changes.
 - **Evidence:** every installed rating keeps its catalogue evidence (`manufacturer|derived|assumed|synthetic`). Update `docs/model-evidence.md` when a source or validity range changes. Keep `aerostudio/data/uiuc_e387/` with its upstream terms unchanged.
-- **Version constants:** bump `SOLVER_VERSION` (`aerostudio/model.py:53`) when `simulate()` results change, and `ENSEMBLE_VERSION` (`aerostudio/uncertainty.py:18`) when `run_uncertainty()` results change for the same inputs and seed. Also `WIND_LAW_VERSION` (`aerostudio/survey.py:68`) for survey wind laws and `LAB_VERSION` (`aerostudio/measured_battery.py:16`) for the measured lab.
+- **Version constants:** bump `SOLVER_VERSION` (`aerostudio/model.py:52`) when `simulate()` results change, and `ENSEMBLE_VERSION` (`aerostudio/uncertainty.py:18`) when `run_uncertainty()` results change for the same inputs and seed. Also `WIND_LAW_VERSION` (`aerostudio/survey.py:68`) for survey wind laws and `LAB_VERSION` (`aerostudio/measured_battery.py:16`) for the measured lab.
 - **Compatibility:** supported files must keep loading (formats and versions: domain.md §7). Add regression cases when changing results, schema loading or fault timing (`tests/test_regression_values.py`).
 - **Tests and workflow:** test first and see it fail; run the whole suite; for UI changes, exercise the control. Bookkeeping per commit (changelog, review-log status) and the branch to push to are in the [next-steps workflow](../next-steps.md#how-to-pick-up-a-task) and [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Directory map
 | Path | Contents |
 | --- | --- |
-| `aerostudio/` | 42 modules (incl. `__init__`, `__main__`). Pure models: model, catalogue, battery, battery_pool, load_analysis, dc_feeder, uncertainty, predictions, studies, csv_import, flight, survey, aero_lab, structures, measured_battery. Qt: window, workspaces, `*_panel`, editor, experiments, architecture, viewport, flight_replay, science, charts, theme, guides, help_menu, crashes, home_panel |
+| `aerostudio/` | 43 modules (incl. `__init__`, `__main__`). Pure models: model, catalogue, battery, battery_pool, load_analysis, dc_feeder, uncertainty, predictions, studies, csv_import, atomic_file, flight, survey, aero_lab, structures, measured_battery. Qt: window, workspaces, `*_panel`, editor, experiments, architecture, viewport, flight_replay, science, charts, theme, guides, help_menu, crashes, home_panel |
 | `aerostudio/data/` | `equipment.json` (30 catalogue entries, 16 sources). `measured-battery-reference.csv` (NASA RW3 runs 3, 5, 945). `uiuc_e387/` (E387C.DRG + GPL.TXT, MANIFEST.TXT, README03.TXT) |
 | `aerostudio/assets/` | SVG arrows and check mark, home preview PNGs |
 | `examples/` | Projects: survey-nominal (schema 1), survey-generator-outage (1), instrumentation-bench (1), two-bus-survey (2), battery-temperature-bench (2), cg-loading-bench (2). Survey scenario: survey-crosswind-comparison (survey schema 1) |
-| `tests/` | 47 `test_*.py` (435 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
+| `tests/` | 47 `test_*.py` (438 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
 | `tools/` | `screenshots.py` renders the README screenshots from the real Studio window (offscreen, 1440×900 and 1440×1080) |
 | `tools/windows/` | PyInstaller `studio.spec`, `studio_boot.py`, `package_smoke.py` (`--package-smoke`), pinned build requirements |
 | `docs/` | User guides, `roadmap.md`, `next-steps.md`, `review-2026-12.md`, `market-study.md`, `model-evidence.md`, this KB |

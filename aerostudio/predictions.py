@@ -11,10 +11,8 @@ import copy
 import hashlib
 import json
 import math
-import os
 import platform
 import re
-import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,6 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__, model, uncertainty
+from .atomic_file import atomic_write
 from .studies import model_fingerprint
 from .uncertainty import OUTCOMES
 
@@ -424,19 +423,8 @@ def _write(data, path):
     encoded = (json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
     if len(encoded) > MAX_RECORD_BYTES:
         raise ValueError("The record would be larger than 4 MB, so it was not saved.")
-    target = Path(path)
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="wb", dir=target.parent, prefix=".aerostudio-", suffix=".tmp",
-                                         delete=False) as handle:
-            tmp_path = Path(handle.name)
-            handle.write(encoded)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp_path, target)
-    finally:
-        if tmp_path:
-            tmp_path.unlink(missing_ok=True)
+    with atomic_write(path) as handle:
+        handle.write(encoded)
 
 
 def save_record(data: dict, path: str | Path) -> Record:

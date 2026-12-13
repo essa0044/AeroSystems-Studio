@@ -2,6 +2,8 @@ import csv
 import io
 import json
 import math
+import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -138,6 +140,21 @@ class StudyTests(unittest.TestCase):
                 output = subprocess.run(command, capture_output=True, timeout=30)
                 self.assertNotEqual(output.returncode, 0)
                 self.assertEqual(repeated.read_bytes(), before)
+
+    @unittest.skipUnless(os.name == "posix", "Windows files have no POSIX permission bits")
+    def test_export_keeps_the_file_mode_and_a_new_file_follows_the_umask(self):
+        """Exporting used to leave every study ZIP owner-only (0600), unreadable to teammates (SC-09)."""
+        study = studies.run_study(model.default_project(), studies.Recipe((20,), (1,)))
+        self.addCleanup(os.umask, os.umask(0o027))
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder)/"study.zip"
+            studies.export_study(study, target)
+            self.assertEqual(oct(stat.S_IMODE(target.stat().st_mode)), "0o640")
+            for mode in (0o644, 0o600):
+                target.chmod(mode)
+                studies.export_study(study, target)
+                self.assertEqual(oct(stat.S_IMODE(target.stat().st_mode)), oct(mode))
+            self.assertEqual(os.listdir(folder), ["study.zip"])
 
 
 class TraceImportTests(unittest.TestCase):

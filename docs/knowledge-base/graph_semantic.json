@@ -1160,6 +1160,11 @@
    "rel": "implements"
   },
   {
+   "from": "fn:aerostudio.atomic_file.atomic_write",
+   "to": "item:SC-09",
+   "rel": "implements"
+  },
+  {
    "from": "mod:aerostudio.csv_import",
    "to": "item:SC-10",
    "rel": "implements"

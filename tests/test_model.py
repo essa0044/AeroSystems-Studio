@@ -1,5 +1,7 @@
 import copy
 import json
+import os
+import stat
 import tempfile
 import unittest
 from dataclasses import asdict
@@ -153,6 +155,20 @@ class ModelTests(unittest.TestCase):
             path.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_project(path)
+
+    @unittest.skipUnless(os.name == "posix", "Windows files have no POSIX permission bits")
+    def test_save_keeps_the_file_mode_and_a_new_file_follows_the_umask(self):
+        """Saving used to leave every project owner-only (0600), unreadable to teammates (SC-09)."""
+        self.addCleanup(os.umask, os.umask(0o027))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "shared.json"
+            save_project(default_project(), path)
+            self.assertEqual(oct(stat.S_IMODE(path.stat().st_mode)), "0o640")
+            for mode in (0o644, 0o600):
+                path.chmod(mode)
+                save_project(default_project(), path)
+                self.assertEqual(oct(stat.S_IMODE(path.stat().st_mode)), oct(mode))
+            self.assertEqual(os.listdir(directory), ["shared.json"])
 
     def test_schema_one_migration_and_worksheet_round_trip(self):
         examples = Path(__file__).resolve().parents[1] / "examples"

@@ -3,6 +3,7 @@ import copy
 import hashlib
 import json
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -92,6 +93,18 @@ class RecordFormatTests(RecordTestCase):
         self.assertTrue(loaded.verified)
         project, result = ensemble(samples=8)
         self.assertIsNone(predictions.build_prediction(project, result, " \n ", created_utc=CREATED)["hypothesis"])
+
+    @unittest.skipUnless(os.name == "posix", "Windows files have no POSIX permission bits")
+    def test_save_keeps_the_file_mode_and_a_new_file_follows_the_umask(self):
+        """Saving used to leave every record owner-only (0600), unreadable to teammates (SC-09)."""
+        self.addCleanup(os.umask, os.umask(0o027))
+        _, _, record = self.save()
+        self.assertEqual(oct(stat.S_IMODE(self.path.stat().st_mode)), "0o640")
+        for mode in (0o644, 0o600):
+            self.path.chmod(mode)
+            predictions.save_record(record.data, self.path)
+            self.assertEqual(oct(stat.S_IMODE(self.path.stat().st_mode)), oct(mode))
+        self.assertEqual(os.listdir(self.directory), ["prediction.json"])
 
     def test_prediction_hash_is_sha256_of_the_documented_canonical_json(self):
         _, _, record = self.save(hypothesis="Überflug — Ω: “quoted” \\ text\nsecond line")

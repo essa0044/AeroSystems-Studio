@@ -53,7 +53,7 @@ Panels bound to the shared project: editor, architecture, experiments, studies, 
 - **User text is plain text:** use `setTextFormat(Qt.PlainText)` or `theme.plain_tooltip()` (`theme.py:67`) for names from files (SHELL-17). Tests check this in `test_systems_lab.UserTextTests`.
 - **Accessibility:** every input needs `setAccessibleName` (52 calls today). `test_workbench.every_input_has_an_accessible_name` fails otherwise. Buttons show a focus ring via the theme stylesheet (SHELL-05).
 - **Palette:** `theme.apply_theme()` pins a complete light palette and disabled colours (SHELL-03/04/06). Do not set ad-hoc colours that ignore `theme.DISABLED`.
-- **Exports** use `QSaveFile` (atomic) or tempfile + `os.replace`. Model saves are 0600 on POSIX (SC-09).
+- **Exports** use `QSaveFile` (atomic). Projects, prediction records and study ZIPs go through `atomic_file.atomic_write()`. On POSIX both keep an existing file's mode and give a new file 0o666 less the umask (SC-09).
 - **Width:** the Survey page must fit the 900 px minimum (`test_survey_panel.comparison_controls_do_not_widen_the_page`).
 - **Attribute shadowing:** No Studio widget hides a Qt method; tests/test_widget_attributes.py enforces it (SHELL-16). Avoid attribute names such as width, height, depth, scroll, actions, update, show, layout, status or clear.
 - **Packaged builds:** `guides.ROOT` and `window.start_experiment('cold')` (`window.py:213`, unguarded `load_project`) read `docs/` and `examples/` from the repo root, outside the package. The Windows spec bundles both (`tools/windows/studio.spec`). A wheel would break (SHELL-08). The 'cold' preset sets ambient 0 °C without marking the project dirty (inferred from code).
