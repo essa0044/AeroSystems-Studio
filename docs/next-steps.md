@@ -1,12 +1,13 @@
 # Next steps
 
-Last updated 12 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
+Last updated 13 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
 
 ## Where the work is
 
 | Branch | State |
 | --- | --- |
 | `claude/roadmap-phase-1` | **Shared working branch.** It includes the guided experiments, Phase 2 electrical studies and the synthetic airframe’s mass properties (2.4). |
+| `claude/phase1-stabilisation` | Open pull request #4 into the shared branch, waiting for review: the exit-crash fix (SHELL-23), separate Windows and Ubuntu CI results (SHELL-24), the review fixes listed in the changelog, shared chart axes (SHELL-09) and prediction records (3.1). |
 | `codex/engineering-workbench` | The base of the active branch (4711275), already contained in it. |
 | `codex/flight-exploration` | Already contained in the active branch. |
 | `main` | Still at 327063c, behind every branch above. Merging waits for the owner (see the last section). |
@@ -20,7 +21,7 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
    git switch claude/roadmap-phase-1
    git pull --ff-only origin claude/roadmap-phase-1
    ```
-3. Follow [AGENTS.md](../AGENTS.md): physical quantities carry units, parameter changes cite a source, result changes get regression tests, and a change to `simulate()` results increases `SOLVER_VERSION`.
+3. Follow [AGENTS.md](../AGENTS.md): physical quantities carry units, parameter changes cite a source, result changes get regression tests, a change to `simulate()` results increases `SOLVER_VERSION`, and a change to `run_uncertainty()` results for the same inputs and seed increases `ENSEMBLE_VERSION`.
 4. Write the test first and check that it fails without your change. Then run the whole suite from the repository root:
    ```bash
    python tests/run_desktop_suite.py
