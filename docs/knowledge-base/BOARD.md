@@ -27,6 +27,9 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Reconciliation report (3.3), approved design | `stabilisation` | `claude/phase1-stabilisation` | Expected: a new reconciliation module and its tests, `aerostudio/predictions.py`, `aerostudio/prediction_panel.py`, and possibly `workspaces.py`, `window.py`, `guides.py` and a new guide in `docs/` | in progress | 2026-12-13 |
 | SHELL-15 study worker stuck after an error; SHELL-20 cramped results table | `stabilisation` | `claude/phase1-stabilisation` | `aerostudio/study_panel.py`, `tests/test_study_panel.py` | in progress | 2026-12-13 |
 | SC-07 load errors name the part; SC-08 exports mark overrides; SC-09 saved-file permissions | `stabilisation` | `claude/phase1-stabilisation` | `aerostudio/model.py`, `aerostudio/studies.py`, `predictions.py` `_write()`, `measured_battery_panel.py` `_save_file()`, `tests/test_model.py`, `tests/test_studies.py`, `tests/test_predictions.py` | in progress | 2026-12-13 |
+| SHELL-09: the last two charts onto the shared axes | `orchestrator` | `claude/phase1-stabilisation` | `aerostudio/uncertainty_panel.py` (`_BandPlot` only), `aerostudio/measured_battery_panel.py` (`_draw_plot()` and `DischargePlot` only), `aerostudio/charts.py`, `tests/test_charts.py` | in progress | 2026-12-13 |
+| FS-9 survey test gaps; FS-7 per-run survey metrics (new CSV columns only); stale `WIND_LAW_VERSION` comment | `orchestrator` | `claude/phase1-stabilisation` | `aerostudio/survey.py`, `aerostudio/survey_panel.py`, `tests/test_survey.py`, `tests/test_survey_panel.py` | in progress | 2026-12-13 |
+| SC-06 readouts show 0 W instead of −0 W (display only); SHELL-19 one name per workspace in tooltips and guides | `orchestrator` | `claude/phase1-stabilisation` | `aerostudio/experiments.py`, `aerostudio/science.py` (number formatting), `aerostudio/architecture.py` (tooltips), user guides in `docs/` (not the bookkeeping files) | in progress | 2026-12-13 |
 
 ## Up next (unclaimed)
 
@@ -34,10 +37,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| SHELL-09: the last two charts onto the shared axes | `uncertainty_panel.py` `_BandPlot`, `measured_battery_panel.py` `_draw_plot()` and `DischargePlot`, `tests/test_charts.py` | M | Leave `_save_file()`, `write_report()`, `_note` and `_table` alone |
-| Survey: FS-9 test gaps, FS-7 per-run metrics (new CSV columns only), stale comment at `survey.py` `WIND_LAW_VERSION` | `survey.py`, `survey_panel.py`, `tests/test_survey.py`, `tests/test_survey_panel.py` | M | None |
-| SC-06: show 0 W instead of −0 W or about 1e-15 W (display only) | `experiments.py`, `science.py` | S | Do not edit `model.py` |
-| SHELL-19: one name per workspace in tooltips and guides | `architecture.py` tooltip, `docs/uncertainty.md` and other guides | S | Docs and tooltips only; 3.3 may change `workspaces.py` |
 | `pyproject.toml` with name, version, dependencies and entry point (1.7) | new `pyproject.toml` | S | None |
 | After the active batch lands: SHELL-08 one resource resolver for guides and examples | `guides.py`, `window.py`, `tools/windows/studio.spec` | M | 3.3 may edit `guides.py` and `window.py` |
 | After the active batch lands: sync the `docs/review-2026-12.md` table with the roadmap log | `docs/review-2026-12.md` | S | Bookkeeping file in active use |
