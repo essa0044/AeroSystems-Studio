@@ -221,13 +221,13 @@ class ProjectLoaderTests(unittest.TestCase):
                 ("over 2 MB", b" " * 2_000_001, "exceeds 2 MB"),
                 ("a list", b"[]", "Unsupported project file version"),
                 ("float version", edited(lambda d: d.update(schema_version=1.0)), "Unsupported project file version"),
-                ("future version", edited(lambda d: d.update(schema_version=99)), "Unsupported project file version"),
-                ("extra key", edited(lambda d: d.update(extra=1)), "must specify a name, components, and a scenario"),
+                ("future version", edited(lambda d: d.update(schema_version=99)), "schema version 99, newer than"),
+                ("extra key", edited(lambda d: d.update(extra=1)), "Unknown project field 'extra'"),
                 ("no scenario", edited(lambda d: d.pop("scenario")), "must specify a name, components, and a scenario"),
                 ("components object", edited(lambda d: d.update(components={})), "Invalid component list"),
                 ("501 components", edited(lambda d: d.update(components=d["components"] * 100)), "Invalid component list"),
                 ("unknown field", edited(lambda d: d["components"][0].update(colour="red")),
-                 "Invalid project field.*colour"),
+                 "Unknown field 'colour'"),
                 ("unknown type", edited(lambda d: d["components"][0].update(kind="warp_drive")),
                  "Unknown component type: 'warp_drive'"),
                 ("duplicate ID", edited(lambda d: d["components"][1].update(id=d["components"][0]["id"])),
@@ -240,7 +240,7 @@ class ProjectLoaderTests(unittest.TestCase):
                  "connection state must be true or false"),
                 ("unknown fault", edited(lambda d: d["scenario"].update(fault="Meteor strike")),
                  "Unknown fault: 'Meteor strike'"),
-                ("scenario field", edited(lambda d: d["scenario"].update(gusts=True)), "Invalid project field.*gusts"),
+                ("scenario field", edited(lambda d: d["scenario"].update(gusts=True)), "Unknown scenario field 'gusts'"),
                 ("capacity on a load", edited(lambda d: avionics(d).update(capacity_wh=10)),
                  "has no battery capacity rating"),
                 ("negative load", edited(lambda d: avionics(d).update(power_w=-5)),
@@ -262,6 +262,98 @@ class ProjectLoaderTests(unittest.TestCase):
                     path.write_bytes(raw)
                     with self.assertRaisesRegex(ValueError, reason):
                         load_project(path)
+
+
+class LoadMessageTests(unittest.TestCase):
+    """Load errors name the component and read plainly, and names may hold any visible character (SC-07)."""
+
+    def setUp(self):
+        self.data = project_data(default_project())
+        self.data["components"][0]["id"] = "generator-1"
+        self.data["components"][2]["id"] = "avionics-1"
+
+    def message(self, change):
+        data = copy.deepcopy(self.data)
+        change(data)
+        with self.assertRaises(ValueError) as caught:
+            project_from_data(data)
+        return str(caught.exception)
+
+    def test_component_errors_name_the_component(self):
+        avionics = "Component 3 (ID 'avionics-1', label 'Avionics computer'): "
+        cases = [
+            (lambda d: d["components"][2].update(station_m=9.5),
+             avionics + "Station (m) must be a number from 0 to 8.0."),
+            (lambda d: d["components"][2].update(power_w=-5),
+             avionics + "Installed load (W) must be a number from 0 to 100000."),
+            (lambda d: d["components"][2].update(kind="warp_drive"), avionics + "Unknown component type: 'warp_drive'"),
+            (lambda d: d["components"][2].update(label="Bad\u0007label"),
+             "Component 3 (ID 'avionics-1', label 'Bad\\x07label'): Component label contains a control character."),
+            (lambda d: d["components"][2].update(id="generator-1"),
+             "Component 3 (ID 'generator-1', label 'Avionics computer'): Duplicate component ID, also used by "
+             "component 1."),
+            (lambda d: d["components"][2].update(id="x" * 500),
+             f"Component 3 (ID '{'x' * 79}…', label 'Avionics computer'): Component ID must contain 1–80 characters."),
+            (lambda d: d["components"][2].update(id=7), "Component 3 (label 'Avionics computer'): "
+                                                      "Component ID must contain 1–80 characters."),
+            (lambda d: d["components"].__setitem__(2, []), "Component 3 must be an object."),
+        ]
+        for change, expected in cases:
+            with self.subTest(expected):
+                self.assertEqual(self.message(change), expected)
+
+    def test_unknown_and_missing_fields_get_plain_messages(self):
+        avionics = "Component 3 (ID 'avionics-1', label 'Avionics computer'): "
+        schema_1 = project_data(default_project())
+        schema_1.update(schema_version=1)
+        del schema_1["emergency_target_min"]
+        for part in schema_1["components"]:
+            for key in ("load_bus", "load_priority", "load_phases", "load_time_band"):
+                del part[key]
+        project_from_data(schema_1)  # a valid schema 1 file
+
+        def schema_1_file(change=lambda d: None, **extra):
+            def replace_all(d):
+                d.clear()
+                d.update(copy.deepcopy(schema_1), **extra)
+                change(d)
+            return replace_all
+
+        cases = [
+            (lambda d: d["components"][2].update(colour="red"), avionics + "Unknown field 'colour'."),
+            (lambda d: d["components"][2].pop("station_m"), avionics + "Missing field 'station_m'."),
+            (lambda d: d["scenario"].update(gusts=True), "Unknown scenario field 'gusts'."),
+            (lambda d: d.update(scenario=[]), "The scenario must be an object."),
+            (lambda d: d.update(extra=1), "Unknown project field 'extra'."),
+            (schema_1_file(extra=1), "Unknown project field 'extra'."),
+            (schema_1_file(emergency_target_min=30),
+             "Project field 'emergency_target_min' is not available in schema 1."),
+            (schema_1_file(lambda d: d["components"][0].update(id="generator-1", load_bus="main")),
+             "Component 1 (ID 'generator-1', label 'DC generator'): Field 'load_bus' is not available in schema 1."),
+        ]
+        for change, expected in cases:
+            with self.subTest(expected):
+                self.assertEqual(self.message(change), expected)
+
+    def test_newer_and_older_schema_versions_are_told_apart(self):
+        self.assertEqual(self.message(lambda d: d.update(schema_version=SCHEMA_VERSION + 1)),
+                         f"This project file has schema version {SCHEMA_VERSION + 1}, newer than this Studio reads "
+                         f"(1 to {SCHEMA_VERSION}). Open it in a newer version of Studio.")
+        self.assertEqual(self.message(lambda d: d.update(schema_version=0)),
+                         f"This project file has schema version 0, older than this Studio reads (1 to {SCHEMA_VERSION}).")
+        self.assertEqual(self.message(lambda d: d.update(schema_version="2")), "Unsupported project file version.")
+
+    def test_names_are_checked_by_unicode_category(self):
+        data = copy.deepcopy(self.data)
+        data["name"] = "Survey\u00a0aircraft"
+        data["components"][2]["label"] = "Avionics\u202fcomputer"
+        project = project_from_data(data)
+        self.assertEqual((project.name, project.components[2].label), ("Survey\u00a0aircraft", "Avionics\u202fcomputer"))
+        # Control (Cc) and format (Cf) characters, surrogates and line or paragraph separators are still refused.
+        for character in ("\u0007", "\n", "\u200b", "\u202e", "\ud800", "\u2028", "\u2029"):
+            with self.subTest(hex(ord(character))):
+                self.assertEqual(self.message(lambda d: d.update(name=f"Bad{character}name")),
+                                 "Project name contains a control character.")
 
 
 class ProjectDataTests(unittest.TestCase):

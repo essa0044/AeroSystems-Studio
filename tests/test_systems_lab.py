@@ -301,9 +301,43 @@ class UserTextTests(unittest.TestCase):
                 path.write_text(json.dumps(data), encoding="utf-8")
                 with patch.object(QMessageBox, "exec", answer):
                     window.open_project(path)
-            self.assertEqual(seen, [(f"Duplicate component ID: {self.NAME}", Qt.PlainText)])
+            self.assertEqual(seen, [(f"Component 2 (ID {self.NAME!r}, label 'Backup battery'): Duplicate component ID, "
+                                     "also used by component 1.", Qt.PlainText)])
         finally:
             window.deleteLater()
+
+
+class LateFaultTests(unittest.TestCase):
+    """A fault set after the run ends is a warning, and simulate() still runs it (review finding SC-07)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_fault_after_the_run_ends_is_named_as_a_warning(self):
+        panel = Experiments()
+        try:
+            project = model.default_project()
+            project.scenario.fault, project.scenario.fault_min = "Generator outage", 1000.0
+            nominal = model.simulate(replace(project, scenario=replace(project.scenario, fault="None")))
+            panel.bind(project)
+            self.assertFalse(panel.fault_warning.isHidden())
+            self.assertEqual(panel.fault_warning.textFormat(), Qt.PlainText)
+            self.assertEqual(panel.fault_warning.text(), "Warning: Generator outage at 1000 min is after the run ends "
+                                                         "at 45 min, so it does not happen in this run.")
+            panel.run()
+            self.assertEqual(panel.last.result, nominal)
+            self.assertIn("Generator outage at 1000 min (after the run ends)", panel.legend.text())
+            late = replace(project.scenario)
+            for change in (lambda: panel.duration.setValue(1000), lambda: panel.fault_at.setValue(15),
+                           lambda: panel.fault.setCurrentText("None")):
+                project.scenario = replace(late)
+                panel.bind(project)
+                self.assertFalse(panel.fault_warning.isHidden())
+                change()
+                self.assertTrue(panel.fault_warning.isHidden())
+        finally:
+            panel.deleteLater()
 
 
 if __name__ == "__main__":

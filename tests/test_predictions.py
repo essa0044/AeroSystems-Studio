@@ -441,7 +441,8 @@ class ReproductionTests(RecordTestCase):
                        rehash=True)
         reproduction = predictions.reproduce(predictions.load_record(self.path))
         self.assertEqual(reproduction.status, "not run")
-        self.assertIn("cannot load the recorded aircraft: Unknown component type: 'warp_drive'", reproduction.message)
+        self.assertRegex(reproduction.message, r"cannot load the recorded aircraft: Component 1 \(ID '[^']+', label '[^']+'\): "
+                                               r"Unknown component type: 'warp_drive'")
 
     def test_rerun_is_bit_identical_in_another_process(self):
         script = ("from aerostudio import model, uncertainty\n"

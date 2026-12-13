@@ -199,6 +199,11 @@ class Experiments(QWidget):
         for spin in (self.duration, self.ambient, self.fault_at):
             spin.valueChanged.connect(self.edit)
         self.fault.currentTextChanged.connect(self.edit)
+        self.fault_warning = label()  # a fault set after the run ends (review finding SC-07)
+        self.fault_warning.setTextFormat(Qt.PlainText)
+        self.fault_warning.setWordWrap(True)
+        self.fault_warning.hide()
+        top.addWidget(self.fault_warning)
         actions = QHBoxLayout()
         top.addLayout(actions)
         actions.addWidget(button("Run scenario", self.run, "primary"))
@@ -263,6 +268,7 @@ class Experiments(QWidget):
         self.fault_at.setValue(s.fault_min)
         self.fault_at.setEnabled(s.fault != "None")
         self.loading = False
+        self.show_fault_warning()
         self.redraw()
 
     def edit(self, *args):
@@ -274,7 +280,15 @@ class Experiments(QWidget):
         s.fault = self.fault.currentText()
         s.fault_min = self.fault_at.value()
         self.fault_at.setEnabled(s.fault != "None")
+        self.show_fault_warning()
         self.changed.emit()
+
+    def show_fault_warning(self):
+        s = self.project.scenario
+        late = model.fault_after_run(s)
+        self.fault_warning.setText(f"Warning: {s.fault} at {s.fault_min:g} min is after the run ends at "
+                                   f"{s.duration_min:g} min, so it does not happen in this run." if late else "")
+        self.fault_warning.setHidden(not late)
 
     def run(self):
         self.last = Experiment.capture(self.project)
@@ -362,6 +376,8 @@ class Experiments(QWidget):
         def desc(rec):
             s = rec.project.scenario
             fault = f"{s.fault} at {s.fault_min:g} min" if s.fault != "None" else "Nominal"
+            if model.fault_after_run(s):
+                fault += " (after the run ends)"
             text = f"{rec.project.name} · {fault} · {s.ambient_c:g} °C · {s.duration_min:g} min · {rec.fingerprint}"
             if rec.storage_note:
                 text += f" · {rec.storage_note}"

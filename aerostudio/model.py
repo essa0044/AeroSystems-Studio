@@ -21,7 +21,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import asdict, dataclass, field, replace
+import unicodedata
+from dataclasses import MISSING, asdict, dataclass, field, fields, replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -154,11 +155,23 @@ def default_project() -> Project:
     return Project("Survey aircraft", parts)
 
 
+# Refused in names: control (Cc) and format (Cf) characters, surrogates (Cs), which cannot be saved as UTF-8, and
+# line or paragraph separators. Other spaces, such as a non-breaking space, are allowed (review finding SC-07).
+_REFUSED_CATEGORIES = frozenset(("Cc", "Cf", "Cs", "Zl", "Zp"))
+
+
 def _text(value, label, max_length=160):
     if not isinstance(value, str) or not value.strip() or len(value) > max_length:
         raise ValueError(f"{label} must contain 1–{max_length} characters.")
-    if not value.isprintable():
+    if not value.isprintable() and any(unicodedata.category(c) in _REFUSED_CATEGORIES for c in value):
         raise ValueError(f"{label} contains a control character.")
+
+
+def _component_name(index: int, identifier, label) -> str:
+    """Name a component in an error by its place in the list, its ID and its label (review finding SC-07)."""
+    names = [f"{key} {(text if len(text) <= 80 else text[:79] + '…')!r}"
+             for key, text in (("ID", identifier), ("label", label)) if isinstance(text, str)]
+    return f"Component {index}" + (f" ({', '.join(names)})" if names else "")
 
 
 def _number(value, label, lower, upper):
@@ -201,29 +214,15 @@ def validate(project: Project) -> None:
             MAX_EMERGENCY_TARGET_MIN)
     if not isinstance(project.components, list) or len(project.components) > 500:
         raise ValueError("The component list must contain at most 500 installations.")
-    identifiers = set()
-    for part in project.components:
+    identifiers = {}
+    for index, part in enumerate(project.components, 1):
         if not isinstance(part, Component):
             raise ValueError("Invalid component installation.")
-        _text(part.id, "Component ID", 80)
-        if part.id in identifiers:
-            raise ValueError(f"Duplicate component ID: {part.id}")
-        identifiers.add(part.id)
-        effective_spec(part)
-        _text(part.label, "Component label")
-        _number(part.station_m, "Station (m)", 0, AIRFRAME_LENGTH_M)
-        if type(part.enabled) is not bool:
-            raise ValueError("Component connection state must be true or false.")
-        if part.load_bus not in LOAD_BUSES:
-            raise ValueError(f"Unknown load bus: {part.load_bus!r}")
-        if type(part.load_priority) is not int or not 1 <= part.load_priority <= 3:
-            raise ValueError("Load priority must be an integer from 1 to 3.")
-        if (not isinstance(part.load_phases, tuple) or len(part.load_phases) > len(LOAD_PHASES)
-                or any(phase not in LOAD_PHASES for phase in part.load_phases)
-                or len(set(part.load_phases)) != len(part.load_phases)):
-            raise ValueError("Load phases must be distinct known flight phases.")
-        if part.load_time_band not in LOAD_TIME_BANDS:
-            raise ValueError(f"Unknown load time band: {part.load_time_band!r}")
+        try:
+            _validate_component(part, identifiers)
+        except ValueError as exc:
+            raise ValueError(f"{_component_name(index, part.id, part.label)}: {exc}") from exc
+        identifiers[part.id] = index
     scene = project.scenario
     if not isinstance(scene, Scenario):
         raise ValueError("Invalid scenario.")
@@ -232,6 +231,34 @@ def validate(project: Project) -> None:
     if scene.fault not in FAULTS:
         raise ValueError(f"Unknown fault: {scene.fault!r}")
     _number(scene.fault_min, "Fault time (min)", 0, 1440)
+
+
+def _validate_component(part: Component, identifiers: dict[str, int]) -> None:
+    _text(part.id, "Component ID", 80)
+    if part.id in identifiers:
+        raise ValueError(f"Duplicate component ID, also used by component {identifiers[part.id]}.")
+    effective_spec(part)
+    _text(part.label, "Component label")
+    _number(part.station_m, "Station (m)", 0, AIRFRAME_LENGTH_M)
+    if type(part.enabled) is not bool:
+        raise ValueError("Component connection state must be true or false.")
+    if part.load_bus not in LOAD_BUSES:
+        raise ValueError(f"Unknown load bus: {part.load_bus!r}")
+    if type(part.load_priority) is not int or not 1 <= part.load_priority <= 3:
+        raise ValueError("Load priority must be an integer from 1 to 3.")
+    if (not isinstance(part.load_phases, tuple) or len(part.load_phases) > len(LOAD_PHASES)
+            or any(phase not in LOAD_PHASES for phase in part.load_phases)
+            or len(set(part.load_phases)) != len(part.load_phases)):
+        raise ValueError("Load phases must be distinct known flight phases.")
+    if part.load_time_band not in LOAD_TIME_BANDS:
+        raise ValueError(f"Unknown load time band: {part.load_time_band!r}")
+
+
+def fault_after_run(scene: Scenario) -> bool:
+    """Whether the fault is set after the run ends, so the run never reaches it (review finding SC-07).
+
+    simulate() accepts such a scenario and leaves the fault out, as sample_times() does; panels warn instead."""
+    return scene.fault != "None" and scene.fault_min > scene.duration_min
 
 
 def _mass_properties(components: list[Component], specs: list[Spec]) -> MassProperties:
@@ -524,18 +551,24 @@ def legacy_project_data(project: Project) -> dict | None:
     return {"name": project.name, "components": parts, "scenario": asdict(project.scenario)}
 
 
-def _load_component(data: dict, version: int) -> Component:
+def _load_component(data: dict, version: int, index: int) -> Component:
     if not isinstance(data, dict):
-        raise ValueError("Invalid project field: component must be an object.")
-    if version == 1 and (unknown := data.keys() - set(_V1_COMPONENT_FIELDS)):
-        raise ValueError(f"Invalid project field: {min(unknown)} is not available in schema 1.")
-    fields = data.copy()
-    if isinstance(fields.get("load_phases"), list):
-        fields["load_phases"] = tuple(fields["load_phases"])
-    bus, priority = _default_load_assignment(fields.get("kind"))
-    fields.setdefault("load_bus", bus)
-    fields.setdefault("load_priority", priority)
-    return Component(**fields)
+        raise ValueError(f"Component {index} must be an object.")
+    name = _component_name(index, data.get("id"), data.get("label"))
+    known = {item.name for item in fields(Component)}
+    if unknown := data.keys() - (set(_V1_COMPONENT_FIELDS) if version == 1 else known):
+        key = min(unknown, key=str)
+        problem = f"Field {key!r} is not available in schema 1." if key in known else f"Unknown field {key!r}."
+        raise ValueError(f"{name}: {problem}")
+    if missing := {item.name for item in fields(Component) if item.default is MISSING} - data.keys():
+        raise ValueError(f"{name}: Missing field {min(missing)!r}.")
+    values = data.copy()
+    if isinstance(values.get("load_phases"), list):
+        values["load_phases"] = tuple(values["load_phases"])
+    bus, priority = _default_load_assignment(values.get("kind"))
+    values.setdefault("load_bus", bus)
+    values.setdefault("load_priority", priority)
+    return Component(**values)
 
 
 def load_project(path: str | Path) -> Project:
@@ -553,20 +586,31 @@ def load_project(path: str | Path) -> Project:
 
 def project_from_data(data) -> Project:
     """Build a validated project from project-file content, migrating schema 1. The data is not modified."""
-    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] not in (1, 2):
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int:
         raise ValueError("Unsupported project file version.")
     version = data["schema_version"]
+    if version > SCHEMA_VERSION:
+        raise ValueError(f"This project file has schema version {version}, newer than this Studio reads "
+                         f"(1 to {SCHEMA_VERSION}). Open it in a newer version of Studio.")
+    if version < 1:
+        raise ValueError(f"This project file has schema version {version}, older than this Studio reads "
+                         f"(1 to {SCHEMA_VERSION}).")
     required = {"schema_version", "name", "components", "scenario"}
-    optional = {"emergency_target_min"} if version == 2 else set()
-    if not required <= data.keys() <= required | optional:
+    optional = {"emergency_target_min"}
+    if unknown := data.keys() - required - (optional if version > 1 else set()):
+        key = min(unknown, key=str)
+        raise ValueError(f"Project field {key!r} is not available in schema 1." if key in optional
+                         else f"Unknown project field {key!r}.")
+    if not required <= data.keys():
         raise ValueError("Project must specify a name, components, and a scenario.")
     if not isinstance(data["components"], list) or len(data["components"]) > 500:
         raise ValueError("Invalid component list.")
-    try:
-        parts = [_load_component(part, version) for part in data["components"]]
-        project = Project(data["name"], parts, Scenario(**data["scenario"]),
-                          emergency_target_min=data.get("emergency_target_min", DEFAULT_EMERGENCY_TARGET_MIN))
-    except TypeError as exc:
-        raise ValueError(f"Invalid project field: {exc}") from exc
+    if not isinstance(data["scenario"], dict):
+        raise ValueError("The scenario must be an object.")
+    if unknown := data["scenario"].keys() - {item.name for item in fields(Scenario)}:
+        raise ValueError(f"Unknown scenario field {min(unknown, key=str)!r}.")
+    parts = [_load_component(part, version, index) for index, part in enumerate(data["components"], 1)]
+    project = Project(data["name"], parts, Scenario(**data["scenario"]),
+                      emergency_target_min=data.get("emergency_target_min", DEFAULT_EMERGENCY_TARGET_MIN))
     validate(project)
     return project

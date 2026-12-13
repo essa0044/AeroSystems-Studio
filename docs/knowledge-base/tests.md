@@ -16,7 +16,7 @@
 ## 3. Test file → coverage map (count)
 | File (n) | Covers |
 | --- | --- |
-| test_model (17) | overrides, generation/storage, outage and battery exhaustion, load sharing, cooling loss, empty airframe, save/load round trip, failed save, schema-1 migration, malformed files rejected with a reason, byte-identical re-save of every example, `project_fingerprint`; a save keeps the file's mode and a new file follows the umask (SC-09, POSIX only) |
+| test_model (21) | overrides, generation/storage, outage and battery exhaustion, load sharing, cooling loss, empty airframe, save/load round trip, failed save, schema-1 migration, malformed files rejected with a reason, byte-identical re-save of every example, `project_fingerprint`; a save keeps the file's mode and a new file follows the umask (SC-09, POSIX only); load errors name the component by index, ID and label, unknown fields and newer or older schema versions get plain messages, and names are checked by Unicode category (SC-07) |
 | **test_regression_values (8)** | **Exact solver pins (SC-04):** nominal T(45) 35.482295 °C, cooling failure peak 67.649370, outage heat/cooling scaling, battery refill when the fan fails, AGM power limit, README generator outage, instrumentation bench, model-evidence accounting check |
 | test_mass_properties (5) / _panel (3) | CG, inertia, limits, signed margin, loading-bench example, live envelope |
 | test_catalogue (5) | evidence for every numeric field, misspelt status rejected, zero ratings, legacy entries |
@@ -41,7 +41,7 @@
 | test_charts (35) | nice ticks, labels, padding, layout, per-chart rendering, including the uncertainty and measured-battery charts and their empty states |
 | test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
 | test_crashes (6) | headless log, rotation, worker thread, KeyboardInterrupt, slot exceptions |
-| test_systems_lab (17) | no-battery charge display (SC-05), chart click mapping, plain-text names (SHELL-17), zero-rounding readouts and the Architecture margin with and without a real deficit (SC-06) |
+| test_systems_lab (18) | no-battery charge display (SC-05), chart click mapping, plain-text names (SHELL-17), zero-rounding readouts and the Architecture margin with and without a real deficit (SC-06); a fault set after the run ends shows a warning and the run is nominal (SC-07) |
 | test_workbench (7) | accessible names, edits, pinned comparison, save/reopen, snapshots |
 | test_unsaved_edits (5) / test_project_dialogs (11) | SHELL-01 typed edits; real New/Open/Save/Close dialogs (SHELL-11) |
 | test_desktop_integration (4), test_help_menu (3), test_first_experiments (3), test_workspace_routing (4), test_library_panel (4), test_science (8) | sidebar and guides, F1/About/licences, home presets incl. cold, CLI routing, library install, Explore-model inspector, zero-rounding readouts (SC-06) |
