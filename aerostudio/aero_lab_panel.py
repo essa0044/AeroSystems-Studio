@@ -5,7 +5,7 @@ import io
 from dataclasses import asdict
 from math import pi
 
-from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QIODevice, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
@@ -13,11 +13,12 @@ from PySide6.QtWidgets import (
     QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import aero_lab as aero
-from .theme import card, label
+from . import aero_lab as aero, charts
+from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 
-STEEP_FILL = QColor(236, 120, 92, 60)  # translucent coral behind angles that cannot be interpolated
-ROOT_LIMIT_COLOR = QColor("#f0a08c")    # dashed line at the highest wing CL with the root inside the data
+STEEP_FILL = QColor(*CHART_SHADE)      # translucent coral over angles that cannot be interpolated
+ROOT_LIMIT_COLOR = QColor(CHART_LIMIT)  # dashed line at the highest wing CL with the root inside the data
+Y_TITLES = {"cl": "Lift coefficient, cl", "cd": "Profile drag coefficient, cd"}  # dimensionless
 
 
 class PolarPlot(QWidget):
@@ -31,8 +32,26 @@ class PolarPlot(QWidget):
         self.setAccessibleName("Wind-tunnel coefficient versus effective angle")
         self.setToolTip("Click the chart to evaluate an effective angle.")
 
+    def axis_titles(self):
+        return "Effective section angle (°)", Y_TITLES[self.field]
+
+    def measured(self):
+        """Points of the bracketing wind-tunnel runs inside the curve's angles."""
+        lo, hi = self.result.curve[0].alpha_deg, self.result.curve[-1].alpha_deg
+        return [v for run in self.result.bracket for v in run.points if lo <= v.alpha_deg <= hi]
+
+    def axes(self):
+        """The curve's angles across, and up from zero or below to the curve and measured points."""
+        x_title, y_title = self.axis_titles()
+        if self.result is None:
+            return charts.Axis(0.0, 1.0, x_title), charts.Axis(0.0, 1.0, y_title)
+        curve = self.result.curve
+        values = [getattr(point, self.field) for point in (*curve, *self.measured())]
+        lo, hi = charts.padded(min(0, min(values)), max(values), 0.07, minimum=0.001)
+        return charts.Axis(curve[0].alpha_deg, curve[-1].alpha_deg, x_title), charts.Axis(lo, hi, y_title)
+
     def area(self):
-        return QRectF(64, 21, max(10,self.width()-84), max(10,self.height()-69))
+        return charts.plot_rect(QRectF(self.rect()), charts.metrics(self), self.axes()[1])
 
     def mousePressEvent(self, event):
         if self.result and event.button() == Qt.LeftButton and self.area().contains(event.position()):
@@ -43,57 +62,37 @@ class PolarPlot(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         try:
-            p.fillRect(self.rect(), QColor("#122e38"))
-            p.setRenderHint(QPainter.Antialiasing)
-            p.setPen(QColor("#caddd9"))
+            metrics = charts.begin(p, self)
             if self.result is None:
-                p.drawText(self.rect(), Qt.AlignCenter, "Choose a condition inside the measured envelope.")
+                charts.draw_message(p, QRectF(self.rect()), "Choose a condition inside the measured envelope.")
                 return
             r = self.result
-            bounds = self.area()
-            lo, hi = r.curve[0].alpha_deg, r.curve[-1].alpha_deg
-            data = [v for run in r.bracket for v in run.points if lo <= v.alpha_deg <= hi]
-            values = [getattr(point,self.field) for point in (*r.curve,*data)]
-            ymin, ymax = min(0,min(values)), max(values)
-            pad = max(.0001,(ymax-ymin)*.07)
-            ymin, ymax = ymin-pad, ymax+pad
+            frame = charts.fit(QRectF(self.rect()), self.area(), *self.axes())
+            bounds = frame.rect
+            charts.draw_axes(p, frame, metrics)
             def project(point):
-                return QPointF(bounds.left() + bounds.width() * (point.alpha_deg-lo)/(hi-lo),
-                               bounds.bottom() - bounds.height() * (getattr(point,self.field)-ymin)/(ymax-ymin))
-            for i in range(5):
-                f = i/4
-                y = bounds.bottom()-bounds.height()*f
-                x = bounds.left()+bounds.width()*f
-                p.setPen(QColor("#35525b"))
-                p.drawLine(QPointF(bounds.left(),y), QPointF(bounds.right(),y))
-                p.drawLine(QPointF(x,bounds.top()), QPointF(x,bounds.bottom()))
-                p.setPen(QColor("#c6dcda"))
-                digits = 3 if self.field == "cd" else 2
-                p.drawText(QRectF(1,y-9,56,18),Qt.AlignRight | Qt.AlignVCenter, f"{ymin+(ymax-ymin)*f:.{digits}f}")
-                p.drawText(QRectF(x-24,bounds.bottom()+2,48,18), Qt.AlignCenter, f"{lo+(hi-lo)*f:.1f}")
-            p.drawText(QRectF(1,self.height()-25,self.width()-2,20),Qt.AlignCenter, "Effective section angle (degrees)")
-            p.drawText(QPointF(8,15), "cl" if self.field == "cl" else "cd")
-            for run, color in zip(dict.fromkeys(r.bracket), ("#e5af62","#b0c6d9")):
+                return frame.point(point.alpha_deg, getattr(point, self.field))
+            lo, hi = frame.x.lo, frame.x.hi
+            for run, color in zip(dict.fromkeys(r.bracket), (CHART_AMBER, CHART_GREY)):
                 p.setPen(QPen(QColor(color), 1.4))
                 p.setBrush(Qt.NoBrush)
                 for point in run.points:
                     if lo <= point.alpha_deg <= hi:
                         p.drawEllipse(project(point),3.0,3.0)
             for start, end in r.steep_ranges:  # unreliable interpolation (review finding ENG-AERO-3)
-                left, right = (project(aero.PolarPoint(angle, 0, 0)).x() for angle in (start, end))
+                left, right = frame.px(start), frame.px(end)
                 p.fillRect(QRectF(left, bounds.top(), right - left, bounds.height()), STEEP_FILL)
             if self.field == "cl":  # the highest wing CL that keeps the root inside the data (ENG-AERO-4)
-                y = bounds.bottom() - bounds.height() * (r.usable_cl - ymin) / (ymax - ymin)
                 p.setPen(QPen(ROOT_LIMIT_COLOR, 1.4, Qt.DashLine))
-                p.drawLine(QPointF(bounds.left(), y), QPointF(bounds.right(), y))
+                p.drawLine(frame.point(lo, r.usable_cl), frame.point(hi, r.usable_cl))
             path = QPainterPath(project(r.curve[0]))
             for point in r.curve[1:]:
                 path.lineTo(project(point))
-            p.setPen(QPen(QColor("#65e1be"), 2.4))
+            p.setPen(QPen(QColor(CHART_TEAL), 2.4))
             p.drawPath(path)
             loc = project(r.operating_point)
-            p.setBrush(QColor("#ffffff"))
-            p.setPen(QPen(QColor("#10765e"),2))
+            p.setBrush(Qt.white)  # the legend's "White point"
+            p.setPen(QPen(QColor(CHART.title),2))
             p.drawEllipse(loc,5,5)
         finally:
             p.end()

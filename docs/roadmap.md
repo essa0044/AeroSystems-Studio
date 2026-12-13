@@ -164,7 +164,7 @@ Confirmed findings from the December 2026 review. An independent verifier reprod
 | SHELL-05 | Accessibility | Medium | Buttons show no keyboard focus; 17 of 56 inputs lack accessible names. | Fixed in 90002e7 |
 | SHELL-06 | Theme | Medium | The palette is partial, so Windows dark mode leaks into links and other roles. | Fixed in c4a2677 |
 | SHELL-08 | Release | Medium | Guides read documents from outside the package, which breaks packaged builds. | Addressed for the private Windows build, which includes offline guides. |
-| SHELL-09 | Code | Medium | Five chart classes duplicate about 300 lines with inconsistent ticks. | Open |
+| SHELL-09 | Code | Medium | Five chart classes duplicate about 300 lines with inconsistent ticks. | Partly fixed: the Systems, Studies, Structures, Aerodynamics, Trainer flight and Survey error charts share the axes in `charts.py`, with round ticks, axis titles with units and theme colours. The Uncertainty band chart and the Measured Battery Lab discharge chart still draw their own. |
 | SHELL-10 | Code | Medium | Workspaces are addressed by numeric page indices; `science.py` calls private model functions. | Fixed with named workspace routing, project-change notification and shared public bus and battery-flow functions. |
 | SHELL-11 | CI | Medium | CI runs no lint, coverage or start-up smoke test. | Packaging workflow includes a Windows start-up smoke test. Broader lint and coverage gates remain open. |
 | SHELL-23 | Shell | Medium | Quitting within about 30 s of a trainer flight can crash on exit: an idle thread-pool worker releases JSBSim's thread-local logger, which holds a Python object, after the interpreter has shut down. | Fixed |

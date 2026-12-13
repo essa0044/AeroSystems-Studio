@@ -20,7 +20,7 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __version__
+from . import __version__, charts
 from .survey import (
     COMPARISON_COLUMNS,
     HEADING_RESPONSE_S,
@@ -63,7 +63,7 @@ from .survey import (
     run_survey,
     settling_dwell_s,
 )
-from .theme import bearing, button, card, label, signed, sized_font
+from .theme import CHART_DARK, bearing, button, card, label, signed, sized_font
 
 
 def _expected_errors(result):
@@ -117,7 +117,8 @@ STRATEGY_COLORS = {
 # The error chart's tolerance band. The fill alone is too faint to read (about 1.4:1 against the
 # background), so dotted edges in an opaque colour mark the limits: 5.4:1 against the background
 # and 3.7:1 against the fill, above the 3:1 that WCAG 2.2 asks of graphics needed to read a chart.
-CHART_BACKGROUND = "#122430"
+# The chart keeps the dark chart style because its lines are the strategy colours above.
+CHART_BACKGROUND = CHART_DARK.background
 BAND_FILL = (119, 228, 200, 38)
 BAND_EDGE = "#55a495"
 
@@ -405,6 +406,7 @@ class _ErrorChart(QWidget):
     """Cross-track error against time for every steering method. Click to move the playhead."""
 
     seek = Signal(float)
+    SWATCH = 36  # a key entry's line, gap and spacing, beside the method name
 
     def __init__(self):
         super().__init__()
@@ -416,7 +418,7 @@ class _ErrorChart(QWidget):
         self.tolerance = 10.0
         self.duration = 1
         self.playhead = 0.0
-        self.limit = self.step = 1.0
+        self.limit = 1.0
         self.off_scale = []
 
     def set_results(self, results, tolerance):
@@ -434,15 +436,23 @@ class _ErrorChart(QWidget):
         largest, second = ordered[-1], ordered[-2] if len(ordered) > 1 else 0.0
         # A method that drifts far beyond the others would flatten them, so it may leave the scale.
         span = second if second > 0 and largest > 4 * second else largest
-        span = max(1.15 * span, 3 * tolerance, 1.0)
-        self.step = _scale_distance(span / 2)
-        self.limit = math.ceil(span / self.step - 1e-9) * self.step
+        self.limit = max(1.15 * span, 3 * tolerance, 1.0)
         self.off_scale = [(s, peak) for s, peak in peaks.items() if peak > self.limit]
         self.update()
 
+    def strategies(self):
+        return list(dict.fromkeys(strategy for strategy, _, _ in self.series))
+
+    def axis_titles(self):
+        return "Time (s)", "Cross-track error (m)"
+
+    def axes(self):
+        x_title, y_title = self.axis_titles()
+        return charts.Axis(0, self.duration, x_title), charts.Axis(-self.limit, self.limit, y_title, plus=True)
+
     def plot_rect(self):
-        top = 64 if self.off_scale else 46  # a strip above the data for the off-scale note
-        return QRectF(58, top, max(10.0, self.width() - 72), max(10.0, self.height() - top - 36))
+        rows = 2 if self.off_scale else 1  # the method key, then a strip above the data for the off-scale note
+        return charts.plot_rect(QRectF(self.rect()), charts.metrics(self), self.axes()[1], rows)
 
     def legend_layout(self, metrics):
         """Title text, line-style key and where the key goes.
@@ -451,12 +461,14 @@ class _ErrorChart(QWidget):
         title is shortened if it would run into the key.
         """
         key = "Solid: aircraft 1   Dashed: aircraft 2" if any(index for _, index, _ in self.series) else ""
-        end = 10.0 + sum(36 + metrics.horizontalAdvance(s) for s in dict.fromkeys(s for s, _, _ in self.series))
-        title = f"Cross-track error (m, east of lane positive)  ·  band ±{self.tolerance:g} m"
-        if end + metrics.horizontalAdvance(key) <= self.width() - 10:
-            return title, key, QPointF(end, 36)
-        right = self.width() - 10 - metrics.horizontalAdvance(key)
-        return metrics.elidedText(title, Qt.TextElideMode.ElideRight, max(0, int(right - 26))), key, QPointF(right, 17)
+        end = charts.PAD + sum(self.SWATCH + metrics.horizontalAdvance(s) for s in self.strategies())
+        title = f"{self.axis_titles()[1]}, east of lane positive  ·  band ±{self.tolerance:g} m"
+        bounds = QRectF(self.rect())
+        if end + metrics.horizontalAdvance(key) <= self.width() - charts.PAD:
+            return title, key, QPointF(end, charts.text_row(bounds, metrics, 1).top() + metrics.ascent())
+        right = self.width() - charts.PAD - metrics.horizontalAdvance(key)
+        return (metrics.elidedText(title, Qt.TextElideMode.ElideRight, max(0, int(right - 26))), key,
+                QPointF(right, charts.text_row(bounds, metrics, 0).top() + metrics.ascent()))
 
     def mousePressEvent(self, event):
         r = self.plot_rect()
@@ -470,53 +482,29 @@ class _ErrorChart(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         try:
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            p.fillRect(self.rect(), QColor(CHART_BACKGROUND))
+            metrics = charts.begin(p, self, CHART_DARK)
+            bounds = QRectF(self.rect())
             if not self.series:
+                charts.draw_message(p, bounds, "Cross-track error appears here once the comparison has run.",
+                                    CHART_DARK)
                 return
-            r = self.plot_rect()
-            font = QFont(self.font())
-            font.setPointSizeF(max(7.5, font.pointSizeF() - 1))
-            p.setFont(font)
-            metrics = p.fontMetrics()
-
-            def x_at(t):
-                return r.left() + t / self.duration * r.width()
-
-            def y_at(e):
-                return r.center().y() - e / self.limit * r.height() / 2
-
-            band = QRectF(r.left(), y_at(self.tolerance), r.width(), 2 * self.tolerance / self.limit * r.height() / 2)
-            p.fillRect(band.intersected(r), QColor(*BAND_FILL))
-            ticks = round(self.limit / self.step)
-            for k in range(-ticks, ticks + 1):
-                y = y_at(k * self.step)
-                p.setPen(QPen(QColor("#5d7682" if k == 0 else "#29414d"), 1.0 if k == 0 else 0.7))
-                p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
-                p.setPen(QColor("#c4d2da"))
-                text = f"{k * self.step:+g}" if k else "0"
-                p.drawText(QRectF(0, y - 9, r.left() - 6, 18),
-                           Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, text)
-            step = _scale_distance(self.duration / 5)
-            for k in range(int(self.duration // step) + 1):
-                x = x_at(k * step)
-                p.setPen(QPen(QColor("#29414d"), 0.7))
-                p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
-                p.setPen(QColor("#c4d2da"))
-                p.drawText(QRectF(x - 24, r.bottom() + 3, 48, 16), Qt.AlignmentFlag.AlignCenter, f"{k * step:g}")
-            p.drawText(QRectF(r.left(), r.bottom() + 18, r.width(), 16), Qt.AlignmentFlag.AlignCenter, "Time (s)")
+            frame = charts.fit(bounds, self.plot_rect(), *self.axes())
+            r = frame.rect
+            top, bottom = frame.py(self.tolerance), frame.py(-self.tolerance)
+            p.fillRect(QRectF(r.left(), top, r.width(), bottom - top).intersected(r), QColor(*BAND_FILL))
             title, key, key_at = self.legend_layout(metrics)
-            p.drawText(QPointF(10, 17), title)
+            charts.draw_axes(p, frame, metrics, CHART_DARK, title=title)
+            p.setPen(QColor(CHART_DARK.ink))
             if key:
                 p.drawText(key_at, key)
-            x = 10.0
-            strategies = list(dict.fromkeys(strategy for strategy, _, _ in self.series))
-            for strategy in strategies:
+            row = charts.text_row(bounds, metrics, 1)
+            x = float(charts.PAD)
+            for strategy in self.strategies():
                 p.setPen(QPen(QColor(STRATEGY_COLORS[strategy]), 2.2))
-                p.drawLine(QPointF(x, 32), QPointF(x + 18, 32))
-                p.setPen(QColor("#c4d2da"))
-                p.drawText(QPointF(x + 22, 36), strategy)
-                x += 36 + metrics.horizontalAdvance(strategy)
+                p.drawLine(QPointF(x, row.center().y()), QPointF(x + 18, row.center().y()))
+                p.setPen(QColor(CHART_DARK.ink))
+                p.drawText(QPointF(x + 22, row.top() + metrics.ascent()), strategy)
+                x += self.SWATCH + metrics.horizontalAdvance(strategy)
             edge = QPen(QColor(BAND_EDGE), 1.0)
             edge.setCapStyle(Qt.PenCapStyle.FlatCap)
             edge.setDashPattern([2, 3])
@@ -524,29 +512,30 @@ class _ErrorChart(QWidget):
             ratio = p.device().devicePixelRatioF()
             for limit in (self.tolerance, -self.tolerance):
                 # Centre each edge on a device pixel, including at fractional display scales.
-                y = (math.floor(y_at(limit) * ratio) + 0.5) / ratio
+                y = (math.floor(frame.py(limit) * ratio) + 0.5) / ratio
                 p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
             p.save()
             p.setClipRect(r.adjusted(-1, -1, 1, 1))
             p.setBrush(Qt.BrushStyle.NoBrush)
             for strategy, index, line in self.series:
-                path = QPainterPath(QPointF(x_at(line[0][0]), y_at(line[0][1])))
+                path = QPainterPath(frame.point(*line[0]))
                 for t, e in line[1:]:
-                    path.lineTo(x_at(t), y_at(e))
+                    path.lineTo(frame.point(t, e))
                 style = Qt.PenStyle.DashLine if index else Qt.PenStyle.SolidLine
                 p.setPen(QPen(QColor(STRATEGY_COLORS[strategy]), 2.0, style))
                 p.drawPath(path)
             p.restore()
-            x = x_at(min(self.playhead, self.duration))
-            p.setPen(QPen(QColor("#d2dfe5"), 1.2))
+            x = frame.px(min(self.playhead, self.duration))
+            p.setPen(QPen(QColor(CHART_DARK.cursor), 1.2))
             p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
             if self.off_scale:
                 note = "   ".join(f"{s} leaves the scale (peak {peak:,.0f} m)"
                                    for s, peak in self.off_scale)
-                p.setPen(QColor("#e7bb78"))
-                p.drawText(QRectF(r.left(), r.top() - 19, r.width(), 16),
+                row = charts.text_row(bounds, metrics, 2)
+                p.setPen(QColor(BASELINE))
+                p.drawText(QRectF(r.left(), row.top(), r.width(), row.height()),
                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                           metrics.elidedText(note, Qt.TextElideMode.ElideRight, int(r.width())))
+                           metrics.elidedText(note, Qt.TextElideMode.ElideRight, r.width()))
         finally:
             p.end()
 

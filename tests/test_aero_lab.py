@@ -136,7 +136,9 @@ class WingStudyTests(unittest.TestCase):
             def pixel_at(angle):
                 x = bounds.left() + bounds.width() * (angle - curve[0].alpha_deg) / (curve[-1].alpha_deg - curve[0].alpha_deg)
                 return image.pixelColor(int(x), int(bounds.top()) + 4)
-            self.assertGreater(pixel_at(7.7).red(), pixel_at(3.0).red() + 30)
+            def warmth(colour):  # the coral shade warms any surface; the charts share a light one (SHELL-09)
+                return colour.red() - colour.green()
+            self.assertGreater(warmth(pixel_at(7.7)), warmth(pixel_at(3.0)) + 20)
             with tempfile.TemporaryDirectory() as directory:
                 file = Path(directory)/"polar.csv"
                 with patch.object(QFileDialog, "getSaveFileName", return_value=(str(file), "")):

@@ -2,7 +2,6 @@
 
 import csv
 import io
-from math import ceil, floor
 
 from PySide6.QtCore import QIODevice, QObject, QPointF, QRectF, QRunnable, QSaveFile, Qt, QThreadPool, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
@@ -12,8 +11,9 @@ from PySide6.QtWidgets import (
 )
 
 from .flight import DT_HZ, MODEL_NAME, TRAINERS, FlightCase, FlightResult, run_flight
+from . import charts
 from .flight_replay import FlightReplay
-from .theme import bearing, signed, sized_font
+from .theme import CHART, CHART_AMBER, CHART_TEAL, bearing, signed
 
 
 class _Signals(QObject):
@@ -44,6 +44,7 @@ class _FlightJob(QRunnable):
                 self.signals.compared.emit(result, other)
 
 
+# Name: (sample attribute, unit, resolution). A flat trace still spans two resolution steps.
 CHANNELS = {
     "Altitude MSL (ft)": ("altitude_ft", "ft", 10),
     "Calibrated airspeed (kt)": ("airspeed_kcas", "kt", 1),
@@ -89,53 +90,39 @@ class _Trace(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAccessibleName("Reference flight time series")
 
+    def axis_titles(self):
+        return "Time (s)", self.channel  # the channel names carry their units
+
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.fillRect(self.rect(), QColor("#10202d"))
-        painter.setFont(sized_font(self.font(), 9))
+        metrics = charts.begin(painter, self)
+        bounds = QRectF(self.rect())
         if self.result is None:
-            painter.setPen(QColor("#bed0de"))
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Run a flight to plot telemetry")
+            charts.draw_message(painter, bounds, "Run a flight to plot telemetry.")
             return
-        attribute, unit, tick = CHANNELS[self.channel]
-        series = [(self.result, QColor("#5ae1c2"))]
+        attribute, _, resolution = CHANNELS[self.channel]
+        series = [(self.result, QColor(CHART_TEAL))]
         if self.previous is not None:
-            series.insert(0, (self.previous, QColor("#e6b35a")))
+            series.insert(0, (self.previous, QColor(CHART_AMBER)))
         plotted = {id(result): channel_values(result, attribute) for result, _ in series}
         values = [value for result, _ in series for value in plotted[id(result)]]
-        low = floor((min(values) - tick / 4) / tick) * tick
-        high = ceil((max(values) + tick / 4) / tick) * tick
+        low, high = charts.padded(min(values), max(values), 0.07, minimum=2 * resolution)
         xmax = max(result.case.duration_s for result, _ in series)
-        rect = QRectF(73, 24, self.width() - 96, self.height() - 64)
-        painter.setFont(sized_font(self.font(), 8))
-        for i in range(5):
-            ratio = i / 4
-            x = rect.left() + ratio * rect.width()
-            y = rect.bottom() - ratio * rect.height()
-            painter.setPen(QColor("#284353"))
-            painter.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
-            painter.drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()))
-            painter.setPen(QColor("#b4cada"))
-            ordinate = low + ratio * (high - low)
-            label = f"{ordinate:,.0f}" if abs(high - low) >= 8 else f"{ordinate:.1f}"
-            painter.drawText(QRectF(0, y - 10, 64, 20), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, label)
-            painter.drawText(QRectF(x - 25, rect.bottom() + 4, 50, 18), Qt.AlignmentFlag.AlignCenter, f"{ratio * xmax:g} s")
-        painter.setPen(QColor("#d0e0e9"))
-        painter.drawText(QPointF(12, 16), unit)
+        x_title, y_title = self.axis_titles()
+        frame = charts.layout(bounds, metrics, charts.Axis(0, xmax, x_title), charts.Axis(low, high, y_title))
+        charts.draw_axes(painter, frame, metrics)
         for result, color in series:
             path = QPainterPath()
             for i, (row, value) in enumerate(zip(result.samples, plotted[id(result)])):
-                x = rect.left() + row.time_s / xmax * rect.width()
-                y = rect.bottom() - (value - low) / (high - low) * rect.height()
+                point = frame.point(row.time_s, value)
                 if i == 0:
-                    path.moveTo(x, y)
+                    path.moveTo(point)
                 else:
-                    path.lineTo(x, y)
+                    path.lineTo(point)
             painter.setPen(QPen(color, 2.2))
             painter.drawPath(path)
-        cursor = rect.left() + self.sample_time / xmax * rect.width()
-        painter.setPen(QPen(QColor("#cddbe4"), 1, Qt.PenStyle.DashLine))
+        rect, cursor = frame.rect, frame.px(self.sample_time)
+        painter.setPen(QPen(QColor(CHART.cursor), 1, Qt.PenStyle.DashLine))
         painter.drawLine(QPointF(cursor,rect.top()), QPointF(cursor,rect.bottom()))
 
 

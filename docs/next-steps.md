@@ -31,7 +31,7 @@ Last updated 12 December 2026. This page is the hand-off for everyone working on
 
 ## Next tasks, in order
 
-Done since this page was first written: the wing study's speed margin (ENG-AERO-4, db6f3f0); disabled states, spin-box arrows, outline contrast and a complete palette (SHELL-03, SHELL-04, SHELL-06, c4a2677); button focus rings and accessible names for every input (SHELL-05, 90002e7); yield, safety-factor and lateral-torsional buckling checks with sourced strengths in the structures lab (ENG-STR-1, 66dc88b); quitting Studio soon after a trainer flight no longer crashes it (SHELL-23); separate Windows and Ubuntu CI results with a working crash backtrace (SHELL-24); bench traces saved as Excel Unicode Text with decimal commas (SC-10); feeder exports with a unit on every quantity and the true collapse limit (SC-11, SC-12); battery rate fits sorted by current (SC-13); regression pins for the loading bench, battery lab and worksheet figures (SC-14); NASA dataset credit in Measured Battery Lab exports (ENG-LIC-2); Excel Unicode Text and semicolon CSVs in the Measured Battery Lab (SC-16); semicolon traces that mix decimal marks are rejected (SC-17).
+Done since this page was first written: the wing study's speed margin (ENG-AERO-4, db6f3f0); disabled states, spin-box arrows, outline contrast and a complete palette (SHELL-03, SHELL-04, SHELL-06, c4a2677); button focus rings and accessible names for every input (SHELL-05, 90002e7); yield, safety-factor and lateral-torsional buckling checks with sourced strengths in the structures lab (ENG-STR-1, 66dc88b); quitting Studio soon after a trainer flight no longer crashes it (SHELL-23); separate Windows and Ubuntu CI results with a working crash backtrace (SHELL-24); bench traces saved as Excel Unicode Text with decimal commas (SC-10); feeder exports with a unit on every quantity and the true collapse limit (SC-11, SC-12); battery rate fits sorted by current (SC-13); regression pins for the loading bench, battery lab and worksheet figures (SC-14); NASA dataset credit in Measured Battery Lab exports (ENG-LIC-2); Excel Unicode Text and semicolon CSVs in the Measured Battery Lab (SC-16); semicolon traces that mix decimal marks are rejected (SC-17); round ticks, axis titles with units and shared chart colours in six of the eight charts (part of SHELL-09).
 
 The shared branch includes the survey scenario version check (FS-6) and the desktop shell work through commit `f3f339f`. Exercise them by saving and reopening a Survey flight scenario and pressing F1 in each workspace. The Help menu includes the third-party notices.
 
@@ -58,7 +58,7 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 **Systems uncertainty (1.2)** runs seeded ensembles from the Uncertainty workspace and ranks the input measurements for each outcome. The shipped outage guide uses 512 draws with seed 57. [Reproduce the example](uncertainty.md)
 
-The workspace registry, project-change notification and public model functions for the equation inspector complete SHELL-10. The duplicated chart code (SHELL-09) and the other open findings are tracked in the [review log](roadmap.md).
+The workspace registry, project-change notification and public model functions for the equation inspector complete SHELL-10. The two charts that still draw their own axes (SHELL-09) and the other open findings are tracked in the [review log](roadmap.md).
 
 ## Decisions for the owner
 

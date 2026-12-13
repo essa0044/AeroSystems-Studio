@@ -11,11 +11,16 @@ from PySide6.QtCore import QRectF
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QWidget
 
-from aerostudio import charts, experiments, model, studies, theme
+from aerostudio import aero_lab, charts, experiments, flight_panel, model, studies, theme
+from aerostudio.aero_lab_panel import PolarPlot
 from aerostudio.charts import Axis, nice_ticks, padded, tick_labels
+from aerostudio.flight import FlightCase, run_flight
+from aerostudio.flight_panel import _Trace
 from aerostudio.structures import MATERIALS, solve
 from aerostudio.structures_panel import BeamPlot
 from aerostudio.study_panel import _ResponsePlot
+from aerostudio.survey import SurveyCase, compare_strategies
+from aerostudio.survey_panel import _ErrorChart
 
 NAN, INF = float("nan"), float("inf")
 UNIT = re.compile(r"\(([^()]+)\)$")  # "Time (min)", "Heading (° from north)"
@@ -276,6 +281,36 @@ class AxisTitleTests(unittest.TestCase):
         x_title, y_title = self.drawn_titles(plot)
         self.assertUnit(x_title, "mm")
         self.assertUnit(y_title, "mm")
+
+    def test_polar_chart(self):
+        plot = PolarPlot()
+        self.addCleanup(plot.deleteLater)
+        plot.result = aero_lab.solve(aero_lab.WingCase())
+        for field in ("cl", "cd"):
+            with self.subTest(field=field):
+                plot.field = field
+                x_title, y_title = self.drawn_titles(plot)
+                self.assertUnit(x_title, "°")
+                self.assertIsNone(UNIT.search(y_title))  # section coefficients have no unit
+
+    def test_trainer_flight_chart(self):
+        trace = _Trace()
+        self.addCleanup(trace.deleteLater)
+        trace.result = run_flight(FlightCase())
+        for channel, (_, unit, _) in flight_panel.CHANNELS.items():
+            with self.subTest(channel=channel):
+                trace.channel = channel
+                x_title, y_title = self.drawn_titles(trace)
+                self.assertUnit(x_title, "s")
+                self.assertUnit(y_title, unit)
+
+    def test_survey_error_chart(self):
+        chart = _ErrorChart()
+        self.addCleanup(chart.deleteLater)
+        chart.set_results(compare_strategies(SurveyCase()), 10.0)
+        x_title, y_title = self.drawn_titles(chart)
+        self.assertUnit(x_title, "s")
+        self.assertUnit(y_title, "m")
 
 
 if __name__ == "__main__":
