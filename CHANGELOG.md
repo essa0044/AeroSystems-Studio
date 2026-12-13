@@ -68,6 +68,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - When the requested angle or Reynolds number lies outside the wind-tunnel data, the Aerodynamics lab keeps the measured polar on its chart instead of replacing it with a message. A dashed line marks the requested angle, and a note above the plot says why nothing is evaluated there. Below the lowest or above the highest Reynolds number, the chart shows the nearest measured run. As before, the readings stay blank and the CSV export stays off, so no value outside the data is shown. A click beyond the measured angles picks the nearest one. The drag axis now starts at zero, since a drag coefficient is never negative (ENG-AERO-6).
 - The Aerodynamics polar CSV records where its numbers come from. Every row adds the air density, dynamic viscosity, temperature, Mach number, aspect ratio and the row's geometric angle, the Reynolds numbers of the two tunnel runs blended for the curve, the Studio version, and the name and SHA-256 of the bundled data file. Each new column name ends in its unit, as in the other exports. The existing columns and their values are unchanged, and the new ones follow them. The aerodynamics guide gives the data file's SHA-256 beside the archive hashes (ENG-AERO-8).
 - The Structures panel's width and depth inputs no longer replace `QWidget.width()` and `depth()` (ENG-STR-3).
+- The model inspector, the Architecture workspace and the home screen no longer hide Qt methods behind attributes named `depth`, `scroll` and `actions` (SHELL-16).
 
 ### Tests
 
@@ -84,3 +85,4 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - Direct tests for the shared CSV reader cover decoding, header detection, decimal-mark detection and cell reading, including every error message. They pin that European thousands separators (1.234) are read as decimals in semicolon and tab files, and that a tab file whose only commas look like 4,125 is rejected.
 - The aerodynamics lab tests now check the input guards (non-positive and non-finite inputs, span efficiency, Mach, altitude), viscosity and sound speed at 0 and 11 km, the numeric induced-drag coefficient and geometric angle, the default-case loads against the guide, the inspector's hold-out text against the data, and the bundled licence files (ENG-TEST-1).
 - The regression-value tests no longer depend on the working directory.
+- A test opens every workspace and the model inspector, and fails if any Studio widget hides a Qt method behind an attribute of the same name (SHELL-16).

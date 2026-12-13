@@ -287,12 +287,12 @@ class ModelInspector(QDialog):
         provenance.setTextFormat(Qt.PlainText)
         provenance.setWordWrap(True)
         outer.addWidget(provenance)
-        self.depth = QTabBar()
-        self.depth.setAccessibleName("Explanation depth")
-        self.depth.setExpanding(False)
+        self.depth_tabs = QTabBar()
+        self.depth_tabs.setAccessibleName("Explanation depth")
+        self.depth_tabs.setExpanding(False)
         for value in DEPTHS:
-            self.depth.addTab(value)
-        outer.addWidget(self.depth)
+            self.depth_tabs.addTab(value)
+        outer.addWidget(self.depth_tabs)
         self.time_controls = QWidget()
         controls = QHBoxLayout(self.time_controls)
         controls.setContentsMargins(0, 0, 0, 0)
@@ -321,7 +321,7 @@ class ModelInspector(QDialog):
         close = QDialogButtonBox(QDialogButtonBox.Close)
         close.rejected.connect(self.reject)
         outer.addWidget(close)
-        self.depth.currentChanged.connect(self._render)
+        self.depth_tabs.currentChanged.connect(self._render)
         self.slider.valueChanged.connect(self._scrub)
         self._render()
 
@@ -332,7 +332,7 @@ class ModelInspector(QDialog):
         bar.setValue(position)
 
     def _render(self):
-        depth = DEPTHS[self.depth.currentIndex()]
+        depth = DEPTHS[self.depth_tabs.currentIndex()]
         index = self.slider.value()
         if self.samples:
             self.time_label.setText(f"{_n(self.samples[index].time_min)} min")

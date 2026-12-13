@@ -44,14 +44,14 @@ class HomePanel(QWidget):
         super().__init__(parent)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        self.scroll = QScrollArea()
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        outer.addWidget(self.scroll)
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        outer.addWidget(self.scroll_area)
 
         body = QWidget()
-        self.scroll.setWidget(body)
+        self.scroll_area.setWidget(body)
         layout = QVBoxLayout(body)
         layout.setContentsMargins(1, 1, 5, 5)
         layout.setSpacing(12)
@@ -77,11 +77,11 @@ class HomePanel(QWidget):
 
         actions, actions_layout = card()
         self.action_row = QHBoxLayout()
-        self.actions = (
+        self.action_buttons = (
             self._action("Open measured battery lab", "measured-battery"),
             self._action("Open project…", "open"),
         )
-        for control in self.actions:
+        for control in self.action_buttons:
             self.action_row.addWidget(control)
         self.action_row.addStretch()
         actions_layout.addLayout(self.action_row)
@@ -90,7 +90,7 @@ class HomePanel(QWidget):
 
         self.columns = 0
         self._arrange()
-        controls.extend(self.actions)
+        controls.extend(self.action_buttons)
         for current, following in zip(controls, controls[1:]):
             QWidget.setTabOrder(current, following)
 
@@ -103,7 +103,7 @@ class HomePanel(QWidget):
         width = self.width() - 20  # leave room for the scroll bar and outer margins
         tile_width = max(235, *(tile.minimumSizeHint().width() for tile in self.tiles))
         columns = max(1, min(3, (width + self.grid.spacing()) // (tile_width + self.grid.spacing())))
-        actions_width = sum(control.minimumSizeHint().width() for control in self.actions) + 48
+        actions_width = sum(control.minimumSizeHint().width() for control in self.action_buttons) + 48
         self.action_row.setDirection(
             QBoxLayout.Direction.LeftToRight if width >= actions_width else QBoxLayout.Direction.TopToBottom
         )

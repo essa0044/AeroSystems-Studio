@@ -1,7 +1,7 @@
 # Tests, CI and coverage
 
 ## 1. How the suite runs
-- Framework: stdlib `unittest`, 42 files `tests/test_*.py`, **340 tests**. No pytest and no conftest.
+- Framework: stdlib `unittest`, 44 files `tests/test_*.py`, **395 tests**. No pytest and no conftest.
 - **Runner** `tests/run_desktop_suite.py:14 main()`: sets `QT_QPA_PLATFORM=offscreen` (default), puts the repo root on `sys.path`, creates **one shared `QApplication([])`** and runs `unittest.defaultTestLoader.discover("tests")` with verbosity 2. In `finally` it calls `QThreadPool.globalInstance().waitForDone()`, `app.processEvents()`, `gc.collect()`, `sendPostedEvents(DeferredDelete)` and `app.shutdown()`. The shutdown happens before interpreter teardown (commit 49f6897). Tests reuse it via `QApplication.instance() or QApplication([])` in `setUpClass`.
 - **Working directory:** `test_regression_values` resolves `examples/` from `__file__`, so it runs from any directory. Only the `test_studies` CLI-rerun test (a subprocess with no `cwd`) still depends on the working directory, so run the suite from the repo root.
 - Single module: `python -m unittest tests.test_survey -v` from the root, with the project environment active. Some files also run directly (`unittest.main()` at the bottom; test_survey was fixed in 28869f1).
@@ -35,6 +35,7 @@
 | test_structures (12) | point/distributed load, yield and LTB flags, cue text, binding, panel controls, baseline, scale lock, CSV export, combined loads |
 | test_measured_battery (14) | provenance, held-out errors, instructor values, CSV formats (SC-16/17), exports and credit (ENG-LIC-2), panel import/export |
 | test_csv_import (33) | decode, read_header, uses_decimal_comma, reading, pinned thousands-separator behaviour |
+| test_widget_attributes (3) | no Studio widget hides a Qt method |
 | test_charts (29) | nice ticks, labels, padding, layout, per-chart rendering |
 | test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
 | test_crashes (6) | headless log, rotation, worker thread, KeyboardInterrupt, slot exceptions |

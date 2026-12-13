@@ -56,7 +56,7 @@ Panels bound to the shared project: editor, architecture, experiments, studies, 
 - **Palette:** `theme.apply_theme()` pins a complete light palette and disabled colours (SHELL-03/04/06). Do not set ad-hoc colours that ignore `theme.DISABLED`.
 - **Exports** use `QSaveFile` (atomic) or tempfile + `os.replace`. Model saves are 0600 on POSIX (SC-09).
 - **Width:** the Survey page must fit the 900 px minimum (`test_survey_panel.comparison_controls_do_not_widen_the_page`).
-- **Attribute shadowing:** the structures inputs are `width_input` and `depth_input` (`structures_panel.py:92`, ENG-STR-3). The general SHELL-16 rule is still to be written.
+- **Attribute shadowing:** No Studio widget hides a Qt method; tests/test_widget_attributes.py enforces it (SHELL-16). Avoid attribute names such as width, height, depth, scroll, actions, update, show, layout, status or clear.
 - **Packaged builds:** `guides.ROOT` and `window.start_experiment('cold')` (`window.py:213`, unguarded `load_project`) read `docs/` and `examples/` from the repo root, outside the package. The Windows spec bundles both (`tools/windows/studio.spec`). A wheel would break (SHELL-08). The 'cold' preset sets ambient 0 °C without marking the project dirty (inferred from code).
 - **Workspace keys vs labels drift:** key `cessna` has the label "Trainer flight". The CLI also accepts `trainer`. Docs sometimes say "File → Open project" while the UI menu is "Project → Open project" (`docs/uncertainty.md` step 1; SHELL-19 family).
 - **Table sizing:** the trade-study results table shows about 4 of up to 64 rows (SHELL-20).

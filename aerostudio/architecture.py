@@ -85,10 +85,10 @@ class ArchitecturePanel(QWidget):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.NoFrame)
-        layout.addWidget(self.scroll)
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.NoFrame)
+        layout.addWidget(self.scroll_area)
         self.signature = None
 
     def bind(self, project: model.Project):
@@ -170,9 +170,9 @@ class ArchitecturePanel(QWidget):
             for i, part in enumerate(offline):
                 grid.addWidget(self._node(part, connected=False), i // 2, i % 2)
         layout.addStretch()
-        position = self.scroll.verticalScrollBar().value()
-        self.scroll.setWidget(body)
-        self.scroll.verticalScrollBar().setValue(position)
+        position = self.scroll_area.verticalScrollBar().value()
+        self.scroll_area.setWidget(body)
+        self.scroll_area.verticalScrollBar().setValue(position)
 
     def _node(self, part, connected=True):
         node = _Node(part, connected)

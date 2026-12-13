@@ -7,6 +7,7 @@ This is a token-efficient map of the code for people and their Codex/Claude agen
 | --- | --- |
 | Built from | `claude/phase1-stabilisation` @ `372bbee7d69e6ca79497cc7ea1f97e7bc2696ccd` (2026-12-13) |
 | Verified at build | 340 tests OK, start-up smoke OK, ruff clean (tests.md §6) |
+| Refreshed | 2026-12-13: cards updated for ENG-STR-2, ENG-STR-3, ENG-TEST-1 and SHELL-16; 395 tests OK, ruff clean, 95% coverage |
 | Files | INDEX.md, [BOARD.md](BOARD.md) (who is doing what), modules.md, domain.md, ui.md, tests.md, graph_semantic.json (hand-edited), kg.py. `graph.json` is generated and not committed |
 | Branches | Committed on `claude/roadmap-phase-1` and `claude/phase1-stabilisation`. On `claude/roadmap-phase-1` it also describes code that arrives with PR #4 (prediction records 3.1 and the fixes in [next steps](../next-steps.md#where-the-work-is)) |
 
@@ -50,7 +51,7 @@ Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. Run tests f
 | `aerostudio/data/` | `equipment.json` (30 catalogue entries, 16 sources). `measured-battery-reference.csv` (NASA RW3 runs 3, 5, 945). `uiuc_e387/` (E387C.DRG + GPL.TXT, MANIFEST.TXT, README03.TXT) |
 | `aerostudio/assets/` | SVG arrows and check mark, home preview PNGs |
 | `examples/` | Projects: survey-nominal (schema 1), survey-generator-outage (1), instrumentation-bench (1), two-bus-survey (2), battery-temperature-bench (2), cg-loading-bench (2). Survey scenario: survey-crosswind-comparison (survey schema 1) |
-| `tests/` | 42 `test_*.py` (340 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
+| `tests/` | 44 `test_*.py` (395 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
 | `tools/windows/` | PyInstaller `studio.spec`, `studio_boot.py`, `package_smoke.py` (`--package-smoke`), pinned build requirements |
 | `docs/` | User guides, `roadmap.md`, `next-steps.md`, `review-2026-12.md`, `market-study.md`, `model-evidence.md`, this KB |
 | `.github/workflows/` | `check.yml` (suite and smoke on Windows and Ubuntu; lint and coverage job), `windows-package.yml` |
