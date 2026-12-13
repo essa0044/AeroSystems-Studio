@@ -43,6 +43,7 @@ MAX_INDEX_BYTES = 8_000_000
 MAX_BUNDLE_BYTES = MAX_CONDITIONS * predictions.MAX_RECORD_BYTES + MAX_INDEX_BYTES
 MAX_ARCHIVE_BYTES = MAX_BUNDLE_BYTES + 1_000_000  # ZIP headers can add a little to stored data
 TOP_INPUTS = 3
+RESIDUE = 1e-12  # a statistic below this fraction of its outcome's largest |error| is shown as 0
 SCORED = ("Inside band", "Below band", "Above band")
 TEXT_FIELDS = ("explanation", "improvement")
 TEXT_NAMES = {"explanation": "explanation", "improvement": "planned improvement"}
@@ -58,6 +59,7 @@ RUBRIC_NOTE = (f"Rubric items are Studio's mapping to two items of the AIAA Desi
                "wording, and the rules change every year: check the current rules.")
 ASSOCIATION = "association within the ensemble, not the cause of the difference"
 NOT_WITHHELD = "Not computed: needs at least 2 scored conditions"
+STATISTIC_NAMES = {"bias": "bias", "rmse": "RMSE", "withheld_rmse": "held-out RMSE"}
 EXIT_STATUS = (
     "Exit status 0: every record verifies, every number matches a recomputation from the records exactly, and "
     "every ensemble re-runs and reproduces its record with the listed input rankings. 1: something differs, and "
@@ -128,6 +130,9 @@ class Report:
             raise ValueError("Studio is still re-running the conditions' ensembles. Export when it finishes.")
         if any(entry["reproduction"] == "not checked" for entry in self.results["conditions"]):
             raise ValueError("The conditions' ensembles were not re-run, so this report cannot be exported.")
+        where = _not_finite(self.results, ("results",))
+        if where:
+            raise ValueError(f"The report cannot be exported: {where} is not a finite number.")
         data = self.data()
         index = {"format": FORMAT, "report": data, "report_sha256": predictions.sha256_hex(
             predictions.canonical_json(data))}
@@ -164,6 +169,21 @@ class Check:
 
 class _Refused(ValueError):
     """A JSON value the strict loader refuses, reported as it is rather than as invalid JSON."""
+
+
+def _not_finite(value, path) -> str | None:
+    """The place of the first float in value that is infinite or NaN, such as "results › outcomes › peak_temp_c ›
+    rmse", or None. JSON cannot hold such a number, so an export refuses it in plain words."""
+    stack = [(value, path)]
+    while stack:
+        item, where = stack.pop()
+        if isinstance(item, dict):
+            stack += [(entry, (*where, str(key))) for key, entry in reversed(item.items())]
+        elif isinstance(item, list):
+            stack += [(entry, (*where, _label(entry, index))) for index, entry in reversed(list(enumerate(item)))]
+        elif type(item) is float and not math.isfinite(item):
+            return " › ".join(where)
+    return None
 
 
 # Conditions
@@ -209,6 +229,28 @@ def _same_as(conditions, record):
     return None
 
 
+def _number_problem(record) -> str | None:
+    """Where a record holds a whole number too large for a float, which no statistic can use, or None.
+
+    JSON numbers with a fraction or exponent are already finite floats; a whole number such as 10**400 parses as
+    an exact integer. Such a record still loads in the Predictions workspace, so only a report refuses it.
+    """
+    stack = [(record.data, ())]
+    while stack:  # without recursion: a record may nest as deeply as the JSON parser allows
+        value, path = stack.pop()
+        if isinstance(value, dict):
+            stack += [(item, (*path, str(key))) for key, item in reversed(value.items())]
+        elif isinstance(value, list):
+            stack += [(item, (*path, str(number))) for number, item in reversed(list(enumerate(value, 1)))]
+        elif type(value) is int:
+            try:
+                float(value)
+            except OverflowError:
+                return (f"a {len(str(abs(value)))}-digit whole number at {_clip(' › '.join(path))}, too large for "
+                        "Studio to compute with")
+    return None
+
+
 def admit(conditions, name, raw) -> predictions.Record:
     """Check that a record can join the report, or raise ValueError naming the file and saying why not."""
     if len(conditions) >= MAX_CONDITIONS:
@@ -217,6 +259,9 @@ def admit(conditions, name, raw) -> predictions.Record:
         record = parse_record_bytes(raw)
     except ValueError as err:
         raise ValueError(f"{name} is not a prediction record Studio can read, so it was not added. {err}") from err
+    problem = _number_problem(record)
+    if problem:
+        raise ValueError(f"{name} holds {problem}, so it was not added.")
     if not record.verified:
         raise ValueError(f"{name} cannot be verified, so it was not added. {record.problems[0]}")
     if not record.measurements:
@@ -279,7 +324,10 @@ def rerun_condition(record: predictions.Record) -> Rerun:
         result = predictions.rerun(plan)
     except (ValueError, ArithmeticError) as err:
         return Rerun("not reproduced", f"The re-run failed: {err}")
-    reproduction = predictions.assess(record, plan, result)
+    try:
+        reproduction = predictions.assess(record, plan, result)
+    except (ValueError, ArithmeticError) as err:  # a recorded number too large to compare, such as 10**400
+        return Rerun("not reproduced", f"The re-run could not be compared with the record: {err}")
     if reproduction.status in ("exact", "rounding"):
         return Rerun("reproduced", reproduction.message, (),
                      {key: result.outcomes[key].sensitivity for key in OUTCOMES})
@@ -310,6 +358,14 @@ def _grouped(values, describe) -> str:
     return ", ".join(f"{_ranges(numbers)} {describe(value)}" for value, numbers in groups.items())
 
 
+def _spread_format(spreads):
+    """How to show spreads side by side: with :g, or with repr when two different spreads would read the same."""
+    distinct = set(spreads)
+    if len({f"{value:g}" for value in distinct}) < len(distinct):
+        return repr
+    return lambda value: f"{value:g}"
+
+
 def version_flag(conditions) -> str | None:
     """One plain line naming conditions predicted with different model versions or spreads, or None."""
     parts, mixed = [], []
@@ -321,7 +377,8 @@ def version_flag(conditions) -> str | None:
         mixed.append("model versions")
     spreads = [item.record.prediction["method"]["spread"] for item in conditions]
     if len(set(spreads)) > 1:
-        parts.append(_grouped(spreads, lambda value: f"spread {value:g}×"))
+        shown = _spread_format(spreads)
+        parts.append(_grouped(spreads, lambda value: f"spread {shown(value)}×"))
         mixed.append("spreads")
     if not parts:
         return None
@@ -336,6 +393,7 @@ def _latest(record) -> dict:
 
 
 def _input_entry(record, score) -> dict:
+    # The suggested measurement is the running Studio's wording, for display only, so a check does not compare it.
     assumption = score.assumption
     recorded = next((item for item in record.prediction["sampled_inputs"]
                      if (item["key"], item["component_id"]) == (assumption.key, assumption.component_id)), {})
@@ -344,10 +402,55 @@ def _input_entry(record, score) -> dict:
             "correlation": score.correlation, "measurement": assumption.measurement}
 
 
+def _close(stored, fresh) -> bool:
+    """Within 3.1's reproduction tolerance of the stored value."""
+    return abs(fresh - stored) <= max(predictions.RELATIVE_TOLERANCE * abs(stored), predictions.ABSOLUTE_TOLERANCE)
+
+
+def _top_scores(ranked) -> list:
+    """The TOP_INPUTS inputs with the largest |ρ|, then every other input whose |ρ| ties the last of them."""
+    top = list(ranked[:TOP_INPUTS])
+    if len(top) == TOP_INPUTS:
+        last = abs(top[-1].correlation)
+        top += [score for score in ranked[TOP_INPUTS:] if _close(last, abs(score.correlation))]
+    return top
+
+
+def _tie_numbers(magnitudes) -> list[int]:
+    """Rank numbers for |ρ| in ranked order, numbering an input whose |ρ| ties the one before alike: 1, 2, 2, 4."""
+    numbers = []
+    for index, magnitude in enumerate(magnitudes):
+        numbers.append(numbers[-1] if index and _close(magnitudes[index - 1], magnitude) else index + 1)
+    return numbers
+
+
 def _inputs(condition, key, rerun):
     if rerun is None or rerun.status != "reproduced":
         return None
-    return [_input_entry(condition.record, score) for score in rerun.sensitivity[key][:TOP_INPUTS]]
+    return [_input_entry(condition.record, score) for score in _top_scores(rerun.sensitivity[key])]
+
+
+def _mean(values) -> float | None:
+    """fsum(values) / len(values), or None when the sum overflows."""
+    try:
+        mean = math.fsum(values) / len(values)
+    except OverflowError:  # "intermediate overflow in fsum"
+        return None
+    return mean if math.isfinite(mean) else None
+
+
+def _root_mean_square(values) -> tuple[float | None, str | None]:
+    """sqrt(fsum(v²) / len(values)), or None with why not: "overflow" when a square or the sum is too large, or
+    "underflow" when values that are not all 0 give a mean square of 0, which would show an RMS below |mean|."""
+    try:
+        mean_square = math.fsum(value * value for value in values) / len(values)
+    except OverflowError:
+        return None, "overflow"
+    if not math.isfinite(mean_square):  # a square overflowed to infinity
+        return None, "overflow"
+    if mean_square == 0 and any(values):
+        return None, "underflow"
+    return math.sqrt(mean_square), None
 
 
 def error_statistics(errors) -> dict:
@@ -356,19 +459,39 @@ def error_statistics(errors) -> dict:
     Withholding each condition in turn, its held-out error is its error minus the mean error of the others: what a
     bias correction estimated without it leaves. Held-out values need at least 2 errors and are None otherwise.
     Only correctly rounded operations are used, so any machine recomputes the same values.
+
+    A statistic that floating point cannot hold is not computed: it is None, and "not_computed" maps its name to
+    "overflow" (a sum or square too large) or "underflow" (squares of errors that are not all 0 round to 0).
+    "not_computed" is present only then, so ordinary errors give exactly the result they always have.
     """
     errors = list(errors)
     n = len(errors)
     result = {"n": n, "bias": None, "rmse": None, "others_bias": None, "held_out": None, "held_out_rms": None}
+    failed = {}
     if n:
-        result["bias"] = math.fsum(errors) / n
-        result["rmse"] = math.sqrt(math.fsum(error * error for error in errors) / n)
+        result["bias"] = _mean(errors)
+        if result["bias"] is None:
+            failed["bias"] = "overflow"
+        result["rmse"], cause = _root_mean_square(errors)
+        if cause:
+            failed["rmse"] = cause
     if n >= 2:
-        others = [math.fsum(errors[:index] + errors[index + 1:]) / (n - 1) for index in range(n)]
-        held_out = [error - bias for error, bias in zip(errors, others)]
-        result.update(others_bias=others, held_out=held_out,
-                      held_out_rms=math.sqrt(math.fsum(value * value for value in held_out) / n))
+        others = [_mean(errors[:index] + errors[index + 1:]) for index in range(n)]
+        held_out = [None if bias is None else error - bias for error, bias in zip(errors, others)]
+        if all(value is not None and math.isfinite(value) for value in held_out):
+            result.update(others_bias=others, held_out=held_out)
+            result["held_out_rms"], cause = _root_mean_square(held_out)
+            if cause:
+                failed["held_out_rms"] = cause
+        else:
+            failed.update(held_out="overflow", held_out_rms="overflow")
+    if failed:
+        result["not_computed"] = failed
     return result
+
+
+# error_statistics() names → the names of an outcome's results
+_RESULT_NAMES = {"bias": "bias", "rmse": "rmse", "held_out": "withheld", "held_out_rms": "withheld_rmse"}
 
 
 def _outcome_results(key, rows, reruns) -> dict:
@@ -385,12 +508,14 @@ def _outcome_results(key, rows, reruns) -> dict:
              "not_predicted": having("Not predicted"), "after_end": having("After scenario end"),
              "bias": statistics["bias"], "rmse": statistics["rmse"], "largest": None, "withheld": None,
              "withheld_rmse": statistics["held_out_rms"], "sensitivity": None}
+    if statistics.get("not_computed"):  # only then, so that ordinary results keep their exact form
+        entry["not_computed"] = {_RESULT_NAMES[name]: cause for name, cause in statistics["not_computed"].items()}
     if n:
         largest, error = max(scored, key=lambda item: abs(item[1]))  # the first condition on a tie
         entry["largest"] = {"condition": largest.id, "error": error}
         entry["sensitivity"] = {"condition": largest.id,
                                 "inputs": _inputs(largest, key, reruns.get(largest.record.prediction_sha256))}
-    if n >= 2:
+    if n >= 2 and statistics["held_out"] is not None:
         entry["withheld"] = [{"condition": condition.id, "error": error, "others_bias": others, "corrected": held}
                              for (condition, error), others, held in zip(scored, statistics["others_bias"],
                                                                         statistics["held_out"])]
@@ -464,11 +589,63 @@ def _clip(text, limit=80) -> str:
 
 
 def _signed(value) -> str:
-    return f"{(value or 0.0):+.3g}"
+    return f"{value:+.3g}" if value else "0"  # zero, or a residue _shown() clears, reads as plain 0 (SC-06)
 
 
 def _plain(value) -> str:
     return f"{(value or 0.0):.3g}"
+
+
+def _join(words) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def _capital(text) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _shown(entry, value):
+    """A statistic as shown: 0 when |value| < RESIDUE × the outcome's largest |error|, such as the 1.4e-17 that
+    four identical errors of 0.1 leave. Display only: the stored value is unchanged."""
+    largest = entry.get("largest")
+    if value is None or not largest:
+        return value
+    return 0.0 if abs(value) < RESIDUE * abs(largest["error"]) else value
+
+
+def _not_computed(entry, field) -> str | None:
+    """Why floating point could not hold an outcome's statistic, naming the outcome, or None if it was computed."""
+    cause = (entry.get("not_computed") or {}).get(field)
+    if cause is None:
+        return None
+    what = _lower(OUTCOMES[entry["outcome"]][0])
+    if cause == "underflow":
+        return f"the {what} errors are too small for floating point, so their squares round to 0"
+    return f"the {what} errors are too large for floating point"
+
+
+def _statistic(entry, field) -> str:
+    """Bias as "+3.75 °C", RMSE or held-out RMSE as "3.79 °C"."""
+    value = _shown(entry, entry[field])
+    return f"{_signed(value) if field == 'bias' else _plain(value)} {OUTCOMES[entry['outcome']][1]}"
+
+
+def _statistic_cell(entry, field) -> str:
+    reason = _not_computed(entry, field)
+    return f"Not computed: {reason}" if reason else f"{_statistic(entry, field)} (n = {entry['n']})"
+
+
+def _statistics_text(entry, fields) -> list[str]:
+    """Sentences for the statistics in fields: those computed with n, then those not computed, with why."""
+    computed = [f"{STATISTIC_NAMES[field]} {_statistic(entry, field)}" for field in fields
+                if not _not_computed(entry, field)]
+    sentences = [f"{_join(computed)} (n = {entry['n']})."] if computed else []
+    reasons = {}
+    for field in fields:
+        reason = _not_computed(entry, field)
+        if reason:
+            reasons.setdefault(reason, []).append(STATISTIC_NAMES[field])
+    return sentences + [f"{_join(names)} not computed: {reason}." for reason, names in reasons.items()]
 
 
 def condition_scenario(record) -> str:
@@ -488,10 +665,13 @@ def condition_scenario(record) -> str:
     return f"{_clip(name) if isinstance(name, str) else 'Unnamed aircraft'}: {', '.join(parts)}"
 
 
-def condition_ensemble(record) -> str:
+def condition_ensemble(record, spread_text=None) -> str:
+    """The ensemble settings. spread_text formats the spread; condition_rows() passes one that tells apart
+    spreads that :g would show alike."""
     prediction = record.prediction
     method, versions = prediction["method"], prediction["versions"]
-    return (f"{method['samples']} samples · seed {method['seed']} · spread {method['spread']:g}× · "
+    spread = (spread_text or _spread_format([method["spread"]]))(method["spread"])
+    return (f"{method['samples']} samples · seed {method['seed']} · spread {spread}× · "
             f"solver {versions['solver']} · ensemble {versions['ensemble']}")
 
 
@@ -522,8 +702,8 @@ def agreement_cells(entry) -> tuple[str, ...]:
         return (outcome_title(key), counted, "0", "—", "No scored measurement", "—", "—", "—")
     largest = entry["largest"]
     return (outcome_title(key), counted, "1 (one condition)" if n == 1 else str(n), f"{entry['inside']} of {n}",
-            f"{_signed(entry['bias'])} {unit} (n = {n})", f"{_plain(entry['rmse'])} {unit} (n = {n})",
-            f"{_plain(entry['withheld_rmse'])} {unit} (n = {n})" if n >= 2 else NOT_WITHHELD,
+            _statistic_cell(entry, "bias"), _statistic_cell(entry, "rmse"),
+            _statistic_cell(entry, "withheld_rmse") if n >= 2 else NOT_WITHHELD,
             f"{largest['condition']}: {_signed(largest['error'])} {unit}")
 
 
@@ -534,21 +714,43 @@ def difference_summary(entry) -> str:
     if n:
         largest = entry["largest"]
         parts = [f"Largest discrepancy: {largest['condition']}, median − measured {_signed(largest['error'])} {unit}."]
+        parts += [f"{words}: {', '.join(entry[field]) or 'none'}."
+                  for field, words in (("below", "Below band"), ("above", "Above band"))]
     else:
-        parts = ["No scored measurement."]
-    parts += [f"{words}: {', '.join(entry[field]) or 'none'}."
-              for field, words in (("below", "Below band"), ("above", "Above band"))]
+        parts = ["No scored measurement."]  # nothing was compared with a band, so no band position is listed
     if entry["not_predicted"]:
         parts.append(f"Not predicted: {', '.join(entry['not_predicted'])}.")
     if entry["after_end"]:
         parts.append(f"After scenario end, not scored: {', '.join(entry['after_end'])}.")
     if n >= 2:
-        parts.append(f"Bias {_signed(entry['bias'])} {unit}, RMSE {_plain(entry['rmse'])} {unit} and held-out RMSE "
-                     f"{_plain(entry['withheld_rmse'])} {unit} (n = {n}).")
+        parts += [_capital(sentence) for sentence in _statistics_text(entry, ("bias", "rmse", "withheld_rmse"))]
     elif n == 1:
-        parts.append(f"One condition: bias {_signed(entry['bias'])} {unit} and RMSE {_plain(entry['rmse'])} {unit} "
-                     f"(n = 1). Held-out RMSE: {_lower(NOT_WITHHELD)}.")
+        sentences = _statistics_text(entry, ("bias", "rmse"))
+        parts += [f"One condition: {sentences[0]}", *(_capital(sentence) for sentence in sentences[1:]),
+                  f"Held-out RMSE: {_lower(NOT_WITHHELD)}."]
     return " ".join(parts)
+
+
+def _unranked(report, condition_id, key, what) -> str:
+    """Why a reproduced ensemble ranks no input for an outcome.
+
+    Spearman ρ needs inputs that vary, at least 3 runs and runs that differ. With all three it is computed for every
+    sampled input, and with continuous inputs it is practically never exactly 0 for all of them, so equal 5th and
+    95th percentiles with nothing ranked mean that every run gave the same value.
+    """
+    prediction = report.condition(condition_id).record.prediction
+    outcome, samples = prediction["outcomes"][key], prediction["method"]["samples"]
+    emptied = key == "time_to_empty_min" and outcome["observed"] < samples
+    if prediction["method"]["spread"] == 0:
+        return f"{condition_id}'s ensemble has spread 0, so no input was varied and none is ranked for {what}."
+    if outcome["observed"] < 3:
+        runs = (f"only {outcome['observed']} of {samples} runs emptied" if emptied
+                else f"its ensemble has only {outcome['observed']} run{'s' if outcome['observed'] != 1 else ''}")
+        return f"No input is ranked for {what}: {runs}, too few to rank inputs (needs 3)."
+    if outcome["p05"] == outcome["p95"]:
+        return (f"Every run{' that emptied' if emptied else ''} gives the same value for {what}, so no input is "
+                "ranked.")
+    return f"No sampled input is associated with {what}."  # ρ was computed, and no input's was other than 0
 
 
 def improvement_summary(report, entry) -> str:
@@ -570,9 +772,10 @@ def improvement_summary(report, entry) -> str:
                     + " ".join(status["not_run_reasons"]))
         return f"{condition_id}'s ensemble was not reproduced, so the inputs behind {what} are not ranked."
     if not inputs:
-        return f"No sampled input is associated with {what}."
+        return _unranked(report, condition_id, key, what)
     lines = [f"Inputs most associated with {what} (Spearman ρ: {ASSOCIATION}):"]
-    for number, item in enumerate(inputs, 1):
+    # Every input whose |ρ| ties the third is listed, and tied inputs share a number.
+    for number, item in zip(_tie_numbers([abs(item["correlation"]) for item in inputs]), inputs):
         measurement = item["measurement"]
         suggestion = (f" Suggested measurement: {measurement}" if isinstance(measurement, str) and measurement.strip()
                       else "")  # only where the input carries the text, never made up here
@@ -622,9 +825,9 @@ def chart_description(report, key) -> str:
     points = chart_points(report, key)
     if not points:
         return f"No scored measurement of {_lower(label)} to plot."
+    statistics = " ".join(_capital(sentence) for sentence in _statistics_text(entry, ("bias", "rmse")))
     return (f"Predicted median against measured {_lower(label)} in {unit} for {_ranges_of(points)}, with 5th–95th "
-            f"percentile bars and a dashed 1:1 line. Points above the line are over-predicted. "
-            f"Bias {_signed(entry['bias'])} {unit} and RMSE {_plain(entry['rmse'])} {unit} (n = {entry['n']}).")
+            f"percentile bars and a dashed 1:1 line. Points above the line are over-predicted. {statistics}")
 
 
 def _ranges_of(points) -> str:
@@ -691,8 +894,9 @@ MEASURED_NOTE = (f"Measured values were typed by students and are marked \"{pred
 
 
 def condition_rows(report) -> list[tuple[str, ...]]:
+    spread = _spread_format([condition.record.prediction["method"]["spread"] for condition in report.conditions])
     return [(condition.id, condition.name, condition_scenario(condition.record),
-             condition.record.prediction["created_utc"], condition_ensemble(condition.record),
+             condition.record.prediction["created_utc"], condition_ensemble(condition.record, spread),
              condition_measurements(report, condition), reproduction_text(report.condition_results(condition.id)))
             for condition in report.conditions]
 
@@ -743,8 +947,9 @@ def report_html(report: Report, charts=None) -> str:
                          f'alt="{html.escape(chart_description(report, key), quote=True)}"></p>')
         if entry["withheld"]:
             parts.append(_table(WITHHELD_HEADERS, [
-                (item["condition"], f"{_signed(item['error'])} {unit}", f"{_signed(item['others_bias'])} {unit}",
-                 f"{_signed(item['corrected'])} {unit}") for item in entry["withheld"]]))
+                (item["condition"], f"{_signed(item['error'])} {unit}",
+                 f"{_signed(_shown(entry, item['others_bias']))} {unit}",
+                 f"{_signed(_shown(entry, item['corrected']))} {unit}") for item in entry["withheld"]]))
     rows = comparisons(report)
     notes = [f"{entry['condition']} measurement {entry['number']}: {rows[entry['condition'], entry['number']].note}"
              for entry in report.results["measurements"] if rows[entry["condition"], entry["number"]].note]
@@ -1009,14 +1214,13 @@ def _walk(stored, fresh, path, found, unchecked):
         found.append(f"{where}: bundle {json.dumps(stored)[:200]}, recomputed {json.dumps(fresh)[:200]}.")
 
 
-def _close(stored, fresh) -> bool:
-    """Within 3.1's reproduction tolerance of the stored value."""
-    return abs(fresh - stored) <= max(predictions.RELATIVE_TOLERANCE * abs(stored), predictions.ABSOLUTE_TOLERANCE)
-
-
 def _compare_inputs(stored, ranked, record, where) -> list[str]:
-    """Stored top inputs against a fresh ranking, with |ρ| agreeing within tolerance counted as tied."""
-    expected = min(TOP_INPUTS, len(ranked))
+    """Stored inputs against a fresh ranking, with |ρ| agreeing within tolerance counted as tied.
+
+    As _top_scores() lists them: the TOP_INPUTS largest |ρ|, then every input tied with the last of those. The
+    suggested measurement is display text from the exporting Studio and is not compared.
+    """
+    expected = len(_top_scores(ranked))
     if not isinstance(stored, list) or len(stored) != expected:
         return [f"{where}: the bundle lists {len(stored) if isinstance(stored, list) else 'no'} inputs, "
                 f"recomputed {expected}."]
@@ -1039,7 +1243,7 @@ def _compare_inputs(stored, ranked, record, where) -> list[str]:
         listed.add(identity)
         recomputed = _input_entry(record, score)
         found += [f"{place} › {field}: bundle {json.dumps(entry[field])}, recomputed {json.dumps(recomputed[field])}."
-                  for field in ("label", "basis", "measurement") if entry[field] != recomputed[field]]
+                  for field in ("label", "basis") if entry[field] != recomputed[field]]
         rho = entry["correlation"]
         if not predictions._number(rho) or not _close(rho, score.correlation):
             found.append(f"{place} › correlation: bundle {json.dumps(rho)}, recomputed {score.correlation!r}.")
@@ -1049,11 +1253,20 @@ def _compare_inputs(stored, ranked, record, where) -> list[str]:
     for number, (before, after) in enumerate(zip(magnitudes, magnitudes[1:]), 1):
         if before < after and not _close(before, after):
             found.append(f"{where}: input {number + 1} has a larger |ρ| than input {number}.")
+    last = magnitudes[min(TOP_INPUTS, len(magnitudes)) - 1] if magnitudes else 0.0
+    found += [f"{where}: input {number} is listed, but its |ρ| does not tie input {TOP_INPUTS}'s."
+              for number, magnitude in enumerate(magnitudes[TOP_INPUTS:], TOP_INPUTS + 1) if not _close(last, magnitude)]
     smallest = min(magnitudes, default=0.0)
     for identity, score in fresh.items():
-        if identity not in listed and abs(score.correlation) > smallest and not _close(smallest,
-                                                                                      abs(score.correlation)):
+        magnitude = abs(score.correlation)
+        if identity in listed:
+            continue
+        if magnitude > smallest and not _close(smallest, magnitude):
             found.append(f"{where}: {score.assumption.label} (ρ {score.correlation:+.3f}) ranks above a listed input.")
+            break
+        if magnitudes and _close(last, magnitude):
+            found.append(f"{where}: {score.assumption.label} (ρ {score.correlation:+.3f}) ties input "
+                         f"{min(TOP_INPUTS, len(magnitudes))} in |ρ| but is not listed.")
             break
     return found
 
@@ -1097,6 +1310,12 @@ def bundle_conditions(bundle) -> tuple[list, list[str]]:
             found.append(f"{where}: {entry['file']} does not load: {err}")
             conditions.append(None)
             continue
+        problem = _number_problem(record)
+        if problem:  # Studio refuses to add such a record, and no statistic could use it
+            found.append(f"{where}: {entry['file']} holds {problem}, and Studio does not add such a record to a "
+                         "report.")
+            conditions.append(None)
+            continue
         if not record.verified:
             found.append(f"{where}: the record no longer verifies: {record.problems[0]}")
         if record.prediction_sha256 != entry["prediction_sha256"]:
@@ -1131,7 +1350,8 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
     conditions, problems = bundle_conditions(bundle)
     found += problems
     if any(condition is None for condition in conditions):
-        return Check(None, tuple(found), ("The results were not recomputed, because a record does not load.",))
+        return Check(None, tuple(found), ("The results were not recomputed, because a record does not load or "
+                                          "cannot join a report.",))
     expected = numbered([(item.name, item.raw, item.record) for item in conditions])
     if [item.record.prediction_sha256 for item in expected] != [item.record.prediction_sha256 for item in conditions]:
         found.append("The conditions are not numbered in order of prediction time, as Studio numbers them.")

@@ -23,8 +23,9 @@ from aerostudio.reconciliation import INDEX_NAME, Condition, Rerun
 ROOT = Path(__file__).resolve().parents[1]
 OUTAGE = ROOT / "examples" / "survey-generator-outage.json"
 SAMPLES = 16  # small ensembles keep these tests fast; the statistics do not depend on the sample count
-PEAK, EMPTY = "peak_temp_c", "time_to_empty_min"
+PEAK, EMPTY, SOC = "peak_temp_c", "time_to_empty_min", "final_soc_pct"
 MAIN = ("outage-15C.json", "outage-20C.json", "outage-25C.json", "outage-30C.json")
+HUGE = ("huge-median-50C.json", "huge-median-55C.json")  # finite medians whose errors add up past the largest float
 # Median − measured of peak bay temperature in C1–C4. Every typed value here is illustrative, not a measurement.
 PEAK_ERRORS = (4.0, 3.5, 4.5, 3.0)
 NOTE = "Illustrative value typed for a test, not a measurement."
@@ -41,6 +42,16 @@ def median(path, outcome):
     return predictions.load_record(path).prediction["outcomes"][outcome]["p50"]
 
 
+def rehashed(data) -> dict:
+    """A record's data with its fingerprint and hashes recomputed, as anyone can after editing it by hand."""
+    prediction = data["prediction"]
+    prediction["aircraft_fingerprint"] = predictions._aircraft_fingerprint(prediction["aircraft"])
+    data["prediction_sha256"] = previous = predictions.sha256_hex(predictions.canonical_json(prediction))
+    for entry in data["measurements"]:
+        entry["sha256"] = previous = predictions._chain(previous, entry)
+    return data
+
+
 @functools.cache
 def record_files() -> dict:
     """File name → bytes of every test record, built once with the predictions API."""
@@ -50,10 +61,11 @@ def record_files() -> dict:
         log = folder / "bench-log.csv"
         log.write_bytes(b"time_min,temp_c\n0,20.0\n")
 
-        def make(name, ambient_c, day, measurements=(), *, seed=57, spread=1.0, change=None, file=None):
+        def make(name, ambient_c, day, measurements=(), *, seed=57, spread=1.0, samples=SAMPLES, change=None,
+                 file=None):
             path = folder / name
             project = outage(ambient_c)
-            result = uncertainty.run_uncertainty(project, samples=SAMPLES, seed=seed, scale=spread)
+            result = uncertainty.run_uncertainty(project, samples=samples, seed=seed, scale=spread)
             prediction = predictions.build_prediction(project, result, None, created_utc=f"2026-12-{day:02d}T09:00:00Z")
             if change:
                 change(prediction["outcomes"])
@@ -80,6 +92,14 @@ def record_files() -> dict:
             make("next-solver.json", 45, 8, [(PEAK, 55.0)])
         make("edited-band.json", 10, 9, [(PEAK, 25.0)],
              change=lambda outcomes: outcomes[PEAK].update(p50=outcomes[PEAK]["p50"] + 0.01))
+        for name, ambient_c, day in ((HUGE[0], 50, 10), (HUGE[1], 55, 11)):  # hand-edited bands that still verify
+            make(name, ambient_c, day, [(PEAK, 30.0)],
+                 change=lambda outcomes: outcomes[PEAK].update(p05=1e308, p50=1e308, p95=1.5e308))
+        make("zero-spread.json", 60, 12, [(PEAK, 40.0)], spread=0.0)
+        make("two-samples.json", 65, 13, [(PEAK, 40.0)], samples=2)
+        make("narrow-spread.json", 70, 14, [(SOC, 5.0)], spread=0.05)  # every run ends with an empty battery
+        make("near-spread.json", 75, 15, [(PEAK, 80.0)], spread=1.0000001)
+        make("tied-inputs.json", 20, 16, [(EMPTY, 30.0)], samples=8, seed=1)  # six inputs share |ρ| 0.8
     return files
 
 
@@ -120,6 +140,50 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(reconciliation.error_statistics([]),
                          {"n": 0, "bias": None, "rmse": None, "others_bias": None, "held_out": None,
                           "held_out_rms": None})
+
+    def test_sums_and_squares_beyond_floating_point_are_not_computed(self):
+        # Two errors of 1e308 add up past the largest float, though each is finite and their differences are 0.
+        self.assertEqual(reconciliation.error_statistics([1e308, 1e308]),
+                         {"n": 2, "bias": None, "rmse": None, "others_bias": [1e308, 1e308], "held_out": [0.0, 0.0],
+                          "held_out_rms": 0.0, "not_computed": {"bias": "overflow", "rmse": "overflow"}})
+        statistics = reconciliation.error_statistics([1.5e308, -1.5e308])
+        self.assertEqual((statistics["bias"], statistics["held_out"], statistics["not_computed"]),
+                         (0.0, None, {"rmse": "overflow", "held_out": "overflow", "held_out_rms": "overflow"}))
+        self.assertEqual(reconciliation.error_statistics([1e200])["not_computed"], {"rmse": "overflow"})
+        # Squares that are each finite can still add up past the largest float.
+        self.assertEqual(reconciliation.error_statistics([1.3e154, 1.3e154])["not_computed"], {"rmse": "overflow"})
+
+    def test_squares_that_round_to_zero_are_not_computed(self):
+        # Squares of 1e-300 and 5e-324 round to 0, which would show an RMSE of 0 beside a bias of -5e-301.
+        statistics = reconciliation.error_statistics([-1e-300, -5e-324])
+        self.assertEqual((statistics["bias"], statistics["rmse"], statistics["not_computed"]),
+                         (-5e-301, None, {"rmse": "underflow", "held_out_rms": "underflow"}))
+        self.assertEqual(reconciliation.error_statistics([1e-300])["not_computed"], {"rmse": "underflow"})
+        self.assertNotIn("not_computed", reconciliation.error_statistics([0.0, 0.0]))
+        entry = {"outcome": SOC, "counted": 2, "n": 2, "inside": 0, "below": [], "above": ["C1", "C2"],
+                 "not_predicted": [], "after_end": [], "bias": statistics["bias"], "rmse": None,
+                 "largest": {"condition": "C1", "error": -1e-300}, "withheld": None, "withheld_rmse": None,
+                 "sensitivity": None, "not_computed": {"rmse": "underflow", "withheld_rmse": "underflow"}}
+        reason = "the final battery charge errors are too small for floating point, so their squares round to 0"
+        self.assertEqual(reconciliation.agreement_cells(entry)[4:7],
+                         ("-5e-301 % (n = 2)", f"Not computed: {reason}", f"Not computed: {reason}"))
+        self.assertTrue(reconciliation.difference_summary(entry).endswith(
+            f"Bias -5e-301 % (n = 2). RMSE and held-out RMSE not computed: {reason}."))
+
+    def test_rounding_residue_in_a_statistic_shows_as_zero(self):
+        statistics = reconciliation.error_statistics([-0.1] * 4)
+        self.assertTrue(0 < statistics["held_out_rms"] < 1e-16)  # what four identical errors of -0.1 leave
+        entry = {"outcome": SOC, "counted": 4, "n": 4, "inside": 0, "below": [], "above": ["C1", "C2", "C3", "C4"],
+                 "not_predicted": [], "after_end": [], "bias": statistics["bias"], "rmse": statistics["rmse"],
+                 "largest": {"condition": "C1", "error": -0.1}, "withheld": None,
+                 "withheld_rmse": statistics["held_out_rms"], "sensitivity": None}
+        self.assertEqual(reconciliation.agreement_cells(entry)[4:7], ("-0.1 % (n = 4)", "0.1 % (n = 4)", "0 % (n = 4)"))
+        self.assertIn("Bias -0.1 %, RMSE 0.1 % and held-out RMSE 0 % (n = 4).", reconciliation.difference_summary(entry))
+        self.assertEqual(entry["withheld_rmse"], statistics["held_out_rms"])  # the stored value is unchanged
+        residue = reconciliation.error_statistics([0.1, 0.2, -0.3])["bias"]
+        self.assertTrue(0 < residue < 1e-16)
+        entry.update(bias=residue, largest={"condition": "C3", "error": -0.3})
+        self.assertEqual(reconciliation.agreement_cells(entry)[4], "0 % (n = 4)")
 
 
 class ReportTests(unittest.TestCase):
@@ -280,6 +344,109 @@ class ReportTests(unittest.TestCase):
             failed = reconciliation.rerun_condition(record)
         self.assertEqual((failed.status, failed.message),
                          ("not reproduced", "The re-run failed: Sample count must be an integer."))
+        with patch.object(predictions, "assess", side_effect=OverflowError("int too large to convert to float")):
+            failed = reconciliation.rerun_condition(record)
+        self.assertEqual((failed.status, failed.message), ("not reproduced", "The re-run could not be compared with "
+                                                                             "the record: int too large to convert "
+                                                                             "to float"))
+
+    def test_inputs_left_unranked_say_why(self):
+        cases = {
+            "zero-spread.json": (PEAK, "C1's ensemble has spread 0, so no input was varied and none is ranked for "
+                                       "C1's predicted peak bay temperature."),
+            "two-samples.json": (PEAK, "No input is ranked for C1's predicted peak bay temperature: its ensemble has "
+                                       "only 2 runs, too few to rank inputs (needs 3)."),
+            "narrow-spread.json": (SOC, "Every run gives the same value for C1's predicted final battery charge, so "
+                                        "no input is ranked."),
+        }
+        for name, (key, text) in cases.items():
+            with self.subTest(name):
+                conditions = reconciliation.numbered(parsed(name))
+                report = reconciliation.build_report("", conditions, None, reconciliation.rerun_all(conditions))
+                self.assertEqual(report.results["conditions"][0]["reproduction"], "reproduced")
+                entry = report.outcome_results(key)
+                self.assertEqual(entry["sensitivity"]["inputs"], [])
+                self.assertEqual(reconciliation.improvement_summary(report, entry), text)
+
+    def test_inputs_tied_with_the_third_are_all_listed_and_numbered_alike(self):
+        conditions = reconciliation.numbered(parsed("tied-inputs.json"))
+        reruns = reconciliation.rerun_all(conditions)
+        ranked = reruns[conditions[0].record.prediction_sha256].sensitivity[EMPTY]
+        # The second to sixth inputs share |ρ| 0.8, so listing only three would leave three out by input order.
+        self.assertTrue(all(math.isclose(abs(score.correlation), 0.8) for score in ranked[1:6]))
+        self.assertLess(abs(ranked[6].correlation), 0.7)
+        report = reconciliation.build_report("", conditions, None, reruns)
+        inputs = report.outcome_results(EMPTY)["sensitivity"]["inputs"]
+        self.assertEqual([(item["key"], item["component_id"]) for item in inputs],
+                         [(score.assumption.key, score.assumption.component_id) for score in ranked[:6]])
+        lines = reconciliation.improvement_summary(report, report.outcome_results(EMPTY)).splitlines()
+        self.assertEqual([line.split(". ")[0] for line in lines[1:7]], ["1", "2", "2", "2", "2", "2"])
+        self.assertEqual(lines[7], "Ranked over the 4 of 8 runs that emptied.")
+        # The bundle check expects the same list, in any order of tied inputs.
+        path = self.folder / "tied.zip"
+        index = reconciliation.write_bundle(path, report)
+        self.assertEqual(reconciliation.check_bundle(reconciliation.read_bundle(path)).exit_code, 0)
+        listed = index["report"]["results"]["outcomes"]
+        tied = next(entry for entry in listed if entry["outcome"] == EMPTY)["sensitivity"]["inputs"]
+        score = ranked[6]
+        seventh = {"key": score.assumption.key, "component_id": score.assumption.component_id,
+                   "label": score.assumption.label, "basis": score.assumption.basis, "correlation": score.correlation,
+                   "measurement": score.assumption.measurement}
+        for name, inputs, message in (
+                ("reordered ties", [tied[0], *reversed(tied[1:])], None),
+                ("dropped tie", tied[:5], "inputs: the bundle lists 5 inputs, recomputed 6."),
+                ("untied sixth", [*tied[:5], seventh], "inputs: input 6 is listed, but its |ρ| does not tie input 3's.")):
+            with self.subTest(name):
+                data = json.loads(json.dumps(index))
+                next(entry for entry in data["report"]["results"]["outcomes"]
+                     if entry["outcome"] == EMPTY)["sensitivity"]["inputs"] = inputs
+                data["report_sha256"] = predictions.sha256_hex(predictions.canonical_json(data["report"]))
+                check = reconciliation.check_bundle(reconciliation.Bundle(data, reconciliation.read_bundle(path).records))
+                self.assertEqual(check.exit_code, 1 if message else 0, check.differences)
+                if message:
+                    self.assertTrue(any(line.endswith(message) for line in check.differences), check.differences)
+
+    def test_spreads_that_read_alike_are_shown_in_full(self):
+        conditions = reconciliation.numbered(parsed(MAIN[0], "near-spread.json"))
+        report = reconciliation.build_report("", conditions)
+        self.assertEqual(report.results["flag"],
+                         "Conditions were predicted with different spreads: C1 spread 1.0×, C2 spread 1.0000001×.")
+        self.assertEqual([row[4].split(" · ")[2] for row in reconciliation.condition_rows(report)],
+                         ["spread 1.0×", "spread 1.0000001×"])
+        self.assertEqual(reconciliation.condition_ensemble(conditions[1].record).split(" · ")[2], "spread 1×")
+
+    def test_numbers_beyond_floating_point_are_not_computed_or_refused_plainly(self):
+        for name in HUGE:  # the medians are finite, so the records join a report
+            reconciliation.admit((), name, self.files[name])
+        conditions = reconciliation.numbered(parsed(*HUGE))
+        report = reconciliation.build_report("Huge", conditions, None, reconciliation.rerun_all(conditions))
+        entry = report.outcome_results(PEAK)
+        self.assertEqual((entry["bias"], entry["rmse"], entry["withheld_rmse"], entry["not_computed"]),
+                         (None, None, 0.0, {"bias": "overflow", "rmse": "overflow"}))
+        reason = "the peak bay temperature errors are too large for floating point"
+        self.assertEqual(reconciliation.agreement_cells(entry)[4:7],
+                         (f"Not computed: {reason}", f"Not computed: {reason}", "0 °C (n = 2)"))
+        self.assertTrue(reconciliation.difference_summary(entry).endswith(
+            f"Held-out RMSE 0 °C (n = 2). Bias and RMSE not computed: {reason}."))
+        self.assertIn(f"RMSE not computed: {reason}.", reconciliation.chart_description(report, PEAK))
+        self.assertIn(f"<td>Not computed: {reason}</td>", reconciliation.report_html(report))
+        self.assertEqual(report.index()["report"]["results"]["outcomes"][0]["not_computed"],
+                         {"bias": "overflow", "rmse": "overflow"})
+        # A result that JSON cannot hold is refused in plain words.
+        results = json.loads(json.dumps(self.report.results))
+        next(item for item in results["outcomes"] if item["outcome"] == PEAK)["rmse"] = math.inf
+        with self.assertRaisesRegex(ValueError, "^The report cannot be exported: results › outcomes › peak_temp_c › "
+                                                "rmse is not a finite number.$"):
+            replace(self.report, results=results).index()
+        # A whole number that no float can hold keeps a record out of a report; Predictions still opens it.
+        data = rehashed(json.loads(self.files[MAIN[2]]))
+        data["prediction"]["aircraft"]["scenario"]["ambient_c"] = 10 ** 400
+        path = self.folder / "huge-ambient.json"
+        path.write_text(json.dumps(rehashed(data)), encoding="utf-8")
+        self.assertTrue(predictions.load_record(path).verified)
+        message = ("huge-ambient.json holds a 401-digit whole number at prediction › aircraft › scenario › ambient_c, "
+                   "too large for Studio to compute with, so it was not added.")
+        self.assertEqual(reconciliation.add_records(self.conditions, [path]), (self.conditions, (message,)))
 
     def test_unscored_pending_and_unchecked_states_read_plainly(self):
         entry = {"outcome": EMPTY, "counted": 2, "n": 0, "inside": 0, "below": [], "above": [],
@@ -288,8 +455,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(reconciliation.agreement_cells(entry),
                          ("Time to empty (min)", "2 (2 not scored)", "0", "—", "No scored measurement", "—", "—", "—"))
         self.assertEqual(reconciliation.difference_summary(entry),
-                         "No scored measurement. Below band: none. Above band: none. Not predicted: C1. After scenario "
-                         "end, not scored: C2.")
+                         "No scored measurement. Not predicted: C1. After scenario end, not scored: C2.")
         self.assertEqual(reconciliation.improvement_summary(self.report, entry),
                          "No scored measurement, so no condition's ensemble is examined.")
         only = reconciliation.numbered(parsed(MAIN[0]))  # its time to empty outlasted the scenario
@@ -433,6 +599,10 @@ class BundleTests(unittest.TestCase):
         nudged = self.edited(lambda report: self.peak(report)["sensitivity"]["inputs"][0].update(
             correlation=self.peak(report)["sensitivity"]["inputs"][0]["correlation"] * (1 + 1e-12)))
         self.assertEqual(self.check(nudged).exit_code, 0)
+        # A suggested measurement is the exporting Studio's wording, for display only: a later rewording is no edit.
+        reworded = self.edited(lambda report: self.peak(report)["sensitivity"]["inputs"][0].update(
+            measurement="Reworded by a later Studio."))
+        self.assertEqual(self.check(reworded).exit_code, 0)
 
     def test_an_edited_number_or_text_is_named(self):
         for rehash in (False, True):
@@ -495,6 +665,30 @@ class BundleTests(unittest.TestCase):
                 check = self.check(self.edited(change))
                 self.assertEqual(check.exit_code, 1)
                 self.assertTrue(any(message in line for line in check.differences), check.differences)
+
+    def test_numbers_beyond_floating_point_are_checked_without_a_traceback(self):
+        conditions = reconciliation.numbered(parsed(*HUGE))
+        report = reconciliation.build_report("Huge", conditions, None, reconciliation.rerun_all(conditions))
+        reconciliation.write_bundle(self.folder / "huge.zip", report)
+        code, out, err = self.run_main(self.folder / "huge.zip")
+        self.assertEqual((code, err), (1, ""))
+        # The statistics recompute as not computed, as exported; only the edited bands, which re-run differently,
+        # differ.
+        differences = [line for line in out.splitlines() if line.startswith("  - ")]
+        self.assertEqual([line[:62] for line in differences],
+                         [f"  - C{n}: re-running its ensemble does not reproduce the record." for n in (1, 2)])
+        self.assertIn("bias Not computed: the peak bay temperature errors are too large for floating point", out)
+        unchecked = reconciliation.check_bundle(reconciliation.read_bundle(self.folder / "huge.zip"), rerun=False)
+        self.assertEqual(unchecked.differences, ())
+        # A whole number that no float can hold is named, as Studio would not add its record to a report.
+        data = json.loads(dict(self.members)["records/C3.json"])
+        data["prediction"]["outcomes"][PEAK]["p95"] = 10 ** 400
+        path = self.bundle([(name, json.dumps(rehashed(data)).encode() if name == "records/C3.json" else raw)
+                            for name, raw in self.members])
+        code, out, err = self.run_main(path)
+        self.assertEqual((code, err), (1, ""))
+        self.assertIn("C3: records/C3.json holds a 401-digit whole number at prediction › outcomes › peak_temp_c › p95, "
+                      "too large for Studio to compute with, and Studio does not add such a record to a report.", out)
 
     def test_an_edited_or_unreadable_record_is_named(self):
         raw = dict(self.members)["records/C2.json"]
