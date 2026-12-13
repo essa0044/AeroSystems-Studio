@@ -4,7 +4,7 @@ Use the systems uncertainty experiment to see how uncertainty in equipment ratin
 
 ## Run the outage example
 
-1. Use **File → Open project…** to load `examples/survey-generator-outage.json`. The scenario runs for 45 minutes and disconnects generation at minute 15. [Example project](../examples/survey-generator-outage.json)
+1. Use **Project → Open project…** to load `examples/survey-generator-outage.json`. The scenario runs for 45 minutes and disconnects generation at minute 15. [Example project](../examples/survey-generator-outage.json)
 2. Select **Uncertainty** under **Engineering** in the sidebar. Set **Seed** to 57, **Samples** to 512 and **Spread** to 1. Review **Evidence inputs** to see what the experiment will vary, the range used for each input and the evidence behind the nominal value.
 3. Select **Run ensemble**. Use **Time history** to inspect the pointwise bands and **Outcome** to inspect scalar results. For time to empty, backup battery capacity ranks first with these settings. The input's measurement suggestion describes a way to narrow its range.
 4. Repeat with the same project and settings to reproduce the ensemble. Set **Spread** to 0 and rerun to recover the deterministic traces and results. The battery supplies the 390 W load from minute 15 until minute `15 + 60 × 180 / 390 = 42.69`. That is 27.69 minutes of backup power, with 15 Wh of demand left unserved by minute 45.

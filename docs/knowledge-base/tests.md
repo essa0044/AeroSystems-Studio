@@ -1,7 +1,7 @@
 # Tests, CI and coverage
 
 ## 1. How the suite runs
-- Framework: stdlib `unittest`, 44 files `tests/test_*.py`, **395 tests**. No pytest and no conftest.
+- Framework: stdlib `unittest`, 45 files `tests/test_*.py`, **423 tests**. No pytest and no conftest.
 - **Runner** `tests/run_desktop_suite.py:14 main()`: sets `QT_QPA_PLATFORM=offscreen` (default), puts the repo root on `sys.path`, creates **one shared `QApplication([])`** and runs `unittest.defaultTestLoader.discover("tests")` with verbosity 2. In `finally` it calls `QThreadPool.globalInstance().waitForDone()`, `app.processEvents()`, `gc.collect()`, `sendPostedEvents(DeferredDelete)` and `app.shutdown()`. The shutdown happens before interpreter teardown (commit 49f6897). Tests reuse it via `QApplication.instance() or QApplication([])` in `setUpClass`.
 - **Working directory:** `test_regression_values` resolves `examples/` from `__file__`, so it runs from any directory. Only the `test_studies` CLI-rerun test (a subprocess with no `cwd`) still depends on the working directory, so run the suite from the repo root.
 - Single module: `python -m unittest tests.test_survey -v` from the root, with the project environment active. Some files also run directly (`unittest.main()` at the bottom; test_survey was fixed in 28869f1).
@@ -36,6 +36,7 @@
 | test_measured_battery (14) | provenance, held-out errors, instructor values, CSV formats (SC-16/17), exports and credit (ENG-LIC-2), panel import/export |
 | test_csv_import (33) | decode, read_header, uses_decimal_comma, reading, pinned thousands-separator behaviour |
 | test_widget_attributes (3) | no Studio widget hides a Qt method |
+| test_workspace_names (2) | the architecture node tooltip and the README workspace table use the names in `WORKSPACES` (SHELL-19) |
 | test_charts (35) | nice ticks, labels, padding, layout, per-chart rendering, including the uncertainty and measured-battery charts and their empty states |
 | test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
 | test_crashes (6) | headless log, rotation, worker thread, KeyboardInterrupt, slot exceptions |
@@ -44,7 +45,7 @@
 | test_unsaved_edits (5) / test_project_dialogs (11) | SHELL-01 typed edits; real New/Open/Save/Close dialogs (SHELL-11) |
 | test_desktop_integration (4), test_help_menu (3), test_first_experiments (3), test_workspace_routing (4), test_library_panel (4), test_science (8) | sidebar and guides, F1/About/licences, home presets incl. cold, CLI routing, library install, Explore-model inspector, zero-rounding readouts (SC-06) |
 
-No test imports `viewport`, `home_panel`, `help_menu` or `workspaces` directly. They are covered through other modules and `window`.
+No test imports `viewport`, `home_panel` or `help_menu` directly (`workspaces` is imported only by test_workspace_names). They are covered through other modules and `window`.
 
 ## 4. CI (`.github/workflows/check.yml`)
 - `check` matrix: windows-latest and ubuntu-24.04, `fail-fast: false` (SHELL-24), Python 3.12, `QT_QPA_PLATFORM=offscreen`. Linux installs libegl1 libgl1 libxkbcommon0. Steps: `pip install -r requirements.txt`; `python -X faulthandler tests/run_desktop_suite.py`; on a signal death (status ≥128) on Linux, rerun under gdb with `thread apply all bt`; then `tests/startup_smoke.py` (5 min timeout).

@@ -138,7 +138,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `window` (331) | `:36 Studio`, `:162 bind()`, `:175 update_payload()`, `:189 show_workspace()`, `:204 start_experiment()`, `:245 changed()`, `:260 confirm_changes()`, `:299 open_project()`, `:308 save()`, `:327 closeEvent()` | every panel, model, guides | 11 test files |
 | `workspaces` (102) | `:5 Workspace`, `:21 DEFAULT_WORKSPACE='configuration'`, `:22 START_WORKSPACE='home'`, `:25 WORKSPACES`, `:102 WORKSPACES_BY_KEY` | — | indirect |
 | `editor` (326) | `:15 CGEnvelope`, `:51 Editor` (`:159 bind`, `:243 commit_pending`, `:285 install_component`) | model, viewport, library_panel | test_unsaved_edits, test_mass_properties_panel, test_systems_lab |
-| `architecture` (180) | `:81 ArchitecturePanel` (`selected` signal) | model.analyze/effective_spec | test_systems_lab |
+| `architecture` (182) | `:82 ArchitecturePanel` (`selected` signal; node tooltip label from the registry, SHELL-19) | model.analyze/effective_spec, workspaces (tooltip label) | test_systems_lab, test_workspace_names |
 | `experiments` (398) | `:30 Experiment` (`:36 capture()`), `:56 Plot`, `:154 Experiments` (`:279 run`, `:298 pin_run`, `:306 save_snapshot`, `:382 export_csv`) | model.simulate, science (`fixed`), theme (`signed`) | test_systems_lab, test_workbench |
 | `science` (352) | `:25 fixed()` (fixed-point readout; a value that rounds to zero shows as plain 0, SC-06), `:44 _balance()`, `:145 _power()`, `:265 ModelInspector` (Overview/Engineering/Equations) | model public bus/battery fns, battery_pool | test_science (8) |
 | `viewport` (473) | `:95 _aircraft()`, `:191 aircraft_faces()`, `:196 AircraftViewport` | theme | indirect |

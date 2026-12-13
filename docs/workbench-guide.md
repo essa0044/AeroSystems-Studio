@@ -2,7 +2,7 @@
 
 ## An instrumentation bench
 
-Open **Project → Open project** and select `examples/instrumentation-bench.json`. This study uses a 40 W rated PV module, a 15 Ah AGM battery, a display, a GPS receiver, a radio in receive mode, an environmental sensor and a fan. The generic airframe supplies the editor geometry. The case is an ideal electrical and thermal bench calculation. Its voltage conversion, cooling and equipment placement are assumptions.
+Open **Project → Open project…** and select `examples/instrumentation-bench.json`. This study uses a 40 W rated PV module, a 15 Ah AGM battery, a display, a GPS receiver, a radio in receive mode, an environmental sensor and a fan. The generic airframe supplies the editor geometry. The case is an ideal electrical and thermal bench calculation. Its voltage conversion, cooling and equipment placement are assumptions.
 
 1. In **Equipment library**, search for `Victron AGM` and select the 15 Ah model. Select the storage field to see how its nominal 180 Wh was calculated. The manufacturer capacity test runs at a different discharge rate from this experiment.
 2. Open **Trade studies**. Enter ambient temperatures `15, 25, 35` °C and generation outage times `0, 30, 60` min. Keep the 480-minute duration from the project. Set a bay-temperature threshold and a charge floor for your comparison. These thresholds are user inputs.

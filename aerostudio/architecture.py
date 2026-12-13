@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from . import model
 from .theme import card, label, plain_tooltip
+from .workspaces import DEFAULT_WORKSPACE, WORKSPACES_BY_KEY
 
 
 def _rating(part):
@@ -30,7 +31,7 @@ class _Node(QPushButton):
         self.title = part.label
         self.detail = _rating(part)
         self.setAccessibleName(f"Edit {part.label}, {self.detail}")
-        self.setToolTip(plain_tooltip(f"{part.label}\n{self.detail}\nOpen in Aircraft Designer"))
+        self.setToolTip(plain_tooltip(f"{part.label}\n{self.detail}\nOpen in {WORKSPACES_BY_KEY[DEFAULT_WORKSPACE].label}"))
         self.setCursor(Qt.PointingHandCursor)
         self.setMinimumHeight(53)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)

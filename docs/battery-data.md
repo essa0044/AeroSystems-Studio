@@ -1,6 +1,6 @@
 # AGM battery discharge evidence
 
-Open **Project → Open project** and select `examples/battery-temperature-bench.json`. In **Electrical loads**, set the ambient temperature to 25 °C and then 0 °C. With the 16.56 W load, the estimate falls from 600 to 510 minutes. Choose **Systems lab → Run scenario** to see the charge trace at the selected temperature. [Worked experiment](electrical-loads.md#worked-example-with-a-profiled-battery)
+Open **Project → Open project…** and select `examples/battery-temperature-bench.json`. In **Electrical loads**, set the ambient temperature to 25 °C and then 0 °C. With the 16.56 W load, the estimate falls from 600 to 510 minutes. Choose **Systems lab → Run scenario** to see the charge trace at the selected temperature. [Worked experiment](electrical-loads.md#worked-example-with-a-profiled-battery)
 
 The four pack profiles in `aerostudio/battery.py` estimate the duration of a fully charged pack under constant discharge current until the manufacturer’s 10.8 V reference endpoint. All four packs are nominally 12 V. The CSPower data use six series cells and quote the test endpoint as 1.80 V per cell. The current is the same through all cells in series. The application uses nominal voltage when converting an assumed battery-side wattage to amperes. The 10.8 V evidence endpoint does not model changing terminal voltage or implement a bus cutoff.
 

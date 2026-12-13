@@ -10,7 +10,7 @@ Pitch inertia measures how strongly the aircraft resists a change in pitch rate.
 
 ## Worked exercise
 
-In **Project → Open project**, choose `cg-loading-bench.json` from the Examples folder. In **Configuration**, select **Movable test mass**. Use **Explore model → Mass and balance** for the derivation. [Example project](../examples/cg-loading-bench.json)
+In **Project → Open project…**, choose `cg-loading-bench.json` from the Examples folder. In **Configuration**, select **Movable test mass**. Use **Explore model → Mass and balance** for the derivation. [Example project](../examples/cg-loading-bench.json)
 
 The 69 kg test mass starts at 6.45 m. The empty airframe contributes `690 × 3.15 = 2,173.50 kg·m` and the test mass contributes `69 × 6.45 = 445.05 kg·m`. Dividing the combined `2,618.55 kg·m` by `759 kg` gives 3.45 m, exactly at the aft boundary. The signed margin is 0 m. The pitch inertia is `1,552.5 + 690 × 0.30² + 69 × 3.00² = 2,235.6 kg·m²`.
 

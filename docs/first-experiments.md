@@ -18,6 +18,6 @@ Open **Experiments** and choose one of the prepared cases. Each opens with the s
 
 1. Choose **Check battery endurance**. The Electrical loads worksheet opens the battery bench project at 0 °C with a sustained 16.56 W essential-bus load. Its estimated endurance is about 510 min.
 2. Change **Ambient temperature** to 25 °C and compare the estimated 600 min. The worksheet uses ambient as the battery's pack temperature.
-3. Open **Measured Battery Lab** for a separate experiment using recorded terminal-voltage traces. The bench estimate uses a lead-acid pack model. The observed traces in the measured lab come from a lithium-ion cell. [Bench project](../examples/battery-temperature-bench.json) · [Electrical loads guide](electrical-loads.md) · [Measured lab guide](measured-battery-lab.md)
+3. Open **Measured battery** for a separate experiment using recorded terminal-voltage traces. The bench estimate uses a lead-acid pack model. The observed traces in the measured lab come from a lithium-ion cell. [Bench project](../examples/battery-temperature-bench.json) · [Electrical loads guide](electrical-loads.md) · [Measured lab guide](measured-battery-lab.md)
 
 Use **Open project…** on the experiment launcher to resume an aircraft project. Use **Save As** to keep an editable copy of a worked project.

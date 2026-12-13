@@ -1,6 +1,6 @@
 # Measured battery lab
 
-Open **Measured Battery Lab** and compare two independently recorded, constant-current discharges of NASA cell RW3, a single 18650 lithium-ion cell. The software freezes its prediction from the initial discharge, then checks that prediction against a different discharge. This exercise uses the dataset on disk and requires no hardware or network connection.
+Open **Measured battery** and compare two independently recorded, constant-current discharges of NASA cell RW3, a single 18650 lithium-ion cell. The software freezes its prediction from the initial discharge, then checks that prediction against a different discharge. This exercise uses the dataset on disk and requires no hardware or network connection.
 
 ## Lab specification
 

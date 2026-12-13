@@ -26,7 +26,7 @@ Continuous generator utilization is **100 × requested continuous watts ÷ avail
 
 ## Worked example with synthetic storage
 
-Choose **Project → Open project** and open `examples/two-bus-survey.json`. Select **Electrical loads** in the sidebar. The aircraft has two 300 W generators and one fully charged 180 Wh battery limited to 600 W. The continuous cruise demand is 255 W on Essential and 135 W on Main. At engine start, two extra Main loads draw 50 W in the five-minute band and 120 W in the five-second band. [View the aircraft file](../examples/two-bus-survey.json)
+Choose **Project → Open project…** and open `examples/two-bus-survey.json`. Select **Electrical loads** in the sidebar. The aircraft has two 300 W generators and one fully charged 180 Wh battery limited to 600 W. The continuous cruise demand is 255 W on Essential and 135 W on Main. At engine start, two extra Main loads draw 50 W in the five-minute band and 120 W in the five-second band. [View the aircraft file](../examples/two-bus-survey.json)
 
 | Flight phase and band | Essential demand | Main demand | Total demand |
 |---|---:|---:|---:|
@@ -41,7 +41,7 @@ Choose **Project → Open project** and open `examples/two-bus-survey.json`. Sel
 | Cruise, Continuous, battery failed | The two generators supply 390 W and battery draw is **0 W**. |
 | Emergency, Continuous, Emergency · battery only | The battery supplies 255 W on Essential and the 135 W Main load is shed. Endurance is 60 × 180 ÷ 255 = **42.35 min**. |
 
-For comparison, open the schema 1 project `examples/survey-generator-outage.json` under **Project → Open project**. In Cruise, select Continuous and Single source failed, then fail its only generator. The battery supplies the full 390 W and the worksheet estimates **27.69 min**. Select **Emergency · battery only** to isolate Main and see how dropping the 135 W survey sensor extends the estimate to **42.35 min**. [View the legacy aircraft file](../examples/survey-generator-outage.json)
+For comparison, open the schema 1 project `examples/survey-generator-outage.json` under **Project → Open project…**. In Cruise, select Continuous and Single source failed, then fail its only generator. The battery supplies the full 390 W and the worksheet estimates **27.69 min**. Select **Emergency · battery only** to isolate Main and see how dropping the 135 W survey sensor extends the estimate to **42.35 min**. [View the legacy aircraft file](../examples/survey-generator-outage.json)
 
 ## Worked example with a profiled battery
 
