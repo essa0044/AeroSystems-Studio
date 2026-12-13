@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QTextDocument
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
 
 from aerostudio import model
 from aerostudio.architecture import ArchitecturePanel, _Node
@@ -108,6 +109,30 @@ class NoStorageTests(unittest.TestCase):
         self.run_project(project)
         self.assertIn("Final charge   N/A", self.panel.summary.text())
         self.assertNotIn("0.0%", self.panel.summary.text())
+
+    def test_unserved_energy_residue_reads_zero_not_negative_zero(self):
+        self.run_project(model.default_project())
+        for residue in (-1e-15, 1e-15):
+            self.panel.last = replace(self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=residue))
+            self.panel.baseline = None
+            self.panel.redraw()
+            self.assertIn("Unserved energy   0.0 Wh", self.panel.summary.text())
+        self.panel.baseline = self.panel.last
+        self.panel.last = replace(self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=1e-15))
+        self.panel.redraw()
+        self.assertIn("Unserved +0.0 Wh", self.panel.legend.text())
+        self.assertNotIn("-0.0", self.panel.legend.text())
+
+    def test_real_unserved_energy_keeps_its_format(self):
+        project = model.default_project()
+        project.scenario.fault = "Generator outage"
+        self.run_project(project)
+        wh = self.panel.last.result.energy_unserved_wh
+        self.assertIn(f"Unserved energy   {wh:.1f} Wh", self.panel.summary.text())
+        self.panel.baseline = self.panel.last
+        self.panel.last = replace(self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=wh - 5))
+        self.panel.redraw()
+        self.assertIn("Unserved -5.0 Wh", self.panel.legend.text())
 
     def test_a_run_left_off_the_charge_chart_is_named(self):
         self.run_pair(True, 60, False, 60)
@@ -229,6 +254,34 @@ class UserTextTests(unittest.TestCase):
             self.assertEqual(shown.toPlainText().replace("\u2028", "\n").split("\n")[0], self.NAME)
         finally:
             panel.deleteLater()
+
+    def margin_reading(self, margin_w):
+        panel = ArchitecturePanel()
+        try:
+            project = model.default_project()
+            budget = replace(model.analyze(project), margin_w=margin_w)
+            with patch("aerostudio.architecture.model.analyze", return_value=budget):
+                panel.bind(project)
+            labels = panel.findChildren(QLabel)
+            caption = next(i for i, w in enumerate(labels) if w.text() == "Generation margin")
+            return labels[caption + 1].text(), labels[caption + 1].styleSheet()
+        finally:
+            panel.deleteLater()
+
+    def test_margin_residue_reads_zero_without_sign_or_red(self):
+        for residue in (-8.88e-16, 1e-15, -0.4):
+            text, style = self.margin_reading(residue)
+            self.assertIn(text, ("+0 W", "0 W"), residue)
+            self.assertNotIn("-", text)
+            self.assertNotIn("#a64b20", style)
+
+    def test_real_margin_keeps_its_sign_and_red_deficit(self):
+        text, style = self.margin_reading(-12.0)
+        self.assertEqual(text, "-12 W")
+        self.assertIn("#a64b20", style)
+        text, style = self.margin_reading(35.0)
+        self.assertEqual(text, "+35 W")
+        self.assertNotIn("#a64b20", style)
 
     def test_open_failure_quotes_the_file_as_text(self):
         window = Studio()

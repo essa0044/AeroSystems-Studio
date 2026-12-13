@@ -39,10 +39,10 @@
 | test_charts (35) | nice ticks, labels, padding, layout, per-chart rendering, including the uncertainty and measured-battery charts and their empty states |
 | test_theme (8) | fonts, palette roles, disabled look, arrows, focus, readouts |
 | test_crashes (6) | headless log, rotation, worker thread, KeyboardInterrupt, slot exceptions |
-| test_systems_lab (13) | no-battery charge display (SC-05), chart click mapping, plain-text names (SHELL-17) |
+| test_systems_lab (17) | no-battery charge display (SC-05), chart click mapping, plain-text names (SHELL-17), zero-rounding readouts and the Architecture margin with and without a real deficit (SC-06) |
 | test_workbench (7) | accessible names, edits, pinned comparison, save/reopen, snapshots |
 | test_unsaved_edits (5) / test_project_dialogs (11) | SHELL-01 typed edits; real New/Open/Save/Close dialogs (SHELL-11) |
-| test_desktop_integration (4), test_help_menu (3), test_first_experiments (3), test_workspace_routing (4), test_library_panel (4), test_science (5) | sidebar and guides, F1/About/licences, home presets incl. cold, CLI routing, library install, Explore-model inspector |
+| test_desktop_integration (4), test_help_menu (3), test_first_experiments (3), test_workspace_routing (4), test_library_panel (4), test_science (8) | sidebar and guides, F1/About/licences, home presets incl. cold, CLI routing, library install, Explore-model inspector, zero-rounding readouts (SC-06) |
 
 No test imports `viewport`, `home_panel`, `help_menu` or `workspaces` directly. They are covered through other modules and `window`.
 

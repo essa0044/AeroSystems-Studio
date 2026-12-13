@@ -22,7 +22,13 @@ TITLES = {"systems": "Electrical and thermal response", "balance": "Mass and bal
 DEPTHS = ("Overview", "Engineering", "Equations")
 
 
+def fixed(value, digits=1):
+    """Fixed-point readout; a value that rounds to zero shows as plain zero (SC-06)."""
+    return f"{round(value, digits) or 0.0:.{digits}f}"
+
+
 def _n(x):
+    x = round(x, 3) or 0.0
     return f"{x:,.3f}".rstrip("0").rstrip(".") if x else "0"
 
 

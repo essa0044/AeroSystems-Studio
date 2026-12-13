@@ -98,6 +98,7 @@ class ArchitecturePanel(QWidget):
             return
         self.signature = signature
         budget = model.analyze(project)
+        margin_w = round(budget.margin_w) or 0  # a margin that rounds to zero shows no sign and no warning (SC-06)
         body = QWidget()
         layout = QVBoxLayout(body)
         layout.setContentsMargins(0, 0, 4, 0)
@@ -110,14 +111,14 @@ class ArchitecturePanel(QWidget):
         for caption, reading in [
             ("Generation", f"{budget.supply_w:,.0f} W"),
             ("Connected load", f"{budget.load_w:,.0f} W"),
-            ("Generation margin", f"{budget.margin_w:+,.0f} W"),
+            ("Generation margin", f"{margin_w:+,.0f} W"),
             ("Battery capacity", f"{budget.battery_wh:,.0f} Wh"),
         ]:
             col = QVBoxLayout()
             col.setSpacing(2)
             col.addWidget(label(caption, "muted"))
             reading_label = label(reading, "metric")
-            if caption == "Generation margin" and budget.margin_w < 0:
+            if caption == "Generation margin" and margin_w < 0:
                 reading_label.setStyleSheet("color: #a64b20;")
             col.addWidget(reading_label)
             values.addLayout(col, 1)

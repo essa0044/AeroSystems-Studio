@@ -13,9 +13,9 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog,
                                QScrollArea, QVBoxLayout, QWidget)
 
 from . import charts, model
-from .theme import CHART, CHART_AMBER, CHART_TEAL, button, caption, card, label, warn
+from .theme import CHART, CHART_AMBER, CHART_TEAL, button, caption, card, label, signed, warn
 from .viewport import AircraftViewport
-from .science import ModelInspector
+from .science import ModelInspector, fixed
 
 
 CHANNELS = {
@@ -358,7 +358,7 @@ class Experiments(QWidget):
         run = self.last.result
         charge = f"{run.final_soc_pct:.1f}%" if self.last.has_storage else f"N/A ({self.last.storage_note})"
         self.summary.setText(f"Final charge   {charge}       Peak bay temperature   "
-                             f"{run.peak_temp_c:.1f} °C       Unserved energy   {run.energy_unserved_wh:.1f} Wh")
+                             f"{run.peak_temp_c:.1f} °C       Unserved energy   {fixed(run.energy_unserved_wh)} Wh")
         def desc(rec):
             s = rec.project.scenario
             fault = f"{s.fault} at {s.fault_min:g} min" if s.fault != "None" else "Nominal"
@@ -374,7 +374,7 @@ class Experiments(QWidget):
                       if self.last.has_storage and self.baseline.has_storage else "N/A")
             lines.append(f"Change from baseline    Charge {charge}   ·   "
                          f"Peak {run.peak_temp_c-b.peak_temp_c:+.1f} °C   ·   "
-                         f"Unserved {run.energy_unserved_wh-b.energy_unserved_wh:+.1f} Wh")
+                         f"Unserved {signed(run.energy_unserved_wh-b.energy_unserved_wh)} Wh")
         if self.last.project != self.project:
             lines.insert(0, "Configuration changed. Run again to update results.")
         self.legend.setText("\n".join(lines))

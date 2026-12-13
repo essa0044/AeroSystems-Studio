@@ -6,7 +6,35 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QLabel
 
 from aerostudio import model
-from aerostudio.science import ModelInspector
+from aerostudio.science import ModelInspector, _n, fixed
+
+
+class DisplayedZeroTests(unittest.TestCase):
+    """SC-06: values that round to zero at the displayed precision show as plain 0."""
+
+    def test_floating_point_residue_from_battery_flow_reads_zero(self):
+        bus = model.BusState(4.1450000000000005, 4.145, 0.0, 0.0)
+        flow, missing = model.battery_flow(bus, 0.0, 100.0, 50.0)
+        self.assertNotEqual(missing, 0.0)
+        self.assertLess(missing, 1e-9)
+        self.assertEqual(f"{_n(-(bus.demand - bus.generation))} W", "0 W")
+        self.assertEqual(f"{_n(missing)} W", "0 W")
+        self.assertEqual(f"{_n(flow)} W", "0 W")
+        self.assertEqual(f"{_n(-0.0)} W", "0 W")
+
+    def test_values_below_the_displayed_precision_read_zero(self):
+        for value in (-8.88e-16, 1e-15, -0.0004, 0.0004):
+            self.assertEqual(_n(value), "0", value)
+            self.assertEqual(fixed(value, 1), "0.0")
+            self.assertEqual(fixed(value, 0), "0")
+
+    def test_real_values_format_as_before(self):
+        self.assertEqual(_n(-390), "-390")
+        self.assertEqual(_n(4.145), "4.145")
+        self.assertEqual(_n(-0.001), "-0.001")
+        self.assertEqual(_n(1234.5), "1,234.5")
+        self.assertEqual(fixed(-3.14, 1), "-3.1")
+        self.assertEqual(fixed(12.34, 1), "12.3")
 
 
 class InspectorTests(unittest.TestCase):

@@ -139,8 +139,8 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `workspaces` (102) | `:5 Workspace`, `:21 DEFAULT_WORKSPACE='configuration'`, `:22 START_WORKSPACE='home'`, `:25 WORKSPACES`, `:102 WORKSPACES_BY_KEY` | — | indirect |
 | `editor` (326) | `:15 CGEnvelope`, `:51 Editor` (`:159 bind`, `:243 commit_pending`, `:285 install_component`) | model, viewport, library_panel | test_unsaved_edits, test_mass_properties_panel, test_systems_lab |
 | `architecture` (180) | `:81 ArchitecturePanel` (`selected` signal) | model.analyze/effective_spec | test_systems_lab |
-| `experiments` (398) | `:30 Experiment` (`:36 capture()`), `:56 Plot`, `:154 Experiments` (`:279 run`, `:298 pin_run`, `:306 save_snapshot`, `:382 export_csv`) | model.simulate, science | test_systems_lab, test_workbench |
-| `science` (346) | `:38 _balance()`, `:139 _power()`, `:259 ModelInspector` (Overview/Engineering/Equations) | model public bus/battery fns, battery_pool | test_science |
+| `experiments` (398) | `:30 Experiment` (`:36 capture()`), `:56 Plot`, `:154 Experiments` (`:279 run`, `:298 pin_run`, `:306 save_snapshot`, `:382 export_csv`) | model.simulate, science (`fixed`), theme (`signed`) | test_systems_lab, test_workbench |
+| `science` (352) | `:25 fixed()` (fixed-point readout; a value that rounds to zero shows as plain 0, SC-06), `:44 _balance()`, `:145 _power()`, `:265 ModelInspector` (Overview/Engineering/Equations) | model public bus/battery fns, battery_pool | test_science (8) |
 | `viewport` (473) | `:95 _aircraft()`, `:191 aircraft_faces()`, `:196 AircraftViewport` | theme | indirect |
 | `flight_panel` (566) | `:25 _FlightJob`, `:67 channel_values()`, `:129 FlightPanel` (`:323 set_payload`, `:394 start_comparison`, `:417 _launch`, `:544 _export`) | flight, flight_replay | test_flight_panel |
 | `flight_replay` (389) | `:17 cub_faces()`, `:93 _FlightView`, `:256 FlightReplay` (`:335 _seek`) | flight, viewport | test_flight_replay |

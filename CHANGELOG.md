@@ -71,6 +71,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - The Structures panel's width and depth inputs no longer replace `QWidget.width()` and `depth()` (ENG-STR-3).
 - The model inspector, the Architecture workspace and the home screen no longer hide Qt methods behind attributes named `depth`, `scroll` and `actions` (SHELL-16).
 - The Uncertainty band chart and the Measured battery discharge chart now use the shared chart axes: round ticks, axis titles with units, the chart surface, theme colours and an empty state. The lab's one-page PDF report draws the same chart, with terminal voltage over the predicted − measured residual on one labelled time axis (SHELL-09).
+- Readouts no longer show a negative zero or floating-point residue (for example −0 W or 1e-15 W) for values that round to zero, including the Architecture generation margin, which no longer turns red for such a residue (SC-06, display only).
 
 ### Tests
 
