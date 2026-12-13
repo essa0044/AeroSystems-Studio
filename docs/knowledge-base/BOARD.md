@@ -25,7 +25,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
-| SC-09 one atomic writer that keeps file modes; SC-08 `"basis": "project override"` in exported evidence | `orchestrator` | `main` | `aerostudio/model.py` (`save_project` only), `aerostudio/studies.py` (export), `aerostudio/predictions.py` (`_write` only), a shared writer, their tests | SC-09 in progress, SC-08 queued | 2026-12-13 |
+| SC-09 one atomic writer that keeps file modes; SC-08 `"basis": "project override"` in exported evidence | `orchestrator` | `main` | `aerostudio/model.py` (`save_project` only), `aerostudio/studies.py` (export), `aerostudio/predictions.py` (`_write` only), a shared writer, their tests | SC-09 done (85cf8bd), SC-08 queued | 2026-12-13 |
 | SC-07 load errors name the component, plain schema messages, names checked by Unicode category, late faults warn in the UI | `orchestrator` | `main` | `aerostudio/model.py` (loading and validation), the panel that shows the warning, their tests | queued after SC-09/08 | 2026-12-13 |
 
 ## Up next (unclaimed)
