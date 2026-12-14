@@ -48,6 +48,8 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
+**Flight logs (3.2, part 2)** read PX4 ULog and ArduPilot DataFlash logs of up to 200 MB with Studio's own `struct` parsers. A curated table per format labels GPS, battery, attitude, airspeed, outputs and setpoints measured, estimated or commanded and lists every other topic, and a malformed log is refused with its byte offset and message type. The tests pin PX4's public `sample_px4_events.ulg` (BSD-3-Clause) against pyulog and write their own DataFlash logs. TecQuipment VDAS and Quanser readers still wait for vendor sample files. [Measured data guide](measured-data.md#flight-logs)
+
 **Reconciliation core and headless check (3.3)** reconcile verified prediction records across test conditions. For each outcome they give bias, RMSE, the measurements inside the band and, from two scored conditions, the error with one condition withheld. `python -m aerostudio.reconciliation bundle.zip` checks an exported bundle without the desktop app and exits 0, 1 or 2. The workspace is the next part of 3.3 (499fb55..d2c2673).
 
 **Electric endurance chain (4.1)** adds a card at the foot of the Aerodynamics workspace. It flies the wing study's wing through a propeller, a motor, a controller and a pack of measured NASA RW3 cells, and gives endurance and range against airspeed, the best-endurance and best-range speeds and the chain at one airspeed, each step labelled measured, model or assumed, with a CSV export. In the default case the best endurance is 110.7 min at 11.5 m/s. Measured propeller tables load in the UIUC format; the UIUC propeller database itself still needs its host allowed and its terms reviewed. [Endurance guide](endurance.md)

@@ -5,7 +5,7 @@ Anchors are `path:line symbol()` and were verified with ast/grep. "Tests" are di
 ```mermaid
 graph LR
   subgraph Pure_models
-    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; reconciliation; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; measured_data; measured_import; stability; stability_import; endurance
+    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; reconciliation; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; measured_data; measured_import; flight_logs; stability; stability_import; endurance
   end
   __main__ --> crashes & window & workspaces
   window --> workspaces & model & guides & help_menu & science
@@ -19,7 +19,8 @@ graph LR
   grader --> model & predictions & studies & uncertainty
   reconciliation --> atomic_file & model & predictions & studies & uncertainty
   measured_battery --> csv_import & measured_import & model
-  measured_import --> csv_import & measured_data
+  measured_import --> csv_import & measured_data & flight_logs
+  flight_logs --> measured_import & measured_data
   measured_data --> model
   stability --> model
   stability_import --> model & stability
@@ -176,10 +177,16 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Key:** `:15 KINDS` (measured, estimated, commanded), `:16 FORMAT` (`aerostudio.measured-data.v1`), `:21 UNITS` (unit as written → canonical, multiplier, divisor, offset; exact divisions keep 4150 mV == 4.15 V), `:38 CANONICAL_UNITS`, `:46 find_unit()` (case-insensitive only for units of 3+ characters: kN is not kn), `:52 convert()`, `:68 Signal` (frozen; refusals name the column and row; estimated needs a note), `:119 Dataset` (file name only, SHA-256, importer and version, unique signal names, metadata pairs; `signal()`, `to_json()`), `:186 dataset_from_json()` (exact round trip).
 - **Used by:** measured_import. **Tests:** test_measured_data (22).
 
-### measured_import — `aerostudio/measured_import.py` (316)
-- **Purpose:** readers for unit-annotated CSV and GPX 1.0/1.1, labelling each signal (3.2, part 1).
-- **Key:** `:20 MAX_BYTES` (20 MB), `:21 TIME_NAMES`, `:24 ESTIMATED_WORDS` (checked before) `:25 COMMANDED_WORDS`, `:27 SUFFIXES` (`current_a` style), `:48 HeaderError` (no time column with a time unit, or no unit columns; the lab turns it into its own message), `:61 column_unit()` (parentheses, brackets, suffix), `:95 _provenance()` (W beside V and A is estimated), `:124 read_csv()` (reuses csv_import; blank cells leave gaps; `skipped_columns`), `:204 radii()` and `:211 east_north()` (WGS-84 M and N at the first fix; 9.1 m from ENU at 10 km), `:241 read_gpx()` (refuses `<!DOCTYPE`/`<!ENTITY` before parsing; speed and track estimated), `:301 import_file()` (content and extension; .ulg and .bin refused for now).
-- **Used by:** measured_battery. **Tests:** test_measured_data (22), test_measured_battery.
+### measured_import — `aerostudio/measured_import.py` (321)
+- **Purpose:** readers for unit-annotated CSV and GPX 1.0/1.1, labelling each signal (3.2, part 1), and `import_file`, which also dispatches flight logs to flight_logs (part 2).
+- **Key:** `:21 MAX_BYTES` (20 MB for CSV and GPX), `:22 TIME_NAMES`, `:25 ESTIMATED_WORDS` (checked before) `:26 COMMANDED_WORDS`, `:28 SUFFIXES` (`current_a` style), `:43 PROJECTION`, `:45 ULOG_MAGIC` and `:46 DATAFLASH_MAGIC`, `:49 HeaderError` (no time column with a time unit, or no unit columns; the lab turns it into its own message), `:62 column_unit()` (parentheses, brackets, suffix), `:96 _provenance()` (W beside V and A is estimated), `:125 read_csv()` (reuses csv_import; blank cells leave gaps; `skipped_columns`), `:205 radii()` and `:212 east_north()` (WGS-84 M and N at the first fix; 9.1 m from ENU at 10 km), `:242 read_gpx()` (refuses `<!DOCTYPE`/`<!ENTITY` before parsing; speed and track estimated), `:302 import_file()` (first bytes, then extension: ULog and DataFlash go to flight_logs under its 200 MB limit).
+- **Used by:** measured_battery, survey_mission, survey_panel, flight_logs. **Tests:** test_measured_data (22), test_flight_logs, test_measured_battery, test_survey_mission.
+
+### flight_logs — `aerostudio/flight_logs.py` (819)
+- **Purpose:** PX4 ULog and ArduPilot DataFlash readers on stdlib `struct` that label each signal measured, estimated or commanded through a curated table per format (3.2, part 2).
+- **Key:** `:22 MAX_BYTES` (200 MB), `:23 GPS_LEAP_SECONDS`, `:35 ULOG_SCALARS`, `:58 ULOG_ATTITUDES` (quaternion to Euler in `:173 _euler()`), `:67 ULOG_CHANNELS` (outputs below `noutputs`), `:81 _ULOG_STRUCT_LIMIT`, `:91 DATAFLASH_SCALARS`, `:116 DATAFLASH_CHANNELS`, `:122 _DF_DIVISORS` (c, C, e, E ÷ 100; L ÷ 10^7), `:184 _px4_version()`, `:193 _Series` (left-out samples counted in the note), `:212 _Gps` (3D fixes projected with `measured_import.east_north()`; `:227 finish()` writes the origin metadata as `read_gpx` does), `:322 _Ulog` (`:343 read()` one pass with appended-data offsets, `:374 _flags()`, `:436 _layout()` flattens nested formats and skips `_padding`; trailing padding is not logged), `:591 _DfFormat`, `:631 _DataFlash` (`:646 read()` resyncs on 0xA3 0x95 and counts corrupt bytes, `:666 _define()` checks FMT, `:742 _conversion()` takes FMTU, UNIT and MULT without scaling c/C/e/E/L twice), `:796 read_ulog()`, `:801 read_dataflash()`, `:807 ulog_records()`, `:815 dataflash_records()`.
+- **Gotchas:** times are seconds after the log's start (the ULog header's timestamp, the first DataFlash TimeUS), so ULog samples published before logging began are negative. Instance n adds `_instance_n` to a signal name. Refusals name the byte offset and the message type. `CTUN.ThO` needs the vehicle from the MSG text. Consumed mAh and Wh are not read (no unit of charge or energy). The module imports `measured_import` as a module, which imports it back, so each uses the other's attributes only at call time.
+- **Used by:** measured_import (`import_file`). **Tests:** test_flight_logs (13), test_measured_data.
 
 ### stability — `aerostudio/stability.py` (326)
 - **Purpose:** static margin of the synthetic airframe (roadmap 4.2). One vortex lattice holds the assumed wing and horizontal tail (`model.WING_*`, `model.HTAIL_*`), so the tail sees the wing's downwash: horseshoe vortices on each panel's quarter chord, tangency at three-quarter chord, cosine-spaced strips, trailing legs in each surface's plane. Neutral point = lift-weighted station of the per-radian panel lift; SM = (x_np − x_cg)/c̄ with c̄ the wing MAC and x_cg from `model.mass_properties`. Linear, inviscid, incompressible; no fuselage or propeller. `python -m aerostudio.stability` prints the guide's tables.

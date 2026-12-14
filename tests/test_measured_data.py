@@ -341,14 +341,16 @@ class ImportFileTests(unittest.TestCase):
                     self.assertEqual(dataset.importer_version, 1)
             self.assertEqual(mi.read_csv(b"t_s,v_v\n0,1\n1,2\n", r"C:\lab\run.csv").source_name, "run.csv")
 
-    def test_dispatch_size_limit_and_flight_logs_not_yet_read(self):
+    def test_dispatch_size_limit_and_flight_logs_by_their_first_bytes(self):
         with tempfile.TemporaryDirectory() as work:
             cases = {
                 "track.xml": (gpx([(1, 2, "2026-01-01T00:00:00Z", 0), (1, 2, "2026-01-01T00:00:01Z", 0)]), "gpx"),
                 "track.txt": (b"\xef\xbb\xbftime_s;v_v\n0;1,5\n1;2\n", "csv"),
-                "log.ulg": (b"ULog\x01\x12\x35\x01", "PX4 ULog flight log"),
-                "00000001.BIN": (b"\xa3\x95\x80\x80", "ArduPilot DataFlash log"),
-                "renamed.dat": (b"\xa3\x95\x80\x80", "ArduPilot DataFlash log"),
+                "log.ulg": (b"ULog\x01\x12\x35\x01", "log.ulg, byte 0: a PX4 ULog log starts with a 16-byte header"),
+                "renamed.dat": (b"ULog\x01\x12\x35\x01", "byte 0: a PX4 ULog log"),
+                "00000001.BIN": (b"\xa3\x95\x80\x80", "this ArduPilot DataFlash log gives no signal"),
+                "renamed.txt": (b"\xa3\x95\x80\x80", "this ArduPilot DataFlash log gives no signal"),
+                "notes.bin": (b"time_s,v_v\n0,1\n", "notes.bin, byte 0: an ArduPilot DataFlash log starts with"),
             }
             for name, (raw, expected) in cases.items():
                 with self.subTest(name):
@@ -357,7 +359,7 @@ class ImportFileTests(unittest.TestCase):
                     if expected in ("gpx", "csv"):
                         self.assertEqual(mi.import_file(path).importer, expected)
                     else:
-                        with self.assertRaisesRegex(ValueError, expected + ".*cannot read yet"):
+                        with self.assertRaisesRegex(ValueError, re.escape(expected)):
                             mi.import_file(path)
             path = Path(work) / "big.csv"
             path.write_bytes(b"t_s,v_v\n0,1\n1,2\n")

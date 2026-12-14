@@ -6,11 +6,11 @@ Studio can import your own bench, thrust-stand and GPS recordings as **datasets*
 - **estimated**: a value that was derived from other readings, with a note that says how;
 - **commanded**: what the operator or autopilot asked for, such as an ESC signal or a speed setpoint.
 
-A dataset also records the file's name and the SHA-256 of its bytes, so that a result can be traced to the exact file. This is the first part of roadmap item 3.2. It covers CSV recordings and GPX tracks; [what is not supported yet](#not-supported-yet) explains the rest. The code is in `aerostudio/measured_data.py` (the dataset and the unit table) and `aerostudio/measured_import.py` (the readers).
+A dataset also records the file's name and the SHA-256 of its bytes, so that a result can be traced to the exact file. This is roadmap item 3.2. It covers CSV recordings, GPX tracks and PX4 and ArduPilot flight logs; [what is not supported yet](#not-supported-yet) explains the rest. The code is in `aerostudio/measured_data.py` (the dataset and the unit table), `aerostudio/measured_import.py` (the CSV and GPX readers) and `aerostudio/flight_logs.py` (the flight-log readers).
 
 ## Reading a file
 
-`measured_import.import_file(path)` reads a file of up to 20 MB. It reads a file as GPX if the extension is `.gpx` or the content starts with `<`, and otherwise as CSV. PX4 `.ulg` and ArduPilot `.bin` logs are recognised by their extension or their first bytes and refused with a message that says so. `read_csv(raw, name)` and `read_gpx(raw, name)` take the file's bytes and its name, and keep only the file name, without its folders.
+`measured_import.import_file(path)` chooses a reader by the file's first bytes: `ULog` 0x01 0x12 0x35 starts a PX4 ULog log, and 0xA3 0x95 an ArduPilot DataFlash log. Otherwise it goes by the extension: `.ulg` and `.bin` files go to the flight-log readers, which refuse them if their first bytes are wrong, and `.gpx` files, or files whose content starts with `<`, are read as GPX. Everything else is read as CSV. Flight logs may be up to 200 MB (`flight_logs.MAX_BYTES`) and other files up to 20 MB (`measured_import.MAX_BYTES`). `read_csv(raw, name)`, `read_gpx(raw, name)`, `flight_logs.read_ulog(raw, name)` and `flight_logs.read_dataflash(raw, name)` take the file's bytes and its name, and keep only the file name, without its folders.
 
 ## CSV recordings
 
@@ -91,9 +91,96 @@ This local flat-Earth approximation is exact for small distances. Its error grow
 
 The metadata records the GPX version, the number of track points, the first fix and its time, and the projection.
 
+## Flight logs
+
+`aerostudio/flight_logs.py` reads PX4 `.ulg` and ArduPilot `.bin` logs with Python's `struct` module and no other library. Each reader makes one pass over the file, so its time grows in proportion to the file's size, and it keeps every sample: nothing is decimated. A curated table per format maps what Studio understands to signals in canonical units, each labelled measured, estimated or commanded. These rules apply to both formats:
+
+- **Times** are seconds after the log's start: the ULog header's timestamp, or a DataFlash log's first `TimeUS`. `log_start_us` in the metadata gives that start on the autopilot's clock, in µs since it booted. A ULog sample published before logging began has a negative time.
+- **GPS fixes** with a 3D fix or better (a fix type or `Status` of 3 or more) are projected to `east_m` and `north_m` about the first such fix, exactly as [GPX tracks](#gpx-tracks) are. The metadata records `origin_latitude_deg`, `origin_longitude_deg`, `origin_time_s` and the projection. Fixes without a 3D fix are left out and counted in each GPS signal's note. A second receiver is projected about the same origin.
+- **Instances.** A topic or message logged for several sensors gives one set of signals per instance. Instance 0 keeps the table's names, and instance n adds `_instance_n`, as in `battery_voltage_v_instance_1`. The source column shows the instance, as in `battery_status[1].voltage_v` or `GPS[1].Lat`.
+- **Samples left out.** A sample that is not a finite number, or that the autopilot marks as unknown, is left out, and the signal's note says how many and why, for example `Samples left out: not a finite number (3).` A signal with fewer than two usable samples is not made, and `skipped_signals` in the metadata names it and says why.
+- **Everything else** is listed in the metadata, in `other_topics` (ULog) or `other_messages` (DataFlash), each with its number of messages. `flight_logs.ulog_records(raw, name, topic)` and `flight_logs.dataflash_records(raw, name, message)` decode any one of them.
+- The metadata also records the firmware, the vehicle type and the start time in UTC where the log has them, the log's text messages, and the number of parameters.
+
+### PX4 ULog
+
+The reader follows PX4's [ULog file format](https://docs.px4.io/main/en/dev_log/ulog_file_format.html): the header; the definitions, which are the F, I, M, P and Q messages and the B flag bits with their appended-data offsets; and the data section's A, R, D, L, C, S and O messages. Formats may nest other formats and arrays, which are flattened as `outer.inner` and `field[i]`. `_padding` fields are skipped, and a message may leave out its format's trailing padding, as PX4 does. Timestamps are in µs.
+
+As the format asks, unknown message types are skipped and counted in `unknown_message_types`. A log with appended data is read up to each appended-data offset and then on from it; the bytes of a message cut short at the offset are counted in `bytes_discarded_before_appended_data`. A message cut short at the end of the file is counted in `truncated_bytes`. Dropouts are counted in `dropouts` and `dropout_ms`, and a message whose timestamp is 0, which its publisher never set, in `messages_with_timestamp_0`.
+
+| Signal | Unit | Label | Source field |
+|---|---|---|---|
+| `east_m`, `north_m` | m | measured | `vehicle_gps_position.latitude_deg`, `longitude_deg` (older logs: `lat`, `lon` in 10⁻⁷ deg), when `fix_type` is 3 or more |
+| `altitude_m` | m | measured | `vehicle_gps_position.altitude_msl_m` (older logs: `alt` in mm) |
+| `ground_speed_m_s` | m/s | measured | `vehicle_gps_position.vel_m_s` |
+| `track_deg` | deg | measured | `vehicle_gps_position.cog_rad`, from 0 to 360 |
+| `battery_voltage_v` | V | measured | `battery_status.voltage_v` |
+| `battery_current_a` | A | measured | `battery_status.current_a`, leaving out -1 (unknown) |
+| `battery_remaining_pct` | % | estimated | `battery_status.remaining` × 100, leaving out -1 (unknown) |
+| `roll_deg`, `pitch_deg`, `yaw_deg` | deg | estimated | `vehicle_attitude.q`, the estimator's quaternion, as Euler angles, with yaw clockwise from north from 0 to 360 |
+| `roll_setpoint_deg`, `pitch_setpoint_deg`, `yaw_setpoint_deg` | deg | commanded | `vehicle_attitude_setpoint.q_d`, in the same way |
+| `thrust_setpoint_x_pct`, `thrust_setpoint_z_pct` | % | commanded | `vehicle_attitude_setpoint.thrust_body[0]` and `[2]` × 100. Body z points down, so upward thrust is negative |
+| `airspeed_m_s` | m/s | measured | `airspeed.indicated_airspeed_m_s`, from the differential-pressure sensor |
+| `airspeed_estimate_m_s`, `true_airspeed_estimate_m_s` | m/s | estimated | `airspeed_validated.indicated_airspeed_m_s` and `true_airspeed_m_s`, the airspeed selector's validated or synthetic value |
+| `output_1_us`, `output_2_us`… | µs | commanded | `actuator_outputs.output[i]` for each output below `noutputs`. PWM outputs are in µs; other output drivers, such as DShot, log their own scale |
+| `rc_input_1_us`, `rc_input_2_us`… | µs | commanded | `input_rc.values[i]` for each channel below `channel_count` |
+
+A quaternion that is not of unit length, such as the zero setpoint that PX4 logs before it has one, is left out. The metadata records `firmware` (from `sys_name` and `ver_sw_release`, such as `PX4 1.15.0 dev`), `firmware_git` (`ver_sw`), `hardware` (`ver_hw`), `vehicle_type` (from the `MAV_TYPE` parameter) and `start_time_utc` (from the first 3D fix's `time_utc_usec`). It also records the logged messages with their level, and the numbers of parameters and default parameters.
+
+### ArduPilot DataFlash
+
+The reader starts from the FMT message (type 128) and reads each message type as its FMT message defines it. It knows every format character that ArduPilot uses: `b B h H i I f d n N Z c C e E L M q Q a`. `c`, `C`, `e` and `E` hold a value × 100, and `L` a latitude or longitude × 10⁷, which Studio divides out. `n`, `N` and `Z` are text, and `a` is an array of 32 16-bit integers. Times come from `TimeUS` (older logs: `TimeMS`). After corrupt bytes, or a message type that no FMT message defines, the reader skips to the next 0xA3 0x95 header. It counts the bytes skipped in `corrupt_bytes` and the places in `corrupt_regions`. A message cut short at the end of the file is counted in `truncated_bytes`.
+
+Where the log has FMTU, UNIT and MULT messages (ArduPilot 3.6 and later), Studio takes each field's unit and multiplier from them. A field whose logged unit contradicts the table is skipped, and `skipped_signals` names the unit. The multiplier of a `c`, `C`, `e`, `E` or `L` field repeats its format character's scaling, so it is not applied twice. A log without FMTU messages is read with the units in the table, and `units` in the metadata says which applied.
+
+| Signal | Unit | Label | Source field |
+|---|---|---|---|
+| `east_m`, `north_m` | m | measured | `GPS.Lat`, `Lng`, when `Status` is 3 or more |
+| `altitude_m` | m | measured | `GPS.Alt` |
+| `ground_speed_m_s` | m/s | measured | `GPS.Spd` |
+| `track_deg` | deg | measured | `GPS.GCrs` |
+| `battery_voltage_v` | V | measured | `BAT.Volt` |
+| `battery_current_a` | A | measured | `BAT.Curr` |
+| `battery_remaining_pct` | % | estimated | `BAT.RemPct` |
+| `roll_deg`, `pitch_deg`, `yaw_deg` | deg | estimated | `ATT.Roll`, `Pitch` and `Yaw`, the AHRS or EKF attitude |
+| `roll_setpoint_deg`, `pitch_setpoint_deg`, `yaw_setpoint_deg` | deg | commanded | `ATT.DesRoll`, `DesPitch` and `DesYaw` |
+| `airspeed_m_s` | m/s | measured | `ARSP.Airspeed` |
+| `airspeed_estimate_m_s` | m/s | estimated | `CTUN.As`, the airspeed that ArduPlane's controllers used, from the sensor or synthetic |
+| `throttle_out_pct` | % | commanded | `CTUN.ThO`. ArduPlane logs it in %, and ArduCopter as a fraction, which is multiplied by 100 |
+| `output_1_us`, `output_2_us`… | µs | commanded | `RCOU.C1`, `C2`… |
+| `rc_input_1_us`, `rc_input_2_us`… | µs | commanded | `RCIN.C1`, `C2`… |
+
+The instance of `GPS`, `BAT` and `ARSP` comes from their `I`, `Inst` or `Instance` field, and the `GPS2`, `BAT2` and `ASP2` messages of older logs are instance 1. `CTUN.ThO` needs the vehicle. The reader takes `firmware` and `vehicle_type` from the first text message (MSG) that names ArduPlane, ArduCopter, ArduRover, ArduSub, AntennaTracker or Blimp, such as `ArduCopter V4.5.7 (2a3dc4b7)`, and skips the throttle if there is none. `start_time_utc` comes from the first 3D fix's GPS week (`GWk`) and milliseconds (`GMS`), less the 18 leap seconds by which GPS time has been ahead of UTC since 2017.
+
+### Not read from flight logs
+
+- **Charge and energy drawn** (`battery_status.discharged_mah`, `BAT.CurrTot` and `BAT.EnrgTot`): the unit table has no unit of charge or energy yet.
+- **Other topics and messages**, such as estimated positions, IMU, magnetometer and barometer data, ESC telemetry, parameter values and events. They are listed in `other_topics` or `other_messages`, and `ulog_records` or `dataflash_records` decode them.
+- **Other log formats**: MAVLink telemetry logs (`.tlog`) and PX4's older `.px4log` format.
+
+### Refusals
+
+A malformed log is refused with its byte offset and the message type, for example `flight.ulg, byte 1234: D (data) message for 'battery_status' has 8 bytes of data; its format needs 37.` or `00000042.BIN, byte 5120: FMT message (type 128) for type 20 ('BAD') gives the length 99, but its format characters need 11 bytes.` The readers refuse:
+
+- a file whose first bytes are not its format's;
+- a ULog log that sets incompatible flag bits Studio does not know, or whose flag-bits message is not first;
+- a ULog format that nests itself, uses an undefined type or needs more than 65 535 bytes, and a subscription to an undefined format;
+- ULog data for a message ID that no subscription names, or of the wrong size;
+- a DataFlash FMT message with an unknown format character, the wrong length or the wrong number of columns;
+- a time that goes back within one topic or message and instance;
+- a log with none of the topics or messages in the tables, listing what Studio reads.
+
+### The PX4 sample
+
+`tests/data/pyulog/sample_px4_events.ulg` (1 563 146 bytes, SHA-256 `4b43a23a7b7f649004facba5c7835d800bbc8cc13e71cbc96678d971451e3d7e`) is a 31 s software-in-the-loop flight of a PX4 1.15 quadrotor. It comes from the test data of [pyulog](https://github.com/PX4/pyulog) at commit [`5512a1a`](https://github.com/PX4/pyulog/blob/5512a1a0cfd4eb91b3cf966990da20a0fc57912f/test/sample_px4_events.ulg), under pyulog's BSD-3-Clause licence, which is beside it as `tests/data/pyulog/LICENSE`. It gives 423 GPS fixes from 9.18 s, 157 battery samples, 622 attitudes, 624 attitude setpoints and 313 sets of 16 outputs. Its battery current is logged as -1 (unknown) throughout, so `battery_current_a` is skipped.
+
+The tests check the reader against values that pyulog 1.4.0 gives for the same file. When the reader was written, every field of all 69 logged topic instances (29 480 messages) agreed with pyulog. pyulog is not a dependency of Studio.
+
+ArduPilot's logs are GPL-licensed, so Studio distributes none. The tests write their DataFlash logs, with FMT, FMTU, UNIT, MULT and data messages, in code.
+
 ## How a file is recorded
 
-A `Dataset` holds `source_name` (the file name only), `source_sha256` (of the raw bytes, before decoding), `importer` (`csv` or `gpx`), `importer_version`, `signals` and `metadata`. Each `Signal` holds `name`, `unit`, `kind`, `times_s`, `values`, `source_column` and `note`. Both are frozen and checked when made. Names follow the project's name rules, units must be canonical, there must be at least two samples, every number must be finite, and times may not go back. An estimated signal needs a note. Each refusal names the column, and the row where there is one.
+A `Dataset` holds `source_name` (the file name only), `source_sha256` (of the raw bytes, before decoding), `importer` (`csv`, `gpx`, `ulog` or `dataflash`), `importer_version`, `signals` and `metadata`. Each `Signal` holds `name`, `unit`, `kind`, `times_s`, `values`, `source_column` and `note`. Both are frozen and checked when made. Names follow the project's name rules, units must be canonical, there must be at least two samples, every number must be finite, and times may not go back. An estimated signal needs a note. Each refusal names the column, and the row where there is one.
 
 `Dataset.to_json()` writes `aerostudio.measured-data.v1` JSON, and `measured_data.dataset_from_json()` reads it back to an equal dataset. Shortened, it looks like this:
 
@@ -147,8 +234,7 @@ The three files in [`examples/measured/`](../examples/measured/) are synthetic. 
 
 ## Not supported yet
 
-- **ArduPilot `.bin` and PX4 `.ulg` flight logs** come in the next part of item 3.2. Until then they are refused, with a suggestion to export the messages you need as CSV.
-- **An overlay of imported tracks on Survey flight** comes with them.
+- **An overlay of imported tracks on Survey flight** is separate work on the Survey flight page.
 - **TecQuipment VDAS and Quanser exports** wait for vendor sample files, so that the readers can be tested against real exports rather than guessed layouts. A CSV export from either can already be read if its headers carry units.
 - **Imported data in other workspaces.** Only the Measured Battery Lab reads these files so far, and nothing resamples or aligns signals with different sample times.
 - **Dates in CSV time columns.** A CSV time column must hold numbers. A column of dates or clock times is refused.

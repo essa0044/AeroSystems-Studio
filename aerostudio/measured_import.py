@@ -1,9 +1,10 @@
 """Readers for unit-annotated CSV recordings and GPX tracks, labelling each signal's provenance (roadmap 3.2).
 
 read_csv reads bench and thrust-stand columns whose headers carry units, read_gpx reads GPX 1.0 and
-1.1 track points, and import_file chooses between them by content and extension. Each returns a
-measured_data.Dataset that records the file's name and the SHA-256 of its bytes. The rules, the unit
-table and the projection's error are in docs/measured-data.md.
+1.1 track points, and import_file chooses a reader by the file's first bytes and extension, passing
+PX4 ULog and ArduPilot DataFlash flight logs to flight_logs. Each returns a measured_data.Dataset
+that records the file's name and the SHA-256 of its bytes. The rules, the unit table and the
+projection's error are in docs/measured-data.md.
 """
 import csv
 import hashlib
@@ -13,11 +14,11 @@ from datetime import datetime, timezone
 from math import atan2, cos, degrees, hypot, isfinite, radians, sin, sqrt
 from pathlib import Path
 
-from . import csv_import
+from . import csv_import, flight_logs
 from .measured_data import UNITS, Dataset, Signal, convert, find_unit
 
 IMPORTER_VERSION = 1
-MAX_BYTES = 20_000_000
+MAX_BYTES = 20_000_000  # CSV and GPX; flight logs may be up to flight_logs.MAX_BYTES
 TIME_NAMES = ("time", "t", "timestamp", "elapsed", "elapsed time")
 # Words that say a column was derived win over words that name a command: "Motor & ESC efficiency"
 # is estimated. Each word must start a word of the column name, so "Descent rate" is not an ESC.
@@ -299,18 +300,22 @@ def read_gpx(raw: bytes, name: str) -> Dataset:
 
 
 def import_file(path) -> Dataset:
-    """Read a CSV recording or GPX track by its content and extension, up to 20 MB."""
+    """Read a PX4 ULog or ArduPilot DataFlash flight log (up to 200 MB), or a CSV recording or GPX track (up to
+    20 MB), choosing the reader by the file's first bytes and then its extension."""
     path = Path(path)
-    with path.open("rb") as stream:
-        raw = stream.read(MAX_BYTES + 1)
-    _check_size(raw, path.name)
     suffix = path.suffix.casefold()
-    if raw.startswith(ULOG_MAGIC) or suffix == ".ulg":
-        raise ValueError(f"{path.name} is a PX4 ULog flight log, which Studio cannot read yet. Export the topics "
-                         "you need as CSV.")
-    if raw.startswith(DATAFLASH_MAGIC) or suffix == ".bin":
-        raise ValueError(f"{path.name} is an ArduPilot DataFlash log (.bin), which Studio cannot read yet. Export "
-                         "the messages you need as CSV.")
+    with path.open("rb") as stream:
+        head = stream.read(len(ULOG_MAGIC))
+        if head.startswith(ULOG_MAGIC):
+            reader = flight_logs.read_ulog
+        elif head.startswith(DATAFLASH_MAGIC):
+            reader = flight_logs.read_dataflash
+        else:
+            reader = {".ulg": flight_logs.read_ulog, ".bin": flight_logs.read_dataflash}.get(suffix)
+        raw = head + stream.read((flight_logs.MAX_BYTES if reader else MAX_BYTES) + 1 - len(head))
+    if reader:
+        return reader(raw, path.name)
+    _check_size(raw, path.name)
     if suffix == ".gpx" or raw.lstrip(b"\xef\xbb\xbf\xfe\xff\x00 \t\r\n").startswith(b"<"):
         return read_gpx(raw, path.name)
     return read_csv(raw, path.name)
