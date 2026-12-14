@@ -31,6 +31,7 @@ SUFFIXES = {
     "s": "s", "ms": "ms", "min": "min", "h": "h", "m": "m", "km": "km", "ft": "ft",
     "m_s": "m/s", "mps": "m/s", "km_h": "km/h", "kmh": "km/h", "kn": "kn", "mph": "mph", "ft_s": "ft/s",
     "deg": "deg", "rad": "rad", "c": "°C", "degc": "°C", "k": "K", "f": "°F", "degf": "°F",
+    "mah": "mAh", "ah": "Ah", "wh": "Wh", "kwh": "kWh", "j": "J", "kj": "kJ",
     "pct": "%", "percent": "%", "us": "µs",
 }
 _BRACKETED = re.compile(r"(?P<name>.*?)\s*[(\[](?P<unit>[^()\[\]]*)[)\]]")
@@ -64,7 +65,9 @@ def column_unit(header):
     text = header.strip()
     bracketed = _BRACKETED.fullmatch(text)
     if bracketed:
+        # A bare (C) is ambiguous (coulomb or a temperature without its degree sign), so it names no unit.
         name, unit = bracketed["name"].strip(), find_unit(bracketed["unit"])
+        unit = None if unit == "C" else unit
         return (name, unit) if name and unit else None
     parts = text.split("_")
     for size in (2, 1):

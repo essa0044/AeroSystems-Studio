@@ -366,6 +366,22 @@ class DataFlashTests(unittest.TestCase):
         self.assertEqual(dict(plain.metadata)["units"], "Studio's table: the log has no FMTU messages")
         self.assertEqual(plain.signal("battery_voltage_v").times_s, (0.0, 1e-05))
 
+    def test_consumed_charge_and_energy_are_estimates_in_canonical_units(self):
+        plain = fl.read_dataflash(dataflash(11) + bat(10, 12.0, 2.0, 50) + bat(20, 11.5, 2.0, 49), "plain.bin")
+        charge, energy = plain.signal("battery_consumed_ah"), plain.signal("battery_energy_wh")
+        self.assertEqual((charge.unit, charge.kind, charge.source_column), ("A·h", "estimated", "BAT.CurrTot"))
+        self.assertAlmostEqual(charge.values[0], 0.1)  # CurrTot 100 mAh
+        self.assertEqual((energy.unit, energy.kind, energy.values), ("W·h", "estimated", (f32(1.2),) * 2))
+        self.assertIn("estimate", charge.note)
+        self.assertIn("estimate", energy.note)
+        # With FMTU the log's own unit labels apply: Ah (mult 1) and Wh here.
+        raw = b"".join((dataflash(129, 131, 11), df(129, "QbZ", 1, ord("A"), b"Ah"), df(129, "QbZ", 1, ord("W"), b"Wh"),
+                        df(131, "QBNN", 1, 11, b"s#---AW---", b"----------"),
+                        bat(10, 12.0, 2.0, 50), bat(20, 11.5, 2.0, 49)))
+        labelled = fl.read_dataflash(raw, "units.bin")
+        self.assertAlmostEqual(labelled.signal("battery_consumed_ah").values[0], 100.0)  # taken as Ah, as the log says
+        self.assertEqual(labelled.signal("battery_energy_wh").values[0], f32(1.2))
+
     def test_every_format_character_and_its_scaling(self):
         # An FMT message holds at most 16 format characters, so the 20 that ArduPilot uses take two types.
         first, second = "bBhHiIfdnNZcCeEL", "MqQa"
@@ -470,6 +486,20 @@ class Px4SampleTests(unittest.TestCase):
         self.assertEqual((attitude.kind, attitude.times_s[0], attitude.times_s[-1]), ("estimated", 0.088, 31.088))
         self.assertAlmostEqual(attitude.values[0], 0.50204, places=4)  # from pyulog's first q
         self.assertEqual(dataset_from_json(self.log.to_json()), self.log)
+
+    def test_consumed_charge_is_pinned(self):
+        charge = self.log.signal("battery_consumed_ah")
+        # pyulog 1.4.0: battery_status.discharged_mah is 0.0 in all 157 samples (SITL draws no current).
+        self.assertEqual((charge.unit, charge.kind, len(charge.values), set(charge.values)),
+                         ("A·h", "estimated", 157, {0.0}))
+        self.assertIn("estimate", charge.note)
+
+    def test_charge_field_is_scaled_from_mah_and_minus_one_is_unknown(self):
+        layout = fmt("battery_status:uint64_t timestamp;float discharged_mah;")
+        raw = ulog(layout, add(0, 0, "battery_status"), data(0, "Qf", 5_100_000, 250.0), data(0, "Qf", 5_200_000, 1500.0),
+                   data(0, "Qf", 5_300_000, -1.0))
+        charge = fl.read_ulog(raw, "q.ulg").signal("battery_consumed_ah")
+        self.assertEqual((charge.times_s, charge.values), ((0.1, 0.2), (0.25, 1.5)))
 
     def test_any_topic_decodes_with_nested_types(self):
         escs = fl.ulog_records(self.raw, SAMPLE.name, "esc_status")

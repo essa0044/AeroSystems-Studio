@@ -62,12 +62,14 @@ Units are case-sensitive, except that units of three or more characters, such as
 | m/s | km/h, kn, mph, ft/s | × 1000 ÷ 3600; × 1852 ÷ 3600; × 1609.344 ÷ 3600; × 0.3048 |
 | deg | rad | × 180 ÷ π |
 | °C | K, °F | − 273.15; (value − 32) × 5 ÷ 9 |
+| A·h | Ah, mAh, C | × 1; ÷ 1000; ÷ 3600 (a bare `(C)` in a header is not read: it could be a temperature) |
+| W·h | Wh, kWh, J, kJ | × 1; × 1000; ÷ 3600; × 1000 ÷ 3600 |
 | % | | |
 | µs | μs (Greek mu), us | × 1 |
 
 Divisions are exact divisions, so 4150 mV becomes exactly the 4.15 V that a file written in volts holds.
 
-Suffixes after an underscore are matched in any case: `v`, `mv`, `a`, `ma`, `w`, `mw`, `kw`, `n`, `kgf`, `gf`, `lbf`, `nm` and `n_m` (N·m), `rpm`, `s`, `ms`, `min`, `h`, `m`, `km`, `ft`, `m_s` and `mps` (m/s), `km_h` and `kmh`, `kn`, `mph`, `ft_s`, `deg`, `rad`, `c` and `degc` (°C), `k`, `f` and `degf` (°F), `pct` and `percent` (%), and `us` (µs). A suffix can be read where none was meant, so `voltage_min` reads as a time in minutes. Use parentheses when in doubt.
+Suffixes after an underscore are matched in any case: `v`, `mv`, `a`, `ma`, `w`, `mw`, `kw`, `n`, `kgf`, `gf`, `lbf`, `nm` and `n_m` (N·m), `rpm`, `s`, `ms`, `min`, `h`, `m`, `km`, `ft`, `m_s` and `mps` (m/s), `km_h` and `kmh`, `kn`, `mph`, `ft_s`, `deg`, `rad`, `c` and `degc` (°C), `k`, `f` and `degf` (°F), `mah`, `ah`, `wh`, `kwh`, `j` and `kj` (charge and energy), `pct` and `percent` (%), and `us` (µs). A suffix can be read where none was meant, so `voltage_min` reads as a time in minutes. Use parentheses when in doubt.
 
 ## GPX tracks
 
@@ -116,6 +118,7 @@ As the format asks, unknown message types are skipped and counted in `unknown_me
 | `track_deg` | deg | measured | `vehicle_gps_position.cog_rad`, from 0 to 360 |
 | `battery_voltage_v` | V | measured | `battery_status.voltage_v` |
 | `battery_current_a` | A | measured | `battery_status.current_a`, leaving out -1 (unknown) |
+| `battery_consumed_ah` | A·h | estimated | `battery_status.discharged_mah` ÷ 1000, leaving out -1 (unknown). PX4's monitor integrates the current, so it is an estimate; the sample log holds 0 throughout |
 | `battery_remaining_pct` | % | estimated | `battery_status.remaining` × 100, leaving out -1 (unknown) |
 | `roll_deg`, `pitch_deg`, `yaw_deg` | deg | estimated | `vehicle_attitude.q`, the estimator's quaternion, as Euler angles, with yaw clockwise from north from 0 to 360 |
 | `roll_setpoint_deg`, `pitch_setpoint_deg`, `yaw_setpoint_deg` | deg | commanded | `vehicle_attitude_setpoint.q_d`, in the same way |
@@ -141,6 +144,8 @@ Where the log has FMTU, UNIT and MULT messages (ArduPilot 3.6 and later), Studio
 | `track_deg` | deg | measured | `GPS.GCrs` |
 | `battery_voltage_v` | V | measured | `BAT.Volt` |
 | `battery_current_a` | A | measured | `BAT.Curr` |
+| `battery_consumed_ah` | A·h | estimated | `BAT.CurrTot` (mAh), when the log has it. ArduPilot integrates the current, so it is an estimate |
+| `battery_energy_wh` | W·h | estimated | `BAT.EnrgTot` (Wh), when the log has it. ArduPilot integrates voltage × current, so it is an estimate |
 | `battery_remaining_pct` | % | estimated | `BAT.RemPct` |
 | `roll_deg`, `pitch_deg`, `yaw_deg` | deg | estimated | `ATT.Roll`, `Pitch` and `Yaw`, the AHRS or EKF attitude |
 | `roll_setpoint_deg`, `pitch_setpoint_deg`, `yaw_setpoint_deg` | deg | commanded | `ATT.DesRoll`, `DesPitch` and `DesYaw` |

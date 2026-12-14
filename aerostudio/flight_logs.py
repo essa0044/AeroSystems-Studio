@@ -36,6 +36,9 @@ ULOG_SCALARS = {
     "battery_status": (
         ("voltage_v", "battery_voltage_v", "V", "measured", 1, None, "Battery voltage, as PX4's battery monitor measured it."),
         ("current_a", "battery_current_a", "A", "measured", 1, -1.0, "Battery current, as PX4's battery monitor measured it."),
+        ("discharged_mah", "battery_consumed_ah", "A·h", "estimated", 0.001, -1.0,
+         "Charge drawn from the battery: PX4's battery monitor integrates the current over time, so it is an estimate "
+         "(not a measurement), in mAh x 0.001."),
         ("remaining", "battery_remaining_pct", "%", "estimated", 100, -1.0,
          "PX4's estimate of the remaining capacity, from the voltage and the charge drawn; its fraction x 100."),
     ),
@@ -92,6 +95,12 @@ DATAFLASH_SCALARS = {
     "BAT": (
         ("Volt", "battery_voltage_v", "V", "measured", "Battery voltage, as ArduPilot's battery monitor measured it."),
         ("Curr", "battery_current_a", "A", "measured", "Battery current, as ArduPilot's battery monitor measured it."),
+        ("CurrTot", "battery_consumed_ah", "A·h", "estimated",
+         "Charge drawn from the battery: ArduPilot's battery monitor integrates the current over time, so it is an "
+         "estimate (not a measurement). Logged in mAh."),
+        ("EnrgTot", "battery_energy_wh", "W·h", "estimated",
+         "Energy drawn from the battery: ArduPilot's battery monitor integrates voltage x current over time, so it is "
+         "an estimate (not a measurement). Logged in Wh."),
         ("RemPct", "battery_remaining_pct", "%", "estimated",
          "ArduPilot's estimate of the remaining capacity, from the charge drawn and the configured capacity."),
     ),
@@ -124,7 +133,8 @@ _DF_TABLES = ("FMT", "FMTU", "UNIT", "MULT", "MSG")
 _DF_SECOND = {"GPS2": "GPS", "BAT2": "BAT", "ASP2": "ARSP"}  # older logs give a second instance its own message
 _DF_SOURCES = ("GPS", *DATAFLASH_SCALARS, *DATAFLASH_CHANNELS)
 _DF_INSTANCE_FIELDS = ("I", "Inst", "Instance")
-_AP_UNIT_ALIASES = {"deglatitude": "deg", "deglongitude": "deg", "degheading": "deg", "degC": "°C", "Watt": "W"}
+_DF_LOGGED = {"CurrTot": "mAh", "EnrgTot": "Wh"}  # the unit ArduPilot logs, when the log has no FMTU
+_AP_UNIT_ALIASES = {"deglatitude": "deg", "deglongitude": "deg", "degheading": "deg", "degC": "°C", "Watt": "W", "A.h": "Ah", "W.h": "Wh"}
 _AP_FIRMWARE = re.compile(r"(ArduPlane|ArduCopter|ArduRover|APMrover2|ArduSub|AntennaTracker|Blimp)\b")
 _THROTTLE_SCALE = {"ArduCopter": 100, "ArduPlane": 1}
 
@@ -198,6 +208,7 @@ class _Series:
         self.times, self.values, self.left_out = [], [], {}
         self.channel = self.source = None
         self.throttle = False
+        self.logged = None
 
     def add(self, time, value, reason=None):
         if reason is None and (value is None or not isfinite(value)):
@@ -731,6 +742,7 @@ class _DataFlash(_Log):
         for index, (field, signal, unit, kind, note) in fmt.entries:
             item = self._series(_named(signal, instance), unit, kind, f"{stream}.{field}", note)
             item.source, item.throttle = (fmt.type, index, fmt.chars[index]), field == "ThO"
+            item.logged = _DF_LOGGED.get(field)
             item.add(time_s, fmt.value(values, index))
         for index, number in fmt.channels:
             signal, note = DATAFLASH_CHANNELS[fmt.source]
@@ -749,7 +761,7 @@ class _DataFlash(_Log):
         # c, C, e, E and L already carry their scaling, which their FMTU multiplier repeats.
         if char not in _DF_DIVISORS and index < len(mult_ids) and mult_ids[index] not in "-?":
             multiplier = self.mults.get(mult_ids[index], 1)
-        unit = item.unit
+        unit = item.logged or item.unit
         if label and label not in ("UNKNOWN", "instance"):
             unit = find_unit(_AP_UNIT_ALIASES.get(label, label))
             if unit is None or UNITS[unit][0] != item.unit:
