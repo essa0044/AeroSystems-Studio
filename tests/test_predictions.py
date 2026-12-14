@@ -117,6 +117,13 @@ class RecordFormatTests(RecordTestCase):
         project, result = ensemble(samples=8)
         self.assertIsNone(predictions.build_prediction(project, result, " \n ", created_utc=CREATED)["hypothesis"])
 
+    def test_special_spaces_in_the_hypothesis_are_stored_as_plain_spaces(self):
+        # Word processors put a narrow no-break space in "20 °C" and a non-breaking one after "Fig."; the record's
+        # text check refused both as control characters. A tab stays a tab, and a line break a line break.
+        _, _, record = self.save(hypothesis="Peak 20 °C, as in Fig. 3,　then\tdrops\nsecond line ")
+        self.assertEqual(record.prediction["hypothesis"], "Peak 20 °C, as in Fig. 3, then\tdrops\nsecond line")
+        self.assertTrue(predictions.load_record(self.path).verified)
+
     @unittest.skipUnless(os.name == "posix", "Windows files have no POSIX permission bits")
     def test_save_keeps_the_file_mode_and_a_new_file_follows_the_umask(self):
         """Saving used to leave every record owner-only (0600), unreadable to teammates (SC-09)."""

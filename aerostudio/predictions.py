@@ -13,6 +13,7 @@ import json
 import math
 import platform
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -168,7 +169,10 @@ def build_prediction(project: model.Project, result: uncertainty.UncertaintyResu
     if uncertainty.assumptions_for(project, result.scale) != result.assumptions:
         raise ValueError("This ensemble result was not produced from this aircraft. Run the ensemble again.")
     if isinstance(hypothesis, str):
-        hypothesis = hypothesis.strip() or None
+        # A word processor's non-breaking, narrow no-break or thin space, as in "20 °C", is stored as a plain
+        # space, as the Reconciliation workspace stores its text: the record's text check refuses them.
+        hypothesis = "".join(" " if unicodedata.category(character) == "Zs" else character
+                             for character in hypothesis).strip() or None
     prediction = {
         "created_utc": created_utc or _now(),
         "versions": {"studio": __version__, "solver": model.SOLVER_VERSION,

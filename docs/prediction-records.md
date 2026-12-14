@@ -73,7 +73,7 @@ Studio refuses a record with duplicate, missing or unknown fields, non-finite nu
 
 - 4 MB per record
 - 500 measurements
-- 2,000 characters for the hypothesis and 500 for each method note
+- 2,000 characters for the hypothesis and 500 for each method note. **Save prediction…** stores a non-breaking, narrow no-break or other special space in the hypothesis as a plain space, and Studio refuses any other character that does not print, apart from tabs and line breaks
 - 100 MB per supporting file, with a name of up to 255 characters
 - time to empty 0–100,000 min
 - peak bay temperature −80 to 250 °C
