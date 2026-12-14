@@ -26,6 +26,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. The core also changed `predictions.py` (`_unique_fields`, `compare`, `_clip` and three refusal messages) | core and headless check pushed 499fb55..d2c2673; the workspace is next | 2026-12-14 |
 | Design-tool importers (4.3, part 2): XFOIL and XFLR5 polars with tool version and validity range, overlaid on the measured E387 polar in the Aerodynamics workspace with computed-against-measured differences | `orchestrator` | `main` | New `aerostudio/polar_import.py`, `tests/test_polar_import.py`, `docs/polar-imports.md`, `examples/design-tools/*polar*`; `aero_lab.py`, `aero_lab_panel.py`, `tests/test_aero_lab*.py`, `docs/aerodynamics-data.md` | in progress | 2026-12-14 |
+| Grader checks reconciliation bundles (3.5 with 3.3): the headless check, every condition's prediction record and the student's assigned parameters, one report row each | `orchestrator` | `main` | `grader.py`, `tests/test_grader.py`, `docs/grader.md`, `examples/assignment-*.json`. Reads `reconciliation.py` and `predictions.py` without editing them | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
 
