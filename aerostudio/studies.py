@@ -346,7 +346,7 @@ def _changed_ratings(read, project):
         recorded = read()
         before = {(entry["id"], key): item["installed_value"]
                   for entry in recorded for key, item in entry["parameters"].items()}
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return []  # no readable record of the exported ratings
     def show(value):
         return f"{value:g}" if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
@@ -439,10 +439,19 @@ def repeat_study(inputs, project, *, installed_equipment=None, read_bench=None):
     `inputs` is the parsed study.json and `project` the study's aircraft. `installed_equipment()` returns the parsed
     installed_equipment.json, which only names changed ratings in a refusal, and `read_bench(channel)` returns the
     bundle's bench trace. Returns the study, its bench comparison or None, and notes for the reader. Raises
-    ValueError, or KeyError or TypeError for malformed settings, when the study cannot be repeated.
+    ValueError, naming the setting, when the study cannot be repeated.
     """
     aircraft_version = _settings_version(inputs)
-    study = run_study(project, Recipe(**inputs["recipe"]))
+    recipe, names = inputs.get("recipe"), [item.name for item in fields(Recipe)]
+    if not isinstance(recipe, dict) or not {"ambient_c", "fault_min"} <= recipe.keys() <= set(names):
+        raise ValueError(f"The study's recipe must be an object with the fields {', '.join(names)}; the last three "
+                         "may be left out.")
+    bench = inputs.get("bench_trace")
+    if "bench_trace" in inputs and (not isinstance(bench, dict) or bench.keys() != {"case", "channel"}
+                                    or not isinstance(bench["case"], str) or not isinstance(bench["channel"], str)
+                                    or bench["channel"] not in CHANNELS):
+        raise ValueError(f"The study's bench_trace must name a case and one of the channels {', '.join(CHANNELS)}.")
+    study = run_study(project, Recipe(**recipe))
     recorded = inputs.get("model_fingerprint")
     legacy_model = (recorded is not None and recorded != study.model_fingerprint
                     and recorded == model_fingerprint(project, legacy=True))
@@ -490,6 +499,14 @@ def repeat_study(inputs, project, *, installed_equipment=None, read_bench=None):
     return study, comparison, notes
 
 
+def _read_json(path):
+    """A bundle's JSON file, refused with its name when it is not UTF-8 JSON."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except (ValueError, RecursionError) as error:
+        raise ValueError(f"{Path(path).name} is not valid UTF-8 JSON: {error}.") from None
+
+
 def main():
     parser = argparse.ArgumentParser(description="Repeat an exported AeroSystems Studio study.")
     parser.add_argument("aircraft", type=Path)
@@ -497,13 +514,13 @@ def main():
     parser.add_argument("output", type=Path, help="destination .zip")
     args = parser.parse_args()
     try:
-        inputs = json.loads(args.settings.read_text(encoding="utf-8-sig"))
+        inputs = _read_json(args.settings)
         _settings_version(inputs)
         project = model.load_project(args.aircraft)
         folder = args.settings.parent
         study, comparison, notes = repeat_study(
             inputs, project,
-            installed_equipment=lambda: json.loads((folder / "installed_equipment.json").read_text(encoding="utf-8-sig")),
+            installed_equipment=lambda: _read_json(folder / "installed_equipment.json"),
             read_bench=lambda field: read_trace(folder / "bench.csv", field))
         protected = [args.aircraft.resolve(), args.settings.resolve()]
         if comparison:

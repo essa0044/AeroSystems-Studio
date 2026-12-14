@@ -18,6 +18,7 @@ import random
 import re
 import tempfile
 import zipfile
+import zlib
 from dataclasses import astuple, dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -35,7 +36,8 @@ MAX_BUNDLE_BYTES = 100_000_000
 MAX_BUNDLE_ENTRIES = 64
 MAX_ENTRY_BYTES = 64_000_000
 # The limits the Studio loaders use for the same files.
-ENTRY_LIMITS = {"study.json": 1_000_000, "aircraft.json": 2_000_000, "bench.csv": 4_000_000}
+ENTRY_LIMITS = {"study.json": 1_000_000, "aircraft.json": 2_000_000, "installed_equipment.json": 2_000_000,
+                "bench.csv": 4_000_000}
 INPUT_ENTRIES = ("aircraft.json", "study.json", "bench.csv")  # what the re-run reads; it checks them itself
 RELATIVE_TOLERANCE = 1e-9  # floating-point rounding, allowed on top of every tolerance
 COLUMNS = ("student_id", "file", "check", "expected", "found", "unit", "tolerance", "status")
@@ -535,7 +537,7 @@ def _compare_bundle(expected, read, report, comparison):
     for name, data in expected.items():
         if name in INPUT_ENTRIES:
             continue
-        found = read(name)
+        found = read(name, data)
         if found is None:
             report.text(name, "present", "absent")
         elif name.endswith(".csv"):
@@ -560,19 +562,33 @@ def _grade_study(assignment, values, entry, report):
         raise ValueError(f"The bundle exceeds {MAX_BUNDLE_BYTES // 1_000_000} MB.")
     try:
         archive = zipfile.ZipFile(entry)
-    except zipfile.BadZipFile:
-        raise ValueError("This file is not a ZIP archive, so it is not an exported study.") from None
+    except (zipfile.BadZipFile, EOFError, OSError, ValueError, NotImplementedError) as error:
+        detail = "" if isinstance(error, zipfile.BadZipFile) else f" ({error})"
+        raise ValueError(f"This file is not a readable ZIP archive{detail}, so it is not an exported study.") from None
     with archive:
         infos = _bundle_entries(archive)
+        size = entry.stat().st_size
 
-        def read(name):
+        def read(name, rerun=None):
+            """The member's bytes, or None. A member compared with the re-run's may be at most twice its size."""
             if name not in infos:
                 return None
-            limit = ENTRY_LIMITS.get(name, MAX_ENTRY_BYTES)
-            with archive.open(infos[name]) as stream:
-                data = stream.read(limit + 1)
+            info, limit = infos[name], ENTRY_LIMITS.get(name, MAX_ENTRY_BYTES)
+            if rerun is not None and 2 * len(rerun) + 65_536 < limit:
+                limit = 2 * len(rerun) + 65_536
+            if info.compress_size > size:
+                raise ValueError(f"{name} in the bundle claims {info.compress_size:,} compressed bytes, more than "
+                                 f"the bundle's {size:,}, so the bundle is damaged.")
+            if info.file_size > limit:
+                raise ValueError(f"{name} in the bundle holds {info.file_size:,} bytes, over its limit of {limit:,}"
+                                 + ("." if rerun is None else ", twice the re-run's size."))
+            try:
+                with archive.open(info) as stream:
+                    data = stream.read(limit + 1)
+            except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, NotImplementedError) as error:
+                raise ValueError(f"{name} in the bundle cannot be read: {error}.") from None
             if len(data) > limit:
-                raise ValueError(f"{name} in the bundle exceeds {limit // 1_000_000} MB.")
+                raise ValueError(f"{name} in the bundle holds over {limit:,} bytes.")
             return data
 
         settings, aircraft = read("study.json"), read("aircraft.json")
@@ -584,7 +600,7 @@ def _grade_study(assignment, values, entry, report):
         try:
             study, comparison, _ = studies.repeat_study(
                 _json(settings, "study.json"), project,
-                installed_equipment=lambda: json.loads(installed.decode("utf-8-sig")),
+                installed_equipment=lambda: _json(installed, "installed_equipment.json"),
                 read_bench=None if bench is None else (lambda field: studies.parse_trace(bench, field)))
         except (ValueError, TypeError, KeyError, csv.Error) as exc:
             report.row("re-run", "repeatable", _reason(exc), "error")
