@@ -669,7 +669,17 @@ class MissionPanelTests(unittest.TestCase):
         self.assertTrue(m.fly_button.isEnabled())
         self.assertIn("54 lines", m.plan_text.text())
 
-    def test_mission_controls_fit_the_narrowest_page(self):
+    def test_mission_controls_do_not_widen_the_page(self):
+        # As for the comparison controls, the check is relative: fonts and styles widen every control on
+        # Windows (953 px for this page there, against 572 px offscreen on Linux), so no fixed width holds.
         content = self.panel.findChild(QScrollArea).widget()
-        self.app.processEvents()
-        self.assertLessEqual(content.minimumSizeHint().width(), 675)
+
+        def narrowest():
+            self.app.processEvents()
+            return content.minimumSizeHint().width()
+
+        with_mission = narrowest()
+        self.mission.hide()
+        without_mission = narrowest()
+        self.mission.show()
+        self.assertLessEqual(with_mission, without_mission)
