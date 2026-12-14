@@ -1,5 +1,11 @@
-"""Offline engineering guides and source notes."""
-from pathlib import Path
+"""Offline engineering guides and source notes.
+
+The guides and the files they link to are named by their repository path, such as docs/dc-feeder.md, and found
+through aerostudio.resources, so that they open in a source checkout, the Windows build and an installed wheel
+(review finding SHELL-08). A link that leaves the repository is ignored.
+"""
+from pathlib import PurePosixPath
+import posixpath
 import re
 
 from PySide6.QtCore import QSignalBlocker, QUrl
@@ -7,8 +13,14 @@ from PySide6.QtGui import QDesktopServices, QKeySequence, QTextCursor
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout,
                                QPushButton, QTextBrowser, QVBoxLayout)
 
+from . import resources
 
-ROOT = Path(__file__).resolve().parents[1]
+# The folder that holds the package: the repository in a source checkout, the build's folder in the Windows
+# build, site-packages for a wheel. The Windows package check and some tests import it; the guides themselves
+# find files through aerostudio.resources.
+ROOT = resources.ROOT
+# Besides LICENSE, the kinds of file that a guide shows and links to
+READABLE = (".md", ".txt", ".json", ".drg", ".py", ".csv")
 GUIDES = {
     "First experiments": "first-experiments.md",
     "Trainer flight": "trainer-flight.md",
@@ -36,8 +48,9 @@ class Guides(QDialog):
         self.resize(760, 580)
         self.setWindowTitle("Engineering guides and data")
         layout = QVBoxLayout(self)
-        self.current = None
-        self.history = []
+        self.current = None  # the file shown; None while a message, such as a file not installed, shows
+        self.location = None  # its repository path, such as docs/dc-feeder.md, against which links resolve
+        self.history = []  # (repository path, scroll position) of each page that Back returns to
         toolbar = QHBoxLayout()
         layout.addLayout(toolbar)
         self.back = QPushButton("Back")
@@ -60,30 +73,39 @@ class Guides(QDialog):
         layout.addWidget(close)
 
     def open_topic(self, title):
-        self.display(ROOT / "docs" / GUIDES[title])
+        self.display(f"docs/{GUIDES[title]}")
 
-    def display(self, path, *, remember=True, fragment=""):
-        path = path.resolve()
-        if not path.is_relative_to(ROOT) or (path.name != "LICENSE" and path.suffix.lower() not in (".md", ".txt", ".json", ".drg", ".py", ".csv")):
+    def display(self, name, *, remember=True, fragment=""):
+        """Show a repository file, such as docs/dc-feeder.md, wherever this copy of Studio keeps it."""
+        try:
+            name = resources.repository_path(name)
+        except ValueError:  # a path that leaves the repository
             return
-        if fragment and path == self.current:
+        if name.name != "LICENSE" and name.suffix.lower() not in READABLE:
+            return
+        if fragment and name == self.location:
             if remember:
                 self.remember_position()
             self.focus_fragment(fragment)
             return
         try:
+            path = resources.path(name)
             content = path.read_text(encoding="utf-8-sig", errors="replace")
-        except OSError as err:
-            self.reader.setPlainText(str(err))
-            return
-        if remember and self.current and self.current != path:
+        except OSError as err:  # a file that this copy leaves out (NotInstalled), or one that cannot be read
+            path, content = None, str(err)
+        if remember and self.location is not None and self.location != name:
             self.remember_position()
-        self.current = path
+        # While a message shows, no page is current: Back returns to the page before it, and any guide can be
+        # chosen from the list, including the one the link was in.
+        self.current, self.location = path, (name if path else None)
         self.back.setEnabled(bool(self.history))
         with QSignalBlocker(self.topics):
-            title = next((name for name, file in GUIDES.items() if path == ROOT / "docs" / file), None)
-            self.topics.setPlaceholderText(path.name)
-            self.topics.setCurrentIndex(self.topics.findText(title) if title else -1)
+            title = next((title for title, file in GUIDES.items() if name == PurePosixPath("docs", file)), None)
+            self.topics.setPlaceholderText(name.name)
+            self.topics.setCurrentIndex(self.topics.findText(title) if title and path else -1)
+        if path is None:
+            self.reader.setPlainText(content)
+            return
         base = QUrl.fromLocalFile(str(path))
         self.reader.document().setBaseUrl(base)
         if path.suffix.lower() == ".md":
@@ -95,13 +117,13 @@ class Guides(QDialog):
             self.focus_fragment(fragment)
 
     def remember_position(self):
-        self.history.append((self.current, self.reader.verticalScrollBar().value()))
+        self.history.append((self.location, self.reader.verticalScrollBar().value()))
         self.back.setEnabled(True)
 
     def go_back(self):
         if self.history:
-            path, scroll = self.history.pop()
-            self.display(path, remember=False)
+            name, scroll = self.history.pop()
+            self.display(name, remember=False)
             self.reader.verticalScrollBar().setValue(scroll)
 
     def focus_section(self, heading, *, fragment=False):
@@ -125,6 +147,11 @@ class Guides(QDialog):
     def follow(self, target):
         if target.scheme() == "https":
             QDesktopServices.openUrl(target)
-        elif target.isLocalFile() or target.isRelative():
-            url = QUrl.fromLocalFile(str(self.current)).resolved(target)
-            self.display(Path(url.toLocalFile()), fragment=url.fragment())
+        elif target.isRelative() and self.location is not None:
+            # A link is relative to the page's repository path, such as ../examples/… from docs/, so it resolves
+            # wherever this copy keeps the files; display() ignores a link that leaves the repository.
+            link = target.path()
+            name = posixpath.join(posixpath.dirname(str(self.location)), link) if link else self.location
+            self.display(name, fragment=target.fragment())
+        elif target.isLocalFile() and (name := resources.relative(target.toLocalFile())) is not None:
+            self.display(name, fragment=target.fragment())  # a file URL inside Studio's own files

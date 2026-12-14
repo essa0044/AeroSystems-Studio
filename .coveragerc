@@ -6,6 +6,6 @@ source = aerostudio
 core = sysmon
 
 [report]
-# The suite covered 94.9% of lines when this floor was set: rounded down, less 1 point. Raise it as
-# coverage grows.
-fail_under = 93
+# Set at 93 when the suite covered 94.9% of lines, and raised to 94 when it covered 96.1% on Ubuntu and on
+# Windows: one point at a time, at least 1 point below the total on both. Raise it as coverage grows.
+fail_under = 94

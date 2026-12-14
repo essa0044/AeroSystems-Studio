@@ -80,3 +80,79 @@ jobs:
         run: |
           python -X faulthandler -m coverage run tests/run_desktop_suite.py
           python -m coverage report
+  # Build the wheel and install it in a fresh virtual environment. Then, from outside the checkout, open every
+  # guide and each of its local links, the licence and the cold-battery example (review finding SHELL-08).
+  wheel:
+    runs-on: ubuntu-24.04
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
+      - name: Build the wheel and install it in a fresh virtual environment
+        run: |
+          python -m pip wheel --no-deps -w "$RUNNER_TEMP/wheel" .
+          python -m venv "$RUNNER_TEMP/venv"
+          # The wheel's own dependencies, at the versions that requirements.txt pins and the other jobs test
+          "$RUNNER_TEMP/venv/bin/python" -m pip install -c requirements.txt "$RUNNER_TEMP"/wheel/*.whl
+          test -x "$RUNNER_TEMP/venv/bin/aerosystems-studio"
+      - name: Open the guides, their links, the licence and the example from the installed wheel
+        working-directory: ${{ runner.temp }}
+        timeout-minutes: 5
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -X faulthandler - <<'EOF'
+          import gc
+          import posixpath
+          import re
+
+          from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool, QUrl
+          from PySide6.QtWidgets import QApplication
+
+          from aerostudio import resources
+          from aerostudio.guides import GUIDES, READABLE, Guides
+          from aerostudio.window import Studio
+
+          app = QApplication([])
+          site = resources.PACKAGE.parent
+          assert not resources.checkout(), f"{site} is a source checkout, not an installed wheel"
+          licence = resources.path("LICENSE")
+          assert licence.parent.name == "licenses" and licence.parent.parent.name.endswith(".dist-info"), licence
+          assert "All rights reserved" in licence.read_text(encoding="utf-8"), licence
+          guide, links, left_out = Guides(next(iter(GUIDES))), 0, set()
+          for title, file in GUIDES.items():
+              guide.open_topic(title)
+              source = guide.current
+              assert source == resources.path(f"docs/{file}") and source.is_relative_to(site), (title, source)
+              for link in re.findall(r"\]\(([^)#\s]+)", source.read_text(encoding="utf-8")):
+                  if "://" in link or link.startswith("mailto:"):
+                      continue
+                  name = posixpath.normpath(posixpath.join("docs", link))
+                  if posixpath.basename(name) != "LICENSE" and posixpath.splitext(name)[1].lower() not in READABLE:
+                      continue  # the guide viewer shows no folders or design-tool outputs, wherever Studio runs
+                  links += 1
+                  guide.open_topic(title)
+                  guide.follow(QUrl(link))
+                  if name.startswith("tests/"):  # the wheel leaves out the tests, so the guide says so
+                      message = f"{name} is not installed with this copy of AeroSystems Studio."
+                      assert guide.current is None and guide.reader.toPlainText() == message, (title, link)
+                      left_out.add(name)
+                  else:
+                      assert guide.current == resources.path(name) and guide.current.is_relative_to(site), (title, link)
+          window = Studio()
+          window.start_experiment("cold")  # reads examples/battery-temperature-bench.json
+          assert window.project.scenario.ambient_c == 0 and window.current_workspace.key == "loads"
+          print(f"{len(GUIDES)} guides and their {links} local links open from {site}, apart from the test files "
+                f"{sorted(left_out)}; the licence is {licence}; the cold-battery case opened {window.project.name!r}")
+          # Retire the windows while Qt still runs, as tests/run_desktop_suite.py does
+          guide.deleteLater()
+          window.deleteLater()
+          QThreadPool.globalInstance().waitForDone()
+          app.processEvents()
+          gc.collect()
+          QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+          app.shutdown()
+          EOF

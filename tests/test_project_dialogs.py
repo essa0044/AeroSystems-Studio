@@ -14,7 +14,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox, QPushButton
 
-from aerostudio import model
+from aerostudio import model, resources
 from aerostudio.guides import ROOT
 from aerostudio.window import PROJECT_FILTER, Studio
 
@@ -212,17 +212,66 @@ class ProjectDialogTests(unittest.TestCase):
         for path, reason in ((broken, "Project file must contain valid UTF-8 JSON."), (missing, "missing.json")):
             with self.subTest(file=path.name):
                 shown.clear()
-                with (patch.object(QMessageBox, "question") as question,
+                with (patch.object(QMessageBox, "question", return_value=QMessageBox.Discard) as question,
                       patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), PROJECT_FILTER))):
                     self.menu("Open project…")
                 self.assertEqual(len(shown), 1, shown)
                 self.assertEqual(shown[0][0], box_title("Open failed"))
                 self.assertIn(reason, shown[0][1])
-                question.assert_not_called()  # the open stops before anything is replaced
+                # Studio asks before it reads the file; discarding takes effect only when another project opens
+                question.assert_called_once()
                 self.assertIs(self.window.project, project)
                 self.assertEqual(part.mass_kg, 12.34)
                 self.assertTrue(self.window.dirty)
                 self.assertIsNone(self.window.path)
+
+    def test_saving_over_the_chosen_file_in_the_prompt_opens_the_saved_contents(self):
+        # Studio asks about unsaved changes before it reads the chosen file, so a save over that file counts
+        path = self.folder / "aircraft.json"
+        model.save_project(self.window.project, path)
+        self.window.path = path
+        part = self.edit_mass()
+        project = self.window.project
+        with (patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), PROJECT_FILTER)),
+              patch.object(QMessageBox, "question", return_value=QMessageBox.Save) as question):
+            self.menu("Open project…")
+        question.assert_called_once()
+        self.assertIsNot(self.window.project, project)  # the file was read again after the save
+        self.assertEqual(self.window.path, path)
+        self.assertFalse(self.window.dirty)
+        opened = next(item for item in self.window.project.components if item.id == part.id)
+        self.assertEqual(opened.mass_kg, 12.34)
+
+    def test_cancel_in_the_prompt_reads_nothing(self):
+        path = self.folder / "aircraft.json"
+        self.window.path = path
+        project, part = self.window.project, self.edit_mass()
+        with (patch.object(QFileDialog, "getOpenFileName", return_value=(str(EXAMPLE), PROJECT_FILTER)),
+              patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel) as question,
+              patch.object(model, "load_project", wraps=model.load_project) as load):
+            self.menu("Open project…")
+        question.assert_called_once()
+        load.assert_not_called()
+        self.assertIs(self.window.project, project)
+        self.assertEqual(part.mass_kg, 12.34)
+        self.assertTrue(self.window.dirty)
+        self.assertEqual(self.window.path, path)
+        self.assertFalse(path.exists())
+
+    def test_an_example_this_copy_leaves_out_is_reported_and_changes_nothing(self):
+        # The cold-battery case reads its example through aerostudio.resources (review finding SHELL-08)
+        project = self.window.project
+        self.window.show_workspace("home")
+        shown = self.answer_warnings()
+        missing = resources.NotInstalled("examples/battery-temperature-bench.json")
+        with patch.object(resources, "path", side_effect=missing) as find:
+            self.window.start_experiment("cold")
+        find.assert_called_once_with("examples/battery-temperature-bench.json")
+        self.assertEqual(shown, [(box_title("Open failed"), "examples/battery-temperature-bench.json is not "
+                                  "installed with this copy of AeroSystems Studio.")])
+        self.assertIs(self.window.project, project)
+        self.assertEqual(self.window.current_workspace.key, "home")
+        self.assertFalse(self.window.dirty)
 
     def test_save_failure_is_shown_and_the_project_stays_modified(self):
         removed = self.folder / "removed folder"

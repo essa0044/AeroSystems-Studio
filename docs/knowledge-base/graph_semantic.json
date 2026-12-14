@@ -334,7 +334,7 @@
    "type": "finding",
    "path": "",
    "line": 0,
-   "summary": "SHELL-08: Guides read docs outside package (guides.ROOT). Status: docs/roadmap.md review log"
+   "summary": "SHELL-08: Guides read docs outside package; now found by repository path through resources.py. Status: docs/roadmap.md review log"
   },
   {
    "id": "item:SHELL-09",
@@ -797,6 +797,13 @@
    "path": "aerostudio/reconciliation_panel.py",
    "line": 296,
    "summary": "QRunnable.run on QThreadPool worker thread"
+  },
+  {
+   "id": "concept:resource-places",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "Studio's files by repository path (docs/x.md, examples/x.json, LICENSE): Windows build _MEIPASS, else checkout, else wheel _docs/_examples/.dist-info/licenses"
   }
  ],
  "edges": [
@@ -1679,6 +1686,26 @@
    "from": "mod:aerostudio.reconciliation_panel",
    "to": "item:3.3",
    "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.resources",
+   "to": "item:SHELL-08",
+   "rel": "implements"
+  },
+  {
+   "from": "concept:resource-places",
+   "to": "fn:aerostudio.resources.places",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:resource-places",
+   "to": "fn:aerostudio.resources.path",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:resource-places",
+   "to": "const:aerostudio.resources.PACKAGED",
+   "rel": "depends_on"
   }
  ]
 }

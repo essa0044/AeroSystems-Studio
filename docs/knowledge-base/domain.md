@@ -94,7 +94,7 @@ Fingerprints: `model.project_fingerprint()` = sha256(json.dumps(asdict(project),
 - **Materials:** `structures.py:34 MATERIALS`, each with a modulus/density source and a yield/shear source URL.
 - **Atmosphere:** 1976 US Standard (NASA NTRS 19770009539), `aero_lab.py:19 ATMOS_URL`.
 - **JSBSim aircraft:** upstream c172p and J3Cub XML at v1.3.3 (`flight.py:41 MODEL_SOURCE`, `Trainer.source`).
-- **Licences:** Studio's own code is proprietary, all rights reserved (`LICENSE`; SHELL-02, ENG-LIC-1); `tests/test_licence.py` checks the UIUC files byte for byte against their registry hashes. Notices are in `docs/third-party-notices.md` (Qt/PySide6 LGPL/GPL, JSBSim LGPL-2.1, NumPy BSD-3, CPython, PyInstaller).
+- **Licences:** Studio's own code is proprietary, all rights reserved (`LICENSE`; SHELL-02, ENG-LIC-1). `LICENSE` ships at the top of the Windows build and in a wheel's `.dist-info/licenses` folder, where the guides find it through `resources.py` (SHELL-08); `tests/test_licence.py` checks the UIUC files byte for byte against their registry hashes. Notices are in `docs/third-party-notices.md` (Qt/PySide6 LGPL/GPL, JSBSim LGPL-2.1, NumPy BSD-3, CPython, PyInstaller).
 
 ## 9. Domain gotchas for implementers
 - A capacity override scales a profiled pack's usable energy at every rate (`battery_pool.py:47 _Pack.usable_wh()`).

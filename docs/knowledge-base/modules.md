@@ -8,7 +8,7 @@ graph LR
     catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; reconciliation; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; measured_data; measured_import; flight_logs; stability; stability_import; endurance; datasets
   end
   __main__ --> crashes & window & workspaces
-  window --> workspaces & model & guides & help_menu & science
+  window --> workspaces & model & guides & help_menu & science & resources
   window --> editor & architecture & experiments & flight_panel & survey_panel & library_panel & study_panel & aero_lab_panel & structures_panel & uncertainty_panel & load_panel & home_panel & feeder_panel & measured_battery_panel & prediction_panel & reconciliation_panel
   model --> atomic_file & battery_pool & catalogue
   battery_pool --> battery & catalogue
@@ -47,8 +47,9 @@ graph LR
   structures_panel --> model & structures
   measured_battery_panel --> measured_battery
   help_menu --> guides
+  guides --> resources
 ```
-Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `charts` and `theme` are Qt helpers. Private cross-module uses (fragile): `studies.py:393 _legacy_results_match()` → `model._simulate_ideal`; `prediction_panel.py:17` and `reconciliation_panel.py:33` import `uncertainty_panel._note/_table`; `flight_replay.py:13` imports `viewport._Mesh`.
+Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `charts` and `theme` are Qt helpers; `resources` imports no Qt. Private cross-module uses (fragile): `studies.py:393 _legacy_results_match()` → `model._simulate_ideal`; `prediction_panel.py:17` and `reconciliation_panel.py:33` import `uncertainty_panel._note/_table`; `flight_replay.py:13` imports `viewport._Mesh`.
 
 ---
 ## Core systems model
@@ -216,11 +217,17 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Gotchas:** editing a registered file (such as equipment.json) means updating its SHA-256; the command prints the one it found. A new file under `aerostudio/data/` or `tests/data/` needs an entry. `withheld_error("uiuc-e387")` imports the Qt module aero_lab_panel and refuses if `HOLDOUT_RE` or `HOLDOUT_ALPHA_DEG` move without the registry.
 - **Used by:** test_licence (UIUC pins). **Tests:** test_datasets (16), test_licence. Guide: docs/datasets.md.
 
+### resources — `aerostudio/resources.py` (133)
+- **Purpose:** finds Studio's own files by their repository path, such as `docs/dc-feeder.md`, `examples/battery-temperature-bench.json` or `LICENSE`, in a source checkout, the Windows build and an installed wheel (SHELL-08). No Qt.
+- **Key:** `:26 PACKAGE`, `:28 ROOT` (the folder that holds the package), `:29 DISTRIBUTION='aerosystems-studio'`, `:31 PACKAGED` (`docs` → `_docs`, `examples` → `_examples`), `:35 NotInstalled` (a FileNotFoundError: "… is not installed with this copy of AeroSystems Studio."), `:43 checkout()` (cached; `ROOT/pyproject.toml` names the distribution), `:52 bundle()` (`sys._MEIPASS` when frozen), `:58 licences()` (the `.dist-info/licenses` folder of the distribution that installed this package), `:71 places()` (the Windows build: its folder only; a checkout: the repository; a wheel: `aerostudio/_docs`, `aerostudio/_examples`, `aerostudio/` and the licences folder), `:85 repository_path()` (`\` read as `/`; refuses empty, `.`, `..` above the top, absolute paths and any step with `:`, so drive letters, UNC paths and NTFS streams), `:103 path()` (the file if it exists and, with links followed, stays inside its place; FileNotFoundError in a checkout, else NotInstalled), `:120 relative()` (the repository path of an absolute path in a place, else None; a path outside every place is never looked up on disk).
+- **Gotchas:** a checkout finds every repository file, `tests/` included. The Windows build holds what `tools/windows/studio.spec` bundles and a wheel what `pyproject.toml` packages; neither has `tests/`, so a guide's link to `tests/data/pyulog/LICENSE` shows NotInstalled there. `docs/` has no `__init__.py`, so an editable install cannot import `aerostudio._docs`; `checkout()` is true there and nothing imports it. `datasets.py` still builds its own paths beside the package (3.4 row).
+- **Used by:** guides (`repository_path`, `path`, `relative`), window (`start_experiment('cold')`). **Tests:** test_resources (7), test_help_menu, test_packaging, test_project_dialogs; the CI job `wheel` opens every guide from an installed wheel.
+
 ## Qt shell and panels (details in ui.md)
 | Module | Key anchors | Consumes | Tests |
 | --- | --- | --- | --- |
 | `__main__` (46) | `:8 main(*, on_ready)` (installs the crash hook and the log handler); `:41` pool join | crashes, window, workspaces | test_workspace_routing, test_first_experiments, test_app_exit, startup_smoke |
-| `window` (337) | `:37 Studio`, `:164 bind()`, `:177 update_payload()`, `:191 show_workspace()`, `:206 start_experiment()`, `:247 changed()`, `:262 confirm_changes()`, `:303 open_project()`, `:312 save()`, `:331 closeEvent()` (then `reconciliation.confirm_report()`, and `reconciliation.stop_work()` once Studio closes) | every panel, model, guides | 12 test files |
+| `window` (347) | `:37 Studio`, `:164 bind()`, `:177 update_payload()`, `:191 show_workspace()`, `:206 start_experiment()` (cold: the example through `resources.path()`; a copy without it gets an "Open failed" warning, SHELL-08), `:251 changed()`, `:266 confirm_changes()`, `:307 open_project()` (asks about unsaved changes before it reads the file, so a project saved over that file at the prompt opens as saved; Cancel reads nothing), `:322 save()`, `:341 closeEvent()` (then `reconciliation.confirm_report()`, and `reconciliation.stop_work()` once Studio closes) | every panel, model, guides, resources | 13 test files |
 | `workspaces` (107) | `:5 Workspace`, `:21 DEFAULT_WORKSPACE='configuration'`, `:22 START_WORKSPACE='home'`, `:25 WORKSPACES`, `:107 WORKSPACES_BY_KEY` | — | indirect |
 | `editor` (502) | `:15 NeutralPointDialog` (Import neutral point…: the tool's values, version, length unit and origin station, a converted preview; OK only inside the airframe; 4.3), `:96 CGEnvelope` (loaded-CG ▼ and neutral-point ▲ markers), `:137 Editor` (`:272 bind`, `:288 refresh` (CG margin; static margin from the lattice or an imported neutral point, naming both, and its warning or error), `:343 import_neutral_point`, `:364 use_studio_lattice`, `:408 commit_pending`, `:461 install_component`) | model, stability, stability_import, viewport, library_panel | test_unsaved_edits, test_mass_properties_panel, test_systems_lab, test_stability_import |
 | `architecture` (182) | `:82 ArchitecturePanel` (`selected` signal; node tooltip label from the registry, SHELL-19) | model.analyze/effective_spec, workspaces (tooltip label) | test_systems_lab, test_workspace_names |
@@ -244,7 +251,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `home_panel` (121) | `:11 EXPERIMENTS` (trainer, crosswind, cold), `:40 HomePanel` (`launch` signal) | theme | indirect (test_first_experiments) |
 | `charts` (252) | `:55 nice_ticks()`, `:64 tick_label()`, `:83 padded()`, `:94 Axis`, `:125 Frame`, `:159 plot_rect()`, `:180 layout()`, `:184 begin()`, `:192 begin_area()`, `:207 draw_axes()`, `:248 draw_message()`. Users: experiments, study_panel, structures_panel, aero_lab_panel, flight_panel, survey_panel, uncertainty_panel (`_BandPlot`), measured_battery_panel (`_draw_plot()`, `DischargePlot`), endurance_panel (`EnduranceChart`), reconciliation_panel (`draw_chart()`) | theme | test_charts (35) |
 | `theme` (211) | `:12 UI_FONTS`, `:15 ui_font()`, `:32 signed()`, `:38 bearing()`, `:45 ChartStyle`, `:57 CHART`, `:58 CHART_DARK`, `:113 PALETTE`, `:131 theme_palette()`, `:139 apply_theme()` | — | test_theme |
-| `guides` (130) | `:11 ROOT` (repo root, outside package: SHELL-08), `:12 GUIDES`, `:33 Guides` | — | test_help_menu, test_desktop_integration |
+| `guides` (157) | `:21 ROOT` (= `resources.ROOT`; kept for `package_smoke` and tests), `:23 READABLE` (with LICENSE, the files a guide shows), `:24 GUIDES`, `:45 Guides` (`:78 display()` takes a repository path such as `docs/dc-feeder.md` and shows the file from `resources.path()`, or the error, such as NotInstalled, with no current page; `:147 follow()` joins a relative link to the page's repository path and maps a file URL through `resources.relative()`; a link that leaves the repository changes nothing) | resources | test_help_menu, test_desktop_integration, test_first_experiments, test_packaging, test_project_dialogs |
 | `help_menu` (35) | `:13 install_help_menu()` (F1, licences, About) | guides | test_help_menu |
 | `crashes` (152) | `:18 _log_directory()`, `:25 _write_crash_log()` (256 KiB, rotate .1), `:68 install_crash_handler()` (no dialog offscreen or off the GUI thread), `:108 _LogHandler` (writes each ERROR record with a traceback to crash.log and echoes every record to stderr; safe on pool threads, SHELL-15), `:134 install_log_handler()` (idempotent; only `__main__` calls it), `:145 unexpected_error_message()` (a panel's message plus where this thread's last traceback was saved) | — | test_crashes |
 
