@@ -109,6 +109,10 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - `polar_import.read_polar()` refuses a Reynolds number too large for a float, such as `Re = 1e303 e 6`, on its line, instead of raising `OverflowError`. An airfoil name holding a long run of digits is read promptly: the multi-element check tried every digit as a start, and 200,000 digits took about a minute.
 - `endurance.read_uiuc_propeller()` refuses a number too large for a float, such as `1e999`, on its line. A row with CT and eta both infinite was accepted, because the eta check compared infinity with infinity.
 - A DataFlash log whose FMT message gives a column Studio reads a type that does not fit, such as text for `BAT.Volt` or a number for `MSG.Message`, is refused with the column, its format character and the byte offset, instead of a `TypeError` later. A log whose first GPS fix with a week number would put its start before year 1 is read without `start_time_utc`, instead of raising `OverflowError`.
+- `measured_import.import_file()` reserved its whole limit before reading a file, 200 MB for any flight log and 20 MB for a CSV or GPX file; it now reads up to the file's own size.
+- `measured_battery.load_run()` likewise reserved its 10 MB limit before reading a saved run; it now reads up to the file's own size.
+- A GPX file with deeply nested or very many small elements took 60 to 150 times its size in memory, because the whole XML tree was built first. `measured_import.read_gpx()` now parses the file in pieces, keeps only each track point's values and refuses nesting deeper than 64 elements. An XML declaration naming an encoding the parser cannot read, such as UTF-7, gets a plain message instead of a `LookupError`.
+- `measured_import.read_csv()` took seconds on a cell of digits ending in a letter, or on a column name with a long run of spaces, because its number and unit patterns tried every split of the run (20,000 digits took 6 s). Both patterns now take time in proportion to the cell.
 
 ### Tests
 

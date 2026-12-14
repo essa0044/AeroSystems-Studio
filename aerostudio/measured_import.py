@@ -8,6 +8,8 @@ projection's error are in docs/measured-data.md.
 """
 import csv
 import hashlib
+import io
+import os
 import re
 import xml.etree.ElementTree as ElementTree
 from datetime import datetime, timezone
@@ -34,10 +36,16 @@ SUFFIXES = {
     "mah": "mAh", "ah": "Ah", "wh": "Wh", "kwh": "kWh", "j": "J", "kj": "kJ",
     "pct": "%", "percent": "%", "us": "µs",
 }
-_BRACKETED = re.compile(r"(?P<name>.*?)\s*[(\[](?P<unit>[^()\[\]]*)[)\]]")
+# The name ends in a non-space, so that a long run of spaces is crossed once: a lazy name tried every split of it.
+_BRACKETED = re.compile(r"(?P<name>(?:.*\S)?)\s*[(\[](?P<unit>[^()\[\]]*)[)\]]")
 _DELIMITER_NAMES = {",": "comma", ";": "semicolon", "\t": "tab"}
 
 GPX_VERSIONS = {"http://www.topografix.com/GPX/1/0": "1.0", "http://www.topografix.com/GPX/1/1": "1.1"}
+GPX_MAX_DEPTH = 64  # gpx, trk, trkseg, trkpt and a receiver's extensions need about 8 levels
+_GPX_CHUNK = 1 << 14
+# csv_import.NUMBER's numbers, in a pattern that fails in linear time: NUMBER's \d+[.,]?\d* tries every split of a
+# long run of digits before it gives up on a cell such as 99…9x.
+_CELL_NUMBER = re.compile(r"[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?")
 WGS84_A_M = 6_378_137.0
 WGS84_F = 1 / 298.257223563
 WGS84_E2 = WGS84_F * (2 - WGS84_F)
@@ -53,6 +61,23 @@ class HeaderError(ValueError):
 
 def _file_name(name):
     return re.split(r"[\\/]", str(name))[-1]
+
+
+def read_limited(stream, limit):
+    """At most limit + 1 bytes of a binary file. One read(limit + 1) would allocate the whole limit at once, even
+    for a small file, so the first read asks for the file's size and any later growth is read in 1 MB chunks."""
+    try:
+        request = min(os.fstat(stream.fileno()).st_size, limit) + 1
+    except (AttributeError, OSError, io.UnsupportedOperation):
+        request = 1 << 20
+    chunks, size = [], 0
+    while size <= limit:
+        wanted = min(request, limit + 1 - size)
+        chunks.append(stream.read(wanted))
+        size, request = size + len(chunks[-1]), 1 << 20
+        if len(chunks[-1]) < wanted:  # a buffered read returns less only at the end of the file
+            break
+    return b"".join(chunks)
 
 
 def _check_size(raw, name):
@@ -114,7 +139,7 @@ def _reading(row, index, header, unit, line, name, decimal_comma, marks):
     cell = row[index].strip() if index < len(row) else ""
     if not cell:
         return None
-    if csv_import.NUMBER.fullmatch(cell):
+    if _CELL_NUMBER.fullmatch(cell):
         marks.update(mark for mark in ",." if mark in cell)
         try:
             value = convert(csv_import.reading(cell, decimal_comma), unit)
@@ -242,6 +267,50 @@ def _gpx_time(text, number, name):
     return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)  # GPX times are UTC
 
 
+def _gpx_points(raw, name):
+    """The GPX namespace and the lat, lon, time and ele texts of every trkpt, in document order. The XML is parsed in
+    pieces and each element is dropped once read, so that memory follows the track points, not the file's elements;
+    nesting deeper than GPX_MAX_DEPTH is refused."""
+    parser, namespace, points, fields = ElementTree.XMLPullParser(("start", "end")), None, [], {}
+    stack, entries = [], []  # the open elements, and each one's [lat, lon, time, ele] if it is a trkpt
+    for offset in range(0, len(raw) + _GPX_CHUNK, _GPX_CHUNK):
+        try:
+            if offset < len(raw):
+                parser.feed(raw[offset:offset + _GPX_CHUNK])
+            else:
+                parser.close()
+            events = list(parser.read_events())
+        except ElementTree.ParseError as error:
+            raise ValueError(f"{name} is not well-formed XML: {error}.") from None
+        except (LookupError, ValueError) as error:  # raised for an encoding the XML parser cannot read
+            raise ValueError(f"{name}, line 1: the XML declaration names an encoding Studio does not read ({error}). "
+                             "Save the file as UTF-8 and import it again.") from None
+        for event, element in events:
+            if event == "end":
+                stack.pop()
+                entries.pop()
+                field = fields.get(element.tag)
+                if field and entries and entries[-1] and entries[-1][field] is None:  # findtext: the first child's
+                    entries[-1][field] = element.text or ""
+                continue
+            if not stack:
+                namespace = element.tag[1:].partition("}")[0] if element.tag.startswith("{") else ""
+                if namespace not in GPX_VERSIONS or element.tag != f"{{{namespace}}}gpx":
+                    raise ValueError(f"{name} is not a GPX 1.0 or 1.1 file: its root element is {element.tag!r}.")
+                fields = {f"{{{namespace}}}time": 2, f"{{{namespace}}}ele": 3}
+            elif len(stack) == GPX_MAX_DEPTH:
+                raise ValueError(f"{name} nests XML elements more than {GPX_MAX_DEPTH} deep, which a GPX track does "
+                                 "not.")
+            stack.append(element)
+            entries.append([element.get("lat"), element.get("lon"), None, None]
+                           if element.tag == f"{{{namespace}}}trkpt" else None)
+            if entries[-1]:
+                points.append(entries[-1])
+        for depth, element in enumerate(stack):  # drop the children already read, but not the open one
+            del element[:-1 if depth + 1 < len(stack) else None]
+    return namespace, points
+
+
 def read_gpx(raw: bytes, name: str) -> Dataset:
     """Read the track points of a GPX 1.0 or 1.1 file as local east, north and altitude, with times from the first fix."""
     name = _file_name(name)
@@ -250,23 +319,15 @@ def read_gpx(raw: bytes, name: str) -> Dataset:
         if any(marker.encode(codec) in raw for codec in ("ascii", "utf-16-le", "utf-16-be")):
             raise ValueError(f"{name} declares a DTD or an entity ({marker}), which Studio does not read. Remove "
                              "the declaration and import the file again.")
-    try:
-        root = ElementTree.fromstring(raw)
-    except ElementTree.ParseError as error:
-        raise ValueError(f"{name} is not well-formed XML: {error}.") from None
-    namespace = root.tag[1:].partition("}")[0] if root.tag.startswith("{") else ""
-    if namespace not in GPX_VERSIONS or root.tag != f"{{{namespace}}}gpx":
-        raise ValueError(f"{name} is not a GPX 1.0 or 1.1 file: its root element is {root.tag!r}.")
-    ns = f"{{{namespace}}}"
+    namespace, points = _gpx_points(raw, name)
     fixes = []
-    for number, point in enumerate(root.iter(ns + "trkpt"), start=1):
-        lat = _gpx_number(point.get("lat"), "lat", number, name, 90)
-        lon = _gpx_number(point.get("lon"), "lon", number, name, 180)
-        stamp = _gpx_time(point.findtext(ns + "time"), number, name)
+    for number, (lat, lon, time, ele) in enumerate(points, start=1):
+        lat = _gpx_number(lat, "lat", number, name, 90)
+        lon = _gpx_number(lon, "lon", number, name, 180)
+        stamp = _gpx_time(time, number, name)
         if fixes and stamp < fixes[-1][2]:
             raise ValueError(f"{name}, track point {number}: time {stamp.isoformat()} is before the previous "
                              "point's.")
-        ele = point.findtext(ns + "ele")
         fixes.append((lat, lon, stamp, _gpx_number(ele, "ele", number, name) if ele and ele.strip() else None))
     if len(fixes) < 2:
         raise ValueError(f"{name} needs at least two track points (trkpt); it has {len(fixes)}.")
@@ -315,7 +376,7 @@ def import_file(path) -> Dataset:
             reader = flight_logs.read_dataflash
         else:
             reader = {".ulg": flight_logs.read_ulog, ".bin": flight_logs.read_dataflash}.get(suffix)
-        raw = head + stream.read((flight_logs.MAX_BYTES if reader else MAX_BYTES) + 1 - len(head))
+        raw = head + read_limited(stream, (flight_logs.MAX_BYTES if reader else MAX_BYTES) - len(head))
     if reader:
         return reader(raw, path.name)
     _check_size(raw, path.name)

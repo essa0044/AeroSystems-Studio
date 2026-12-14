@@ -320,7 +320,7 @@ def _run_trace(entry, role):
 def load_run(path: Path) -> Comparison:
     """Recalculate a saved experiment from its inputs and verify bundled data attribution."""
     with path.open("rb") as stream:
-        raw = stream.read(MAX_RUN_BYTES + 1)
+        raw = measured_import.read_limited(stream, MAX_RUN_BYTES)
     if len(raw) > MAX_RUN_BYTES:
         raise ValueError("Run JSON exceeds the 10 MB import limit.")
     try:
