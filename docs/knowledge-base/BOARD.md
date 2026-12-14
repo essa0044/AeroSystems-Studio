@@ -27,6 +27,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py`, `tests/test_reconciliation_panel.py` and `docs/reconciliation-report.md`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md`, `docs/prediction-records.md` and `tests/test_workspace_routing.py`. Additions to `reconciliation.py` keep its names and the bundle format, which the grader reads. The core also changed `predictions.py` (`_unique_fields`, `compare`, `_clip` and three refusal messages) | core and headless check pushed 499fb55..d2c2673; the workspace (part B) in progress | 2026-12-14 |
 | Grader checks reconciliation bundles (3.5 with 3.3): the headless check, every condition's prediction record and the student's assigned parameters, one report row each | `orchestrator` | `main` | `grader.py`, `tests/test_grader.py`, `docs/grader.md`, `examples/assignment-*.json`. Reads `reconciliation.py` and `predictions.py` without editing them | in progress | 2026-12-14 |
 | Dataset registry (3.4, part 1): every bundled dataset with source, terms, SHA-256, the range it supports and its error on a withheld condition, verified by tests (the registry half of ENG-AERO-7) | `orchestrator` | `main` | New `aerostudio/datasets.py`, `aerostudio/data/registry.json`, `tests/test_datasets.py`, `docs/datasets.md`; `tests/test_licence.py`, `docs/third-party-notices.md`, the ENG-AERO-7 entry in `docs/review-2026-12.md` | in progress | 2026-12-14 |
+| Small batch: charge and energy units, so flight logs give consumed mAh and Wh (3.2 follow-up); `pyproject.toml` with name, version, dependencies and entry point (1.7); repository and commit pins for the XFOIL and XFLR5 layouts (4.3 follow-up) | `orchestrator` | `main` | `measured_data.py`, `measured_import.py`, `flight_logs.py`, their tests, `docs/measured-data.md`; new `pyproject.toml`, `tests/test_packaging.py`; the docstring of `polar_import.py`, `docs/polar-imports.md` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
 
@@ -35,7 +36,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
 | Survey flight: **Compare with flight log…** overlay with cross-track and coverage metrics, and scenario files that keep the Survey mission inputs | `orchestrator` | 79b2eb1 | 2026-12-14 |
-| `pyproject.toml` with name, version, dependencies and entry point (1.7) | new `pyproject.toml` | S | None |
 | After the active batch lands: SHELL-08 one resource resolver for guides and examples | `guides.py`, `window.py`, `tools/windows/studio.spec` | M | 3.3 may edit `guides.py` and `window.py` |
 | After the active batch lands: sync the `docs/review-2026-12.md` table with the roadmap log | `docs/review-2026-12.md` | S | Bookkeeping file in active use |
 | After 3.3: raise the coverage floor to 94% | `.coveragerc` | S | Could fail other sessions' CI |
