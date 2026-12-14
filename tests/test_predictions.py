@@ -319,6 +319,22 @@ class IntegrityTests(RecordTestCase):
         self.edit_file(lambda data: data["measurements"].pop())
         self.assertTrue(predictions.load_record(self.path).verified)
 
+    def test_refusals_echo_a_long_unit_or_outcome_briefly(self):
+        # A crafted record must not make a refusal print megabytes; short values read exactly as before.
+        entry = dict.fromkeys(predictions._MEASUREMENT_FIELDS)
+        outcome = dict(dict.fromkeys(predictions._OUTCOME_FIELDS), label="Peak bay temperature")
+        long = "x" * 100_000
+        for check in (lambda: predictions._check_measurement({**entry, "outcome": long}, 1),
+                      lambda: predictions._check_measurement({**entry, "outcome": "peak_temp_c", "unit": long}, 1),
+                      lambda: predictions._check_outcome("peak_temp_c", {**outcome, "unit": long}, 8)):
+            with self.assertRaises(ValueError) as raised:
+                check()
+            self.assertIn("'xxxx", str(raised.exception))
+            self.assertLess(len(str(raised.exception)), 200)
+        with self.assertRaisesRegex(ValueError, r"^Measurement 1 is in 'K', but peak bay temperature is predicted in "
+                                                r"°C\.$"):
+            predictions._check_measurement({**entry, "outcome": "peak_temp_c", "unit": "K"}, 1)
+
     def test_measurement_units_must_match_the_prediction(self):
         self.save()
         with self.assertRaisesRegex(ValueError, "in 's', but time to empty is predicted in min"):

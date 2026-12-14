@@ -599,6 +599,7 @@ class BundleTests(unittest.TestCase):
             for name, data in self.members:
                 info = zipfile.ZipInfo(name, date_time=(2026, 12, 1, 0, 0, 0))
                 info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o600 << 16  # as ZipFile.writestr, and so Studio, gives every file
                 if member in (None, name):
                     for key, value in options.items():
                         setattr(info, key, value)
@@ -827,7 +828,8 @@ class BundleTests(unittest.TestCase):
             later = reconciliation.current_versions()
         self.assertEqual({rerun.status for rerun in reruns.values()}, {"not run"})
         # Untouched and checked by this Studio, which re-runs C1 and reproduces it: a note, not a difference.
-        note = (f"C1 was re-run here and reproduces its record. The exporting Studio {later['studio']} (solver "
+        note = (f"C1 was re-run here and reproduces its record. The exporting Studio {json.dumps(later['studio'])} "
+                f"(solver "
                 f"{later['solver']}, ensemble {later['ensemble']}) stored it as not run, so no input ranking from it "
                 "is compared with this re-run.")
         code, out, err = self.run_main(self.folder / "later-C1.zip")
@@ -1042,6 +1044,17 @@ class BundleTests(unittest.TestCase):
         cases["timestamp field"] = (self.written("records/C2.json", extra=struct.pack("<HHBL", 0x5455, 5, 1, 0)),
                                     "records/C2.json in the bundle has an extra ZIP field, which Studio never writes, "
                                     "so it was not read.")
+        # Windows tar shows a member flagged as an MS-DOS folder as a folder, whatever the check read from it.
+        cases["folder attribute"] = (self.written("records/C1.json", external_attr=(0o600 << 16) | 0x10),
+                                     "records/C1.json in the bundle has file attributes or a comment that Studio "
+                                     "never writes, such as a folder's, so it was not read.")
+        cases["member comment"] = (self.written("records/C3.json", comment=b"note"),
+                                   "records/C3.json in the bundle has file attributes or a comment")
+        disks = bytearray(self.path.read_bytes())
+        struct.pack_into("<HH", disks, disks.rfind(b"PK\x05\x06") + 4, 1, 1)
+        (self.folder / "disks.zip").write_bytes(disks)
+        cases["second disk"] = (self.folder / "disks.zip", "The bundle says it spans more than one disk, which a "
+                                                      "Studio bundle never does, so it was not read.")
         # Two bundles in one file read as the second, though the file starts with the first.
         concatenated = self.folder / "concatenated.zip"
         concatenated.write_bytes(self.edited(lambda report: report.update(title="Edited title")).read_bytes()
@@ -1089,7 +1102,7 @@ class BundleTests(unittest.TestCase):
                 packed = packer.compress(data) + packer.flush()
                 fields = (0, 8, 0, 0x5821, zlib.crc32(data), len(packed), len(data), len(name))
                 field = (extra or {}).get(name, b"")
-                listing += struct.pack("<4s6H3L5H2L", b"PK\x01\x02", 20, 20, *fields, 0, 0, 0, 0, 0,
+                listing += struct.pack("<4s6H3L5H2L", b"PK\x01\x02", 20, 20, *fields, 0, 0, 0, 0, 0o600 << 16,
                                        start + len(body)) + name.encode()
                 body += struct.pack("<4s5H3L2H", b"PK\x03\x04", 20, *fields, len(field))
                 body += name.encode() + field + packed

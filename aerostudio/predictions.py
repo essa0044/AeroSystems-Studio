@@ -256,10 +256,11 @@ def _check_measurement(entry, number):
     _fields(entry, _MEASUREMENT_FIELDS, where)
     key = entry["outcome"]
     if not isinstance(key, str) or key not in OUTCOMES:
-        raise ValueError(f"{where} has an unknown outcome: {key!r}.")
+        raise ValueError(f"{where} has an unknown outcome: {_clip(repr(key))}.")
     label, unit = OUTCOMES[key]
     if entry["unit"] != unit:
-        raise ValueError(f"{where} is in {entry['unit']!r}, but {_lower_first(label)} is predicted in {unit}.")
+        raise ValueError(f"{where} is in {_clip(repr(entry['unit']))}, but {_lower_first(label)} is predicted in "
+                         f"{unit}.")
     lower, upper = MEASURED_RANGES[key]
     if not _number(entry["value"]) or not lower <= entry["value"] <= upper:
         raise ValueError(f"{where} value ({unit}) must be a number from {lower} to {upper}.")
@@ -277,7 +278,7 @@ def _check_outcome(key, outcome, samples):
     _fields(outcome, _OUTCOME_FIELDS, f"Outcome {key}")
     _text(outcome["label"], f"Outcome {key} label", 80)
     if outcome["unit"] != unit:
-        raise ValueError(f"{label} must be in {unit}, not {outcome['unit']!r}.")
+        raise ValueError(f"{label} must be in {unit}, not {_clip(repr(outcome['unit']))}.")
     observed = outcome["observed"]
     if type(observed) is not int or not 0 <= observed <= samples:
         raise ValueError(f"The observed run count for {_lower_first(label)} must be a whole number from 0 to {samples}.")

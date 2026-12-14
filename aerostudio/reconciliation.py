@@ -48,9 +48,11 @@ MAX_DIRECTORY_BYTES = 65_536  # a ZIP central directory of MAX_CONDITIONS + 1 sh
 TOP_INPUTS = 3
 RESIDUE = 1e-12  # a statistic below this fraction of its outcome's largest |error| is shown as 0
 # A record joins a report only if every predicted percentile lies within ±MAX_PREDICTED in its outcome's unit. No
-# Studio prediction comes near it, and with the measured ranges it bounds every error, so RESIDUE clears only
-# floating-point residue.
+# Studio prediction comes near it, and with the measured ranges it bounds every error. RESIDUE then clears
+# floating-point residue; only a crafted record near that bound can make it show a true statistic of under about
+# 1e-3 of the unit as 0.
 MAX_PREDICTED = 1e9
+_FILE_ATTRIBUTES = 0o600 << 16  # what ZipFile.writestr, and so Studio, gives every file it writes
 SCORED = ("Inside band", "Below band", "Above band")
 TEXT_FIELDS = ("explanation", "improvement")
 TEXT_NAMES = {"explanation": "explanation", "improvement": "planned improvement"}
@@ -1166,10 +1168,10 @@ def _check_directory(handle, size) -> tuple[int, int, int]:
     zipfile makes an entry for every record in the central directory, whatever count the archive states, so the
     stated count and the directory's size are limited here, and ZIP64, which no bundle needs, is refused. The end
     record is found as zipfile finds it: in the last 22 bytes, or else as the last signature in the final 64 kB.
-    Studio writes it as the last 22 bytes, with no comment and the same number of files twice, just after the
-    directory, so anything else is refused: a comment or bytes after it, two numbers of files, or a directory that
-    does not end where it starts, which means bytes before or inside the archive, such as a second bundle appended
-    to a first.
+    Studio writes it as the last 22 bytes, on one disk, with no comment and the same number of files twice, just
+    after the directory, so anything else is refused: a comment or bytes after it, two numbers of files, a second
+    disk, or a directory that does not end where it starts, which means bytes before or inside the archive, such
+    as a second bundle appended to a first.
     """
     handle.seek(max(size - (1 << 16) - _END.size, 0))
     tail = handle.read()
@@ -1178,7 +1180,7 @@ def _check_directory(handle, size) -> tuple[int, int, int]:
         start = tail.rfind(_END_SIGNATURE)
     if start < 0 or len(tail) - start < _END.size:
         raise zipfile.BadZipFile("File is not a zip file")
-    _, _, _, here, total, directory, offset, comment = _END.unpack_from(tail, start)
+    _, disk, first_disk, here, total, directory, offset, comment = _END.unpack_from(tail, start)
     position = size - len(tail) + start
     if position >= 20:
         handle.seek(position - 20)
@@ -1196,6 +1198,9 @@ def _check_directory(handle, size) -> tuple[int, int, int]:
                          "was not read.")
     if here != total:
         raise ValueError(f"The bundle states both {here} and {total} as its number of files, so it was not read.")
+    if disk or first_disk:
+        raise ValueError("The bundle says it spans more than one disk, which a Studio bundle never does, so it was "
+                         "not read.")
     if offset + directory != position:
         raise ValueError(_UNREAD)
     return total, offset, directory
@@ -1209,7 +1214,8 @@ def _check_layout(handle, infos, start, length):
     header, but Windows tar reads the rest of it too, where a Unicode Path field can show records/C1.json as
     ../../evil.json. Studio writes each member's local header and data one after another from the first byte,
     then the list, whose entries fill it exactly, and each local header repeats its entry's name, flags, method,
-    CRC and sizes with no extra field. So every byte is read, and every ZIP tool finds the same members.
+    CRC and sizes with no extra field. So every byte belongs to a member, the list or the end record, and every ZIP
+    tool finds the same members. Bytes after a member's compressed data but inside its stated size are not inflated.
     """
     handle.seek(start)
     listing = handle.read(length)
@@ -1336,6 +1342,10 @@ def _read_archive(archive, handle, stated, start, length) -> Bundle:
         if info.extra:
             raise ValueError(f"{name} in the bundle has an extra ZIP field, which Studio never writes, so it was not "
                              "read.")
+        if (info.external_attr, info.internal_attr, info.volume, info.comment) != (_FILE_ATTRIBUTES, 0, 0, b""):
+            # Windows tar shows a member flagged as an MS-DOS folder as a folder, whatever this check read from it.
+            raise ValueError(f"{name} in the bundle has file attributes or a comment that Studio never writes, such "
+                             "as a folder's, so it was not read.")
     _check_layout(handle, infos, start, length)
     total = sum(info.file_size for info in infos)
     if total > MAX_BUNDLE_BYTES:
@@ -1620,7 +1630,8 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
         elif outcome.status == "reproduced" and statuses.get(item.id) == "not run" and exporter != current_versions():
             noted.add(item.id)
             notes.append(f"{item.id} was re-run here and reproduces its record. The exporting Studio "
-                         f"{exporter['studio']} (solver {exporter['solver']}, ensemble {exporter['ensemble']}) stored "
+                         f"{json.dumps(exporter['studio'])} (solver {exporter['solver']}, ensemble "
+                         f"{exporter['ensemble']}) stored "
                          "it as not run, so no input ranking from it is compared with this re-run.")
     report = build_report(stored["title"], conditions, stored["text"], reruns)
     found += compare_results(stored["results"], report, reruns, skipped, noted)
