@@ -25,7 +25,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Review fix M-1: the flight-log comparison assigns fixes to lines by flight sequence and direction, not position alone, and compares like with like | `orchestrator` | `main` | `survey_mission.py`, `tests/test_survey_mission.py`, `docs/survey-missions.md` | in progress | 2026-12-14 |
-| Review fixes E-1 to E-3 in the endurance chain: the momentum-theory limit on propeller efficiency, the controller loss counted twice after a thrust-stand fit, invalid wing inputs refused as inputs | `orchestrator` | `main` | `endurance.py`, `endurance_panel.py`, `tests/test_endurance.py`, `docs/endurance.md` | waiting for the fuzzing row to release `endurance.py` | 2026-12-14 |
+| Review fixes E-1 to E-3 in the endurance chain: the momentum-theory limit on propeller efficiency, the controller loss counted twice after a thrust-stand fit, invalid wing inputs refused as inputs | `orchestrator` | `main` | `endurance.py`, `endurance_panel.py`, `tests/test_endurance.py`, `docs/endurance.md` | in progress | 2026-12-14 |
+| Shell batch after 3.3: SHELL-08 one resource resolver for guides and examples in a source checkout, the Windows build and an installed wheel; **Open project** asks about unsaved changes before it reads the chosen file; the coverage floor raised to 94% | `orchestrator` | `main` | `guides.py`, `window.py`, a new resource module, `pyproject.toml`, `tools/windows/studio.spec`, `.coveragerc`, `tests/test_project_dialogs.py`, `tests/test_help_menu.py`, `tests/test_packaging.py` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
 
@@ -33,10 +34,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| Survey flight: **Compare with flight log…** overlay with cross-track and coverage metrics, and scenario files that keep the Survey mission inputs | `orchestrator` | 79b2eb1 | 2026-12-14 |
-| After the active batch lands: SHELL-08 one resource resolver for guides and examples | `guides.py`, `window.py`, `tools/windows/studio.spec` | M | 3.3 may edit `guides.py` and `window.py` |
-| After 3.3: raise the coverage floor to 94% | `.coveragerc` | S | Could fail other sessions' CI |
-| Open project asks about unsaved changes only after reading the chosen file, so saving over that same file and reopening it shows the old contents (found in the 3.3 workspace review; the workspace's **Open bundle…** now asks first) | `window.py` (`open_project`), `tests/test_project_dialogs.py` | S | None |
 | A narrow no-break space (U+202F) pasted into a prediction's hypothesis is refused as a control character; store special spaces as plain spaces, as the Reconciliation workspace does | `uncertainty_panel.py` (record dialog) or `predictions._text` | S | The grader reads `predictions.py` |
 
 ## Needs Essa
@@ -67,6 +64,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Measured data with provenance (3.2, part 1): a dataset format whose signals are labelled measured, estimated or commanded, readers for unit-annotated bench and thrust-stand CSV files and GPX tracks, and bench recordings in the Measured Battery Lab | `orchestrator` | 57e05c6 | 2026-12-14 |
 | Static margin (4.2): vortex-lattice neutral point of wing and tail, live static margin as equipment moves | `orchestrator` | 932df59 | 2026-12-14 |
 | Knowledge base and this board | `orchestrator` | 032ceac, merged into `claude/phase1-stabilisation` in 141da3f | 2026-12-13 |
+| Survey flight: **Compare with flight log…** overlay with cross-track and coverage metrics, and scenario files that keep the Survey mission inputs | `orchestrator` | 79b2eb1 | 2026-12-14 |
 | Survey quality (4.4): lawnmower missions, bank-limited turns, footprint and sidelap, coverage gaps under wind, energy per leg | `orchestrator` | 90df4b4 | 2026-12-14 |
 | Grader and lab bundles (3.5): per-student parameters, headless re-runs, mismatch report | `orchestrator` | 474ea9a | 2026-12-14 |
 | ENG-STR-2 beam baseline, locked scale and deflection export; ENG-STR-3 inputs renamed | `orchestrator` | 6e934e9 | 2026-12-13 |
