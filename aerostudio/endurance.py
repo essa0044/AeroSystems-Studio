@@ -102,12 +102,14 @@ class Drag:
         return self.profile_drag_n + self.induced_drag_n + self.parasite_drag_n
 
 
-def drag(wing: aero.WingCase, speed_m_s: float, parasite_drag_area_m2: float) -> Drag:
-    """Level-flight drag: the wing study in level-lift mode at speed_m_s, plus q times the parasite drag area."""
+def drag(wing: aero.WingCase, speed_m_s: float, parasite_drag_area_m2: float, polar=None) -> Drag:
+    """Level-flight drag: the wing study in level-lift mode at speed_m_s, plus q times the parasite drag area.
+
+    polar, an imported polar_import.ImportedPolar, is the section data in place of the tunnel runs (aero.solve)."""
     if not (isfinite(parasite_drag_area_m2) and parasite_drag_area_m2 >= 0):
         raise ValueError("The parasite drag area must be zero or a positive finite value.")
     try:
-        result = aero.solve(replace(wing, speed_m_s=speed_m_s, balance_lift=True))
+        result = aero.solve(replace(wing, speed_m_s=speed_m_s, balance_lift=True), polar)
     except ValueError as exc:  # outside the runs, the root beyond the lift data, or not a wing the lab takes
         raise Refused(f"{speed_m_s:.1f} m/s is outside the wing data. {exc}", outside=True) from None
     return Drag(speed_m_s, result, result.q_pa * parasite_drag_area_m2)
@@ -139,7 +141,6 @@ class GenericPropeller:
                          self.zero_thrust_advance_ratio, self.power_fall)
         lo, hi = self.advance_ratio_range
         return f"{self.name}: CT = {ct:g} (1 − (J/{j0:g})²), CP = {cp:g} (1 − {k:g} (J/{j0:g})²), J {lo:.2f}–{hi:.2f}"
-
 
 GENERIC_PROPELLER = GenericPropeller()
 
@@ -415,6 +416,7 @@ def bay_temperature_c(time_s, heat_w, ambient_c, conductance_w_per_k, heat_capac
 @dataclass(frozen=True)
 class EnduranceCase:
     wing: aero.WingCase = aero.WingCase()  # its speed, angle and mode are ignored
+    section_polar: object = None  # an imported polar_import.ImportedPolar as the section data; None: the tunnel runs
     parasite_drag_area_m2: float = PARASITE_DRAG_AREA_M2
     propeller: PropellerTable | None = None  # None: the assumed generic propeller
     propeller_diameter_m: float = PROPELLER_DIAMETER_M
@@ -468,10 +470,18 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
     curve = reference_cell_curve() if curve is None else curve
     propeller = GENERIC_PROPELLER if case.propeller is None else case.propeller
     wing = case.wing
-    d = drag(wing, speed_m_s, case.parasite_drag_area_m2)
+    d = drag(wing, speed_m_s, case.parasite_drag_area_m2, case.section_polar)
     result, atm = d.wing, d.wing.atmosphere
-    lower, upper = result.bracket
-    runs = f"{lower.reynolds:,.0f}" if lower is upper else f"{lower.reynolds:,.0f} and {upper.reynolds:,.0f}"
+    polar = result.polar
+    if polar is None:
+        lower, upper = result.bracket
+        runs = f"{lower.reynolds:,.0f}" if lower is upper else f"{lower.reynolds:,.0f} and {upper.reynolds:,.0f}"
+        section = ("measured", f"UIUC E387 tunnel data at Re {result.reynolds:,.0f}, interpolated in Reynolds number "
+                               f"between the runs at Re {runs}")
+    else:
+        section = ("model", f"Computed by {polar.tool} {polar.tool_version} at Re {polar.reynolds:,.0f}, used at Re "
+                            f"{result.reynolds:,.0f} (within ±{aero.POLAR_REYNOLDS_TOLERANCE:.0%}); "
+                            f"{polar.source_name}, SHA-256 {polar.sha256[:12]}…")
     prop = propeller_point(propeller, d.total_drag_n, speed_m_s, case.propeller_diameter_m, atm.density_kg_m3)
     motor = motor_point(prop.torque_n_m, prop.speed_rpm, case.motor_kv_rpm_per_v, case.motor_no_load_current_a,
                         case.motor_resistance_ohm)
@@ -490,8 +500,7 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
     values = (
         (atm.density_kg_m3, "model", f"1976 U.S. Standard Atmosphere at {wing.altitude_m:,.0f} m"),
         (d.lift_coefficient, "model", "Level flight: CL = m g / (q S)"),
-        (d.profile_drag_n, "measured", f"UIUC E387 tunnel data at Re {result.reynolds:,.0f}, interpolated in "
-                                       f"Reynolds number between the runs at Re {runs}"),
+        (d.profile_drag_n, *section),
         (d.induced_drag_n, "model", f"Prandtl lifting line: CDi = CL² / (π e AR), e {wing.span_efficiency:.2f}, "
                                     f"AR {result.aspect_ratio:.2f}"),
         (d.parasite_drag_n, "assumed", f"Fuselage, tail and gear drag area {case.parasite_drag_area_m2:.4f} m², "
@@ -578,7 +587,7 @@ def column(name):
 def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
     """One row per swept speed: every step's value and basis, then the case and the data behind it."""
     propeller = GENERIC_PROPELLER if case.propeller is None else case.propeller
-    wing = case.wing
+    wing, polar = case.wing, case.section_polar
     conditions = {
         "altitude_m": wing.altitude_m, "chord_m": wing.chord_m, "area_m2": wing.area_m2, "mass_kg": wing.mass_kg,
         "span_efficiency_fraction": wing.span_efficiency, "parasite_drag_area_m2": case.parasite_drag_area_m2,
@@ -591,7 +600,11 @@ def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
         "bay_conductance_w_per_k": case.bay_conductance_w_per_k,
         "cell_heat_capacity_j_per_k": CELL_HEAT_CAPACITY_J_PER_K,
         "cell_temperature_limit_c": CELL_TEMPERATURE_LIMIT_C, "battery_run": reference_cell_curve().name,
-        "battery_data_sha256": reference_cell_curve().sha256, "airfoil_data_sha256": aero.data_sha256(),
+        "battery_data_sha256": reference_cell_curve().sha256,
+        "section_data": aero.TUNNEL_SECTION if polar is None else aero.IMPORTED_SECTION,
+        "airfoil_data_file": aero.DATA_FILE.name if polar is None else polar.source_name,
+        "airfoil_data_sha256": aero.data_sha256() if polar is None else polar.sha256,
+        "section_polar_reynolds": "" if polar is None else polar.reynolds,
         "studio_version": __version__,
     }
     buffer = io.StringIO(newline="")

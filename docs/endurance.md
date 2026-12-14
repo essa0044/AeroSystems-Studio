@@ -10,12 +10,14 @@ The card reads the wing study's **Geopotential altitude**, **Wing chord**, **Win
 
 The card's own inputs are the parasite drag area, the propeller, its diameter, the motor's Kv, no-load current and resistance, the controller efficiency, the cells in series and in parallel, and the bay conductance. **Propeller** offers the assumed generic propeller and every table loaded with **Load UIUC propeller file…**. The note under it shows the propeller's formula, or the file name, the start of its SHA-256 and its advance-ratio range.
 
+The card follows the wing study's **Section data**. When an imported XFOIL or XFLR5 polar is chosen there, the chain's profile drag comes from that polar instead of the tunnel runs ([E387 wing study guide](aerodynamics-data.md#imported-polar-as-the-section-data)).
+
 The chart shows endurance above range on one airspeed axis. Circles mark the best speeds. The dashed line marks the airspeed of the chain table, and shading covers the refused speeds. The text under the chart gives the best speeds and the evaluated range, with the reason for refusing the speeds next to it. **Chain at true airspeed** chooses the airspeed of the table, and **Best endurance speed** returns it to the best-endurance speed. The table gives every step with its value, unit, **Basis** and source. **Export endurance CSV…** writes the whole sweep.
 
 ## Basis rules
 
-- **measured**: the value is interpolated in measurements and is never extrapolated. These steps are the E387 profile drag, the advance ratio and coefficients from a loaded propeller table, and the battery steps (the cell currents and the endurance), which come from the NASA RW3 discharge at 1.00 A.
-- **model**: an equation applied to earlier steps, with no new parameter. Examples are the air density, the lift coefficient, the induced drag, thrust, power, rpm, torque, the motor's input power and efficiency, the duty, the controller loss, the range and the ambient temperature.
+- **measured**: the value is interpolated in measurements and is never extrapolated. These steps are the E387 profile drag from the tunnel data, the advance ratio and coefficients from a loaded propeller table, and the battery steps (the cell currents and the endurance), which come from the NASA RW3 discharge at 1.00 A.
+- **model**: an equation applied to earlier steps, with no new parameter. Examples are the air density, the lift coefficient, the induced drag, thrust, power, rpm, torque, the motor's input power and efficiency, the duty, the controller loss, the range and the ambient temperature. The profile drag is a model step when the section data is an imported polar: its source reads "Computed by <tool> <version> at Re …".
 - **assumed**: the step brings in an assumed parameter. These steps are the parasite drag, every step of the generic propeller, the motor current and voltage, the pack power, the bay heat and the peak bay temperature.
 
 A basis grades the step's own contribution, not its inputs. The endurance is labelled measured because the energy comes from a measured discharge, but the pack power it is integrated at rests on the assumed motor and controller. Read the table from the top: everything below the first assumed step depends on that assumption. The battery steps also carry an assumed cell resistance, which moves the measured 1.00 A voltage to another current. Their source says "measured at 1.00 A, corrected by an assumed resistance", and the correction vanishes at 1.00 A per cell.
@@ -26,11 +28,11 @@ Symbols: V true airspeed (m/s), ρ air density (kg/m³), q dynamic pressure (Pa)
 
 1. **Drag.** The wing study solves for level lift at each airspeed (`aero_lab.solve` with `balance_lift=True`), using the 1976 U.S. Standard Atmosphere at the wing's altitude. The [E387 wing study guide](aerodynamics-data.md) gives its equations and data.
    - q = ½ ρ V² (Pa), and the lift coefficient is C_L = m g / (q S), which is dimensionless.
-   - Profile drag D_p = q S c_d (N), where c_d is the measured E387 section drag at the wing's Reynolds number, interpolated between the tunnel runs.
+   - Profile drag D_p = q S c_d (N), where c_d is the measured E387 section drag at the wing's Reynolds number, interpolated between the tunnel runs. With an imported polar as the section data, c_d is the polar's computed drag, linear in angle at its single Reynolds number.
    - Induced drag D_i = q S C_L² / (π e AR) (N), from Prandtl's lifting line, where AR = S / c² is the aspect ratio and e the span efficiency.
    - Parasite drag D_x = q f (N), where f is the assumed parasite drag area (m²).
    - Level flight needs thrust T = D_p + D_i + D_x (N), and the power required is P_req = T V (W).
-   - The speed is refused when `solve` refuses it. This happens when the Reynolds number is outside the runs, when the root section's lift coefficient is beyond the lift data, or when the case is outside the study's range.
+   - The speed is refused when `solve` refuses it. This happens when the Reynolds number is outside the runs or more than 10 % from an imported polar's, when the root section's lift coefficient is beyond the lift data, or when the case is outside the study's range.
 2. **Propeller.** The advance ratio is J = V / (n D), which is dimensionless.
    - Thrust is T = ρ n² D⁴ C_T(J) (N), and shaft power is P_s = ρ n³ D⁵ C_P(J) (W).
    - With n = V / (J D), the thrust balance reads ρ V² D² C_T(J) / J² = T. It is bracketed between the propeller's knots and bisected. Where a table has several roots, the chain takes the highest J, which is the lowest rpm.
@@ -87,6 +89,7 @@ Measured:
 Not measured:
 
 - the induced drag, which uses lifting-line theory with the span-efficiency input;
+- the profile drag from an imported polar, which is computed;
 - the parasite drag and the generic propeller;
 - the motor, the controller and the cell resistance away from 1.00 A;
 - the bay temperature.
@@ -140,6 +143,12 @@ The pack delivers 66.25 W × 79.74 min = 88.1 Wh, slightly less than the 12 cell
 
 The sweep evaluates 11.5 to 21.5 m/s. At 11.0 m/s the root section would need a lift coefficient beyond the measured data, and the data end near 11.4 m/s for this mass. Above 21.5 m/s each cell would carry more than 4.0 A. The best endurance is **110.7 min at 11.5 m/s**, which covers 76.4 km. The best range is **76.7 km at 12.0 m/s**, in 106.6 min. The best-endurance speed is the slowest one evaluated, so the true optimum may be slower than the data reach. The card says so.
 
+## Worked example: an imported polar
+
+Import the XFOIL sample `examples/design-tools/e387-xfoil-polar-sample.txt` (Re 200,000) in the wing study and choose **Imported polar (computed)** under **Section data**. The default case at 15 m/s has Re 205,378, 2.7 % from the polar's. Its profile drag is 0.5656 N, labelled model, against the tunnel data's 0.7015 N, so the pack lasts 83.5 min and covers 75.1 km, against 79.7 min and 71.8 km.
+
+The sweep evaluates only 13.5 to 16.0 m/s, where the chord Reynolds number is within 10 % of 200,000; the refused speeds name both numbers. The best endurance is 99.6 min and the best range 80.7 km, both at 13.5 m/s, the slowest speed evaluated; the tunnel data give 92.8 min and 75.1 km there. The sample is synthetic, not XFOIL output, so these numbers show the method only.
+
 ## Why the best-endurance speed can differ from the minimum-power speed
 
 At constant pack power the endurance falls as the pack power rises, so the best-endurance speed is the speed of least pack power:
@@ -167,12 +176,14 @@ In the default case the propeller works near its best advance ratio, and both sp
 - Every step's value, its column name ending in its unit, such as `thrust_n`, `propeller_speed_rpm`, `endurance_min`, `range_km` and `peak_bay_temperature_c`. Coefficients and ratios have no unit, and efficiencies end in `_fraction`.
 - Every step's basis, in a column ending in `_basis`.
 - The case: altitude, chord, area, mass, span efficiency, parasite drag area, propeller name, basis, SHA-256 and diameter, motor, controller, cells, cell constants, cutoff and bay values, each name ending in its unit.
-- Provenance: the battery run and its SHA-256, the airfoil data SHA-256 and the Studio version.
+- The section data: `section_data` (the tunnel data or the imported polar), `airfoil_data_file`, `airfoil_data_sha256` of the data used, and `section_polar_reynolds`, blank for the tunnel data.
+- Provenance: the battery run and its SHA-256 and the Studio version.
 
 ## Validity limits
 
 - **Steady, level, unaccelerated flight in still air.** There is no climb, glide, turn, wind or reserve. The range is airspeed times endurance.
 - **The wing.** It covers only what the E387 wing study supports: Reynolds numbers 59,885 to 458,992, the root section inside the lift data, Mach below 0.3 and aspect ratio 4 to 25. The study's own limits apply: a rectangular, untwisted wing with one span efficiency, and no trim or tail drag beyond the parasite area.
+- **An imported polar.** One Reynolds number, used within 10 % of it and inside its angles, never extrapolated. It is computed, so the result carries the tool's transition model and Ncrit.
 - **The propeller.** It is used only inside its advance-ratio range. The generic propeller is a shape, not a propeller. Tables are interpolated linearly in J. There are no Reynolds-number or tip-Mach corrections.
 - **The motor and controller.** The motor is first order: constant K_v, I_0 and R_m, with no iron losses that grow with speed and no heating of the windings. The controller has a constant efficiency, and its duty is checked against the pack at its cutoff.
 - **The battery.**

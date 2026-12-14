@@ -17,6 +17,15 @@ DATA_DIR = Path(__file__).parent / "data" / "uiuc_e387"
 DATA_FILE = DATA_DIR / "E387C.DRG"
 DATA_URL = "https://m-selig.ae.illinois.edu/pd.html"
 ATMOS_URL = "https://ntrs.nasa.gov/citations/19770009539"
+# The section data of the wing study (roadmap 4.1 with 4.3): the bundled tunnel runs, or an imported XFOIL or XFLR5
+# polar. A polar is computed at one chord Reynolds number and is used only within POLAR_REYNOLDS_TOLERANCE of it,
+# a fraction; nothing is extrapolated in Reynolds number. Between the tunnel runs at Re 199,604 and 299,856 the
+# measured drag falls as Re^-0.36 on average over the 15 angles both runs share (Re^-0.02 to Re^-0.60), so a 10 %
+# mismatch moves the drag by about 4 % and at most about 7 %, within the tunnel interpolation's own hold-out
+# error (RMSE 8.7 %); docs/aerodynamics-data.md gives the numbers.
+TUNNEL_SECTION = "UIUC E387 tunnel data (measured)"
+IMPORTED_SECTION = "Imported polar (computed)"
+POLAR_REYNOLDS_TOLERANCE = 0.10
 
 
 @dataclass(frozen=True)
@@ -250,13 +259,14 @@ class OutsideData(ValueError):
     requested point, so it carries no coefficient or force for it.
     """
 
-    def __init__(self, message, reynolds, curve, bracket, alpha_deg, reynolds_range):
+    def __init__(self, message, reynolds, curve, bracket, alpha_deg, reynolds_range, polar=None):
         super().__init__(message)
         self.reynolds = reynolds              # the requested chord Reynolds number
         self.curve = curve                    # the polar to show
         self.bracket = bracket                # the tunnel runs behind it, as in WingResult
         self.alpha_deg = alpha_deg            # the requested effective angle; None when level-lift mode solves for it
-        self.reynolds_range = reynolds_range  # lowest and highest Reynolds number of the runs
+        self.reynolds_range = reynolds_range  # lowest and highest Reynolds number of the runs, or of the polar's tolerance
+        self.polar = polar                    # the imported polar shown instead of the runs, or None
         self.steep_ranges = steep_segments(curve)
 
     @property
@@ -343,6 +353,7 @@ class WingResult:
     loading: SpanLoading | None = None                  # lifting-line loading of this planform
     cl_max_data: float = float("nan")                   # highest lift coefficient of the curve
     end_of_data_speed_m_s: float = float("nan")         # level-lift speed that puts the root at cl_max_data
+    polar: object = None                                # the imported polar used as section data; None: the runs
 
     @property
     def usable_cl(self):
@@ -370,7 +381,28 @@ class WingResult:
         return next(((lo, hi) for lo, hi in self.steep_ranges if lo < alpha < hi), None)
 
 
-def solve(case: WingCase) -> WingResult:
+def imported_curve(polar, reynolds, alpha_deg=None):
+    """The section curve of an imported polar (polar_import.ImportedPolar) at a chord Reynolds number, or OutsideData.
+
+    The polar holds one Reynolds number; it is used only within POLAR_REYNOLDS_TOLERANCE of it and never
+    extrapolated. alpha_deg is the requested angle, for the refusal; None in level-lift mode.
+    """
+    curve = tuple(PolarPoint(p.alpha_deg, p.cl, p.cd) for p in polar.points)
+    low, high = (polar.reynolds * (1 - POLAR_REYNOLDS_TOLERANCE), polar.reynolds * (1 + POLAR_REYNOLDS_TOLERANCE))
+    if not low <= reynolds <= high:
+        raise OutsideData(
+            f"The wing's chord Reynolds number, {reynolds:,.0f}, is {abs(reynolds / polar.reynolds - 1):.1%} from the "
+            f"imported polar's Re {polar.reynolds:,.0f}, beyond the ±{POLAR_REYNOLDS_TOLERANCE:.0%} within which a "
+            f"polar computed at one Reynolds number is used ({low:,.0f} to {high:,.0f}). It is not extrapolated in "
+            f"Reynolds number: import a polar computed nearer Re {reynolds:,.0f}, or use the tunnel data.",
+            reynolds, curve, (), alpha_deg, (low, high), polar)
+    return curve
+
+
+def solve(case: WingCase, polar=None) -> WingResult:
+    """The wing at one flight condition. polar, an imported polar_import.ImportedPolar, replaces the tunnel runs as
+    the section data (roadmap 4.1 with 4.3); None keeps the runs. The lifting-line, root-section and end-of-data
+    logic is the same for both."""
     atm = atmosphere(case.altitude_m)
     if not all(isfinite(x) and x > 0 for x in (case.speed_m_s, case.chord_m, case.area_m2, case.mass_kg)):
         raise ValueError("Speed, chord, area and mass must be positive finite values.")
@@ -387,14 +419,23 @@ def solve(case: WingCase) -> WingResult:
     mach = case.speed_m_s / atm.sound_speed_m_s
     if mach >= .3:
         raise ValueError(f"Mach {mach:.3f} falls outside this low-speed model (M < 0.3).")
-    runs = tunnel_runs()
     requested_alpha = None if case.balance_lift else case.effective_alpha_deg
-    try:
-        curve, bracket = polar_curve(re_c, runs)
-    except ValueError as exc:  # with the runs read, only a Reynolds number outside them fails here
-        nearest = runs[0] if re_c < runs[0].reynolds else runs[-1]
-        raise OutsideData(str(exc), re_c, nearest.points, (nearest, nearest), requested_alpha,
-                          (runs[0].reynolds, runs[-1].reynolds)) from None
+    if polar is None:
+        runs = tunnel_runs()
+        reynolds_range = (runs[0].reynolds, runs[-1].reynolds)
+        try:
+            curve, bracket = polar_curve(re_c, runs)
+        except ValueError as exc:  # with the runs read, only a Reynolds number outside them fails here
+            nearest = runs[0] if re_c < runs[0].reynolds else runs[-1]
+            raise OutsideData(str(exc), re_c, nearest.points, (nearest, nearest), requested_alpha,
+                              reynolds_range) from None
+        in_data, branch = f"in the data at Re {re_c:,.0f},", "the measured rising branch"
+    else:
+        curve, bracket = imported_curve(polar, re_c, requested_alpha), ()
+        reynolds_range = (polar.reynolds * (1 - POLAR_REYNOLDS_TOLERANCE),
+                          polar.reynolds * (1 + POLAR_REYNOLDS_TOLERANCE))
+        in_data = f"in the imported polar, computed at Re {polar.reynolds:,.0f},"
+        branch = "the imported polar's rising branch"
     q = .5 * atm.density_kg_m3 * case.speed_m_s**2
     qs = q*case.area_m2
     weight = G*case.mass_kg
@@ -408,7 +449,7 @@ def solve(case: WingCase) -> WingResult:
             raise ValueError(
                 f"Level lift needs CL {target:.3f}. On a rectangular wing of aspect ratio {ar:.2f} the root section "
                 f"runs {loading.root_cl_ratio:.3f} times higher, at cl {target*loading.root_cl_ratio:.3f}, beyond the "
-                f"highest lift coefficient in the data at Re {re_c:,.0f}, {cl_max:.3f}. The root reaches the end of "
+                f"highest lift coefficient {in_data} {cl_max:.3f}. The root reaches the end of "
                 f"the data near {end_speed:.1f} m/s; at this speed the wing carries at most {qs*usable_cl/G:.2f} kg.")
         # Restrict the inverse to the rising branch up to the first lift peak.
         point = None
@@ -420,16 +461,18 @@ def solve(case: WingCase) -> WingResult:
                 point = section_point(curve, angle)
                 break
         if point is None:
-            raise ValueError(f"Level lift requires CL {target:.3f} outside the measured rising branch. Adjust speed, area or mass.")
+            raise ValueError(f"Level lift requires CL {target:.3f} outside {branch}. Adjust speed, area or mass.")
     else:
         try:
             point = section_point(curve, case.effective_alpha_deg)
         except ValueError as exc:  # an angle outside the polar's measured angles
-            raise OutsideData(str(exc), re_c, curve, bracket, requested_alpha,
-                              (runs[0].reynolds, runs[-1].reynolds)) from None
+            message = str(exc) if polar is None else (
+                f"Effective angle {case.effective_alpha_deg:.2f}° is outside the imported polar's computed angles, "
+                f"{curve[0].alpha_deg:g}° to {curve[-1].alpha_deg:g}°; it is not extrapolated.")
+            raise OutsideData(message, re_c, curve, bracket, requested_alpha, reynolds_range, polar) from None
     efficiency = pi*ar*case.span_efficiency
     induced_cd = point.cl ** 2 / efficiency
     return WingResult(atm, re_c, mach, q, ar, curve, bracket, point,
                       point.alpha_deg + degrees(point.cl/efficiency), induced_cd,
                       qs*point.cl, qs*point.cd, qs*induced_cd, weight, steep_segments(curve),
-                      loading, cl_max, end_speed)
+                      loading, cl_max, end_speed, polar)

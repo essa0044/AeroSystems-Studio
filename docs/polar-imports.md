@@ -2,7 +2,9 @@
 
 **Import polar…** in the Aerodynamics toolbar reads an XFOIL or XFLR5 polar file and draws it on the measured E387 chart as a violet dashed line, with its own legend entry. **Clear polar** removes it. The reader is `read_polar(raw, name)` in `aerostudio/polar_import.py`, and the comparison is `compare_with_tunnel()` in the same file.
 
-A computed polar is a model result, not a measurement. The overlay shows how far the model lies from the wind-tunnel polar; it does not say which of the two is right. The wing study and the endurance chain still use the tunnel data. Using an imported polar there is a later step.
+A computed polar is a model result, not a measurement. The overlay shows how far the model lies from the wind-tunnel polar; it does not say which of the two is right.
+
+Once a polar is imported, **Section data** appears beside **Import polar…**. Choosing **Imported polar (computed)** makes the wing study and the endurance chain use the polar instead of the tunnel data, within 10 % of its Reynolds number and inside its angles; the chain then labels the profile drag **model**, "Computed by XFOIL 6.99 at Re 200,000…". The [E387 wing study guide](aerodynamics-data.md#imported-polar-as-the-section-data) gives the rules and the reason for the tolerance, and the [endurance guide](endurance.md#worked-example-an-imported-polar) a worked example.
 
 ## Formats and sources
 
@@ -48,4 +50,4 @@ Both were computed by running `compare_with_tunnel()` on the sample files.
 
 - **flow5.** Its export format is unconfirmed, so no reader exists.
 - **NeuralFoil.** It has no file format of its own; it is a Python library that returns arrays.
-- Using an imported polar in the wing study or the endurance chain: a later step.
+- Blending two imported polars at different Reynolds numbers. One polar is used at a time, near its own Reynolds number.

@@ -5,7 +5,7 @@ import re
 import tempfile
 import unittest
 from dataclasses import replace
-from math import degrees, pi
+from math import degrees, isclose, pi, sqrt
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,13 +15,14 @@ from PySide6.QtCore import QPoint, QRectF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from aerostudio import __version__, aero_lab, charts
+from aerostudio import __version__, aero_lab, charts, polar_import
 from aerostudio.aero_lab import (OutsideData, WingCase, atmosphere, polar_curve, read_tunnel_runs,
                                  rectangular_wing_loading, section_point, solve, steep_segments, tunnel_runs)
 from aerostudio.aero_lab_panel import AeroLabPanel
 
 # A small drag-polar file in the UIUC layout of E387C.DRG, for the loader's malformed-file checks.
 # The SHA-256 of the bundled data file, which docs/aerodynamics-data.md quotes (review finding ENG-AERO-8).
+XFOIL_SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "design-tools" / "e387-xfoil-polar-sample.txt"
 E387C_SHA256 = "16a30226146ed17f3e3fe4e1da0a09266e54bb891d2347be7b8823558c492bfe"
 # The polar export's columns before ENG-AERO-8 added its provenance after them.
 EXPORT_COLUMNS = ["source", "section", "row_type", "reynolds", "q_pa", "altitude_m", "speed_m_s", "chord_m", "area_m2",
@@ -431,7 +432,8 @@ class WingStudyTests(unittest.TestCase):
                 with file.open(encoding="utf-8") as source:
                     reader = csv.DictReader(source)
                     rows = list(reader)
-            self.assertEqual(reader.fieldnames, EXPORT_COLUMNS + PROVENANCE_COLUMNS)
+            self.assertEqual(reader.fieldnames,
+                         EXPORT_COLUMNS + PROVENANCE_COLUMNS + ["section_data", "section_polar_reynolds"])
             self.assertEqual(len(rows), len(result.curve) + 1)
             atm = result.atmosphere
             for row in rows:
@@ -440,6 +442,8 @@ class WingStudyTests(unittest.TestCase):
                                   result.aspect_ratio])
                 self.assertEqual([row[name] for name in PROVENANCE_COLUMNS[6:]],
                                  ["199604", "299856", __version__, "E387C.DRG", E387C_SHA256])
+                self.assertEqual((row["section_data"], row["section_polar_reynolds"]),
+                                 ("UIUC E387 tunnel data (measured)", ""))
                 alpha, cl = float(row["sample_alpha_deg"]), float(row["section_cl"])
                 self.assertAlmostEqual(float(row["geometric_alpha_deg"]), alpha + degrees(cl / (pi * 10 * 0.85)),
                                        places=12)
@@ -732,3 +736,127 @@ class GuardAndDerivedQuantityTests(unittest.TestCase):
                 text = (aero_lab.DATA_DIR / name).read_text(encoding="latin-1")
                 self.assertTrue(text.strip())
                 self.assertIn(phrase, text)
+
+
+class ImportedSectionTests(unittest.TestCase):
+    """Roadmap 4.1 with 4.3: an imported XFOIL or XFLR5 polar as the wing study's section data."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.polar = polar_import.load_polar(XFOIL_SAMPLE)  # XFOIL 6.99 at Re 200,000, -5 to 12 deg
+
+    def assertClose(self, a, b):
+        self.assertTrue(isclose(a, b, rel_tol=1e-12), f"{a!r} != {b!r}")
+
+    def speed_for(self, reynolds_ratio):
+        """The airspeed that puts the default wing's chord Reynolds number at this ratio of the polar's."""
+        atm = atmosphere(0)
+        return reynolds_ratio * self.polar.reynolds * atm.viscosity_pa_s / (atm.density_kg_m3 * 0.20)
+
+    def test_tunnel_results_are_unchanged(self):
+        # The solver's values before the section-data choice existed: the tunnel path must not move.
+        r = solve(WingCase())
+        for value, before in zip((r.lift_n, r.profile_drag_n, r.induced_drag_n, r.geometric_alpha_deg,
+                                  r.end_of_data_speed_m_s),
+                                 (42.16671232490483, 0.7587904000359885, 1.2078752287238828, 5.641250858047152,
+                                  11.304941911432135)):
+            self.assertClose(value, before)
+        level = solve(WingCase(speed_m_s=12, balance_lift=True)).operating_point
+        for value, before in zip((level.alpha_deg, level.cl, level.cd),
+                                 (6.187714849127805, 0.9728819300503281, 0.016600103290793308)):
+            self.assertClose(value, before)
+        self.assertEqual(solve(WingCase(), None), r)
+        self.assertIsNone(r.polar)
+        self.assertEqual([run.reynolds for run in r.bracket], [199604, 299856])
+
+    def test_solve_takes_the_section_curve_from_the_polar(self):
+        r = solve(WingCase(), self.polar)  # 15 m/s: Re 205,378, 2.7 % above the polar's 200,000
+        tunnel = solve(WingCase())
+        self.assertIs(r.polar, self.polar)
+        self.assertEqual(r.bracket, ())
+        self.assertEqual([(p.alpha_deg, p.cl, p.cd) for p in r.curve],
+                         [(p.alpha_deg, p.cl, p.cd) for p in self.polar.points])
+        self.assertEqual(r.operating_point, section_point(r.curve, 4.0))
+        self.assertClose(r.profile_drag_n, r.q_pa * 0.40 * r.operating_point.cd)
+        self.assertEqual((r.reynolds, r.q_pa, r.aspect_ratio, r.loading),
+                         (tunnel.reynolds, tunnel.q_pa, tunnel.aspect_ratio, tunnel.loading))
+        self.assertEqual(r.cl_max_data, max(p.cl for p in self.polar.points))
+        self.assertEqual(r.steep_ranges, steep_segments(r.curve))
+        level = solve(WingCase(balance_lift=True), self.polar)  # the same rising-branch inverse and root limit
+        self.assertAlmostEqual(level.lift_n, level.weight_n, places=9)
+        self.assertClose(level.end_of_data_speed_m_s,
+                         sqrt(2 * level.weight_n / (level.atmosphere.density_kg_m3 * 0.40 * level.usable_cl)))
+
+    def test_reynolds_number_outside_the_tolerance_is_refused_naming_both(self):
+        self.assertEqual(aero_lab.POLAR_REYNOLDS_TOLERANCE, 0.10)
+        for ratio in (0.901, 1.099):
+            self.assertIs(solve(WingCase(speed_m_s=self.speed_for(ratio)), self.polar).polar, self.polar)
+        for ratio in (0.899, 1.101):
+            with self.subTest(ratio=ratio), self.assertRaises(OutsideData) as caught:
+                solve(WingCase(speed_m_s=self.speed_for(ratio)), self.polar)
+            message, refused = str(caught.exception), caught.exception
+            self.assertIn(f"{refused.reynolds:,.0f}", message)
+            self.assertIn("Re 200,000", message)
+            self.assertIn("not extrapolated", message)
+            self.assertIs(refused.polar, self.polar)
+            self.assertTrue(refused.reynolds_outside)
+            self.assertEqual([round(value, 6) for value in refused.reynolds_range], [180000, 220000])
+            self.assertEqual(refused.bracket, ())
+
+    def test_an_angle_or_lift_outside_the_polar_is_refused(self):
+        with self.assertRaises(OutsideData) as caught:
+            solve(WingCase(effective_alpha_deg=12.5), self.polar)
+        self.assertIn("imported polar", str(caught.exception))
+        self.assertFalse(caught.exception.reynolds_outside)
+        self.assertEqual(caught.exception.alpha_deg, 12.5)
+        r = solve(WingCase(), self.polar)
+        heavy = 1.02 * r.usable_cl * r.q_pa * 0.40 / aero_lab.G
+        with self.assertRaisesRegex(ValueError, "imported polar") as caught:
+            solve(WingCase(mass_kg=heavy, balance_lift=True), self.polar)
+        self.assertIn("root section", str(caught.exception))
+
+    def test_section_data_choice_appears_with_an_imported_polar(self):
+        app = QApplication.instance() or QApplication([])
+        panel = AeroLabPanel()
+        try:
+            panel.show()
+            app.processEvents()
+            self.assertFalse(panel.section.isVisibleTo(panel))
+            tunnel = panel.result
+            with patch.object(QFileDialog, "getOpenFileName", return_value=(str(XFOIL_SAMPLE), "")):
+                panel.import_polar.click()
+            self.assertTrue(panel.section.isVisibleTo(panel))
+            self.assertEqual([panel.section.itemText(i) for i in range(panel.section.count())],
+                             ["UIUC E387 tunnel data (measured)", "Imported polar (computed)"])
+            self.assertEqual(panel.result, tunnel)  # importing alone changes nothing
+            panel.endurance.chain_speed.setValue(15.0)  # 11.5 m/s, the tunnel's best, is outside the polar
+            panel.section.setCurrentIndex(1)
+            polar = panel.plot.imported
+            self.assertIs(panel.result.polar, polar)
+            self.assertIn("imported polar", panel.legend.text())
+            drag = panel.endurance.chain.step("Wing profile drag")
+            self.assertEqual(drag.basis, "model")
+            self.assertTrue(drag.source.startswith("Computed by XFOIL 6.99 at Re 200,000"), drag.source)
+            with tempfile.TemporaryDirectory() as directory:
+                file = Path(directory) / "polar.csv"
+                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(file), "")):
+                    panel.export.click()
+                with file.open(encoding="utf-8") as source:
+                    rows = list(csv.DictReader(source))
+            self.assertEqual({row["section_data"] for row in rows}, {"Imported polar (computed)"})
+            self.assertEqual({(row["data_file"], row["data_sha256"], row["section_polar_reynolds"]) for row in rows},
+                             {(XFOIL_SAMPLE.name, polar.sha256, "200000.0")})
+            self.assertEqual({(row["lower_run_reynolds"], row["upper_run_reynolds"]) for row in rows}, {("", "")})
+            self.assertTrue(rows[0]["source"].startswith("XFOIL 6.99"))
+            panel.inputs["speed_m_s"].setValue(17)  # Re 232,762: outside the polar's tolerance
+            self.assertIsNone(panel.result)
+            self.assertIn("Re 200,000", panel.condition.text())
+            self.assertIn("200,000", panel.plot.note())
+            panel.plot.grab()
+            panel.clear_polar.click()
+            self.assertFalse(panel.section.isVisibleTo(panel))
+            self.assertEqual(panel.section.currentIndex(), 0)
+            self.assertIsNone(panel.result.polar)
+            self.assertEqual(panel.endurance.chain.step("Wing profile drag").basis, "measured")
+        finally:
+            panel.close()

@@ -201,6 +201,7 @@ class EnduranceCard(QWidget):
     def __init__(self, wing, parent=None):
         super().__init__(parent)
         self.wing = _flight_independent(wing)
+        self.section_polar = None  # the wing study's imported polar when its Section data chooses it
         self.result = self.chain = None
         self.propellers = [None]  # one per propeller_choice item; None is the assumed generic propeller
         self.inputs = {}
@@ -301,14 +302,16 @@ class EnduranceCard(QWidget):
         self.show_best()
 
     def case(self):
-        return endurance.EnduranceCase(wing=self.wing, propeller=self.propellers[self.propeller_choice.currentIndex()],
+        return endurance.EnduranceCase(wing=self.wing, section_polar=self.section_polar,
+                                       propeller=self.propellers[self.propeller_choice.currentIndex()],
                                        **{name: spin.value() for name, spin in self.inputs.items()})
 
-    def set_wing(self, wing):
-        """Follow the wing study's inputs. Its own airspeed, angle and mode leave the card unchanged."""
+    def set_wing(self, wing, section_polar=None):
+        """Follow the wing study's inputs and section data. Its own airspeed, angle and mode leave the card
+        unchanged."""
         wing = _flight_independent(wing)
-        if wing != self.wing:
-            self.wing = wing
+        if wing != self.wing or section_polar is not self.section_polar:
+            self.wing, self.section_polar = wing, section_polar
             self.update_sweep()
 
     def show_best(self):

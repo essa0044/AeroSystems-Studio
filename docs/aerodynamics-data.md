@@ -30,8 +30,26 @@ At Re 199,604 and α 4.15°, tunnel run CL02134 reports cₗ = 0.779 and cᵈ = 
 
 The plot displays original measurements as open circles and the interpolated curve as a line. Click the curve to evaluate an angle; a click beyond the measured angles picks the nearest one. The drag axis starts at zero, because a drag coefficient is never negative. CSV export includes the case inputs, interpolated curve nodes, lift and both drag contributions. Each row also records where its numbers come from, and each column name ends in its unit: the row's geometric angle (`geometric_alpha_deg`), air density (`air_density_kg_m3`), dynamic viscosity (`dynamic_viscosity_pa_s`) and temperature (`temperature_k`). The Mach number and aspect ratio (`mach_number`, `aspect_ratio`) and the Reynolds numbers of the two tunnel runs blended for the curve (`lower_run_reynolds`, `upper_run_reynolds`) are dimensionless; the two runs are the same when the case matches a run exactly. The last columns give the Studio version, the data file and its SHA-256. A teammate can use the original rows above to perform an independent comparison.
 
+## Imported polar as the section data
+
+While an XFOIL or XFLR5 polar is imported ([Polar imports](polar-imports.md)), **Section data** appears beside **Import polar…**. It chooses what the study and the endurance card use: **UIUC E387 tunnel data (measured)**, the default, or **Imported polar (computed)**. **Clear polar** and **Reset** return to the tunnel data.
+
+With the imported polar, `aero_lab.solve(case, polar)` takes cₗ and cᵈ from the polar's points, piecewise linearly in angle, at the polar's single Reynolds number. Nothing is interpolated or extrapolated in Reynolds number. The study refuses, naming the numbers:
+
+- a chord Reynolds number more than 10 % from the polar's (`POLAR_REYNOLDS_TOLERANCE`); the message gives both and the band, such as 180,000 to 220,000 for a polar at 200,000;
+- an effective angle outside the polar's computed angles;
+- in level-lift mode, a lift coefficient outside the polar's rising branch, or a root section beyond the polar's highest cₗ.
+
+The lifting-line loading, the root-section limit, the end-of-data speed and the shading of steep segments work as with the tunnel data, on the polar's points. With the tunnel data every result is unchanged, and a test pins them.
+
+**Why ±10 %.** Between the tunnel runs at Re 199,604 and 299,856 the measured drag falls as Re^−0.36 on average over the 15 angles both runs share, from Re^−0.02 to Re^−0.60. A 10 % mismatch therefore moves the drag by about 4 %, and by at most about 7 % (0.9^−0.60 = 1.065). That is inside the tunnel interpolation's own hold-out error above (RMSE 8.7 % with the run at 199,604 held out). A wider band would let the Reynolds-number mismatch dominate; a narrower one would leave a polar usable at almost no airspeed.
+
+The chart's title reads **Imported section polar (computed)**. Its teal line is the polar the study uses, under the violet dashed overlay of the same polar, and no tunnel runs are drawn. **Export polar CSV…** says which section data was used: `section_data` gives the choice and `section_polar_reynolds` the polar's Reynolds number. With the polar, `source` names the tool and version, `section` the airfoil, `data_file` and `data_sha256` the polar file, and `lower_run_reynolds` and `upper_run_reynolds` are blank.
+
+For example, the default case at 15 m/s has Re 205,378, 2.7 % above the 200,000 of the XFOIL sample `examples/design-tools/e387-xfoil-polar-sample.txt`. With that polar at 4° the wing carries 41.14 N and has 0.5909 N of profile drag and 1.74 N of wing drag, against 42.17 N, 0.7588 N and 1.97 N with the tunnel data. The sample is synthetic, so these numbers show the method only.
+
 ## Electric endurance
 
-The **Electric endurance chain** card below the wing study flies this wing in level flight through a propeller, a motor, a controller and a pack of measured 18650 cells. It reports endurance and range against airspeed. It reads the study's altitude, chord, area, mass and span efficiency and calls the same level-lift solve at each airspeed, so a speed the study refuses is refused there too. The card does not change the study's results. The [endurance guide](endurance.md) gives its equations, assumptions, worked example and limits.
+The **Electric endurance chain** card below the wing study flies this wing in level flight through a propeller, a motor, a controller and a pack of measured 18650 cells. It reports endurance and range against airspeed. It reads the study's altitude, chord, area, mass, span efficiency and section data and calls the same level-lift solve at each airspeed, so a speed the study refuses is refused there too. The card does not change the study's results. The [endurance guide](endurance.md) gives its equations, assumptions, worked example and limits.
 
 Computed XFOIL and XFLR5 polars can be overlaid on the measured chart and compared with it: see [Polar imports](polar-imports.md).

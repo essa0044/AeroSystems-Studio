@@ -14,7 +14,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea
 
-from aerostudio import endurance
+from aerostudio import endurance, polar_import
 from aerostudio.aero_lab import G, WingCase, atmosphere, solve
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.endurance import (
@@ -24,6 +24,7 @@ from aerostudio.endurance import (
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "propellers" / "synthetic-12x8-uiuc-format.txt"
+XFOIL_SAMPLE = ROOT / "examples" / "design-tools" / "e387-xfoil-polar-sample.txt"
 HEADER = b"   J       CT       CP       eta\n"
 ROWS = (b"0.2000   0.1000   0.0500   0.4000\n"
         b"0.4000   0.0800   0.0450   0.7111\n"
@@ -322,6 +323,42 @@ class ChainTests(unittest.TestCase):
         self.assertEqual(quoted[:2], ["110.7 min", "76.7 km"])
         for text in quoted:
             self.assertIn(text, guide)
+
+    def test_default_results_are_unchanged(self):
+        # The chain's values before the section-data choice existed.
+        result = chain(EnduranceCase(), 15.0)
+        for name, before in (("Endurance", 79.74179567822972), ("Range", 71.76761611040676),
+                             ("Peak bay temperature", 26.22758094866827), ("Wing profile drag", 0.7014538357664551)):
+            self.assertAlmostEqual(result.value(name) / before, 1, places=12)
+        self.assertEqual(chain(EnduranceCase(section_polar=None), 15.0), result)
+
+    def test_an_imported_polar_makes_the_profile_drag_a_model_step(self):
+        polar = polar_import.load_polar(XFOIL_SAMPLE)
+        tunnel, computed = chain(EnduranceCase(), 15.0), chain(EnduranceCase(section_polar=polar), 15.0)
+        step = computed.step("Wing profile drag")
+        self.assertEqual(step.basis, "model")
+        self.assertTrue(step.source.startswith("Computed by XFOIL 6.99 at Re 200,000"), step.source)
+        self.assertIn(polar.sha256[:12], step.source)
+        self.assertEqual(tunnel.step("Wing profile drag").basis, "measured")
+        self.assertIn("UIUC E387 tunnel data", tunnel.step("Wing profile drag").source)
+        self.assertEqual([s.basis for s in computed.steps if s.name != "Wing profile drag"],
+                         [s.basis for s in tunnel.steps if s.name != "Wing profile drag"])
+        wing = solve(WingCase(balance_lift=True), polar)
+        self.assertAlmostEqual(step.value, wing.profile_drag_n, places=12)
+        case = EnduranceCase(section_polar=polar)
+        result = sweep(case)
+        flown = [point.speed_m_s for point in result.points if point.chain]
+        self.assertEqual((min(flown), max(flown)), (13.5, 16.0))  # Re within 10 % of 200,000
+        refused = next(point for point in result.points if point.speed_m_s == 13.0)
+        self.assertTrue(refused.outside)
+        self.assertIn("Re 200,000", refused.refusal)
+        for case, section, file, sha in ((case, "Imported polar (computed)", XFOIL_SAMPLE.name, polar.sha256),
+                                         (EnduranceCase(), "UIUC E387 tunnel data (measured)", "E387C.DRG", None)):
+            rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [15.0])).splitlines()))
+            self.assertEqual((rows[0]["section_data"], rows[0]["airfoil_data_file"]), (section, file))
+            if sha:
+                self.assertEqual(rows[0]["airfoil_data_sha256"], sha)
+                self.assertEqual(rows[0]["wing_profile_drag_n_basis"], "model")
 
     def test_sweep_csv_has_units_in_every_numeric_header(self):
         case = EnduranceCase()
