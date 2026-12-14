@@ -5,6 +5,8 @@ The **Survey mission** section of the **Survey flight** workspace plans a lawnmo
 - Model: `aerostudio/survey_mission.py` (`plan_mission()`, `fly_mission()`, `legs_csv()`, `read_legs_csv()`).
 - Lines reuse `aerostudio/survey.py` through `survey.lane_velocity()` and `survey.wind_mps()`. The lane experiment's results and `WIND_LAW_VERSION` are unchanged.
 - Panel: the Survey mission section of `aerostudio/survey_panel.py`, below the lane experiment's telemetry.
+- Flight logs: `compare_log()`, `plan_frame()`, `log_comparison_csv()` in the same module set a log's measured GPS fixes, read by `measured_import.import_file()`, beside the plan and the simulated flight ([below](#compare-with-a-flight-log)).
+- Scenario files: `mission_settings()`, `mission_case_from_settings()` and `anchor_from_settings()` ([below](#scenario-files)).
 - Tests: `tests/test_survey_mission.py` (model) and `MissionPanelTests` in `tests/test_survey_panel.py`.
 
 ## Use it
@@ -16,6 +18,9 @@ The **Survey mission** section of the **Survey flight** workspace plans a lawnmo
 5. The legs table lists each line and turn with its direction, ground speed, distance, time, mean power, energy and peak cross-track error, followed by a **Total** row. **Export legs CSV…** saves the legs. The columns are listed [below](#csv-columns).
 
 Changing any input clears the flight, so the summary, table and CSV always match the inputs shown.
+
+6. **Compare with flight log…** under the legs table loads a GPS track and sets it beside the plan and the simulated flight (flying the mission first if needed). The panel names the file and its SHA-256, and states that the positions are measured GPS fixes while the plan and the simulated flight are a model. The plan view draws the logged track as a white dotted line, with a legend entry, broken where the log has a dropout. A summary gives the logged and simulated coverage, and a table gives, per line, the simulated and logged cross-track error and time on the line. **Export log comparison CSV…** saves it. A changed input clears the comparison but keeps the log, and **Fly mission** compares it again.
+7. The **Scenario** menu's **Save survey scenario…** and **Open survey scenario…** keep the mission inputs and the anchor with the lane experiment ([below](#scenario-files)).
 
 ## The model
 
@@ -115,6 +120,48 @@ The legs can be checked by hand:
 
 The tests require agreement within 0.5 %.
 
+## Scenario files
+
+**Save survey scenario…** writes schema 3: the lane experiment as before (`studio_version`, `model`, `case`, `baseline`, `expected`), and
+- `mission`: every input of the section by its `MissionCase` name: `area_width_m`, `area_length_m`, `line_heading_deg` (true), `height_above_ground_m`, `cross_track_fov_deg`, `sidelap_percent`, `airspeed_mps` (true airspeed), `max_bank_deg`, `wind` and `strategy` (names as in the lab's menus), `cruise_power_w` and `induced_drag_fraction` (kᵢ);
+- `mission_anchor`: `{"latitude_deg": …, "longitude_deg": …}`, north and east positive, or `null` while no anchor is set.
+
+**Open survey scenario…** restores them and closes a loaded flight log. Schema 1 and 2 files, which have no mission inputs, still open: the section returns to its defaults with no anchor. Every value must fit the section's spin boxes: their limits (`INPUT_RANGES`; headings from 0 to 359.9°) and decimals (whole metres for the area and whole watts, 2 decimals for kᵢ, 1 for the rest, 7 for the anchor). A refusal names the field and keeps the run shown, for example "Could not open scenario. Survey mission input mission.area_width_m (Area width) must be between 50 and 2,000 m; it is 10.0." A plan that the model refuses (too many lines, a wind at the airspeed) still opens, and the section explains it as it does for typed inputs.
+
+## Compare with a flight log
+
+**Anchoring and frame.** The plan lives on a flat local frame: across from the area's left edge facing the line heading, along from its start edge. The **anchor** is the latitude and longitude of that frame's origin, the area's start-left corner: on the start edge, at the left edge facing the line heading, so the south-west corner for lines heading 000° true and the north-west corner for 090°. The first log loaded sets the anchor to the log's origin (for GPX, its first fix), so the track appears near the area; enter the corner's own position when the log starts elsewhere. Editing the anchor compares again at once. Each fix's east and north from the log's origin, as the importer gives them, are moved by `measured_import.east_north()` from the anchor to the log's origin, then turned by the line heading ψ: across = e cos ψ − n sin ψ, along = e sin ψ + n cos ψ. The comparison reads the signals `east_m` and `north_m` and the metadata `origin_latitude_deg` and `origin_longitude_deg`, whatever the file format.
+
+**Lines.** A fix belongs to the nearest planned line when it lies within half the line spacing of it and between the line's run-in start and run-out end, as the dashed lines are drawn. Its cross-track error is its distance across from the line, positive right of the planned direction of flight. Per line, the table gives the logged maximum and RMS of that error, the logged mean (the bias), and the time on the line, the sum of the intervals between consecutive fixes on it, beside the simulated line's own maximum, RMS and time over the same length. A dropout on a line still counts as time on it.
+
+**Coverage.** The plan's footprint F is swept along the fixes on each line between the capture margins, square to the logged track: GPS fixes carry no yaw, so crab is unknown. It is not swept across a dropout, an interval longer than 3 times the log's median interval (`LOG_DROPOUT_FACTOR`). The swept quadrilaterals between consecutive fixes go through the same raster as the simulated flight (`_coverage()`), which gives coverage, gap area, the largest gap and the achieved sidelap.
+
+**Refusals.** A file with no `east_m` and `north_m` signals, such as a bench CSV ("… has no position signals (east_m and north_m) …"); positions without an origin; a log with no fix inside the area with this anchor ("… lies entirely outside the survey area: … its nearest fix is 111,195 m from the area. Check the anchor …"); and a log with fewer than 10 fixes on the planned lines ("… is too short to assess: 5 of its 5 fixes lie on the planned lines …").
+
+**Export.** **Export log comparison CSV…** writes one row per line, then a row `all` for every line pooled, with the coverage: `line_number`, `logged_fixes_count`, then simulated and logged pairs of `max_cross_track_m`, `rms_cross_track_m`, `mean_cross_track_m`, `time_on_line_s`, `coverage_percent`, `gap_area_m2`, `largest_gap_m2`, `sidelap_min_percent` and `sidelap_mean_percent` (the coverage columns only on `all`). Numbers keep every digit; blank means none.
+
+## Worked example: the sample log
+
+`examples/measured/survey-mission-flown.gpx` is synthetic, written for Studio, not a recorded flight. It flies the section's default plan 3 m right of each line, from the run-in start to the run-out end at 24.27 m/s over the ground (√(25² − 6²), crabbing into the steady crosswind), with simple U-turns at 25 m/s and one fix a second. Five fixes are missing on line 3 near the middle of the area: a 6 s dropout. Its plan origin, the south-west corner, is 45.0000000° N, 30.0000000° W, as the file's description says. The positions were computed through the inverse of Studio's projection chain, so the bias is exact to the 8 decimals written.
+
+1. With the defaults, press **Compare with flight log…** and choose the file. The anchor becomes the first fix, 44.9944618°, −29.9989894°, which is the start of line 1's run-in, so the track appears 615 m too far along and 80 m to the left (logged maximum 80.3 m).
+2. Enter the anchor 45.0000000 and −30.0000000. The panel then shows:
+
+| Line | Fixes | Simulated max (m) | Logged max (m) | Simulated RMS (m) | Logged RMS (m) | Logged mean (m) | Simulated time (s) | Logged time (s) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 92 | 24.2 | 3.0 | 8.6 | 3.0 | +3.0 | 92.1 | 91.0 |
+| 2 | 92 | 157.0 | 3.0 | 60.8 | 3.0 | +3.0 | 93.9 | 91.0 |
+| 3 | 87 | 124.7 | 3.0 | 46.2 | 3.0 | +3.0 | 95.2 | 91.0 |
+| 4 | 92 | 124.3 | 3.0 | 46.0 | 3.0 | +3.0 | 95.2 | 91.0 |
+| 5 | 92 | 124.6 | 3.0 | 46.2 | 3.0 | +3.0 | 95.2 | 91.0 |
+| All lines | 455 | 157.0 | 3.0 | 45.1 | 3.0 | +3.0 | 471.7 | 455.0 |
+
+- **Bias:** every fix on a line is 3.000 m right of it (within 0.4 mm of rounding), so the maximum, RMS and mean are all 3.0 m.
+- **Time:** each line is 2,230.94 m, which takes 91.92 s at 24.27 m/s. Its 92 fixes span 91 s, because the first and last fall inside the line's ends. Line 3 keeps 91 s over its dropout.
+- **Coverage:** logged 98.2 % with one gap of 14,308 m², against the simulated 100.0 % with no gaps. Only line 3 covers the strip from line 2's swath edge (238.34 − 3 + 115.47 = 350.81 m) to line 4's (561.66 + 3 − 115.47 = 449.19 m), 98.4 m wide. The dropout leaves it open for 6 s × 24.27 m/s = 145.6 m: 98 × 146 one-metre cells, 14,308 m², and 1 − 14,308 / 800,000 = 98.21 %.
+- **Sidelap:** logged minimum 27.4 %, mean 30.1 %; simulated 15.7 % and 27.6 %. Lines 3 and 4 are flown in opposite directions, so a bias to the right moves them 6 m closer together in overlap terms: (69.28 − 6) / 230.94 = 27.40 %. Lines 1 and 2 gain the same 6 m (32.6 %), and neighbours flown the same way keep 30.0 %.
+- **Why the model is worse here:** the model's turns are fixed manoeuvres in the air mass with no position feedback, so each line starts off the line by the turn's drift in the 6 m/s wind (157 m for line 2, after the longest turn), and line tracking removes it in the run-in. The sample holds every line from the run-in start, as an autopilot with position feedback would. Its crab is unknown to the comparison, so its footprint is square to the track, while the model's turns with the crab and loses sidelap.
+
 ## CSV columns
 
 `leg_number`, `kind` (`Line` or `Turn`), `line_number` (the line flown, or the line a turn leads to), `direction` (a line's heading such as `090°`, or a turn such as `U-turn left`), `heading_deg`, `ground_speed_mps`, `ground_distance_m`, `time_s`, `mean_power_w`, `energy_wh` and `peak_cross_track_m` (empty for turns). Every physical column names its unit. Numbers keep every digit, so `read_legs_csv()` reads a file back to the same legs. Totals are sums of the columns.
@@ -128,7 +175,7 @@ The tests require agreement within 0.5 %.
 - The wind fields are the lab's prescribed fields, centred on the area. A field whose peak is not below the airspeed is refused.
 - The power figures are assumptions. Turn power follows only the induced-drag growth with n²; there is no propulsion, payload or battery model.
 - At most 60 lines. Every input has the limits listed in `survey_mission.INPUT_RANGES`, which the panel's spin boxes share.
-- Survey scenario files save the lane experiment only, not the mission inputs.
+- Flight-log comparison: GPS fixes carry the receiver's error, typically a few metres for a standalone receiver, which is the size of the bias in the sample: treat cross-track differences of that order with care, and know your receiver. The footprint uses the plan's height above ground: there is no height-above-ground correction from the logged altitude or terrain. Positions use a local plane (`measured_import.east_north()`), exact at its origin; chaining the anchor's plane and the log's moves points by a few centimetres over a 1 km area. Crab is unknown from fixes, so the logged footprint is square to the track. Only fixes within half the line spacing count, so a log's run-in errors beyond that are left out, while the simulated values cover the whole line.
 
 ## What the tests check
 
@@ -142,7 +189,12 @@ The tests require agreement within 0.5 %.
 - the total energy equals the sum of the legs, and also the line energy plus the turn energy;
 - a line reproduces the survey lab's lane sample by sample;
 - the legs CSV round-trips, with units in its headers;
-- bad inputs are refused with plain messages.
+- bad inputs are refused with plain messages;
+- scenario `mission` settings round-trip, and every refusal names its field; the anchor settings;
+- the anchor math: east_north() from the anchor to the log's origin, then the turn by the line heading;
+- a track exactly on the plan gives zero cross-track error and the plan's coverage, the same raster cell for cell;
+- the sample gives its 3 m bias on every line, its dropout's gap and sidelap, and a CSV with units in its headers;
+- each refusal: no position signals, no origin, entirely outside the area, too short.
 
 `MissionPanelTests` in `tests/test_survey_panel.py`:
 - fly a mission from the panel and check the summary, the legs table with its Total row, the plan view and the CSV export;
@@ -150,4 +202,7 @@ The tests require agreement within 0.5 %.
 - gaps are highlighted on the plan view, and the whole-flight view includes the run-ins;
 - the spin boxes share the model's limits;
 - an impossible plan explains itself and disables **Fly mission**;
-- the section fits the narrowest page.
+- the section fits the narrowest page;
+- scenario files keep the mission inputs and the anchor, refusals name the field, and every `examples/survey-*.json` and a schema 2 file load as before, with the default mission;
+- **Compare with flight log…** loads the sample, sets the anchor from the first log, names the file and SHA-256, draws the track with its legend entry, fills the table and exports the CSV; a changed input clears the comparison and **Fly mission** compares again;
+- each refusal explains itself in the panel, and the comparison does not widen the page beyond its other cards.

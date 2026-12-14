@@ -43,15 +43,30 @@ Energy. E = P t. Lines and the straight part of a turn use the cruise power. Arc
 use P = P_cruise (1 + k_i (n^2 - 1)) with n = 1 / cos(phi_max): at the same airspeed the induced
 drag, a share k_i of the cruise drag, grows with n^2. Cruise power and k_i are assumptions entered
 by the user, not data of a particular aircraft.
+
+Flight logs. compare_log() sets a log's measured position fixes beside the plan and the simulated
+flight. The anchor is the latitude and longitude of the plan's origin: the area's start-left corner
+(across 0, along 0), which is the south-west corner for lines heading 000 deg true. Each fix's east
+and north from the log's origin are moved by measured_import.east_north() from the anchor to that
+origin, then turned by the line heading into across and along. A fix belongs to the nearest planned
+line when it lies within half the line spacing of it and between the line's run-in start and
+run-out end; per line the logged maximum, RMS and mean cross-track error (right of the planned
+direction positive) and the time between consecutive fixes on the line stand beside the simulated
+line's. Coverage sweeps the plan's footprint along the fixes on each line, between the capture
+margins, square to the logged track (GPS fixes carry no yaw, so crab is unknown), and does not sweep
+across a dropout: an interval over LOG_DROPOUT_FACTOR times the log's median interval. Then the
+same raster as the simulated flight gives coverage, gaps and achieved sidelap. The footprint keeps
+the plan's height above ground: logged altitude is not used.
 """
 
 import csv
 import io
-from dataclasses import dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields
 from math import acos, ceil, cos, degrees, fsum, hypot, isfinite, pi, radians, sin, sqrt, tan
 
 import numpy as np
 
+from .measured_import import east_north
 from .survey import (
     LINE_TRACKING_STEP_S,
     STEP_S,
@@ -510,6 +525,8 @@ def _coverage(plan, swaths):
         left, right = np.full(ny, np.inf), np.full(ny, -np.inf)
         np.minimum.at(left, rows, places)
         np.maximum.at(right, rows, places)
+        if number in edges:  # a logged line can have several swaths, split by dropouts
+            left, right = np.minimum(left, edges[number][0]), np.maximum(right, edges[number][1])
         edges[number] = (left, right)
     covered = np.cumsum(count[:, :nx], axis=1) > 0
     overlaps = []
@@ -601,3 +618,265 @@ def read_legs_csv(text) -> tuple[MissionLeg, ...]:
         legs.append(MissionLeg(int(number), kind, int(line), direction, *map(float, values),
                                float(peak) if peak else None))
     return tuple(legs)
+
+
+# Survey scenario files (survey_panel's Save survey scenario…) keep the mission inputs as `mission`.
+MISSION_CHOICES = {"wind": WINDS, "strategy": STRATEGIES}
+MISSION_LABELS = {name: label for name, label, *_ in INPUT_RANGES} | {
+    "line_heading_deg": "Line heading", "wind": "Wind field", "strategy": "Steering on lines"}
+
+
+def mission_settings(case: MissionCase) -> dict:
+    """A mission case as a scenario file's `mission` object."""
+    return asdict(case)
+
+
+def mission_case_from_settings(settings) -> MissionCase:
+    """The MissionCase in a scenario file's `mission` object. Every refusal names the field."""
+    if not isinstance(settings, dict):
+        raise ValueError("The survey mission inputs (mission) must be an object of named inputs.")
+    names = [f.name for f in fields(MissionCase)]
+    for key in settings:
+        if key not in names:
+            raise ValueError(f"Unknown survey mission input mission.{key}.")
+    for name in names:
+        where = f"Survey mission input mission.{name} ({MISSION_LABELS[name]})"
+        if name not in settings:
+            raise ValueError(f"{where} is missing.")
+        value = settings[name]
+        if name in MISSION_CHOICES:
+            if not isinstance(value, str) or value not in MISSION_CHOICES[name]:
+                raise ValueError(f"{where} must be one of {', '.join(MISSION_CHOICES[name])}; it is {value!r}.")
+        elif type(value) not in (int, float) or not isfinite(value):
+            raise ValueError(f"{where} must be a number; it is {value!r}.")
+    for name, label, low, high, unit in INPUT_RANGES:
+        if not low <= settings[name] <= high:
+            raise ValueError(f"Survey mission input mission.{name} ({label}) must be between {low:,g} and "
+                             f"{high:,g}{' ' + unit if unit else ''}; it is {settings[name]!r}.")
+    if not 0 <= settings["line_heading_deg"] < 360:
+        raise ValueError("Survey mission input mission.line_heading_deg (Line heading) must be at least 0 and "
+                         f"below 360 degrees true; it is {settings['line_heading_deg']!r}.")
+    return MissionCase(**{name: settings[name] if name in MISSION_CHOICES else float(settings[name])
+                          for name in names})
+
+
+def check_anchor(anchor, where="The anchor"):
+    """(latitude, longitude) in degrees, north and east positive, checked."""
+    if not isinstance(anchor, (list, tuple)) or len(anchor) != 2:
+        raise ValueError(f"{where} must be a latitude and a longitude.")
+    for value, name, limit in ((anchor[0], "latitude", 90), (anchor[1], "longitude", 180)):
+        if type(value) not in (int, float) or not isfinite(value) or abs(value) > limit:
+            raise ValueError(f"{where}'s {name} must be a number from -{limit} to {limit} degrees; it is {value!r}.")
+    return float(anchor[0]), float(anchor[1])
+
+
+def anchor_from_settings(settings):
+    """The anchor in a scenario file's `mission_anchor` object, or None when the file has none."""
+    if settings is None:
+        return None
+    keys = {"latitude_deg", "longitude_deg"}
+    if not isinstance(settings, dict) or set(settings) != keys:
+        raise ValueError("The survey mission anchor (mission_anchor) must hold latitude_deg and longitude_deg, "
+                         "or be null.")
+    return check_anchor((settings["latitude_deg"], settings["longitude_deg"]),
+                        "The survey mission anchor (mission_anchor)")
+
+
+# Flight-log comparison: measured position fixes beside the plan and the simulated flight (module docstring).
+LOG_MIN_FIXES = 10  # fixes on the planned lines needed to assess a log
+LOG_DROPOUT_FACTOR = 3.0  # an interval over 3 x the median between fixes is a dropout: no swath across it
+LOG_COLUMNS = (
+    "line_number", "logged_fixes_count",
+    "simulated_max_cross_track_m", "logged_max_cross_track_m",
+    "simulated_rms_cross_track_m", "logged_rms_cross_track_m",
+    "simulated_mean_cross_track_m", "logged_mean_cross_track_m",
+    "simulated_time_on_line_s", "logged_time_on_line_s",
+    "simulated_coverage_percent", "logged_coverage_percent",
+    "simulated_gap_area_m2", "logged_gap_area_m2",
+    "simulated_largest_gap_m2", "logged_largest_gap_m2",
+    "simulated_sidelap_min_percent", "logged_sidelap_min_percent",
+    "simulated_sidelap_mean_percent", "logged_sidelap_mean_percent",
+)
+
+
+@dataclass(frozen=True)
+class LineComparison:
+    line_number: int  # 0 for every line pooled
+    logged_fixes: int
+    simulated_max_m: float
+    logged_max_m: float | None  # None when no fix lies on the line
+    simulated_rms_m: float
+    logged_rms_m: float | None
+    simulated_mean_m: float  # signed: right of the planned direction of flight is positive
+    logged_mean_m: float | None
+    simulated_time_s: float
+    logged_time_s: float
+
+
+@dataclass(frozen=True)
+class LogComparison:
+    source_name: str
+    source_sha256: str
+    anchor: tuple  # latitude and longitude of the plan's origin, degrees
+    origin: tuple  # latitude and longitude of the log's east and north
+    fixes: int
+    on_lines: int
+    dropouts: int
+    lines: tuple[LineComparison, ...]  # by line number
+    total: LineComparison  # every line pooled
+    coverage: Coverage  # of the logged track
+    simulated: Coverage  # of the simulated flight
+    pieces: tuple  # the logged track as (across m, along m) points, split at dropouts
+
+
+def log_positions(dataset):
+    """Times (s), east and north (m) of a log's position fixes from its origin, and the origin (lat, lon)."""
+    name = dataset.source_name
+    signals = {signal.name: signal for signal in dataset.signals}
+    if "east_m" not in signals or "north_m" not in signals:
+        raise ValueError(f"{name} has no position signals (east_m and north_m), so it cannot be compared with "
+                         "the plan. Use a GPS track, such as a GPX file.")
+    metadata = dict(dataset.metadata)
+    try:
+        origin = check_anchor((float(metadata["origin_latitude_deg"]), float(metadata["origin_longitude_deg"])))
+    except (KeyError, TypeError, ValueError):
+        raise ValueError(f"{name} gives positions but not the latitude and longitude of their origin, so they "
+                         "cannot be placed on the plan.") from None
+    east, north = signals["east_m"], signals["north_m"]
+    times, e = np.array(east.times_s, float), np.array(east.values, float)
+    if tuple(north.times_s) == tuple(east.times_s):
+        n = np.array(north.values, float)
+    else:  # readers that log east and north apart: north at the east times they share
+        keep = (times >= north.times_s[0]) & (times <= north.times_s[-1])
+        times, e = times[keep], e[keep]
+        n = np.interp(times, north.times_s, north.values)
+    return times, e, n, origin
+
+
+def plan_frame(case, anchor, origin, east, north):
+    """Across and along (m) in the mission frame of fixes east and north (m) of a log's origin.
+
+    east_north() gives the origin's place east and north of the anchor, the plan's origin, on the
+    anchor's local plane; the sum is then turned by the line heading."""
+    de, dn = east_north(anchor[0], anchor[1], origin[0], origin[1])
+    e, n = np.asarray(east, float) + de, np.asarray(north, float) + dn
+    psi = radians(case.line_heading_deg)
+    return e * cos(psi) - n * sin(psi), e * sin(psi) + n * cos(psi)
+
+
+def _rms(values):
+    return float(np.sqrt(np.mean(np.square(values)))) if len(values) else None
+
+
+def _line_comparison(number, simulated, logged, simulated_time, logged_time):
+    simulated = np.asarray(simulated, float)
+    return LineComparison(number, len(logged), float(np.abs(simulated).max()),
+                          float(np.abs(logged).max()) if len(logged) else None, _rms(simulated), _rms(logged),
+                          float(simulated.mean()), float(np.mean(logged)) if len(logged) else None,
+                          float(simulated_time), float(logged_time))
+
+
+def _log_swaths(plan, across, along, line_of, sweep):
+    """Footprint quadrilaterals between consecutive fixes on a line, clipped to the capture margins."""
+    case, half = plan.case, plan.footprint_m / 2
+    low, high = -plan.capture_margin_m, case.area_length_m + plan.capture_margin_m
+    vc, vu = np.diff(across), np.diff(along)
+    length = np.hypot(vc, vu)
+    sweep = sweep & (length > 0)
+    uc, uu = np.where(sweep, vc / np.where(sweep, length, 1), 0), np.where(sweep, vu / np.where(sweep, length, 1), 0)
+    dc, du = np.zeros(len(across)), np.zeros(len(across))  # each fix's direction: its swept segments' mean
+    for target, unit in ((dc, uc), (du, uu)):
+        target[:-1] += unit
+        target[1:] += unit
+    swaths = []
+    for k in np.flatnonzero(sweep).tolist():
+        u0, u1 = along[k], along[k + 1]
+        if u1 != u0:
+            s0, s1 = sorted(((low - u0) / (u1 - u0), (high - u0) / (u1 - u0)))
+            s0, s1 = max(0.0, s0), min(1.0, s1)
+        else:
+            s0, s1 = (0.0, 1.0) if low <= u0 <= high else (1.0, 0.0)
+        if s1 <= s0:
+            continue
+        ends = []
+        for s in (s0, s1):
+            c, u = across[k] + s * vc[k], u0 + s * vu[k]
+            ac = (1 - s) * dc[k] + s * dc[k + 1]
+            au = (1 - s) * du[k] + s * du[k + 1]
+            norm = hypot(ac, au)
+            ac, au = (ac / norm, au / norm) if norm > 1e-9 else (uc[k], uu[k])
+            ends.append((c, u, half * au, -half * ac))  # the right of the direction (ac, au) is (au, -ac)
+        (c0, w0, r0c, r0u), (c1, w1, r1c, r1u) = ends
+        swaths.append((plan.lines[line_of[k]].number,
+                       (np.array([c0 - r0c, c1 - r1c, c1 + r1c, c0 + r0c]),
+                        np.array([w0 - r0u, w1 - r1u, w1 + r1u, w0 + r0u]))))
+    return swaths
+
+
+def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
+    """Compare a flight log's measured position fixes with the planned lines and the simulated flight.
+
+    anchor: the plan's origin as (latitude, longitude) in degrees; None takes the log's origin."""
+    plan, case = result.plan, result.plan.case
+    name = dataset.source_name
+    times, east, north, origin = log_positions(dataset)
+    anchor = origin if anchor is None else check_anchor(anchor)
+    across, along = plan_frame(case, anchor, origin, east, north)
+    width, length = case.area_width_m, case.area_length_m
+    away = np.hypot(np.maximum(np.maximum(-across, across - width), 0), np.maximum(np.maximum(-along, along - length), 0))
+    if away.min() > 0:
+        raise ValueError(f"{name} lies entirely outside the survey area: with the anchor at {anchor[0]:.7f}°, "
+                         f"{anchor[1]:.7f}°, its nearest fix is {away.min():,.0f} m from the area. Check the anchor "
+                         "(the area's start-left corner) and the line heading.")
+    centres = np.array([line.across_m for line in plan.lines])
+    nearest = np.abs(across[:, None] - centres[None, :]).argmin(axis=1)
+    offset = across - centres[nearest]
+    reach = plan.capture_margin_m + plan.run_in_m
+    on = (np.abs(offset) <= plan.spacing_m / 2) & (along >= -reach) & (along <= length + reach)
+    count = int(on.sum())
+    if count < LOG_MIN_FIXES:
+        raise ValueError(f"{name} is too short to assess: {count} of its {len(times)} fixes lie on the planned "
+                         "lines (within half the line spacing of a line and along its length), and Studio needs at "
+                         f"least {LOG_MIN_FIXES}.")
+    line_of = np.where(on, nearest, -1)
+    signed = offset * np.array([1.0 if line.outbound else -1.0 for line in plan.lines])[nearest]
+    dt = np.diff(times)
+    positive = dt[dt > 0]
+    dropout = dt > LOG_DROPOUT_FACTOR * (float(np.median(positive)) if len(positive) else 0.0)
+    stay = (line_of[:-1] >= 0) & (line_of[:-1] == line_of[1:])
+    lines, simulated_all, logged_all = [], [], []
+    for index, line in enumerate(plan.lines):
+        samples = result.line_tracks[index].samples
+        simulated = [s.cross_track_m for s in samples]
+        logged = signed[line_of == index]
+        simulated_all += simulated
+        logged_all.append(logged)
+        lines.append(_line_comparison(line.number, simulated, logged, samples[-1].time_s - samples[0].time_s,
+                                      dt[stay & (line_of[:-1] == index)].sum()))
+    lines.sort(key=lambda item: item.line_number)
+    total = _line_comparison(0, simulated_all, np.concatenate(logged_all), fsum(item.simulated_time_s for item in lines),
+                             fsum(item.logged_time_s for item in lines))
+    coverage = _coverage(plan, _log_swaths(plan, across, along, line_of, stay & ~dropout))
+    points = list(zip(across.tolist(), along.tolist()))
+    cuts = [0, *(np.flatnonzero(dropout) + 1).tolist(), len(points)]
+    pieces = tuple(tuple(points[a:b]) for a, b in zip(cuts, cuts[1:]) if b - a >= 2)
+    return LogComparison(name, dataset.source_sha256, anchor, origin, len(times), count, int(dropout.sum()),
+                         tuple(lines), total, coverage, result.coverage, pieces)
+
+
+def log_comparison_csv(comparison: LogComparison) -> str:
+    """Per line, then `all` for every line with the coverage: LOG_COLUMNS, every digit kept, blank for none."""
+    text = io.StringIO(newline="")
+    writer = csv.writer(text)
+    writer.writerow(LOG_COLUMNS)
+    for item in (*comparison.lines, comparison.total):
+        row = ["all" if item.line_number == 0 else item.line_number, item.logged_fixes]
+        for name in ("max", "rms", "mean"):
+            row += [getattr(item, f"simulated_{name}_m"), getattr(item, f"logged_{name}_m")]
+        row += [item.simulated_time_s, item.logged_time_s]
+        for name in ("coverage_percent", "gap_area_m2", "largest_gap_m2", "sidelap_min_percent",
+                     "sidelap_mean_percent"):
+            row += ([getattr(comparison.simulated, name), getattr(comparison.coverage, name)]
+                    if item.line_number == 0 else [None, None])
+        writer.writerow(["" if value is None else value for value in row])
+    return text.getvalue()

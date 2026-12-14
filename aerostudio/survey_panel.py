@@ -64,7 +64,20 @@ from .survey import (
     run_survey,
     settling_dwell_s,
 )
-from .survey_mission import INPUT_RANGES, MissionCase, fly_mission, legs_csv, plan_mission
+from .measured_import import import_file
+from .survey_mission import (
+    INPUT_RANGES,
+    MissionCase,
+    anchor_from_settings,
+    compare_log,
+    fly_mission,
+    legs_csv,
+    log_comparison_csv,
+    log_positions,
+    mission_case_from_settings,
+    mission_settings,
+    plan_mission,
+)
 from .theme import CHART_DARK, bearing, button, card, label, signed, sized_font
 
 
@@ -583,6 +596,36 @@ MISSION_INPUTS = (
 LEG_HEADERS = ("Leg", "Kind", "Line", "Direction", "Ground speed (m/s)", "Ground distance (m)", "Time (s)",
                "Mean power (W)", "Energy (Wh)", "Peak cross-track (m)")
 LEG_ROWS_SHOWN = 10
+LOG_TRACK = "#ffffff"  # the logged track, dotted, so the flown line under it stays visible
+LOG_HEADERS = ("Line", "Fixes", "Simulated max (m)", "Logged max (m)", "Simulated RMS (m)", "Logged RMS (m)",
+               "Logged mean, right + (m)", "Simulated time (s)", "Logged time (s)")
+LOG_FILTER = "Flight logs (*.gpx *.csv *.ulg *.bin);;All files (*)"
+ANCHOR_DECIMALS = 7  # about 1 cm
+
+
+def _coverage_text(c):
+    shown = math.floor(c.coverage_percent * 10) / 10  # never round a gap up to 100 %
+    gaps = "no gaps" if not c.gap_area_m2 else f"gaps {c.gap_area_m2:,.0f} m², largest {c.largest_gap_m2:,.0f} m²"
+    sidelap = ("" if c.sidelap_min_percent is None else
+               f"  ·  achieved sidelap min {c.sidelap_min_percent:.1f} %, mean {c.sidelap_mean_percent:.1f} %")
+    return f"coverage {shown:.1f} %  ·  {gaps}{sidelap}"
+
+
+def _log_provenance(c):
+    return (
+        f"Flight log {c.source_name}, SHA-256 {c.source_sha256}\nThe logged positions are measured GPS fixes; the "
+        f"plan and the simulated flight are a model. {c.fixes:,} fixes, {c.on_lines:,} on the planned lines, "
+        f"{c.dropouts} dropout{'s' * (c.dropouts != 1)}. Anchor {c.anchor[0]:.7f}°, {c.anchor[1]:.7f}°."
+    )
+
+
+def _log_summary(c):
+    t = c.total
+    return (
+        f"Logged {_coverage_text(c.coverage)}\nSimulated {_coverage_text(c.simulated)}\nCross-track on the lines: "
+        f"logged max {t.logged_max_m:.1f} m, RMS {t.logged_rms_m:.1f} m, mean {signed(t.logged_mean_m, 1)} m right "
+        f"of the planned direction; simulated max {t.simulated_max_m:.1f} m, RMS {t.simulated_rms_m:.1f} m"
+    )
 
 
 def _coverage_image(covered, block):
@@ -617,17 +660,30 @@ def _plan_text(plan):
 
 
 def _mission_summary(result):
-    c = result.coverage
-    shown = math.floor(c.coverage_percent * 10) / 10  # never round a gap up to 100 %
-    gaps = "no gaps" if not c.gap_area_m2 else f"gaps {c.gap_area_m2:,.0f} m², largest {c.largest_gap_m2:,.0f} m²"
-    sidelap = ("" if c.sidelap_min_percent is None else
-               f"  ·  achieved sidelap min {c.sidelap_min_percent:.1f} %, mean {c.sidelap_mean_percent:.1f} %")
+    text = _coverage_text(result.coverage)
     return (
-        f"Coverage {shown:.1f} %  ·  {gaps}{sidelap}\n{len(result.plan.lines)} lines and "
+        f"{text[0].upper()}{text[1:]}\n{len(result.plan.lines)} lines and "
         f"{len(result.plan.turns)} turns  ·  {result.total_time_s / 60:.1f} min  ·  "
         f"{result.total_distance_m / 1000:.2f} km over the ground  ·  {result.total_energy_wh:.1f} Wh "
         f"({result.line_energy_wh:.1f} Wh on lines, {result.turn_energy_wh:.1f} Wh in turns)"
     )
+
+
+def _read_mission(data):
+    """The mission inputs and anchor of a schema 3 scenario, with the panel's decimals; refusals name the field."""
+    if "mission" not in data:
+        raise ValueError("The survey mission inputs (mission) are missing.")
+    mission = mission_case_from_settings(data["mission"])
+    for name, title, unit, decimals in MISSION_INPUTS:
+        value = getattr(mission, name)
+        if unit is not None and round(value, decimals) != value:
+            places = "a whole number" if decimals == 0 else f"given to at most {decimals} decimal{'s' * (decimals > 1)}"
+            raise ValueError(f"Survey mission input mission.{name} ({title}) must be {places}; it is {value!r}.")
+    anchor = anchor_from_settings(data.get("mission_anchor"))
+    if anchor is not None and any(round(value, ANCHOR_DECIMALS) != value for value in anchor):
+        raise ValueError(f"The survey mission anchor (mission_anchor) must be given to at most {ANCHOR_DECIMALS} "
+                         "decimals.")
+    return mission, anchor
 
 
 class _MissionMap(QWidget):
@@ -642,7 +698,8 @@ class _MissionMap(QWidget):
         self.setMinimumHeight(340)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.setAccessibleName("Survey mission plan view: planned lines, flown tracks and coverage")
-        self.plan = self.result = self.image = None
+        self.plan = self.result = self.image = self.log = None
+        self.legend_drawn = ()
         self.block = 0
         self.message = ""
         self.whole_flight = False
@@ -652,6 +709,11 @@ class _MissionMap(QWidget):
         self.image, self.block = None, 0
         if result is not None:
             self._refresh_image(self.frame(charts.metrics(self)))
+        self.update()
+
+    def set_log(self, comparison):
+        """Draw a flight-log comparison's logged track, or none."""
+        self.log = comparison
         self.update()
 
     def set_whole_flight(self, enabled):
@@ -732,6 +794,10 @@ class _MissionMap(QWidget):
                     p.setPen(QPen(QColor(STRATEGY_COLORS[case.strategy] if on_line else MISSION_TURN),
                                   1.8 if on_line else 1.2))
                     p.drawPolyline(QPolygonF([frame.point(a, u) for a, u in path.points]))
+            if self.log is not None:
+                p.setPen(QPen(QColor(LOG_TRACK), 2.0, Qt.PenStyle.DotLine))
+                for piece in self.log.pieces:  # split at dropouts: no line where the log has no fixes
+                    p.drawPolyline(QPolygonF([frame.point(a, u) for a, u in piece]))
             spacing = plan.spacing_m * (frame.px(1) - frame.px(0))
             if spacing >= metrics.horizontalAdvance("00") + 6:
                 p.setPen(QColor(MISSION_INK))
@@ -741,26 +807,34 @@ class _MissionMap(QWidget):
                     p.drawText(QRectF(x - spacing / 2, row - metrics.height() / 2, spacing, metrics.height()),
                                Qt.AlignmentFlag.AlignCenter, str(line.number))
             p.restore()
-            self._legend(p, metrics, charts.text_row(bounds, metrics, 1), case.strategy)
+            self.legend_drawn = self._legend(p, metrics, charts.text_row(bounds, metrics, 1), case.strategy,
+                                             self.log is not None)
         finally:
             p.end()
 
     @staticmethod
-    def _legend(p, metrics, row, strategy):
+    def _legend(p, metrics, row, strategy, logged=False):
+        """Draw the legend entries that fit; the logged track comes early so a narrow map keeps it."""
         x, middle = row.left(), row.center().y()
-        for kind, color, text in (("dash", MISSION_INK, "Planned line"), ("line", STRATEGY_COLORS[strategy], "Flown line"),
-                                  ("line", MISSION_TURN, "Turn"), ("box", MISSION_COVERED, "Covered"),
-                                  ("box", MISSION_GAP, "Gap")):
+        entries = [("dash", MISSION_INK, "Planned line"), ("line", STRATEGY_COLORS[strategy], "Flown line"),
+                   ("line", MISSION_TURN, "Turn"), ("box", MISSION_COVERED, "Covered"), ("box", MISSION_GAP, "Gap")]
+        if logged:
+            entries.insert(2, ("dot", LOG_TRACK, "Logged track (GPS fixes)"))
+        drawn = []
+        for kind, color, text in entries:
             if x + 22 + metrics.horizontalAdvance(text) > row.right():
                 break
+            drawn.append(text)
             if kind == "box":
                 p.fillRect(QRectF(x + 3, middle - 5, 12, 10), QColor(*color))
             else:
-                p.setPen(QPen(QColor(color), 1.8, Qt.PenStyle.DashLine if kind == "dash" else Qt.PenStyle.SolidLine))
+                style = {"dash": Qt.PenStyle.DashLine, "dot": Qt.PenStyle.DotLine}.get(kind, Qt.PenStyle.SolidLine)
+                p.setPen(QPen(QColor(color), 2.0 if kind == "dot" else 1.8, style))
                 p.drawLine(QPointF(x, middle), QPointF(x + 18, middle))
             p.setPen(QColor(CHART_DARK.ink))
             p.drawText(QPointF(x + 22, row.top() + metrics.ascent()), text)
             x += 36 + metrics.horizontalAdvance(text)
+        return tuple(drawn)
 
 
 class _MissionSection(QWidget):
@@ -768,7 +842,8 @@ class _MissionSection(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.plan = self.result = None
+        self.plan = self.result = self.dataset = self.comparison = None
+        self.anchor_set = False
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         frame, box = card()
@@ -848,7 +923,99 @@ class _MissionSection(QWidget):
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setStretchLastSection(True)
         box.addWidget(self.legs_table)
+        self._add_log_controls(box)
         self._replan()
+
+    def _add_log_controls(self, box):
+        """Compare with flight log…: the anchor, the buttons, the provenance, the summary and the per-line table."""
+        box.addWidget(label("Compare with a flight log", "section"))
+        note = label(
+            "Lay a flight log's GPS track over the plan. The anchor is the latitude and longitude of the plan's "
+            "origin, the area's start-left corner: on the start edge, at the left edge facing the line heading, so "
+            "the south-west corner for lines heading 000°. The first log loaded sets it to the log's origin (for a "
+            "GPX file, its first fix); enter the corner if the log starts elsewhere. Each fix is placed east and "
+            "north of the anchor, then turned by the line heading. A fix counts for the nearest line when it lies "
+            "within half the line spacing of it and along the line's length, run-ins included.",
+            "muted",
+        )
+        note.setWordWrap(True)
+        box.addWidget(note)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(3)
+        self.anchor_inputs = []
+        for column, (title, limit) in enumerate((("Anchor latitude, north +", 90.0),
+                                                 ("Anchor longitude, east +", 180.0))):
+            control = QDoubleSpinBox()
+            control.setDecimals(ANCHOR_DECIMALS)
+            control.setRange(-limit, limit)
+            control.setSuffix("°")
+            control.setKeyboardTracking(False)
+            control.valueChanged.connect(self._anchor_edited)
+            caption = label(title, "muted")
+            caption.setBuddy(control)
+            control.setAccessibleName(f"Survey mission {title[0].lower()}{title[1:]}")
+            grid.addWidget(caption, 0, column)
+            grid.addWidget(control, 1, column)
+            grid.setColumnStretch(column, 1)
+            self.anchor_inputs.append(control)
+        grid.setColumnStretch(2, 1)
+        box.addLayout(grid)
+        actions = QHBoxLayout()
+        self.log_button = button("Compare with flight log…", self.open_log)
+        self.log_button.setToolTip("Load a GPS track (GPX, or a CSV with east_m and north_m) and compare it with "
+                                   "the plan and the simulated flight.")
+        self.export_log_button = button("Export log comparison CSV…", self.export_log)
+        actions.addWidget(self.log_button)
+        actions.addWidget(self.export_log_button)
+        actions.addStretch(1)
+        box.addLayout(actions)
+        self.log_status = label("", "muted")
+        self.log_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.log_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.log_status.setWordWrap(True)
+        self.log_status.hide()
+        box.addWidget(self.log_status)
+        self.log_summary = label()
+        self.log_summary.setWordWrap(True)
+        self.log_summary.hide()
+        box.addWidget(self.log_summary)
+        self.log_table = QTableWidget(0, len(LOG_HEADERS))
+        self.log_table.setHorizontalHeaderLabels(LOG_HEADERS)
+        self.log_table.setAccessibleName("Flight log comparison per line: simulated and logged cross-track and time")
+        self.log_table.verticalHeader().setVisible(False)
+        self.log_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        header = self.log_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setStretchLastSection(True)
+        self.log_table.hide()
+        box.addWidget(self.log_table)
+
+    def set_inputs(self, case, anchor=None):
+        """Show a scenario's mission inputs and anchor (None: not set). A loaded flight log is closed."""
+        self.dataset = None
+        for name, control in self.inputs.items():
+            with QSignalBlocker(control):
+                if isinstance(control, QComboBox):
+                    control.setCurrentText(getattr(case, name))
+                else:
+                    control.setValue(getattr(case, name))
+        self._show_anchor(anchor)
+        self._replan()
+
+    def _show_anchor(self, anchor):
+        self.anchor_set = anchor is not None
+        for control, value in zip(self.anchor_inputs, anchor or (0.0, 0.0)):
+            with QSignalBlocker(control):
+                control.setValue(value)
+
+    def anchor(self):
+        """The plan's origin as (latitude, longitude) in degrees, or None before a log or the user sets it."""
+        return tuple(control.value() for control in self.anchor_inputs) if self.anchor_set else None
+
+    def _anchor_edited(self, *_):
+        self.anchor_set = True
+        self._update_log()
 
     def mission_case(self):
         return MissionCase(**{name: control.currentText() if isinstance(control, QComboBox) else control.value()
@@ -860,10 +1027,12 @@ class _MissionSection(QWidget):
         self.export_button.setEnabled(False)
         self.file_status.hide()
         self._fill_legs(None)
+        self._update_log()
         try:
             self.plan = plan_mission(self.mission_case())
         except ValueError as exc:
             self.plan = None
+            self.log_button.setEnabled(False)
             self.plan_text.setText(f"This mission cannot be planned. {exc}")
             self.fly_button.setEnabled(False)
             self.summary.setText("")
@@ -871,6 +1040,7 @@ class _MissionSection(QWidget):
             return
         self.plan_text.setText(_plan_text(self.plan))
         self.fly_button.setEnabled(True)
+        self.log_button.setEnabled(True)
         self.summary.setText("Fly mission to see the coverage, gaps, achieved sidelap and energy.")
         self.map.set_mission(self.plan)
 
@@ -885,6 +1055,112 @@ class _MissionSection(QWidget):
         self._fill_legs(result)
         self.export_button.setEnabled(True)
         self.map.set_mission(result.plan, result)
+        self._update_log()
+
+    def open_log(self):
+        """Compare with flight log…: read a log with measured_import and compare it, flying the mission first."""
+        name, _ = QFileDialog.getOpenFileName(self, "Compare with flight log", "", LOG_FILTER)
+        if not name:
+            return
+        try:
+            dataset = import_file(name)
+            origin = log_positions(dataset)[3]
+        except (OSError, ValueError) as exc:
+            self.dataset = None
+            self._update_log()
+            self._log_message(f"Could not compare {Path(name).name} with the plan. {exc}")
+            return
+        self.dataset = dataset
+        if not self.anchor_set:
+            self._show_anchor(origin)
+        if self.result is None:
+            self.fly()  # compares the log once flown
+            if self.result is not None:
+                return
+        self._update_log()
+
+    def _log_message(self, text):
+        self.log_status.setText(text)
+        self.log_status.setVisible(bool(text))
+
+    def _update_log(self):
+        """Compare the loaded log with the flown mission. A refusal says why and clears the comparison."""
+        self.comparison = None
+        self.export_log_button.setEnabled(False)
+        self.map.set_log(None)
+        self.log_summary.hide()
+        self._fill_log_table(None)
+        if self.dataset is None:
+            self._log_message("")
+            return
+        if self.result is None:
+            self._log_message(f"Flight log {self.dataset.source_name} is loaded. Fly mission to compare it with "
+                              "this plan.")
+            return
+        try:
+            comparison = compare_log(self.result, self.dataset, self.anchor())
+        except ValueError as exc:
+            self._log_message(f"Could not compare {self.dataset.source_name} with the plan. {exc}")
+            return
+        self.comparison = comparison
+        self._log_message(_log_provenance(comparison))
+        self.log_summary.setText(_log_summary(comparison))
+        self.log_summary.show()
+        self._fill_log_table(comparison)
+        self.map.set_log(comparison)
+        self.export_log_button.setEnabled(True)
+
+    def _fill_log_table(self, comparison):
+        table = self.log_table
+        if comparison is None:
+            table.setRowCount(0)
+            table.hide()
+            return
+
+        def metres(value):
+            return "—" if value is None else f"{value:.1f}"
+
+        rows = [(str(item.line_number) if item.line_number else "All lines", f"{item.logged_fixes:,}",
+                 metres(item.simulated_max_m), metres(item.logged_max_m), metres(item.simulated_rms_m),
+                 metres(item.logged_rms_m), "—" if item.logged_mean_m is None else signed(item.logged_mean_m),
+                 f"{item.simulated_time_s:.1f}", f"{item.logged_time_s:.1f}")
+                for item in (*comparison.lines, comparison.total)]
+        table.setRowCount(len(rows))
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        bold = sized_font(table.font(), table.font().pointSizeF())
+        bold.setBold(True)
+        for r, values in enumerate(rows):
+            for c, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                item.setTextAlignment(right)
+                if r == len(rows) - 1:
+                    item.setFont(bold)
+                table.setItem(r, c, item)
+        table.resizeRowsToContents()
+        table.setFixedHeight(table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
+                             + sum(table.rowHeight(i) for i in range(len(rows))))
+        table.show()
+
+    def export_log(self):
+        if self.comparison is None:
+            return
+        name, _ = QFileDialog.getSaveFileName(
+            self, "Export log comparison", "survey-log-comparison.csv", "CSV (*.csv)"
+        )
+        if not name:
+            return
+        payload = log_comparison_csv(self.comparison).encode("utf-8")
+        output = QSaveFile(name)
+        if (
+            not output.open(QIODevice.OpenModeFlag.WriteOnly)
+            or output.write(payload) != len(payload)
+            or not output.commit()
+        ):
+            message = f"Could not export the log comparison. {output.errorString()}"
+        else:
+            message = f"Exported {Path(name).name}."
+        self.file_status.setText(message)
+        self.file_status.show()
 
     def _fill_legs(self, result):
         table = self.legs_table
@@ -1479,9 +1755,10 @@ class SurveyPanel(QWidget):
         )
         if not name:
             return
+        anchor = self.mission.anchor()
         data = {
             "type": "aerostudio.survey",
-            "schema_version": 2,
+            "schema_version": 3,
             "studio_version": __version__,
             "model": model_parameters(),
             "case": asdict(self.result.case),
@@ -1490,6 +1767,8 @@ class SurveyPanel(QWidget):
                 "case": _expected_errors(self.result),
                 "baseline": _expected_errors(self.baseline),
             },
+            "mission": mission_settings(self.mission.mission_case()),
+            "mission_anchor": None if anchor is None else {"latitude_deg": anchor[0], "longitude_deg": anchor[1]},
         }
         payload = (json.dumps(data, indent=2) + "\n").encode("utf-8")
         output = QSaveFile(name)
@@ -1524,10 +1803,10 @@ class SurveyPanel(QWidget):
                 not isinstance(data, dict)
                 or data.get("type") != "aerostudio.survey"
                 or type(data.get("schema_version")) is not int
-                or data.get("schema_version") not in (1, 2)
+                or data.get("schema_version") not in (1, 2, 3)
             ):
                 raise ValueError(
-                    "Choose a version 1 or 2 AeroSystems Studio survey scenario."
+                    "Choose a version 1, 2 or 3 AeroSystems Studio survey scenario."
                 )
 
             def read_run(settings):
@@ -1550,7 +1829,8 @@ class SurveyPanel(QWidget):
             baseline = (
                 read_run(data["baseline"]) if data.get("baseline") is not None else None
             )
-            warnings = _scenario_warnings(data, current, baseline) if data["schema_version"] == 2 else []
+            warnings = _scenario_warnings(data, current, baseline) if data["schema_version"] >= 2 else []
+            mission, anchor = _read_mission(data) if data["schema_version"] >= 3 else (MissionCase(), None)
         except (OSError, ValueError, TypeError, RecursionError) as exc:
             self._file_message(f"Could not open scenario. {exc}")
             return
@@ -1573,6 +1853,7 @@ class SurveyPanel(QWidget):
         self.baseline = baseline
         self.clear.setEnabled(baseline is not None)
         self._rebuild()
+        self.mission.set_inputs(mission, anchor)  # older files: the defaults
         message = f"Opened {Path(name).name}."
         if warnings:
             message += "\nWarning: " + "\n".join(warnings)

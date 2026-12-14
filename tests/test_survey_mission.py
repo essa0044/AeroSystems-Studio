@@ -1,17 +1,30 @@
 import csv
 import io
+import re
 import unittest
 from dataclasses import replace
-from math import cos, hypot, radians, tan
+from math import cos, degrees, hypot, radians, sin, tan
+from pathlib import Path
+
+import numpy as np
 
 from aerostudio import survey
+from aerostudio.measured_data import Dataset, Signal
+from aerostudio.measured_import import east_north, import_file, radii
 from aerostudio.survey_mission import (
     G_MPS2,
     LEG_COLUMNS,
+    LOG_COLUMNS,
     MissionCase,
+    anchor_from_settings,
+    compare_log,
     fly_mission,
     footprint_width_m,
     legs_csv,
+    log_comparison_csv,
+    mission_case_from_settings,
+    mission_settings,
+    plan_frame,
     plan_mission,
     read_legs_csv,
     turn_power_w,
@@ -196,6 +209,146 @@ class MissionFlightTests(unittest.TestCase):
         self.assertEqual(rows[2][3], next(leg.direction for leg in result.legs if leg.kind == "Turn"))
         with self.assertRaisesRegex(ValueError, "legs"):
             read_legs_csv("time_s\n1\n")
+
+
+
+SAMPLE = Path(__file__).parent.parent / "examples" / "measured" / "survey-mission-flown.gpx"
+ANCHOR = (45.0, -30.0)  # the sample's plan origin: the area's south-west corner
+
+
+def position_log(times, east, north, origin=ANCHOR, name="track.gpx"):
+    """A dataset of position fixes, east and north (m) of `origin`, as the GPX reader gives them."""
+    signals = [Signal(signal, "m", "measured", tuple(times), tuple(values), "trkpt", "Test fixes.")
+               for signal, values in (("east_m", east), ("north_m", north))]
+    return Dataset(name, "0" * 64, "gpx", 1, tuple(signals),
+                   (("origin_latitude_deg", repr(origin[0])), ("origin_longitude_deg", repr(origin[1]))))
+
+
+def offset_point(origin, east_m, north_m):
+    """The latitude and longitude east_m east and north_m north of origin on its local plane (east_north inverted)."""
+    meridional, prime_vertical = radii(origin[0])
+    return (origin[0] + degrees(north_m / meridional),
+            origin[1] + degrees(east_m / (prime_vertical * cos(radians(origin[0])))))
+
+
+class ScenarioSettingsTests(unittest.TestCase):
+    def test_mission_settings_round_trip(self):
+        for case in (CASE, MissionCase(), replace(CASE, line_heading_deg=359.5, wind="Variable wind")):
+            self.assertEqual(mission_case_from_settings(mission_settings(case)), case)
+        settings = {**mission_settings(CASE), "area_width_m": 600}
+        self.assertEqual(mission_case_from_settings(settings), CASE)
+
+    def test_refusals_name_the_field(self):
+        good = mission_settings(CASE)
+        for name, settings, field in (
+            ("missing", {key: value for key, value in good.items() if key != "strategy"}, "mission.strategy"),
+            ("unknown", {**good, "colour": "red"}, "mission.colour"),
+            ("text number", {**good, "airspeed_mps": "22"}, "mission.airspeed_mps"),
+            ("boolean", {**good, "sidelap_percent": True}, "mission.sidelap_percent"),
+            ("not finite", {**good, "cruise_power_w": float("nan")}, "mission.cruise_power_w"),
+            ("out of range", {**good, "area_width_m": 10.0}, "mission.area_width_m"),
+            ("heading", {**good, "line_heading_deg": 360.0}, "mission.line_heading_deg"),
+            ("wind", {**good, "wind": "Gale"}, "mission.wind"),
+            ("strategy", {**good, "strategy": ["Line tracking"]}, "mission.strategy"),
+        ):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, field.replace(".", r"\.")):
+                mission_case_from_settings(settings)
+        with self.assertRaisesRegex(ValueError, r"\(mission\)"):
+            mission_case_from_settings([1])
+
+    def test_anchor_settings(self):
+        self.assertIsNone(anchor_from_settings(None))
+        self.assertEqual(anchor_from_settings({"latitude_deg": 45, "longitude_deg": -30.5}), (45.0, -30.5))
+        for settings in ({"latitude_deg": 91, "longitude_deg": 0}, {"latitude_deg": 0}, [45, -30],
+                         {"latitude_deg": 0, "longitude_deg": float("inf")}):
+            with self.subTest(settings=settings), self.assertRaisesRegex(ValueError, "mission_anchor"):
+                anchor_from_settings(settings)
+
+
+class LogComparisonTests(unittest.TestCase):
+    """Compare with flight log…: measured fixes against the plan and the simulated flight."""
+
+    def test_anchor_math(self):
+        origin = offset_point(ANCHOR, 50.0, 100.0)
+        self.assertTrue(all(abs(a - b) < 1e-9 for a, b in zip(east_north(*ANCHOR, *origin), (50.0, 100.0))))
+        for heading, across, along in ((0.0, (50.0, 60.0), (100.0, 100.0)), (90.0, (-100.0, -100.0), (50.0, 60.0)),
+                                       (180.0, (-50.0, -60.0), (-100.0, -100.0))):
+            with self.subTest(heading=heading):
+                got = plan_frame(replace(CASE, line_heading_deg=heading), ANCHOR, origin, [0.0, 10.0], [0.0, 0.0])
+                for values, expected in zip(got, (across, along)):
+                    self.assertTrue(all(abs(a - b) < 1e-9 for a, b in zip(values, expected)), (heading, got))
+        # A turn keeps distances, and the anchor itself is the plan's origin.
+        c, u = plan_frame(replace(CASE, line_heading_deg=30.0), ANCHOR, ANCHOR, [0.0, 30.0], [0.0, 40.0])
+        self.assertEqual((c[0], u[0]), (0.0, 0.0))
+        self.assertAlmostEqual(hypot(c[1], u[1]), 50.0, places=9)
+        self.assertAlmostEqual(c[1], 30 * cos(radians(30)) - 40 * sin(radians(30)), places=9)
+
+    def test_a_track_on_the_plan_has_no_error_and_the_plans_coverage(self):
+        result = fly_mission(CASE)  # calm air: every line flown on the plan
+        lines = [(track, path) for track, path in zip(result.line_tracks, (p for p in result.paths if p.kind == "Line"))]
+        times = [s.time_s for track, _ in lines for s in track.samples]
+        east = [point[0] for _, path in lines for point in path.points]
+        north = [point[1] for _, path in lines for point in path.points]
+        comparison = compare_log(result, position_log(times, east, north), ANCHOR)
+        self.assertEqual(comparison.on_lines, len(times))
+        self.assertEqual(comparison.dropouts, len(result.plan.turns))  # no fixes in the turns
+        for item in (*comparison.lines, comparison.total):
+            self.assertLess(item.logged_max_m, 1e-6)
+            self.assertLess(item.logged_rms_m, 1e-6)
+        for item, leg in zip(comparison.lines, sorted((leg for leg in result.legs if leg.kind == "Line"),
+                                                      key=lambda leg: leg.line_number)):
+            self.assertEqual(item.simulated_max_m, leg.peak_cross_track_m)
+            self.assertAlmostEqual(item.simulated_time_s, leg.time_s, places=9)
+        self.assertEqual(comparison.coverage.coverage_percent, 100.0)
+        self.assertTrue(np.array_equal(comparison.coverage.covered, result.coverage.covered))
+        self.assertAlmostEqual(comparison.coverage.sidelap_min_percent, CASE.sidelap_percent, places=6)
+        self.assertAlmostEqual(comparison.coverage.sidelap_mean_percent, CASE.sidelap_percent, places=6)
+        self.assertIs(comparison.simulated, result.coverage)
+
+    def test_the_biased_sample_gives_its_3_m_bias(self):
+        result = fly_mission(MissionCase())
+        dataset = import_file(SAMPLE)
+        comparison = compare_log(result, dataset, ANCHOR)
+        self.assertEqual((comparison.fixes, comparison.dropouts), (534, 1))
+        for item in (*comparison.lines, comparison.total):
+            with self.subTest(line=item.line_number):
+                for value in (item.logged_max_m, item.logged_rms_m, item.logged_mean_m):
+                    self.assertAlmostEqual(value, 3.0, delta=0.002)  # right of the planned direction
+        self.assertEqual([item.logged_fixes for item in comparison.lines], [92, 92, 87, 92, 92])
+        self.assertEqual({item.logged_time_s for item in comparison.lines}, {91.0})
+        # The dropout leaves the strip only line 3 covers, 98.4 m wide, open for 6 s at 24.27 m/s.
+        coverage = comparison.coverage
+        self.assertAlmostEqual(coverage.gap_area_m2, 98.37 * 6 * 24.2693, delta=200)
+        self.assertEqual(coverage.largest_gap_m2, coverage.gap_area_m2)
+        # Neighbours flown in opposite directions lose or gain 6 m of overlap: 2.6 % of the footprint.
+        self.assertAlmostEqual(coverage.sidelap_min_percent, 30 - 600 / result.plan.footprint_m, delta=0.01)
+        self.assertEqual(comparison.simulated, result.coverage)
+        text = log_comparison_csv(comparison)
+        rows = list(csv.reader(io.StringIO(text)))
+        self.assertEqual(tuple(rows[0]), LOG_COLUMNS)
+        self.assertTrue(all(re.search(r"_(m|s|m2|percent|count)$", name) for name in LOG_COLUMNS[1:]))
+        self.assertEqual([row[0] for row in rows[1:]], ["1", "2", "3", "4", "5", "all"])
+        self.assertEqual(float(rows[-1][LOG_COLUMNS.index("logged_coverage_percent")]), coverage.coverage_percent)
+        self.assertEqual(rows[1][LOG_COLUMNS.index("logged_coverage_percent")], "")
+
+    def test_refusals(self):
+        result = fly_mission(CASE)
+        line = result.plan.lines[0]
+        with self.assertRaisesRegex(ValueError, "no position signals"):
+            compare_log(result, Dataset("bench.csv", "0" * 64, "csv", 1, (
+                Signal("voltage_v", "V", "measured", (0.0, 1.0), (4.1, 4.0), "V"),)))
+        with self.assertRaisesRegex(ValueError, "origin"):
+            compare_log(result, replace(position_log([0, 1], [0, 1], [0, 1]), metadata=()))
+        times = [float(t) for t in range(40)]
+        along_line = [10.0 * t for t in range(40)]
+        on_line = position_log(times, [line.across_m] * 40, along_line)
+        self.assertEqual(compare_log(result, on_line, ANCHOR).on_lines, 40)
+        far = offset_point(ANCHOR, -5000.0, 0.0)
+        with self.assertRaisesRegex(ValueError, "lies entirely outside the survey area.*nearest fix is 4,"):
+            compare_log(result, on_line, far)
+        short = position_log(times[:9], [line.across_m] * 9, along_line[:9])
+        with self.assertRaisesRegex(ValueError, "too short to assess: 9 of its 9 fixes"):
+            compare_log(result, short, ANCHOR)
 
 
 if __name__ == "__main__":

@@ -125,7 +125,7 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 - **4.3 Importers** for XFLR5/flow5, XFOIL/NeuralFoil, AVL and VSPAERO results, with tool version and validity range.
 - **4.4 Survey quality.** Lawnmower missions with bank-limited turns, sensor footprint, sidelap and coverage gaps under wind, and energy per leg.
 
-**Survey quality (4.4) is implemented.** The Survey flight workspace plans a lawnmower over a rectangle and flies it in the survey lab's wind fields. In the worked example, 5 lines 161.7 m apart need a skip pattern, because the turn radius is 110.4 m. In the steady 6 m/s crosswind, line tracking covers 100 % of the area, wind correction 63.25 % and heading hold 28.87 %. The line-tracking flight takes 9.20 min and 93.31 Wh, 14.69 Wh of it in turns, with assumed cruise power and induced-drag share. [Worked example and assumptions](survey-missions.md)
+**Survey quality (4.4) is implemented.** The Survey flight workspace plans a lawnmower over a rectangle and flies it in the survey lab's wind fields. In the worked example, 5 lines 161.7 m apart need a skip pattern, because the turn radius is 110.4 m. In the steady 6 m/s crosswind, line tracking covers 100 % of the area, wind correction 63.25 % and heading hold 28.87 %. The line-tracking flight takes 9.20 min and 93.31 Wh, 14.69 Wh of it in turns, with assumed cruise power and induced-drag share. Scenario files keep the mission inputs, and **Compare with flight log…** anchors a measured log to the plan at a latitude and longitude and reports per-line cross-track error, coverage, gaps and sidelap from the logged track beside the simulated values. [Worked example and assumptions](survey-missions.md)
 
 ### Phase 5 — Ecosystem and AI
 

@@ -1,3 +1,4 @@
+import copy
 import csv
 import json
 import math
@@ -17,9 +18,12 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
 from aerostudio import __version__
 from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES, model_parameters
-from aerostudio.survey_mission import INPUT_RANGES, read_legs_csv
+from aerostudio.survey_mission import INPUT_RANGES, LOG_COLUMNS, MissionCase, mission_settings, read_legs_csv
 from aerostudio.survey_panel import BAND_EDGE, BAND_FILL, CHART_BACKGROUND, MISSION_GAP, SurveyPanel
 from aerostudio.theme import sized_font
+
+
+SAMPLE = Path(__file__).parent.parent / "examples" / "measured" / "survey-mission-flown.gpx"
 
 
 def _luminance(color):
@@ -103,7 +107,7 @@ class SurveyPanelTests(unittest.TestCase):
             ):
                 p.scenario_menu.menu().actions()[1].trigger()
             data = json.loads(path.read_text(encoding="utf-8"))
-            self.assertEqual(data["schema_version"], 2)
+            self.assertEqual(data["schema_version"], 3)
             self.assertEqual(data["studio_version"], __version__)
             self.assertEqual(data["model"], model_parameters())
             for name, result in (("case", saved), ("baseline", baseline)):
@@ -170,13 +174,13 @@ class SurveyPanelTests(unittest.TestCase):
         bool_duration = json.loads(json.dumps(good))
         bool_duration["case"]["duration_s"] = True
         for name, content, message in (
-            ("schema version 3", {**good, "schema_version": 3}, "version 1 or 2"),
-            ("boolean schema version", {**good, "schema_version": True}, "version 1 or 2"),
+            ("schema version 4", {**good, "schema_version": 4}, "version 1, 2 or 3"),
+            ("boolean schema version", {**good, "schema_version": True}, "version 1, 2 or 3"),
             ("more than 64 KiB", oversize, "64 KiB"),
             ("NaN airspeed", nan_airspeed, "Could not open"),
             ("boolean duration", bool_duration, "Could not open"),
             ("not JSON", b"{", "Could not open"),
-            ("not an object", "[1]", "version 1 or 2"),
+            ("not an object", "[1]", "version 1, 2 or 3"),
         ):
             with self.subTest(name):
                 text = self._open(content)
@@ -683,3 +687,183 @@ class MissionPanelTests(unittest.TestCase):
         without_mission = narrowest()
         self.mission.show()
         self.assertLessEqual(with_mission, without_mission)
+
+    # Scenario files keep the mission inputs (schema 3); older files load with the defaults.
+
+    def save(self, folder):
+        path = Path(folder) / "mission.json"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+            self.panel.scenario_menu.menu().actions()[1].trigger()
+        return path, json.loads(path.read_text(encoding="utf-8"))
+
+    def open(self, path, data=None):
+        if data is not None:
+            Path(path).write_text(json.dumps(data), encoding="utf-8")
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+            self.panel.scenario_menu.menu().actions()[0].trigger()
+        return self.panel.file_status.text()
+
+    def test_scenario_files_keep_the_mission_inputs(self):
+        m = self.mission
+        for name, value in (("line_heading_deg", 45.5), ("wind", "Calm"), ("strategy", "Heading hold"),
+                            ("induced_drag_fraction", 0.35)):
+            control = m.inputs[name]
+            control.setCurrentText(value) if isinstance(value, str) else control.setValue(value)
+        m.anchor_inputs[0].setValue(52.1234567)
+        m.anchor_inputs[1].setValue(-1.7654321)
+        case = m.mission_case()
+        with TemporaryDirectory() as folder:
+            path, data = self.save(folder)
+            self.assertEqual(data["schema_version"], 3)
+            self.assertEqual(data["mission"], mission_settings(case))
+            self.assertEqual(data["mission_anchor"], {"latitude_deg": 52.1234567, "longitude_deg": -1.7654321})
+            m.set_inputs(MissionCase())
+            self.assertIsNone(m.anchor())
+            self.assertEqual(self.open(path), "Opened mission.json.")
+            self.assertEqual(m.mission_case(), case)
+            self.assertEqual(m.plan.case, case)
+            self.assertEqual(m.anchor(), (52.1234567, -1.7654321))
+            # Each refusal names the field and keeps the inputs shown.
+            for change, field in (
+                (lambda d: d["mission"].update(area_width_m=10.0), "mission.area_width_m"),
+                (lambda d: d["mission"].update(area_length_m=812.5), "mission.area_length_m"),
+                (lambda d: d["mission"].update(wind="Gale"), "mission.wind"),
+                (lambda d: d["mission"].update(sidelap_percent=True), "mission.sidelap_percent"),
+                (lambda d: d["mission"].pop("strategy"), "mission.strategy"),
+                (lambda d: d["mission"].update(colour="red"), "mission.colour"),
+                (lambda d: d.pop("mission"), "(mission)"),
+                (lambda d: d.update(mission_anchor={"latitude_deg": 91, "longitude_deg": 0}), "mission_anchor"),
+                (lambda d: d.update(mission_anchor={"latitude_deg": 45.123456789, "longitude_deg": 0}),
+                 "mission_anchor"),
+            ):
+                with self.subTest(field=field):
+                    bad = copy.deepcopy(data)
+                    change(bad)
+                    text = self.open(path, bad)
+                    self.assertIn("Could not open scenario", text)
+                    self.assertIn(field, text)
+                    self.assertEqual(m.mission_case(), case)
+            data["mission_anchor"] = None
+            self.open(path, data)
+            self.assertIsNone(m.anchor())
+
+    def test_older_scenarios_load_with_the_mission_defaults(self):
+        m = self.mission
+        examples = sorted((Path(__file__).parent.parent / "examples").glob("survey-*.json"))
+        self.assertGreaterEqual(len(examples), 3)
+        for path in examples:
+            with self.subTest(path.name):
+                m.inputs["area_width_m"].setValue(600.0)
+                data = json.loads(path.read_text(encoding="utf-8"))
+                text = self.open(path)
+                if data.get("type") == "aerostudio.survey":  # survey-crosswind-comparison, schema 1
+                    self.assertTrue(text.startswith(f"Opened {path.name}."), text)
+                    self.assertEqual(m.mission_case(), MissionCase())
+                else:  # aircraft projects, refused with the Project menu named, as before
+                    self.assertIn("Open it with Project → Open project…", text)
+                    self.assertEqual(m.mission_case().area_width_m, 600.0)
+        with TemporaryDirectory() as folder:
+            path, data = self.save(folder)
+            for key in ("mission", "mission_anchor"):
+                del data[key]
+            data["schema_version"] = 2
+            m.inputs["area_width_m"].setValue(700.0)
+            self.assertEqual(self.open(path, data), "Opened mission.json.")
+            self.assertEqual(m.mission_case(), MissionCase())
+
+    # Compare with flight log…
+
+    def compare(self, path=SAMPLE):
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+            self.mission.log_button.click()
+
+    def test_compare_with_flight_log_loads_draws_and_exports(self):
+        m = self.mission
+        m.set_inputs(MissionCase())
+        self.compare()
+        self.assertIsNotNone(m.result)  # flown for the comparison
+        self.assertEqual(m.anchor(), (44.9944618, -29.9989894))  # the first log sets the log's origin, its first fix
+        self.assertIsNotNone(m.comparison)
+        m.anchor_inputs[0].setValue(45.0)
+        m.anchor_inputs[1].setValue(-30.0)
+        c = m.comparison
+        self.assertEqual(c.anchor, (45.0, -30.0))
+        self.assertAlmostEqual(c.total.logged_rms_m, 3.0, delta=0.002)
+        status = m.log_status.text()
+        for text in ("survey-mission-flown.gpx", c.source_sha256, "measured GPS fixes", "are a model",
+                     "534 fixes, 455 on the planned lines, 1 dropout"):
+            self.assertIn(text, status)
+        summary = m.log_summary.text()
+        self.assertIn("Logged coverage 98.2 %  ·  gaps", summary)
+        self.assertIn("Simulated coverage 100.0 %  ·  no gaps", summary)
+        self.assertIn("logged max 3.0 m, RMS 3.0 m, mean +3.0 m right", summary)
+        table = m.log_table
+        self.assertEqual(table.rowCount(), 6)
+        self.assertEqual([table.item(r, 0).text() for r in range(6)], ["1", "2", "3", "4", "5", "All lines"])
+        self.assertEqual({table.item(r, 3).text() for r in range(6)}, {"3.0"})
+        self.assertEqual(table.item(2, 1).text(), "87")
+        self.assertTrue(all(table.horizontalHeaderItem(c).text().endswith(")") for c in range(2, 9)))
+        m.map.grab()
+        self.assertIn("Logged track (GPS fixes)", m.map.legend_drawn)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "log.csv"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                m.export_log_button.click()
+            rows = list(csv.reader(path.open(encoding="utf-8", newline="")))
+        self.assertEqual(tuple(rows[0]), LOG_COLUMNS)
+        self.assertEqual(len(rows), 7)
+        self.assertEqual(float(rows[-1][LOG_COLUMNS.index("logged_rms_cross_track_m")]), c.total.logged_rms_m)
+        self.assertIn("Exported log.csv", m.file_status.text())
+        # A changed input clears the comparison but keeps the log; flying again compares it again.
+        m.inputs["strategy"].setCurrentText("Heading hold")
+        self.assertIsNone(m.comparison)
+        self.assertFalse(m.export_log_button.isEnabled())
+        self.assertIn("Fly mission to compare it", m.log_status.text())
+        m.map.grab()
+        self.assertNotIn("Logged track (GPS fixes)", m.map.legend_drawn)
+        m.fly_button.click()
+        self.assertEqual(m.comparison.anchor, (45.0, -30.0))
+        self.assertTrue(m.export_log_button.isEnabled())
+
+    def test_flight_log_refusals_explain_themselves(self):
+        m = self.mission
+        m.set_inputs(MissionCase(), (45.0, -30.0))
+        with TemporaryDirectory() as folder:
+            bench = Path(folder) / "bench.csv"
+            bench.write_text("time_s,voltage_v\n0,4.1\n1,4.0\n2,3.9\n", encoding="utf-8")
+            short = Path(folder) / "short.gpx"
+            fixes = "".join(f'<trkpt lat="{45.001 + 0.0002 * k:.7f}" lon="-29.9990000"><time>2026-06-01T09:00:0{k}Z'
+                            "</time></trkpt>" for k in range(5))
+            short.write_text('<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
+                             f"{fixes}</trkseg></trk></gpx>", encoding="utf-8")
+            for path, message in ((bench, "has no position signals"), (short, "too short to assess: 5 of its 5")):
+                with self.subTest(path.name):
+                    self.compare(path)
+                    self.assertIn(f"Could not compare {path.name} with the plan.", m.log_status.text())
+                    self.assertIn(message, m.log_status.text())
+                    self.assertIsNone(m.comparison)
+                    self.assertFalse(m.export_log_button.isEnabled())
+        self.compare()
+        self.assertIsNotNone(m.comparison)
+        m.anchor_inputs[0].setValue(46.0)  # 111 km north: the track no longer meets the area
+        self.assertIn("lies entirely outside the survey area", m.log_status.text())
+        self.assertIsNone(m.comparison)
+        self.assertIsNone(m.map.log)
+        self.assertTrue(m.log_table.isHidden())
+
+    def test_log_comparison_does_not_widen_the_page(self):
+        # Relative to the page's other cards, as above: never a fixed pixel width.
+        self.mission.set_inputs(MissionCase(), (45.0, -30.0))
+        self.compare()
+        self.assertIsNotNone(self.mission.comparison)
+        content = self.panel.findChild(QScrollArea).widget()
+
+        def narrowest():
+            self.app.processEvents()
+            return content.minimumSizeHint().width()
+
+        with_log = narrowest()
+        self.mission.hide()
+        without_mission = narrowest()
+        self.mission.show()
+        self.assertLessEqual(with_log, without_mission)

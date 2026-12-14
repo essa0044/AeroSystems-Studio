@@ -52,7 +52,7 @@ Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. The `test_s
 | `aerostudio/` | 48 modules (incl. `__init__`, `__main__`). Pure models: model, catalogue, battery, battery_pool, load_analysis, dc_feeder, uncertainty, predictions, studies, grader, csv_import, atomic_file, flight, survey, survey_mission, aero_lab, structures, measured_battery, measured_data, measured_import, stability. Qt: window, workspaces, `*_panel`, editor, experiments, architecture, viewport, flight_replay, science, charts, theme, guides, help_menu, crashes, home_panel |
 | `aerostudio/data/` | `equipment.json` (30 catalogue entries, 16 sources). `measured-battery-reference.csv` (NASA RW3 runs 3, 5, 945). `uiuc_e387/` (E387C.DRG + GPL.TXT, MANIFEST.TXT, README03.TXT) |
 | `aerostudio/assets/` | SVG arrows and check mark, home preview PNGs |
-| `examples/` | Projects: survey-nominal (schema 1), survey-generator-outage (1), instrumentation-bench (1), two-bus-survey (2), battery-temperature-bench (2), cg-loading-bench (2). Survey scenario: survey-crosswind-comparison (survey schema 1). `measured/`: synthetic bench-discharge.csv, thrust-stand.csv and survey-track.gpx for the measured-data importers |
+| `examples/` | Projects: survey-nominal (schema 1), survey-generator-outage (1), instrumentation-bench (1), two-bus-survey (2), battery-temperature-bench (2), cg-loading-bench (2). Survey scenario: survey-crosswind-comparison (survey schema 1). `measured/`: synthetic bench-discharge.csv, thrust-stand.csv and survey-track.gpx for the measured-data importers, plus synthetic survey-mission-flown.gpx (default survey mission flown 3 m off the lines, with a gap) for Compare with flight log… |
 | `tests/` | 51 `test_*.py` (531 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
 | `tools/` | `screenshots.py` renders the README screenshots from the real Studio window (offscreen, 1440×900 and 1440×1080) |
 | `tools/windows/` | PyInstaller `studio.spec`, `studio_boot.py`, `package_smoke.py` (`--package-smoke`), pinned build requirements |
@@ -68,7 +68,7 @@ Node ids: `mod:aerostudio.model`, `cls:aerostudio.model.Project`, `fn:aerostudio
 | Status, priorities, what to do next | [next-steps.md](../next-steps.md), [roadmap.md](../roadmap.md) | "Next tasks, in order"; review log |
 | Systems solver, faults, batteries | domain.md, modules.md | domain §1–3, §9; cards model, battery, battery_pool; tests.md §3 |
 | Uncertainty, prediction records, reconciliation | domain.md, modules.md | domain §4, §7; cards uncertainty, predictions, studies |
-| Flight (JSBSim), survey steering or survey missions | domain.md, ui.md, modules.md | domain §5–6; ui §2, §4 (flight worker); cards survey, survey_mission |
+| Flight (JSBSim), survey steering or survey missions | domain.md, ui.md, modules.md | domain §5–6; ui §2, §4 (flight worker); cards survey, survey_mission (incl. flight-log comparison and scenario mission inputs) |
 | Aero, structures, measured-battery labs | domain.md, modules.md | domain §8; cards aero_lab, structures, measured_battery |
 | Importing bench, thrust-stand or GPS files | modules.md, [measured-data.md](../measured-data.md) | cards measured_data, measured_import |
 | Static margin, neutral point (vortex lattice) | domain.md, modules.md, [static-margin.md](../static-margin.md) | domain §1 (assumed wing and tail); card stability; tests.md §3 |
