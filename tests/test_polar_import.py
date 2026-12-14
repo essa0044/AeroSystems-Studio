@@ -184,12 +184,15 @@ class AeroLabOverlayTest(unittest.TestCase):
     def test_overlay_legend_comparison_and_clear(self):
         before, readings = self.panel.result, [m.text() for m in self.panel.metrics]
         self.assertFalse(self.panel.clear_polar.isEnabled())
-        self.assertEqual(violet_pixels(self.panel.plot), 0)
+        # Antialiased edges of the measured curves can blend into a few violet pixels on some platforms (7 on
+        # Ubuntu CI), so the overlay is measured against the chart's own count without it.
+        baseline = violet_pixels(self.panel.plot)
+        self.assertLess(baseline, 50)
         self.import_file(XFOIL_SAMPLE)
         polar = self.panel.plot.imported
         self.assertEqual(polar.legend(), "XFOIL 6.99 · Re 200,000 · Ncrit 9 · computed")
         self.assertIn("Violet dashed line: XFOIL 6.99 · Re 200,000 · Ncrit 9 · computed", self.panel.legend.text())
-        self.assertGreater(violet_pixels(self.panel.plot), 50)
+        self.assertGreater(violet_pixels(self.panel.plot), baseline + 50)
         self.assertTrue(self.panel.comparison.isVisible())
         self.assertIn("Computed − measured at Re 200,000", self.panel.comparison.text())
         self.assertIn("14 computed angles from −3° to 10°", self.panel.comparison.text())
@@ -209,7 +212,9 @@ class AeroLabOverlayTest(unittest.TestCase):
         self.assertNotIn("computed", self.panel.legend.text())
         self.assertFalse(self.panel.comparison.isVisible())
         self.assertFalse(self.panel.clear_polar.isEnabled())
-        self.assertEqual(violet_pixels(self.panel.plot), 0)
+        self.panel.channel.setCurrentIndex(0)
+        self.app.processEvents()
+        self.assertEqual(violet_pixels(self.panel.plot), baseline)
 
     def test_warnings_and_refusals_show_below_the_chart(self):
         with tempfile.TemporaryDirectory() as folder:
