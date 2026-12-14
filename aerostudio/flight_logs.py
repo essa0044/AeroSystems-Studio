@@ -134,6 +134,10 @@ _DF_SECOND = {"GPS2": "GPS", "BAT2": "BAT", "ASP2": "ARSP"}  # older logs give a
 _DF_SOURCES = ("GPS", *DATAFLASH_SCALARS, *DATAFLASH_CHANNELS)
 _DF_INSTANCE_FIELDS = ("I", "Inst", "Instance")
 _DF_LOGGED = {"CurrTot": "mAh", "EnrgTot": "Wh"}  # the unit ArduPilot logs, when the log has no FMTU
+# Columns Studio reads as numbers, whole numbers or text, beside the curated signals; a FMT message must agree.
+_DF_GPS_COLUMNS = ("Status", "GMS", "GWk", "Lat", "Lng", "Alt", "Spd", "GCrs")
+_DF_WHOLE = {"FMTU": ("FmtType",), "UNIT": ("Id",), "MULT": ("Id",)}
+_DF_WORDS = {"FMTU": ("UnitIds", "MultIds"), "UNIT": ("Label",), "MSG": ("Message",)}
 _AP_UNIT_ALIASES = {"deglatitude": "deg", "deglongitude": "deg", "degheading": "deg", "degC": "°C", "Watt": "W", "A.h": "Ah", "W.h": "Wh"}
 _AP_FIRMWARE = re.compile(r"(ArduPlane|ArduCopter|ArduRover|APMrover2|ArduSub|AntennaTracker|Blimp)\b")
 _THROTTLE_SCALE = {"ArduCopter": 100, "ArduPlane": 1}
@@ -262,7 +266,7 @@ class _Gps:
         if origin:
             metadata += [("origin_latitude_deg", repr(origin[1])), ("origin_longitude_deg", repr(origin[2])),
                          ("origin_time_s", repr(origin[0])), ("projection", measured_import.PROJECTION)]
-            start = next((fix[6] - timedelta(seconds=fix[0]) for fix in self.fixes[min(self.fixes)] if fix[6]), None)
+            start = next((_after(fix[6], seconds=-fix[0]) for fix in self.fixes[min(self.fixes)] if fix[6]), None)
             if start:
                 metadata.append(("start_time_utc", start.isoformat()))
         return series
@@ -624,6 +628,19 @@ class _DfFormat:
                          if source in DATAFLASH_CHANNELS and re.fullmatch(r"C\d+", column)]
         self.read = bool(self.source) or name in _DF_TABLES or name == wanted
 
+    def mistyped(self):
+        """(column, character, what it must be) for the first column Studio reads whose type does not fit, or None."""
+        numbers = [index for index, _ in self.entries] + [index for index, _ in self.channels]
+        if self.source == "GPS":
+            numbers += [self.index[column] for column in _DF_GPS_COLUMNS if column in self.index]
+        checks = ([(index, "nNZa", "a number") for index in numbers]
+                  + [(self.index[column], "nNZafdcCeEL", "a whole number") for column in _DF_WHOLE.get(self.name, ())
+                     if column in self.index]
+                  + [(self.index[column], "bBhHiIfdcCeELMqQa", "text") for column in _DF_WORDS.get(self.name, ())
+                     if column in self.index])
+        return next(((self.columns[index], self.chars[index], what) for index, refused, what in checks
+                     if self.chars[index] in refused), None)
+
     def value(self, values, index):
         """A column's value, scaled as its format character says; text for strings, a tuple for 'a' arrays."""
         char, slot = self.chars[index], self.slots[index]
@@ -689,9 +706,12 @@ class _DataFlash(_Log):
                 problem = f"gives the length {length}, but its format characters need {size} bytes"
             elif type_id == 128 and (name, chars) != ("FMT", "BBnNZ"):
                 problem = "redefines the FMT message itself"
+        defined = None if problem else _DfFormat(type_id, length, name, chars, columns, self.wanted)
+        if defined and (mistyped := defined.mistyped()):
+            problem = "gives the column {!r} the format character {!r}, which is not {}".format(*mistyped)
         if problem:
             raise ValueError(f"{self.name}, byte {pos}: FMT message (type 128) for type {type_id} ({name!r}) {problem}.")
-        self.formats[type_id] = _DfFormat(type_id, length, name, chars, columns, self.wanted)
+        self.formats[type_id] = defined
 
     def _message(self, pos, fmt, values):
         time_us = None

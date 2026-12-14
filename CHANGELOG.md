@@ -108,6 +108,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - A Measured battery run exported from a recording whose file name holds a non-breaking space can be reopened. Trace names now use the project file's name check, `model.check_name()`, and keep their 255-character limit; a refused name gets a plain message such as `Measurement trace name contains a control character.` instead of `Measurement has an invalid trace name.`
 - `polar_import.read_polar()` refuses a Reynolds number too large for a float, such as `Re = 1e303 e 6`, on its line, instead of raising `OverflowError`. An airfoil name holding a long run of digits is read promptly: the multi-element check tried every digit as a start, and 200,000 digits took about a minute.
 - `endurance.read_uiuc_propeller()` refuses a number too large for a float, such as `1e999`, on its line. A row with CT and eta both infinite was accepted, because the eta check compared infinity with infinity.
+- A DataFlash log whose FMT message gives a column Studio reads a type that does not fit, such as text for `BAT.Volt` or a number for `MSG.Message`, is refused with the column, its format character and the byte offset, instead of a `TypeError` later. A log whose first GPS fix with a week number would put its start before year 1 is read without `start_time_utc`, instead of raising `OverflowError`.
 
 ### Tests
 
