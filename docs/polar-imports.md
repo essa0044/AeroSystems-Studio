@@ -13,7 +13,15 @@ Each layout was derived from the tool's own source code, not from sample files a
 | XFOIL polar save file (OPER, PACC) | first line `XFOIL Version x.y` | 6.97: `alpha CL CD CDp CM Top_Xtr Bot_Xtr`. 6.99 adds `Top_Itr Bot_Itr` and a second Ncrit | `iopol.f` `POLWRIT`, with the default columns of `xfoil.f` (`IPOL`, `JPOL`) and `PINDEX.INC` |
 | XFLR5 polar text export | first line `xflr5 vx.y.z` | `alpha CL CD CDp Cm Top Xtr Bot Xtr Cpmin Chinge XCp`; a row has only 8 values when the transition columns were not computed | `Polar::ExportPolar` in XFLR5 6.10.04 |
 
-The module names these files and versions but does not record repository URLs or commit hashes for them, unlike [the stability importers](design-tool-imports.md). Add them there before anyone relies on the layouts as pinned.
+Where each layout was confirmed (checked on 14 December 2026; every routine was found and writes the layout the module reads):
+
+| Tool and version | Repository | Commit | Files and routines |
+| --- | --- | --- | --- |
+| XFOIL 6.97 | [RobotLocomotion/xfoil](https://github.com/RobotLocomotion/xfoil), a CMake fork of Mark Drela's source | `d11a1544b53623c01bb3b0cceb5862311be0e1f8` | `src/iopol.f` `POLWRIT` (header line `Mach = ... Re = ... Ncrit = ...`, one Ncrit), `src/xfoil.f` (`VERSION = 6.97`, `IPOL` = alpha, CL, CD, CDp, CM and `JPOL` = transition), `src/PINDEX.INC` (names, `Top_` and `Bot_` prefixes on the side data) |
+| XFOIL 6.99 | [nolankucd/Xfoil-for-Mac](https://github.com/nolankucd/Xfoil-for-Mac), a macOS fork of Drela's source | `bcf654079f0ad746be5d195fd417509068b5d57d` | the same three files: `VERSION = 6.99`, `POLWRIT` writes `ACRIT(1)` and `ACRIT(2)` in its `Ncrit =` line, `JPOL(2) = JTI` and `Itr` in `PINDEX.INC` add `Top_Itr` and `Bot_Itr` |
+| XFLR5 6.10.04 | [subprotocol/xflr5](https://github.com/subprotocol/xflr5), a GitHub copy of the XFLR5 6.10 source (upstream is on SourceForge) | `dc0c97faf6ea7d156758dce10274146cee455c1f` | `xflr5-6.10/src/objects/Polar.cpp` `Polar::ExportPolar` (header text, the `xtrf` and `Ncrit` lines, and the transition columns written only when `m_XTr1[j] < 990`), `src/params.h` (`VERSIONNAME "xflr5 v6.10.04"`) |
+
+All three are forks or copies, not the authors' own distributions: Drela publishes XFOIL as downloads at web.mit.edu/drela/Public/web/xfoil/ and XFLR5 is developed on SourceForge. If a fork's source ever differs from the release, the original release wins.
 
 Fields kept: tool, tool version, airfoil name, Reynolds number, Mach number, Ncrit (one per side for XFOIL 6.99), forced transition locations (xtrf), and every point (alpha, CL, CD, CDp, CM, Top_Xtr, Bot_Xtr). The alpha range of the points is the validity range. The file name and SHA-256 are kept. Rows out of order are sorted, with a warning.
 

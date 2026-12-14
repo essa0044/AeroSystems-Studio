@@ -7,6 +7,17 @@ Two layouts are read, each derived from the tool's own source code (docs/polar-i
   Top_Itr and Bot_Itr columns;
 * the XFLR5 polar text export (Polar::ExportPolar in XFLR5 6.10.04).
 
+Sources, read on 2026-12-14 (src/iopol.f POLWRIT, src/xfoil.f and src/PINDEX.INC for XFOIL):
+
+* XFOIL 6.97: github.com/RobotLocomotion/xfoil at d11a1544b53623c01bb3b0cceb5862311be0e1f8 (a CMake fork of
+  Mark Drela's source; xfoil.f sets VERSION = 6.97; one Ncrit, JPOL holds only the transition location);
+* XFOIL 6.99: github.com/nolankucd/Xfoil-for-Mac at bcf654079f0ad746be5d195fd417509068b5d57d (a macOS fork of
+  Drela's source; xfoil.f sets VERSION = 6.99; POLWRIT writes ACRIT(1) and ACRIT(2) and JPOL adds JTI, the Itr
+  columns). Neither is Drela's own distribution (web.mit.edu/drela/Public/web/xfoil/), which keeps no repository;
+* XFLR5 6.10.04: github.com/subprotocol/xflr5 at dc0c97faf6ea7d156758dce10274146cee455c1f (the 2014-11-11
+  "Initializing v6.10.04" commit; params.h VERSIONNAME "xflr5 v6.10.04"), xflr5-6.10/src/objects/Polar.cpp
+  Polar::ExportPolar. The upstream project is on SourceForge; this GitHub mirror is not the official repository.
+
 A computed polar is a model result, not a measurement. The comparison reports how far it lies from the wind-tunnel
 polar at the same Reynolds number; it does not say which is right, and the wing study keeps using the tunnel data.
 """
