@@ -18,6 +18,9 @@ from aerostudio.measured_battery_panel import MeasuredBatteryPanel
 ROOT = Path(__file__).resolve().parents[1]
 CSV = "time_s,voltage_v,current_a\n0,4.1,1\n30,3.8,1\n60,3.19,1\n"
 PARTIAL = "time_s,voltage_v,current_a,temperature_c\n0,4.1,1,23\n16,3.9,1,24\n41,3.6,1,25\n"
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "measured"
+BENCH_PROVENANCE = ("time_s from 'Time (s)'", "voltage_v measured, from 'Voltage (mV)'",
+                    "current_a measured, from 'Current (mA)'", "temperature_c measured, from 'Temperature (°C)'")
 
 
 class MeasuredBatteryTests(unittest.TestCase):
@@ -66,7 +69,7 @@ class MeasuredBatteryTests(unittest.TestCase):
             self.assertEqual(lab.trace_curve(trace)[-1], (trace.cutoff_s, lab.CUTOFF_V))
             self.assertIsNone(trace.samples[0].temperature_c)
             for broken in (
-                CSV.replace("time_s", "time_min"),
+                CSV.replace("time_s", "time"),
                 CSV.replace("30,3.8,1", "30,NaN,1"),
                 CSV.replace("30,3.8,1", "30,3.8,-1"),
                 CSV.replace("30,3.8,1", "0,3.8,1"),
@@ -224,18 +227,57 @@ class CsvFormatTests(unittest.TestCase):
 
     def test_wrong_column_names_are_named(self):
         needs = ("trace.csv needs the columns time_s, voltage_v and current_a in that order, optionally followed "
-                 "by temperature_c; its header row has ")
+                 "by temperature_c, or columns named with their units, such as Time (s), Voltage (mV) and Current "
+                 "(mA); its header row has ")
         cases = {
-            "minutes in a semicolon file": ("time_min;voltage_v;current_a\n0;4,1;1\n", "time_min, voltage_v, current_a."),
-            "units in the names": ("time (s),voltage (V),current (A)\n0,4.1,1\n", "time (s), voltage (V), current (A)."),
-            "another order in a tab file": ("voltage_v\ttime_s\tcurrent_a\n4.1\t0\t1\n", "voltage_v, time_s, current_a."),
-            "Excel's empty columns": ("time_s,voltage_v,current_a,,\n0,4.1,1,,\n",
-                                      "time_s, voltage_v, current_a, (blank), (blank)."),
+            "no units in the names": ("time,voltage,current\n0,4.1,1\n", "time, voltage, current."),
+            "no current in a semicolon file": ("time_s;voltage_v\n0;4,1\n30;3,8\n", "time_s, voltage_v."),
+            "another language in a tab file": ("Zeit (s)\tSpannung (V)\tStrom (A)\n0\t4.1\t1\n",
+                                               "Zeit (s), Spannung (V), Strom (A)."),
             "an empty file": ("", "no column names."),
         }
         for name, (data, found) in cases.items():
             with self.subTest(name):
                 self.assertEqual(self.rejection(data), needs + found)
+
+    def test_a_recording_with_units_in_its_headers_gives_the_native_trace(self):  # roadmap 3.2
+        sample = EXAMPLES / "bench-discharge.csv"
+        annotated = lab.load_csv(sample)
+        rows = [line.split(",") for line in sample.read_text(encoding="utf-8").splitlines()[1:]]
+        native = "time_s,voltage_v,current_a,temperature_c\n" + "".join(
+            f"{t},{int(mv) / 1000},{int(ma) / 1000},{c}\n" for t, mv, ma, c in rows)
+        self.assertEqual(annotated.samples, self.load(native).samples)
+        self.assertEqual(annotated.sha256, hashlib.sha256(sample.read_bytes()).hexdigest())
+        self.assertEqual(annotated.provenance, BENCH_PROVENANCE)
+        self.assertEqual(self.load(native).provenance, ())
+        three = (lab.Sample(0, 4.1, 1), lab.Sample(30, 3.8, 1), lab.Sample(60, 3.19, 1))
+        for name, data in {
+            "minutes, another order, semicolons and decimal commas":
+                "Voltage (V);current_a;time_min\n4,1;1;0\n3,8;1;0,5\n3,19;1;1\n",
+            "the lab's names with Excel's empty columns": "time_s,voltage_v,current_a,,\n0,4.1,1,,\n30,3.8,1,,\n60,3.19,1,,\n",
+            "units in brackets and milliseconds": "Time [ms],Voltage [V],Current [mA]\n0,4.1,1000\n30000,3.8,1000\n60000,3.19,1000\n",
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self.load(data).samples, three)
+
+    def test_recordings_with_units_are_checked_like_any_other(self):
+        cases = {
+            "a voltage out of range in mV": ("Time (s),Voltage (mV),Current (mA)\n0,4100,1000\n30,4500,1000\n60,3190,1000\n",
+                                             "trace.csv, row 3 must have 3.00–4.25 V terminal voltage."),
+            "a commanded voltage": ("Time (s),Voltage setpoint (V),Current (A)\n0,4.1,1\n30,3.8,1\n60,3.19,1\n",
+                                    "trace.csv: the lab compares measured voltage, and 'Voltage setpoint (V)' is commanded."),
+            "two voltages": ("Time (s),Cell (V),Pack (V),Current (A)\n0,4.1,4.1,1\n30,3.8,3.8,1\n",
+                             "trace.csv has 2 columns in V: 'Cell (V)', 'Pack (V)'. Keep one."),
+            "a gap": ("Time (s),Voltage (V),Current (A)\n0,4.1,1\n30,,1\n60,3.19,1\n",
+                      "trace.csv needs a reading on every row in 'Voltage (V)', 'Current (A)'."),
+            "a cell that is not a number": ("Time (s),Voltage (V),Current (A)\n0,4.1,1\n30,x,1\n",
+                                            "trace.csv, CSV line 3: 'Voltage (V)' is 'x', which is not a finite number."),
+            "a single row": ("time_s,voltage_v,current_a,,\n0,4.1,1,,\n",
+                             "trace.csv needs at least two rows of readings below its header; it has 1."),
+        }
+        for name, (data, message) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.rejection(data), message)
 
     def test_bundled_nasa_runs_load_unchanged_from_each_format(self):
         """Each bundled run, saved on its own as a student would save it, gives the bundled samples."""
@@ -272,6 +314,25 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_imported_signals_show_their_provenance(self):  # roadmap 3.2
+        panel = MeasuredBatteryPanel()
+        self.addCleanup(panel.close)
+        before = panel.run_details.text()
+        self.assertNotIn("from '", before)  # the bundled runs keep their details unchanged
+        with tempfile.TemporaryDirectory() as work:
+            heldout = Path(work) / "heldout.csv"
+            heldout.write_text(PARTIAL, encoding="utf-8")
+            with patch("PySide6.QtWidgets.QFileDialog.getOpenFileName", side_effect=[
+                (str(EXAMPLES / "bench-discharge.csv"), ""), (str(heldout), ""),
+            ]):
+                panel._import_pair()
+        self.assertEqual(panel.run_details.text().splitlines(), [
+            "User-supplied runs",
+            "Baseline  bench-discharge.csv · cell sensor 24.00 to 28.50 °C",
+            "    " + "; ".join(BENCH_PROVENANCE),
+            "Measured  heldout.csv · cell sensor 23.00 to 25.00 °C",
+        ])
 
     def test_select_import_and_export(self):
         panel = MeasuredBatteryPanel()

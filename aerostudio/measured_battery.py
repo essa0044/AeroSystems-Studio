@@ -5,13 +5,13 @@ import hashlib
 import io
 import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
 from math import isfinite, sqrt
 from pathlib import Path
 
 import numpy as np
 
-from . import __version__, csv_import, model
+from . import __version__, csv_import, measured_import, model
 
 LAB_VERSION = 1
 RUN_FORMAT = "aerostudio.measured-battery.v1"
@@ -56,6 +56,8 @@ class Trace:
     samples: tuple[Sample, ...]
     sha256: str
     source: str = ""
+    # How each column of a unit-annotated recording became a lab column. Shown, not saved or compared.
+    provenance: tuple[str, ...] = field(default=(), compare=False)
 
     @property
     def cutoff_s(self) -> float | None:
@@ -121,11 +123,46 @@ def _lab_header(names):
     return names in (HEADER, HEADER + [TEMPERATURE])
 
 
+def _annotated_trace(raw, name, header):
+    """A recording whose headers carry units, such as Voltage (mV), read by measured_import.read_csv."""
+    try:
+        dataset = measured_import.read_csv(raw, name)
+    except measured_import.HeaderError:
+        dataset = None
+    chosen = {}
+    for column, unit in (("voltage_v", "V"), ("current_a", "A"), (TEMPERATURE, "°C")):
+        matches = [signal for signal in dataset.signals if signal.unit == unit] if dataset else []
+        if len(matches) > 1:
+            raise ValueError(f"{name} has {len(matches)} columns in {unit}: "
+                             f"{', '.join(repr(signal.source_column) for signal in matches)}. Keep one.")
+        chosen[column] = matches[0] if matches else None
+    if not (chosen["voltage_v"] and chosen["current_a"]):
+        found = ", ".join(cell or "(blank)" for cell in header) or "no column names"
+        raise ValueError(f"{name} needs the columns time_s, voltage_v and current_a in that order, optionally "
+                         "followed by temperature_c, or columns named with their units, such as Time (s), "
+                         f"Voltage (mV) and Current (mA); its header row has {found}.")
+    voltage = chosen["voltage_v"]
+    if voltage.kind != "measured":
+        raise ValueError(f"{name}: the lab compares measured voltage, and {voltage.source_column!r} is {voltage.kind}.")
+    used = {column: signal for column, signal in chosen.items() if signal}
+    if any(signal.times_s != voltage.times_s for signal in used.values()):
+        raise ValueError(f"{name} needs a reading on every row in "
+                         f"{', '.join(repr(signal.source_column) for signal in used.values())}.")
+    metadata = dict(dataset.metadata)
+    rows = zip(voltage.times_s, *(signal.values for signal in used.values()))
+    trace = _trace(name, list(rows), dataset.source_sha256, first=int(metadata["header_line"]) + 1)
+    provenance = (f"time_s from {metadata['time_column']!r}",) + tuple(
+        f"{column} {signal.kind}, from {signal.source_column!r}" for column, signal in used.items())
+    return replace(trace, provenance=provenance)
+
+
 def load_csv(path: Path) -> Trace:
     """Read a recording as the trade-study bench traces are read (review finding SC-16).
 
     It may be UTF-8 or UTF-16 text, such as Excel's CSV UTF-8 or Unicode Text, with columns
-    separated by commas, semicolons or tabs and one decimal mark for the whole file.
+    separated by commas, semicolons or tabs and one decimal mark for the whole file. A file without
+    the lab's own header may name its columns with units, such as Time (s), Voltage (mV), Current
+    (mA) and Temperature (°C), in any order; they are converted to the lab's columns (roadmap 3.2).
     """
     with path.open("rb") as stream:
         raw = stream.read(MAX_CSV_BYTES + 1)
@@ -134,9 +171,7 @@ def load_csv(path: Path) -> Trace:
     text = csv_import.decode(raw, path.name)
     reader, delimiter, header = csv_import.read_header(text, _lab_header)
     if reader is None:
-        found = ", ".join(name or "(blank)" for name in header) or "no column names"
-        raise ValueError(f"{path.name} needs the columns time_s, voltage_v and current_a in that order, optionally "
-                         f"followed by temperature_c; its header row has {found}.")
+        return _annotated_trace(raw, path.name, header)
     columns = [(name, index) for index, name in enumerate(header)]
     decimal_comma = csv_import.uses_decimal_comma(delimiter, csv_import.read_header(text, _lab_header)[0], columns,
                                                   path.name)
@@ -222,8 +257,8 @@ def recipe(result: Comparison) -> str:
         "nominal_current_a": NOMINAL_A,
         "current_tolerance_a": CURRENT_TOLERANCE_A,
         "cutoff_v": CUTOFF_V,
-        "baseline": asdict(result.baseline),
-        "measured": asdict(result.measured),
+        "baseline": _saved(result.baseline),
+        "measured": _saved(result.measured),
         "result": {
             "comparison_duration_s": result.common_s,
             "bias_v": result.bias_v,
@@ -234,6 +269,10 @@ def recipe(result: Comparison) -> str:
             "predicted_minus_observed_cutoff_s": result.cutoff_error_s,
         },
     }, indent=2, allow_nan=False) + "\n"
+
+
+def _saved(trace):
+    return {key: value for key, value in asdict(trace).items() if key != "provenance"}
 
 
 def _unique_fields(pairs):

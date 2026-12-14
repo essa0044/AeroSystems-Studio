@@ -106,6 +106,8 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 
 **Grader and lab bundles (3.5) are implemented.** `python -m aerostudio.grader assign` gives each student their own aircraft parameters, drawn from a seed and their ID, and `grade` re-runs their study bundles and prediction records headlessly. The report has one row per check with the expected value, the found value and the tolerance, and a summary has one row per student. The outage example gives three students 44, 44 and 2 checks: one passes, one has an edited peak temperature that is reported as a mismatch, and one is missing. [Grader guide](grader.md)
 
+**Measured data importers (3.2) are partly implemented.** Unit-annotated CSV recordings, such as bench and thrust-stand exports, and GPX 1.0 and 1.1 tracks import as datasets in canonical units. Each signal is labelled measured, estimated or commanded and keeps the column it came from, and each dataset records its file's name and SHA-256 and round-trips through JSON. The Measured Battery Lab reads unit-annotated bench recordings. The round-trip tests use Studio's own synthetic samples in `examples/measured/`; public sample files come with the next part, ArduPilot `.bin` and PX4 `.ulg` logs and their overlay on Survey flight. TecQuipment VDAS and Quanser readers wait for vendor sample files. [Measured data guide](measured-data.md)
+
 | Work | Why | How to check it |
 | --- | --- | --- |
 | **3.1 Prediction records.** Freeze a prediction with its uncertainty and configuration fingerprint before a test. | Prediction before testing is what makes a lab credible and what Design/Build/Fly scores. | A record cannot be edited after measurements are attached. |

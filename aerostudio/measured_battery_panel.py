@@ -305,11 +305,12 @@ class MeasuredBatteryPanel(QWidget):
         self.plot.result = result
         self.plot.update()
         source = "Bundled NASA runs" if result.baseline.source else "User-supplied runs"
-        self.run_details.setText(
-            f"{source}\n"
-            f"Baseline  {result.baseline.name} · {result.baseline.temperature}\n"
-            f"Measured  {result.measured.name} · {result.measured.temperature}"
-        )
+        lines = [source]
+        for role, trace in (("Baseline", result.baseline), ("Measured", result.measured)):
+            lines.append(f"{role}  {trace.name} · {trace.temperature}")
+            if trace.provenance:  # a recording with units in its headers (roadmap 3.2)
+                lines.append("    " + "; ".join(trace.provenance))
+        self.run_details.setText("\n".join(lines))
         self.result_details.setText(_cutoff_text(result) + "\n" + _voltage_text(result))
         self.exercise.setText(NASA_PROMPT if result.baseline.source else IMPORTED_PROMPT)
         self.feedback.hide()
@@ -329,6 +330,9 @@ class MeasuredBatteryPanel(QWidget):
             "Choose a cell whose approved test conditions match these values.\n\n"
             "Required header\ntime_s,voltage_v,current_a\n\n"
             "Optional fourth column\ntime_s,voltage_v,current_a,temperature_c\n\n"
+            "Or name each column with its unit, in any order, such as\n"
+            "Time (s),Voltage (mV),Current (mA),Temperature (°C)\n"
+            "Studio converts mV, mA, ms, min, h, K and °F; the Measured data guide lists every unit.\n\n"
             "Save each file as CSV UTF-8 or as Excel's Unicode Text. Commas, semicolons or tabs may separate "
             "the columns, and a file separated by semicolons or tabs may use decimal commas. Use one decimal "
             "mark throughout, without thousands separators.\n\n"

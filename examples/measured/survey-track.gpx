@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="AeroSystems Studio example" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Synthetic survey track, written for AeroSystems Studio</name></metadata>
+  <trk><name>Synthetic lawnmower survey</name><trkseg>
+    <trkpt lat="45.0000000" lon="-30.0000000"><ele>120.0</ele><time>2026-06-01T09:00:00Z</time></trkpt>
+    <trkpt lat="45.0000000" lon="-29.9992390"><ele>120.3</ele><time>2026-06-01T09:00:04Z</time></trkpt>
+    <trkpt lat="45.0000000" lon="-29.9984781"><ele>120.3</ele><time>2026-06-01T09:00:08Z</time></trkpt>
+    <trkpt lat="45.0000000" lon="-29.9977171"><ele>120.0</ele><time>2026-06-01T09:00:12Z</time></trkpt>
+    <trkpt lat="45.0000000" lon="-29.9969561"><ele>119.8</ele><time>2026-06-01T09:00:16Z</time></trkpt>
+    <trkpt lat="45.0000000" lon="-29.9961952"><ele>119.7</ele><time>2026-06-01T09:00:20Z</time></trkpt>
+    <trkpt lat="45.0005399" lon="-29.9961952"><ele>119.9</ele><time>2026-06-01T09:00:24Z</time></trkpt>
+    <trkpt lat="45.0005399" lon="-29.9969561"><ele>120.2</ele><time>2026-06-01T09:00:28Z</time></trkpt>
+    <trkpt lat="45.0005399" lon="-29.9977171"><ele>120.3</ele><time>2026-06-01T09:00:32Z</time></trkpt>
+    <trkpt lat="45.0005399" lon="-29.9984781"><ele>120.1</ele><time>2026-06-01T09:00:36Z</time></trkpt>
+    <trkpt lat="45.0005399" lon="-29.9992390"><ele>119.8</ele><time>2026-06-01T09:00:40Z</time></trkpt>
+    <trkpt lat="45.0005399" lon="-30.0000000"><ele>119.7</ele><time>2026-06-01T09:00:44Z</time></trkpt>
+    <trkpt lat="45.0010798" lon="-30.0000000"><ele>119.8</ele><time>2026-06-01T09:00:48Z</time></trkpt>
+    <trkpt lat="45.0010798" lon="-29.9992390"><ele>120.1</ele><time>2026-06-01T09:00:52Z</time></trkpt>
+    <trkpt lat="45.0010798" lon="-29.9984781"><ele>120.3</ele><time>2026-06-01T09:00:56Z</time></trkpt>
+    <trkpt lat="45.0010798" lon="-29.9977171"><ele>120.2</ele><time>2026-06-01T09:01:00Z</time></trkpt>
+    <trkpt lat="45.0010798" lon="-29.9969561"><ele>119.9</ele><time>2026-06-01T09:01:04Z</time></trkpt>
+    <trkpt lat="45.0010798" lon="-29.9961952"><ele>119.7</ele><time>2026-06-01T09:01:08Z</time></trkpt>
+  </trkseg></trk>
+</gpx>

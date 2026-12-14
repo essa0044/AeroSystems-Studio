@@ -5,7 +5,7 @@ Anchors are `path:line symbol()` and were verified with ast/grep. "Tests" are di
 ```mermaid
 graph LR
   subgraph Pure_models
-    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; stability
+    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; measured_data; measured_import; stability
   end
   __main__ --> crashes & window & workspaces
   window --> workspaces & model & guides & help_menu & science
@@ -17,7 +17,9 @@ graph LR
   studies --> atomic_file & catalogue & csv_import & model
   predictions --> atomic_file & model & studies & uncertainty
   grader --> model & predictions & studies & uncertainty
-  measured_battery --> csv_import & model
+  measured_battery --> csv_import & measured_import & model
+  measured_import --> csv_import & measured_data
+  measured_data --> model
   stability --> model
   science --> battery_pool & model & stability
   editor --> library_panel & model & stability & viewport
@@ -97,7 +99,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 ### csv_import — `aerostudio/csv_import.py` (112)
 - **Purpose:** a shared tolerant reader for Excel/locale CSV (SC-03/10/16/17).
 - **Key:** `:14 DELIMITERS`, `:20 decode()` (UTF-8 or BOM UTF-16), `:37 read_header(text, accepts)` (first delimiter whose header satisfies `accepts`), `:58 uses_decimal_comma()` (decided once per file; rejects mixed marks and ambiguous `1,234`), `:107 reading()`.
-- **Used by:** studies, measured_battery. **Tests:** test_csv_import (33), plus indirect via test_studies and test_measured_battery.
+- **Used by:** measured_import, studies, measured_battery. **Tests:** test_csv_import (33), plus indirect via test_studies and test_measured_battery.
 
 ### atomic_file — `aerostudio/atomic_file.py` (44)
 - **Purpose:** the one atomic writer for saved projects, prediction records and study ZIPs (SC-09).
@@ -147,10 +149,20 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Key:** `:9 SAFETY_THRESHOLD=1.5`, `:13-14 LTB coefficients`, `:18 Material`, `:34 MATERIALS` (sourced E, ρ, yield, G), `:69 BeamResult`, `:86 solve(span_m, width_m, depth_m, end_kg, material, self_weight)`.
 - **Used by:** structures_panel. **Tests:** test_structures, test_charts.
 
-### measured_battery — `aerostudio/measured_battery.py` (311)
+### measured_battery — `aerostudio/measured_battery.py` (350)
 - **Purpose:** compare an earlier NASA RW3 discharge (prediction) with a held-out discharge: residual bias/RMSE and cutoff error.
-- **Key:** `:16 LAB_VERSION=1`, `:17 RUN_FORMAT`, `:18 CUTOFF_V=3.2`, `:19 NOMINAL_A=1.0`, `:21 DATA`, `:24 CREDIT`, `:27 NASA_RUNS` ('3', '5', '945'), `:46 Sample`, `:54 Trace` (`cutoff_s`), `:77 Comparison`, `:124 load_csv()`, `:158 reference_traces()`, `:171 compare()` (exact piecewise-linear integration), `:210 recipe()` (JSON export), `:281 load_run()` (trace names through `model.check_name()`, 255 characters).
-- **Used by:** measured_battery_panel, package_smoke. **Tests:** test_measured_battery (15). Worked case: +236 s cutoff error, 31.8 mV RMSE.
+- **Key:** `:16 LAB_VERSION=1`, `:17 RUN_FORMAT`, `:18 CUTOFF_V=3.2`, `:19 NOMINAL_A=1.0`, `:21 DATA`, `:24 CREDIT`, `:27 NASA_RUNS` ('3', '5', '945'), `:46 Sample`, `:54 Trace` (`cutoff_s`; `provenance` is shown, not saved or compared), `:79 Comparison`, `:126 _annotated_trace()` (a file without the lab header goes through `measured_import.read_csv`: one V, one A and at most one °C column, voltage measured, a reading on every row; 3.2), `:159 load_csv()`, `:193 reference_traces()`, `:206 compare()` (exact piecewise-linear integration), `:245 recipe()` (JSON export; `:274 _saved()` drops provenance, so runs are unchanged), `:320 load_run()` (trace names through `model.check_name`).
+- **Used by:** measured_battery_panel, package_smoke. **Tests:** test_measured_battery (18). Worked case: +236 s cutoff error, 31.8 mV RMSE.
+
+### measured_data — `aerostudio/measured_data.py` (200)
+- **Purpose:** imported signals with provenance in canonical units (3.2); guide `docs/measured-data.md`.
+- **Key:** `:15 KINDS` (measured, estimated, commanded), `:16 FORMAT` (`aerostudio.measured-data.v1`), `:21 UNITS` (unit as written → canonical, multiplier, divisor, offset; exact divisions keep 4150 mV == 4.15 V), `:38 CANONICAL_UNITS`, `:46 find_unit()` (case-insensitive only for units of 3+ characters: kN is not kn), `:52 convert()`, `:68 Signal` (frozen; refusals name the column and row; estimated needs a note), `:119 Dataset` (file name only, SHA-256, importer and version, unique signal names, metadata pairs; `signal()`, `to_json()`), `:186 dataset_from_json()` (exact round trip).
+- **Used by:** measured_import. **Tests:** test_measured_data (22).
+
+### measured_import — `aerostudio/measured_import.py` (316)
+- **Purpose:** readers for unit-annotated CSV and GPX 1.0/1.1, labelling each signal (3.2, part 1).
+- **Key:** `:20 MAX_BYTES` (20 MB), `:21 TIME_NAMES`, `:24 ESTIMATED_WORDS` (checked before) `:25 COMMANDED_WORDS`, `:27 SUFFIXES` (`current_a` style), `:48 HeaderError` (no time column with a time unit, or no unit columns; the lab turns it into its own message), `:61 column_unit()` (parentheses, brackets, suffix), `:95 _provenance()` (W beside V and A is estimated), `:124 read_csv()` (reuses csv_import; blank cells leave gaps; `skipped_columns`), `:204 radii()` and `:211 east_north()` (WGS-84 M and N at the first fix; 9.1 m from ENU at 10 km), `:241 read_gpx()` (refuses `<!DOCTYPE`/`<!ENTITY` before parsing; speed and track estimated), `:301 import_file()` (content and extension; .ulg and .bin refused for now).
+- **Used by:** measured_battery. **Tests:** test_measured_data (22), test_measured_battery.
 
 ### stability — `aerostudio/stability.py` (322)
 - **Purpose:** static margin of the synthetic airframe (roadmap 4.2). One vortex lattice holds the assumed wing and horizontal tail (`model.WING_*`, `model.HTAIL_*`), so the tail sees the wing's downwash: horseshoe vortices on each panel's quarter chord, tangency at three-quarter chord, cosine-spaced strips, trailing legs in each surface's plane. Neutral point = lift-weighted station of the per-radian panel lift; SM = (x_np − x_cg)/c̄ with c̄ the wing MAC and x_cg from `model.mass_properties`. Linear, inviscid, incompressible; no fuselage or propeller. `python -m aerostudio.stability` prints the guide's tables.
@@ -181,7 +193,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `prediction_panel` (358) | `:38 _Rerun`, `:57 AttachMeasurementDialog`, `:160 PredictionPanel` (`:223 open_record`, `:303 _check_reproduction`, `:330 attach`) | predictions, uncertainty | test_prediction_panel |
 | `aero_lab_panel` (512) | `:25 HOLDOUT_RE`, `HOLDOUT_ALPHA_DEG`, `:29 holdout_check()` (lru_cached; computes the inspector's hold-out text from the data, ENG-TEST-1), `:41 PolarPlot`, `:191 AeroLabPanel` (`:287 reset`, `:369 update_case`, `:478 export_curve`) | aero_lab | test_aero_lab (32) |
 | `structures_panel` (299) | `:17 BeamPlot` (`:33 scale_mm()` shared vertical axis; `:14 SCALE_HEADROOM`), `:61 StructurePanel` (inputs `width_input`, `depth_input`; `:174 pin()` baseline, Lock vertical scale, `:182 export_deflection()` writes `cantilever-deflection.csv`) | structures, model | test_structures (12) |
-| `measured_battery_panel` (399) | `:68 _draw_plot(painter, area, result, font=None)` (draws through `charts`; stacks voltage over the residual, the lower plot's height derived from the metrics: two tick spacings, at least 38% of the area), `:150 write_report()` (PDF, same plot), `:206 DischargePlot` (has an empty state), `:225 MeasuredBatteryPanel`. The PREDICTED, MEASURED and GRID constants are gone | measured_battery, charts, theme | test_measured_battery |
+| `measured_battery_panel` (403) | `:68 _draw_plot(painter, area, result, font=None)` (draws through `charts`; stacks voltage over the residual, the lower plot's height derived from the metrics: two tick spacings, at least 38% of the area), `:150 write_report()` (PDF, same plot), `:206 DischargePlot` (has an empty state), `:225 MeasuredBatteryPanel` (run details list an imported file's column provenance). The PREDICTED, MEASURED and GRID constants are gone | measured_battery, charts, theme | test_measured_battery |
 | `home_panel` (121) | `:11 EXPERIMENTS` (trainer, crosswind, cold), `:40 HomePanel` (`launch` signal) | theme | indirect (test_first_experiments) |
 | `charts` (252) | `:55 nice_ticks()`, `:64 tick_label()`, `:83 padded()`, `:94 Axis`, `:125 Frame`, `:159 plot_rect()`, `:180 layout()`, `:184 begin()`, `:192 begin_area()`, `:207 draw_axes()`, `:248 draw_message()`. Users: experiments, study_panel, structures_panel, aero_lab_panel, flight_panel, survey_panel, uncertainty_panel (`_BandPlot`), measured_battery_panel (`_draw_plot()`, `DischargePlot`) | theme | test_charts (35) |
 | `theme` (211) | `:12 UI_FONTS`, `:15 ui_font()`, `:32 signed()`, `:38 bearing()`, `:45 ChartStyle`, `:57 CHART`, `:58 CHART_DARK`, `:113 PALETTE`, `:131 theme_palette()`, `:139 apply_theme()` | — | test_theme |
