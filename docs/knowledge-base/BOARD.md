@@ -26,6 +26,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | --- | --- | --- | --- | --- | --- |
 | Review fixes E-1 to E-3 in the endurance chain: the momentum-theory limit on propeller efficiency, the controller loss counted twice after a thrust-stand fit, invalid wing inputs refused as inputs | `orchestrator` | `main` | `endurance.py`, `endurance_panel.py`, `tests/test_endurance.py`, `docs/endurance.md` | in progress | 2026-12-14 |
 | Shell batch after 3.3: SHELL-08 one resource resolver for guides and examples in a source checkout, the Windows build and an installed wheel; **Open project** asks about unsaved changes before it reads the chosen file; the coverage floor raised to 94% | `orchestrator` | `main` | `guides.py`, `window.py`, a new resource module, `pyproject.toml`, `tools/windows/studio.spec`, `.coveragerc`, `tests/test_project_dialogs.py`, `tests/test_help_menu.py`, `tests/test_packaging.py` | in progress | 2026-12-14 |
+| 4.3 remainder: **Import neutral point…** lets you choose which result to use from an AVL or VSPAERO file that holds several, and the project keeps the choice | `orchestrator` | `main` | `stability_import.py`, `editor.py`, `tests/test_stability_import.py`, `docs/design-tool-imports.md` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
 
