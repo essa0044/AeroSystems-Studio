@@ -5,6 +5,7 @@ directly, with each number written with its unit in the column name.
 """
 import csv
 import io
+import time
 import unittest
 
 from aerostudio import csv_import
@@ -138,6 +139,23 @@ class DecimalCommaTests(unittest.TestCase):
 
     def test_short_rows_and_non_numbers_are_ignored(self):
         self.assertTrue(decimal_comma("\t", "0\n1\t\n2\tn/a\n3\t21,5\n"))
+
+    def test_a_long_cell_that_is_not_a_number_is_skipped_promptly(self):
+        # NUMBER was \d+[.,]?\d*, which tried every split of a run of digits before it failed on the last
+        # character: 8,000 digits took 0.9 s and 20,000 about 6 s (found by tests/test_fuzz_readers.py).
+        for delimiter in (";", "\t"):
+            with self.subTest(delimiter=delimiter):
+                start = time.perf_counter()
+                self.assertTrue(decimal_comma(delimiter, f"0{delimiter}{'9' * 20_000}x\n1{delimiter}21,5\n"))
+                self.assertLess(time.perf_counter() - start, 0.5)
+
+    def test_the_number_pattern_accepts_one_decimal_mark_at_most(self):
+        for cell in ("21", "21,5", "21.5", "21.", ".5", ",5", "-1,5e3", "+2E-4", "5,"):
+            with self.subTest(cell=cell):
+                self.assertTrue(csv_import.NUMBER.fullmatch(cell))
+        for cell in ("1.2.3", "1,2,3", "1.2,3", ".", ",", "e5", "1e", "9" * 50 + "x", ""):
+            with self.subTest(cell=cell):
+                self.assertFalse(csv_import.NUMBER.fullmatch(cell))
 
     def test_mixing_point_and_comma_is_rejected_naming_both_lines(self):
         for delimiter in (";", "\t"):

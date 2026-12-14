@@ -13,7 +13,9 @@ import re
 
 DELIMITERS = (",", ";", "\t")
 SAVE_AS_UTF8 = "Save it as CSV UTF-8 and import it again."
-NUMBER = re.compile(r"[+-]?(?:\d+[.,]?\d*|[.,]\d+)(?:[eE][+-]?\d+)?")  # at most one decimal mark
+# At most one decimal mark. The digits after it sit inside the optional group, so a long run of digits that ends
+# in a letter fails in linear time: \d+[.,]?\d* tried every split of the run first.
+NUMBER = re.compile(r"[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?")
 AMBIGUOUS_COMMA = re.compile(r"[+-]?(?!0,)\d{1,3},\d{3}")  # 1,234 could be 1234 or 1.234
 
 

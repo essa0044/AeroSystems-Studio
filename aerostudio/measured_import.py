@@ -43,9 +43,6 @@ _DELIMITER_NAMES = {",": "comma", ";": "semicolon", "\t": "tab"}
 GPX_VERSIONS = {"http://www.topografix.com/GPX/1/0": "1.0", "http://www.topografix.com/GPX/1/1": "1.1"}
 GPX_MAX_DEPTH = 64  # gpx, trk, trkseg, trkpt and a receiver's extensions need about 8 levels
 _GPX_CHUNK = 1 << 14
-# csv_import.NUMBER's numbers, in a pattern that fails in linear time: NUMBER's \d+[.,]?\d* tries every split of a
-# long run of digits before it gives up on a cell such as 99…9x.
-_CELL_NUMBER = re.compile(r"[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?")
 WGS84_A_M = 6_378_137.0
 WGS84_F = 1 / 298.257223563
 WGS84_E2 = WGS84_F * (2 - WGS84_F)
@@ -139,7 +136,7 @@ def _reading(row, index, header, unit, line, name, decimal_comma, marks):
     cell = row[index].strip() if index < len(row) else ""
     if not cell:
         return None
-    if _CELL_NUMBER.fullmatch(cell):
+    if csv_import.NUMBER.fullmatch(cell):
         marks.update(mark for mark in ",." if mark in cell)
         try:
             value = convert(csv_import.reading(cell, decimal_comma), unit)
