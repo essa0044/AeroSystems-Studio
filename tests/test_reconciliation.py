@@ -1071,6 +1071,92 @@ class BundleTests(unittest.TestCase):
                                                 "41.$"):
             reconciliation.read_bundle(self.folder / "understated.zip")
 
+    def test_bytes_that_zip_tools_read_differently_are_refused_before_any_member_is_read(self):
+        # zipfile finds members through the bundle's list of files, the central directory, but Windows tar also
+        # reads each member's local header, and every tool finds the end record from the end of the file. Before this
+        # release each case below exited 0, but for "local name", which zipfile refused only on opening the member:
+        # tar listed records/C1.json as ../../evil.json in the first, and both bundles' files in "two counts".
+        edited = self.edited(lambda report: report.update(title="Edited title"))
+        with zipfile.ZipFile(edited) as archive:
+            other = [(info.filename, archive.read(info)) for info in archive.infolist()]
+
+        def built(members, start=0, extra=None):
+            """Local headers and data laid out as Studio writes them, but for extra={name: field} in a local
+            header only, and then their list of files, with offsets counted from start."""
+            body, listing = bytearray(), bytearray()
+            for name, data in members:
+                packer = zlib.compressobj(6, zlib.DEFLATED, -15)
+                packed = packer.compress(data) + packer.flush()
+                fields = (0, 8, 0, 0x5821, zlib.crc32(data), len(packed), len(data), len(name))
+                field = (extra or {}).get(name, b"")
+                listing += struct.pack("<4s6H3L5H2L", b"PK\x01\x02", 20, 20, *fields, 0, 0, 0, 0, 0,
+                                       start + len(body)) + name.encode()
+                body += struct.pack("<4s5H3L2H", b"PK\x03\x04", 20, *fields, len(field))
+                body += name.encode() + field + packed
+            return bytes(body), bytes(listing)
+
+        def end(listing, offset, here=5, comment=b""):
+            return struct.pack("<4s4H2LH", b"PK\x05\x06", 0, 0, here, 5, len(listing), offset, len(comment)) + comment
+
+        body, listing = built(self.members)
+        (self.folder / "by-hand.zip").write_bytes(body + listing + end(listing, len(body)))
+        self.assertEqual(reconciliation.read_bundle(self.folder / "by-hand.zip"), reconciliation.read_bundle(self.path))
+        unread = ("The bundle has bytes before or inside its ZIP archive, which a Studio bundle never has, so it was "
+                  "not read.")
+        unlike = ("records/C3.json in the bundle has a local header that differs from its entry in the bundle's list "
+                  "of files, which Studio never writes, so it was not read.")
+        cases = {}
+        unicode_path = struct.pack("<HHBL", 0x7075, 5 + 15, 1, zlib.crc32(b"records/C1.json")) + b"../../evil.json"
+        timestamp = struct.pack("<HHBL", 0x5455, 5, 1, 0)
+        for name, field in (("records/C1.json", unicode_path), ("records/C2.json", timestamp)):
+            local, local_listing = built(self.members, extra={name: field})
+            cases[f"local extra field in {name}"] = (
+                local + local_listing + end(local_listing, len(local)),
+                f"{name} in the bundle has an extra ZIP field, which Studio never writes, so it was not read.")
+        data = self.path.read_bytes()
+        with zipfile.ZipFile(self.path) as archive:
+            header = archive.getinfo("records/C3.json").header_offset
+        for field, at, value in (("flags", 6, b"\x08"), ("method", 8, b"\0"), ("CRC", 14, bytes(4)),
+                                 ("size", 22, bytes(4)), ("name", 30 + 9, b"9")):
+            patched = bytearray(data)
+            patched[header + at:header + at + len(value)] = value
+            cases[f"local {field}"] = (bytes(patched), unlike)
+        prefix = edited.read_bytes()
+        shifted, shifted_listing = built(self.members, start=len(prefix))
+        cases["a bundle before"] = (prefix + shifted + shifted_listing
+                                    + end(shifted_listing, len(prefix) + len(shifted)), unread)
+        first, first_listing = built(self.members[:2])
+        rest, rest_listing = built(self.members[2:], start=len(first) + 100)
+        cases["a gap between members"] = (first + bytes(100) + rest + first_listing + rest_listing
+                                          + end(first_listing + rest_listing, len(first) + 100 + len(rest)), unread)
+        cases["a gap before the list"] = (body + bytes(1000) + listing + end(listing, len(body) + 1000), unread)
+        # The edited bundle after this one's members, with this one's list and end record in its end record's comment.
+        other_body, other_listing = built(other, start=len(body))
+        at = len(body) + len(other_body)
+        for label, here, message in (("a list in a comment", 5, unread),
+                                     ("two counts", 0, "The bundle states both 0 and 5 as its number of files, so it "
+                                                       "was not read.")):
+            comment = listing + end(listing, at + len(other_listing) + 22, here)
+            cases[label] = (body + other_body + other_listing + end(other_listing, at, comment=comment), message)
+        after = ("The bundle has a ZIP comment or bytes after its end, which a Studio bundle never has, so it was not "
+                 "read.")
+        cases["a comment"] = (data[:-2] + struct.pack("<H", 6) + b"Hello.", after)
+        cases["bytes after the end"] = (data + bytes(10), after)
+        overrun = bytearray(data)
+        struct.pack_into("<H", overrun, overrun.rfind(b"PK\x01\x02") + 32, 2)  # a comment past the end of the list
+        cases["an entry past the list"] = (bytes(overrun), unread)
+        fewer = bytearray(data)
+        struct.pack_into("<HH", fewer, fewer.rfind(b"PK\x05\x06") + 8, 4, 4)
+        cases["fewer files stated"] = (bytes(fewer), "The bundle states that it holds 4 files but lists 5, so it was "
+                                                     "not read.")
+        for number, (label, (raw, message)) in enumerate(cases.items()):
+            with self.subTest(label):
+                path = self.folder / f"case-{number}.zip"
+                path.write_bytes(raw)
+                with patch.object(reconciliation, "_member", side_effect=AssertionError("a member was opened")):
+                    code, out, err = self.run_main(path)
+                self.assertEqual((code, out, err), (2, "", f"Cannot read {path}: {message}\n"))
+
     def test_errors_inside_the_zip_layer_are_refused_in_plain_words(self):
         with patch.object(zipfile.ZipExtFile, "read", side_effect=lzma.LZMAError("Corrupt input data")):
             with self.assertRaisesRegex(ValueError, "^reconciliation.json in the bundle could not be read: Corrupt "
@@ -1079,7 +1165,8 @@ class BundleTests(unittest.TestCase):
         with patch.object(zipfile, "ZipFile", side_effect=RuntimeError):
             with self.assertRaisesRegex(ValueError, "^The bundle could not be read: RuntimeError$"):
                 reconciliation.read_bundle(self.path)
-        # A stored name marked as UTF-8 that is not, and text that cannot be encoded, are named plainly.
+        # A stored name marked as UTF-8 that is not, and text that cannot be encoded, are named plainly. Such a name
+        # in the member's own header only differs from its entry in the list of files, and is refused as that.
         named = []
         for headers in (2, 1):  # the name in the central directory and the member's header, then only the latter
             data = bytearray(self.path.read_bytes().replace(b"records/C1.json", b"records/C\xff.json", headers))
@@ -1092,7 +1179,9 @@ class BundleTests(unittest.TestCase):
             named[-1].write_bytes(data)
         surrogate = self.edited(lambda report: report["results"].update(flag="\ud800"), rehash=False)
         for path, message in ((named[0], "A file name in the bundle is not valid UTF-8, so it was not read."),
-                              (named[1], "A file name in the bundle is not valid UTF-8, so it was not read."),
+                              (named[1], "records/C1.json in the bundle has a local header that differs from its "
+                                         "entry in the bundle's list of files, which Studio never writes, so it was "
+                                         "not read."),
                               (surrogate, "reconciliation.json contains text that is not valid Unicode, so it was "
                                           "not read.")):
             with self.subTest(message):

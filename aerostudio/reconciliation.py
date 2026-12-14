@@ -1151,19 +1151,25 @@ def write_bundle(path, report: Report) -> dict:
 
 
 _END = struct.Struct("<4s4H2LH")  # a ZIP's end of central directory record
-_END_SIGNATURE, _ZIP64_LOCATOR = b"PK\x05\x06", b"PK\x06\x07"
+_ENTRY = struct.Struct("<8x2H4x3L3H8xL")  # a central directory entry's flags, method, CRC, sizes, lengths and offset
+_LOCAL = struct.Struct("<4s2x2H4x3L2H")  # a member's local header, without its version, time and date
+_END_SIGNATURE, _ZIP64_LOCATOR, _LOCAL_SIGNATURE = b"PK\x05\x06", b"PK\x06\x07", b"PK\x03\x04"
 _MEMBER_NAME = re.compile(r"records/C([1-9][0-9]?)\.json")
 _METHODS = {zipfile.ZIP_BZIP2: "BZIP2", zipfile.ZIP_LZMA: "LZMA"}
+_UNREAD = "The bundle has bytes before or inside its ZIP archive, which a Studio bundle never has, so it was not read."
 
 
-def _check_directory(handle, size):
-    """Refuse a ZIP whose central directory is larger than a bundle's could be, before zipfile parses it.
+def _check_directory(handle, size) -> tuple[int, int, int]:
+    """Refuse a ZIP whose end record or central directory is unlike a bundle's, before zipfile parses it, and return
+    the number of files the end record states, where the central directory starts and its size.
 
     zipfile makes an entry for every record in the central directory, whatever count the archive states, so the
     stated count and the directory's size are limited here, and ZIP64, which no bundle needs, is refused. The end
     record is found as zipfile finds it: in the last 22 bytes, or else as the last signature in the final 64 kB.
-    A directory that does not end where the end record starts means bytes before or inside the archive, which
-    zipfile skips, such as a second bundle appended to a first: Studio never writes them, so they are refused.
+    Studio writes it as the last 22 bytes, with no comment and the same number of files twice, just after the
+    directory, so anything else is refused: a comment or bytes after it, two numbers of files, or a directory that
+    does not end where it starts, which means bytes before or inside the archive, such as a second bundle appended
+    to a first.
     """
     handle.seek(max(size - (1 << 16) - _END.size, 0))
     tail = handle.read()
@@ -1172,7 +1178,7 @@ def _check_directory(handle, size):
         start = tail.rfind(_END_SIGNATURE)
     if start < 0 or len(tail) - start < _END.size:
         raise zipfile.BadZipFile("File is not a zip file")
-    _, _, _, here, total, directory, offset, _ = _END.unpack_from(tail, start)
+    _, _, _, here, total, directory, offset, comment = _END.unpack_from(tail, start)
     position = size - len(tail) + start
     if position >= 20:
         handle.seek(position - 20)
@@ -1185,9 +1191,47 @@ def _check_directory(handle, size):
     if directory > MAX_DIRECTORY_BYTES:
         raise ValueError(f"The bundle's list of files takes {directory:,} bytes; a reconciliation bundle's takes at "
                          f"most {MAX_DIRECTORY_BYTES:,}, so it was not read.")
+    if comment or position != size - _END.size:
+        raise ValueError("The bundle has a ZIP comment or bytes after its end, which a Studio bundle never has, so it "
+                         "was not read.")
+    if here != total:
+        raise ValueError(f"The bundle states both {here} and {total} as its number of files, so it was not read.")
     if offset + directory != position:
-        raise ValueError("The bundle has bytes before or inside its ZIP archive, which a Studio bundle never has, so "
-                         "it was not read.")
+        raise ValueError(_UNREAD)
+    return total, offset, directory
+
+
+def _check_layout(handle, infos, start, length):
+    """Refuse a bundle with a byte that its list of files does not account for, or a member whose local header
+    differs from its entry in the list, before any member is opened.
+
+    zipfile finds members through the list, the central directory, and checks only the name in a member's local
+    header, but Windows tar reads the rest of it too, where a Unicode Path field can show records/C1.json as
+    ../../evil.json. Studio writes each member's local header and data one after another from the first byte,
+    then the list, whose entries fill it exactly, and each local header repeats its entry's name, flags, method,
+    CRC and sizes with no extra field. So every byte is read, and every ZIP tool finds the same members.
+    """
+    handle.seek(start)
+    listing = handle.read(length)
+    at = end = 0  # where the next entry in the list, and the next member, should start
+    for info in infos:
+        flags, method, crc, packed, size, names, extras, comments, offset = _ENTRY.unpack_from(listing, at)
+        at += _ENTRY.size
+        stored, at = listing[at:at + names], at + names + extras + comments
+        if offset != end:
+            raise ValueError(_UNREAD)
+        handle.seek(offset)
+        header = handle.read(_LOCAL.size + names)
+        fields = _LOCAL.unpack_from(header) if len(header) == _LOCAL.size + names else ()
+        if fields[:7] != (_LOCAL_SIGNATURE, flags, method, crc, packed, size, names) or header[_LOCAL.size:] != stored:
+            raise ValueError(f"{info.orig_filename} in the bundle has a local header that differs from its entry in "
+                             "the bundle's list of files, which Studio never writes, so it was not read.")
+        if fields[7]:
+            raise ValueError(f"{info.orig_filename} in the bundle has an extra ZIP field, which Studio never writes, "
+                             "so it was not read.")
+        end = offset + len(header) + packed
+    if at != length or end != start:
+        raise ValueError(_UNREAD)
 
 
 def _extra_ids(extra) -> list[int]:
@@ -1225,8 +1269,6 @@ def _member(archive, info, limit) -> bytes:
     try:
         with archive.open(info) as handle:
             data = handle.read(limit + 1)
-    except UnicodeDecodeError:
-        raise  # a stored name that is not valid UTF-8, which read_bundle() reports
     except Exception as exc:  # a damaged member, such as a bad CRC or deflate stream
         raise ValueError(f"{name} in the bundle could not be read: {str(exc) or type(exc).__name__}") from exc
     if len(data) > limit:
@@ -1253,18 +1295,22 @@ def _parse_index(raw) -> dict:
     return data
 
 
-def _read_archive(archive) -> Bundle:
+def _read_archive(archive, handle, stated, start, length) -> Bundle:
     """The bundle's index and records, by the names exactly as the archive stores them.
 
     zipfile also offers a cleaned-up name, cut at NUL, with backslashes turned into slashes on Windows or taken
     from a Unicode path field, so two different stored names could otherwise pass as one expected name. A member
     whose cleaned-up name differs, which other ZIP tools show too, or that has any extra field is refused: Studio
-    writes neither.
+    writes neither. So are a list of files that holds another number of files than the end record states, and
+    anything _check_layout() refuses, all before any member is opened.
     """
     infos = archive.infolist()
     if len(infos) > MAX_CONDITIONS + 1:
         raise ValueError(f"The bundle holds {len(infos)} files; a reconciliation bundle holds at most "
                          f"{MAX_CONDITIONS + 1}.")
+    if len(infos) != stated:
+        raise ValueError(f"The bundle states that it holds {stated} files but lists {len(infos)}, so it was not "
+                         "read.")
     members = {}
     for info in infos:
         name = info.orig_filename
@@ -1290,6 +1336,7 @@ def _read_archive(archive) -> Bundle:
         if info.extra:
             raise ValueError(f"{name} in the bundle has an extra ZIP field, which Studio never writes, so it was not "
                              "read.")
+    _check_layout(handle, infos, start, length)
     total = sum(info.file_size for info in infos)
     if total > MAX_BUNDLE_BYTES:
         raise ValueError(f"The bundle's files would take {total:,} bytes; at most {MAX_BUNDLE_BYTES:,} are read.")
@@ -1307,7 +1354,7 @@ def _read_archive(archive) -> Bundle:
 
 
 def read_bundle(path) -> Bundle:
-    """Read a bundle in place, accepting only the expected member names, compression and sizes.
+    """Read a bundle in place, accepting only the expected member names, compression, sizes and layout.
 
     Every error of the ZIP layer, such as a damaged member, becomes a ValueError in plain words.
     """
@@ -1317,9 +1364,9 @@ def read_bundle(path) -> Bundle:
         raise ValueError(f"Reconciliation bundles must be {MAX_ARCHIVE_BYTES // 1_000_000} MB or smaller.")
     with source.open("rb") as handle:
         try:
-            _check_directory(handle, size)
+            stated, start, length = _check_directory(handle, size)
             with zipfile.ZipFile(handle) as archive:
-                return _read_archive(archive)
+                return _read_archive(archive, handle, stated, start, length)
         except zipfile.BadZipFile as exc:
             raise ValueError(f"This file is not a readable ZIP bundle: {exc}") from exc
         except UnicodeDecodeError as exc:  # a name marked as UTF-8 that is not
