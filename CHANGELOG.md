@@ -113,6 +113,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - `measured_battery.load_run()` likewise reserved its 10 MB limit before reading a saved run; it now reads up to the file's own size.
 - A GPX file with deeply nested or very many small elements took 60 to 150 times its size in memory, because the whole XML tree was built first. `measured_import.read_gpx()` now parses the file in pieces, keeps only each track point's values and refuses nesting deeper than 64 elements. An XML declaration naming an encoding the parser cannot read, such as UTF-7, gets a plain message instead of a `LookupError`.
 - `measured_import.read_csv()` took seconds on a cell of digits ending in a letter, or on a column name with a long run of spaces, because its number and unit patterns tried every split of the run (20,000 digits took 6 s). Both patterns now take time in proportion to the cell.
+- `stability_import.read_stability()` kept a numbered copy of every line, about 100 bytes a line, so an AVL or VSPAERO file of blank lines took 100 times its size in memory; it now numbers lines as it reads them.
 
 ### Tests
 

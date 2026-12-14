@@ -122,16 +122,22 @@ def _number(name: str, number: int, label: str, token: str) -> float:
     return value
 
 
+def _numbered(lines, start, stop):
+    """(line number, text) for lines[start:stop], made one at a time: a tuple for every line of a file of blank
+    lines would take a hundred times the file's size."""
+    return ((index + 1, lines[index]) for index in range(start, len(lines) if stop is None else stop))
+
+
 def _read_avl(name, lines):
-    starts = [index for index, (_, text) in enumerate(lines) if text.strip() == AVL_HEADER]
-    block = lines[starts[0]:starts[1] if len(starts) > 1 else None]
-    warnings = [f"The file holds {len(starts)} AVL outputs; Studio read the first, from line {lines[starts[0]][0]}."
+    starts = [index for index, text in enumerate(lines) if text.strip() == AVL_HEADER]
+    block = (starts[0], starts[1] if len(starts) > 1 else None)
+    warnings = [f"The file holds {len(starts)} AVL outputs; Studio read the first, from line {starts[0] + 1}."
                 ] if len(starts) > 1 else []
-    if not any(text.strip() == AVL_DERIVATIVES for _, text in block):
+    if not any(text.strip() == AVL_DERIVATIVES for _, text in _numbered(lines, *block)):
         raise ValueError(f"{name}: no {AVL_DERIVATIVES!r} section. Write AVL's stability derivatives with the ST "
                          "command of its OPER menu.")
     found, title, case = {}, "", ""
-    for number, text in block:
+    for number, text in _numbered(lines, *block):
         stripped = text.strip()
         if stripped.startswith("Configuration:") and not title:
             title = _text(stripped.removeprefix("Configuration:"))
@@ -145,13 +151,12 @@ def _read_avl(name, lines):
 
 
 def _read_vspaero(name, lines):
-    banners = [index for index, (_, text) in enumerate(lines)
-               if len(text.strip()) >= 20 and set(text.strip()) == {"*"}]
-    block = lines[banners[0] + 1:banners[1] if len(banners) > 1 else None] if banners else lines
+    banners = [index for index, text in enumerate(lines) if len(text.strip()) >= 20 and set(text.strip()) == {"*"}]
+    block = (banners[0] + 1, banners[1] if len(banners) > 1 else None) if banners else (0, None)
     warnings = [f"The file holds {len(banners)} cases, one for each Mach number, angle of attack and sideslip; "
                 "Studio read the first."] if len(banners) > 1 else []
     found, columns = {}, None
-    for number, text in block:
+    for number, text in _numbered(lines, *block):
         tokens = text.split()
         if not tokens or tokens[0].startswith("#"):
             continue
@@ -183,10 +188,10 @@ def read_stability(raw: bytes, name: str) -> StabilityResult:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         text = raw.decode("latin-1")
-    lines = list(enumerate(text.replace("\r\n", "\n").replace("\r", "\n").split("\n"), 1))
-    if any(line.strip() == AVL_HEADER for _, line in lines):
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if any(line.strip() == AVL_HEADER for line in lines):
         tool, title, case, found, labels, warnings = _read_avl(name, lines)
-    elif any(line.split()[:1] == ["Sref_"] for _, line in lines):
+    elif any(line.split()[:1] == ["Sref_"] for line in lines):
         tool, title, case, found, labels, warnings = _read_vspaero(name, lines)
     else:
         raise ValueError(f"{name}: unknown format. Studio reads AVL stability-derivative output (the ST command) "
