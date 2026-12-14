@@ -48,6 +48,8 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
+**Charge and energy units, `pyproject.toml` and polar source pins** (small batch). `measured_data` has A·h and W·h units and the CSV spellings, and the flight-log readers give consumed charge and energy as estimated signals. `pyproject.toml` (roadmap 1.7) makes Studio pip-installable, checked by `tests/test_packaging.py`. The XFOIL 6.97, XFOIL 6.99 and XFLR5 6.10.04 layouts are pinned to repositories and commits in `polar_import.py` and `docs/polar-imports.md`.
+
 **Polar importers (4.3, part 2)** read XFOIL polar save files and XFLR5 polar text exports, keep the tool version and alpha validity range, and overlay the computed polar on the measured E387 chart with computed-minus-measured CL and CD differences and warnings for an out-of-range Re, no overlap or a non-E387 airfoil. The wing study and endurance chain still use the tunnel data; flow5 and NeuralFoil are not read. [Polar imports guide](polar-imports.md)
 
 **Flight logs (3.2, part 2)** read PX4 ULog and ArduPilot DataFlash logs of up to 200 MB with Studio's own `struct` parsers. A curated table per format labels GPS, battery, attitude, airspeed, outputs and setpoints measured, estimated or commanded and lists every other topic, and a malformed log is refused with its byte offset and message type. The tests pin PX4's public `sample_px4_events.ulg` (BSD-3-Clause) against pyulog and write their own DataFlash logs. TecQuipment VDAS and Quanser readers still wait for vendor sample files. [Measured data guide](measured-data.md#flight-logs)
