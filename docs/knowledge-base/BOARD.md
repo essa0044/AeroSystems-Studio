@@ -26,6 +26,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py`, `tests/test_reconciliation_panel.py` and `docs/reconciliation-report.md`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md`, `docs/prediction-records.md` and `tests/test_workspace_routing.py`. Additions to `reconciliation.py` keep its names and the bundle format, which the grader reads. The core also changed `predictions.py` (`_unique_fields`, `compare`, `_clip` and three refusal messages) | core and headless check pushed 499fb55..d2c2673; the workspace (part B) in progress | 2026-12-14 |
 | Design-loop follow-ups (4.1 with 4.3 and 3.2): the wing study and the endurance chain can use an imported XFOIL or XFLR5 polar instead of the tunnel data, labelled computed; the endurance chain's motor and static propeller point can be fitted to a thrust-stand CSV, labelled measured | `orchestrator` | `main` | `aero_lab.py`, `aero_lab_panel.py`, `endurance.py`, `endurance_panel.py`, `polar_import.py`, their tests, `docs/endurance.md`, `docs/polar-imports.md`, `docs/aerodynamics-data.md`, `examples/measured/thrust-*` | in progress | 2026-12-14 |
+| Importer robustness: fuzz every file reader (CSV, GPX, ULog, DataFlash, AVL and VSPAERO, project, survey scenario, battery lab CSV and run, study bundle) with mutated samples; each malformed file must give a plain refusal, never a crash, hang or runaway memory | `orchestrator` | `main` | New `tests/test_fuzz_readers.py`; fixes in `measured_data.py`, `measured_import.py`, `flight_logs.py`, `stability_import.py`, `model.py` (loading only), `survey.py` (scenario loading only), `measured_battery.py`, `studies.py` (bundle reading only) | in progress | 2026-12-14 |
+| Sync the `docs/review-2026-12.md` table with the roadmap's review log | `orchestrator` | `main` | `docs/review-2026-12.md`, the review log in `docs/roadmap.md` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
 
@@ -35,7 +37,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 | --- | --- | --- | --- |
 | Survey flight: **Compare with flight log…** overlay with cross-track and coverage metrics, and scenario files that keep the Survey mission inputs | `orchestrator` | 79b2eb1 | 2026-12-14 |
 | After the active batch lands: SHELL-08 one resource resolver for guides and examples | `guides.py`, `window.py`, `tools/windows/studio.spec` | M | 3.3 may edit `guides.py` and `window.py` |
-| After the active batch lands: sync the `docs/review-2026-12.md` table with the roadmap log | `docs/review-2026-12.md` | S | Bookkeeping file in active use |
 | After 3.3: raise the coverage floor to 94% | `.coveragerc` | S | Could fail other sessions' CI |
 
 ## Needs Essa
