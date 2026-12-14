@@ -48,6 +48,8 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
+**Polar importers (4.3, part 2)** read XFOIL polar save files and XFLR5 polar text exports, keep the tool version and alpha validity range, and overlay the computed polar on the measured E387 chart with computed-minus-measured CL and CD differences and warnings for an out-of-range Re, no overlap or a non-E387 airfoil. The wing study and endurance chain still use the tunnel data; flow5 and NeuralFoil are not read. [Polar imports guide](polar-imports.md)
+
 **Flight logs (3.2, part 2)** read PX4 ULog and ArduPilot DataFlash logs of up to 200 MB with Studio's own `struct` parsers. A curated table per format labels GPS, battery, attitude, airspeed, outputs and setpoints measured, estimated or commanded and lists every other topic, and a malformed log is refused with its byte offset and message type. The tests pin PX4's public `sample_px4_events.ulg` (BSD-3-Clause) against pyulog and write their own DataFlash logs. TecQuipment VDAS and Quanser readers still wait for vendor sample files. [Measured data guide](measured-data.md#flight-logs)
 
 **Reconciliation core and headless check (3.3)** reconcile verified prediction records across test conditions. For each outcome they give bias, RMSE, the measurements inside the band and, from two scored conditions, the error with one condition withheld. `python -m aerostudio.reconciliation bundle.zip` checks an exported bundle without the desktop app and exits 0, 1 or 2. The workspace is the next part of 3.3 (499fb55..d2c2673).

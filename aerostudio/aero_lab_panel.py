@@ -14,12 +14,13 @@ from PySide6.QtWidgets import (
     QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import __version__, aero_lab as aero, charts
+from . import __version__, aero_lab as aero, charts, polar_import
 from .endurance_panel import EnduranceCard
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 
 STEEP_FILL = QColor(*CHART_SHADE)      # translucent coral over angles that cannot be interpolated
 ROOT_LIMIT_COLOR = QColor(CHART_LIMIT)  # dashed line at the highest wing CL with the root inside the data
+IMPORTED_COLOR = "#6a4fb0"  # violet dashed line: an imported XFOIL or XFLR5 polar, computed, not measured
 Y_TITLES = {"cl": "Lift coefficient, cl", "cd": "Profile drag coefficient, cd"}  # dimensionless
 OUTSIDE_MESSAGE = "Choose a condition inside the measured envelope."
 NO_DATA_MESSAGE = "The wind-tunnel data could not be loaded."
@@ -47,6 +48,7 @@ class PolarPlot(QWidget):
         self.result = None
         self.outside = None  # an aero.OutsideData whose measured polar stays in view (review finding ENG-AERO-6)
         self.empty_message = OUTSIDE_MESSAGE  # shown while there is nothing to draw
+        self.imported = None  # a polar_import.ImportedPolar drawn over the measured polar (roadmap 4.3)
         self.field = "cl"
         self.setMinimumSize(250, 195)
         self.setAccessibleName("Wind-tunnel coefficient versus effective angle")
@@ -70,13 +72,16 @@ class PolarPlot(QWidget):
         return [v for run in shown.bracket for v in run.points if lo <= v.alpha_deg <= hi]
 
     def angle_range(self):
-        """The curve's angles, widened with a little room to show a requested angle outside them."""
+        """The curve's angles, widened with a little room to show a requested angle outside them, and to
+        the angles of an imported polar."""
         curve = self.shown().curve
         lo, hi = curve[0].alpha_deg, curve[-1].alpha_deg
         alpha = None if self.outside is None or self.result is not None else self.outside.alpha_deg
         if alpha is not None and not lo <= alpha <= hi:
             room = 0.04 * (max(hi, alpha) - min(lo, alpha))
             lo, hi = min(lo, alpha - room), max(hi, alpha + room)
+        if self.imported is not None:
+            lo, hi = min(lo, self.imported.alpha_range_deg[0]), max(hi, self.imported.alpha_range_deg[1])
         return lo, hi
 
     def axes(self):
@@ -88,7 +93,8 @@ class PolarPlot(QWidget):
         shown = self.shown()
         if shown is None:
             return charts.Axis(0.0, 1.0, x_title), charts.Axis(0.0, 1.0, y_title)
-        values = [getattr(point, self.field) for point in (*shown.curve, *self.measured())]
+        imported = self.imported.points if self.imported is not None else ()
+        values = [getattr(point, self.field) for point in (*shown.curve, *self.measured(), *imported)]
         lo, hi = charts.padded(min(0, min(values)), max(values), 0.07, minimum=0.001)
         if self.field == "cd":
             lo = 0.0
@@ -162,6 +168,13 @@ class PolarPlot(QWidget):
             nearest_run = self.result is None and r.reynolds_outside  # a measured run, not a polar at this Re
             p.setPen(QPen(QColor(CHART_AMBER), 1.4) if nearest_run else QPen(QColor(CHART_TEAL), 2.4))
             p.drawPath(path)
+            if self.imported is not None:  # a computed polar, in its own style (roadmap 4.3)
+                overlay = QPainterPath(project(self.imported.points[0]))
+                for point in self.imported.points[1:]:
+                    overlay.lineTo(project(point))
+                p.setBrush(Qt.NoBrush)
+                p.setPen(QPen(QColor(IMPORTED_COLOR), 1.8, Qt.DashLine))
+                p.drawPath(overlay)
             if self.result is not None:
                 loc = project(r.operating_point)
                 p.setBrush(Qt.white)  # the legend's "White point"
@@ -255,12 +268,31 @@ class AeroLabPanel(QWidget):
         self.export = QPushButton("Export polar CSV…")
         self.export.clicked.connect(self.export_curve)
         toolbar.addWidget(self.export)
+        actions = QHBoxLayout()  # the toolbar's second row, so the polar buttons do not widen the page
+        chart.addLayout(actions)
+        actions.addStretch(1)
+        self.import_polar = QPushButton("Import polar…")  # roadmap 4.3; docs/polar-imports.md
+        self.import_polar.setToolTip("Overlay an XFOIL polar save file or an XFLR5 polar text export, computed, "
+                                     "on the measured polar and compare them.")
+        self.import_polar.clicked.connect(self.import_computed_polar)
+        actions.addWidget(self.import_polar)
+        self.clear_polar = QPushButton("Clear polar")
+        self.clear_polar.setEnabled(False)
+        self.clear_polar.clicked.connect(self.clear_computed_polar)
+        actions.addWidget(self.clear_polar)
         self.plot = PolarPlot()
         chart.addWidget(self.plot,1)
         self.plot.picked_angle.connect(self.pick_angle)
         self.legend = label("", "muted")
         self.legend.setWordWrap(True)
         chart.addWidget(self.legend)
+        self.legend_base = ""  # the measured polar's legend, before an imported polar's entry
+        self.comparison_summary = ""
+        self.comparison = label()  # computed against measured, below the chart
+        self.comparison.setTextFormat(Qt.PlainText)  # it can quote a line of the imported file
+        self.comparison.setWordWrap(True)
+        self.comparison.setVisible(False)
+        chart.addWidget(self.comparison)
         self.metrics = []
         readings = QGridLayout()
         chart.addLayout(readings)
@@ -355,8 +387,52 @@ class AeroLabPanel(QWidget):
         for metric in self.metrics:
             metric.setText("—")
         self.condition.setText(condition)
-        self.legend.setText(legend)
+        self.set_legend(legend)
         self.notes.setText(notes)
+
+    def set_legend(self, text):
+        """The measured polar's legend, then the entry of an imported polar drawn over it."""
+        self.legend_base = text
+        if self.plot.imported is not None:
+            text += f"\nViolet dashed line: {self.plot.imported.legend()}"
+        self.legend.setText(text)
+
+    def import_computed_polar(self):
+        """Overlay an XFOIL or XFLR5 polar and compare it with the measured polar at its Reynolds number.
+
+        The comparison is shown only; the wing study and the endurance card keep using the tunnel data.
+        """
+        filename, _ = QFileDialog.getOpenFileName(self, "Import polar", "",
+                                                  "Polar files (*.txt *.dat *.pol);;All files (*)")
+        if not filename:
+            return
+        try:
+            polar = polar_import.load_polar(filename)
+        except (OSError, ValueError) as exc:  # an earlier polar and its comparison stay
+            kept = f"\n{self.comparison_summary}" if self.plot.imported is not None else ""
+            self.comparison.setText(f"The polar was not imported. {exc}{kept}")
+            self.comparison.setVisible(True)
+            return
+        try:
+            summary = polar_import.comparison_text(polar, polar_import.compare_with_tunnel(polar))
+        except (OSError, ValueError) as exc:  # the tunnel data could not be loaded
+            summary = f"The polar cannot be compared with the tunnel data. {exc}"
+        self.plot.imported = polar
+        self.comparison_summary = summary
+        self.comparison.setText(summary)
+        self.comparison.setVisible(True)
+        self.clear_polar.setEnabled(True)
+        self.set_legend(self.legend_base)
+        self.plot.update()
+
+    def clear_computed_polar(self):
+        self.plot.imported = None
+        self.comparison_summary = ""
+        self.comparison.clear()
+        self.comparison.setVisible(False)
+        self.clear_polar.setEnabled(False)
+        self.set_legend(self.legend_base)
+        self.plot.update()
 
     def outside_legend(self, outside):
         """What the polar shows beside a requested point outside the data (review finding ENG-AERO-6)."""
@@ -412,8 +488,8 @@ class AeroLabPanel(QWidget):
                   if r.steep_ranges else "")
         if self.plot.field == "cl":
             shaded += " Dashed line: the highest wing lift coefficient that keeps the root section inside the data."
-        self.legend.setText(f"Teal line at Re {r.reynolds:,.0f} · White point at {r.operating_point.alpha_deg:.2f}° · "
-                            + measurement + shaded)
+        self.set_legend(f"Teal line at Re {r.reynolds:,.0f} · White point at {r.operating_point.alpha_deg:.2f}° · "
+                        + measurement + shaded)
         drag = r.profile_drag_n + r.induced_drag_n
         for metric,value in zip(self.metrics,(f"{r.lift_n:.1f} N",f"{drag:.2f} N",
                                               f"{r.lift_n-r.weight_n:+.1f} N",f"{r.lift_n/drag:.1f}",

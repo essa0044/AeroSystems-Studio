@@ -33,3 +33,5 @@ The plot displays original measurements as open circles and the interpolated cur
 ## Electric endurance
 
 The **Electric endurance chain** card below the wing study flies this wing in level flight through a propeller, a motor, a controller and a pack of measured 18650 cells. It reports endurance and range against airspeed. It reads the study's altitude, chord, area, mass and span efficiency and calls the same level-lift solve at each airspeed, so a speed the study refuses is refused there too. The card does not change the study's results. The [endurance guide](endurance.md) gives its equations, assumptions, worked example and limits.
+
+Computed XFOIL and XFLR5 polars can be overlaid on the measured chart and compared with it: see [Polar imports](polar-imports.md).
