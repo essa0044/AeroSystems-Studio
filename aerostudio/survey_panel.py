@@ -686,6 +686,56 @@ def _read_mission(data):
     return mission, anchor
 
 
+def read_scenario(payload):
+    """A survey scenario file's bytes, checked and re-run: (data, current run, baseline run or None, warnings,
+    mission inputs, mission anchor). A malformed or unsupported file is refused with a ValueError."""
+    if len(payload) > 65536:
+        raise ValueError("Survey files must be 64 KiB or smaller.")
+    try:
+        data = json.loads(payload)
+    except RecursionError:
+        raise ValueError("The scenario nests its values too deeply to be read.") from None
+    if isinstance(data, dict) and "type" not in data and "components" in data:
+        # Aircraft projects are .json files too, and they carry no type field (SHELL-21).
+        raise ValueError(
+            "This file is an aircraft project, not a survey scenario. "
+            "Open it with Project → Open project…"
+        )
+    if (
+        not isinstance(data, dict)
+        or data.get("type") != "aerostudio.survey"
+        or type(data.get("schema_version")) is not int
+        or data.get("schema_version") not in (1, 2, 3)
+    ):
+        raise ValueError(
+            "Choose a version 1, 2 or 3 AeroSystems Studio survey scenario."
+        )
+
+    def read_run(settings):
+        if not isinstance(settings, dict) or set(settings) != {
+            f.name for f in fields(SurveyCase)
+        }:
+            raise ValueError("Incomplete or unknown survey parameters.")
+        case = SurveyCase(**settings)
+        result = run_survey(case)
+        if any(
+            round(value, 3) != value
+            for value in (case.airspeed_mps, case.spacing_m)
+        ):
+            raise ValueError(
+                "Use up to three decimals for airspeed and spacing."
+            )
+        return result
+
+    current = read_run(data.get("case"))
+    baseline = (
+        read_run(data["baseline"]) if data.get("baseline") is not None else None
+    )
+    warnings = _scenario_warnings(data, current, baseline) if data["schema_version"] >= 2 else []
+    mission, anchor = _read_mission(data) if data["schema_version"] >= 3 else (MissionCase(), None)
+    return data, current, baseline, warnings, mission, anchor
+
+
 class _MissionMap(QWidget):
     """Plan view of a survey mission: the area, planned lines, flown tracks and coverage, gaps highlighted.
 
@@ -1790,47 +1840,7 @@ class SurveyPanel(QWidget):
         try:
             with open(name, "rb") as file:
                 payload = file.read(65537)
-            if len(payload) > 65536:
-                raise ValueError("Survey files must be 64 KiB or smaller.")
-            data = json.loads(payload)
-            if isinstance(data, dict) and "type" not in data and "components" in data:
-                # Aircraft projects are .json files too, and they carry no type field (SHELL-21).
-                raise ValueError(
-                    "This file is an aircraft project, not a survey scenario. "
-                    "Open it with Project → Open project…"
-                )
-            if (
-                not isinstance(data, dict)
-                or data.get("type") != "aerostudio.survey"
-                or type(data.get("schema_version")) is not int
-                or data.get("schema_version") not in (1, 2, 3)
-            ):
-                raise ValueError(
-                    "Choose a version 1, 2 or 3 AeroSystems Studio survey scenario."
-                )
-
-            def read_run(settings):
-                if not isinstance(settings, dict) or set(settings) != {
-                    f.name for f in fields(SurveyCase)
-                }:
-                    raise ValueError("Incomplete or unknown survey parameters.")
-                case = SurveyCase(**settings)
-                result = run_survey(case)
-                if any(
-                    round(value, 3) != value
-                    for value in (case.airspeed_mps, case.spacing_m)
-                ):
-                    raise ValueError(
-                        "Use up to three decimals for airspeed and spacing."
-                    )
-                return result
-
-            current = read_run(data.get("case"))
-            baseline = (
-                read_run(data["baseline"]) if data.get("baseline") is not None else None
-            )
-            warnings = _scenario_warnings(data, current, baseline) if data["schema_version"] >= 2 else []
-            mission, anchor = _read_mission(data) if data["schema_version"] >= 3 else (MissionCase(), None)
+            data, current, baseline, warnings, mission, anchor = read_scenario(payload)
         except (OSError, ValueError, TypeError, RecursionError) as exc:
             self._file_message(f"Could not open scenario. {exc}")
             return

@@ -116,6 +116,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 - `stability_import.read_stability()` kept a numbered copy of every line, about 100 bytes a line, so an AVL or VSPAERO file of blank lines took 100 times its size in memory; it now numbers lines as it reads them.
 - Repeating a study, with `python -m aerostudio.studies` or `studies.repeat_study()`, refuses a `study.json` whose `recipe` or `bench_trace` is malformed with a message that names the setting, instead of a `KeyError` or `TypeError`, and names a `study.json` or `installed_equipment.json` that is not UTF-8 JSON or nests too deeply, instead of a traceback.
 - The grader names a study-bundle member it cannot read, because of a bad CRC, corrupt deflate data, an unknown compression method or an impossible offset, instead of stopping with a traceback. A member compared with the re-run may be at most twice the re-run's size, and `installed_equipment.json` at most 2 MB, so a bundle of a few kilobytes no longer expands to tens of megabytes.
+- **Open survey scenario…** reads a scenario with `survey_panel.read_scenario()`, which the tests also call. A scenario nested too deeply to parse gets `The scenario nests its values too deeply to be read.` instead of Python's recursion message.
 
 ### Tests
 
