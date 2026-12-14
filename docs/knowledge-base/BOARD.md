@@ -25,7 +25,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
-| Grader and lab bundles (3.5): per-student parameters, headless re-runs of study bundles and prediction records, a mismatch report | `orchestrator` | `main` | New `aerostudio/grader.py`, `tests/test_grader.py`, `docs/grader.md`, `examples/assignment-*.json`; additive helpers only in `studies.py` and `predictions.py` | in progress | 2026-12-13 |
 | Survey quality (4.4): lawnmower missions, bank-limited turns, footprint and sidelap, coverage gaps under wind, energy per leg | `orchestrator` | `main` | New `aerostudio/survey_mission.py`, `survey.py`, `survey_panel.py`, `tests/test_survey*.py`, `docs/survey-missions.md` | in progress | 2026-12-13 |
 | Static margin (4.2): vortex-lattice neutral point of wing and tail, live static margin as equipment moves | `orchestrator` | `main` | New `aerostudio/stability.py`, `tests/test_stability.py`, `docs/static-margin.md`; `model.py` (geometry constants), `editor.py` (CG envelope), `science.py` (balance view), their tests, `docs/mass-properties.md` | in progress | 2026-12-13 |
 
@@ -54,6 +53,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
 | Knowledge base and this board | `orchestrator` | 032ceac, merged into `claude/phase1-stabilisation` in 141da3f | 2026-12-13 |
+| Grader and lab bundles (3.5): per-student parameters, headless re-runs, mismatch report | `orchestrator` | 474ea9a | 2026-12-14 |
 | ENG-STR-2 beam baseline, locked scale and deflection export; ENG-STR-3 inputs renamed | `orchestrator` | 6e934e9 | 2026-12-13 |
 | ENG-TEST-1 lab test gaps, unit tests for `csv_import`, regression tests run from any directory, corrected aerodynamics guide figures | `orchestrator` | 2c6379a | 2026-12-13 |
 | SHELL-16: no Studio widget hides a Qt method, with a test over every workspace | `orchestrator` | bcbe992 | 2026-12-13 |
