@@ -26,6 +26,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
 | Electric endurance chain (4.1): drag polar, power required, propeller, motor and controller losses, battery and bay temperature, with each step labelled measured, model or assumed | `orchestrator` | `main` | New `aerostudio/endurance.py`, `aerostudio/endurance_panel.py`, `tests/test_endurance.py`, `docs/endurance.md`, `examples/propellers/`; `aero_lab.py`, `aero_lab_panel.py`, `tests/test_aero_lab*.py`, `docs/aerodynamics-data.md` | in progress | 2026-12-14 |
+| Flight logs (3.2, part 2): PX4 ULog and ArduPilot DataFlash readers that label each signal measured, estimated or commanded, tested on a public sample log | `orchestrator` | `main` | New `aerostudio/flight_logs.py`, `tests/test_flight_logs.py`; `measured_import.import_file()`, `examples/measured/`, `docs/measured-data.md`, `docs/third-party-notices.md` | in progress | 2026-12-14 |
+| Survey flight: **Compare with flight log…** overlay with cross-track and coverage metrics, and scenario files that keep the Survey mission inputs | `orchestrator` | `main` | `survey.py`, `survey_mission.py`, `survey_panel.py`, `tests/test_survey*.py`, `docs/survey-missions.md` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
 
@@ -34,7 +36,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
 | `pyproject.toml` with name, version, dependencies and entry point (1.7) | new `pyproject.toml` | S | None |
-| Survey scenario files keep the Survey mission inputs (4.4 follow-up) | `survey_panel.py`, the scenario format in `survey.py`, `tests/test_survey*.py` | S | None |
 | After the active batch lands: SHELL-08 one resource resolver for guides and examples | `guides.py`, `window.py`, `tools/windows/studio.spec` | M | 3.3 may edit `guides.py` and `window.py` |
 | After the active batch lands: sync the `docs/review-2026-12.md` table with the roadmap log | `docs/review-2026-12.md` | S | Bookkeeping file in active use |
 | After 3.3: raise the coverage floor to 94% | `.coveragerc` | S | Could fail other sessions' CI |
