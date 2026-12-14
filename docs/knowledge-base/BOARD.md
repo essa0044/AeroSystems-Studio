@@ -26,6 +26,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
 | Measured data with provenance (3.2, part 1): a dataset format whose signals are labelled measured, estimated or commanded, readers for unit-annotated bench and thrust-stand CSV files and GPX tracks, and bench recordings in the Measured Battery Lab | `orchestrator` | `main` | New `aerostudio/measured_data.py`, `aerostudio/measured_import.py`, `tests/test_measured_data.py`, `docs/measured-data.md`, `examples/measured/`; `measured_battery.py`, `measured_battery_panel.py`, their tests, `docs/measured-battery-lab.md` | in progress | 2026-12-14 |
+| Electric endurance chain (4.1): drag polar, power required, propeller, motor and controller losses, battery and bay temperature, with each step labelled measured, model or assumed | `orchestrator` | `main` | New `aerostudio/endurance.py`, `aerostudio/endurance_panel.py`, `tests/test_endurance.py`, `docs/endurance.md`, `examples/propellers/`; `aero_lab.py`, `aero_lab_panel.py`, `tests/test_aero_lab*.py`, `docs/aerodynamics-data.md` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
 
@@ -34,6 +35,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
 | `pyproject.toml` with name, version, dependencies and entry point (1.7) | new `pyproject.toml` | S | None |
+| Survey scenario files keep the Survey mission inputs (4.4 follow-up) | `survey_panel.py`, the scenario format in `survey.py`, `tests/test_survey*.py` | S | None |
 | After the active batch lands: SHELL-08 one resource resolver for guides and examples | `guides.py`, `window.py`, `tools/windows/studio.spec` | M | 3.3 may edit `guides.py` and `window.py` |
 | After the active batch lands: sync the `docs/review-2026-12.md` table with the roadmap log | `docs/review-2026-12.md` | S | Bookkeeping file in active use |
 | After 3.3: raise the coverage floor to 94% | `.coveragerc` | S | Could fail other sessions' CI |
@@ -45,7 +47,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 - **Decisions:** the battery capacity above the fitted current (SC-15), and whether to adopt the formatter (SHELL-11).
 - **Before a paid release:** a lawyer drafts the commercial licence that replaces the all-rights-reserved LICENSE and reviews the LGPL obligations of the Windows build. Get a contributor agreement from anyone else who commits.
 - **Needs a Windows machine:** the 1.7 clean-machine check and SHELL-18.
-- **Needs maintainer choices:** the sample files for 3.2 and the terms review for ENG-AERO-7.
+- **Data that needs you:** battery runs at several loads (3.4) need `data.nasa.gov` allowed in this environment's network settings, or the official ZIP added to the repository. The UIUC propeller database (4.1) and the second UIUC airfoil (3.4, ENG-AERO-7) need `m-selig.ae.illinois.edu` allowed and their terms reviewed; until then 4.1 uses an assumed propeller and reads UIUC-format files you supply. TecQuipment VDAS and Quanser importers (3.2) need sample exports. The controlled bench recording and the cantilever load–deflection series (3.4) need someone to record them.
 
 ## Done
 
