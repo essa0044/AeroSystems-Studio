@@ -12,7 +12,7 @@ import io
 import re
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from math import isfinite, pi
+from math import isfinite, pi, sqrt
 
 import numpy as np
 
@@ -102,15 +102,40 @@ class Drag:
         return self.profile_drag_n + self.induced_drag_n + self.parasite_drag_n
 
 
+def check_wing(wing: aero.WingCase):
+    """The wing study's inputs that do not depend on the airspeed: a ValueError that names the input, never Refused.
+
+    These are aero_lab.solve()'s own checks of the altitude, chord, area, mass, span efficiency and aspect ratio. Made
+    up front, they keep an invalid input from being swept as speeds outside the wing data. What solve() refuses after
+    them, the Reynolds number, the lift coefficient or the Mach number at one airspeed, is outside the data.
+    """
+    if not (isfinite(wing.altitude_m) and 0 <= wing.altitude_m <= 11_000):
+        raise ValueError(f"The geopotential altitude must be between 0 and 11,000 m, not {wing.altitude_m:,g} m.")
+    for name, value, unit in (("wing chord", wing.chord_m, "m"), ("wing planform area", wing.area_m2, "m²"),
+                              ("supported mass", wing.mass_kg, "kg")):
+        if not (isfinite(value) and value > 0):
+            raise ValueError(f"The {name} must be a positive finite value, not {value:g} {unit}.")
+    if not 0 < wing.span_efficiency <= 1:
+        raise ValueError(f"The span efficiency must be greater than zero and at most one, not {wing.span_efficiency:g}.")
+    aspect_ratio, (low, high) = wing.area_m2 / wing.chord_m**2, aero.ASPECT_RATIO_RANGE
+    if not low * (1 - aero.ASPECT_RATIO_TOLERANCE) <= aspect_ratio <= high * (1 + aero.ASPECT_RATIO_TOLERANCE):
+        raise ValueError(f"The wing's aspect ratio, planform area over chord squared, is {aspect_ratio:.2f}, outside "
+                         f"the wing study's {low:g}–{high:g}. Change the wing planform area or chord.")
+
+
 def drag(wing: aero.WingCase, speed_m_s: float, parasite_drag_area_m2: float, polar=None) -> Drag:
     """Level-flight drag: the wing study in level-lift mode at speed_m_s, plus q times the parasite drag area.
 
-    polar, an imported polar_import.ImportedPolar, is the section data in place of the tunnel runs (aero.solve)."""
+    polar, an imported polar_import.ImportedPolar, is the section data in place of the tunnel runs (aero.solve).
+    An invalid input raises ValueError; only a speed outside the wing data is Refused(outside=True)."""
+    check_wing(wing)
+    if not (isfinite(speed_m_s) and speed_m_s > 0):
+        raise ValueError("The airspeed must be a positive finite value.")
     if not (isfinite(parasite_drag_area_m2) and parasite_drag_area_m2 >= 0):
         raise ValueError("The parasite drag area must be zero or a positive finite value.")
     try:
         result = aero.solve(replace(wing, speed_m_s=speed_m_s, balance_lift=True), polar)
-    except ValueError as exc:  # outside the runs, the root beyond the lift data, or not a wing the lab takes
+    except ValueError as exc:  # with the inputs checked: the Reynolds number, the root's lift or Mach at this speed
         raise Refused(f"{speed_m_s:.1f} m/s is outside the wing data. {exc}", outside=True) from None
     return Drag(speed_m_s, result, result.q_pa * parasite_drag_area_m2)
 
@@ -142,8 +167,14 @@ class GenericPropeller:
         ct, cp, j0, k = (self.static_thrust_coefficient, self.static_power_coefficient,
                          self.zero_thrust_advance_ratio, self.power_fall)
         lo, hi = self.advance_ratio_range
-        text = f"{self.name}: CT = {ct:.4g} (1 − (J/{j0:g})²), CP = {cp:.4g} (1 − {k:g} (J/{j0:g})²), J {lo:.2f}–{hi:.2f}"
-        return text + (f"; static point measured on {self.static_point}" if self.static_point else "")
+        text = (f"{self.name}: CT = {ct:.4g} (1 − (J/{j0:.4g})²), CP = {cp:.4g} (1 − {k:g} (J/{j0:.4g})²), "
+                f"J {lo:.2f}–{hi:.2f}")
+        if not self.static_point:
+            return text
+        generic = GENERIC_PROPELLER
+        return (f"{text}; static point measured on {self.static_point}; pitch scaled to it: J0 and the J range are the "
+                f"generic's times {j0 / generic.zero_thrust_advance_ratio:.3f} = ({generic.static_thrust_coefficient:g}/"
+                f"{generic.static_power_coefficient:g})/(CT0/CP0), which keeps the generic peak efficiency")
 
 
 GENERIC_PROPELLER = GenericPropeller()
@@ -240,7 +271,9 @@ def propeller_point(propeller, thrust_n, speed_m_s, diameter_m, density_kg_m3) -
     """The rpm that gives thrust_n at speed_m_s: T = rho n^2 D^4 CT(J) with J = V/(n D), inside the data only.
 
     With n = V/(J D) the balance reads rho V^2 D^2 CT(J)/J^2 = T. It is bracketed between the propeller's knots
-    and bisected; where a table has several roots, the highest J, the lowest rpm, is taken.
+    and bisected; where a table has several roots, the highest J, the lowest rpm, is taken. A point more efficient
+    than momentum theory allows, ideal_efficiency(), is refused for every propeller: a refusal of the model, not of
+    the data's range, so not outside.
     """
     if not all(isfinite(x) and x > 0 for x in (thrust_n, speed_m_s, diameter_m, density_kg_m3)):
         raise ValueError("Thrust, airspeed, diameter and air density must be positive finite values.")
@@ -276,9 +309,22 @@ def propeller_point(propeller, thrust_n, speed_m_s, diameter_m, density_kg_m3) -
             b = middle
     j = (a + b) / 2
     ct, cp = propeller.coefficients(j)
+    efficiency, limit = j * ct / cp, ideal_efficiency(ct, j)
+    if efficiency > limit:
+        raise Refused(f"At {speed_m_s:.1f} m/s the propeller efficiency {efficiency:.3f} exceeds the momentum-theory "
+                      f"limit {limit:.3f} at J {j:.2f}: the propeller model is not physical here.")
     n = speed_m_s / (j * diameter_m)  # rev/s
     power = density_kg_m3 * n**3 * diameter_m**5 * cp
-    return PropellerPoint(j, ct, cp, 60 * n, power, power / (2 * pi * n), j * ct / cp)
+    return PropellerPoint(j, ct, cp, 60 * n, power, power / (2 * pi * n), efficiency)
+
+
+def ideal_efficiency(thrust_coefficient, advance_ratio):
+    """The momentum-theory limit: the efficiency of an actuator disk of the same diameter giving the same thrust at the
+    same speed, 2 / (1 + sqrt(1 + Tc)), with the thrust loading Tc = T / (q π D²/4) = 8 CT / (π J²).
+
+    Rankine–Froude momentum theory; a real propeller also loses swirl and profile power, so it stays below.
+    """
+    return 2 / (1 + sqrt(1 + 8 * thrust_coefficient / (pi * advance_ratio**2)))
 
 
 @dataclass(frozen=True)
@@ -340,10 +386,22 @@ class ThrustStandFit:
         return f"{self.source_name}, SHA-256 {self.sha256[:12]}…"
 
     def propeller(self) -> GenericPropeller:
-        """The assumed generic propeller scaled to the measured static point: its shape stays assumed."""
-        return replace(GENERIC_PROPELLER, name="Generic propeller (assumed shape, measured static point)",
+        """The assumed generic propeller scaled to the measured static point: its shape stays assumed.
+
+        Both measured coefficients are kept, and the zero-thrust advance ratio J0, the pitch, is scaled by
+        (0.11/0.06) / (CT0/CP0), with the advance-ratio range, because the shape is defined in J/J0. The shape's
+        efficiency J CT/CP is J0 CT0/CP0 times a function of J/J0, so its peak stays the generic 0.742. On the
+        generic J0 the peak would rise with CT0/CP0, beyond the momentum-theory limit. Real propellers agree: a
+        lower pitch gives a higher static CT/CP and zero thrust at a lower J. docs/endurance.md gives the example.
+        """
+        generic = GENERIC_PROPELLER
+        scale = (generic.static_thrust_coefficient / generic.static_power_coefficient) / (
+            self.static_thrust_coefficient / self.static_power_coefficient)
+        return replace(generic, name="Generic propeller (assumed shape, measured static point)",
                        static_thrust_coefficient=self.static_thrust_coefficient,
-                       static_power_coefficient=self.static_power_coefficient, sha256=self.sha256,
+                       static_power_coefficient=self.static_power_coefficient,
+                       zero_thrust_advance_ratio=generic.zero_thrust_advance_ratio * scale,
+                       advance_ratio_range=tuple(j * scale for j in generic.advance_ratio_range), sha256=self.sha256,
                        static_point=f"{self.label} at D {self.diameter_m:.3f} m", stand_diameter_m=self.diameter_m)
 
     def summary(self):
@@ -455,6 +513,13 @@ def motor_constants(case):
     if fit is None:
         return case.motor_kv_rpm_per_v, case.motor_no_load_current_a, case.motor_resistance_ohm
     return fit.kv_rpm_per_v, fit.no_load_current_a, fit.resistance_ohm
+
+
+def controller_efficiency(case):
+    """The controller efficiency the chain uses: the assumed input, or 1 with a thrust-stand fit. The fit takes the
+    stand's supply voltage and current at full throttle, so the fitted Rm and I0 already hold the controller's losses.
+    """
+    return case.controller_efficiency if case.motor_fit is None else 1.0
 
 
 @dataclass(frozen=True)
@@ -621,6 +686,7 @@ class Chain:
 
 
 def _check(case):
+    check_wing(case.wing)
     if not all(isinstance(n, int) and n >= 1 for n in (case.series_cells, case.parallel_cells)):
         raise ValueError("The cells in series and in parallel must be whole numbers, at least one.")
     if not all(isfinite(x) and x > 0 for x in (case.propeller_diameter_m, case.bay_conductance_w_per_k)):
@@ -653,13 +719,20 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         motor_steps = (("assumed", f"I = Q / Kt + I0; Kv {kv:,.0f} rpm/V (Kt {motor.torque_constant_n_m_per_a:.5f} "
                                    f"N·m/A) and I0 {no_load:.2f} A assumed"),
                        ("assumed", f"V = ω Kt + I Rm; Rm {resistance:.3f} Ω assumed"))
+        pack_source = f"Motor input power / controller efficiency {case.controller_efficiency:.2f} assumed"
+        heat_source = f"Cells' I² R with R {CELL_RESISTANCE_OHM:.3f} Ω assumed, plus the controller loss"
     else:
         fitted = (f"fitted to {fit.label} over {fit.current_range_a[0]:.2f}–{fit.current_range_a[1]:.2f} A and "
                   f"{fit.speed_range_rpm[0]:,.0f}–{fit.speed_range_rpm[1]:,.0f} rpm")
         motor_steps = (("measured", f"I = Q / Kt + I0; Kv {kv:,.1f} rpm/V (Kt {motor.torque_constant_n_m_per_a:.5f} "
                                     f"N·m/A) and I0 {no_load:.3f} A {fitted}"),
                        ("measured", f"V = ω Kt + I Rm; Rm {resistance:.4f} Ω {fitted}"))
-    controller = controller_point(motor.voltage_v, motor.input_power_w, case.controller_efficiency,
+        pack_source = ("Motor input power, controller efficiency 1: the controller losses are inside the fitted Rm "
+                       "and I0, as the stand recorded the supply at full throttle; part-throttle switching losses "
+                       "assumed small")
+        heat_source = (f"Cells' I² R with R {CELL_RESISTANCE_OHM:.3f} Ω assumed; the controller's heat is in the "
+                       f"motor's fitted losses, outside the bay")
+    controller = controller_point(motor.voltage_v, motor.input_power_w, controller_efficiency(case),
                                   case.series_cells * CUTOFF_V)
     discharge = constant_power_discharge(controller.input_power_w, case.series_cells, case.parallel_cells, curve)
     cells = case.series_cells * case.parallel_cells
@@ -695,16 +768,14 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         (motor.efficiency, "model", "Shaft power / motor input power"),
         (controller.duty, "model", f"Motor voltage / ({case.series_cells} × {CUTOFF_V:.2f} V), the pack at its "
                                    f"cutoff; at most 1"),
-        (controller.input_power_w, "assumed", f"Motor input power / controller efficiency "
-                                              f"{case.controller_efficiency:.2f} assumed"),
+        (controller.input_power_w, "assumed", pack_source),
         (controller.loss_w, "model", "Pack power − motor input power"),
         (float(discharge.cell_current_a[0]), "measured", f"I = P / (nS mP v); {measured_cell}"),
         (float(discharge.cell_current_a[-1]), "measured", f"I = P / (nS mP v); {measured_cell}"),
         (discharge.endurance_s / 60, "measured", f"Constant power to the {CUTOFF_V:.2f} V cutoff; {measured_cell}"),
         (speed_m_s * discharge.endurance_s / 1000, "model", "V × endurance"),
         (ambient_c, "model", f"1976 U.S. Standard Atmosphere at {wing.altitude_m:,.0f} m"),
-        (float(heat_w[-1]), "assumed", f"Cells' I² R with R {CELL_RESISTANCE_OHM:.3f} Ω assumed, plus the "
-                                       f"controller loss"),
+        (float(heat_w[-1]), "assumed", heat_source),
         (peak, "assumed", f"Lumped bay from ambient: G {case.bay_conductance_w_per_k:.2f} W/K and C "
                           f"{heat_capacity:,.0f} J/K ({cells} cells × {CELL_HEAT_CAPACITY_J_PER_K:.0f} J/K) assumed"),
     )
@@ -778,11 +849,12 @@ def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
         "propeller": propeller.name, "propeller_basis": propeller.basis, "propeller_sha256": propeller.sha256,
         "propeller_static_thrust_coefficient": propeller.static_thrust_coefficient if static else "",
         "propeller_static_power_coefficient": propeller.static_power_coefficient if static else "",
+        "propeller_zero_thrust_advance_ratio": propeller.zero_thrust_advance_ratio if static else "",
         "propeller_diameter_m": case.propeller_diameter_m, "motor_kv_rpm_per_v": kv,
         "motor_no_load_current_a": no_load, "motor_resistance_ohm": resistance,
         "motor_basis": "assumed" if fit is None else "measured", "motor_fit_file": "" if fit is None else fit.source_name,
         "motor_fit_sha256": "" if fit is None else fit.sha256,
-        "controller_efficiency_fraction": case.controller_efficiency, "series_cells": case.series_cells,
+        "controller_efficiency_fraction": controller_efficiency(case), "series_cells": case.series_cells,
         "parallel_cells": case.parallel_cells, "cell_resistance_ohm": CELL_RESISTANCE_OHM,
         "max_cell_current_a": MAX_CELL_CURRENT_A, "cutoff_v": CUTOFF_V,
         "bay_conductance_w_per_k": case.bay_conductance_w_per_k,

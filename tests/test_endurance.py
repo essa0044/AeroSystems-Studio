@@ -112,6 +112,24 @@ class DragTests(unittest.TestCase):
         self.assertEqual(result.best_endurance_speed_m_s, 15.0)
         self.assertEqual(result.best_range_speed_m_s, 15.0)
 
+    def test_invalid_wing_inputs_are_input_errors_not_outside_the_data(self):
+        # aero_lab.solve() refuses these at every speed; the chain checks them once, up front, and names the input.
+        for changes, words in (({"span_efficiency": 1.2}, "span efficiency"), ({"altitude_m": 12000.0}, "altitude"),
+                               ({"mass_kg": -1.0}, "supported mass"), ({"area_m2": 0.1}, "aspect ratio")):
+            wing = replace(WingCase(), **changes)
+            case = EnduranceCase(wing=wing)
+            for call, args in ((sweep, (case,)), (chain, (case, 15.0)), (drag, (wing, 15.0, 0.006))):
+                with self.subTest(changes=changes, call=call.__name__):
+                    with self.assertRaises(ValueError) as caught:
+                        call(*args)
+                    self.assertNotIsInstance(caught.exception, Refused)
+                    self.assertIn(words, str(caught.exception))
+        # Mach 0.3 at 110 m/s stays outside the wing data, like the Reynolds number and the root's lift above.
+        with self.assertRaises(Refused) as caught:
+            drag(WingCase(), 110.0, 0.006)
+        self.assertTrue(caught.exception.outside)
+        self.assertIn("Mach", str(caught.exception))
+
 
 class PropellerTests(unittest.TestCase):
     def test_generic_propeller_follows_its_documented_formula(self):
@@ -158,6 +176,32 @@ class PropellerTests(unittest.TestCase):
             with self.subTest(thrust=thrust), self.assertRaises(Refused) as caught:
                 propeller_point(table, thrust, 10.0, 0.30, 1.225)
             self.assertIn(words, str(caught.exception))
+
+    def test_no_point_beats_the_momentum_theory_limit(self):
+        # An actuator disk of the same thrust, speed and diameter: eta_i = 2 / (1 + sqrt(1 + Tc)), Tc = 8 CT / (pi J^2).
+        def ideal(result):
+            return 2 / (1 + sqrt(1 + 8 * result.value("Thrust coefficient") / (pi * result.value("Advance ratio")**2)))
+
+        fit = stand_fit()
+        for case, highest in ((EnduranceCase(), 0.81), (EnduranceCase(motor_fit=fit, propeller=fit.propeller()), 0.76)):
+            result = sweep(case)
+            ratios = [p.chain.value("Propeller efficiency") / ideal(p.chain) for p in result.points if p.chain]
+            self.assertLess(max(ratios), highest)  # 0.809 and 0.753 of the limit, both at 11.5 m/s
+            self.assertFalse([p.refusal for p in result.points if "momentum" in p.refusal])
+        # The fit's former scaling, the measured CT0 and CP0 on the generic J0 0.85, peaks at 0.930.
+        unphysical = replace(endurance.GENERIC_PROPELLER, static_thrust_coefficient=fit.static_thrust_coefficient,
+                             static_power_coefficient=fit.static_power_coefficient)
+        case = EnduranceCase(motor_fit=fit, propeller=unphysical)
+        with self.assertRaises(Refused) as caught:
+            chain(case, 11.5)
+        self.assertFalse(caught.exception.outside)  # a refusal of the model, not of the data's range
+        self.assertIn("exceeds the momentum-theory limit 0.913 at J 0.60: the propeller model is not physical here",
+                      str(caught.exception))
+        rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [11.5])).splitlines()))
+        self.assertEqual(rows[0]["status"], "refused")
+        table = read_uiuc_propeller(HEADER + b"0.4 0.10 0.04 1.0\n0.6 0.08 0.04 1.2\n", "unphysical.txt")
+        with self.assertRaisesRegex(Refused, "exceeds the momentum-theory limit"):
+            propeller_point(table, 3.0, 10.0, 0.30, 1.225)
 
 
 class ReaderTests(unittest.TestCase):
@@ -381,6 +425,13 @@ class ChainTests(unittest.TestCase):
                              ("Peak bay temperature", 26.22758094866827), ("Wing profile drag", 0.7014538357664551)):
             self.assertAlmostEqual(result.value(name) / before, 1, places=12)
         self.assertEqual(chain(EnduranceCase(section_polar=None, motor_fit=None), 15.0), result)
+        # The plain generic propeller passes the momentum-theory check, so the default sweep is as before it.
+        best = sweep(EnduranceCase())
+        flown = {p.speed_m_s: p.chain for p in best.points if p.chain}
+        self.assertEqual(sorted(flown), [11.5 + .5 * i for i in range(21)])
+        self.assertEqual((best.best_endurance_speed_m_s, best.best_range_speed_m_s), (11.5, 12.0))
+        self.assertAlmostEqual(flown[11.5].endurance_min / 110.67808644968798, 1, places=12)
+        self.assertAlmostEqual(flown[12.0].range_km / 76.74441994626882, 1, places=12)
 
     def test_an_imported_polar_makes_the_profile_drag_a_model_step(self):
         polar = polar_import.load_polar(XFOIL_SAMPLE)
@@ -581,6 +632,21 @@ class ThrustStandTests(unittest.TestCase):
         self.assertEqual((propeller.static_thrust_coefficient, propeller.static_power_coefficient),
                          (fit.static_thrust_coefficient, fit.static_power_coefficient))
         self.assertIn("assumed shape, measured static point", propeller.label)
+        # The pitch is scaled so that the generic peak efficiency stays: J0' = 0.85 (0.11/0.06) / (CT0/CP0).
+        scale = (0.11 / 0.06) / (fit.static_thrust_coefficient / fit.static_power_coefficient)
+        self.assertAlmostEqual(propeller.zero_thrust_advance_ratio, 0.85 * scale, places=12)
+        self.assertEqual(len(propeller.advance_ratio_range), 2)
+        for scaled, generic in zip(propeller.advance_ratio_range, (0.10, 0.80)):
+            self.assertAlmostEqual(scaled, generic * scale, places=12)
+        self.assertIn(f"J/{0.85 * scale:.4g}", propeller.label)
+        self.assertIn("pitch", propeller.label)
+
+        def peak(prop):
+            return max(j * prop.coefficients(j)[0] / prop.coefficients(j)[1]
+                       for j in np.linspace(*prop.advance_ratio_range, 2001))
+
+        self.assertAlmostEqual(peak(propeller), peak(endurance.GENERIC_PROPELLER), places=9)
+        self.assertAlmostEqual(peak(endurance.GENERIC_PROPELLER), 0.742, places=3)
         case = EnduranceCase(motor_fit=fit, propeller=propeller)
         result = chain(case, 15.0)
         v = result.value
@@ -594,7 +660,8 @@ class ThrustStandTests(unittest.TestCase):
         self.assertAlmostEqual(v("Motor current"), expected.current_a, places=12)
         self.assertAlmostEqual(v("Motor voltage"), expected.voltage_v, places=12)
         j = v("Advance ratio")
-        self.assertAlmostEqual(v("Thrust coefficient"), fit.static_thrust_coefficient * (1 - (j / 0.85)**2), places=12)
+        self.assertAlmostEqual(v("Thrust coefficient"), fit.static_thrust_coefficient * (1 - (j / (0.85 * scale))**2),
+                               places=12)
         self.assertEqual(result.step("Thrust coefficient").basis, "assumed")
         self.assertIn("assumed shape, measured static point", result.step("Thrust coefficient").source)
         self.assertEqual(result.warnings, ())  # inside the fitted currents and rpm
@@ -615,6 +682,46 @@ class ThrustStandTests(unittest.TestCase):
         self.assertEqual(rows[0]["motor_current_a_basis"], "measured")
         default = list(csv.DictReader(endurance.sweep_csv(EnduranceCase(), sweep(EnduranceCase(), [15.0])).splitlines()))
         self.assertEqual((default[0]["motor_basis"], default[0]["motor_fit_file"]), ("assumed", ""))
+
+    def test_a_fit_counts_the_controller_losses_once(self):
+        # The fit's V and I are the stand's supply readings, so the fitted Rm and I0 hold the controller's losses.
+        fit = stand_fit()
+        case = EnduranceCase(motor_fit=fit, propeller=fit.propeller())
+        result = chain(case, 15.0)
+        v = result.value
+        self.assertEqual(v("Pack power"), v("Motor input power"))
+        self.assertEqual(v("Controller loss"), 0.0)
+        self.assertIn("inside the fitted Rm and I0", result.step("Pack power").source)
+        self.assertAlmostEqual(v("Bay heat at cutoff"),
+                               12 * v("Cell current at cutoff")**2 * endurance.CELL_RESISTANCE_OHM, places=12)
+        self.assertIn("motor's fitted losses", result.step("Bay heat at cutoff").source)
+        self.assertEqual(chain(replace(case, controller_efficiency=0.8), 15.0), result)  # the input is not used
+        rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [15.0])).splitlines()))
+        self.assertEqual(float(rows[0]["controller_efficiency_fraction"]), 1.0)
+        self.assertAlmostEqual(float(rows[0]["propeller_zero_thrust_advance_ratio"]),
+                               case.propeller.zero_thrust_advance_ratio, places=12)
+        assumed = chain(EnduranceCase(), 15.0)
+        self.assertAlmostEqual(assumed.value("Controller loss"), assumed.value("Pack power") * 0.05, places=9)
+
+    def test_the_fitted_case_matches_the_worked_example_in_the_guide(self):
+        fit = stand_fit()
+        result = sweep(EnduranceCase(motor_fit=fit, propeller=fit.propeller()))
+        chains = {p.speed_m_s: p.chain for p in result.points if p.chain is not None}
+        self.assertEqual((min(chains), max(chains)), (11.5, 20.5))
+        self.assertEqual((result.best_endurance_speed_m_s, result.best_range_speed_m_s), (11.5, 11.5))
+        self.assertFalse([speed for speed, flown in chains.items() if flown.warnings])  # inside the fitted range
+        at15, best = chains[15.0], chains[11.5]
+        quoted = [f"{at15.value('Motor current'):.3f} A at {at15.value('Propeller speed'):,.0f} rpm",
+                  f"J {at15.value('Advance ratio'):.3f}", f"efficiency is {at15.value('Propeller efficiency'):.3f}",
+                  f"lasts {at15.endurance_min:.1f} min against 79.7 min",
+                  f"best endurance is {best.endurance_min:.1f} min at 11.5 m/s",
+                  f"best range {best.range_km:.1f} km at 11.5 m/s", f"J0 is {fit.propeller().zero_thrust_advance_ratio:.3f}"]
+        self.assertEqual(quoted, ["9.625 A at 5,186 rpm", "J 0.578", "efficiency is 0.570", "lasts 71.6 min against 79.7 min",
+                                  "best endurance is 110.2 min at 11.5 m/s", "best range 76.0 km at 11.5 m/s",
+                                  "J0 is 0.679"])
+        guide = (ROOT / "docs" / "endurance.md").read_text(encoding="utf-8")
+        for text in quoted:
+            self.assertIn(text, guide)
 
 
 class ThrustStandCardTests(unittest.TestCase):
@@ -655,6 +762,11 @@ class ThrustStandCardTests(unittest.TestCase):
         self.assertTrue(card.clear_fit.isEnabled())
         self.assertFalse(card.inputs["motor_kv_rpm_per_v"].isEnabled())
         self.assertEqual(card.inputs["motor_kv_rpm_per_v"].value(), round(fit.kv_rpm_per_v))
+        controller = card.inputs["controller_efficiency"]  # the fitted Rm and I0 hold the controller's losses
+        self.assertFalse(controller.isEnabled())
+        self.assertEqual(controller.value(), 1.0)
+        self.assertIn("inside the fitted Rm and I0", controller.toolTip())
+        self.assertEqual(card.chain.value("Controller loss"), 0.0)
         self.assertTrue(card.fit_note.isVisibleTo(card))
         self.assertIn("Kv", card.fit_note.text())
         self.assertNotEqual(card.chain.endurance_min, before)
@@ -663,6 +775,9 @@ class ThrustStandCardTests(unittest.TestCase):
         self.assertEqual(card.propeller_choice.count(), 1)
         self.assertTrue(card.inputs["motor_kv_rpm_per_v"].isEnabled())
         self.assertEqual(card.inputs["motor_kv_rpm_per_v"].value(), 700)
+        self.assertTrue(controller.isEnabled())
+        self.assertEqual(controller.value(), 0.95)
+        self.assertNotIn("fitted", controller.toolTip())
         self.assertEqual(card.chain.step("Motor current").basis, "assumed")
         self.assertEqual(card.chain.endurance_min, before)
         self.assertFalse(card.fit_note.isVisibleTo(card))

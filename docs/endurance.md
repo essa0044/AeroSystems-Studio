@@ -12,7 +12,7 @@ The card's own inputs are the parasite drag area, the propeller, its diameter, t
 
 The card follows the wing study's **Section data**. When an imported XFOIL or XFLR5 polar is chosen there, the chain's profile drag comes from that polar instead of the tunnel runs ([E387 wing study guide](aerodynamics-data.md#imported-polar-as-the-section-data)).
 
-**Fit to thrust-stand file…** fits the motor and the propeller's static point to a thrust-stand CSV ([Thrust-stand fit](#thrust-stand-fit)). The fitted Kv, no-load current and resistance replace the assumed ones: their boxes show the fitted values and are disabled. **Clear fit** restores the assumed motor and removes the fitted propeller. The note under the buttons gives the fit, its residuals and the currents and speeds it covers.
+**Fit to thrust-stand file…** fits the motor and the propeller's static point to a thrust-stand CSV ([Thrust-stand fit](#thrust-stand-fit)). The fitted Kv, no-load current and resistance replace the assumed ones: their boxes show the fitted values and are disabled. The controller efficiency box shows 1 and is disabled too, because the fitted R_m and I_0 already hold the controller's losses ([What the stand must record](#thrust-stand-fit)). **Clear fit** restores the assumed motor and removes the fitted propeller. The note under the buttons gives the fit, its residuals and the currents and speeds it covers.
 
 The chart shows endurance above range on one airspeed axis. Circles mark the best speeds. The dashed line marks the airspeed of the chain table, and shading covers the refused speeds. The text under the chart gives the best speeds and the evaluated range, with the reason for refusing the speeds next to it. **Chain at true airspeed** chooses the airspeed of the table, and **Best endurance speed** returns it to the best-endurance speed. The table gives every step with its value, unit, **Basis** and source. **Export endurance CSV…** writes the whole sweep.
 
@@ -34,12 +34,14 @@ Symbols: V true airspeed (m/s), ρ air density (kg/m³), q dynamic pressure (Pa)
    - Induced drag D_i = q S C_L² / (π e AR) (N), from Prandtl's lifting line, where AR = S / c² is the aspect ratio and e the span efficiency.
    - Parasite drag D_x = q f (N), where f is the assumed parasite drag area (m²).
    - Level flight needs thrust T = D_p + D_i + D_x (N), and the power required is P_req = T V (W).
-   - The speed is refused when `solve` refuses it. This happens when the Reynolds number is outside the runs or more than 10 % from an imported polar's, when the root section's lift coefficient is beyond the lift data, or when the case is outside the study's range.
+   - The speed is refused as outside the wing data when `solve` refuses it at that speed: when the Reynolds number is outside the runs or more than 10 % from an imported polar's, when the root section's lift coefficient is beyond the lift data, or when the Mach number reaches 0.3.
+   - An invalid wing input is not a speed outside the data. Before it flies any speed, the chain checks the altitude (0 to 11,000 m), the chord, area and mass (positive), the span efficiency (above 0 and at most 1) and the aspect ratio (4 to 25), and refuses the case with an error that names the input.
 2. **Propeller.** The advance ratio is J = V / (n D), which is dimensionless.
    - Thrust is T = ρ n² D⁴ C_T(J) (N), and shaft power is P_s = ρ n³ D⁵ C_P(J) (W).
    - With n = V / (J D), the thrust balance reads ρ V² D² C_T(J) / J² = T. It is bracketed between the propeller's knots and bisected. Where a table has several roots, the chain takes the highest J, which is the lowest rpm.
    - A thrust that needs J outside the propeller's range is refused.
    - Propeller speed is 60 n (rpm), torque is Q = P_s / (2π n) (N·m), and the propeller efficiency is η_p = J C_T / C_P = T V / P_s.
+   - **Momentum-theory limit.** No propeller is more efficient than an actuator disk of the same diameter giving the same thrust at the same speed (Rankine–Froude momentum theory): η_i = 2 / (1 + √(1 + T_c)), with the thrust loading T_c = T / (q π D² / 4) = 8 C_T / (π J²). A point with η_p > η_i is refused for every propeller, generic, scaled or loaded, because the propeller model is not physical there. It is a refusal of the model, not of the data's range, so it is not marked outside. The default sweep reaches at most 0.81 η_i, and the fitted example below 0.75 η_i, both at 11.5 m/s.
 3. **Motor.** A first-order DC model.
    - The torque constant is K_t = 60 / (2π K_v) (N·m/A), where K_v is in rpm/V, and the shaft speed is ω = 2π n (rad/s).
    - Current I_m = Q / K_t + I_0 (A), voltage V_m = ω K_t + I_m R_m (V), input power P_m = V_m I_m (W), and efficiency η_m = Q ω / P_m.
@@ -47,6 +49,7 @@ Symbols: V true airspeed (m/s), ρ air density (kg/m³), q dynamic pressure (Pa)
 4. **Controller.**
    - The duty is V_m / (N_s × 3.20 V), the motor voltage over the pack voltage at its cutoff, where N_s is the number of cells in series. A duty above 1 is refused, because the pack could not drive the motor at the end of the flight.
    - Pack power P = P_m / η_c (W), and the controller loss is P − P_m (W).
+   - With a thrust-stand fit, η_c = 1 and the controller loss is 0 W. The fit takes the stand's supply voltage and current at full throttle, so the controller's losses are inside the fitted R_m and I_0; the pack power's source says so. Part-throttle switching losses, which a full-throttle fit does not see, are left out.
 5. **Battery.** The pack has N_s × N_p identical cells, each giving p = P / (N_s N_p) (W).
    - The loaded cell voltage at charge drawn q (Ah) is v = v₁(q) − (I − 1.00 A) R_c, where v₁ is the measured voltage at 1.00 A, R_c is the assumed cell resistance and I = p / v is the cell current.
    - Together these give v² − (v₁ + 1.00 A × R_c) v + p R_c = 0. The chain takes the larger root.
@@ -54,7 +57,7 @@ Symbols: V true airspeed (m/s), ρ air density (kg/m³), q dynamic pressure (Pa)
    - The discharge ends when v reaches the 3.20 V cutoff. The endurance is t / 60 (min) and the range is V t / 1000 (km), in still air.
    - The speed is refused if the cell current exceeds the maximum anywhere in the discharge, or if p R_c ≥ (3.20 V)², when no stable voltage reaches the cutoff.
 6. **Bay temperature.** A lumped bay starts at the ambient temperature of the standard atmosphere, T_a (°C).
-   - The heat is H = N_s N_p I² R_c plus the controller loss (W).
+   - The heat is H = N_s N_p I² R_c plus the controller loss (W). With a thrust-stand fit the controller loss is 0 W: the controller's heat is counted in the motor's fitted losses, which the chain puts in the airflow at the nose, so the bay heat holds the cells' I² R only. A controller inside the bay warms it more than the card shows: in the fitted example at 15 m/s, a 0.95 controller would add 3.9 W to the cells' 3.5 W at cutoff.
    - C dT/dt = H − G (T − T_a), where G is the bay conductance (W/K) and C = N_s N_p × 45 J/K is the heat capacity of the cells.
    - Each interval between battery samples holds its mean heat and is advanced exactly. A constant heat gives T = T_a + H/G (1 − e^(−G t / C)).
    - The card warns when the peak exceeds the assumed 60 °C cell limit.
@@ -67,11 +70,11 @@ The defaults describe the 3.5 kg, 2 m span airframe of the wing study's default 
 |---|---|---|
 | Parasite drag area | 0.006 m² | A fuselage of about 0.012 m² frontal area at a drag coefficient of about 0.25 (0.003 m²), tail surfaces of about 0.08 m² at a profile drag coefficient of about 0.012 (0.001 m²) and a fixed two-wheel gear with struts (0.002 m²). |
 | Propeller diameter | 0.30 m (12 in) | A usual size for an electric model of this mass and power. |
-| Generic propeller | C_T = 0.11 (1 − (J/0.85)²), C_P = 0.06 (1 − 0.5 (J/0.85)²), J 0.10–0.80 | A smooth curve with the shape of a fixed-pitch propeller's data: thrust falls to zero at J 0.85, and the efficiency peaks at 0.742 near J 0.56. The range leaves out static thrust and the approach to zero thrust, where a quadratic is least like real propellers. No UIUC propeller data are bundled, so this is the default. |
+| Generic propeller | C_T = 0.11 (1 − (J/0.85)²), C_P = 0.06 (1 − 0.5 (J/0.85)²), J 0.10–0.80 | A smooth curve with the shape of a fixed-pitch propeller's data: thrust falls to zero at J 0.85, and the efficiency peaks at 0.742 near J 0.56. Across its range it stays below the momentum-theory limit, at most 0.84 of it. The range leaves out static thrust and the approach to zero thrust, where a quadratic is least like real propellers. No UIUC propeller data are bundled, so this is the default. |
 | Motor Kv | 700 rpm/V | It puts the motor voltage near half the pack voltage at cruise (duty 0.49 to 0.57 from 11.5 to 15 m/s), which leaves room to climb. |
 | Motor no-load current | 0.6 A | The order of magnitude for an outrunner of a few hundred watts. |
 | Motor resistance | 0.10 Ω | Same class of motor. It gives a motor efficiency of 0.81 to 0.82 at cruise. |
-| Controller efficiency | 0.95 | A constant for a brushless controller. Real controllers lose a larger share at low duty. |
+| Controller efficiency | 0.95; 1 with a thrust-stand fit | A constant for a brushless controller. Real controllers lose a larger share at low duty. A thrust-stand fit holds the controller's losses in its R_m and I_0, so the chain takes 1 and the box is disabled. |
 | Cells | 4 in series, 3 in parallel | 4S holds 12.8 V at the cutoff for the motor. 3P keeps each cell near the measured 1.00 A at cruise, where the correction is smallest. |
 | Bay conductance | 0.5 W/K | A closed fuselage bay with little air flowing through it. |
 | Cell resistance | 0.080 Ω | The order of magnitude of an 18650 cell's DC resistance at room temperature. It only moves the measured 1.00 A voltage to another current. |
@@ -80,7 +83,7 @@ The defaults describe the 3.5 kg, 2 m span airframe of the wing study's default 
 | Air at the thrust stand | 15.0 °C and 101,325 Pa (ρ 1.2250 kg/m³) | ISA sea level, the default when the stand's air was not measured. Enter the measured temperature and pressure when you have them. |
 | Maximum cell current | 4.0 A | Four times the measured current, about 2C for the 2.0 Ah drawn to the cutoff. Beyond it a linear correction of a 1.00 A curve is not trusted, so the speed is refused. |
 
-The motor sits in the airflow at the nose, so its losses do not heat the bay. The controller and the cells share the bay.
+The motor sits in the airflow at the nose, so its losses do not heat the bay. The controller and the cells share the bay. With a thrust-stand fit the controller's losses are counted in the motor's fitted losses, so they leave the bay, and the bay heat is the cells' alone (step 6 of the equations).
 
 ## What is measured and what is not
 
@@ -169,19 +172,19 @@ The equations, with ω = 2π rpm / 60 (rad/s) and n = rpm / 60 (rev/s):
 3. **Residuals.** The RMS of V − (ω K_t + I R_m) (V) and of I − (Q / K_t + I_0) (A) are reported, with the range of currents and rpm the rows span. A voltage residual above 2 % of the mean voltage is warned about.
 4. **Air.** ρ = p / (R T) (kg/m³), with R = 287.05287 J/(kg K) and T = t + 273.15 (K), dry air.
 5. **Static propeller point.** CT0 = T / (ρ n² D⁴) and CP0 = 2π Q / (ρ n² D⁵), both dimensionless. Over several rows Studio takes the least-squares values, CT0 = Σ T x / Σ x² with x = ρ n² D⁴, and likewise CP0 with y = ρ n² D⁵ / (2π). They lean on the fastest rows, where the readings are largest against the noise. The RMS thrust (N) and torque (N·m) residuals are reported.
-6. **Scaled propeller.** The generic propeller's curves are scaled to the static point: C_T = CT0 (1 − (J/0.85)²) and C_P = CP0 (1 − 0.5 (J/0.85)²), over the same J 0.10–0.80. It is offered under **Propeller** as "Generic propeller (assumed shape, measured static point)". If the generic propeller was selected, the scaled one is selected and the card's diameter is set to the stand's.
+6. **Scaled propeller.** The generic shape is scaled to the static point. C_T = CT0 (1 − (J/J0)²) and C_P = CP0 (1 − 0.5 (J/J0)²) keep both measured coefficients, and the zero-thrust advance ratio, the pitch, becomes J0 = 0.85 × (0.11 / 0.06) / (CT0 / CP0). The range J 0.10–0.80 is scaled by the same factor, J0 / 0.85, because the shape is defined in J / J0. The shape's efficiency J C_T / C_P is J0 CT0 / CP0 times a function of J / J0, so the scaling keeps the generic peak efficiency of 0.742. Left at J0 0.85, the peak would rise in proportion to CT0 / CP0, to 0.930 for the example below, and beat the momentum-theory limit. Real propellers behave the same way: a low-pitch propeller has a higher static C_T / C_P and reaches zero thrust at a lower J. The propeller's label gives J0 and the factor. It is offered under **Propeller** as "Generic propeller (assumed shape, measured static point)". If the generic propeller was selected, the scaled one is selected and the card's diameter is set to the stand's.
 
-**Labels.** The motor current and voltage steps are **measured**, and their source gives the file name, the start of its SHA-256 and the currents and rpm fitted. The propeller steps stay **assumed**: only the static point was measured, and the generic shape carries it to flight advance ratios. The chain warns when a speed needs a motor current or rpm outside the fitted range, and when it flies a diameter other than the stand's.
+**Labels.** The motor current and voltage steps are **measured**, and their source gives the file name, the start of its SHA-256 and the currents and rpm fitted. The propeller steps stay **assumed**: only the static point was measured, and the generic shape carries it to flight advance ratios. The measured CT0 / CP0 sets the pitch, but the shape, and every propeller number in flight, stays assumed. The chain warns when a speed needs a motor current or rpm outside the fitted range, and when it flies a diameter other than the stand's.
 
 **With a UIUC table.** A selected table stays as it is, and the fit changes only the motor. The scaled propeller is still offered under **Propeller** for comparison.
 
-**What the stand must record.** The fit needs the motor's voltage and current. A brushless motor runs from a controller, and at part throttle the controller's duty cycle stands between the motor and the supply voltage the stand records, so V = ω K_t + I R_m does not hold for the supply. Record a sweep at full throttle, stepping the supply voltage; the controller's losses then fall into the fitted R_m and I_0. The throttle ramp in `examples/measured/thrust-stand.csv` was recorded at a nearly constant supply, and the fit refuses it: it would need R_m = −2.68 Ω.
+**What the stand must record.** The fit needs the motor's voltage and current. A brushless motor runs from a controller, and at part throttle the controller's duty cycle stands between the motor and the supply voltage the stand records, so V = ω K_t + I R_m does not hold for the supply. Record a sweep at full throttle, stepping the supply voltage; the controller's losses then fall into the fitted R_m and I_0, so the chain sets the controller efficiency to 1 while a fit is loaded. The throttle ramp in `examples/measured/thrust-stand.csv` was recorded at a nearly constant supply, and the fit refuses it: it would need R_m = −2.68 Ω.
 
 **Limits.**
 
 - The motor is first order: constant K_v, R_m and I_0. A real motor's no-load current rises with speed, from bearing, windage and iron losses, and its resistance rises with winding temperature. The residuals show how far the readings depart from the model.
 - I_0 is the least certain constant. It is the small difference between the current and Q / K_t, so an error of 0.4 % in K_t moves it by 0.4 % of the mean Q / K_t, about 0.05 A in the example below.
-- The static point is measured at J = 0, outside the generic shape's J 0.10–0.80, and the shape is assumed. A real propeller's static coefficients also change with rpm, through the Reynolds number; the thrust residual shows how much.
+- The static point is measured at J = 0, below the scaled shape's range, and the shape is assumed: the measured CT0 / CP0 sets its pitch, but not how C_T and C_P fall with J. A real propeller's static coefficients also change with rpm, through the Reynolds number; the thrust residual shows how much.
 - ρ comes from the entered air, ISA sea level unless you enter the stand's.
 
 ### Worked example: the synthetic sweep
@@ -198,7 +201,7 @@ The equations, with ω = 2π rpm / 60 (rad/s) and n = rpm / 60 (rev/s):
 
 The 19 rows span 3.02–28.47 A and 2,083–7,278 rpm. The RMS residuals are 0.010 V and 0.172 A for the motor, and 0.033 N and 0.0022 N·m for the propeller. The current residual is mostly the torque noise: 0.002 N·m over K_t 0.01251 N·m/A is 0.16 A. The test requires K_v within 1 %, R_m within 10 %, I_0 within 0.15 A, and CT0 and CP0 within 1 %.
 
-In the default case at 15 m/s, the fitted motor and the scaled propeller need 7.760 A at 4,451 rpm, inside the fitted range. The propeller efficiency is 0.838 against the generic 0.677, because the sample's CP0 of 0.050 is lower than the generic 0.06. The pack then lasts 100.4 min against 79.7 min. The sweep evaluates 11.5 to 23.5 m/s with no speed outside the fitted range; the best endurance is 139.8 min at 11.5 m/s and the best range 96.8 km at 12.0 m/s. The constants are synthetic, so these numbers show the method only.
+In the default case at 15 m/s, the fitted motor and the scaled propeller need 9.625 A at 5,186 rpm, inside the fitted range. The sample's CT0 / CP0 is 2.30, against the generic 1.83, so the scaled propeller has the lower pitch: J0 is 0.679, its range J 0.08–0.64, and its efficiency peaks at the generic 0.742 near J 0.45. At 15 m/s it runs at J 0.578, past that peak, so its efficiency is 0.570 against the generic 0.677. With the controller efficiency at 1, the pack lasts 71.6 min against 79.7 min. The sweep evaluates 11.5 to 20.5 m/s with no speed outside the fitted range; above 20.5 m/s each cell would carry more than 4.0 A. The best endurance is 110.2 min at 11.5 m/s and the best range 76.0 km at 11.5 m/s, against the default case's 110.7 min and 76.7 km. Only the static point was measured: the propeller's shape stays assumed, and so do these flight numbers. The constants are synthetic, so these numbers show the method only.
 
 ## Why the best-endurance speed can differ from the minimum-power speed
 
@@ -222,12 +225,12 @@ In the default case the propeller works near its best advance ratio, and both sp
 
 **Export endurance CSV…** writes one row per swept airspeed.
 
-- `airspeed_m_s` and `status`: `flown`; `outside` for the wing or propeller data; or `refused` for the duty or the cell current.
+- `airspeed_m_s` and `status`: `flown`; `outside` for the wing or propeller data; or `refused` for the duty, the cell current or the momentum-theory limit.
 - `refusal`: the reason, when the speed is not flown.
 - Every step's value, its column name ending in its unit, such as `thrust_n`, `propeller_speed_rpm`, `endurance_min`, `range_km` and `peak_bay_temperature_c`. Coefficients and ratios have no unit, and efficiencies end in `_fraction`.
 - Every step's basis, in a column ending in `_basis`.
-- The case: altitude, chord, area, mass, span efficiency, parasite drag area, propeller name, basis, SHA-256 and diameter, motor, controller, cells, cell constants, cutoff and bay values, each name ending in its unit. The motor columns hold the values the chain used, the fitted ones after a fit.
-- The generic propeller's static coefficients, `propeller_static_thrust_coefficient` and `propeller_static_power_coefficient`, blank for a table. For the scaled propeller, `propeller_sha256` is the thrust-stand file's.
+- The case: altitude, chord, area, mass, span efficiency, parasite drag area, propeller name, basis, SHA-256 and diameter, motor, controller, cells, cell constants, cutoff and bay values, each name ending in its unit. The motor columns hold the values the chain used, the fitted ones after a fit, and `controller_efficiency_fraction` is 1 after a fit.
+- The generic propeller's static coefficients and zero-thrust advance ratio, `propeller_static_thrust_coefficient`, `propeller_static_power_coefficient` and `propeller_zero_thrust_advance_ratio`, blank for a table. For the scaled propeller, `propeller_sha256` is the thrust-stand file's.
 - The motor's basis and its fit: `motor_basis` (assumed or measured), `motor_fit_file` and `motor_fit_sha256`, blank without a fit.
 - The section data: `section_data` (the tunnel data or the imported polar), `airfoil_data_file`, `airfoil_data_sha256` of the data used, and `section_polar_reynolds`, blank for the tunnel data.
 - Provenance: the battery run and its SHA-256 and the Studio version.
@@ -238,8 +241,8 @@ In the default case the propeller works near its best advance ratio, and both sp
 - **The wing.** It covers only what the E387 wing study supports: Reynolds numbers 59,885 to 458,992, the root section inside the lift data, Mach below 0.3 and aspect ratio 4 to 25. The study's own limits apply: a rectangular, untwisted wing with one span efficiency, and no trim or tail drag beyond the parasite area.
 - **An imported polar.** One Reynolds number, used within 10 % of it and inside its angles, never extrapolated. It is computed, so the result carries the tool's transition model and Ncrit.
 - **A thrust-stand fit.** It is static and first order, and is trusted only inside its currents and rpm; see [Thrust-stand fit](#thrust-stand-fit).
-- **The propeller.** It is used only inside its advance-ratio range. The generic propeller is a shape, not a propeller. Tables are interpolated linearly in J. There are no Reynolds-number or tip-Mach corrections.
-- **The motor and controller.** The motor is first order: constant K_v, I_0 and R_m, with no iron losses that grow with speed and no heating of the windings. The controller has a constant efficiency, and its duty is checked against the pack at its cutoff.
+- **The propeller.** It is used only inside its advance-ratio range and below the momentum-theory limit. The generic propeller is a shape, not a propeller. Tables are interpolated linearly in J. There are no Reynolds-number or tip-Mach corrections.
+- **The motor and controller.** The motor is first order: constant K_v, I_0 and R_m, with no iron losses that grow with speed and no heating of the windings. The controller has a constant efficiency, 1 with a thrust-stand fit, and its duty is checked against the pack at its cutoff.
 - **The battery.**
   - It is one cell, one run, at room temperature, measured at 1.00 A.
   - Away from 1.00 A, the result leans on the assumed resistance. At the 4.0 A limit the correction is 0.24 V, about 7 % of the cell voltage.

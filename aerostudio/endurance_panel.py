@@ -18,6 +18,9 @@ from PySide6.QtWidgets import (
 from . import aero_lab as aero, charts, endurance, measured_import
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
+CONTROLLER_TIP = "Assumed: the pack supplies the motor's input power divided by this."
+FITTED_CONTROLLER_TIP = ("Disabled while a thrust-stand fit is loaded: the stand recorded the supply at full throttle, "
+                         "so the controller's losses are inside the fitted Rm and I0, and the chain takes 1.")
 # name, caption, lowest, highest, decimals (None: a whole number), step, suffix, tooltip; defaults are EnduranceCase's.
 FIELDS = (
     ("parasite_drag_area_m2", "Parasite drag area", 0, .1, 4, .001, " m²",
@@ -28,8 +31,7 @@ FIELDS = (
     ("motor_no_load_current_a", "Motor no-load current", 0, 20, 2, .05, " A",
      "Assumed current I0 that the motor draws at any load."),
     ("motor_resistance_ohm", "Motor resistance", 0, 5, 3, .005, " Ω", "Assumed winding resistance Rm."),
-    ("controller_efficiency", "Controller efficiency", .5, 1, 2, .01, "",
-     "Assumed: the pack supplies the motor's input power divided by this."),
+    ("controller_efficiency", "Controller efficiency", .5, 1, 2, .01, "", CONTROLLER_TIP),
     ("series_cells", "Cells in series", 1, 24, None, 1, "",
      "The motor voltage must not exceed the series cells at their 3.20 V cutoff."),
     ("parallel_cells", "Cells in parallel", 1, 24, None, 1, "",
@@ -41,6 +43,7 @@ COLUMNS = ("Step", "Value", "Unit", "Basis", "Source")
 PROPELLER_FILES = "Propeller tables (*.txt *.dat);;All files (*)"
 STAND_FILES = "Thrust-stand CSV (*.csv *.txt);;All files (*)"
 MOTOR_FIELDS = ("motor_kv_rpm_per_v", "motor_no_load_current_a", "motor_resistance_ohm")  # replaced by a fit
+FIT_FIELDS = (*MOTOR_FIELDS, "controller_efficiency")  # set from a fit and disabled while it is loaded
 NO_RESULT = "The endurance chain could not run."
 NO_FLIGHT = "No airspeed in the sweep is inside the data and limits. The text below gives the reasons."
 SHADE = QColor(*CHART_SHADE)
@@ -483,14 +486,16 @@ class EnduranceCard(QWidget):
 
     def apply_fit(self, fit):
         """The fit's motor in place of the assumed one, and its static point as a propeller choice. A selected UIUC
-        table stays selected, so the fit then changes only the motor."""
+        table stays selected, so the fit then changes only the motor. The controller efficiency shows 1 and is
+        disabled: the fitted Rm and I0 hold the controller's losses (endurance.controller_efficiency)."""
         if self.assumed_motor is None:
-            self.assumed_motor = {name: self.inputs[name].value() for name in MOTOR_FIELDS}
+            self.assumed_motor = {name: self.inputs[name].value() for name in FIT_FIELDS}
         self.motor_fit = fit
-        for name, value in zip(MOTOR_FIELDS, (fit.kv_rpm_per_v, fit.no_load_current_a, fit.resistance_ohm)):
+        for name, value in zip(FIT_FIELDS, (fit.kv_rpm_per_v, fit.no_load_current_a, fit.resistance_ohm, 1.0)):
             with QSignalBlocker(self.inputs[name]):
                 self.inputs[name].setValue(value)
             self.inputs[name].setEnabled(False)
+        self.inputs["controller_efficiency"].setToolTip(FITTED_CONTROLLER_TIP)
         propeller, index = fit.propeller(), self._scaled_index()
         table = isinstance(self.propellers[self.propeller_choice.currentIndex()], endurance.PropellerTable)
         with QSignalBlocker(self.propeller_choice):
@@ -519,8 +524,9 @@ class EnduranceCard(QWidget):
         for name, value in (self.assumed_motor or {}).items():
             with QSignalBlocker(self.inputs[name]):
                 self.inputs[name].setValue(value)
-        for name in MOTOR_FIELDS:
+        for name in FIT_FIELDS:
             self.inputs[name].setEnabled(True)
+        self.inputs["controller_efficiency"].setToolTip(CONTROLLER_TIP)
         self.assumed_motor = None
         index = self._scaled_index()
         if index is not None:
