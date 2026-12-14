@@ -229,17 +229,18 @@ print(dict(stand.metadata)["skipped_columns"])
 
 ## Sample files
 
-The three files in [`examples/measured/`](../examples/measured/) are synthetic. They were written for Studio and are not recordings of real equipment or of anyone's location.
+The five files in [`examples/measured/`](../examples/measured/) are synthetic. They were written for Studio and are not recordings of real equipment or of anyone's location.
 
 | File | Contents |
 |---|---|
 | `bench-discharge.csv` | A 1 A discharge from 4150 mV to the 3.2 V cutoff in 2 h, in mV and mA, with a cell temperature. The Measured Battery Lab accepts it |
 | `thrust-stand.csv` | An ESC ramp from 1000 to 2000 µs, with headers styled after RCbenchmark exports |
 | `survey-track.gpx` | A GPX 1.1 lawnmower pattern of three 300 m legs at 15 m/s, over the open North Atlantic at 45° N, 30° W |
+| `survey-mission-flown.gpx` | The default Survey mission flown with a 3 m cross-track bias and a short gap, for **Compare with flight log…** in Survey flight ([survey missions](survey-missions.md)) |
+| `thrust-stand-sweep.csv` | A full-throttle sweep with the supply stepped from 3.0 to 12.0 V, made from known motor and propeller constants with seeded noise, for **Fit to thrust-stand file…** in the endurance chain ([endurance](endurance.md)) |
 
 ## Not supported yet
 
-- **An overlay of imported tracks on Survey flight** is separate work on the Survey flight page.
 - **TecQuipment VDAS and Quanser exports** wait for vendor sample files, so that the readers can be tested against real exports rather than guessed layouts. A CSV export from either can already be read if its headers carry units.
 - **Imported data in other workspaces.** Only the Measured Battery Lab reads these files so far, and nothing resamples or aligns signals with different sample times.
 - **Dates in CSV time columns.** A CSV time column must hold numbers. A column of dates or clock times is refused.
