@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   portable:
-    if: github.event.repository.private
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
@@ -88,7 +87,7 @@ jobs:
           } finally {
             Rename-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'source-offline') -NewName 'source'
           }
-      - name: Upload private Windows download
+      - name: Upload the Windows download
         id: upload
         uses: actions/upload-artifact@v7
         with:

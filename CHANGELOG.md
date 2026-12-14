@@ -125,6 +125,7 @@ Work on branch `claude/roadmap-phase-1`, which builds on `codex/engineering-work
 
 ### Tests
 
+- The Windows package workflow runs again on every push to `main`. It built only while the repository was private, so it was skipped after the repository became public on 14 December. Each run still tests the extracted executable and keeps the ZIP as a run artifact for 30 days. The README's builds link now shows runs on `main`.
 - Exact regression values pin the systems solver: bay temperatures, a battery refill time, a battery power limit and the figures quoted in the README and guides. Each of eight deliberate physics changes now fails a test; five of six used to pass. A table of 23 malformed project files checks that each is rejected with a reason (SC-04).
 - Golden values from JSBSim 1.3.3 pin the Cessna flights: the default throttle reduction's height loss, heading, bank and drift at 40 s; a straight, level 90 s with trim held; and the eastward drift in a 15 kt wind. A wind applied in the opposite direction, or a trim of the longitudinal axis only, now fails a test; the first used to pass (FS-3).
 - A new test quits Studio after a trainer flight and checks that the flight's worker thread has exited by the time the entry point returns (SHELL-23). Such leftover threads also made `python -X faulthandler` report an access violation after the suite had passed; the test runner joins them before it shuts down.

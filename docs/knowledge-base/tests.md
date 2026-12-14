@@ -67,7 +67,7 @@ No test imports `viewport`, `home_panel` or `help_menu` directly (`workspaces` i
 - `lint-and-coverage` (ubuntu-24.04): `pip install -r requirements.txt -r requirements-dev.txt`; `ruff check --output-format=github .`; `coverage run tests/run_desktop_suite.py` + `coverage report`.
 - **Coverage floor 93%** (`.coveragerc`: `source = aerostudio`, `core = sysmon` so Qt worker threads count, `fail_under = 93`). Coverage was 95% (about 440 of 8,988 statements missed) when this KB was built. The floor was set at 94.9 − 1, rounded down. Raise it as coverage grows.
 - Ruff: `ruff.toml` selects E4, E7, E9 and F only, with target py312. The formatter is **not** adopted (an owner decision; see SHELL-11 in the roadmap review log).
-- `windows-package.yml` (runs on push to `main` or `claude/roadmap-phase-1`, and on dispatch; private repo only): PyInstaller freeze, ZIP, then `--package-smoke` on the extracted exe with a clean PATH and the source renamed away.
+- `windows-package.yml` (runs on push to `main` or `claude/roadmap-phase-1`, and on dispatch): PyInstaller freeze, ZIP, then `--package-smoke` on the extracted exe with a clean PATH and the source renamed away.
 - `macos.yml` (Check Studio on macOS; `workflow_dispatch` only, because macOS minutes cost ten times as much on a private repo): macos-latest, Python 3.12 with the pip cache, `pip install -r requirements.txt`, `QT_QPA_PLATFORM=offscreen`, `python -X faulthandler tests/run_desktop_suite.py`, 30 min timeout (SC-09).
 - CI status at 372bbee: all checks green (check windows, check ubuntu, lint-and-coverage) per the GitHub check-runs API.
 

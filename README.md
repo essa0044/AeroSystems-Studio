@@ -2,7 +2,7 @@
 
 A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, reconcile a battery prediction with measured data, compare trainer cruise responses, or study survey aircraft flying in wind.
 
-**Windows x64:** download the ZIP from a successful private build, extract it, and open **AeroSystems Studio.exe**. [Windows builds on the shared branch](https://github.com/essa0044/AeroSystems-Studio/actions/workflows/windows-package.yml?query=branch%3Aclaude%2Froadmap-phase-1) · [Download instructions](docs/windows-download.md)
+**Windows x64:** download the ZIP from a successful build, extract it, and open **AeroSystems Studio.exe**. [Windows builds on `main`](https://github.com/essa0044/AeroSystems-Studio/actions/workflows/windows-package.yml?query=branch%3Amain) · [Download instructions](docs/windows-download.md)
 
 ## Start an experiment
 
@@ -32,7 +32,7 @@ Press **F1** for the current workspace’s guide. The **Help** menu also lists i
 
 ## Download or run from source
 
-On **Windows x64**, use the portable build from the private repository’s GitHub Actions workflow. Extract the ZIP and open **AeroSystems Studio.exe**. [Download and installation guide](docs/windows-download.md)
+On **Windows x64**, use the portable build from the repository’s GitHub Actions workflow. Downloading it needs a GitHub sign-in. Extract the ZIP and open **AeroSystems Studio.exe**. [Download and installation guide](docs/windows-download.md)
 
 To run from source on **Windows**, install 64-bit Python 3.12 with the Python launcher, then double-click **Launch Studio.cmd** in this folder.
 
