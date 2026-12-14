@@ -1,13 +1,13 @@
 # Grader and lab bundles
 
-Give each student their own aircraft parameters, collect their study bundles and prediction records, and re-run every submission headlessly. The grader writes a report with one row per check and a summary with one row per student. It runs from the command line and needs no window:
+Give each student their own aircraft parameters, collect their study bundles, prediction records and reconciliation bundles, and re-run every submission headlessly. The grader writes a report with one row per check and a summary with one row per student. It runs from the command line and needs no window:
 
 ```
 python -m aerostudio.grader assign SPEC ROSTER.csv OUT_DIR
 python -m aerostudio.grader grade SPEC ROSTER.csv SUBMISSIONS_DIR OUT.csv
 ```
 
-Run it from the repository root in the project environment, as you would the study runner. Paths inside the assignment file are relative to that file, not to the folder you run from. The worked example below uses [`examples/assignment-outage.json`](../examples/assignment-outage.json). Its numbers come from Studio 0.3.0 with solver version 2. [Grader code](../aerostudio/grader.py)
+Run it from the repository root in the project environment, as you would the study runner. Paths inside the assignment file are relative to that file, not to the folder you run from. The worked example below uses [`examples/assignment-outage.json`](../examples/assignment-outage.json). Its numbers come from Studio 0.3.0 with solver version 2. [Section 6](#6-reconciliation-bundles) grades reconciliation bundles with [`examples/assignment-reconciliation.json`](../examples/assignment-reconciliation.json). [Grader code](../aerostudio/grader.py)
 
 ## 1. Write the assignment
 
@@ -39,10 +39,10 @@ The example file lists more tolerances than this excerpt.
 | `aircraft` | The base aircraft project, as a path relative to the assignment file. |
 | `seed` | A whole number or a text. Keep it private if students should not work out each other's values. |
 | `parameters` | 1–20 entries. `path` is `scenario.ambient_c` (°C), `scenario.fault_min` (min), `scenario.duration_min` (min), or `components.<id>.<field>` for a component's rating, where the field is `mass_kg` (kg), `power_w` (W), `generation_w` (W), `capacity_wh` (Wh) or `station_m` (m). `unit` must be the path's unit. `low` and `high` must both be values the aircraft accepts, and `step` must be greater than 0. |
-| `deliverables` | `"study"`, `"prediction"` or both. A study is the `.zip` from **Trade studies → Export study…**; a prediction is the `.json` record from **Uncertainty → Record prediction…**. |
+| `deliverables` | One or more of `"study"`, `"prediction"` and `"reconciliation"`. A study is the `.zip` from **Trade studies → Export study…**; a prediction is the `.json` record from **Uncertainty → Record prediction…**; a reconciliation bundle is the `.zip` that holds `reconciliation.json` and the prediction records it reconciles ([section 6](#6-reconciliation-bundles)). |
 | `tolerances` | The absolute tolerance for a checked quantity, with its unit: a parameter path, or a reported quantity such as `peak_temp_c` (°C), `temp_c` (°C), `soc_pct` (%), `final_soc_pct` (%), `energy_unserved_wh` (Wh), `time_to_empty_min` (min), `start_min` (min) or `demand_w` (W). A quantity without a tolerance must match to floating-point rounding, a relative difference of 10⁻⁹. Measured, predicted and residual columns of a bench comparison use the tolerance of their channel, such as `temp_c`. |
 
-The grader refuses a file it cannot use, and names the field, for example `Parameter 2 (scenario.fault_min): 'high' is outside what the aircraft accepts. Fault time (min) must be a number from 0 to 1440.` or `tolerances.peak_temp_c.unit must be '°C'.`
+The grader refuses a file it cannot use, and names the field, for example `Parameter 2 (scenario.fault_min): 'high' is outside what the aircraft accepts. Fault time (min) must be a number from 0 to 1440.` or `tolerances.peak_temp_c.unit must be '°C'.` A deliverable it does not know is named too: `The field 'deliverables' lists 'Reconciliation', which is not "study", "prediction" or "reconciliation".`
 
 ## 2. Give each student their parameters
 
@@ -77,7 +77,7 @@ Send each student their aircraft file. In the example, Ada opens `ada.json` and 
 1. In **Trade studies**, she sets **Ambient cases (°C)** to 37, **Fault** to Generator outage and **Onsets (min)** to 20, selects **Run study**, then **Export study…**, and saves `ada-study.zip`.
 2. In **Uncertainty**, she sets **Seed** to 7, **Samples** to 64 and **Spread** to 1, selects **Run ensemble**, then **Record prediction…**, and saves `ada-prediction.json`. [Prediction records](prediction-records.md)
 
-Put every file in one folder. A file belongs to the student whose ID starts its name, and the longest such ID wins, so `ada-study.zip` and `ada_v2.zip` are Ada's. A `.zip` file is graded as a study bundle and a `.json` file as a prediction record. Files whose names start with `.` are skipped.
+Put every file in one folder. A file belongs to the student whose ID starts its name, and the longest such ID wins, so `ada-study.zip` and `ada_v2.zip` are Ada's. A `.json` file is graded as a prediction record. A `.zip` file is graded by its content: as a reconciliation bundle when it holds `reconciliation.json`, and otherwise as a study bundle. A `.zip` file that cannot be read is graded as the assignment's only kind of bundle, if it asks for one, so that its row gives the reason. A deliverable is missing when none of the student's files is graded as it: a study bundle does not stand in for a reconciliation bundle. Files whose names start with `.` are skipped.
 
 ## 4. Grade
 
@@ -104,7 +104,7 @@ For each prediction record, the grader:
 2. checks that its aircraft carries the student's values;
 3. re-runs the ensemble, as **Predictions** does when it opens a record, and compares the 5th, 50th and 95th percentiles and the run count of every outcome.
 
-Student files are untrusted. The grader reads them with Studio's size limits (prediction records 4 MB, aircraft files 2 MB, bench traces 4 MB, bundles 100 MB), reads ZIP entries in memory, and refuses a bundle with an absolute or `..` entry path. It runs nothing from a submission. One bad file gives an error row, and grading continues.
+Student files are untrusted. The grader reads them with Studio's size limits (prediction records 4 MB, aircraft files 2 MB, bench traces 4 MB, study bundles 100 MB, reconciliation bundles 169 MB), reads ZIP entries in memory, and refuses a bundle with an absolute or `..` entry path. Studio's bundle reader reads reconciliation bundles with its own limits, and refuses an archive unlike Studio's before it unpacks a member. It runs nothing from a submission. One bad file gives an error row, and grading continues.
 
 ## 5. Read the report
 
@@ -113,7 +113,7 @@ Student files are untrusted. The grader reads them with Studio's size limits (pr
 | Status | Meaning |
 | --- | --- |
 | `pass` | The values agree within the tolerance. |
-| `mismatch` | The values differ by more than the tolerance, or the hash chain does not verify. |
+| `mismatch` | The values differ by more than the tolerance, the hash chain does not verify, or the headless check of a reconciliation bundle finds a difference. |
 | `missing` | The student has no file for a deliverable. |
 | `error` | The grader could not check the file: it is unreadable, not a submission type, belongs to no student on the roster, or cannot be re-run. *Found* gives the reason. |
 
@@ -126,7 +126,7 @@ bo,bo-study.zip,C01 final_soc_pct,20.555555555555557,20.555555555555557,%,0.01,p
 cy,,study bundle,cy*.zip,no file,,,missing
 ```
 
-Checks are named after what they compare: `parameter scenario.ambient_c`, `hash chain`, `C01 peak_temp_c` for a `cases.csv` cell, `samples.csv temp_c` for a whole column, `peak_temp_c p50` for a prediction percentile and `time_to_empty_min observed` for its run count. A column check shows its first disagreement, or else its largest difference, and names the case and row when the two cells differ. A submission made with another student's aircraft fails its `parameter` checks.
+Checks are named after what they compare: `parameter scenario.ambient_c`, `hash chain`, `C01 peak_temp_c` for a `cases.csv` cell, `samples.csv temp_c` for a whole column, `peak_temp_c p50` for a prediction percentile and `time_to_empty_min observed` for its run count. A reconciliation bundle's rows are `headless check`, `C1 re-run`, `C1 parameter …` and its statistics, such as `peak_temp_c bias` ([section 6](#6-reconciliation-bundles)). A column check shows its first disagreement, or else its largest difference, and names the case and row when the two cells differ. A submission made with another student's aircraft fails its `parameter` checks.
 
 `report-summary.csv` has one row per student, and one for files that match no roster ID, with the number of files, checks and each status. Its `result` is the most serious status: `error`, then `mismatch`, then `missing`, then `pass`.
 
@@ -137,9 +137,76 @@ bo,2,44,43,1,0,0,mismatch
 cy,0,2,0,0,2,0,missing
 ```
 
+## 6. Reconciliation bundles
+
+A reconciliation bundle reconciles a student's prediction records across test conditions (roadmap 3.3). It is a `.zip` holding `reconciliation.json`, with the report's statistics, and the records it reconciles. The Reconciliation workspace that exports one from Studio is the next part of 3.3; until it lands, `reconciliation.write_bundle()` writes one, as the grader's tests do. [Reconciliation code](../aerostudio/reconciliation.py)
+
+Ask for one with `"reconciliation"` in `deliverables`. Its conditions are different tests of one aircraft, so assign what every condition shares, such as component ratings, and let the conditions differ in what the assignment leaves open, such as the ambient temperature. [`examples/assignment-reconciliation.json`](../examples/assignment-reconciliation.json) gives each student a backup battery capacity and an avionics power:
+
+```json
+"parameters": [
+  {"path": "components.battery-01.capacity_wh", "low": 150, "high": 240, "step": 5, "unit": "Wh"},
+  {"path": "components.avionics-01.power_w", "low": 120, "high": 170, "step": 5, "unit": "W"}
+],
+"deliverables": ["reconciliation"],
+```
+
+With the roster from section 2, `assign` writes:
+
+```
+student_id,file,components.battery-01.capacity_wh (Wh),components.avionics-01.power_w (W),project_fingerprint
+ada,ada.json,175.0,160.0,7aa820b41b
+bo,bo.json,235.0,120.0,79fee08fac
+cy,cy.json,215.0,130.0,4aecf4d3a6
+```
+
+Ada opens `ada.json`. Before each of three tests, at 15, 25 and 35 °C, she sets **Ambient temperature** in **Systems lab**, runs the ensemble in **Uncertainty** with **Seed** 7, **Samples** 64 and **Spread** 1, and selects **Record prediction…**. After each test she attaches the peak bay temperature with **Attach measurement…** in **Predictions**. She reconciles the three records and hands in `ada-reconciliation.zip`. The predicted medians are 29.88, 39.88 and 49.88 °C. The values typed in this example, 28.9, 40.4 and 47.9 °C, are illustrative, not measurements. Bo hands in a bundle whose peak-temperature bias he changed to 0, recomputing the report's SHA-256 so that only that number differs. Cy hands in nothing.
+
+For each reconciliation bundle, the grader:
+
+1. reads it as `python -m aerostudio.reconciliation` does, with the bundle reader's limits, and runs the same headless check in memory. Every record must verify and match the bundle's index, every number in the report must match its recomputation from the records exactly, and every ensemble is re-run. The `headless check` row gives the exit status and its meaning, with the first five findings;
+2. reports each condition's re-run as the check found it, in `C1 re-run` and so on: `reproduced` passes, `not reproduced` is a mismatch, and `not run`, with the reasons, such as a record made by another solver version, is an error;
+3. checks that each condition's record carries the student's values, as for a prediction record, in `C1 parameter components.battery-01.capacity_wh` and so on;
+4. compares the bundle's statistics for each measured outcome with the check's recomputation: the number of scored conditions `n`, the number `inside` the band, `bias`, `rmse` and the held-out `withheld_rmse`. They must match exactly, as the headless check requires, so their tolerance reads `exact`. When a record does not load, nothing is recomputed, and these rows are left out.
+
+| Exit status | Meaning | Row status |
+| --- | --- | --- |
+| 0 | Every record verifies, every number matches its recomputation and every ensemble reproduces. | `pass` |
+| 1 | Something differs, and each difference is named. | `mismatch` |
+| 2 | Nothing checked differs, but the check is incomplete, for example because an ensemble cannot be re-run here. | `error` |
+
+A bundle that the reader refuses or cannot read, such as a damaged ZIP, gives one `reconciliation bundle` row with the reader's reason; the headless check exits 2 for it.
+
+```
+python -m aerostudio.grader grade examples/assignment-reconciliation.json roster.csv submissions report.csv
+```
+
+```
+ada: pass (15 pass; 1 files)
+bo: mismatch (13 pass, 2 mismatch; 1 files)
+cy: missing (1 missing; 0 files)
+```
+
+A bundle of three conditions with one measured outcome gives 15 rows: the headless check, three rows for each condition and five statistics. An excerpt:
+
+```
+student_id,file,check,expected,found,unit,tolerance,status
+ada,ada-reconciliation.zip,headless check,exit 0,"exit 0: every record verifies, every number matches its recomputation and every ensemble reproduces",,,pass
+ada,ada-reconciliation.zip,C1 re-run,reproduced,reproduced,,,pass
+ada,ada-reconciliation.zip,C1 parameter components.battery-01.capacity_wh,175.0,175.0,Wh,0.0,pass
+ada,ada-reconciliation.zip,peak_temp_c bias,0.8108292863022513,0.8108292863022513,°C,exact,pass
+ada,ada-reconciliation.zip,peak_temp_c withheld_rmse,1.5411035007422447,1.5411035007422447,°C,exact,pass
+bo,bo-reconciliation.zip,headless check,exit 0,"exit 1: something differs. results › outcomes › peak_temp_c › bias: bundle 0.0, recomputed 0.8657242461664746.",,,mismatch
+bo,bo-reconciliation.zip,peak_temp_c bias,0.8657242461664746,0.0,°C,exact,mismatch
+cy,,reconciliation bundle,cy*.zip,no file,,,missing
+```
+
+A classmate's bundle passes its headless check but fails the `parameter` rows of every condition. A bundle with a record whose ensemble does not reproduce it fails that condition's `re-run` row and the headless check.
+
 ## What the grader does not check
 
 - **The study's cases.** A study sets each case's ambient temperature and fault time from its recipe, and Studio proposes the aircraft's ambient temperature ±10 °C and onsets at 0, ⅓ and ⅔ of the flight. The `parameter` checks read the bundle's `aircraft.json`. Tell students which cases to run, and read the case values in rows such as `C01 ambient_c`.
 - **Measurements.** Values attached to a prediction record were entered by the student. The hash chain shows that they have not changed since they were attached, not that they are right.
 - **The rest of the aircraft.** Only the parameters are compared with the assignment. A re-run shows that the numbers follow from the submitted aircraft.
 - **Who made a file.** A student can submit a classmate's work made with their own values.
+- **Whether a reconciliation bundle is the one handed in.** A bundle has no signature, so anyone can edit it and recompute its hashes. Exit 0 shows that it is internally consistent and that its ensembles reproduce. To tie it to a hand-in, compare the report and prediction SHA-256s that `python -m aerostudio.reconciliation` prints with those handed in.

@@ -1,10 +1,10 @@
 """Assignments with per-student parameters, and headless grading of a class set (roadmap item 3.5).
 
 `python -m aerostudio.grader assign SPEC ROSTER.csv OUT_DIR` writes each student's aircraft and assignment.csv.
-`python -m aerostudio.grader grade SPEC ROSTER.csv SUBMISSIONS_DIR OUT.csv` re-runs every submission and writes a
-report with one row per check, and OUT-summary.csv with one row per student. Student files are untrusted: they
-are read with size limits, ZIP entries are read in memory, and nothing in them is executed. The instructor's guide
-is docs/grader.md.
+`python -m aerostudio.grader grade SPEC ROSTER.csv SUBMISSIONS_DIR OUT.csv` re-runs every submission (study
+bundles, prediction records and reconciliation bundles) and writes a report with one row per check, and
+OUT-summary.csv with one row per student. Student files are untrusted: they are read with size limits, ZIP entries
+are read in memory, and nothing in them is executed. The instructor's guide is docs/grader.md.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from dataclasses import astuple, dataclass
 from decimal import Decimal
 from pathlib import Path
 
-from . import csv_import, model, predictions, studies
+from . import csv_import, model, predictions, reconciliation, studies
 from .atomic_file import atomic_write
 from .uncertainty import OUTCOMES
 
@@ -42,7 +42,21 @@ COLUMNS = ("student_id", "file", "check", "expected", "found", "unit", "toleranc
 SUMMARY_COLUMNS = ("student_id", "files", "checks", "pass", "mismatch", "missing", "error", "result")
 STATUSES = ("pass", "mismatch", "missing", "error")
 UNKNOWN = "(no roster ID)"
-DELIVERABLES = {"study": ("study bundle", ".zip"), "prediction": ("prediction record", ".json")}
+DELIVERABLES = {"study": ("study bundle", ".zip"), "prediction": ("prediction record", ".json"),
+                "reconciliation": ("reconciliation bundle", ".zip")}
+_CHOICES = ", ".join(f'"{name}"' for name in list(DELIVERABLES)[:-1]) + f' or "{list(DELIVERABLES)[-1]}"'
+# The headless check's exit status (reconciliation.EXIT_STATUS): its meaning, and the status of its report row.
+EXIT_MEANINGS = {
+    0: ("every record verifies, every number matches its recomputation and every ensemble reproduces", "pass"),
+    1: ("something differs", "mismatch"),
+    2: ("nothing checked differs, but the check is incomplete", "error"),
+}
+MAX_LISTED = 5  # findings named in the headless check's row; python -m aerostudio.reconciliation lists them all
+RERUN_STATUSES = {"reproduced": "pass", "not reproduced": "mismatch", "not run": "error"}
+# A bundle's statistics for each outcome, which the check recomputes exactly from the records, and their units.
+STATISTICS = {"n": "conditions", "inside": "conditions", "bias": None, "rmse": None, "withheld_rmse": None}
+_INDEX = reconciliation.INDEX_NAME.encode()
+_LOCAL_HEADER = 30  # bytes of a ZIP member's local header before its name
 SCENARIO_UNITS = {"ambient_c": "°C", "fault_min": "min", "duration_min": "min"}
 COMPONENT_UNITS = {"mass_kg": "kg", "power_w": "W", "generation_w": "W", "capacity_wh": "Wh", "station_m": "m"}
 _EFFECTIVE = {"mass_kg": "mass_kg", "power_w": "power_w", "generation_w": "supply_w", "capacity_wh": "capacity_wh"}
@@ -99,6 +113,10 @@ class Row:
 
 
 # Assignment specification ------------------------------------------------------------------------------------
+
+def _clip(text, limit=80):
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
 
 def _read(path, limit, subject):
     with Path(path).open("rb") as handle:
@@ -237,10 +255,13 @@ def parse_assignment(data, path) -> Assignment:
     for number, entry in enumerate(entries, 1):
         parameters.append(_parameter(entry, number, project, {parameter.path for parameter in parameters}))
     deliverables = data["deliverables"]
-    if (not isinstance(deliverables, list) or not deliverables
-            or any(not isinstance(item, str) or item not in DELIVERABLES for item in deliverables)
-            or len(set(deliverables)) != len(deliverables)):
-        raise ValueError("The field 'deliverables' must list \"study\", \"prediction\" or both.")
+    if not isinstance(deliverables, list) or not deliverables:
+        raise ValueError(f"The field 'deliverables' must list one or more of {_CHOICES}.")
+    for item in deliverables:
+        if not isinstance(item, str) or item not in DELIVERABLES:
+            raise ValueError(f"The field 'deliverables' lists {_clip(repr(item))}, which is not {_CHOICES}.")
+    if repeated := next((item for item in deliverables if deliverables.count(item) > 1), None):
+        raise ValueError(f"The field 'deliverables' lists {repeated!r} twice.")
     return Assignment(data["title"], path, aircraft_path, project, seed, tuple(parameters), tuple(deliverables),
                       _tolerances(data["tolerances"], parameters))
 
@@ -383,6 +404,7 @@ class _Report(list):
     def __init__(self, student, file, tolerances):
         super().__init__()
         self.student, self.file, self.tolerances = student, file, tolerances
+        self.kind = None  # the deliverable the file is graded as
 
     def row(self, check, expected, found, status, unit="", tolerance=""):
         self.append(Row(self.student, self.file, check, _show(expected), _show(found), unit, tolerance, status))
@@ -398,6 +420,13 @@ class _Report(list):
 
     def text(self, check, expected, found):
         self.row(check, expected, found, "pass" if expected == found else "mismatch")
+
+    def exact(self, check, expected, found, unit):
+        """A number recomputed exactly from the submission, compared as the headless check compares it."""
+        same = type(found) is type(expected) and found == expected
+        if found is not None and type(found) not in (int, float):
+            found = _clip(json.dumps(found, ensure_ascii=False))
+        self.row(check, expected, found, "pass" if same else "mismatch", unit, "exact")
 
     def judge(self, column, expected, found):
         """Whether two CSV cells agree, and how far apart they are."""
@@ -418,10 +447,16 @@ class _Report(list):
             self.number(check, number, found if value is None else value, QUANTITY_UNITS.get(quantity, ""), quantity)
 
 
-def _check_parameters(assignment, values, project, report):
+def _check_parameters(assignment, values, project, report, prefix=""):
     for parameter in assignment.parameters:
-        report.number(f"parameter {parameter.path}", values[parameter.path], _value(project, parameter.path),
-                      parameter.unit, parameter.path)
+        report.number(f"{prefix}parameter {parameter.path}", values[parameter.path],
+                      _value(project, parameter.path), parameter.unit, parameter.path)
+
+
+def _check_record_parameters(assignment, values, record, report, prefix=""):
+    """The student's values must be in the aircraft of a prediction record."""
+    project = model.project_from_data(copy.deepcopy(record.prediction["aircraft"]))
+    _check_parameters(assignment, values, project, report, prefix)
 
 
 def _json(raw, name):
@@ -565,8 +600,7 @@ def _grade_study(assignment, values, entry, report):
 def _grade_prediction(assignment, values, entry, report):
     record = predictions.load_record(entry)
     report.text("hash chain", "verified", "verified" if record.verified else " ".join(record.problems))
-    _check_parameters(assignment, values, model.project_from_data(copy.deepcopy(record.prediction["aircraft"])),
-                      report)
+    _check_record_parameters(assignment, values, record, report)
     plan = predictions.reproduction_plan(record)  # predictions.reproduce(), keeping the re-run's numbers
     if not plan.runnable:
         report.row("re-run", "repeatable", " ".join(plan.reasons), "error")
@@ -579,32 +613,109 @@ def _grade_prediction(assignment, values, entry, report):
         report.number(f"{key} observed", repeated.observed, recorded["observed"], "runs")
 
 
+def _grade_reconciliation(assignment, values, entry, report):
+    """The headless check's exit status, each condition's re-run and parameters, and the recomputed statistics."""
+    bundle = reconciliation.read_bundle(entry)  # with the reader's own size, layout and member limits
+    check = reconciliation.check_bundle(bundle)  # as python -m aerostudio.reconciliation, re-running each ensemble
+    meaning, status = EXIT_MEANINGS[check.exit_code]
+    findings = check.differences or check.unchecked or check.notes
+    listed = " ".join(findings[:MAX_LISTED])
+    if len(findings) > MAX_LISTED:
+        listed += f" ({len(findings) - MAX_LISTED} more: python -m aerostudio.reconciliation lists them all.)"
+    report.row("headless check", "exit 0", f"exit {check.exit_code}: {meaning}" + (f". {listed}" if listed else ""),
+               status)
+    stored = bundle.index["report"]
+    conditions = check.report.conditions if check.report else reconciliation.bundle_conditions(bundle)[0]
+    for listing, condition in zip(stored["conditions"], conditions):
+        identifier = listing["id"]
+        if check.report is None:  # a record does not load or cannot join a report, so nothing was re-run
+            report.row(f"{identifier} re-run", "reproduced", f"not run: {check.unchecked[0]}", "error")
+        else:
+            result = check.report.condition_results(identifier)
+            found = result["reproduction"]
+            if found == "not run":
+                found += ": " + " ".join(result["not_run_reasons"])
+            report.row(f"{identifier} re-run", "reproduced", found, RERUN_STATUSES.get(result["reproduction"],
+                                                                                         "error"))
+        if condition is None:
+            continue
+        try:
+            _check_record_parameters(assignment, values, condition.record, report, f"{identifier} ")
+        except (ValueError, TypeError, KeyError, RecursionError) as exc:
+            report.row(f"{identifier} aircraft", "loads", _reason(exc), "error")
+    if check.report is None:
+        return
+    outcomes = stored["results"].get("outcomes")
+    for fresh in check.report.results["outcomes"]:
+        key = fresh["outcome"]
+        old = next((item for item in outcomes if isinstance(item, dict) and item.get("outcome") == key),
+                   None) if isinstance(outcomes, list) else None
+        for field, unit in STATISTICS.items():
+            unit = unit or OUTCOMES[key][1]
+            if isinstance(old, dict) and field in old:
+                report.exact(f"{key} {field}", fresh[field], old[field], unit)
+            else:
+                report.row(f"{key} {field}", fresh[field], "absent", "mismatch", unit, "exact")
+
+
+def _zip_kind(entry, deliverables):
+    """Which bundle a .zip is, by its content: a reconciliation bundle holds reconciliation.json, which Studio writes
+    as its first member, and anything else is a study bundle. Only that member's header and, within the study
+    limit, the list of files are read. A file that shows neither, such as a damaged or unreadable one, is the
+    assignment's only kind of bundle, if it asks for one kind."""
+    try:
+        if entry is not None:
+            with entry.open("rb") as handle:
+                head = handle.read(_LOCAL_HEADER + len(_INDEX))
+            if (head[:4] == b"PK\x03\x04" and int.from_bytes(head[26:28], "little") == len(_INDEX)
+                    and head[_LOCAL_HEADER:] == _INDEX):
+                return "reconciliation"
+            if entry.stat().st_size <= MAX_BUNDLE_BYTES:
+                with zipfile.ZipFile(entry) as archive:
+                    return "reconciliation" if reconciliation.INDEX_NAME in archive.namelist() else "study"
+    except Exception:  # the grading of the file names what is wrong with it
+        pass
+    asked = [kind for kind in ("study", "reconciliation") if kind in deliverables]
+    return asked[0] if len(asked) == 1 else "study"
+
+
 def _reason(exc):
     if isinstance(exc, (ValueError, OSError)) and str(exc):
         return str(exc)
     return f"{type(exc).__name__}: {exc}"
 
 
+_GRADERS = {"study": _grade_study, "prediction": _grade_prediction, "reconciliation": _grade_reconciliation}
+
+
 def _grade_file(assignment, student, values, entry):
+    """The rows for one file. Its report's kind names the deliverable it is graded as, or None."""
     report = _Report(student, entry.name, assignment.tolerances)
     suffix = entry.suffix.lower()
-    if entry.is_symlink() or not entry.is_file():
+    regular = entry.is_file() and not entry.is_symlink()
+    if suffix == ".json":
+        report.kind = "prediction"
+    elif suffix == ".zip":
+        report.kind = _zip_kind(entry if regular else None, assignment.deliverables)
+    if not regular:
         report.row("file", "a file", "not a regular file, so it was not read", "error")
-    elif suffix not in (".zip", ".json"):
-        report.row("file", ".zip study bundle or .json prediction record", f"a {suffix or 'nameless'} file",
-                   "error")
+    elif report.kind is None:
+        report.row("file", ".zip study or reconciliation bundle, or .json prediction record",
+                   f"a {suffix or 'nameless'} file", "error")
     else:
-        grade_one = _grade_study if suffix == ".zip" else _grade_prediction
         try:
-            grade_one(assignment, values, entry, report)
+            _GRADERS[report.kind](assignment, values, entry, report)
         except Exception as exc:  # one bad file never stops the run
-            label = "study bundle" if suffix == ".zip" else "prediction record"
-            report.row(label, "readable", _reason(exc), "error")
+            report.row(DELIVERABLES[report.kind][0], "readable", _reason(exc), "error")
     return report
 
 
 def grade(assignment, students, folder) -> list[Row]:
-    """Check every file in `folder` against its student's values and a re-run. Files start with the student ID."""
+    """Check every file in `folder` against its student's values and a re-run. Files start with the student ID.
+
+    A deliverable is missing when no file of the student's is graded as it, so a study bundle does not stand in
+    for a reconciliation bundle.
+    """
     folder = Path(folder)
     owners, unknown = {}, []
     longest_first = sorted(students, key=len, reverse=True)
@@ -615,12 +726,14 @@ def grade(assignment, students, folder) -> list[Row]:
         (owners.setdefault(owner, []) if owner else unknown).append(entry)
     rows = []
     for student in students:
-        files, values = owners.get(student, []), assigned_values(assignment, student)
+        files, values, kinds = owners.get(student, []), assigned_values(assignment, student), set()
         for entry in files:
-            rows += _grade_file(assignment, student, values, entry)
+            report = _grade_file(assignment, student, values, entry)
+            kinds.add(report.kind)
+            rows += report
         for deliverable in assignment.deliverables:
             label, suffix = DELIVERABLES[deliverable]
-            if not any(entry.suffix.lower() == suffix for entry in files):
+            if deliverable not in kinds:
                 rows.append(Row(student, "", label, f"{student}*{suffix}", "no file", "", "", "missing"))
     rows += [Row("", entry.name, "student ID", "a roster student_id at the start of the name", "none", "", "",
                  "error") for entry in unknown]
@@ -653,7 +766,8 @@ def write_summary(lines, path):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m aerostudio.grader",
                                      description="Give each student their own parameters, then re-run and check "
-                                                 "their study bundles and prediction records.")
+                                                 "their study bundles, prediction records and reconciliation "
+                                                 "bundles.")
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("assign", help="write each student's aircraft and assignment.csv")
     for name, text in (("spec", "assignment .json"), ("roster", "CSV with a student_id column"),

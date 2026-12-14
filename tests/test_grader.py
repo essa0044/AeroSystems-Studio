@@ -1,4 +1,6 @@
-"""Assignments with per-student parameters and headless grading of a class set (roadmap item 3.5)."""
+"""Assignments with per-student parameters and headless grading of a class set (roadmap item 3.5), including
+reconciliation bundles (3.3)."""
+import copy
 import csv
 import io
 import json
@@ -9,13 +11,18 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
-from aerostudio import grader, model, predictions, studies, uncertainty
+from aerostudio import grader, model, predictions, reconciliation, studies, uncertainty
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "assignment-outage.json"
+RECONCILE = ROOT / "examples" / "assignment-reconciliation.json"
 CREATED = "2026-12-13T10:00:00Z"
+NOTE = "Illustrative value typed for a test, not a measurement."
+STATISTICS = ("n", "inside", "bias", "rmse", "withheld_rmse")
 
 
 def write_roster(path, *identifiers):
@@ -54,6 +61,42 @@ def warmer_first_case(data):
 def report(path):
     with open(path, encoding="utf-8", newline="") as file:
         return list(csv.DictReader(file))
+
+
+def condition_record(project, ambient_c, day, path, error, change=None):
+    """A student's prediction for one test condition, with a typed peak bay temperature of median − error."""
+    project = replace(project, scenario=replace(project.scenario, ambient_c=ambient_c))
+    result = uncertainty.run_uncertainty(project, samples=8, seed=3)
+    prediction = predictions.build_prediction(project, result, created_utc=f"2026-12-{day:02d}T10:00:00Z")
+    if change:
+        change(prediction["outcomes"])
+    predictions.save_record(predictions.new_record(prediction), path)
+    record = predictions.load_record(path)
+    predictions.append_measurement(path, expected_sha256=record.prediction_sha256, outcome="peak_temp_c",
+                                   value=record.prediction["outcomes"]["peak_temp_c"]["p50"] - error, unit="°C",
+                                   method_note=NOTE, recorded_utc="2026-12-14T10:00:00Z")
+    return path
+
+
+def reconciliation_bundle(records, path, edit=None):
+    """Reconcile the records and export the bundle with the reconciliation module's public functions."""
+    conditions, refused = reconciliation.add_records((), records)
+    assert not refused, refused
+    report = reconciliation.build_report("Bay temperature", conditions, None, reconciliation.rerun_all(conditions))
+    if edit:
+        report = replace(report, results=edit(copy.deepcopy(report.results)))
+    reconciliation.write_bundle(path, report)
+
+
+def better_bias(results):
+    """What a student who edits the exported bias, and recomputes the report's hash, hands in."""
+    results["outcomes"][0]["bias"] -= 1.0
+    return results
+
+
+def nudged_median(outcomes):
+    """A prediction edited before it was hashed: it verifies, but its ensemble no longer reproduces it."""
+    outcomes["peak_temp_c"]["p50"] += 0.01
 
 
 class AssignmentTest(unittest.TestCase):
@@ -98,6 +141,12 @@ class AssignmentTest(unittest.TestCase):
              r"tolerances\.peak_temp_c\.unit"),
             (lambda spec: spec["tolerances"].update(peak_temp={"absolute": 0.1, "unit": "°C"}), "peak_temp"),
             (lambda spec: spec.update(deliverables=["essay"]), "deliverables"),
+            (lambda spec: spec.update(deliverables=["Reconciliation"]),
+             r"deliverables.*'Reconciliation'.*\"reconciliation\""),
+            (lambda spec: spec.update(deliverables=["reconciliation", "study", "reconciliation"]),
+             r"deliverables.*'reconciliation' twice"),
+            (lambda spec: spec.update(deliverables=[]), r"deliverables.*one or more"),
+            (lambda spec: spec.update(deliverables="reconciliation"), r"deliverables.*one or more"),
             (lambda spec: spec.update(seed=True), "seed"),
             (lambda spec: spec.update(colour="red"), "colour"),
             (lambda spec: spec.pop("title"), "title"),
@@ -125,6 +174,166 @@ class AssignmentTest(unittest.TestCase):
             path.write_text("name\nAda\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "student_id"):
                 grader.read_roster(path)
+
+    def test_every_example_assignment_parses_and_old_ones_are_unchanged(self):
+        found = {path.name: grader.load_assignment(path) for path in sorted((ROOT / "examples").glob("assignment-*.json"))}
+        self.assertEqual(found["assignment-outage.json"].deliverables, ("study", "prediction"))
+        self.assertEqual(found["assignment-reconciliation.json"].deliverables, ("reconciliation",))
+        base = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copy(ROOT / "examples" / "survey-generator-outage.json", folder)
+            path = Path(folder) / "spec.json"
+            for deliverables in (["study"], ["prediction"], ["prediction", "study"], ["study", "reconciliation"]):
+                path.write_text(json.dumps({**base, "deliverables": deliverables}), encoding="utf-8")
+                with self.subTest(deliverables=deliverables):
+                    self.assertEqual(grader.load_assignment(path).deliverables, tuple(deliverables))
+
+
+class ReconciliationBundleTest(unittest.TestCase):
+    """Five students hand in reconciliation bundles: genuine (s1); a re-run mismatch and an edited bias (s2); s1's
+    bundle (s3); only a study bundle (s4); a truncated bundle and a file that is no ZIP (s5)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        root = Path(cls.folder.name)
+        write_roster(root / "roster.csv", "s1", "s2", "s3", "s4", "s5", "s6")
+        cls.assignment = grader.load_assignment(RECONCILE)
+        cls.students = grader.read_roster(root / "roster.csv")
+        grader.assign(cls.assignment, cls.students, root / "assigned")
+        first, second, fourth, sixth = (model.load_project(root / "assigned" / f"{i}.json")
+                                        for i in ("s1", "s2", "s4", "s6"))
+        records, folder = root / "records", root / "submissions"
+        records.mkdir()
+        folder.mkdir()
+        cls.genuine = folder / "s1-reconciliation.zip"
+        reconciliation_bundle([condition_record(first, 15.0, 1, records / "s1-15C.json", 1.5),
+                               condition_record(first, 25.0, 2, records / "s1-25C.json", -0.5)], cls.genuine)
+        cool = condition_record(second, 15.0, 1, records / "s2-15C.json", 1.0)
+        reconciliation_bundle([cool, condition_record(second, 25.0, 2, records / "s2-25C.json", 0.5, nudged_median)],
+                              folder / "s2-a-rerun.zip")
+        reconciliation_bundle([cool, condition_record(second, 35.0, 3, records / "s2-35C.json", 2.0)],
+                              folder / "s2-b-edited.zip", better_bias)
+        shutil.copy(cls.genuine, folder / "s3-reconciliation.zip")  # a classmate's bundle
+        study_bundle(fourth, folder / "s4-study.zip")  # a study bundle is not a reconciliation bundle
+        data = cls.genuine.read_bytes()
+        (folder / "s5-a-truncated.zip").write_bytes(data[:len(data) // 2])
+        (folder / "s5-b-garbage.zip").write_bytes(b"PK not a zip")
+        with patch.object(model, "SOLVER_VERSION", model.SOLVER_VERSION + 1):  # a record this Studio cannot re-run
+            later = condition_record(sixth, 25.0, 2, records / "s6-25C.json", 0.5)
+        reconciliation_bundle([condition_record(sixth, 15.0, 1, records / "s6-15C.json", 1.0), later],
+                              folder / "s6-a-next-solver.zip")
+        shutil.copy(folder / "s6-a-next-solver.zip", folder / "s6-b-broken.zip")
+        edit_entry(folder / "s6-b-broken.zip", "records/C1.json", lambda data: b"{}")
+        cls.rows = grader.grade(cls.assignment, cls.students, folder)
+        cls.summary = {line["student_id"]: line for line in grader.summarise(cls.rows, cls.students)}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def rows_for(self, file):
+        return {row.check: row for row in self.rows if row.file == file}
+
+    def not_passing(self, file):
+        return [row.check for row in self.rows if row.file == file and row.status != "pass"]
+
+    def expected_checks(self):
+        paths = [parameter.path for parameter in self.assignment.parameters]
+        checks = ["headless check"]
+        for condition in ("C1", "C2"):
+            checks += [f"{condition} re-run", *(f"{condition} parameter {path}" for path in paths)]
+        return checks + [f"peak_temp_c {field}" for field in STATISTICS]
+
+    def test_a_genuine_bundle_passes_every_row(self):
+        rows = self.rows_for("s1-reconciliation.zip")
+        self.assertEqual(list(rows), self.expected_checks())
+        self.assertEqual(self.not_passing("s1-reconciliation.zip"), [])
+        self.assertEqual(rows["headless check"].expected, "exit 0")
+        self.assertTrue(rows["headless check"].found.startswith("exit 0: every record verifies"), rows["headless check"].found)
+        self.assertEqual(reconciliation.check_bundle(reconciliation.read_bundle(self.genuine)).exit_code, 0)
+        self.assertEqual(rows["C2 re-run"].found, "reproduced")
+        stored = reconciliation.read_bundle(self.genuine).index["report"]["results"]["outcomes"][0]
+        bias = rows["peak_temp_c bias"]
+        self.assertEqual((bias.expected, bias.found, bias.unit, bias.tolerance), (repr(stored["bias"]),
+                                                                                  repr(stored["bias"]), "°C", "exact"))
+        self.assertAlmostEqual(stored["bias"], 0.5)
+        self.assertEqual((rows["peak_temp_c n"].found, rows["peak_temp_c n"].unit), ("2", "conditions"))
+        values = grader.assigned_values(self.assignment, "s1")
+        for path, value in values.items():
+            self.assertEqual(rows[f"C1 parameter {path}"].found, repr(value))
+
+    def test_a_rerun_mismatch_names_the_condition(self):
+        rows = self.rows_for("s2-a-rerun.zip")
+        self.assertEqual(self.not_passing("s2-a-rerun.zip"), ["headless check", "C2 re-run"])
+        self.assertEqual((rows["C2 re-run"].expected, rows["C2 re-run"].found), ("reproduced", "not reproduced"))
+        self.assertEqual(rows["C1 re-run"].found, "reproduced")
+        found = rows["headless check"].found
+        self.assertTrue(found.startswith("exit 1: something differs. C2: re-running its ensemble does not "
+                                         "reproduce the record."), found)
+
+    def test_an_edited_value_is_a_mismatch_naming_the_statistic(self):
+        rows = self.rows_for("s2-b-edited.zip")
+        self.assertEqual(self.not_passing("s2-b-edited.zip"), ["headless check", "peak_temp_c bias"])
+        edited = rows["peak_temp_c bias"]
+        self.assertAlmostEqual(float(edited.expected) - float(edited.found), 1.0)
+        self.assertIn("results › outcomes › peak_temp_c › bias", rows["headless check"].found)
+        self.assertEqual(rows["peak_temp_c rmse"].status, "pass")
+
+    def test_another_students_parameters_fail_each_conditions_parameter_rows(self):
+        rows = self.rows_for("s3-reconciliation.zip")
+        mine, theirs = (grader.assigned_values(self.assignment, i) for i in ("s3", "s1"))
+        self.assertNotEqual(mine, theirs)
+        for condition in ("C1", "C2"):
+            for path in mine:
+                row = rows[f"{condition} parameter {path}"]
+                self.assertEqual((row.expected, row.found), (repr(mine[path]), repr(theirs[path])))
+                self.assertEqual(row.status, "pass" if mine[path] == theirs[path] else "mismatch")
+        self.assertEqual(rows["headless check"].status, "pass")  # the classmate's bundle itself is consistent
+
+    def test_a_missing_bundle_is_reported_beside_a_study_bundle(self):
+        rows = [row for row in self.rows if row.student_id == "s4"]
+        self.assertEqual({row.file for row in rows}, {"s4-study.zip", ""})
+        self.assertEqual({row.status for row in rows if row.file}, {"pass"})  # graded as a study
+        self.assertEqual([row for row in rows if not row.file],
+                         [grader.Row("s4", "", "reconciliation bundle", "s4*.zip", "no file", "", "", "missing")])
+        self.assertEqual(self.summary["s4"]["result"], "missing")
+
+    def test_a_corrupt_zip_is_an_error_row_with_the_reason(self):
+        rows = [row for row in self.rows if row.student_id == "s5"]
+        self.assertEqual([(row.file, row.check, row.expected, row.status) for row in rows],
+                         [("s5-a-truncated.zip", "reconciliation bundle", "readable", "error"),
+                          ("s5-b-garbage.zip", "reconciliation bundle", "readable", "error")])
+        for row in rows:
+            self.assertIn("not a readable ZIP bundle", row.found)
+        self.assertEqual(self.summary["s5"]["result"], "error")
+
+    def test_an_incomplete_check_and_a_record_that_does_not_load_are_error_rows(self):
+        rows = self.rows_for("s6-a-next-solver.zip")
+        self.assertEqual(self.not_passing("s6-a-next-solver.zip"), ["headless check", "C2 re-run"])
+        self.assertEqual({rows[check].status for check in ("headless check", "C2 re-run")}, {"error"})
+        self.assertTrue(rows["headless check"].found.startswith("exit 2: nothing checked differs, but the check is "
+                                                                "incomplete. C2's ensemble cannot be re-run here"))
+        self.assertTrue(rows["C2 re-run"].found.startswith("not run: "), rows["C2 re-run"].found)
+        rows = self.rows_for("s6-b-broken.zip")
+        self.assertTrue(rows["headless check"].found.startswith("exit 1: something differs. C1: records/C1.json does "
+                                                                "not load"), rows["headless check"].found)
+        self.assertEqual({rows[f"{c} re-run"].status for c in ("C1", "C2")}, {"error"})
+        self.assertEqual([check for check in rows if "parameter" in check],
+                         [f"C2 parameter {parameter.path}" for parameter in self.assignment.parameters])
+        self.assertFalse([check for check in rows if check.startswith("peak_temp_c")])  # nothing was recomputed
+
+    def test_the_summary_counts_the_new_rows(self):
+        first = self.summary["s1"]
+        self.assertEqual((first["files"], first["checks"], first["pass"], first["result"]),
+                         (1, len(self.expected_checks()), len(self.expected_checks()), "pass"))
+        second = self.summary["s2"]
+        self.assertEqual((second["files"], second["checks"], second["mismatch"], second["result"]),
+                         (2, 2 * len(self.expected_checks()), 4, "mismatch"))
+        third = self.summary["s3"]
+        self.assertEqual((third["checks"], third["result"]), (len(self.expected_checks()), "mismatch"))
+        self.assertEqual(third["mismatch"], sum(row.status == "mismatch" for row in self.rows
+                                                if row.file == "s3-reconciliation.zip"))
 
 
 class ClassSetTest(unittest.TestCase):

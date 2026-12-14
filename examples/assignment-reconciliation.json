@@ -1,0 +1,15 @@
+{
+  "format": "aerostudio.assignment.v1",
+  "title": "Generator outage: reconcile bay temperature predictions with tests",
+  "aircraft": "survey-generator-outage.json",
+  "seed": "reconcile-2026",
+  "parameters": [
+    {"path": "components.battery-01.capacity_wh", "low": 150, "high": 240, "step": 5, "unit": "Wh"},
+    {"path": "components.avionics-01.power_w", "low": 120, "high": 170, "step": 5, "unit": "W"}
+  ],
+  "deliverables": ["reconciliation"],
+  "tolerances": {
+    "components.battery-01.capacity_wh": {"absolute": 0, "unit": "Wh"},
+    "components.avionics-01.power_w": {"absolute": 0, "unit": "W"}
+  }
+}
