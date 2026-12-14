@@ -26,6 +26,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | --- | --- | --- | --- | --- | --- |
 | Shell batch after 3.3: SHELL-08 one resource resolver for guides and examples in a source checkout, the Windows build and an installed wheel; **Open project** asks about unsaved changes before it reads the chosen file; the coverage floor raised to 94% | `orchestrator` | `main` | `guides.py`, `window.py`, a new resource module, `pyproject.toml`, `tools/windows/studio.spec`, `.coveragerc`, `tests/test_project_dialogs.py`, `tests/test_help_menu.py`, `tests/test_packaging.py` | in progress | 2026-12-14 |
 | 4.3 remainder: **Import neutral point…** lets you choose which result to use from an AVL or VSPAERO file that holds several, and the project keeps the choice | `orchestrator` | `main` | `stability_import.py`, `editor.py`, `tests/test_stability_import.py`, `docs/design-tool-imports.md` | in progress | 2026-12-14 |
+| 5.3 start: Survey flight exports its mission as a QGroundControl `.plan` and the steady wind as ArduPilot SITL parameters | `orchestrator` | `main` | new `mission_export.py`, `survey_panel.py` (the mission section's export control only), `measured_import.py` (an inverse of `east_north` only), `tests/test_mission_export.py`, `tests/test_survey_panel.py`, `docs/survey-missions.md` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
 
