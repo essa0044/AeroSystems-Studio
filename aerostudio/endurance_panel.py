@@ -8,14 +8,14 @@ as CSV. docs/endurance.md gives the equations, assumptions and limits.
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSize, Qt
+from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QHeaderView, QPushButton,
-    QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout,
+    QHeaderView, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import aero_lab as aero, charts, endurance
+from . import aero_lab as aero, charts, endurance, measured_import
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
 # name, caption, lowest, highest, decimals (None: a whole number), step, suffix, tooltip; defaults are EnduranceCase's.
@@ -39,6 +39,8 @@ FIELDS = (
 )
 COLUMNS = ("Step", "Value", "Unit", "Basis", "Source")
 PROPELLER_FILES = "Propeller tables (*.txt *.dat);;All files (*)"
+STAND_FILES = "Thrust-stand CSV (*.csv *.txt);;All files (*)"
+MOTOR_FIELDS = ("motor_kv_rpm_per_v", "motor_no_load_current_a", "motor_resistance_ohm")  # replaced by a fit
 NO_RESULT = "The endurance chain could not run."
 NO_FLIGHT = "No airspeed in the sweep is inside the data and limits. The text below gives the reasons."
 SHADE = QColor(*CHART_SHADE)
@@ -195,6 +197,45 @@ class EnduranceChart(QWidget):
             left += 30 + width + 14
 
 
+class ThrustStandDialog(QDialog):
+    """The propeller diameter and the air at the stand, for the static point of a thrust-stand fit."""
+
+    def __init__(self, diameter_m, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Thrust-stand conditions")
+        layout = QVBoxLayout(self)
+        note = label("CT0 = T / (ρ n² D⁴) and CP0 = 2π Q / (ρ n² D⁵) need the diameter of the propeller on the stand "
+                     "and the air density ρ = p / (R T). Without measured air, keep ISA sea level: "
+                     f"{endurance.STAND_TEMPERATURE_C:.1f} °C and {endurance.STAND_PRESSURE_PA:,.0f} Pa.", "muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        grid = QGridLayout()
+        layout.addLayout(grid)
+        self.spins = []
+        for row, (text, value, lo, hi, decimals, step, suffix) in enumerate((
+                ("Propeller diameter on the stand", diameter_m, .05, 2, 3, .01, " m"),
+                ("Air temperature at the stand", endurance.STAND_TEMPERATURE_C, -50, 60, 1, .5, " °C"),
+                ("Air pressure at the stand", endurance.STAND_PRESSURE_PA, 50_000, 110_000, 0, 100, " Pa"))):
+            spin = QDoubleSpinBox()
+            spin.setDecimals(decimals)
+            spin.setRange(lo, hi)
+            spin.setSingleStep(step)
+            spin.setSuffix(suffix)
+            spin.setValue(value)
+            spin.setAccessibleName(text)
+            grid.addWidget(caption(text, spin), row, 0)
+            grid.addWidget(spin, row, 1)
+            self.spins.append(spin)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def values(self):
+        """The diameter (m), temperature (°C) and pressure (Pa)."""
+        return tuple(spin.value() for spin in self.spins)
+
+
 class EnduranceCard(QWidget):
     """The chain for the wing study's wing: its own inputs, the chart, the chain at one airspeed and the CSV."""
 
@@ -204,6 +245,8 @@ class EnduranceCard(QWidget):
         self.section_polar = None  # the wing study's imported polar when its Section data chooses it
         self.result = self.chain = None
         self.propellers = [None]  # one per propeller_choice item; None is the assumed generic propeller
+        self.motor_fit = None      # an endurance.ThrustStandFit in place of the assumed motor
+        self.assumed_motor = None  # the assumed Kv, I0 and Rm a fit replaced, which Clear fit restores
         self.inputs = {}
         defaults = endurance.EnduranceCase()
         outer = QVBoxLayout(self)
@@ -255,6 +298,24 @@ class EnduranceCard(QWidget):
             row, column = 3 + i // 4 * 2, i % 4
             grid.addWidget(caption(text, spin), row, column)
             grid.addWidget(spin, row + 1, column)
+        fit_row = QHBoxLayout()  # roadmap 4.1 with 3.2: the motor and static propeller point from a thrust stand
+        self.fit_stand = QPushButton("Fit to thrust-stand file…")
+        self.fit_stand.setToolTip("Fit the motor's Kv, Rm and I0 and the propeller's static CT0 and CP0 to a thrust-stand "
+                                  "CSV with thrust, torque, rpm, voltage and current columns, recorded at full throttle.")
+        self.fit_stand.clicked.connect(self.fit_thrust_stand)
+        self.clear_fit = QPushButton("Clear fit")
+        self.clear_fit.setEnabled(False)
+        self.clear_fit.clicked.connect(self.clear_motor_fit)
+        fit_row.addWidget(self.fit_stand)
+        fit_row.addWidget(self.clear_fit)
+        fit_row.addStretch(1)
+        after = 3 + (len(FIELDS) - 1) // 4 * 2 + 2
+        grid.addLayout(fit_row, after, 0, 1, 4)
+        self.fit_note = label("", "muted")
+        self.fit_note.setTextFormat(Qt.PlainText)  # it names the file
+        self.fit_note.setWordWrap(True)
+        self.fit_note.setVisible(False)
+        grid.addWidget(self.fit_note, after + 1, 0, 1, 4)
         self.chart = EnduranceChart()
         layout.addWidget(self.chart)
         self.summary = label("", "muted")
@@ -302,7 +363,7 @@ class EnduranceCard(QWidget):
         self.show_best()
 
     def case(self):
-        return endurance.EnduranceCase(wing=self.wing, section_polar=self.section_polar,
+        return endurance.EnduranceCase(wing=self.wing, section_polar=self.section_polar, motor_fit=self.motor_fit,
                                        propeller=self.propellers[self.propeller_choice.currentIndex()],
                                        **{name: spin.value() for name, spin in self.inputs.items()})
 
@@ -332,7 +393,8 @@ class EnduranceCard(QWidget):
         self.summary.setText(summary(self.result) if self.result else "")
         propeller = self.propellers[self.propeller_choice.currentIndex()] or endurance.GENERIC_PROPELLER
         self.propeller_note.setText(propeller.label + (
-            ". No propeller data are bundled: load a table in the UIUC format to make this step measured."
+            ". Its shape stays assumed: only the static point was measured." if getattr(propeller, "static_point", "")
+            else ". No propeller data are bundled: load a table in the UIUC format to make this step measured."
             if propeller.basis == "assumed" else ". Studio labels any loaded table measured, so load measured data."))
         self.update_chain()
 
@@ -386,6 +448,91 @@ class EnduranceCard(QWidget):
             index = len(self.propellers) - 1
             self.propeller_choice.setItemData(index, table.label, Qt.ToolTipRole)
         self.propeller_choice.setCurrentIndex(index)
+
+    def fit_thrust_stand(self):
+        """Read a thrust-stand CSV through measured_import.read_csv, ask for the diameter and air, and fit."""
+        filename, _ = QFileDialog.getOpenFileName(self, "Fit to thrust-stand file", "", STAND_FILES)
+        if not filename:
+            return
+        path = Path(filename)
+        try:
+            with path.open("rb") as handle:
+                raw = handle.read(measured_import.MAX_BYTES + 1)  # the reader refuses anything longer
+            dataset = measured_import.read_csv(raw, path.name)
+            endurance.stand_readings(dataset)  # name missing columns before asking for the conditions
+        except OSError as exc:
+            self.status.setText(f"{path.name} could not be read: {exc.strerror or exc}. The motor is unchanged.")
+            return
+        except ValueError as exc:
+            self.status.setText(f"{exc} The motor is unchanged.")
+            return
+        dialog = ThrustStandDialog(self.inputs["propeller_diameter_m"].value(), self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            fit = endurance.fit_thrust_stand(dataset, *dialog.values())
+        except ValueError as exc:
+            self.status.setText(f"{exc} The motor is unchanged.")
+            return
+        self.apply_fit(fit)
+
+    def _scaled_index(self):
+        """The propeller_choice item of a fit's scaled generic propeller, or None."""
+        return next((i for i, known in enumerate(self.propellers)
+                     if isinstance(known, endurance.GenericPropeller) and known.static_point), None)
+
+    def apply_fit(self, fit):
+        """The fit's motor in place of the assumed one, and its static point as a propeller choice. A selected UIUC
+        table stays selected, so the fit then changes only the motor."""
+        if self.assumed_motor is None:
+            self.assumed_motor = {name: self.inputs[name].value() for name in MOTOR_FIELDS}
+        self.motor_fit = fit
+        for name, value in zip(MOTOR_FIELDS, (fit.kv_rpm_per_v, fit.no_load_current_a, fit.resistance_ohm)):
+            with QSignalBlocker(self.inputs[name]):
+                self.inputs[name].setValue(value)
+            self.inputs[name].setEnabled(False)
+        propeller, index = fit.propeller(), self._scaled_index()
+        table = isinstance(self.propellers[self.propeller_choice.currentIndex()], endurance.PropellerTable)
+        with QSignalBlocker(self.propeller_choice):
+            if index is None:
+                self.propellers.append(propeller)
+                self.propeller_choice.addItem(propeller.name)
+                index = len(self.propellers) - 1
+            else:
+                self.propellers[index] = propeller
+            self.propeller_choice.setItemData(index, propeller.label, Qt.ToolTipRole)
+            if not table:
+                self.propeller_choice.setCurrentIndex(index)
+                with QSignalBlocker(self.inputs["propeller_diameter_m"]):
+                    self.inputs["propeller_diameter_m"].setValue(fit.diameter_m)
+        self.fit_note.setText(fit.summary() + (
+            " The selected UIUC table stays as it is: the fit changes only the motor, and its static point is "
+            "offered under Propeller." if table else
+            " The propeller is the generic shape scaled to this static point."))
+        self.fit_note.setVisible(True)
+        self.clear_fit.setEnabled(True)
+        self.update_sweep()
+
+    def clear_motor_fit(self):
+        """Back to the assumed motor and generic propeller: the inputs the fit replaced are restored."""
+        self.motor_fit = None
+        for name, value in (self.assumed_motor or {}).items():
+            with QSignalBlocker(self.inputs[name]):
+                self.inputs[name].setValue(value)
+        for name in MOTOR_FIELDS:
+            self.inputs[name].setEnabled(True)
+        self.assumed_motor = None
+        index = self._scaled_index()
+        if index is not None:
+            with QSignalBlocker(self.propeller_choice):
+                if self.propeller_choice.currentIndex() == index:
+                    self.propeller_choice.setCurrentIndex(0)
+                self.propeller_choice.removeItem(index)
+                del self.propellers[index]
+        self.fit_note.clear()
+        self.fit_note.setVisible(False)
+        self.clear_fit.setEnabled(False)
+        self.update_sweep()
 
     def export_csv(self):
         if self.result is None:

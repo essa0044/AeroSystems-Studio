@@ -48,6 +48,8 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
+**Thrust-stand fit (4.1 with 3.2).** **Fit to thrust-stand file…** fits Kv, Rm and I0 and the propeller's static CT0 and CP0 to a thrust-stand CSV and labels the motor steps measured, with the file's SHA-256; the generic propeller is scaled to the static point and stays assumed. The synthetic sweep gives Kv 763.2 rpm/V, Rm 0.0867 Ω and I0 0.612 A against its true 760, 0.085 and 0.70. [Guide](endurance.md#thrust-stand-fit)
+
 **Imported polar as section data (4.1 with 4.3).** While an XFOIL or XFLR5 polar is imported, **Section data** in the Aerodynamics workspace lets the wing study and the endurance chain use it instead of the tunnel data, within 10 % of its Reynolds number and inside its angles. The chain labels the profile drag model, and both exports record the section data. With the synthetic XFOIL sample the default case lasts 83.5 min at 15 m/s against 79.7 min with the tunnel data, and the sweep is limited to 13.5–16.0 m/s. [Guide](aerodynamics-data.md#imported-polar-as-the-section-data)
 
 **Grader checks reconciliation bundles (3.5 with 3.3).** An assignment can ask each student for a reconciliation bundle. `python -m aerostudio.grader grade` recognises one by its content and reports the headless check's exit status and meaning, each condition's re-run and assigned parameters, and the bundle's statistics, compared exactly with their recomputation; a bundle that cannot be read or is refused is one error row with the reason. `examples/assignment-reconciliation.json` and section 6 of the [grader guide](grader.md#6-reconciliation-bundles) are the worked example.

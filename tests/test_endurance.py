@@ -12,9 +12,9 @@ import numpy as np
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QScrollArea
 
-from aerostudio import endurance, polar_import
+from aerostudio import endurance, endurance_panel, measured_import, polar_import
 from aerostudio.aero_lab import G, WingCase, atmosphere, solve
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.endurance import (
@@ -25,10 +25,60 @@ from aerostudio.endurance import (
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "propellers" / "synthetic-12x8-uiuc-format.txt"
 XFOIL_SAMPLE = ROOT / "examples" / "design-tools" / "e387-xfoil-polar-sample.txt"
+STAND_SWEEP = ROOT / "examples" / "measured" / "thrust-stand-sweep.csv"
+# The synthetic sweep's true constants and noise (docs/endurance.md, "Thrust-stand fit"): a 760 rpm/V motor with
+# 0.085 ohm and 0.70 A, a 0.30 m propeller with static CT0 0.115 and CP0 0.050, at ISA sea level.
+STAND_TRUE = {"kv": 760.0, "rm": 0.085, "i0": 0.70, "ct0": 0.115, "cp0": 0.050, "diameter": 0.30}
+STAND_NOISE = (0.005, 0.002, 0.01, 0.05, 5.0)  # standard deviations: kgf, N·m, V, A, rpm
+STAND_DECIMALS = (4, 4, 3, 3, 0)               # as the file prints them
+STAND_SEED = 4387
 HEADER = b"   J       CT       CP       eta\n"
 ROWS = (b"0.2000   0.1000   0.0500   0.4000\n"
         b"0.4000   0.0800   0.0450   0.7111\n"
         b"0.6000   0.0400   0.0350   0.6857\n")
+
+
+def stand_sweep(seed=None):
+    """The synthetic sweep's thrust (kgf), torque (N·m), voltage (V), current (A) and rpm, one row per supply voltage.
+
+    Full throttle, so the controller passes the supply to the motor: the supply steps from 3.0 to 12.0 V. Each row
+    solves V = 2 pi n Kt + (Q / Kt + I0) Rm with the static torque Q = CP0 rho n^2 D^5 / (2 pi) for n, then gives
+    T = CT0 rho n^2 D^4 and I = Q / Kt + I0. With a seed, NumPy's default_rng(seed) adds STAND_NOISE.
+    examples/measured/thrust-stand-sweep.csv holds stand_sweep(STAND_SEED), rounded to STAND_DECIMALS.
+    """
+    t = STAND_TRUE
+    rho, diameter, kt = 101325 / (287.05287 * 288.15), t["diameter"], 60 / (2 * pi * t["kv"])
+    a = t["cp0"] * rho * diameter**5 / (2 * pi)  # Q = a n^2
+    rng = None if seed is None else np.random.default_rng(seed)
+    rows = []
+    for step in range(19):
+        supply = 3.0 + 0.5 * step
+        qa, qb, qc = a * t["rm"] / kt, 2 * pi * kt, t["i0"] * t["rm"] - supply
+        n = (-qb + sqrt(qb * qb - 4 * qa * qc)) / (2 * qa)
+        torque = a * n * n
+        row = [t["ct0"] * rho * n * n * diameter**4 / 9.80665, torque, supply, torque / kt + t["i0"], 60 * n]
+        if rng is not None:
+            row = [value + rng.normal(0, sigma) for value, sigma in zip(row, STAND_NOISE)]
+        rows.append(row)
+    return rows
+
+
+def write_stand_sweep(path):
+    """Write the synthetic sweep in an RCbenchmark-style layout (used once to make the example)."""
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["Time (s)", "ESC signal (µs)", "Thrust (kgf)", "Torque (N·m)", "Voltage (V)", "Current (A)",
+                         "Motor Optical Speed (RPM)", "Notes"])
+        for step, row in enumerate(stand_sweep(STAND_SEED)):
+            note = ("synthetic, not measured: full throttle with the supply stepped; made by stand_sweep() in "
+                    "tests/test_endurance.py from Kv 760 rpm/V, Rm 0.085 ohm, I0 0.70 A, D 0.30 m, CT0 0.115, "
+                    "CP0 0.050 at ISA sea level, with seeded noise" if step == 0 else "")
+            writer.writerow([f"{step:.1f}", "2000", *(f"{value:.{d}f}" for value, d in zip(row, STAND_DECIMALS)), note])
+
+
+def stand_fit(**changes):
+    raw = STAND_SWEEP.read_bytes()
+    return endurance.fit_thrust_stand(measured_import.read_csv(raw, STAND_SWEEP.name), **{"diameter_m": 0.30, **changes})
 
 
 def flat_curve(voltage_v=3.7, charge_ah=2.0):
@@ -325,12 +375,12 @@ class ChainTests(unittest.TestCase):
             self.assertIn(text, guide)
 
     def test_default_results_are_unchanged(self):
-        # The chain's values before the section-data choice existed.
+        # The chain's values before the section-data choice and the thrust-stand fit existed.
         result = chain(EnduranceCase(), 15.0)
         for name, before in (("Endurance", 79.74179567822972), ("Range", 71.76761611040676),
                              ("Peak bay temperature", 26.22758094866827), ("Wing profile drag", 0.7014538357664551)):
             self.assertAlmostEqual(result.value(name) / before, 1, places=12)
-        self.assertEqual(chain(EnduranceCase(section_polar=None), 15.0), result)
+        self.assertEqual(chain(EnduranceCase(section_polar=None, motor_fit=None), 15.0), result)
 
     def test_an_imported_polar_makes_the_profile_drag_a_model_step(self):
         polar = polar_import.load_polar(XFOIL_SAMPLE)
@@ -459,6 +509,178 @@ class EnduranceCardTests(unittest.TestCase):
         without_card = narrowest()
         self.card.show()
         self.assertLessEqual(with_card, without_card)
+
+
+class ThrustStandTests(unittest.TestCase):
+    """Roadmap 4.1 with 3.2: the motor and the static propeller point fitted to a thrust-stand file."""
+
+    def test_the_sample_is_the_documented_synthetic_sweep(self):
+        rows = list(csv.reader(STAND_SWEEP.read_text(encoding="utf-8").splitlines()))
+        self.assertIn("synthetic, not measured", rows[1][-1])
+        for row, model in zip(rows[1:], stand_sweep(), strict=True):
+            for text, expected, sigma, decimals in zip(row[2:7], model, STAND_NOISE, STAND_DECIMALS):
+                self.assertLess(abs(float(text) - expected), 5 * sigma + 0.5 * 10.0**-decimals)
+
+    def test_the_fit_recovers_the_constants_the_sample_was_made_from(self):
+        fit = stand_fit()
+        true = STAND_TRUE
+        self.assertEqual((fit.source_name, fit.sha256), (STAND_SWEEP.name, hashlib.sha256(STAND_SWEEP.read_bytes()).hexdigest()))
+        self.assertEqual(fit.rows, 19)
+        self.assertEqual(fit.columns, ("Thrust (kgf)", "Torque (N·m)", "Motor Optical Speed (RPM)", "Voltage (V)",
+                                       "Current (A)"))
+        self.assertLess(abs(fit.kv_rpm_per_v / true["kv"] - 1), 0.01)
+        self.assertLess(abs(fit.resistance_ohm / true["rm"] - 1), 0.10)
+        self.assertLess(abs(fit.no_load_current_a - true["i0"]), 0.15)  # the least certain: docs/endurance.md
+        self.assertLess(abs(fit.static_thrust_coefficient / true["ct0"] - 1), 0.01)
+        self.assertLess(abs(fit.static_power_coefficient / true["cp0"] - 1), 0.01)
+        self.assertAlmostEqual(fit.density_kg_m3, 1.2250, places=4)  # ISA sea level by default
+        self.assertEqual((fit.temperature_c, fit.pressure_pa, fit.diameter_m), (15.0, 101325.0, 0.30))
+        self.assertLess(fit.voltage_residual_v, 3 * STAND_NOISE[2] + 0.02)
+        self.assertLess(fit.current_residual_a, 3 * STAND_NOISE[3] + 0.05)
+        self.assertGreater(fit.thrust_residual_n, 0)
+        self.assertGreater(fit.torque_residual_n_m, 0)
+        low, high = fit.current_range_a
+        self.assertTrue(2.5 < low < 3.5 and 27 < high < 30, fit.current_range_a)
+        low, high = fit.speed_range_rpm
+        self.assertTrue(2000 < low < 2200 and 7100 < high < 7400, fit.speed_range_rpm)
+        self.assertEqual(fit.warnings, ())
+        thin = stand_fit(temperature_c=35.0, pressure_pa=95000.0)  # rho = p / (R T)
+        self.assertAlmostEqual(thin.density_kg_m3, 95000.0 / (287.05287 * 308.15), places=12)
+        self.assertAlmostEqual(thin.static_thrust_coefficient * thin.density_kg_m3,
+                               fit.static_thrust_coefficient * fit.density_kg_m3, places=12)
+        self.assertEqual(thin.kv_rpm_per_v, fit.kv_rpm_per_v)
+        wide = stand_fit(diameter_m=0.33)  # CT0 scales as 1/D^4 and CP0 as 1/D^5
+        self.assertAlmostEqual(wide.static_thrust_coefficient * 0.33**4, fit.static_thrust_coefficient * 0.30**4, places=12)
+        self.assertAlmostEqual(wide.static_power_coefficient * 0.33**5, fit.static_power_coefficient * 0.30**5, places=12)
+
+    def test_refusals_name_the_problem(self):
+        missing = measured_import.read_csv(b"Time (s),Thrust (N),Voltage (V),Current (A)\n0,1,10,2\n1,2,11,3\n", "partial.csv")
+        with self.assertRaises(ValueError) as caught:
+            endurance.fit_thrust_stand(missing, 0.30)
+        self.assertIn("partial.csv", str(caught.exception))
+        self.assertIn("torque (N·m) and rpm", str(caught.exception))
+        # A throttle ramp at a constant supply: the voltage column is not the motor's, and the fit says so.
+        ramp = measured_import.import_file(ROOT / "examples" / "measured" / "thrust-stand.csv")
+        with self.assertRaisesRegex(ValueError, "full throttle"):
+            endurance.fit_thrust_stand(ramp, 0.30)
+        for changes, message in (({"diameter_m": 0.0}, "diameter"), ({"temperature_c": 90.0}, "temperature"),
+                                 ({"pressure_pa": 5000.0}, "pressure")):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                stand_fit(**changes)
+        few = measured_import.read_csv(
+            b"Time (s),Thrust (N),Torque (N.m),RPM (rpm),Voltage (V),Current (A)\n0,0,0,0,10,0.1\n1,1,0.01,3000,8,3\n",
+            "few.csv")
+        with self.assertRaisesRegex(ValueError, "at least three"):
+            endurance.fit_thrust_stand(few, 0.30)
+
+    def test_the_chain_uses_the_fitted_motor_and_scaled_propeller(self):
+        fit = stand_fit()
+        propeller = fit.propeller()
+        self.assertEqual(propeller.name, "Generic propeller (assumed shape, measured static point)")
+        self.assertEqual((propeller.basis, propeller.sha256), ("assumed", fit.sha256))
+        self.assertEqual((propeller.static_thrust_coefficient, propeller.static_power_coefficient),
+                         (fit.static_thrust_coefficient, fit.static_power_coefficient))
+        self.assertIn("assumed shape, measured static point", propeller.label)
+        case = EnduranceCase(motor_fit=fit, propeller=propeller)
+        result = chain(case, 15.0)
+        v = result.value
+        for name in ("Motor current", "Motor voltage"):
+            step = result.step(name)
+            self.assertEqual(step.basis, "measured")
+            self.assertIn(STAND_SWEEP.name, step.source)
+            self.assertIn(fit.sha256[:12], step.source)
+        expected = motor_point(v("Shaft torque"), v("Propeller speed"), fit.kv_rpm_per_v, fit.no_load_current_a,
+                               fit.resistance_ohm)
+        self.assertAlmostEqual(v("Motor current"), expected.current_a, places=12)
+        self.assertAlmostEqual(v("Motor voltage"), expected.voltage_v, places=12)
+        j = v("Advance ratio")
+        self.assertAlmostEqual(v("Thrust coefficient"), fit.static_thrust_coefficient * (1 - (j / 0.85)**2), places=12)
+        self.assertEqual(result.step("Thrust coefficient").basis, "assumed")
+        self.assertIn("assumed shape, measured static point", result.step("Thrust coefficient").source)
+        self.assertEqual(result.warnings, ())  # inside the fitted currents and rpm
+        narrow = chain(replace(case, motor_fit=replace(fit, current_range_a=(20.0, 28.0))), 15.0)
+        self.assertTrue(any("outside the thrust-stand fit" in w for w in narrow.warnings), narrow.warnings)
+        resized = chain(replace(case, propeller_diameter_m=0.35), 15.0)
+        self.assertTrue(any("measured at D 0.300 m" in w for w in resized.warnings), resized.warnings)
+        table = read_uiuc_propeller(EXAMPLE.read_bytes(), EXAMPLE.name)  # a loaded table stays as it is
+        with_table = chain(EnduranceCase(motor_fit=fit, propeller=table), 15.0)
+        self.assertEqual(with_table.step("Advance ratio").basis, "measured")
+        self.assertEqual(with_table.step("Motor current").basis, "measured")
+        rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [15.0])).splitlines()))
+        self.assertEqual((rows[0]["motor_basis"], rows[0]["motor_fit_file"], rows[0]["motor_fit_sha256"]),
+                         ("measured", STAND_SWEEP.name, fit.sha256))
+        self.assertEqual(float(rows[0]["motor_kv_rpm_per_v"]), fit.kv_rpm_per_v)
+        self.assertEqual(rows[0]["propeller_sha256"], fit.sha256)
+        self.assertEqual(float(rows[0]["propeller_static_thrust_coefficient"]), fit.static_thrust_coefficient)
+        self.assertEqual(rows[0]["motor_current_a_basis"], "measured")
+        default = list(csv.DictReader(endurance.sweep_csv(EnduranceCase(), sweep(EnduranceCase(), [15.0])).splitlines()))
+        self.assertEqual((default[0]["motor_basis"], default[0]["motor_fit_file"]), ("assumed", ""))
+
+
+class ThrustStandCardTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.panel = AeroLabPanel()
+        self.panel.show()
+        self.app.processEvents()
+        self.card = self.panel.endurance
+        self.card.chain_speed.setValue(15.0)
+
+    def tearDown(self):
+        self.panel.close()
+        self.panel.deleteLater()
+        self.app.processEvents()
+
+    def fit(self, path):
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")), \
+                patch.object(endurance_panel.ThrustStandDialog, "exec", return_value=QDialog.Accepted):
+            self.card.fit_stand.click()
+
+    def test_fit_and_clear(self):
+        card = self.card
+        before = card.chain.endurance_min
+        self.assertFalse(card.clear_fit.isEnabled())
+        self.fit(ROOT / "examples" / "measured" / "bench-discharge.csv")  # no thrust, torque or rpm
+        self.assertIn("thrust (N), torque (N·m) and rpm", card.status.text())
+        self.assertIsNone(card.motor_fit)
+        self.fit(STAND_SWEEP)
+        fit = card.motor_fit
+        self.assertIsNotNone(fit)
+        self.assertEqual((fit.diameter_m, fit.temperature_c, fit.pressure_pa), (0.30, 15.0, 101325.0))
+        self.assertEqual(card.propeller_choice.currentText(), "Generic propeller (assumed shape, measured static point)")
+        self.assertEqual(card.chain.step("Motor current").basis, "measured")
+        self.assertTrue(card.clear_fit.isEnabled())
+        self.assertFalse(card.inputs["motor_kv_rpm_per_v"].isEnabled())
+        self.assertEqual(card.inputs["motor_kv_rpm_per_v"].value(), round(fit.kv_rpm_per_v))
+        self.assertTrue(card.fit_note.isVisibleTo(card))
+        self.assertIn("Kv", card.fit_note.text())
+        self.assertNotEqual(card.chain.endurance_min, before)
+        card.clear_fit.click()
+        self.assertIsNone(card.motor_fit)
+        self.assertEqual(card.propeller_choice.count(), 1)
+        self.assertTrue(card.inputs["motor_kv_rpm_per_v"].isEnabled())
+        self.assertEqual(card.inputs["motor_kv_rpm_per_v"].value(), 700)
+        self.assertEqual(card.chain.step("Motor current").basis, "assumed")
+        self.assertEqual(card.chain.endurance_min, before)
+        self.assertFalse(card.fit_note.isVisibleTo(card))
+
+    def test_a_loaded_table_stays_selected(self):
+        card = self.card
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(EXAMPLE), "")):
+            card.load_propeller.click()
+        self.fit(STAND_SWEEP)
+        self.assertEqual(card.propeller_choice.currentText(), EXAMPLE.name)
+        self.assertEqual(card.chain.step("Advance ratio").basis, "measured")
+        self.assertEqual(card.chain.step("Motor current").basis, "measured")
+        self.assertIn("changes only the motor", card.fit_note.text())
+
+    def test_the_dialog_defaults_to_isa_sea_level_and_the_card_diameter(self):
+        dialog = endurance_panel.ThrustStandDialog(0.32)
+        self.assertEqual(dialog.values(), (0.32, 15.0, 101325.0))
+        dialog.deleteLater()
 
 
 if __name__ == "__main__":

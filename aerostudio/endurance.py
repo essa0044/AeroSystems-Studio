@@ -1,7 +1,7 @@
 """Electric endurance chain (roadmap item 4.1): drag, propeller, motor, controller, battery and bay temperature.
 
 Each step carries its basis. "measured": interpolated in measurements and never extrapolated (the E387 tunnel
-runs, a loaded UIUC-format propeller table, the NASA RW3 cell). "model": an equation applied to earlier steps,
+runs, a loaded UIUC-format propeller table, the NASA RW3 cell, a motor fitted to a thrust-stand file). "model": an equation applied to earlier steps,
 with no new parameter. "assumed": the step brings in an assumed parameter. A basis grades the step's own
 contribution, not its inputs. docs/endurance.md gives every equation, assumption, reason and limit.
 """
@@ -124,8 +124,10 @@ class GenericPropeller:
     zero_thrust_advance_ratio: float = .85
     power_fall: float = .5
     advance_ratio_range: tuple[float, float] = (.10, .80)
-    basis = "assumed"
-    sha256 = ""
+    sha256: str = ""                     # the thrust-stand file of a measured static point; "" when assumed
+    static_point: str = ""               # where the static coefficients were measured, for the label
+    stand_diameter_m: float | None = None  # the diameter they were measured at
+    basis = "assumed"                    # the shape stays assumed even with a measured static point
 
     def coefficients(self, advance_ratio):
         x2 = (advance_ratio / self.zero_thrust_advance_ratio) ** 2
@@ -140,7 +142,9 @@ class GenericPropeller:
         ct, cp, j0, k = (self.static_thrust_coefficient, self.static_power_coefficient,
                          self.zero_thrust_advance_ratio, self.power_fall)
         lo, hi = self.advance_ratio_range
-        return f"{self.name}: CT = {ct:g} (1 − (J/{j0:g})²), CP = {cp:g} (1 − {k:g} (J/{j0:g})²), J {lo:.2f}–{hi:.2f}"
+        text = f"{self.name}: CT = {ct:.4g} (1 − (J/{j0:g})²), CP = {cp:.4g} (1 − {k:g} (J/{j0:g})²), J {lo:.2f}–{hi:.2f}"
+        return text + (f"; static point measured on {self.static_point}" if self.static_point else "")
+
 
 GENERIC_PROPELLER = GenericPropeller()
 
@@ -295,6 +299,162 @@ def motor_point(torque_n_m, speed_rpm, kv_rpm_per_v, no_load_current_a, resistan
     return MotorPoint(kt, current, voltage, voltage * current, torque_n_m * omega / (voltage * current))
 
 
+# Thrust-stand fit (roadmap 4.1 with 3.2); docs/endurance.md gives the equations, limits and a worked example.
+# Each quantity: its label, its canonical unit and words that name it in a column, preferred among several.
+STAND_QUANTITIES = (("thrust (N)", "N", ("thrust",)), ("torque (N·m)", "N·m", ("torque",)),
+                    ("rpm", "rpm", ("optical", "speed", "rpm")), ("voltage (V)", "V", ("volt",)),
+                    ("current (A)", "A", ("current",)))
+STAND_TEMPERATURE_C = 15.0       # ISA sea level, the default air at the stand
+STAND_PRESSURE_PA = 101325.0
+STAND_RESIDUAL_LIMIT = 0.02      # an RMS voltage residual above this share of the mean voltage is warned about
+
+
+@dataclass(frozen=True)
+class ThrustStandFit:
+    """A motor and a static propeller point fitted to a thrust-stand file by fit_thrust_stand()."""
+    source_name: str
+    sha256: str
+    columns: tuple[str, ...]              # the file's thrust, torque, rpm, voltage and current columns
+    rows: int                             # rows with all five readings and the motor turning
+    kv_rpm_per_v: float
+    resistance_ohm: float
+    no_load_current_a: float
+    voltage_residual_v: float             # RMS of V − (ω Kt + I Rm)
+    current_residual_a: float             # RMS of I − (Q / Kt + I0)
+    current_range_a: tuple[float, float]  # the currents and speeds the fit used
+    speed_range_rpm: tuple[float, float]
+    diameter_m: float
+    temperature_c: float
+    pressure_pa: float
+    density_kg_m3: float
+    static_thrust_coefficient: float      # CT0 = T / (ρ n² D⁴), least squares over the rows
+    static_power_coefficient: float       # CP0 = 2π Q / (ρ n² D⁵)
+    thrust_residual_n: float              # RMS of T − CT0 ρ n² D⁴
+    torque_residual_n_m: float            # RMS of Q − CP0 ρ n² D⁵ / (2π)
+    warnings: tuple[str, ...] = ()
+
+    @property
+    def label(self):
+        return f"{self.source_name}, SHA-256 {self.sha256[:12]}…"
+
+    def propeller(self) -> GenericPropeller:
+        """The assumed generic propeller scaled to the measured static point: its shape stays assumed."""
+        return replace(GENERIC_PROPELLER, name="Generic propeller (assumed shape, measured static point)",
+                       static_thrust_coefficient=self.static_thrust_coefficient,
+                       static_power_coefficient=self.static_power_coefficient, sha256=self.sha256,
+                       static_point=f"{self.label} at D {self.diameter_m:.3f} m", stand_diameter_m=self.diameter_m)
+
+    def summary(self):
+        (i_lo, i_hi), (n_lo, n_hi) = self.current_range_a, self.speed_range_rpm
+        return (f"Motor fitted to {self.label}: Kv {self.kv_rpm_per_v:,.1f} rpm/V, Rm {self.resistance_ohm:.4f} Ω, "
+                f"I0 {self.no_load_current_a:.3f} A, from {self.rows} rows at {i_lo:.2f}–{i_hi:.2f} A and "
+                f"{n_lo:,.0f}–{n_hi:,.0f} rpm; RMS residuals {self.voltage_residual_v:.3f} V and "
+                f"{self.current_residual_a:.3f} A. Static point at D {self.diameter_m:.3f} m and ρ "
+                f"{self.density_kg_m3:.4f} kg/m³ ({self.temperature_c:.1f} °C, {self.pressure_pa:,.0f} Pa): CT0 "
+                f"{self.static_thrust_coefficient:.4f}, CP0 {self.static_power_coefficient:.4f}, RMS residuals "
+                f"{self.thrust_residual_n:.3f} N and {self.torque_residual_n_m:.4f} N·m. "
+                + " ".join(self.warnings)).strip()
+
+
+def _listed(items):
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _rms(values):
+    return float(np.sqrt(np.mean(np.square(values))))
+
+
+def stand_readings(dataset):
+    """The source columns and the thrust (N), torque (N·m), rpm, voltage (V) and current (A) rows of a thrust-stand
+    dataset (measured_data.Dataset from measured_import.read_csv).
+
+    Each quantity is the first measured signal in its unit, preferring one whose name says what it is. Rows are the
+    readings at the times all five have one. A dataset without them is refused, naming the missing columns.
+    """
+    chosen, missing = [], []
+    for label, unit, words in STAND_QUANTITIES:
+        candidates = [s for s in dataset.signals if s.unit == unit and s.kind == "measured"]
+        named = [s for s in candidates if any(word in s.name.casefold() for word in words)]
+        if candidates:
+            chosen.append((named or candidates)[0])
+        else:
+            missing.append(label)
+    if missing:
+        raise ValueError(f"{dataset.source_name} has no measured {_listed(missing)} column. The thrust-stand fit needs "
+                         f"thrust, torque, rpm, voltage and current, each with its unit in the header, such as "
+                         f"'Thrust (kgf)', 'Torque (N·m)', 'Motor Optical Speed (RPM)', 'Voltage (V)' and 'Current (A)'.")
+    if all(signal.times_s == chosen[0].times_s for signal in chosen):
+        values = np.array([signal.values for signal in chosen], float)
+    else:  # blank cells: keep the times at which every quantity has a reading
+        readings = [dict(zip(signal.times_s, signal.values)) for signal in chosen]
+        times = sorted(set(readings[0]).intersection(*readings[1:]))
+        values = np.array([[reading[t] for t in times] for reading in readings], float).reshape(5, len(times))
+    return tuple(signal.source_column for signal in chosen), values
+
+
+def fit_thrust_stand(dataset, diameter_m, temperature_c=STAND_TEMPERATURE_C,
+                     pressure_pa=STAND_PRESSURE_PA) -> ThrustStandFit:
+    """Fit the first-order motor and the static propeller point to a thrust-stand dataset.
+
+    Motor: Kt and Rm by least squares from V = ω Kt + I Rm, so Kv = 60 / (2π Kt); then I0 as the mean of
+    I − Q / Kt, the torque balance's least-squares value. Propeller: CT0 and CP0 by least squares through the
+    origin of T = CT0 ρ n² D⁴ and Q = CP0 ρ n² D⁵ / (2π), with ρ = p / (R T) from the air at the stand. Rows with
+    the motor stopped are left out. The voltage and current must be the motor's, as at full throttle.
+    """
+    if not (isfinite(diameter_m) and diameter_m > 0):
+        raise ValueError("The propeller diameter must be a positive finite value.")
+    if not (isfinite(temperature_c) and -50 <= temperature_c <= 60):
+        raise ValueError("The air temperature at the stand must be between −50 and 60 °C.")
+    if not (isfinite(pressure_pa) and 50_000 <= pressure_pa <= 110_000):
+        raise ValueError("The air pressure at the stand must be between 50,000 and 110,000 Pa.")
+    name = dataset.source_name
+    columns, values = stand_readings(dataset)
+    turning = values[2] > 0
+    if turning.sum() < 3:
+        raise ValueError(f"{name} has {int(turning.sum())} rows with the motor turning and all five readings; the "
+                         f"fit needs at least three.")
+    thrust, torque, rpm, voltage, current = values[:, turning]
+    omega = 2 * pi * rpm / 60
+    design = np.column_stack((omega, current))
+    if np.linalg.matrix_rank(design) < 2:
+        raise ValueError(f"{name}: the rpm and current change in proportion, so Kv and Rm cannot be told apart. "
+                         f"Step the supply voltage at full throttle with a propeller fitted.")
+    (kt, rm), *_ = np.linalg.lstsq(design, voltage, rcond=None)
+    if not (kt > 0 and rm >= 0):
+        raise ValueError(f"{name}: V = ω Kt + I Rm fits these readings only with Kt {kt:.5f} N·m/A and Rm {rm:.4f} Ω, "
+                         f"which no motor has. The voltage and current must be the motor's: at part throttle the "
+                         f"controller stands between them and the supply the stand records. Record a sweep at full "
+                         f"throttle, stepping the supply voltage.")
+    no_load = float(np.mean(current - torque / kt))
+    if no_load < 0:
+        raise ValueError(f"{name}: the torque balance I = Q / Kt + I0 gives a negative no-load current, "
+                         f"{no_load:.3f} A. Check the torque and current columns and their units.")
+    density = pressure_pa / (aero.R_AIR * (temperature_c + 273.15))
+    n = rpm / 60
+    x, y = density * n**2 * diameter_m**4, density * n**2 * diameter_m**5 / (2 * pi)
+    ct0, cp0 = float(thrust @ x / (x @ x)), float(torque @ y / (y @ y))
+    if not (ct0 > 0 and cp0 > 0):
+        raise ValueError(f"{name}: the thrust and torque must rise with rpm to give a static point.")
+    voltage_residual = _rms(voltage - design @ (kt, rm))
+    warnings = ()
+    if voltage_residual > STAND_RESIDUAL_LIMIT * float(np.mean(voltage)):
+        warnings = (f"The voltage residual, {voltage_residual:.3f} V RMS, is above {STAND_RESIDUAL_LIMIT:.0%} of the "
+                    f"mean voltage: the first-order motor fits these readings poorly.",)
+    return ThrustStandFit(
+        name, dataset.source_sha256, columns, int(turning.sum()), 60 / (2 * pi * float(kt)), float(rm), no_load,
+        voltage_residual, _rms(current - torque / kt - no_load), (float(current.min()), float(current.max())),
+        (float(rpm.min()), float(rpm.max())), float(diameter_m), float(temperature_c), float(pressure_pa),
+        float(density), ct0, cp0, _rms(thrust - ct0 * x), _rms(torque - cp0 * y), warnings)
+
+
+def motor_constants(case):
+    """Kv (rpm/V), I0 (A) and Rm (Ω): the thrust-stand fit's when the case has one, else the assumed inputs."""
+    fit = case.motor_fit
+    if fit is None:
+        return case.motor_kv_rpm_per_v, case.motor_no_load_current_a, case.motor_resistance_ohm
+    return fit.kv_rpm_per_v, fit.no_load_current_a, fit.resistance_ohm
+
+
 @dataclass(frozen=True)
 class ControllerPoint:
     duty: float
@@ -418,7 +578,7 @@ class EnduranceCase:
     wing: aero.WingCase = aero.WingCase()  # its speed, angle and mode are ignored
     section_polar: object = None  # an imported polar_import.ImportedPolar as the section data; None: the tunnel runs
     parasite_drag_area_m2: float = PARASITE_DRAG_AREA_M2
-    propeller: PropellerTable | None = None  # None: the assumed generic propeller
+    propeller: PropellerTable | GenericPropeller | None = None  # None: the assumed generic propeller
     propeller_diameter_m: float = PROPELLER_DIAMETER_M
     motor_kv_rpm_per_v: float = MOTOR_KV_RPM_PER_V
     motor_no_load_current_a: float = MOTOR_NO_LOAD_CURRENT_A
@@ -427,6 +587,7 @@ class EnduranceCase:
     series_cells: int = SERIES_CELLS
     parallel_cells: int = PARALLEL_CELLS
     bay_conductance_w_per_k: float = BAY_CONDUCTANCE_W_PER_K
+    motor_fit: ThrustStandFit | None = None  # a thrust-stand fit replaces the assumed Kv, I0 and Rm
 
 
 @dataclass(frozen=True)
@@ -483,8 +644,19 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
                             f"{result.reynolds:,.0f} (within ±{aero.POLAR_REYNOLDS_TOLERANCE:.0%}); "
                             f"{polar.source_name}, SHA-256 {polar.sha256[:12]}…")
     prop = propeller_point(propeller, d.total_drag_n, speed_m_s, case.propeller_diameter_m, atm.density_kg_m3)
-    motor = motor_point(prop.torque_n_m, prop.speed_rpm, case.motor_kv_rpm_per_v, case.motor_no_load_current_a,
-                        case.motor_resistance_ohm)
+    kv, no_load, resistance = motor_constants(case)
+    motor = motor_point(prop.torque_n_m, prop.speed_rpm, kv, no_load, resistance)
+    fit = case.motor_fit
+    if fit is None:
+        motor_steps = (("assumed", f"I = Q / Kt + I0; Kv {kv:,.0f} rpm/V (Kt {motor.torque_constant_n_m_per_a:.5f} "
+                                   f"N·m/A) and I0 {no_load:.2f} A assumed"),
+                       ("assumed", f"V = ω Kt + I Rm; Rm {resistance:.3f} Ω assumed"))
+    else:
+        fitted = (f"fitted to {fit.label} over {fit.current_range_a[0]:.2f}–{fit.current_range_a[1]:.2f} A and "
+                  f"{fit.speed_range_rpm[0]:,.0f}–{fit.speed_range_rpm[1]:,.0f} rpm")
+        motor_steps = (("measured", f"I = Q / Kt + I0; Kv {kv:,.1f} rpm/V (Kt {motor.torque_constant_n_m_per_a:.5f} "
+                                    f"N·m/A) and I0 {no_load:.3f} A {fitted}"),
+                       ("measured", f"V = ω Kt + I Rm; Rm {resistance:.4f} Ω {fitted}"))
     controller = controller_point(motor.voltage_v, motor.input_power_w, case.controller_efficiency,
                                   case.series_cells * CUTOFF_V)
     discharge = constant_power_discharge(controller.input_power_w, case.series_cells, case.parallel_cells, curve)
@@ -515,10 +687,8 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         (prop.efficiency, propeller.basis, "J × CT / CP"),
         (prop.shaft_power_w, "model", "P = ρ n³ D⁵ CP"),
         (prop.torque_n_m, "model", "Q = P / (2π n)"),
-        (motor.current_a, "assumed", f"I = Q / Kt + I0; Kv {case.motor_kv_rpm_per_v:,.0f} rpm/V "
-                                     f"(Kt {motor.torque_constant_n_m_per_a:.5f} N·m/A) and I0 "
-                                     f"{case.motor_no_load_current_a:.2f} A assumed"),
-        (motor.voltage_v, "assumed", f"V = ω Kt + I Rm; Rm {case.motor_resistance_ohm:.3f} Ω assumed"),
+        (motor.current_a, *motor_steps[0]),
+        (motor.voltage_v, *motor_steps[1]),
         (motor.input_power_w, "model", "V × I"),
         (motor.efficiency, "model", "Shaft power / motor input power"),
         (controller.duty, "model", f"Motor voltage / ({case.series_cells} × {CUTOFF_V:.2f} V), the pack at its "
@@ -539,6 +709,16 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
     steps = tuple(Step(name, float(value), unit, basis, source)
                   for (name, unit), (value, basis, source) in zip(UNITS.items(), values, strict=True))
     warnings = []
+    if fit is not None and not (fit.current_range_a[0] <= motor.current_a <= fit.current_range_a[1]
+                                and fit.speed_range_rpm[0] <= prop.speed_rpm <= fit.speed_range_rpm[1]):
+        warnings.append(f"The motor runs at {motor.current_a:.2f} A and {prop.speed_rpm:,.0f} rpm, outside the "
+                        f"thrust-stand fit's {fit.current_range_a[0]:.2f}–{fit.current_range_a[1]:.2f} A and "
+                        f"{fit.speed_range_rpm[0]:,.0f}–{fit.speed_range_rpm[1]:,.0f} rpm, so its constants are "
+                        f"extrapolated.")
+    stand_diameter = getattr(propeller, "stand_diameter_m", None)
+    if stand_diameter is not None and abs(case.propeller_diameter_m - stand_diameter) > 5e-4:
+        warnings.append(f"The propeller's static point was measured at D {stand_diameter:.3f} m, but the chain flies "
+                        f"D {case.propeller_diameter_m:.3f} m; fit again at the diameter flown.")
     if peak > CELL_TEMPERATURE_LIMIT_C:
         warnings.append(f"The bay reaches {peak:.1f} °C, above the assumed {CELL_TEMPERATURE_LIMIT_C:.0f} °C cell "
                         f"limit.")
@@ -587,13 +767,19 @@ def column(name):
 def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
     """One row per swept speed: every step's value and basis, then the case and the data behind it."""
     propeller = GENERIC_PROPELLER if case.propeller is None else case.propeller
-    wing, polar = case.wing, case.section_polar
+    wing, polar, fit = case.wing, case.section_polar, case.motor_fit
+    kv, no_load, resistance = motor_constants(case)
+    static = isinstance(propeller, GenericPropeller)
     conditions = {
         "altitude_m": wing.altitude_m, "chord_m": wing.chord_m, "area_m2": wing.area_m2, "mass_kg": wing.mass_kg,
         "span_efficiency_fraction": wing.span_efficiency, "parasite_drag_area_m2": case.parasite_drag_area_m2,
         "propeller": propeller.name, "propeller_basis": propeller.basis, "propeller_sha256": propeller.sha256,
-        "propeller_diameter_m": case.propeller_diameter_m, "motor_kv_rpm_per_v": case.motor_kv_rpm_per_v,
-        "motor_no_load_current_a": case.motor_no_load_current_a, "motor_resistance_ohm": case.motor_resistance_ohm,
+        "propeller_static_thrust_coefficient": propeller.static_thrust_coefficient if static else "",
+        "propeller_static_power_coefficient": propeller.static_power_coefficient if static else "",
+        "propeller_diameter_m": case.propeller_diameter_m, "motor_kv_rpm_per_v": kv,
+        "motor_no_load_current_a": no_load, "motor_resistance_ohm": resistance,
+        "motor_basis": "assumed" if fit is None else "measured", "motor_fit_file": "" if fit is None else fit.source_name,
+        "motor_fit_sha256": "" if fit is None else fit.sha256,
         "controller_efficiency_fraction": case.controller_efficiency, "series_cells": case.series_cells,
         "parallel_cells": case.parallel_cells, "cell_resistance_ohm": CELL_RESISTANCE_OHM,
         "max_cell_current_a": MAX_CELL_CURRENT_A, "cutoff_v": CUTOFF_V,
