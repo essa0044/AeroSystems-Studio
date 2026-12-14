@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| 5.3 SysML v2 text exchange for the civilian systems bench | `sol-terra-validation` | `main` | new SysML exporter, tests and guide | in progress | 2026-12-14 |
 | 4.3 computed polar import formats with upstream evidence | `sol-terra-validation` | `main` | `polar_import.py`, polar import tests and guide, Aerodynamics polar file chooser only | in progress | 2026-12-14 |
 | SHELL-18 Windows source launcher and 1.7 local extracted-package verification | `sol-terra-validation` | `main` | `Launch Studio.cmd`, launcher tests and Windows download guide | in progress | 2026-12-14 |
 | 3.4 public measurements and independent held-out checks, including a second UIUC section | `sol-terra-validation` | `main` | `aero_lab.py` (section hold-out), dataset checks, registry, data guides and tests | in progress | 2026-12-14 |
