@@ -205,6 +205,8 @@ def read_uiuc_propeller(raw: bytes, name: str) -> PropellerTable:
         for field in fields:
             if not NUMBER.fullmatch(field):
                 fail(f"'{field[:20]}' is not a number", index)
+            if not isfinite(float(field)):
+                fail(f"'{field[:20]}' is too large to be a number", index)
         j, ct, cp, eta = (float(field) for field in fields)
         if j < 0:
             fail("the advance ratio J must not be negative", index)

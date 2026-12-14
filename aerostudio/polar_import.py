@@ -118,7 +118,7 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
         if "Calculated polar for:" in line:
             found["name"] = i
             airfoil = line.split("Calculated polar for:", 1)[1].strip()
-            if re.search(r"\d+ elements$", airfoil):
+            if re.search(r"(?<!\d)\d+ elements$", airfoil):  # one start per run of digits, not one per digit
                 _fail(name, i + 1, "a multi-element polar. Studio reads single-element airfoil polars.")
         elif line.lstrip().startswith("xtrf"):
             found["xtrf"] = i
@@ -133,7 +133,10 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
             reynolds = re.search(rf"Re\s*=\s*({NUMBER})\s*e\s*6", line)
             if reynolds is None:
                 _fail(name, i + 1, "no Reynolds number: expected 'Re = … e 6'.")
-            reynolds = float(round(_number(name, i + 1, "Re", reynolds.group(1)) * 1e6))
+            millions = _number(name, i + 1, "Re", reynolds.group(1))
+            if not isfinite(millions * 1e6):
+                _fail(name, i + 1, f"Re = {millions:g} e 6 is too large to be a Reynolds number.")
+            reynolds = float(round(millions * 1e6))
             if reynolds <= 0:
                 _fail(name, i + 1, "Re = 0, an inviscid polar. Studio compares viscous polars, which have a "
                                    "Reynolds number.")
