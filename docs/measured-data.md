@@ -242,5 +242,5 @@ The five files in [`examples/measured/`](../examples/measured/) are synthetic. T
 ## Not supported yet
 
 - **TecQuipment VDAS and Quanser exports** wait for vendor sample files, so that the readers can be tested against real exports rather than guessed layouts. A CSV export from either can already be read if its headers carry units.
-- **Imported data in other workspaces.** Only the Measured Battery Lab reads these files so far, and nothing resamples or aligns signals with different sample times.
+- **Imported data in other workspaces.** Three places read these files so far: the Measured Battery Lab (bench recordings), Survey flight (**Compare with flight log…** takes the position signals of a GPX, ULog or DataFlash file) and the endurance chain in Aerodynamics (**Fit to thrust-stand file…**). Nothing resamples or aligns signals with different sample times.
 - **Dates in CSV time columns.** A CSV time column must hold numbers. A column of dates or clock times is refused.
