@@ -1,10 +1,11 @@
 import math
+from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMessageBox, QSplitter, QVBoxLayout, QWidget)
+                               QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QMessageBox, QSplitter, QVBoxLayout, QWidget)
 
 from . import model, stability, stability_import
 from .library_panel import LibraryPanel
@@ -27,7 +28,8 @@ class NeutralPointDialog(QDialog):
         lines = [f"{result.tool} stability derivatives"
                  + (f" · configuration {result.title!r}" if result.title else "")
                  + (f" · run {result.run_case!r}" if result.run_case else ""),
-                 f"File {result.source_name} · SHA-256 {result.source_sha256[:12]}…",
+                 f"File {result.source_name}" + (f", result {result.result_number}" if result.result_number else "")
+                 + f" · SHA-256 {result.source_sha256[:12]}…",
                  f"{result.tool} {reference} {result.reference_x:g} · Sref {result.reference_area:g} · "
                  f"Cref {result.reference_chord:g} · Bref {result.reference_span:g}",
                  f"Mach {result.mach:g} · alpha {result.alpha_deg:g}° · beta {result.beta_deg:g}° · CL {result.cl:g} "
@@ -341,7 +343,10 @@ class Editor(QWidget):
         self.canvas.set_selected(self.current.id if self.current else "")
 
     def import_neutral_point(self, path=None):
-        """Configuration → Import neutral point…: read AVL or VSPAERO stability results and use their neutral point."""
+        """Configuration → Import neutral point…: read AVL or VSPAERO stability results and use their neutral point.
+
+        A file that holds several results, AVL outputs or VSPAERO cases, first asks which one to use; Cancel there
+        changes nothing. A file with one result goes straight to the dialog."""
         if self.project is None:
             return
         if path is None:
@@ -350,8 +355,19 @@ class Editor(QWidget):
                 "Stability results (*.st *.stab *.txt *.out *.dat);;All files (*)")
             if not path:
                 return
+        name = Path(path).name
         try:
-            result = stability_import.read_file(path)
+            raw = stability_import.read_bytes(path)
+            choices = stability_import.results(raw, name)
+            index = 0
+            if len(choices) > 1:
+                choice, chosen = QInputDialog.getItem(
+                    self, "Import neutral point", f"{name} holds {len(choices)} results. Choose the one to use:",
+                    list(choices), 0, False)
+                if not chosen:
+                    return
+                index = choices.index(choice)
+            result = stability_import.read_stability(raw, name, index)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Import neutral point", str(exc))
             return

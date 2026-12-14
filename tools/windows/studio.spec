@@ -9,6 +9,7 @@ from PyInstaller.utils.hooks import collect_delvewheel_libs_directory, get_packa
 spec_dir = Path(SPECPATH)
 root = spec_dir.parents[1]
 jsbsim_dir = Path(get_package_paths("jsbsim")[1])
+# The bundle keeps the repository's layout, where aerostudio/resources.py looks first (sys._MEIPASS).
 # "docs" carries third-party-notices.md and "aerostudio/data" carries uiuc_e387/ with its GPL and
 # UIUC terms, so the notices and the airfoil data travel together.
 datas = [

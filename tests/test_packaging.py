@@ -5,6 +5,9 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from aerostudio import resources
+from aerostudio.guides import GUIDES
+
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 PIN = re.compile(r"(?P<name>[A-Za-z0-9_.-]+)==(?P<version>[\d.]+)")
@@ -63,6 +66,21 @@ class PackagingTests(unittest.TestCase):
                 self.assertTrue([p for p in package.glob(pattern) if p.is_file()])
         self.assertTrue((package / "data" / "equipment.json").is_file())
         self.assertTrue((package / "assets" / "check.svg").is_file())
+
+    def test_the_wheel_ships_the_guides_and_examples_where_resources_looks(self):
+        # pip installs packages only, so docs/ and examples/ travel as aerostudio._docs and aerostudio._examples
+        # and LICENSE in the wheel's .dist-info/licenses (review finding SHELL-08)
+        setuptools = PROJECT["tool"]["setuptools"]
+        folders = setuptools["package-dir"]
+        self.assertEqual(folders, {f"aerostudio.{package}": folder for folder, package in resources.PACKAGED.items()})
+        self.assertLessEqual(set(folders), set(setuptools["packages"]))
+        shipped = {path.relative_to(ROOT).as_posix()
+                   for package, folder in folders.items() for pattern in setuptools["package-data"][package]
+                   for path in (ROOT / folder).glob(pattern) if path.is_file()}
+        self.assertLessEqual({f"docs/{file}" for file in GUIDES.values()}, shipped)
+        self.assertLessEqual({"examples/battery-temperature-bench.json", "examples/measured/bench-discharge.csv"},
+                             shipped)
+        self.assertEqual(PROJECT["project"]["license-files"], ["LICENSE"])
 
 
 if __name__ == "__main__":

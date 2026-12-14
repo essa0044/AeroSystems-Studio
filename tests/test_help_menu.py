@@ -1,16 +1,21 @@
 import os
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QTimer, Qt, QUrl
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from aerostudio import __version__
+from aerostudio import __version__, resources
 from aerostudio.guides import Guides
 from aerostudio.window import Studio
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class HelpMenuTests(unittest.TestCase):
@@ -69,3 +74,34 @@ class HelpMenuTests(unittest.TestCase):
         QTimer.singleShot(0, capture)
         self.window.open_guides()
         self.assertEqual(observed, ["Survey flight"])
+
+    def test_guide_links_resolve_where_a_wheel_installs_them(self):
+        # A wheel keeps docs/ and examples/ inside the package (pyproject.toml), so a guide's links resolve
+        # through aerostudio.resources, not beside the guide's file (review finding SHELL-08)
+        site = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        package, licences = site / "aerostudio", site / "aerosystems_studio-1.0.dist-info" / "licenses"
+        copies = {"docs/model-evidence.md": package / "_docs" / "model-evidence.md",
+                  "examples/two-bus-survey.json": package / "_examples" / "two-bus-survey.json",
+                  "aerostudio/model.py": package / "model.py", "LICENSE": licences / "LICENSE"}
+        for name, copy in copies.items():
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, copy)
+        with (patch.object(resources, "ROOT", site), patch.object(resources, "PACKAGE", package),
+              patch.object(resources, "checkout", return_value=False),
+              patch.object(resources, "licences", return_value=licences)):
+            guide = Guides("Model evidence", self.window)
+            self.addCleanup(guide.deleteLater)
+            self.assertEqual(guide.current, copies["docs/model-evidence.md"])
+            for link, name in (("../examples/two-bus-survey.json", "examples/two-bus-survey.json"),
+                               ("../aerostudio/model.py", "aerostudio/model.py"), ("../LICENSE", "LICENSE")):
+                with self.subTest(link=link):
+                    guide.follow(QUrl(link))
+                    self.assertEqual(guide.current, copies[name])
+                    first_line = copies[name].read_text(encoding="utf-8").splitlines()[0]
+                    self.assertEqual(guide.reader.toPlainText().splitlines()[0], first_line)
+                    guide.go_back()
+                    self.assertEqual(guide.current, copies["docs/model-evidence.md"])
+            guide.follow(QUrl("../tests/data/pyulog/LICENSE"))  # the wheel leaves out the tests
+            self.assertEqual(guide.reader.toPlainText(),
+                             "tests/data/pyulog/LICENSE is not installed with this copy of AeroSystems Studio.")
+            self.assertEqual(guide.current, copies["docs/model-evidence.md"])

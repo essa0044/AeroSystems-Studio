@@ -80,3 +80,61 @@ jobs:
         run: |
           python -X faulthandler -m coverage run tests/run_desktop_suite.py
           python -m coverage report
+  # Build the wheel and install it in a fresh virtual environment. Then, from outside the checkout, open every
+  # guide and its local links, the cold-battery example and the dataset check (review finding SHELL-08).
+  wheel:
+    runs-on: ubuntu-24.04
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
+      - name: Build the wheel and install it in a fresh virtual environment
+        run: |
+          python -m pip wheel --no-deps -w "$RUNNER_TEMP/wheel" .
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install "$RUNNER_TEMP"/wheel/*.whl
+      - name: Open the guides, their links and the example from the installed wheel
+        working-directory: ${{ runner.temp }}
+        timeout-minutes: 5
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -X faulthandler - <<'EOF'
+          import posixpath
+          import re
+
+          from PySide6.QtCore import QThreadPool, QUrl
+          from PySide6.QtWidgets import QApplication
+
+          from aerostudio import resources
+          from aerostudio.guides import GUIDES, Guides
+          from aerostudio.window import Studio
+
+          app = QApplication([])
+          site = resources.PACKAGE.parent
+          assert not resources.checkout(), f"{site} is a source checkout, not an installed wheel"
+          guide, links = Guides(next(iter(GUIDES))), 0
+          for title, file in GUIDES.items():
+              guide.open_topic(title)
+              source = guide.current
+              assert source == resources.path(f"docs/{file}") and source.is_relative_to(site), (title, source)
+              for link in re.findall(r"\]\(([^)#\s]+)", source.read_text(encoding="utf-8")):
+                  if "://" in link or link.startswith("mailto:"):
+                      continue
+                  name, links = posixpath.normpath(posixpath.join("docs", link)), links + 1
+                  guide.open_topic(title)
+                  guide.follow(QUrl(link))
+                  if name.startswith("tests/"):  # the wheel leaves out the tests
+                      assert guide.reader.toPlainText().endswith(" is not installed with this copy of AeroSystems Studio.")
+                  else:
+                      assert guide.current == resources.path(name) and guide.current.is_relative_to(site), (title, link)
+          window = Studio()
+          window.start_experiment("cold")  # reads examples/battery-temperature-bench.json
+          assert window.project.scenario.ambient_c == 0 and window.current_workspace.key == "loads"
+          QThreadPool.globalInstance().waitForDone()
+          print(f"{len(GUIDES)} guides, their {links} local links, {window.project.name!r} and {resources.path('LICENSE')}"
+                f" resolve in {site}")
+          EOF
+          "$RUNNER_TEMP/venv/bin/python" -m aerostudio.datasets

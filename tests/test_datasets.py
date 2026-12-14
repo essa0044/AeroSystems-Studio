@@ -14,7 +14,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from aerostudio import datasets
+from aerostudio import datasets, resources
 from aerostudio.workspaces import WORKSPACES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -203,6 +203,20 @@ class RegistryTests(unittest.TestCase):
         self.assertIn('"aerostudio/data"', spec)
         self.assertEqual(datasets.REGISTRY.parent, ROOT / "aerostudio" / "data")
 
+
+    def test_files_an_installation_leaves_out_are_reported_not_failed(self):
+        # Outside a source checkout, as in a wheel, tests/data is not installed (review finding SHELL-08)
+        with mock.patch.object(resources, "checkout", return_value=False):
+            mismatches = datasets.verify()
+            output = io.StringIO()
+            with redirect_stdout(output):
+                status = datasets.main([])
+        self.assertTrue(mismatches)
+        for mismatch in mismatches:
+            self.assertEqual(mismatch.found, datasets.NOT_INSTALLED)
+            self.assertTrue(mismatch.location.startswith("tests/data/"), mismatch)
+        self.assertEqual(status, 0, output.getvalue())
+        self.assertIn(f"found {datasets.NOT_INSTALLED}", output.getvalue())
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,9 +17,10 @@ from math import isfinite, log10
 from pathlib import Path
 from typing import Callable, NamedTuple
 
+from . import resources
 from .workspaces import START_WORKSPACE, WORKSPACES
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = resources.ROOT
 REGISTRY = Path(__file__).with_name("data") / "registry.json"
 FORMAT = "aerostudio.dataset-registry.v1"
 NOTICES = "docs/third-party-notices.md"
@@ -43,6 +44,10 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 ENTRY_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
+# What verify() finds for a file that this installation leaves out, such as tests/data in a wheel
+NOT_INSTALLED = "not installed"
+
+
 class RegistryError(ValueError):
     """A malformed registry; the message starts with the entry id and names the field."""
 
@@ -51,7 +56,7 @@ class Mismatch(NamedTuple):
     entry: str
     location: str  # a repository path, or a code location
     expected: str
-    found: str  # the file's SHA-256, or "missing"
+    found: str  # the file's SHA-256, "missing", or NOT_INSTALLED
 
 
 class Method(NamedTuple):
@@ -243,9 +248,11 @@ def _resolve(code):
     return getattr(importlib.import_module(module), name)
 
 
-def verify(entries=None, root: Path = ROOT) -> list[Mismatch]:
+def verify(entries=None, root: Path | None = None) -> list[Mismatch]:
     """Hash every registered file and resolve every code location; return the mismatches.
 
+    Without a root folder, files are found through aerostudio.resources, and one that this installation leaves
+    out is found NOT_INSTALLED (review finding SHELL-08).
     A checkout that turned the committed LF line endings into CRLF still matches; tests/test_licence.py
     checks the UIUC files byte for byte.
     """
@@ -259,9 +266,10 @@ def verify(entries=None, root: Path = ROOT) -> list[Mismatch]:
                     mismatches.append(Mismatch(item["id"], file["code"], "defined", "missing"))
                 continue
             try:
-                raw = (Path(root) / file["path"]).read_bytes()
-            except OSError:
-                mismatches.append(Mismatch(item["id"], file["path"], file["sha256"], "missing"))
+                raw = (resources.path(file["path"]) if root is None else Path(root) / file["path"]).read_bytes()
+            except OSError as error:
+                found = NOT_INSTALLED if isinstance(error, resources.NotInstalled) else "missing"
+                mismatches.append(Mismatch(item["id"], file["path"], file["sha256"], found))
                 continue
             found = hashlib.sha256(raw).hexdigest()
             if file["sha256"] not in (found, hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()):
@@ -371,11 +379,12 @@ def main(argv=None) -> int:
         print(markdown_table(entries))
         return 0
     mismatches = verify(entries)
-    failures = len(mismatches)
+    failures = sum(mismatch.found != NOT_INSTALLED for mismatch in mismatches)  # what is left out is reported
     print(f"{'Dataset':<22}{'Evidence':<14}{'Files':>5}  Hashes")
     for item in entries:
         own = [mismatch for mismatch in mismatches if mismatch.entry == item["id"]]
-        print(f"{item['id']:<22}{item['evidence']:<14}{len(item['files']):>5}  {'ok' if not own else 'MISMATCH'}")
+        status = "ok" if not own else NOT_INSTALLED if {m.found for m in own} == {NOT_INSTALLED} else "MISMATCH"
+        print(f"{item['id']:<22}{item['evidence']:<14}{len(item['files']):>5}  {status}")
         for mismatch in own:
             print(f"    {mismatch.location}: expected {mismatch.expected}, found {mismatch.found}")
         if item["withheld"] is None:

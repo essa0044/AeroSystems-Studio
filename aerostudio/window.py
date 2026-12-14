@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, Q
                                QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from . import __version__, model
+from . import __version__, model, resources
 from .architecture import ArchitecturePanel
 from .aero_lab_panel import AeroLabPanel
 from .editor import Editor
@@ -19,7 +19,7 @@ from .prediction_panel import PredictionPanel
 from .reconciliation_panel import ReconciliationPanel
 from .survey_panel import SurveyPanel
 from .science import ModelInspector
-from .guides import Guides, ROOT
+from .guides import Guides
 from .help_menu import install_help_menu
 from .library_panel import LibraryPanel
 from .load_panel import LoadPanel
@@ -212,7 +212,7 @@ class Studio(QMainWindow):
             self.survey.start_crosswind_experiment()
         elif key == "cold":
             if self.confirm_changes():
-                project = model.load_project(ROOT / "examples" / "battery-temperature-bench.json")
+                project = model.load_project(resources.path("examples/battery-temperature-bench.json"))
                 project.scenario.ambient_c = 0
                 self.bind(project)
                 self.show_workspace("loads")
@@ -301,13 +301,15 @@ class Studio(QMainWindow):
             self.open_project(Path(path))
 
     def open_project(self, path):
+        """Ask about unsaved changes, then read the chosen file, so a project just saved over it opens as saved."""
+        if not self.confirm_changes():
+            return
         try:
             project = model.load_project(path)
         except (ValueError, OSError) as exc:
             warn(self, "Open failed", str(exc))
             return
-        if self.confirm_changes():
-            self.bind(project, Path(path))
+        self.bind(project, Path(path))
 
     def save(self, checked=False, *, choose=False):
         self.editor.commit_pending()
