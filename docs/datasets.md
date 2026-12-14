@@ -45,9 +45,9 @@ Evidence is `measured` for recordings, `manufacturer` for published ratings, `ca
 
 ## Workspaces without a measured comparison
 
-A workspace has a measured comparison when a dataset with `measured` evidence and a withheld condition lists it. Today that is Aerodynamics, through the E387 polars and the NASA cell in the endurance chain, and Measured battery. These workspaces have none yet: **Configuration**, **Architecture**, **Systems lab**, **Trainer flight**, **Survey flight**, **Equipment library**, **Trade studies**, **Structures**, **Uncertainty**, **Electrical loads**, **DC feeder** and **Predictions**.
+A workspace has a measured comparison when a dataset with `measured` evidence and a withheld condition lists it. Today that is Aerodynamics, through the E387 polars and the NASA cell in the endurance chain, and Measured battery. These workspaces have none yet: **Configuration**, **Architecture**, **Systems lab**, **Trainer flight**, **Survey flight**, **Equipment library**, **Trade studies**, **Structures**, **Uncertainty**, **Electrical loads**, **DC feeder**, **Predictions** and **Reconciliation**.
 
-Systems lab, Electrical loads, Trade studies and Uncertainty report errors against manufacturer ratings withheld from the battery fits, not against measurements. Survey flight compares a flight log with its plan, Trade studies compares bench CSV files and Predictions compares measurements with a frozen prediction, but Studio bundles no measured data for any of them.
+Systems lab, Electrical loads, Trade studies and Uncertainty report errors against manufacturer ratings withheld from the battery fits, not against measurements. Survey flight compares a flight log with its plan, Trade studies compares bench CSV files, Predictions compares measurements with a frozen prediction and Reconciliation compares them across test conditions, but Studio bundles no measured data for any of them.
 
 ## Wanted datasets
 

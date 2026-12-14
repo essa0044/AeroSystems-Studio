@@ -16,6 +16,7 @@ from .feeder_panel import FeederPanel
 from .home_panel import HomePanel
 from .measured_battery_panel import MeasuredBatteryPanel
 from .prediction_panel import PredictionPanel
+from .reconciliation_panel import ReconciliationPanel
 from .survey_panel import SurveyPanel
 from .science import ModelInspector
 from .guides import Guides, ROOT
@@ -135,6 +136,7 @@ class Studio(QMainWindow):
         self.feeder = FeederPanel()
         self.measured_battery = MeasuredBatteryPanel(self)
         self.predictions = PredictionPanel()
+        self.reconciliation = ReconciliationPanel()
         self._workspace_by_panel = {}
         for workspace in WORKSPACES:
             panel = getattr(self, workspace.panel)
@@ -327,7 +329,9 @@ class Studio(QMainWindow):
         return True
 
     def closeEvent(self, event):
-        if self.confirm_changes():
+        # Report text lives only in reconciliation bundles, so the Reconciliation workspace asks about it as well
+        if self.confirm_changes() and self.reconciliation.confirm_report():
+            self.reconciliation.stop_work()  # its re-runs and bundle checks must not outlive the window
             event.accept()
         else:
             event.ignore()

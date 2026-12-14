@@ -98,5 +98,10 @@ WORKSPACES = (
         "Freeze a prediction before a test, then compare measurements with it",
         guide_topic="Prediction records", identity="Evidence   /   Prediction records",
     ),
+    Workspace(
+        "reconciliation", "reconciliation", "ENGINEERING", "Reconciliation", "Reconciliation report",
+        "Compare measurements with predictions across test conditions and report the differences",
+        guide_topic="Reconciliation report", identity="Evidence   /   Reconciliation report",
+    ),
 )
 WORKSPACES_BY_KEY = {workspace.key: workspace for workspace in WORKSPACES}

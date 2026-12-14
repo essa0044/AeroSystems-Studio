@@ -18,6 +18,7 @@ GUIDES = {
     "Start a study": "workbench-guide.md",
     "Systems uncertainty": "uncertainty.md",
     "Prediction records": "prediction-records.md",
+    "Reconciliation report": "reconciliation-report.md",
     "Electrical loads": "electrical-loads.md",
     "Battery performance": "battery-data.md",
     "Model evidence": "model-evidence.md",

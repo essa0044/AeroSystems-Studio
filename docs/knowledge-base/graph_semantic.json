@@ -124,7 +124,7 @@
    "type": "concept",
    "path": "",
    "line": 0,
-   "summary": "15 named workspaces (key, panel attr, group, guide topic, saveable, inspector mode); CLI --workspace uses keys"
+   "summary": "16 named workspaces (key, panel attr, group, guide topic, saveable, inspector mode); CLI --workspace uses keys"
   },
   {
    "id": "concept:qrunnable-worker",
@@ -243,7 +243,7 @@
    "type": "roadmap",
    "path": "",
    "line": 0,
-   "summary": "Roadmap 3.3: Reconciliation report (pred-vs-measured, bias/RMSE, HTML/PDF). Core and headless check on main (499fb55..d2c2673); workspace next. Status: docs/roadmap.md"
+   "summary": "Roadmap 3.3: Reconciliation report (pred-vs-measured, bias/RMSE, HTML/PDF). Core and headless check on main (499fb55..d2c2673); the Reconciliation workspace (reconciliation_panel) adds the chart, HTML/PDF exports and bundle open and check. Status: docs/roadmap.md"
   },
   {
    "id": "item:3.4",
@@ -782,6 +782,20 @@
    "type": "method",
    "path": "aerostudio/prediction_panel.py",
    "line": 45,
+   "summary": "QRunnable.run on QThreadPool worker thread"
+  },
+  {
+   "id": "concept:reconciliation-bundle",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "aerostudio.reconciliation.v1 ZIP: reconciliation.json (report + report_sha256) and records/Cn.json byte for byte; no signature; python -m aerostudio.reconciliation exits 0/1/2"
+  },
+  {
+   "id": "fn:aerostudio.reconciliation_panel._Job.run",
+   "type": "method",
+   "path": "aerostudio/reconciliation_panel.py",
+   "line": 296,
    "summary": "QRunnable.run on QThreadPool worker thread"
   }
  ],
@@ -1615,6 +1629,56 @@
    "from": "doc:docs/datasets.md",
    "to": "mod:aerostudio.datasets",
    "rel": "documents"
+  },
+  {
+   "from": "concept:qrunnable-worker",
+   "to": "cls:aerostudio.reconciliation_panel._Job",
+   "rel": "depends_on"
+  },
+  {
+   "from": "doc:docs/reconciliation-report.md",
+   "to": "concept:reconciliation-bundle",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/reconciliation-report.md",
+   "to": "mod:aerostudio.reconciliation",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/reconciliation-report.md",
+   "to": "mod:aerostudio.reconciliation_panel",
+   "rel": "documents"
+  },
+  {
+   "from": "fn:aerostudio.reconciliation.write_bundle",
+   "to": "concept:reconciliation-bundle",
+   "rel": "writes"
+  },
+  {
+   "from": "fn:aerostudio.reconciliation_panel._Job.run",
+   "to": "fn:aerostudio.reconciliation.rerun_condition",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.reconciliation_panel._Job.run",
+   "to": "fn:aerostudio.reconciliation.check_bundle",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.window.Studio.closeEvent",
+   "to": "fn:aerostudio.reconciliation_panel.ReconciliationPanel.confirm_report",
+   "rel": "calls"
+  },
+  {
+   "from": "fn:aerostudio.window.Studio.closeEvent",
+   "to": "fn:aerostudio.reconciliation_panel.ReconciliationPanel.stop_work",
+   "rel": "calls"
+  },
+  {
+   "from": "mod:aerostudio.reconciliation_panel",
+   "to": "item:3.3",
+   "rel": "implements"
   }
  ]
 }

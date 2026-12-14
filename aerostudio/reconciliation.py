@@ -26,7 +26,7 @@ import struct
 import sys
 import time
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import __version__, atomic_file, model, predictions, studies, uncertainty
@@ -623,6 +623,16 @@ def build_report(title, conditions, text=None, reruns=None) -> Report:
                   current_versions())
 
 
+def with_text(report: Report, title, text) -> Report:
+    """The report with another title and student text, stored as build_report() stores them, and the same results.
+
+    Nothing is recomputed, so the Reconciliation workspace can follow typing, and a report that check_bundle()
+    recomputed keeps the results of the re-runs it made.
+    """
+    title = title.strip() if isinstance(title, str) else ""
+    return replace(report, title=title or DEFAULT_TITLE, text=_report_text(text, report.results))
+
+
 # Display text shared by the panel, the HTML and the headless check
 
 def outcome_title(key) -> str:
@@ -861,6 +871,13 @@ def measurement_cells(report, rows=None) -> list[tuple[str, ...]]:
     return cells
 
 
+def measurement_notes(report, rows=None) -> list[str]:
+    """Each measurement's compare() note, such as how a time-to-empty band was formed, as "C1 measurement 1: …"."""
+    rows = rows if rows is not None else comparisons(report)
+    return [f"{entry['condition']} measurement {entry['number']}: {rows[entry['condition'], entry['number']].note}"
+            for entry in report.results["measurements"] if rows[entry["condition"], entry["number"]].note]
+
+
 def chart_points(report, key) -> list[tuple[str, float, float, float, float]]:
     """(condition, measured, p05, p50, p95) for each scored counted measurement of an outcome."""
     rows = comparisons(report)
@@ -883,6 +900,24 @@ def chart_description(report, key) -> str:
 
 def _ranges_of(points) -> str:
     return _ranges([int(point[0][1:]) for point in points])
+
+
+def chart_caption(report, key) -> str | None:
+    """The conditions an outcome's predicted-versus-measured chart leaves out, each with why, such as "Left out: C1
+    (after scenario end); C3–C4 (no time to empty measured).", or None when it plots every condition."""
+    counted = {entry["condition"]: entry for entry in report.results["measurements"]
+               if entry["outcome"] == key and entry["superseded_by"] is None}
+    reasons = {}
+    for condition in report.conditions:
+        entry = counted.get(condition.id)
+        if entry is not None and entry["error"] is not None:
+            continue  # plotted
+        reason = (f"no {_lower(OUTCOMES[key][0])} measured" if entry is None
+                  else _lower(entry["status"]))  # "after scenario end" or "not predicted", as compare() places it
+        reasons.setdefault(reason, []).append(int(condition.id[1:]))
+    if not reasons:
+        return None
+    return "Left out: " + "; ".join(f"{_ranges(numbers)} ({reason})" for reason, numbers in reasons.items()) + "."
 
 
 def supporting_files(report) -> list[str]:
@@ -952,6 +987,15 @@ def condition_rows(report) -> list[tuple[str, ...]]:
             for condition in report.conditions]
 
 
+def withheld_cells(entry) -> list[tuple[str, ...]]:
+    """Each withheld condition with its error, the bias from the other conditions and its error after correcting by
+    that bias, as report_html() shows them under the outcome's chart. Empty below 2 scored conditions."""
+    unit = OUTCOMES[entry["outcome"]][1]
+    return [(item["condition"], f"{_signed(item['error'])} {unit}",
+             f"{_signed(_shown(entry, item['others_bias']))} {unit}",
+             f"{_signed(_shown(entry, item['corrected']))} {unit}") for item in entry["withheld"] or ()]
+
+
 def difference_rows(report) -> list[tuple[str, ...]]:
     rows = []
     for entry in report.results["outcomes"]:
@@ -990,20 +1034,16 @@ def report_html(report: Report, charts=None) -> str:
     for entry in report.results["outcomes"]:
         if not entry["n"]:
             continue
-        key, unit = entry["outcome"], OUTCOMES[entry["outcome"]][1]
+        key = entry["outcome"]
         parts.append(f"<h3>{_cell(outcome_title(key))}</h3>")
         png = charts.get(key)
         if png:
             parts.append(f'<p><img src="data:image/png;base64,{base64.b64encode(png).decode("ascii")}" width="640" '
                          f'alt="{html.escape(chart_description(report, key), quote=True)}"></p>')
         if entry["withheld"]:
-            parts.append(_table(WITHHELD_HEADERS, [
-                (item["condition"], f"{_signed(item['error'])} {unit}",
-                 f"{_signed(_shown(entry, item['others_bias']))} {unit}",
-                 f"{_signed(_shown(entry, item['corrected']))} {unit}") for item in entry["withheld"]]))
+            parts.append(_table(WITHHELD_HEADERS, withheld_cells(entry)))
     rows = comparisons(report)
-    notes = [f"{entry['condition']} measurement {entry['number']}: {rows[entry['condition'], entry['number']].note}"
-             for entry in report.results["measurements"] if rows[entry["condition"], entry["number"]].note]
+    notes = measurement_notes(report, rows)
     parts += ["<h2>Counted and superseded measurements</h2>",
               _table(MEASUREMENT_HEADERS, measurement_cells(report, rows))]
     if notes:
@@ -1580,7 +1620,7 @@ def _stored_statuses(results) -> dict:
             if isinstance(entry, dict) and isinstance(entry.get("id"), str)} if isinstance(conditions, list) else {}
 
 
-def check_bundle(bundle: Bundle, rerun=True) -> Check:
+def check_bundle(bundle: Bundle, rerun=True, *, reruns=None) -> Check:
     """Verify the records against the index and recompute every result, re-running each ensemble.
 
     A condition re-run here that does not reproduce its record is a difference. One this Studio cannot re-run, such
@@ -1590,6 +1630,11 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
     hold what such a Studio stores, its reasons and no input ranking from it, and anything else is a difference.
     With the exporter's versions equal to this Studio's, "not run" is itself a difference, as the exporter would
     have re-run it too. Pure Python: the panel can run it in a worker.
+
+    Re-runs, when given, map prediction SHA-256 to what rerun_condition() gave for this bundle's records, as
+    rerun_all() returns them. The check uses them in place of rerun and re-runs any condition they leave out, so the
+    Reconciliation workspace, which re-runs one condition at a time so that it can stop between them, re-runs none
+    twice.
     """
     stored = bundle.index["report"]
     found, unchecked = [], []
@@ -1603,7 +1648,12 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
     expected = numbered([(item.name, item.raw, item.record) for item in conditions])
     if [item.record.prediction_sha256 for item in expected] != [item.record.prediction_sha256 for item in conditions]:
         found.append("The conditions are not numbered in order of prediction time, as Studio numbers them.")
-    if rerun:
+    if reruns is not None:
+        made, reruns = reruns, {}
+        for item in conditions:  # in condition order, as rerun_all() re-runs them
+            key = item.record.prediction_sha256
+            reruns[key] = made[key] if key in made else rerun_condition(item.record)
+    elif rerun:
         reruns = rerun_all(conditions)
     else:
         reruns = {item.record.prediction_sha256: Rerun("not checked", "The ensembles were not re-run.")

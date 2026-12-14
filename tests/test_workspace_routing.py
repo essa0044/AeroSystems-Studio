@@ -35,6 +35,7 @@ class WorkspaceRoutingTests(unittest.TestCase):
             ("Uncertainty", "uncertainty", "uncertainty", None, False, "Systems uncertainty"),
             ("Measured battery", "measured-battery", "measured_battery", None, False, "Measured battery lab"),
             ("Predictions", "predictions", "predictions", None, False, "Prediction records"),
+            ("Reconciliation", "reconciliation", "reconciliation", None, False, "Reconciliation report"),
         )
         self.assertEqual(list(window.nav_by_key), [row[1] for row in expected])
         for label, key, attr, mode, can_save, guide in expected:

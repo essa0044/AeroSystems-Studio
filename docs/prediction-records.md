@@ -30,6 +30,8 @@ An attached measurement is permanent. To correct one, attach a new measurement a
 - A record without a connected battery accepts only peak bay temperature and unserved energy.
 - The bands show the spread of the model under the assumed input ranges, not a confidence interval. A value inside the band does not validate the model, and a value outside it does not identify the wrong input. Use the sensitivity ranking in **Uncertainty** to choose what to measure next.
 
+To compare measurements with predictions across several test conditions, one record for each, add the records to a report in the **Reconciliation** workspace. [Reconciliation report](reconciliation-report.md)
+
 ## What a record shows
 
 The SHA-256 detects any change to the frozen prediction: the aircraft, the settings, the input ranges, the bands or the hypothesis. It is not a signature, because anyone can edit a file and recompute the hash. It shows that a prediction came first only when it matches a hash that was submitted before the test. Times come from the computer's clock.
