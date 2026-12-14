@@ -1,0 +1,251 @@
+{
+  "format": "aerostudio.dataset-registry.v1",
+  "datasets": [
+    {
+      "id": "uiuc-e387",
+      "title": "UIUC E387 wind-tunnel polars",
+      "subject": "Eppler E387 airfoil, UIUC model (C) built by J. Robertson, clean",
+      "evidence": "measured",
+      "files": [
+        {"path": "aerostudio/data/uiuc_e387/E387C.DRG", "sha256": "16a30226146ed17f3e3fe4e1da0a09266e54bb891d2347be7b8823558c492bfe", "role": "data"},
+        {"path": "aerostudio/data/uiuc_e387/GPL.TXT", "sha256": "ac88d8b5251b5b4e8340aad3abfc9eb01e91ce4d8564c4b883047d9b23e601b2", "role": "terms"},
+        {"path": "aerostudio/data/uiuc_e387/MANIFEST.TXT", "sha256": "51147d48fea1bb6a4840bfb14540576fca48d2b45a1f7fe91c4be0909c93c60f", "role": "terms"},
+        {"path": "aerostudio/data/uiuc_e387/README03.TXT", "sha256": "ba3665c95507cde1d80ad605ffeb88fac8afb702e94f5449421da02d92697b42", "role": "terms"}
+      ],
+      "source": {
+        "urls": ["https://m-selig.ae.illinois.edu/pd.html"],
+        "citation": "UIUC Low-Speed Airfoil Test Program: Christopher A. Lyon, Andy P. Broeren, Philippe Giguère, Ashok Gopalarathnam and Michael S. Selig, Summary of Low-Speed Airfoil Data, volume 3. E387C.DRG and the archive's three notices, unchanged."
+      },
+      "terms": {
+        "summary": "GPL version 2 and the UIUC conditions on attribution, copying and distribution; keep the measurements and all three notices unchanged",
+        "notice": "docs/third-party-notices.md#wind-tunnel-measurements"
+      },
+      "quantities": [
+        {"name": "Reynolds number, run average", "unit": "1"},
+        {"name": "angle of attack", "unit": "°"},
+        {"name": "section lift coefficient c_l", "unit": "1"},
+        {"name": "section drag coefficient c_d, mean of four spanwise wake surveys", "unit": "1"},
+        {"name": "spanwise wake-survey drag coefficients", "unit": "1"}
+      ],
+      "workspaces": ["Aerodynamics"],
+      "range": "Five runs at Re 59,885, 99,744, 199,604, 299,856 and 458,992, each from about −4° to its last measured angle (10.26° to 11.27°). The lab interpolates in angle and in log Reynolds number and never extrapolates; lift still rises at every run's last angle, so the data stop short of stall.",
+      "withheld": [
+        {
+          "condition": "Re 199,604 run withheld: c_l at α 4.15° interpolated from the other four runs, against the measured 0.779",
+          "function": "aerostudio.aero_lab_panel.holdout_check",
+          "inputs": {"reynolds": 199604, "alpha_deg": 4.15},
+          "statistic": "cl_relative_error_percent",
+          "error": -0.67,
+          "unit": "%",
+          "precision": 0.01
+        },
+        {
+          "condition": "Re 199,604 run withheld: c_d at α 4.15° interpolated from the other four runs, against the measured 0.0141",
+          "function": "aerostudio.aero_lab_panel.holdout_check",
+          "inputs": {"reynolds": 199604, "alpha_deg": 4.15},
+          "statistic": "cd_relative_error_percent",
+          "error": 10.91,
+          "unit": "%",
+          "precision": 0.01
+        }
+      ]
+    },
+    {
+      "id": "nasa-rw3",
+      "title": "NASA RW3 cell discharges",
+      "subject": "Lithium-ion cell RW3 (room-temperature random walk), reference discharges at steps 3, 5 and 945",
+      "evidence": "measured",
+      "files": [
+        {"path": "aerostudio/data/measured-battery-reference.csv", "sha256": "026a2e18fcac2e761143caa2b0653bd90afdaab147f7f6e2e3eea89d15ffe769", "role": "data"}
+      ],
+      "source": {
+        "urls": [
+          "https://data.nasa.gov/dataset/randomized-battery-usage-2-room-temperature-random-walk",
+          "https://doi.org/10.36001/phmconf.2014.v6i1.2490"
+        ],
+        "citation": "NASA Ames Research Center's Randomized Battery Usage Data Set, Part 2, by Brian Bole, Chetan S. Kulkarni and Matthew Daigle. Steps 3, 5 and 945 of cell RW3, with time from each run's first loaded sample; archive checksums in docs/measured-battery-lab.md#archive-provenance-and-reuse."
+      },
+      "terms": {
+        "summary": "Public data; the NASA catalog links to the U.S. government works policy",
+        "notice": "docs/third-party-notices.md#battery-discharge-measurements"
+      },
+      "quantities": [
+        {"name": "elapsed loaded time", "unit": "s"},
+        {"name": "terminal voltage", "unit": "V"},
+        {"name": "discharge current", "unit": "A"},
+        {"name": "cell-sensor temperature", "unit": "°C"}
+      ],
+      "workspaces": ["Aerodynamics", "Measured battery"],
+      "range": "One cell, full-charge starts, 0.999 to 1.005 A constant discharge to the 3.20 V cutoff, cell sensor 20.3 to 25.6 °C, 0 to 7,233 s of loaded time. A same-cell baseline on elapsed time, with no extrapolation and no current, temperature or ageing adjustment; one held-out run cannot give a prediction interval.",
+      "withheld": [
+        {
+          "condition": "Step 945, the first reference discharge after 50 random-walk cycles, predicted from step 3",
+          "function": "aerostudio.measured_battery.compare",
+          "inputs": {"baseline_run": "3", "measured_run": "945"},
+          "statistic": "cutoff_error_s",
+          "error": 235.99,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Step 945, the first reference discharge after 50 random-walk cycles, predicted from step 3",
+          "function": "aerostudio.measured_battery.compare",
+          "inputs": {"baseline_run": "3", "measured_run": "945"},
+          "statistic": "voltage_rmse_mv",
+          "error": 31.8,
+          "unit": "mV",
+          "precision": 0.1
+        },
+        {
+          "condition": "Step 5, the initial repeat, predicted from step 3",
+          "function": "aerostudio.measured_battery.compare",
+          "inputs": {"baseline_run": "3", "measured_run": "5"},
+          "statistic": "cutoff_error_s",
+          "error": 21.51,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Step 5, the initial repeat, predicted from step 3",
+          "function": "aerostudio.measured_battery.compare",
+          "inputs": {"baseline_run": "3", "measured_run": "5"},
+          "statistic": "voltage_rmse_mv",
+          "error": 4.4,
+          "unit": "mV",
+          "precision": 0.1
+        }
+      ]
+    },
+    {
+      "id": "agm-battery-ratings",
+      "title": "AGM pack discharge ratings",
+      "subject": "Victron Super Cycle 15, 25 and 38 Ah and CSPower CS12-15 12 V AGM packs",
+      "evidence": "manufacturer",
+      "files": [
+        {"code": "aerostudio.battery:BATTERY_PROFILES", "role": "data"}
+      ],
+      "source": {
+        "urls": [
+          "https://www.victronenergy.com/upload/documents/Datasheet-AGM-Super-Cycle-battery-EN.pdf",
+          "https://www.cspbattery.com/uploads/CSPower-CS12-15-Durable-VRLA-AGM-Battery.pdf",
+          "https://www.cspbattery.com/cspower-cs12-15-durable-vrla-agm-battery-product/"
+        ],
+        "citation": "Victron Super Cycle datasheet, specifications table; CSPower CS12-15 datasheet, p. 1, the 1.80 V-per-cell constant-current row; CSPower CS12-15 product page, the 10-hour temperature factors. Transcribed and compared in docs/battery-data.md."
+      },
+      "terms": {
+        "summary": "Ratings quoted with citations from the manufacturers' datasheets; no manufacturer file is redistributed",
+        "notice": "docs/third-party-notices.md#studios-own-code"
+      },
+      "quantities": [
+        {"name": "rated discharge duration", "unit": "h"},
+        {"name": "discharge current", "unit": "A"},
+        {"name": "delivered charge", "unit": "Ah"},
+        {"name": "endpoint voltage", "unit": "V"},
+        {"name": "temperature", "unit": "°C"},
+        {"name": "capacity fraction at temperature", "unit": "1"}
+      ],
+      "workspaces": ["Systems lab", "Electrical loads", "Trade studies", "Uncertainty"],
+      "range": "Constant discharge from full charge to 10.8 V at fitted currents of 0.75 to 2.6 A (Victron 15 Ah), 1.25 to 4.4 A (25 Ah), 1.9 to 6.8 A (38 Ah) and 0.75 to 2.48 A (CSPower CS12-15), and −15 to 40 °C for the CSPower pack only. Outside these the model holds the nearest correction and warns.",
+      "withheld": [
+        {
+          "condition": "Victron Super Cycle 15 Ah 10-hour rating (1.4 A), withheld from the 20 h and 5 h fit",
+          "function": "aerostudio.battery.evaluate_battery",
+          "inputs": {"profile": "victron_agm_15ah", "duration_h": 10.0},
+          "statistic": "runtime_relative_error_percent",
+          "error": -0.28,
+          "unit": "%",
+          "precision": 0.01
+        },
+        {
+          "condition": "Victron Super Cycle 25 Ah 10-hour rating (2.4 A), withheld from the 20 h and 5 h fit",
+          "function": "aerostudio.battery.evaluate_battery",
+          "inputs": {"profile": "victron_agm_25ah", "duration_h": 10.0},
+          "statistic": "runtime_relative_error_percent",
+          "error": -2.51,
+          "unit": "%",
+          "precision": 0.01
+        },
+        {
+          "condition": "Victron Super Cycle 38 Ah 10-hour rating (3.6 A), withheld from the 20 h and 5 h fit",
+          "function": "aerostudio.battery.evaluate_battery",
+          "inputs": {"profile": "victron_agm_38ah", "duration_h": 10.0},
+          "statistic": "runtime_relative_error_percent",
+          "error": -0.17,
+          "unit": "%",
+          "precision": 0.01
+        },
+        {
+          "condition": "CSPower CS12-15 8-hour rating (1.67 A), withheld from the 20, 10 and 5 h fit",
+          "function": "aerostudio.battery.evaluate_battery",
+          "inputs": {"profile": "cspower_cs12_15", "duration_h": 8.0},
+          "statistic": "runtime_relative_error_percent",
+          "error": -0.24,
+          "unit": "%",
+          "precision": 0.01
+        }
+      ]
+    },
+    {
+      "id": "equipment-catalogue",
+      "title": "Equipment catalogue",
+      "subject": "30 equipment definitions: seven synthetic teaching components and 23 identifiable civilian or laboratory products",
+      "evidence": "catalogue",
+      "files": [
+        {"path": "aerostudio/data/equipment.json", "sha256": "9a11adf7fbf0e20aaa768fe1fa18729f3acb2f052fd813bdae1aac8c93715bc0", "role": "data"}
+      ],
+      "source": {
+        "urls": [],
+        "citation": "Each entry names one of the file's 16 sources (manufacturer documents and Studio's original teaching values), and each field carries its evidence class (manufacturer, derived, assumed or synthetic) and a note; see docs/component-data.md."
+      },
+      "terms": {
+        "summary": "Studio's own compilation; manufacturer figures are quoted with their sources",
+        "notice": "docs/third-party-notices.md#studios-own-code"
+      },
+      "quantities": [
+        {"name": "mass", "unit": "kg"},
+        {"name": "station", "unit": "m"},
+        {"name": "load power", "unit": "W"},
+        {"name": "source supply", "unit": "W"},
+        {"name": "battery power limit", "unit": "W"},
+        {"name": "stored energy", "unit": "Wh"},
+        {"name": "heat fraction", "unit": "1"},
+        {"name": "cooling conductance", "unit": "W/K"}
+      ],
+      "workspaces": ["Configuration", "Architecture", "Systems lab", "Equipment library", "Trade studies", "Uncertainty", "Electrical loads", "DC feeder"],
+      "range": "Each rating holds at the conditions its source states; synthetic and assumed values are teaching inputs with no supported range.",
+      "withheld": null,
+      "withheld_reason": "The ratings are inputs quoted from their sources, not a model fitted to measurements, so no condition is withheld."
+    },
+    {
+      "id": "px4-ulog-sample",
+      "title": "PX4 ULog sample",
+      "subject": "A 31 s software-in-the-loop flight of a PX4 1.15 quadrotor, from pyulog's test data",
+      "evidence": "simulated",
+      "files": [
+        {"path": "tests/data/pyulog/sample_px4_events.ulg", "sha256": "4b43a23a7b7f649004facba5c7835d800bbc8cc13e71cbc96678d971451e3d7e", "role": "data"},
+        {"path": "tests/data/pyulog/LICENSE", "sha256": "8539de58b5d03b70a9e90deab40f1f68a29e09844b75538e5c6d834850790cf6", "role": "terms"}
+      ],
+      "source": {
+        "urls": ["https://github.com/PX4/pyulog/blob/5512a1a0cfd4eb91b3cf966990da20a0fc57912f/test/sample_px4_events.ulg"],
+        "citation": "pyulog test data, copyright (c) 2016 PX4 Pro Drone Autopilot, unchanged from pyulog commit 5512a1a0cfd4eb91b3cf966990da20a0fc57912f; provenance in docs/measured-data.md#the-px4-sample."
+      },
+      "terms": {
+        "summary": "BSD 3-Clause licence, whose text is beside the file; used by the tests and not shipped",
+        "notice": "docs/third-party-notices.md#px4-flight-log-sample"
+      },
+      "quantities": [
+        {"name": "log time", "unit": "s"},
+        {"name": "east and north position about the first 3D fix", "unit": "m"},
+        {"name": "altitude", "unit": "m"},
+        {"name": "ground speed", "unit": "m/s"},
+        {"name": "track", "unit": "°"},
+        {"name": "battery voltage", "unit": "V"},
+        {"name": "roll, pitch and yaw and their setpoints", "unit": "°"}
+      ],
+      "workspaces": [],
+      "range": "One 31 s simulated flight: 423 GPS fixes from 9.18 s, 157 battery samples with the current logged as unknown, 622 attitudes and 624 attitude setpoints. It checks the ULog reader only.",
+      "withheld": null,
+      "withheld_reason": "Used for importer round trips only: tests/test_flight_logs.py checks the reader against pyulog, and a simulated log validates no prediction."
+    }
+  ]
+}

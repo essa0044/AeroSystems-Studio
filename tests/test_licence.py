@@ -1,16 +1,13 @@
-"""Licence checks (SHELL-02, ENG-LIC-1): the LICENSE, the pinned UIUC data and the Windows spec."""
+"""Licence checks (SHELL-02, ENG-LIC-1): the LICENSE, the registered UIUC data and the Windows spec."""
 import hashlib
 import unittest
 from pathlib import Path
 
+from aerostudio import datasets
+
 ROOT = Path(__file__).resolve().parents[1]
 UIUC = ROOT / "aerostudio" / "data" / "uiuc_e387"
-UIUC_SHA256 = {
-    "E387C.DRG": "16a30226146ed17f3e3fe4e1da0a09266e54bb891d2347be7b8823558c492bfe",
-    "GPL.TXT": "ac88d8b5251b5b4e8340aad3abfc9eb01e91ce4d8564c4b883047d9b23e601b2",
-    "MANIFEST.TXT": "51147d48fea1bb6a4840bfb14540576fca48d2b45a1f7fe91c4be0909c93c60f",
-    "README03.TXT": "ba3665c95507cde1d80ad605ffeb88fac8afb702e94f5449421da02d92697b42",
-}
+UIUC_TERMS = {"GPL.TXT", "MANIFEST.TXT", "README03.TXT"}
 
 
 class LicenceTests(unittest.TestCase):
@@ -20,12 +17,23 @@ class LicenceTests(unittest.TestCase):
         self.assertIn("docs/third-party-notices.md", text)
         self.assertIn("aerostudio/data/uiuc_e387/", text)
 
-    def test_uiuc_files_match_their_pinned_hashes(self):
-        found = {path.name for path in UIUC.iterdir() if path.is_file()}
-        self.assertEqual(found, set(UIUC_SHA256))
-        for name, digest in UIUC_SHA256.items():
+    def test_uiuc_entry_covers_every_file_byte_for_byte(self):
+        # The pinned hashes live in the dataset registry (roadmap 3.4): aerostudio/data/registry.json.
+        files = {Path(item["path"]).name: item for item in datasets.entry("uiuc-e387")["files"]}
+        self.assertEqual({path.name for path in UIUC.iterdir() if path.is_file()}, set(files))
+        for name, item in files.items():
             with self.subTest(name=name):
-                self.assertEqual(hashlib.sha256((UIUC / name).read_bytes()).hexdigest(), digest)
+                self.assertEqual(item["path"], f"aerostudio/data/uiuc_e387/{name}")
+                self.assertEqual(hashlib.sha256((UIUC / name).read_bytes()).hexdigest(), item["sha256"])
+
+    def test_uiuc_terms_files_are_present_and_registered_as_terms(self):
+        entry = datasets.entry("uiuc-e387")
+        roles = {Path(item["path"]).name: item["role"] for item in entry["files"]}
+        self.assertEqual({name for name, role in roles.items() if role == "terms"}, UIUC_TERMS)
+        self.assertEqual({name for name, role in roles.items() if role == "data"}, {"E387C.DRG"})
+        for name in UIUC_TERMS:
+            self.assertTrue((UIUC / name).is_file(), name)
+        self.assertEqual(entry["terms"]["notice"], "docs/third-party-notices.md#wind-tunnel-measurements")
 
     def test_windows_spec_ships_licence_data_and_notices(self):
         spec = (ROOT / "tools" / "windows" / "studio.spec").read_text(encoding="utf-8")

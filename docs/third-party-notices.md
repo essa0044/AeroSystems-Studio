@@ -6,7 +6,7 @@ AeroSystems Studio's own code, documentation and examples are proprietary and al
 
 ## Third-party notices
 
-The following notices identify the data and software used in the desktop checkout and its private Windows package.
+The following notices identify the data and software used in the desktop checkout and its private Windows package. The [dataset registry](datasets.md) records each bundled data file's SHA-256, source and terms, and links each dataset to its section below.
 
 ## Wind-tunnel measurements
 

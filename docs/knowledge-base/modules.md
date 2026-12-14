@@ -5,7 +5,7 @@ Anchors are `path:line symbol()` and were verified with ast/grep. "Tests" are di
 ```mermaid
 graph LR
   subgraph Pure_models
-    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; reconciliation; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; measured_data; measured_import; flight_logs; stability; stability_import; endurance
+    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; reconciliation; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; measured_data; measured_import; flight_logs; stability; stability_import; endurance; datasets
   end
   __main__ --> crashes & window & workspaces
   window --> workspaces & model & guides & help_menu & science
@@ -42,6 +42,7 @@ graph LR
   polar_import --> aero_lab
   endurance_panel --> aero_lab & endurance
   endurance --> aero_lab & measured_battery
+  datasets --> battery & measured_battery & aero_lab_panel & workspaces
   structures_panel --> model & structures
   measured_battery_panel --> measured_battery
   help_menu --> guides
@@ -207,6 +208,12 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Key:** `:28 MAX_BYTES=2_000_000`, `:29 UNITS` (m, cm, mm, in, ft), `:33-37` warning limits (Mach 0.3, alpha 10°, beta 5°, references 5 %, reported against derived neutral point 0.1 % of cref), `:58 StabilityResult` (tool, version, title, run case, length unit, Sref/Cref/Bref, Xref, Mach, alpha, beta, CL, CLα and Cmα per radian, Xnp, `reported` or `derived`, file name, SHA-256, warnings), `:84 NeutralPointImport` (`station_m`, `source()`), `:101 to_station()`, `:106 derive_neutral_point()` (Xref − (Cmα/CLα)·cref, as both tools compute it), `:178 read_stability(raw, name)`, `:231 read_file()`, `:238 reference_warnings(result, unit)` (against the synthetic wing's area, MAC and span), `:259 record()` (the project field), `:269 from_record()` (checks it; station within the 8 m airframe), `:310 project_import(project)`.
 - **Gotchas:** a file with several results (AVL appends; VSPAERO writes one block per Mach, alpha and beta) gives the first, with a warning. A missing neutral-point line is derived, with a warning. `model.validate()` imports `from_record` lazily, because this module builds on stability, which imports model. Not a `simulate()` input.
 - **Used by:** model (`validate`), editor, science. **Tests:** test_stability_import (16), test_model. Guide: docs/design-tool-imports.md; samples in `examples/design-tools/`.
+
+### datasets — `aerostudio/datasets.py` (407)
+- **Purpose:** the dataset registry (roadmap 3.4, part 1; ENG-AERO-7). `aerostudio/data/registry.json` lists every bundled dataset (uiuc-e387, nasa-rw3, agm-battery-ratings, equipment-catalogue, px4-ulog-sample) with its files and SHA-256 or a code location (`aerostudio.battery:BATTERY_PROFILES`), source, terms (a heading of docs/third-party-notices.md), quantities with units, workspace labels, evidence class, supported range and withheld-condition errors, or `null` with a `withheld_reason`.
+- **Key:** `:23 REGISTRY`, `:24 FORMAT`, `:26 DATA_FOLDERS`, `:27 EVIDENCE`, `:34 STATISTICS`, `:46 RegistryError`, `:50 Mismatch`, `:96 METHODS` (the only code a check may name: `aero_lab_panel.holdout_check`, `measured_battery.compare`, `battery.evaluate_battery`), `:174 validate()` (unknown or missing fields refused, message starts with the entry id), `:225 registry()`, `:246 verify()` (hashes and code locations; a CRLF checkout still matches), `:272 unregistered()`, `:286 withheld_error()`, `:302 workspaces_without_measured_comparison()`, `:314 anchor()`, `:328 markdown_table()` (embedded verbatim in docs/datasets.md), `:358 main()` (`python -m aerostudio.datasets [--markdown]`, exit 1 on any mismatch).
+- **Gotchas:** editing a registered file (such as equipment.json) means updating its SHA-256; the command prints the one it found. A new file under `aerostudio/data/` or `tests/data/` needs an entry. `withheld_error("uiuc-e387")` imports the Qt module aero_lab_panel and refuses if `HOLDOUT_RE` or `HOLDOUT_ALPHA_DEG` move without the registry.
+- **Used by:** test_licence (UIUC pins). **Tests:** test_datasets (16), test_licence. Guide: docs/datasets.md.
 
 ## Qt shell and panels (details in ui.md)
 | Module | Key anchors | Consumes | Tests |

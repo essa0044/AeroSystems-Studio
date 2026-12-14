@@ -48,6 +48,8 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
+**Dataset registry (3.4, part 1)** records every bundled dataset in `aerostudio/data/registry.json`: its files with their SHA-256, source, terms, quantities with units, workspaces, the range it supports and its error on a withheld condition, which `python -m aerostudio.datasets` recomputes with the code the entry names. The tests require every file under `aerostudio/data/` and `tests/data/` to be registered and the UIUC files to match byte for byte. The second UIUC airfoil, battery runs at several loads, a controlled bench recording, a cantilever series and public flight logs still wait on the owner, and twelve workspaces have no measured comparison yet. [Dataset guide](datasets.md)
+
 **Charge and energy units, `pyproject.toml` and polar source pins** (small batch). `measured_data` has A·h and W·h units and the CSV spellings, and the flight-log readers give consumed charge and energy as estimated signals. `pyproject.toml` (roadmap 1.7) makes Studio pip-installable, checked by `tests/test_packaging.py`. The XFOIL 6.97, XFOIL 6.99 and XFLR5 6.10.04 layouts are pinned to repositories and commits in `polar_import.py` and `docs/polar-imports.md`.
 
 **Polar importers (4.3, part 2)** read XFOIL polar save files and XFLR5 polar text exports, keep the tool version and alpha validity range, and overlay the computed polar on the measured E387 chart with computed-minus-measured CL and CD differences and warnings for an out-of-range Re, no overlap or a non-E387 airfoil. The wing study and endurance chain still use the tunnel data; flow5 and NeuralFoil are not read. [Polar imports guide](polar-imports.md)

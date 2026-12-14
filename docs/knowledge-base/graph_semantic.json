@@ -1595,6 +1595,26 @@
    "from": "mod:aerostudio.reconciliation",
    "to": "item:3.3",
    "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.datasets",
+   "to": "data:aerostudio/data/registry.json",
+   "rel": "reads"
+  },
+  {
+   "from": "mod:aerostudio.datasets",
+   "to": "item:3.4",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.datasets",
+   "to": "item:ENG-AERO-7",
+   "rel": "implements"
+  },
+  {
+   "from": "doc:docs/datasets.md",
+   "to": "mod:aerostudio.datasets",
+   "rel": "documents"
   }
  ]
 }

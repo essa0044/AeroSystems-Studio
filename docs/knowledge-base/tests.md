@@ -55,7 +55,8 @@
 | test_workbench (7) | accessible names, edits, pinned comparison, save/reopen, snapshots |
 | test_unsaved_edits (5) / test_project_dialogs (12) | SHELL-01 typed edits; real New/Open/Save/Close dialogs (SHELL-11); project names follow the project file's rule and messages (SC-07) |
 | test_desktop_integration (4), test_help_menu (3), test_first_experiments (3), test_workspace_routing (4), test_library_panel (4), test_science (11) | sidebar and guides, F1/About/licences, home presets incl. cold, CLI routing, library install, Explore-model inspector, zero-rounding readouts (SC-06) |
-| test_licence (4) | SHELL-02, ENG-LIC-1: LICENSE text, SHA-256 pins of the four `uiuc_e387` files, `studio.spec` ships LICENSE, docs and data, notices page links LICENSE |
+| test_licence (5) | SHELL-02, ENG-LIC-1: LICENSE text, the four `uiuc_e387` files checked byte for byte against their hashes in the dataset registry, the three notices present and registered as terms, `studio.spec` ships LICENSE, docs and data, notices page links LICENSE |
+| test_datasets (16) | dataset registry (3.4, part 1): every hash matches (a CRLF checkout still verifies), every file under `aerostudio/data/` and `tests/data/` registered, withheld errors recompute to their precision and equal the guides' values, terms links reach notice headings, workspace labels exist, unknown and missing fields refused with the entry id, code locations resolve, the `python -m aerostudio.datasets` table and exit status, and `docs/datasets.md`'s tables, workspaces without a measured comparison and wanted datasets |
 
 No test imports `viewport`, `home_panel` or `help_menu` directly (`workspaces` is imported only by test_workspace_names). They are covered through other modules and `window`.
 

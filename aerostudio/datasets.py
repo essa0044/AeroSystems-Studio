@@ -1,0 +1,407 @@
+"""Registry of the bundled datasets (roadmap 3.4, part 1; review finding ENG-AERO-7).
+
+``aerostudio/data/registry.json`` records every bundled dataset: its files with their SHA-256 (or the code
+location of data kept in code), source, terms, quantities and units, the workspaces that use it, the range
+it supports and its error on a withheld condition, with the code that computes that error.
+``python -m aerostudio.datasets`` prints the registry, recomputes every withheld error and exits 1 on a
+mismatch; ``--markdown`` prints the tables of docs/datasets.md. The guide is docs/datasets.md.
+"""
+
+import argparse
+import hashlib
+import importlib
+import json
+import re
+import sys
+from math import isfinite, log10
+from pathlib import Path
+from typing import Callable, NamedTuple
+
+from .workspaces import START_WORKSPACE, WORKSPACES
+
+ROOT = Path(__file__).resolve().parents[1]
+REGISTRY = Path(__file__).with_name("data") / "registry.json"
+FORMAT = "aerostudio.dataset-registry.v1"
+NOTICES = "docs/third-party-notices.md"
+DATA_FOLDERS = ("aerostudio/data", "tests/data")  # every file under these must be registered
+EVIDENCE = ("measured", "manufacturer", "catalogue", "simulated")
+ROLES = ("data", "terms")
+ENTRY_FIELDS = (
+    "id", "title", "subject", "evidence", "files", "source", "terms", "quantities", "workspaces", "range",
+    "withheld",
+)
+CHECK_FIELDS = ("condition", "function", "inputs", "statistic", "error", "unit", "precision")
+STATISTICS = {
+    "cl_relative_error_percent": "100 × (c_l interpolated without the run ÷ measured c_l − 1)",
+    "cd_relative_error_percent": "100 × (c_d interpolated without the run ÷ measured c_d − 1)",
+    "cutoff_error_s": "predicted minus observed time to the 3.20 V cutoff",
+    "voltage_rmse_mv": "time-weighted RMS of predicted minus measured voltage over the shared loaded time",
+    "runtime_relative_error_percent": "100 × (estimated runtime at the withheld rating's current ÷ its published "
+                                      "duration − 1)",
+}
+SHA256 = re.compile(r"[0-9a-f]{64}")
+ENTRY_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+class RegistryError(ValueError):
+    """A malformed registry; the message starts with the entry id and names the field."""
+
+
+class Mismatch(NamedTuple):
+    entry: str
+    location: str  # a repository path, or a code location
+    expected: str
+    found: str  # the file's SHA-256, or "missing"
+
+
+class Method(NamedTuple):
+    inputs: tuple[str, ...]
+    statistics: tuple[str, ...]
+    compute: Callable  # (the named function, the check's inputs) -> {statistic: value}
+
+
+def _airfoil_holdout(holdout_check, inputs):
+    from . import aero_lab_panel  # Qt widgets module; imported only to recompute this check
+
+    lab = (aero_lab_panel.HOLDOUT_RE, aero_lab_panel.HOLDOUT_ALPHA_DEG)
+    if lab != (inputs["reynolds"], inputs["alpha_deg"]):
+        raise RegistryError(f"uiuc-e387: the Aerodynamics hold-out is now Re {lab[0]} at {lab[1]}°; update the registry")
+    measured, held_out = holdout_check()
+    return {
+        "cl_relative_error_percent": 100 * (held_out.cl / measured.cl - 1),
+        "cd_relative_error_percent": 100 * (held_out.cd / measured.cd - 1),
+    }
+
+
+def _held_out_discharge(compare, inputs):
+    from . import measured_battery
+
+    traces = measured_battery.reference_traces()
+    result = compare(traces[inputs["baseline_run"]], traces[inputs["measured_run"]])
+    return {"cutoff_error_s": result.cutoff_error_s, "voltage_rmse_mv": 1000 * result.rmse_v}
+
+
+def _withheld_rating(evaluate_battery, inputs):
+    from . import battery
+
+    profile = battery.battery_profile_for_catalogue_id(inputs["profile"])
+    rate = next((rate for rate in profile.rates if rate.duration_h == inputs["duration_h"]), None) if profile else None
+    if rate is None or rate.used_for_fit:
+        raise RegistryError(f"{inputs['profile']} has no {inputs['duration_h']:g} h rating withheld from its fit")
+    runtime_h = evaluate_battery(profile, rate.current_a).runtime_h
+    return {"runtime_relative_error_percent": 100 * (runtime_h / rate.duration_h - 1)}
+
+
+# The only code a withheld check may name, with its inputs and the statistics it gives.
+METHODS = {
+    "aerostudio.aero_lab_panel.holdout_check": Method(
+        ("reynolds", "alpha_deg"), ("cl_relative_error_percent", "cd_relative_error_percent"), _airfoil_holdout,
+    ),
+    "aerostudio.measured_battery.compare": Method(
+        ("baseline_run", "measured_run"), ("cutoff_error_s", "voltage_rmse_mv"), _held_out_discharge,
+    ),
+    "aerostudio.battery.evaluate_battery": Method(
+        ("profile", "duration_h"), ("runtime_relative_error_percent",), _withheld_rating,
+    ),
+}
+
+
+def _fields(where, item, required, optional=()):
+    if not isinstance(item, dict):
+        raise RegistryError(f"{where}: expected an object")
+    unknown = sorted(set(item) - set(required) - set(optional))
+    missing = sorted(set(required) - set(item))
+    if unknown:
+        raise RegistryError(f"{where}: unknown field {', '.join(map(repr, unknown))}")
+    if missing:
+        raise RegistryError(f"{where}: missing field {', '.join(map(repr, missing))}")
+
+
+def _text(where, value, name):
+    if not isinstance(value, str) or not value.strip():
+        raise RegistryError(f"{where}: {name} must be non-empty text")
+
+
+def _number(where, value, name):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+        raise RegistryError(f"{where}: {name} must be a finite number")
+    return float(value)
+
+
+def _files(where, files, seen):
+    if not isinstance(files, list) or not files:
+        raise RegistryError(f"{where}: files must be a non-empty list")
+    for index, item in enumerate(files):
+        place = f"{where}: files[{index}]"
+        if isinstance(item, dict) and "code" in item:
+            _fields(place, item, ("code", "role"))
+            module, _, name = str(item["code"]).partition(":")
+            if not module.startswith("aerostudio.") or not name.isidentifier():
+                raise RegistryError(f"{place}: code must be 'aerostudio.module:NAME'")
+            location = item["code"]
+        else:
+            _fields(place, item, ("path", "sha256", "role"))
+            location = item["path"]
+            if (not isinstance(location, str) or not location or location.startswith("/") or "\\" in location
+                    or ".." in location.split("/")):
+                raise RegistryError(f"{place}: path must be a repository path with forward slashes")
+            if not isinstance(item["sha256"], str) or not SHA256.fullmatch(item["sha256"]):
+                raise RegistryError(f"{place}: sha256 must be 64 lowercase hexadecimal digits")
+        if item["role"] not in ROLES:
+            raise RegistryError(f"{place}: role must be one of {', '.join(ROLES)}")
+        if location in seen:
+            raise RegistryError(f"{place}: {location} is registered twice")
+        seen.add(location)
+
+
+def _check(place, check):
+    _fields(place, check, CHECK_FIELDS)
+    _text(place, check["condition"], "condition")
+    method = METHODS.get(check["function"])
+    if method is None:
+        raise RegistryError(f"{place}: unknown function {check['function']!r}")
+    if not isinstance(check["inputs"], dict) or set(check["inputs"]) != set(method.inputs):
+        raise RegistryError(f"{place}: inputs must be {', '.join(method.inputs)}")
+    if check["statistic"] not in method.statistics:
+        raise RegistryError(f"{place}: {check['function']} gives no statistic {check['statistic']!r}")
+    _text(place, check["unit"], "unit")
+    error = _number(place, check["error"], "error")
+    precision = _number(place, check["precision"], "precision")
+    if precision <= 0 or abs(round(error / precision) * precision - error) > precision * 1e-6:
+        raise RegistryError(f"{place}: error must be rounded to its precision")
+
+
+def validate(data) -> tuple[dict, ...]:
+    """Check a loaded registry and return its entries; a RegistryError names the entry and the field."""
+    _fields("registry", data, ("format", "datasets"))
+    if data["format"] != FORMAT:
+        raise RegistryError(f"registry: format must be {FORMAT!r}")
+    if not isinstance(data["datasets"], list) or not data["datasets"]:
+        raise RegistryError("registry: datasets must be a non-empty list")
+    labels = {workspace.label for workspace in WORKSPACES}
+    ids, locations = set(), set()
+    for index, entry in enumerate(data["datasets"]):
+        named = isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"]
+        where = entry["id"] if named else f"datasets[{index}]"
+        no_check = isinstance(entry, dict) and "withheld" in entry and entry["withheld"] is None
+        _fields(where, entry, ENTRY_FIELDS + (("withheld_reason",) if no_check else ()))
+        if not named or not ENTRY_ID.fullmatch(entry["id"]) or entry["id"] in ids:
+            raise RegistryError(f"{where}: id must be unique lowercase words joined by hyphens")
+        ids.add(entry["id"])
+        for name in ("title", "subject", "range") + (("withheld_reason",) if no_check else ()):
+            _text(where, entry[name], name)
+        if entry["evidence"] not in EVIDENCE:
+            raise RegistryError(f"{where}: evidence must be one of {', '.join(EVIDENCE)}")
+        _files(where, entry["files"], locations)
+        _fields(f"{where}: source", entry["source"], ("urls", "citation"))
+        urls = entry["source"]["urls"]
+        if not isinstance(urls, list) or not all(isinstance(url, str) and url.startswith("https://") for url in urls):
+            raise RegistryError(f"{where}: source urls must be a list of https URLs")
+        _text(where, entry["source"]["citation"], "source citation")
+        _fields(f"{where}: terms", entry["terms"], ("summary", "notice"))
+        _text(where, entry["terms"]["summary"], "terms summary")
+        notice = entry["terms"]["notice"]
+        if not isinstance(notice, str) or not notice.startswith(NOTICES + "#") or notice == NOTICES + "#":
+            raise RegistryError(f"{where}: terms notice must link a section of {NOTICES}")
+        if not isinstance(entry["quantities"], list) or not entry["quantities"]:
+            raise RegistryError(f"{where}: quantities must be a non-empty list")
+        for position, quantity in enumerate(entry["quantities"]):
+            _fields(f"{where}: quantities[{position}]", quantity, ("name", "unit"))
+            _text(where, quantity["name"], "quantity name")
+            _text(where, quantity["unit"], "quantity unit")
+        if not isinstance(entry["workspaces"], list):
+            raise RegistryError(f"{where}: workspaces must be a list of workspace labels")
+        for label in entry["workspaces"]:
+            if label not in labels:
+                raise RegistryError(f"{where}: unknown workspace label {label!r}")
+        if not no_check:
+            if not isinstance(entry["withheld"], list) or not entry["withheld"]:
+                raise RegistryError(f"{where}: withheld must be a non-empty list, or null with a withheld_reason")
+            for position, check in enumerate(entry["withheld"]):
+                _check(f"{where}: withheld[{position}]", check)
+    return tuple(data["datasets"])
+
+
+def registry(path: Path = REGISTRY) -> tuple[dict, ...]:
+    """Load and validate the registry; refuse unknown or missing fields, naming the entry."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise RegistryError(f"registry: cannot read {path}: {error}") from error
+    return validate(data)
+
+
+def entry(entry_id: str, entries=None) -> dict:
+    for item in registry() if entries is None else entries:
+        if item["id"] == entry_id:
+            return item
+    raise KeyError(entry_id)
+
+
+def _resolve(code):
+    module, _, name = code.partition(":")
+    return getattr(importlib.import_module(module), name)
+
+
+def verify(entries=None, root: Path = ROOT) -> list[Mismatch]:
+    """Hash every registered file and resolve every code location; return the mismatches.
+
+    A checkout that turned the committed LF line endings into CRLF still matches; tests/test_licence.py
+    checks the UIUC files byte for byte.
+    """
+    mismatches = []
+    for item in registry() if entries is None else entries:
+        for file in item["files"]:
+            if "code" in file:
+                try:
+                    _resolve(file["code"])
+                except (ImportError, AttributeError):
+                    mismatches.append(Mismatch(item["id"], file["code"], "defined", "missing"))
+                continue
+            try:
+                raw = (Path(root) / file["path"]).read_bytes()
+            except OSError:
+                mismatches.append(Mismatch(item["id"], file["path"], file["sha256"], "missing"))
+                continue
+            found = hashlib.sha256(raw).hexdigest()
+            if file["sha256"] not in (found, hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()):
+                mismatches.append(Mismatch(item["id"], file["path"], file["sha256"], found))
+    return mismatches
+
+
+def unregistered(entries=None, root: Path = ROOT) -> list[str]:
+    """Files under aerostudio/data and tests/data that no entry registers, apart from the registry itself."""
+    registered = {file["path"] for item in (registry() if entries is None else entries)
+                  for file in item["files"] if "path" in file}
+    registered.add(REGISTRY.relative_to(ROOT).as_posix())
+    found = []
+    for folder in DATA_FOLDERS:
+        for path in sorted((Path(root) / folder).rglob("*")):
+            relative = path.relative_to(root).as_posix()
+            if path.is_file() and "__pycache__" not in path.parts and relative not in registered:
+                found.append(relative)
+    return found
+
+
+def withheld_error(entry_id: str, entries=None) -> tuple[float, ...] | None:
+    """Recompute an entry's withheld-condition errors, in order, with the code each check names.
+
+    None when the entry has no withheld condition (its withheld_reason says why).
+    """
+    item = entry(entry_id, entries)
+    if item["withheld"] is None:
+        return None
+    values = []
+    for check in item["withheld"]:
+        module, _, name = check["function"].rpartition(".")
+        function = getattr(importlib.import_module(module), name)
+        values.append(float(METHODS[check["function"]].compute(function, check["inputs"])[check["statistic"]]))
+    return tuple(values)
+
+
+def workspaces_without_measured_comparison(entries=None) -> tuple[str, ...]:
+    """Workspace labels that no measured dataset with a withheld condition covers, in WORKSPACES order."""
+    covered = {
+        label for item in (registry() if entries is None else entries)
+        if item["evidence"] == "measured" and item["withheld"] for label in item["workspaces"]
+    }
+    return tuple(
+        workspace.label for workspace in WORKSPACES
+        if workspace.key != START_WORKSPACE and workspace.label not in covered
+    )
+
+
+def anchor(heading: str) -> str:
+    """The GitHub anchor of a Markdown heading."""
+    return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+
+
+def _decimals(precision):
+    return max(0, round(-log10(precision)))
+
+
+def _error_text(check):
+    text = f"{check['error']:+.{_decimals(check['precision'])}f}".replace("-", "−")
+    return f"{text} {check['unit']}"
+
+
+def markdown_table(entries=None) -> str:
+    """The tables of docs/datasets.md, rendered from the registry; links are relative to docs/."""
+    entries = registry() if entries is None else entries
+    lines = [
+        "| Dataset | Evidence | Files and SHA-256 | Terms | Workspaces | Range it supports |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for item in entries:
+        files = "<br>".join(
+            f"`{file['path']}` `{file['sha256'][:12]}…`" if "path" in file else f"`{file['code']}` (in code)"
+            for file in item["files"]
+        )
+        terms = f"[{item['terms']['summary']}]({item['terms']['notice'].removeprefix('docs/')})"
+        lines.append(
+            f"| `{item['id']}`: {item['title']} | {item['evidence']} | {files} | {terms} | "
+            f"{', '.join(item['workspaces']) or 'none'} | {item['range']} |"
+        )
+    lines += ["", "| Dataset | Withheld condition | Computed by | Statistic | Error |", "| --- | --- | --- | --- | ---: |"]
+    for item in entries:
+        if item["withheld"] is None:
+            lines.append(f"| `{item['id']}` | None: {item['withheld_reason']} | | | |")
+        for check in item["withheld"] or ():
+            inputs = ", ".join(f"{name} {value}" for name, value in check["inputs"].items())
+            lines.append(
+                f"| `{item['id']}` | {check['condition']} | `{check['function']}`; {inputs} | "
+                f"{STATISTICS[check['statistic']]} | {_error_text(check)} |"
+            )
+    return "\n".join(lines)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m aerostudio.datasets",
+        description="Check every bundled dataset's hashes and recompute its withheld-condition errors.",
+    )
+    parser.add_argument("--markdown", action="store_true", help="print the tables of docs/datasets.md")
+    args = parser.parse_args(argv)
+    try:
+        entries = registry()
+    except RegistryError as error:
+        print(f"Registry error: {error}")
+        return 1
+    if args.markdown:
+        print(markdown_table(entries))
+        return 0
+    mismatches = verify(entries)
+    failures = len(mismatches)
+    print(f"{'Dataset':<22}{'Evidence':<14}{'Files':>5}  Hashes")
+    for item in entries:
+        own = [mismatch for mismatch in mismatches if mismatch.entry == item["id"]]
+        print(f"{item['id']:<22}{item['evidence']:<14}{len(item['files']):>5}  {'ok' if not own else 'MISMATCH'}")
+        for mismatch in own:
+            print(f"    {mismatch.location}: expected {mismatch.expected}, found {mismatch.found}")
+        if item["withheld"] is None:
+            print(f"    No withheld condition: {item['withheld_reason']}")
+            continue
+        try:
+            values = withheld_error(item["id"], entries)
+        except (RegistryError, ArithmeticError, LookupError, TypeError) as error:
+            print(f"    Withheld errors could not be recomputed: {error}")
+            failures += 1
+            continue
+        for check, value in zip(item["withheld"], values):
+            agrees = abs(value - check["error"]) <= check["precision"] / 2 + 1e-9
+            failures += not agrees
+            digits = _decimals(check["precision"]) + 2
+            print(
+                f"    {check['statistic']}: stored {check['error']} {check['unit']}, recomputed {value:.{digits}f} "
+                f"{'ok' if agrees else 'MISMATCH'} ({check['condition']})"
+            )
+    for path in unregistered(entries):
+        print(f"Unregistered file: {path}")
+        failures += 1
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")  # condition texts use α and °; keep a narrow console working
+    sys.exit(main())
