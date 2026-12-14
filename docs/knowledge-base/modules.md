@@ -5,7 +5,7 @@ Anchors are `path:line symbol()` and were verified with ast/grep. "Tests" are di
 ```mermaid
 graph LR
   subgraph Pure_models
-    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; measured_data; measured_import; stability
+    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; measured_data; measured_import; stability; endurance
   end
   __main__ --> crashes & window & workspaces
   window --> workspaces & model & guides & help_menu & science
@@ -35,7 +35,9 @@ graph LR
   flight_replay --> flight & viewport
   survey_panel --> survey & survey_mission
   survey_mission --> survey
-  aero_lab_panel --> aero_lab
+  aero_lab_panel --> aero_lab & endurance_panel
+  endurance_panel --> aero_lab & endurance
+  endurance --> aero_lab & measured_battery
   structures_panel --> model & structures
   measured_battery_panel --> measured_battery
   help_menu --> guides
@@ -142,7 +144,14 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 ### aero_lab — `aerostudio/aero_lab.py` (435)
 - **Purpose:** ISA troposphere + UIUC E387 polars (5 runs, Re about 60k–460k) + Glauert lifting line for a rectangular wing.
 - **Key:** `:14-19` constants and data paths, `:23 Atmosphere`, `:31 atmosphere(h)` (0–11 km), `:43 PolarPoint`, `:50 TunnelRun`, `:67 parse_tunnel_runs()` (ENG-AERO-7: header-driven, refuses return sweeps), `:163 bundled_data()` (lru_cache: runs + SHA-256), `:175 data_sha256()`, `:193 section_point()`, `:202-203` steep thresholds, `:206 steep_segments()` (ENG-AERO-3), `:224 polar_curve()` (log-Re/log-cd, ENG-AERO-2), `:245 OutsideData`, `:272-273` AR range 4–25 ± 1e-9 relative, `:277 WingCase`, `:304 rectangular_wing_loading()`, `:327 WingResult` (`speed_margin`, `root_cl`, `usable_cl`), `:373 solve(case)` (Mach < 0.3).
-- **Used by:** aero_lab_panel, package_smoke. **Tests:** test_aero_lab (32), test_charts.
+- **Used by:** aero_lab_panel, endurance, endurance_panel, package_smoke. **Tests:** test_aero_lab (32), test_charts, test_endurance.
+
+### endurance — `aerostudio/endurance.py` (607)
+- **Purpose:** electric endurance chain (roadmap 4.1). Level-flight drag from `aero_lab.solve(..., balance_lift=True)` plus q times an assumed parasite area; propeller rpm for thrust = drag inside the J range only (the assumed generic propeller, or a UIUC-format table with its SHA-256); first-order DC motor; controller duty ≤ 1 against the pack at cutoff; a constant-power discharge of NASA RW3 cells (the 1.00 A curve corrected by an assumed 0.08 Ω, at most 4.0 A per cell, to 3.20 V); a lumped bay from the ISA ambient. Each `Step(name, value, unit, basis, source)` is measured, model or assumed. Guide: docs/endurance.md.
+- **Key:** `:21 BASES`, `:24-36` assumed defaults (0.006 m², 0.30 m, 700 rpm/V, 0.6 A, 0.10 Ω, 0.95, 4S3P, 0.5 W/K, cell 0.08 Ω, 45 J/K, 60 °C, 4.0 A), `:41 SWEEP_SPEEDS_M_S` (6–36 m/s by 0.5), `:48 UNITS` (step order and units), `:62 Step`, `:70 Refused` (`outside`: wing or propeller data; otherwise a limit), `:105 drag()`, `:117 GenericPropeller`, `:148 PropellerTable`, `:174 read_uiuc_propeller()` (refusals name the line), `:232 propeller_point()` (highest-J root, no extrapolation), `:286 motor_point()`, `:304 controller_point()`, `:327 reference_cell_curve()` (RW3 run 3), `:357 constant_power_discharge()`, `:397 bay_temperature_c()`, `:416 EnduranceCase`, `:431 Chain`, `:465 chain()`, `:557 sweep()`, `:573 column()`, `:578 sweep_csv()`.
+- **Results:** default case flown from 11.5 to 21.5 m/s (slower, the root is beyond the lift data; faster, the cells exceed 4.0 A); best endurance 110.7 min at 11.5 m/s, best range 76.7 km at 12.0 m/s; at 15 m/s thrust 2.33 N, pack power 66.25 W, 79.7 min.
+- **Gotchas:** the best-endurance speed is the least pack power, not the least power required: a light wing's lightly loaded propeller moves it 5.5 m/s slower (test_endurance, guide). A basis grades the step's own contribution, not its inputs. Pure: no Qt. Not a `simulate()` input, so SOLVER_VERSION is unaffected.
+- **Used by:** endurance_panel. **Tests:** test_endurance (25).
 
 ### structures — `aerostudio/structures.py` (117)
 - **Purpose:** Euler–Bernoulli cantilever with yield safety factor and lateral-torsional buckling (ENG-STR-1).
@@ -152,7 +161,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 ### measured_battery — `aerostudio/measured_battery.py` (350)
 - **Purpose:** compare an earlier NASA RW3 discharge (prediction) with a held-out discharge: residual bias/RMSE and cutoff error.
 - **Key:** `:16 LAB_VERSION=1`, `:17 RUN_FORMAT`, `:18 CUTOFF_V=3.2`, `:19 NOMINAL_A=1.0`, `:21 DATA`, `:24 CREDIT`, `:27 NASA_RUNS` ('3', '5', '945'), `:46 Sample`, `:54 Trace` (`cutoff_s`; `provenance` is shown, not saved or compared), `:79 Comparison`, `:126 _annotated_trace()` (a file without the lab header goes through `measured_import.read_csv`: one V, one A and at most one °C column, voltage measured, a reading on every row; 3.2), `:159 load_csv()`, `:193 reference_traces()`, `:206 compare()` (exact piecewise-linear integration), `:245 recipe()` (JSON export; `:274 _saved()` drops provenance, so runs are unchanged), `:320 load_run()` (trace names through `model.check_name`).
-- **Used by:** measured_battery_panel, package_smoke. **Tests:** test_measured_battery (18). Worked case: +236 s cutoff error, 31.8 mV RMSE.
+- **Used by:** measured_battery_panel, endurance (`reference_traces()`, `CUTOFF_V`, `NOMINAL_A`), package_smoke. **Tests:** test_measured_battery (18). Worked case: +236 s cutoff error, 31.8 mV RMSE.
 
 ### measured_data — `aerostudio/measured_data.py` (200)
 - **Purpose:** imported signals with provenance in canonical units (3.2); guide `docs/measured-data.md`.
@@ -191,11 +200,12 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `study_panel` (404) | `:27 _Job` (an unexpected error is logged to the crash log and reported with its location, SHELL-15), `:48 _Cell` (sorts by value; the Case cell holds the case's index, SHELL-20), `:62 _ResponsePlot`, `:124 StudyPanel` (table and chart in a splitter; `:275 start`, `:289 finish`, `:320 case_index`, `:373 import_trace`, `:391 export_zip`) | studies, science | test_study_panel |
 | `uncertainty_panel` (503) | `:39 _Rows`, `:90 _Job`, `:111 _BandPlot` (draws through `charts`), `:196 RecordPredictionDialog`, `:242 UncertaintyPanel` (`prediction_saved`, `:434 record_prediction`) | uncertainty, predictions, charts, theme | test_uncertainty_panel, test_prediction_panel |
 | `prediction_panel` (358) | `:38 _Rerun`, `:57 AttachMeasurementDialog`, `:160 PredictionPanel` (`:223 open_record`, `:303 _check_reproduction`, `:330 attach`) | predictions, uncertainty | test_prediction_panel |
-| `aero_lab_panel` (512) | `:25 HOLDOUT_RE`, `HOLDOUT_ALPHA_DEG`, `:29 holdout_check()` (lru_cached; computes the inspector's hold-out text from the data, ENG-TEST-1), `:41 PolarPlot`, `:191 AeroLabPanel` (`:287 reset`, `:369 update_case`, `:478 export_curve`) | aero_lab | test_aero_lab (32) |
+| `aero_lab_panel` (520) | `:26 HOLDOUT_RE`, `HOLDOUT_ALPHA_DEG`, `:30 holdout_check()` (lru_cached; computes the inspector's hold-out text from the data, ENG-TEST-1), `:42 PolarPlot` (`:55 sizeHint()`: 360 px tall, as the page now scrolls), `:196 AeroLabPanel` (`:286` the endurance card, `:294 reset`, `:376 update_case` (also calls `endurance.set_wing()`), `:486 export_curve`) | aero_lab, endurance_panel | test_aero_lab (32), test_endurance |
+| `endurance_panel` (396) | `:22 FIELDS` (card inputs; defaults from `EnduranceCase`), `:62 summary()`, `:105 EnduranceChart` (endurance over range on one airspeed axis; refused speeds shaded), `:198 EnduranceCard` (`AeroLabPanel.endurance`, the last card on the page; `:307 set_wing()` ignores the study's speed, angle and mode; `:318 update_sweep`, `:336 update_chain`, `:364 open_propeller` (**Load UIUC propeller file…**), `:387 export_csv` (**Export endurance CSV…**)) | endurance, aero_lab, charts, theme | test_endurance (`EnduranceCardTests`, 3) |
 | `structures_panel` (299) | `:17 BeamPlot` (`:33 scale_mm()` shared vertical axis; `:14 SCALE_HEADROOM`), `:61 StructurePanel` (inputs `width_input`, `depth_input`; `:174 pin()` baseline, Lock vertical scale, `:182 export_deflection()` writes `cantilever-deflection.csv`) | structures, model | test_structures (12) |
 | `measured_battery_panel` (403) | `:68 _draw_plot(painter, area, result, font=None)` (draws through `charts`; stacks voltage over the residual, the lower plot's height derived from the metrics: two tick spacings, at least 38% of the area), `:150 write_report()` (PDF, same plot), `:206 DischargePlot` (has an empty state), `:225 MeasuredBatteryPanel` (run details list an imported file's column provenance). The PREDICTED, MEASURED and GRID constants are gone | measured_battery, charts, theme | test_measured_battery |
 | `home_panel` (121) | `:11 EXPERIMENTS` (trainer, crosswind, cold), `:40 HomePanel` (`launch` signal) | theme | indirect (test_first_experiments) |
-| `charts` (252) | `:55 nice_ticks()`, `:64 tick_label()`, `:83 padded()`, `:94 Axis`, `:125 Frame`, `:159 plot_rect()`, `:180 layout()`, `:184 begin()`, `:192 begin_area()`, `:207 draw_axes()`, `:248 draw_message()`. Users: experiments, study_panel, structures_panel, aero_lab_panel, flight_panel, survey_panel, uncertainty_panel (`_BandPlot`), measured_battery_panel (`_draw_plot()`, `DischargePlot`) | theme | test_charts (35) |
+| `charts` (252) | `:55 nice_ticks()`, `:64 tick_label()`, `:83 padded()`, `:94 Axis`, `:125 Frame`, `:159 plot_rect()`, `:180 layout()`, `:184 begin()`, `:192 begin_area()`, `:207 draw_axes()`, `:248 draw_message()`. Users: experiments, study_panel, structures_panel, aero_lab_panel, flight_panel, survey_panel, uncertainty_panel (`_BandPlot`), measured_battery_panel (`_draw_plot()`, `DischargePlot`), endurance_panel (`EnduranceChart`) | theme | test_charts (35) |
 | `theme` (211) | `:12 UI_FONTS`, `:15 ui_font()`, `:32 signed()`, `:38 bearing()`, `:45 ChartStyle`, `:57 CHART`, `:58 CHART_DARK`, `:113 PALETTE`, `:131 theme_palette()`, `:139 apply_theme()` | — | test_theme |
 | `guides` (129) | `:11 ROOT` (repo root, outside package: SHELL-08), `:12 GUIDES`, `:32 Guides` | — | test_help_menu, test_desktop_integration |
 | `help_menu` (35) | `:13 install_help_menu()` (F1, licences, About) | guides | test_help_menu |

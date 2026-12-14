@@ -1,0 +1,607 @@
+"""Electric endurance chain (roadmap item 4.1): drag, propeller, motor, controller, battery and bay temperature.
+
+Each step carries its basis. "measured": interpolated in measurements and never extrapolated (the E387 tunnel
+runs, a loaded UIUC-format propeller table, the NASA RW3 cell). "model": an equation applied to earlier steps,
+with no new parameter. "assumed": the step brings in an assumed parameter. A basis grades the step's own
+contribution, not its inputs. docs/endurance.md gives every equation, assumption, reason and limit.
+"""
+
+import csv
+import hashlib
+import io
+import re
+from dataclasses import dataclass, replace
+from functools import lru_cache
+from math import isfinite, pi
+
+import numpy as np
+
+from . import __version__, aero_lab as aero, measured_battery
+
+BASES = ("measured", "model", "assumed")
+
+# Assumed defaults for the 3.5 kg, 2 m span airframe of the wing study; docs/endurance.md gives the reasons.
+PARASITE_DRAG_AREA_M2 = 0.006      # fuselage 0.003 + tail 0.001 + fixed gear 0.002
+PROPELLER_DIAMETER_M = 0.30        # 12 in
+MOTOR_KV_RPM_PER_V = 700.0
+MOTOR_NO_LOAD_CURRENT_A = 0.6
+MOTOR_RESISTANCE_OHM = 0.10
+CONTROLLER_EFFICIENCY = 0.95
+SERIES_CELLS = 4
+PARALLEL_CELLS = 3
+BAY_CONDUCTANCE_W_PER_K = 0.5
+CELL_RESISTANCE_OHM = 0.08         # moves the measured 1.00 A voltage to another current
+CELL_HEAT_CAPACITY_J_PER_K = 45.0  # one 18650 cell, about 46 g at about 1 J/(g K); the lumped bay is the cells
+CELL_TEMPERATURE_LIMIT_C = 60.0
+MAX_CELL_CURRENT_A = 4.0           # four times the measured current, about 2C for the 2.0 Ah measured to cutoff
+
+CUTOFF_V = measured_battery.CUTOFF_V
+REFERENCE_CURRENT_A = measured_battery.NOMINAL_A
+REFERENCE_RUN = "3"                # the first full 1.00 A discharge of RW3, the measured lab's baseline
+SWEEP_SPEEDS_M_S = tuple(6 + .5 * i for i in range(61))  # 6 to 36 m/s
+CORRECTION = "measured at 1.00 A, corrected by an assumed resistance"
+MAX_PROPELLER_BYTES = 1_000_000
+ETA_TOLERANCE = .02                # UIUC tables print four decimals, so eta and J CT/CP agree to about 0.003
+NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+
+# The chain's steps in order, with their units; "" is a dimensionless coefficient or ratio.
+UNITS = {
+    "Air density": "kg/m³", "Wing lift coefficient": "", "Wing profile drag": "N", "Induced drag": "N",
+    "Parasite drag": "N", "Thrust": "N", "Power required": "W", "Advance ratio": "", "Thrust coefficient": "",
+    "Power coefficient": "", "Propeller speed": "rpm", "Propeller efficiency": "fraction", "Shaft power": "W",
+    "Shaft torque": "N·m", "Motor current": "A", "Motor voltage": "V", "Motor input power": "W",
+    "Motor efficiency": "fraction", "Controller duty at cutoff": "fraction", "Pack power": "W",
+    "Controller loss": "W", "Cell current at start": "A", "Cell current at cutoff": "A", "Endurance": "min",
+    "Range": "km", "Ambient temperature": "°C", "Bay heat at cutoff": "W", "Peak bay temperature": "°C",
+}
+SUFFIXES = {"": "", "kg/m³": "_kg_m3", "N": "_n", "W": "_w", "rpm": "_rpm", "fraction": "_fraction",
+            "N·m": "_n_m", "A": "_a", "V": "_v", "min": "_min", "km": "_km", "°C": "_c"}
+
+
+@dataclass(frozen=True)
+class Step:
+    name: str
+    value: float
+    unit: str
+    basis: str   # one of BASES
+    source: str
+
+
+class Refused(ValueError):
+    """A speed the chain does not evaluate: outside the wing or propeller data (outside=True), or over a limit."""
+
+    def __init__(self, message, outside=False):
+        super().__init__(message)
+        self.outside = outside
+
+
+@dataclass(frozen=True)
+class Drag:
+    speed_m_s: float
+    wing: aero.WingResult
+    parasite_drag_n: float
+
+    @property
+    def density_kg_m3(self):
+        return self.wing.atmosphere.density_kg_m3
+
+    @property
+    def lift_coefficient(self):
+        return self.wing.operating_point.cl
+
+    @property
+    def profile_drag_n(self):
+        return self.wing.profile_drag_n
+
+    @property
+    def induced_drag_n(self):
+        return self.wing.induced_drag_n
+
+    @property
+    def total_drag_n(self):
+        return self.profile_drag_n + self.induced_drag_n + self.parasite_drag_n
+
+
+def drag(wing: aero.WingCase, speed_m_s: float, parasite_drag_area_m2: float) -> Drag:
+    """Level-flight drag: the wing study in level-lift mode at speed_m_s, plus q times the parasite drag area."""
+    if not (isfinite(parasite_drag_area_m2) and parasite_drag_area_m2 >= 0):
+        raise ValueError("The parasite drag area must be zero or a positive finite value.")
+    try:
+        result = aero.solve(replace(wing, speed_m_s=speed_m_s, balance_lift=True))
+    except ValueError as exc:  # outside the runs, the root beyond the lift data, or not a wing the lab takes
+        raise Refused(f"{speed_m_s:.1f} m/s is outside the wing data. {exc}", outside=True) from None
+    return Drag(speed_m_s, result, result.q_pa * parasite_drag_area_m2)
+
+
+@dataclass(frozen=True)
+class GenericPropeller:
+    """The assumed generic propeller: CT = CT0 (1 - (J/J0)^2), CP = CP0 (1 - k (J/J0)^2), J0 at zero thrust."""
+    name: str = "Assumed generic propeller"
+    static_thrust_coefficient: float = .11
+    static_power_coefficient: float = .06
+    zero_thrust_advance_ratio: float = .85
+    power_fall: float = .5
+    advance_ratio_range: tuple[float, float] = (.10, .80)
+    basis = "assumed"
+    sha256 = ""
+
+    def coefficients(self, advance_ratio):
+        x2 = (advance_ratio / self.zero_thrust_advance_ratio) ** 2
+        return self.static_thrust_coefficient * (1 - x2), self.static_power_coefficient * (1 - self.power_fall * x2)
+
+    def knots(self):
+        lo, hi = self.advance_ratio_range
+        return tuple(lo + (hi - lo) * i / 70 for i in range(71))
+
+    @property
+    def label(self):
+        ct, cp, j0, k = (self.static_thrust_coefficient, self.static_power_coefficient,
+                         self.zero_thrust_advance_ratio, self.power_fall)
+        lo, hi = self.advance_ratio_range
+        return f"{self.name}: CT = {ct:g} (1 − (J/{j0:g})²), CP = {cp:g} (1 − {k:g} (J/{j0:g})²), J {lo:.2f}–{hi:.2f}"
+
+
+GENERIC_PROPELLER = GenericPropeller()
+
+
+@dataclass(frozen=True)
+class PropellerTable:
+    """Measured CT(J) and CP(J) of one propeller, read from a UIUC-format file by read_uiuc_propeller()."""
+    name: str
+    advance_ratio: tuple[float, ...]
+    thrust_coefficient: tuple[float, ...]
+    power_coefficient: tuple[float, ...]
+    sha256: str
+    basis = "measured"
+
+    @property
+    def advance_ratio_range(self):
+        return self.advance_ratio[0], self.advance_ratio[-1]
+
+    def coefficients(self, advance_ratio):
+        return (float(np.interp(advance_ratio, self.advance_ratio, self.thrust_coefficient)),
+                float(np.interp(advance_ratio, self.advance_ratio, self.power_coefficient)))
+
+    def knots(self):
+        return self.advance_ratio
+
+    @property
+    def label(self):
+        lo, hi = self.advance_ratio_range
+        return f"{self.name}, SHA-256 {self.sha256[:12]}…, J {lo:.2f}–{hi:.2f}"
+
+
+def read_uiuc_propeller(raw: bytes, name: str) -> PropellerTable:
+    """A propeller table in the UIUC Propeller Data Site's layout: whitespace columns J CT CP eta under a header.
+
+    Blank lines and lines starting with # are skipped. Every refusal names the line.
+    """
+    def fail(problem, index=None):
+        raise ValueError(f"{name}{'' if index is None else f', line {index + 1}'}: {problem}.")
+
+    if len(raw) > MAX_PROPELLER_BYTES:
+        fail(f"the file is larger than {MAX_PROPELLER_BYTES:,} bytes, too large for a propeller table")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        fail("the file is not UTF-8 text; save the table as plain text")
+    header, rows = None, []
+    for index, line in enumerate(text.splitlines()):
+        fields = line.split()
+        if not fields or fields[0].startswith("#"):
+            continue
+        if header is None:
+            if [field.lower() for field in fields] != ["j", "ct", "cp", "eta"]:
+                fail(f"expected the header 'J CT CP eta', found '{' '.join(fields)[:60]}'", index)
+            header = index
+            continue
+        if len(fields) != 4:
+            fail(f"expected 4 columns J CT CP eta, found {len(fields)}", index)
+        for field in fields:
+            if not NUMBER.fullmatch(field):
+                fail(f"'{field[:20]}' is not a number", index)
+        j, ct, cp, eta = (float(field) for field in fields)
+        if j < 0:
+            fail("the advance ratio J must not be negative", index)
+        if rows and j <= rows[-1][0]:
+            fail(f"J {j:g} does not increase from {rows[-1][0]:g} on the row before", index)
+        if cp <= 0:
+            fail("the power coefficient CP must be positive", index)
+        if abs(eta - j * ct / cp) > ETA_TOLERANCE:
+            fail(f"eta {eta:g} disagrees with J·CT/CP = {j * ct / cp:.4f}; check the column order", index)
+        rows.append((j, ct, cp))
+    if header is None:
+        fail("no 'J CT CP eta' header line")
+    if len(rows) < 2:
+        fail("a propeller table needs at least two rows of J CT CP eta")
+    j, ct, cp = zip(*rows)
+    return PropellerTable(name, j, ct, cp, hashlib.sha256(raw).hexdigest())
+
+
+@dataclass(frozen=True)
+class PropellerPoint:
+    advance_ratio: float
+    thrust_coefficient: float
+    power_coefficient: float
+    speed_rpm: float
+    shaft_power_w: float
+    torque_n_m: float
+    efficiency: float
+
+
+def propeller_point(propeller, thrust_n, speed_m_s, diameter_m, density_kg_m3) -> PropellerPoint:
+    """The rpm that gives thrust_n at speed_m_s: T = rho n^2 D^4 CT(J) with J = V/(n D), inside the data only.
+
+    With n = V/(J D) the balance reads rho V^2 D^2 CT(J)/J^2 = T. It is bracketed between the propeller's knots
+    and bisected; where a table has several roots, the highest J, the lowest rpm, is taken.
+    """
+    if not all(isfinite(x) and x > 0 for x in (thrust_n, speed_m_s, diameter_m, density_kg_m3)):
+        raise ValueError("Thrust, airspeed, diameter and air density must be positive finite values.")
+    scale = density_kg_m3 * speed_m_s**2 * diameter_m**2
+
+    def excess(j):  # thrust at advance ratio j over the thrust needed, minus one
+        return scale * propeller.coefficients(j)[0] / j**2 / thrust_n - 1 if j > 0 else float("inf")
+
+    def thrust_at(j):
+        return (excess(j) + 1) * thrust_n
+
+    knots = sorted(propeller.knots())
+    values = [excess(j) for j in knots]
+    lo, hi = knots[0], knots[-1]
+    if values[-1] > 0:
+        raise Refused(f"At {speed_m_s:.1f} m/s, {thrust_n:.2f} N of thrust needs an advance ratio above the "
+                      f"propeller data's highest, J {hi:.2f}, where it gives {thrust_at(hi):.2f} N. The data are "
+                      f"not extrapolated.", outside=True)
+    bracket = next(((knots[k - 1], knots[k]) for k in range(len(knots) - 1, 0, -1)
+                    if values[k - 1] >= 0 >= values[k]), None)
+    if bracket is None:
+        given = "" if lo == 0 else f", where it gives {thrust_at(lo):.2f} N"
+        raise Refused(f"At {speed_m_s:.1f} m/s, {thrust_n:.2f} N of thrust needs an advance ratio below the "
+                      f"propeller data's lowest, J {lo:.2f}{given}. The data are not extrapolated.", outside=True)
+    a, b = bracket
+    for _ in range(200):
+        middle = (a + b) / 2
+        if not a < middle < b:
+            break
+        if excess(middle) >= 0:
+            a = middle
+        else:
+            b = middle
+    j = (a + b) / 2
+    ct, cp = propeller.coefficients(j)
+    n = speed_m_s / (j * diameter_m)  # rev/s
+    power = density_kg_m3 * n**3 * diameter_m**5 * cp
+    return PropellerPoint(j, ct, cp, 60 * n, power, power / (2 * pi * n), j * ct / cp)
+
+
+@dataclass(frozen=True)
+class MotorPoint:
+    torque_constant_n_m_per_a: float
+    current_a: float
+    voltage_v: float
+    input_power_w: float
+    efficiency: float
+
+
+def motor_point(torque_n_m, speed_rpm, kv_rpm_per_v, no_load_current_a, resistance_ohm) -> MotorPoint:
+    """First-order DC motor: Kt = 60/(2 pi Kv), I = Q/Kt + I0, V = omega Kt + I Rm."""
+    if not (isfinite(kv_rpm_per_v) and kv_rpm_per_v > 0 and no_load_current_a >= 0 and resistance_ohm >= 0):
+        raise ValueError("Kv must be positive, and the no-load current and winding resistance not negative.")
+    kt = 60 / (2 * pi * kv_rpm_per_v)  # N·m/A, the same number as the back-EMF constant in V·s/rad
+    omega = 2 * pi * speed_rpm / 60
+    current = torque_n_m / kt + no_load_current_a
+    voltage = omega * kt + current * resistance_ohm
+    return MotorPoint(kt, current, voltage, voltage * current, torque_n_m * omega / (voltage * current))
+
+
+@dataclass(frozen=True)
+class ControllerPoint:
+    duty: float
+    input_power_w: float
+    loss_w: float
+
+
+def controller_point(motor_voltage_v, motor_input_power_w, efficiency, pack_voltage_v) -> ControllerPoint:
+    """Duty = motor voltage / pack voltage, at most 1; the pack supplies the motor's input over the efficiency."""
+    if not 0 < efficiency <= 1:
+        raise ValueError("The controller efficiency must be greater than zero and at most one.")
+    duty = motor_voltage_v / pack_voltage_v
+    if duty > 1:
+        raise Refused(f"The motor needs {motor_voltage_v:.2f} V, more than the {pack_voltage_v:.2f} V the pack "
+                      f"holds at its cutoff (duty {duty:.2f}). Add cells in series or choose a lower Kv.")
+    power = motor_input_power_w / efficiency
+    return ControllerPoint(duty, power, power - motor_input_power_w)
+
+
+@dataclass(frozen=True, eq=False)
+class CellCurve:
+    """One cell's measured voltage against the charge drawn, at a constant current."""
+    name: str
+    charge_ah: np.ndarray
+    voltage_v: np.ndarray
+    sha256: str
+    current_a: float = REFERENCE_CURRENT_A
+
+
+@lru_cache(maxsize=1)
+def reference_cell_curve() -> CellCurve:
+    """NASA RW3's first 1.00 A discharge, with the charge integrated from its measured current."""
+    trace = measured_battery.reference_traces()[REFERENCE_RUN]
+    time_s, voltage, current = (np.array([getattr(s, key) for s in trace.samples])
+                                for key in ("time_s", "voltage_v", "current_a"))
+    charge = np.concatenate(([0.0], np.cumsum(np.diff(time_s) * (current[1:] + current[:-1]) / 2))) / 3600
+    for array in (charge, voltage):
+        array.flags.writeable = False
+    return CellCurve(trace.name, charge, voltage, trace.sha256)
+
+
+def corrected_cell_voltage_v(measured_v, cell_current_a, resistance_ohm=CELL_RESISTANCE_OHM):
+    """The voltage measured at 1.00 A moved to another current: v = v_1A - (I - 1 A) R."""
+    return measured_v - (cell_current_a - REFERENCE_CURRENT_A) * resistance_ohm
+
+
+@dataclass(frozen=True, eq=False)
+class Discharge:
+    time_s: np.ndarray
+    charge_ah: np.ndarray       # drawn from each cell
+    cell_voltage_v: np.ndarray  # loaded
+    cell_current_a: np.ndarray
+    cutoff_reached: bool
+    pack_energy_wh: float
+
+    @property
+    def endurance_s(self):
+        return float(self.time_s[-1])
+
+
+def constant_power_discharge(pack_power_w, series_cells, parallel_cells, curve=None,
+                             resistance_ohm=CELL_RESISTANCE_OHM, max_cell_current_a=MAX_CELL_CURRENT_A) -> Discharge:
+    """A constant-power discharge integrated over charge, to the 3.20 V cutoff or the end of the measured curve.
+
+    Each cell gives p = P/(nS mP) at I = p/v, with v = v_measured(q) - (I - 1 A) R. Together they make
+    v^2 - (v_measured + 1 A R) v + p R = 0, whose larger root is the loaded voltage. Time follows dt = dq / I.
+    """
+    curve = reference_cell_curve() if curve is None else curve
+    cells = series_cells * parallel_cells
+    power = pack_power_w / cells  # W per cell
+    if not (isfinite(power) and power > 0):
+        raise ValueError("The pack power must be a positive finite value.")
+
+    def over_limit(current):
+        return Refused(f"The cells would carry {current:.2f} A each, above the {max_cell_current_a:.1f} A maximum "
+                       f"cell current for a discharge {CORRECTION}. Add cells in parallel or fly slower.")
+
+    if power * resistance_ohm >= CUTOFF_V**2:  # beyond the stable branch at the cutoff
+        raise over_limit(power / CUTOFF_V)
+    charge, measured = curve.charge_ah, curve.voltage_v
+    # The measured voltage at which the loaded voltage reaches the cutoff.
+    target = CUTOFF_V + (power / CUTOFF_V - curve.current_a) * resistance_ohm
+    below = np.flatnonzero(measured <= target)
+    if below.size:
+        k = below[0]
+        if k == 0:
+            raise over_limit(power / CUTOFF_V)
+        fraction = (measured[k - 1] - target) / (measured[k - 1] - measured[k])
+        charge = np.append(charge[:k], charge[k - 1] + fraction * (charge[k] - charge[k - 1]))
+        measured = np.append(measured[:k], target)
+    b = measured + curve.current_a * resistance_ohm
+    voltage = (b + np.sqrt(b * b - 4 * power * resistance_ohm)) / 2
+    current = power / voltage
+    if current.max() > max_cell_current_a:
+        raise over_limit(float(current.max()))
+    energy_wh = np.concatenate(([0.0], np.cumsum(np.diff(charge) * (voltage[1:] + voltage[:-1]) / 2)))
+    return Discharge(energy_wh / power * 3600, charge, voltage, current, bool(below.size),
+                     float(energy_wh[-1] * cells))
+
+
+def bay_temperature_c(time_s, heat_w, ambient_c, conductance_w_per_k, heat_capacity_j_per_k):
+    """Lumped bay from the ambient at take-off: C dT/dt = Q - G (T - T_ambient).
+
+    Each interval holds its mean heat and is advanced by the exact solution for a constant heat, so a constant
+    heat gives T = T_ambient + Q/G (1 - exp(-G t / C)) at every sample.
+    """
+    if not (conductance_w_per_k > 0 and heat_capacity_j_per_k > 0):
+        raise ValueError("The bay conductance and heat capacity must be positive.")
+    time_s, heat_w = np.asarray(time_s, float), np.asarray(heat_w, float)
+    decay = np.exp(-np.diff(time_s) * conductance_w_per_k / heat_capacity_j_per_k)
+    steady = ambient_c + (heat_w[1:] + heat_w[:-1]) / 2 / conductance_w_per_k
+    temperature = np.empty(time_s.shape)
+    temperature[0] = ambient_c
+    for k in range(1, len(time_s)):
+        temperature[k] = steady[k - 1] + (temperature[k - 1] - steady[k - 1]) * decay[k - 1]
+    return temperature
+
+
+@dataclass(frozen=True)
+class EnduranceCase:
+    wing: aero.WingCase = aero.WingCase()  # its speed, angle and mode are ignored
+    parasite_drag_area_m2: float = PARASITE_DRAG_AREA_M2
+    propeller: PropellerTable | None = None  # None: the assumed generic propeller
+    propeller_diameter_m: float = PROPELLER_DIAMETER_M
+    motor_kv_rpm_per_v: float = MOTOR_KV_RPM_PER_V
+    motor_no_load_current_a: float = MOTOR_NO_LOAD_CURRENT_A
+    motor_resistance_ohm: float = MOTOR_RESISTANCE_OHM
+    controller_efficiency: float = CONTROLLER_EFFICIENCY
+    series_cells: int = SERIES_CELLS
+    parallel_cells: int = PARALLEL_CELLS
+    bay_conductance_w_per_k: float = BAY_CONDUCTANCE_W_PER_K
+
+
+@dataclass(frozen=True)
+class Chain:
+    speed_m_s: float
+    steps: tuple[Step, ...]
+    warnings: tuple[str, ...] = ()
+
+    def step(self, name):
+        found = next((step for step in self.steps if step.name == name), None)
+        if found is None:
+            raise KeyError(name)
+        return found
+
+    def value(self, name):
+        return self.step(name).value
+
+    @property
+    def endurance_min(self):
+        return self.value("Endurance")
+
+    @property
+    def range_km(self):
+        return self.value("Range")
+
+    @property
+    def peak_bay_temperature_c(self):
+        return self.value("Peak bay temperature")
+
+
+def _check(case):
+    if not all(isinstance(n, int) and n >= 1 for n in (case.series_cells, case.parallel_cells)):
+        raise ValueError("The cells in series and in parallel must be whole numbers, at least one.")
+    if not all(isfinite(x) and x > 0 for x in (case.propeller_diameter_m, case.bay_conductance_w_per_k)):
+        raise ValueError("The propeller diameter and bay conductance must be positive finite values.")
+
+
+def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None) -> Chain:
+    """Every step from drag to bay temperature at one airspeed, or Refused."""
+    _check(case)
+    curve = reference_cell_curve() if curve is None else curve
+    propeller = GENERIC_PROPELLER if case.propeller is None else case.propeller
+    wing = case.wing
+    d = drag(wing, speed_m_s, case.parasite_drag_area_m2)
+    result, atm = d.wing, d.wing.atmosphere
+    lower, upper = result.bracket
+    runs = f"{lower.reynolds:,.0f}" if lower is upper else f"{lower.reynolds:,.0f} and {upper.reynolds:,.0f}"
+    prop = propeller_point(propeller, d.total_drag_n, speed_m_s, case.propeller_diameter_m, atm.density_kg_m3)
+    motor = motor_point(prop.torque_n_m, prop.speed_rpm, case.motor_kv_rpm_per_v, case.motor_no_load_current_a,
+                        case.motor_resistance_ohm)
+    controller = controller_point(motor.voltage_v, motor.input_power_w, case.controller_efficiency,
+                                  case.series_cells * CUTOFF_V)
+    discharge = constant_power_discharge(controller.input_power_w, case.series_cells, case.parallel_cells, curve)
+    cells = case.series_cells * case.parallel_cells
+    heat_w = cells * discharge.cell_current_a**2 * CELL_RESISTANCE_OHM + controller.loss_w
+    ambient_c = atm.temperature_k - 273.15
+    heat_capacity = cells * CELL_HEAT_CAPACITY_J_PER_K
+    temperature = bay_temperature_c(discharge.time_s, heat_w, ambient_c, case.bay_conductance_w_per_k, heat_capacity)
+    peak = float(temperature.max())
+    pack = f"{case.series_cells}S{case.parallel_cells}P of {curve.name}"
+    measured_cell = f"{pack}, {CORRECTION} of {CELL_RESISTANCE_OHM:.3f} Ω"
+    within = f"J {propeller.advance_ratio_range[0]:.2f}–{propeller.advance_ratio_range[1]:.2f}"
+    values = (
+        (atm.density_kg_m3, "model", f"1976 U.S. Standard Atmosphere at {wing.altitude_m:,.0f} m"),
+        (d.lift_coefficient, "model", "Level flight: CL = m g / (q S)"),
+        (d.profile_drag_n, "measured", f"UIUC E387 tunnel data at Re {result.reynolds:,.0f}, interpolated in "
+                                       f"Reynolds number between the runs at Re {runs}"),
+        (d.induced_drag_n, "model", f"Prandtl lifting line: CDi = CL² / (π e AR), e {wing.span_efficiency:.2f}, "
+                                    f"AR {result.aspect_ratio:.2f}"),
+        (d.parasite_drag_n, "assumed", f"Fuselage, tail and gear drag area {case.parasite_drag_area_m2:.4f} m², "
+                                       f"times q"),
+        (d.total_drag_n, "model", "Level flight: T = D, profile + induced + parasite"),
+        (d.total_drag_n * speed_m_s, "model", "D × V"),
+        (prop.advance_ratio, propeller.basis, f"Root of T = ρ n² D⁴ CT(J), J = V/(n D), within {within}; "
+                                              f"{propeller.label}"),
+        (prop.thrust_coefficient, propeller.basis, propeller.label),
+        (prop.power_coefficient, propeller.basis, propeller.label),
+        (prop.speed_rpm, "model", f"n = V / (J D), D {case.propeller_diameter_m:.3f} m"),
+        (prop.efficiency, propeller.basis, "J × CT / CP"),
+        (prop.shaft_power_w, "model", "P = ρ n³ D⁵ CP"),
+        (prop.torque_n_m, "model", "Q = P / (2π n)"),
+        (motor.current_a, "assumed", f"I = Q / Kt + I0; Kv {case.motor_kv_rpm_per_v:,.0f} rpm/V "
+                                     f"(Kt {motor.torque_constant_n_m_per_a:.5f} N·m/A) and I0 "
+                                     f"{case.motor_no_load_current_a:.2f} A assumed"),
+        (motor.voltage_v, "assumed", f"V = ω Kt + I Rm; Rm {case.motor_resistance_ohm:.3f} Ω assumed"),
+        (motor.input_power_w, "model", "V × I"),
+        (motor.efficiency, "model", "Shaft power / motor input power"),
+        (controller.duty, "model", f"Motor voltage / ({case.series_cells} × {CUTOFF_V:.2f} V), the pack at its "
+                                   f"cutoff; at most 1"),
+        (controller.input_power_w, "assumed", f"Motor input power / controller efficiency "
+                                              f"{case.controller_efficiency:.2f} assumed"),
+        (controller.loss_w, "model", "Pack power − motor input power"),
+        (float(discharge.cell_current_a[0]), "measured", f"I = P / (nS mP v); {measured_cell}"),
+        (float(discharge.cell_current_a[-1]), "measured", f"I = P / (nS mP v); {measured_cell}"),
+        (discharge.endurance_s / 60, "measured", f"Constant power to the {CUTOFF_V:.2f} V cutoff; {measured_cell}"),
+        (speed_m_s * discharge.endurance_s / 1000, "model", "V × endurance"),
+        (ambient_c, "model", f"1976 U.S. Standard Atmosphere at {wing.altitude_m:,.0f} m"),
+        (float(heat_w[-1]), "assumed", f"Cells' I² R with R {CELL_RESISTANCE_OHM:.3f} Ω assumed, plus the "
+                                       f"controller loss"),
+        (peak, "assumed", f"Lumped bay from ambient: G {case.bay_conductance_w_per_k:.2f} W/K and C "
+                          f"{heat_capacity:,.0f} J/K ({cells} cells × {CELL_HEAT_CAPACITY_J_PER_K:.0f} J/K) assumed"),
+    )
+    steps = tuple(Step(name, float(value), unit, basis, source)
+                  for (name, unit), (value, basis, source) in zip(UNITS.items(), values, strict=True))
+    warnings = []
+    if peak > CELL_TEMPERATURE_LIMIT_C:
+        warnings.append(f"The bay reaches {peak:.1f} °C, above the assumed {CELL_TEMPERATURE_LIMIT_C:.0f} °C cell "
+                        f"limit.")
+    if not discharge.cutoff_reached:
+        warnings.append(f"The corrected cell voltage stays above {CUTOFF_V:.2f} V to the end of the measured "
+                        f"discharge, so the endurance stops where the data end and may be longer.")
+    return Chain(speed_m_s, steps, tuple(warnings))
+
+
+@dataclass(frozen=True)
+class SweepPoint:
+    speed_m_s: float
+    chain: Chain | None
+    refusal: str = ""
+    outside: bool = False
+
+
+@dataclass(frozen=True)
+class Sweep:
+    points: tuple[SweepPoint, ...]
+    best_endurance_speed_m_s: float | None
+    best_range_speed_m_s: float | None
+
+
+def sweep(case: EnduranceCase, speeds_m_s=SWEEP_SPEEDS_M_S, curve: CellCurve | None = None) -> Sweep:
+    """The chain at each speed, and the best-endurance and best-range speeds among those not refused."""
+    curve = reference_cell_curve() if curve is None else curve
+    points = []
+    for speed in speeds_m_s:
+        try:
+            points.append(SweepPoint(float(speed), chain(case, float(speed), curve)))
+        except Refused as exc:
+            points.append(SweepPoint(float(speed), None, str(exc), exc.outside))
+    flown = [point for point in points if point.chain is not None]
+    endurance = max(flown, key=lambda point: point.chain.endurance_min, default=None)
+    distance = max(flown, key=lambda point: point.chain.range_km, default=None)
+    return Sweep(tuple(points), None if endurance is None else endurance.speed_m_s,
+                 None if distance is None else distance.speed_m_s)
+
+
+def column(name):
+    """The export column of a step: its name in snake case, then its unit."""
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") + SUFFIXES[UNITS[name]]
+
+
+def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
+    """One row per swept speed: every step's value and basis, then the case and the data behind it."""
+    propeller = GENERIC_PROPELLER if case.propeller is None else case.propeller
+    wing = case.wing
+    conditions = {
+        "altitude_m": wing.altitude_m, "chord_m": wing.chord_m, "area_m2": wing.area_m2, "mass_kg": wing.mass_kg,
+        "span_efficiency_fraction": wing.span_efficiency, "parasite_drag_area_m2": case.parasite_drag_area_m2,
+        "propeller": propeller.name, "propeller_basis": propeller.basis, "propeller_sha256": propeller.sha256,
+        "propeller_diameter_m": case.propeller_diameter_m, "motor_kv_rpm_per_v": case.motor_kv_rpm_per_v,
+        "motor_no_load_current_a": case.motor_no_load_current_a, "motor_resistance_ohm": case.motor_resistance_ohm,
+        "controller_efficiency_fraction": case.controller_efficiency, "series_cells": case.series_cells,
+        "parallel_cells": case.parallel_cells, "cell_resistance_ohm": CELL_RESISTANCE_OHM,
+        "max_cell_current_a": MAX_CELL_CURRENT_A, "cutoff_v": CUTOFF_V,
+        "bay_conductance_w_per_k": case.bay_conductance_w_per_k,
+        "cell_heat_capacity_j_per_k": CELL_HEAT_CAPACITY_J_PER_K,
+        "cell_temperature_limit_c": CELL_TEMPERATURE_LIMIT_C, "battery_run": reference_cell_curve().name,
+        "battery_data_sha256": reference_cell_curve().sha256, "airfoil_data_sha256": aero.data_sha256(),
+        "studio_version": __version__,
+    }
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(["airspeed_m_s", "status", "refusal", *map(column, UNITS),
+                     *(column(name) + "_basis" for name in UNITS), *conditions])
+    for point in result.points:
+        status = "flown" if point.chain else "outside" if point.outside else "refused"
+        steps = point.chain.steps if point.chain else ()
+        writer.writerow([point.speed_m_s, status, point.refusal,
+                         *([step.value for step in steps] or [""] * len(UNITS)),
+                         *([step.basis for step in steps] or [""] * len(UNITS)), *conditions.values()])
+    return buffer.getvalue()

@@ -1,0 +1,184 @@
+# Electric endurance chain
+
+The **Electric endurance chain** card sits at the foot of the Aerodynamics workspace, below the E387 wing study. It flies the study's wing in level flight and follows the power from the propeller to the battery. At each airspeed it reports the drag, the propeller operating point, the motor and controller losses, how long a pack of measured 18650 cells lasts, and how warm the battery bay gets. It sweeps airspeeds from 6 to 36 m/s in 0.5 m/s steps and gives the best-endurance and best-range speeds.
+
+Every step is labelled **measured**, **model** or **assumed**, so you can see where the result rests on data and where it rests on judgement. A speed outside the data, or over a limit, is refused and the reason is given. Nothing is extrapolated. The calculation is in `aerostudio/endurance.py` and the card in `aerostudio/endurance_panel.py`.
+
+## Using the card
+
+The card reads the wing study's **Geopotential altitude**, **Wing chord**, **Wing planform area**, **Supported mass** and **Span efficiency**. The study's own airspeed, angle and mode do not affect the card, because the chain sets its own airspeed and solves for level lift. Changing the card does not change the wing study's results.
+
+The card's own inputs are the parasite drag area, the propeller, its diameter, the motor's Kv, no-load current and resistance, the controller efficiency, the cells in series and in parallel, and the bay conductance. **Propeller** offers the assumed generic propeller and every table loaded with **Load UIUC propeller file…**. The note under it shows the propeller's formula, or the file name, the start of its SHA-256 and its advance-ratio range.
+
+The chart shows endurance above range on one airspeed axis. Circles mark the best speeds. The dashed line marks the airspeed of the chain table, and shading covers the refused speeds. The text under the chart gives the best speeds and the evaluated range, with the reason for refusing the speeds next to it. **Chain at true airspeed** chooses the airspeed of the table, and **Best endurance speed** returns it to the best-endurance speed. The table gives every step with its value, unit, **Basis** and source. **Export endurance CSV…** writes the whole sweep.
+
+## Basis rules
+
+- **measured**: the value is interpolated in measurements and is never extrapolated. These steps are the E387 profile drag, the advance ratio and coefficients from a loaded propeller table, and the battery steps (the cell currents and the endurance), which come from the NASA RW3 discharge at 1.00 A.
+- **model**: an equation applied to earlier steps, with no new parameter. Examples are the air density, the lift coefficient, the induced drag, thrust, power, rpm, torque, the motor's input power and efficiency, the duty, the controller loss, the range and the ambient temperature.
+- **assumed**: the step brings in an assumed parameter. These steps are the parasite drag, every step of the generic propeller, the motor current and voltage, the pack power, the bay heat and the peak bay temperature.
+
+A basis grades the step's own contribution, not its inputs. The endurance is labelled measured because the energy comes from a measured discharge, but the pack power it is integrated at rests on the assumed motor and controller. Read the table from the top: everything below the first assumed step depends on that assumption. The battery steps also carry an assumed cell resistance, which moves the measured 1.00 A voltage to another current. Their source says "measured at 1.00 A, corrected by an assumed resistance", and the correction vanishes at 1.00 A per cell.
+
+## Equations
+
+Symbols: V true airspeed (m/s), ρ air density (kg/m³), q dynamic pressure (Pa), S wing area (m²), c chord (m), m mass (kg), g = 9.80665 m/s², D propeller diameter (m), n propeller speed (rev/s), ω shaft speed (rad/s).
+
+1. **Drag.** The wing study solves for level lift at each airspeed (`aero_lab.solve` with `balance_lift=True`), using the 1976 U.S. Standard Atmosphere at the wing's altitude. The [E387 wing study guide](aerodynamics-data.md) gives its equations and data.
+   - q = ½ ρ V² (Pa), and the lift coefficient is C_L = m g / (q S), which is dimensionless.
+   - Profile drag D_p = q S c_d (N), where c_d is the measured E387 section drag at the wing's Reynolds number, interpolated between the tunnel runs.
+   - Induced drag D_i = q S C_L² / (π e AR) (N), from Prandtl's lifting line, where AR = S / c² is the aspect ratio and e the span efficiency.
+   - Parasite drag D_x = q f (N), where f is the assumed parasite drag area (m²).
+   - Level flight needs thrust T = D_p + D_i + D_x (N), and the power required is P_req = T V (W).
+   - The speed is refused when `solve` refuses it. This happens when the Reynolds number is outside the runs, when the root section's lift coefficient is beyond the lift data, or when the case is outside the study's range.
+2. **Propeller.** The advance ratio is J = V / (n D), which is dimensionless.
+   - Thrust is T = ρ n² D⁴ C_T(J) (N), and shaft power is P_s = ρ n³ D⁵ C_P(J) (W).
+   - With n = V / (J D), the thrust balance reads ρ V² D² C_T(J) / J² = T. It is bracketed between the propeller's knots and bisected. Where a table has several roots, the chain takes the highest J, which is the lowest rpm.
+   - A thrust that needs J outside the propeller's range is refused.
+   - Propeller speed is 60 n (rpm), torque is Q = P_s / (2π n) (N·m), and the propeller efficiency is η_p = J C_T / C_P = T V / P_s.
+3. **Motor.** A first-order DC model.
+   - The torque constant is K_t = 60 / (2π K_v) (N·m/A), where K_v is in rpm/V, and the shaft speed is ω = 2π n (rad/s).
+   - Current I_m = Q / K_t + I_0 (A), voltage V_m = ω K_t + I_m R_m (V), input power P_m = V_m I_m (W), and efficiency η_m = Q ω / P_m.
+4. **Controller.**
+   - The duty is V_m / (N_s × 3.20 V), the motor voltage over the pack voltage at its cutoff, where N_s is the number of cells in series. A duty above 1 is refused, because the pack could not drive the motor at the end of the flight.
+   - Pack power P = P_m / η_c (W), and the controller loss is P − P_m (W).
+5. **Battery.** The pack has N_s × N_p identical cells, each giving p = P / (N_s N_p) (W).
+   - The loaded cell voltage at charge drawn q (Ah) is v = v₁(q) − (I − 1.00 A) R_c, where v₁ is the measured voltage at 1.00 A, R_c is the assumed cell resistance and I = p / v is the cell current.
+   - Together these give v² − (v₁ + 1.00 A × R_c) v + p R_c = 0. The chain takes the larger root.
+   - Time follows dt = dq / I, so at constant power t(q) = ∫ v dq / p (s), the cell's energy so far over its power.
+   - The discharge ends when v reaches the 3.20 V cutoff. The endurance is t / 60 (min) and the range is V t / 1000 (km), in still air.
+   - The speed is refused if the cell current exceeds the maximum anywhere in the discharge, or if p R_c ≥ (3.20 V)², when no stable voltage reaches the cutoff.
+6. **Bay temperature.** A lumped bay starts at the ambient temperature of the standard atmosphere, T_a (°C).
+   - The heat is H = N_s N_p I² R_c plus the controller loss (W).
+   - C dT/dt = H − G (T − T_a), where G is the bay conductance (W/K) and C = N_s N_p × 45 J/K is the heat capacity of the cells.
+   - Each interval between battery samples holds its mean heat and is advanced exactly. A constant heat gives T = T_a + H/G (1 − e^(−G t / C)).
+   - The card warns when the peak exceeds the assumed 60 °C cell limit.
+
+## Assumptions
+
+The defaults describe the 3.5 kg, 2 m span airframe of the wing study's default case. None of these values was measured for Studio. Each is a round number chosen for the stated reason, and you can change every one except the cell constants.
+
+| Assumption | Value | Reason |
+|---|---|---|
+| Parasite drag area | 0.006 m² | A fuselage of about 0.012 m² frontal area at a drag coefficient of about 0.25 (0.003 m²), tail surfaces of about 0.08 m² at a profile drag coefficient of about 0.012 (0.001 m²) and a fixed two-wheel gear with struts (0.002 m²). |
+| Propeller diameter | 0.30 m (12 in) | A usual size for an electric model of this mass and power. |
+| Generic propeller | C_T = 0.11 (1 − (J/0.85)²), C_P = 0.06 (1 − 0.5 (J/0.85)²), J 0.10–0.80 | A smooth curve with the shape of a fixed-pitch propeller's data: thrust falls to zero at J 0.85, and the efficiency peaks at 0.742 near J 0.56. The range leaves out static thrust and the approach to zero thrust, where a quadratic is least like real propellers. No UIUC propeller data are bundled, so this is the default. |
+| Motor Kv | 700 rpm/V | It puts the motor voltage near half the pack voltage at cruise (duty 0.49 to 0.57 from 11.5 to 15 m/s), which leaves room to climb. |
+| Motor no-load current | 0.6 A | The order of magnitude for an outrunner of a few hundred watts. |
+| Motor resistance | 0.10 Ω | Same class of motor. It gives a motor efficiency of 0.81 to 0.82 at cruise. |
+| Controller efficiency | 0.95 | A constant for a brushless controller. Real controllers lose a larger share at low duty. |
+| Cells | 4 in series, 3 in parallel | 4S holds 12.8 V at the cutoff for the motor. 3P keeps each cell near the measured 1.00 A at cruise, where the correction is smallest. |
+| Bay conductance | 0.5 W/K | A closed fuselage bay with little air flowing through it. |
+| Cell resistance | 0.080 Ω | The order of magnitude of an 18650 cell's DC resistance at room temperature. It only moves the measured 1.00 A voltage to another current. |
+| Cell heat capacity | 45 J/K per cell | An 18650 cell of about 46 g at about 1 J/(g K). The lumped bay is the cells alone. |
+| Cell temperature limit | 60 °C | A usual discharge limit on 18650 datasheets. Above it the card warns. |
+| Maximum cell current | 4.0 A | Four times the measured current, about 2C for the 2.0 Ah drawn to the cutoff. Beyond it a linear correction of a 1.00 A curve is not trusted, so the speed is refused. |
+
+The motor sits in the airflow at the nose, so its losses do not heat the bay. The controller and the cells share the bay.
+
+## What is measured and what is not
+
+Measured:
+
+- **Profile drag.** It comes from the UIUC E387 (C) tunnel runs at Reynolds numbers 59,885 to 458,992. The [E387 wing study guide](aerodynamics-data.md) gives their source, terms and SHA-256.
+- **The battery.** It is NASA RW3 step 3 (30 Dec 2013, 00:42:36): one 18650 cell discharged at 1.00 A from 4.11 V to the 3.20 V cutoff, giving 2.009 Ah and about 7.46 Wh. The charge is integrated from the measured current. The [measured battery lab guide](measured-battery-lab.md) gives the data set and its credit.
+- **A loaded propeller table**, if the file holds measured data.
+
+Not measured:
+
+- the induced drag, which uses lifting-line theory with the span-efficiency input;
+- the parasite drag and the generic propeller;
+- the motor, the controller and the cell resistance away from 1.00 A;
+- the bay temperature.
+
+No part of the chain has been compared with a flight.
+
+No UIUC propeller data are bundled. The UIUC Propeller Data Site's host is blocked in the environment where this was built, and its terms have not been reviewed. You can load a measured table in its layout:
+
+- a header line `J CT CP eta`, then one row per advance ratio in whitespace-separated columns;
+- blank lines and lines starting with `#` are skipped;
+- J must increase and must not be negative, and C_P must be positive;
+- eta must agree with J·C_T/C_P within 0.02, which catches swapped columns;
+- the file must be UTF-8 text of at most 1,000,000 bytes, with at least two rows.
+
+A refusal names the file and line. The card records the table's SHA-256 in each step's source and in the export.
+
+`examples/propellers/synthetic-12x8-uiuc-format.txt` is a synthetic table in that layout, written to try the reader. It is not UIUC data and was not measured. Studio labels any loaded table measured, so load only measured data for an evidence-graded result.
+
+## Worked example: the default case
+
+The wing is at sea level: 0.20 m chord, 0.40 m², 3.50 kg and span efficiency 0.85, so AR is 10. The card defaults to the generic propeller of 0.30 m, a 700 rpm/V motor with 0.6 A and 0.10 Ω, a 0.95 controller, 4S3P and 0.5 W/K. The chain at 15 m/s:
+
+| Step | Value | Basis |
+|---|---|---|
+| Air density | 1.225 kg/m³ | model |
+| Wing lift coefficient | 0.6226 | model |
+| Wing profile drag | 0.7015 N, at Re 205,378 between the runs at 199,604 and 299,856 | measured |
+| Induced drag | 0.8003 N | model |
+| Parasite drag | 0.8269 N (q = 137.8 Pa) | assumed |
+| Thrust | 2.33 N | model |
+| Power required | 34.93 W | model |
+| Advance ratio, C_T, C_P | 0.6685, 0.04195, 0.04144 | assumed |
+| Propeller speed | 4,487 rpm | model |
+| Propeller efficiency | 0.677 | assumed |
+| Shaft power | 51.61 W | model |
+| Shaft torque | 0.1098 N·m | model |
+| Motor current, voltage | 8.651 A, 7.276 V (K_t 0.01364 N·m/A) | assumed |
+| Motor input power | 62.94 W | model |
+| Motor efficiency | 0.820 | model |
+| Controller duty at cutoff | 0.568 | model |
+| Pack power | 66.25 W | assumed |
+| Controller loss | 3.313 W | model |
+| Cell current at start, at cutoff | 1.352 A, 1.725 A | measured |
+| Endurance | 79.7 min | measured |
+| Range | 71.8 km | model |
+| Ambient temperature | 15.0 °C | model |
+| Bay heat at cutoff | 6.17 W | assumed |
+| Peak bay temperature | 26.2 °C | assumed |
+
+The pack delivers 66.25 W × 79.74 min = 88.1 Wh, slightly less than the 12 cells' 89.5 Wh at 1.00 A, because each cell carries more than 1.00 A.
+
+The sweep evaluates 11.5 to 21.5 m/s. At 11.0 m/s the root section would need a lift coefficient beyond the measured data, and the data end near 11.4 m/s for this mass. Above 21.5 m/s each cell would carry more than 4.0 A. The best endurance is **110.7 min at 11.5 m/s**, which covers 76.4 km. The best range is **76.7 km at 12.0 m/s**, in 106.6 min. The best-endurance speed is the slowest one evaluated, so the true optimum may be slower than the data reach. The card says so.
+
+## Why the best-endurance speed can differ from the minimum-power speed
+
+At constant pack power the endurance falls as the pack power rises, so the best-endurance speed is the speed of least pack power:
+
+P = P_req / (η_p η_m η_c)
+
+It coincides with the speed of least power required only if the efficiencies are nearly constant across speed. A fixed-pitch propeller's efficiency is not constant.
+
+In an earlier test, the best-endurance speed had to lie within 1 m/s of the minimum-power speed. Take a light wing: 0.16 m², 1.2 kg, no parasite drag and the default propulsion. Its power required is almost flat. It is least at 16.5 m/s (12.69 W) and only 13 % higher at 11.0 m/s (14.30 W). The 0.30 m propeller needs so little thrust that it runs towards its zero-thrust advance ratio, where its efficiency falls fast with speed: 0.683 at 11.0 m/s against 0.363 at 16.5 m/s. The pack therefore supplies 27.68 W at 11.0 m/s and 44.93 W at 16.5 m/s, and lasts 195.6 min against 119.4 min. The best endurance is at 11.0 m/s, 5.5 m/s slower than the minimum-power speed.
+
+The code was right and the expectation was wrong. The test now checks three things:
+
+- the best-endurance speed is the speed of least pack power;
+- the pack power equals the power required over the three efficiencies;
+- the light wing's best speed moves to the slowest speed in its data because of the propeller.
+
+In the default case the propeller works near its best advance ratio, and both speeds sit at the lower end of the data.
+
+## Export
+
+**Export endurance CSV…** writes one row per swept airspeed.
+
+- `airspeed_m_s` and `status`: `flown`; `outside` for the wing or propeller data; or `refused` for the duty or the cell current.
+- `refusal`: the reason, when the speed is not flown.
+- Every step's value, its column name ending in its unit, such as `thrust_n`, `propeller_speed_rpm`, `endurance_min`, `range_km` and `peak_bay_temperature_c`. Coefficients and ratios have no unit, and efficiencies end in `_fraction`.
+- Every step's basis, in a column ending in `_basis`.
+- The case: altitude, chord, area, mass, span efficiency, parasite drag area, propeller name, basis, SHA-256 and diameter, motor, controller, cells, cell constants, cutoff and bay values, each name ending in its unit.
+- Provenance: the battery run and its SHA-256, the airfoil data SHA-256 and the Studio version.
+
+## Validity limits
+
+- **Steady, level, unaccelerated flight in still air.** There is no climb, glide, turn, wind or reserve. The range is airspeed times endurance.
+- **The wing.** It covers only what the E387 wing study supports: Reynolds numbers 59,885 to 458,992, the root section inside the lift data, Mach below 0.3 and aspect ratio 4 to 25. The study's own limits apply: a rectangular, untwisted wing with one span efficiency, and no trim or tail drag beyond the parasite area.
+- **The propeller.** It is used only inside its advance-ratio range. The generic propeller is a shape, not a propeller. Tables are interpolated linearly in J. There are no Reynolds-number or tip-Mach corrections.
+- **The motor and controller.** The motor is first order: constant K_v, I_0 and R_m, with no iron losses that grow with speed and no heating of the windings. The controller has a constant efficiency, and its duty is checked against the pack at its cutoff.
+- **The battery.**
+  - It is one cell, one run, at room temperature, measured at 1.00 A.
+  - Away from 1.00 A, the result leans on the assumed resistance. At the 4.0 A limit the correction is 0.24 V, about 7 % of the cell voltage.
+  - Below 1.00 A per cell, the corrected voltage can stay above 3.20 V to the end of the measured curve. The endurance then stops where the data end and may be longer, and the card warns.
+  - The model does not include temperature, ageing, cell imbalance or wiring resistance.
+- **The bay.** One lumped temperature, which indicates whether cooling matters but is not a cell thermal model.
+- **The sweep.** The speeds are 0.5 m/s apart, so the best speeds are known to ±0.25 m/s.

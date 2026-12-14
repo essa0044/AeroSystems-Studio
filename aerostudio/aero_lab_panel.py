@@ -6,7 +6,7 @@ from dataclasses import asdict
 from functools import lru_cache
 from math import degrees, pi
 
-from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__, aero_lab as aero, charts
+from .endurance_panel import EnduranceCard
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 
 STEEP_FILL = QColor(*CHART_SHADE)      # translucent coral over angles that cannot be interpolated
@@ -50,6 +51,10 @@ class PolarPlot(QWidget):
         self.setMinimumSize(250, 195)
         self.setAccessibleName("Wind-tunnel coefficient versus effective angle")
         self.setToolTip("Click the chart to evaluate an effective angle.")
+
+    def sizeHint(self):
+        # The page scrolls with the endurance card below, so the polar asks for a readable height.
+        return QSize(560, 360)
 
     def axis_titles(self):
         return "Effective section angle (°)", Y_TITLES[self.field]
@@ -278,6 +283,8 @@ class AeroLabPanel(QWidget):
         self.notes.setVisible(False)
         self.inspector.toggled.connect(self.notes.setVisible)
         chart.addWidget(self.notes)
+        self.endurance = EnduranceCard(self.case())  # roadmap 4.1; it follows the wing inputs in update_case()
+        layout.addWidget(self.endurance)
         for spin in self.inputs.values():
             spin.valueChanged.connect(self.update_case)
         self.mode.currentIndexChanged.connect(self.update_case)
@@ -368,6 +375,7 @@ class AeroLabPanel(QWidget):
 
     def update_case(self, *_):
         case = self.case()
+        self.endurance.set_wing(case)
         self.inputs["effective_alpha_deg"].setEnabled(not case.balance_lift)
         self.plot.field = "cl" if self.channel.currentIndex()==0 else "cd"
         refs = (f'<a href="{aero.DATA_URL}">UIUC source data and distribution terms</a> · '
