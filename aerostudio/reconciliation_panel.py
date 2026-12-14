@@ -319,10 +319,9 @@ def _reruns(pending, stop):
 
 @dataclass(frozen=True)
 class _Checked:
-    """A finished bundle check: the SHA-256 and versions of the report the bundle holds, the re-runs and the check."""
+    """A finished bundle check: the SHA-256 and versions of the report the bundle holds, and the check."""
     sha256: str
     versions: dict
-    reruns: dict
     check: reconciliation.Check
 
 
@@ -337,7 +336,7 @@ def _checked(bundle, conditions, stop):
         reruns = rerun()
         if stop.is_set():
             return None
-        return _Checked(sha256, stored["versions"], reruns, reconciliation.check_bundle(bundle, reruns=reruns))
+        return _Checked(sha256, stored["versions"], reconciliation.check_bundle(bundle, reruns=reruns))
     return work
 
 
@@ -898,9 +897,8 @@ class ReconciliationPanel(QWidget):
             return
         check = result.check
         # Keep the re-runs of records that verify, so that a later change re-runs only conditions added since
-        self.reruns.update({item.record.prediction_sha256: result.reruns[item.record.prediction_sha256]
-                            for item in check.report.conditions
-                            if item.record.verified and item.record.prediction_sha256 in result.reruns})
+        self.reruns.update({item.record.prediction_sha256: check.reruns[item.id]
+                            for item in check.report.conditions if item.record.verified})
         self.conditions = check.report.conditions
         self.report = reconciliation.with_text(check.report, *self._typed())
         recomputed = check.report.sha256 != result.sha256  # such as a report that names this Studio's versions

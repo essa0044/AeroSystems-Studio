@@ -26,7 +26,7 @@ import struct
 import sys
 import time
 import zipfile
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field as dataclass_field, replace
 from pathlib import Path
 
 from . import __version__, atomic_file, model, predictions, studies, uncertainty
@@ -174,11 +174,19 @@ class Bundle:
 @dataclass(frozen=True)
 class Check:
     """What a bundle check found. Differences are definite; unchecked items could not be checked here; notes,
-    such as a condition re-run here that the exporting Studio could not re-run, change no exit status."""
+    such as a condition re-run here that the exporting Studio could not re-run, change no exit status.
+
+    Conditions are the bundled records as parsed, in index order, with None for one that does not load or cannot
+    join a report; they are there even when no results were recomputed. Re-runs map each condition ID, in condition
+    order, to the re-run the check used: one given, one made here, or, with rerun False and none given, one that is
+    "not checked". They are empty when no results were recomputed, as nothing was re-run.
+    """
     report: Report | None
     differences: tuple[str, ...]
     unchecked: tuple[str, ...]
     notes: tuple[str, ...] = ()
+    conditions: tuple[Condition | None, ...] = ()
+    reruns: dict[str, Rerun] = dataclass_field(default_factory=dict)
 
     @property
     def exit_code(self) -> int:
@@ -1644,7 +1652,7 @@ def check_bundle(bundle: Bundle, rerun=True, *, reruns=None) -> Check:
     found += problems
     if any(condition is None for condition in conditions):
         return Check(None, tuple(found), ("The results were not recomputed, because a record does not load or "
-                                          "cannot join a report.",))
+                                          "cannot join a report.",), conditions=tuple(conditions))
     expected = numbered([(item.name, item.raw, item.record) for item in conditions])
     if [item.record.prediction_sha256 for item in expected] != [item.record.prediction_sha256 for item in conditions]:
         found.append("The conditions are not numbered in order of prediction time, as Studio numbers them.")
@@ -1683,7 +1691,8 @@ def check_bundle(bundle: Bundle, rerun=True, *, reruns=None) -> Check:
               for key in stored["text"] if key not in shown]
     if any(entry != report.text.get(key) for key, entry in stored["text"].items() if key in shown):
         found.append("The report text is not stored as Studio stores it: stripped, and only where written.")
-    return Check(report, tuple(found), tuple(unchecked), tuple(notes))
+    return Check(report, tuple(found), tuple(unchecked), tuple(notes), report.conditions,
+                 {item.id: reruns[item.record.prediction_sha256] for item in conditions})
 
 
 def check_lines(path, bundle: Bundle, check: Check) -> list[str]:

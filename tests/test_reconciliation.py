@@ -568,7 +568,8 @@ class BundleTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
         cls.conditions = reconciliation.numbered(parsed(*MAIN))
-        report = reconciliation.build_report("Outage", cls.conditions, TEXT, reconciliation.rerun_all(cls.conditions))
+        cls.reruns = reconciliation.rerun_all(cls.conditions)
+        report = reconciliation.build_report("Outage", cls.conditions, TEXT, cls.reruns)
         cls.path = Path(folder.name) / "bundle.zip"
         cls.report, cls.index = report, reconciliation.write_bundle(cls.path, report)
         with zipfile.ZipFile(cls.path) as archive:
@@ -802,6 +803,50 @@ class BundleTests(unittest.TestCase):
                 code, out, err = self.run_main(path)
                 self.assertEqual((code, err), (1, ""))
                 self.assertIn(message, out)
+
+    def test_a_check_gives_each_condition_and_the_re_run_it_compared_by_condition_id(self):
+        bundle = reconciliation.read_bundle(self.path)
+        ids = [item.id for item in self.conditions]
+        check = reconciliation.check_bundle(bundle, reruns=self.reruns)
+        self.assertEqual(check.exit_code, 0)
+        self.assertEqual([item.id for item in check.conditions], ids)
+        self.assertEqual(check.conditions, check.report.conditions)
+        self.assertEqual(list(check.reruns), ids)  # in condition order
+        for item in self.conditions:
+            self.assertIs(check.reruns[item.id], self.reruns[item.record.prediction_sha256])
+        self.assertEqual({rerun.status for rerun in check.reruns.values()}, {"reproduced"})
+        # Why a condition does not reproduce is on its re-run, so a grader need not read it from the difference text.
+        second = self.conditions[1]
+        moved = {**self.reruns, second.record.prediction_sha256: reconciliation.Rerun("not reproduced",
+                                                                                       "The median moved.")}
+        check = reconciliation.check_bundle(bundle, reruns=moved)
+        self.assertEqual(check.exit_code, 1)
+        self.assertEqual((check.reruns[second.id].status, check.reruns[second.id].message),
+                         ("not reproduced", "The median moved."))
+        self.assertEqual([key for key, rerun in check.reruns.items() if rerun.status == "reproduced"],
+                         [key for key in ids if key != second.id])
+        # Checked without re-running, each condition's re-run is "not checked".
+        check = reconciliation.check_bundle(bundle, rerun=False)
+        self.assertEqual({key: rerun.status for key, rerun in check.reruns.items()}, dict.fromkeys(ids, "not checked"))
+        self.assertEqual(check.conditions, check.report.conditions)
+
+    def test_a_check_that_recomputes_no_results_still_gives_the_parsed_conditions(self):
+        members = dict(self.members)
+        path = self.bundle([(member, b"{" if member == "records/C2.json" else data) for member, data in self.members])
+        bundle = reconciliation.read_bundle(path)
+        with patch.object(reconciliation, "rerun_condition", side_effect=AssertionError("re-ran a condition")):
+            check = reconciliation.check_bundle(bundle)
+        self.assertIsNone(check.report)
+        self.assertEqual(check.unchecked, ("The results were not recomputed, because a record does not load or "
+                                           "cannot join a report.",))
+        # The same parse as bundle_conditions(), so a grader need not parse the records again.
+        self.assertEqual([None if item is None else (item.id, item.name, item.raw) for item in check.conditions],
+                         [None if item is None else (item.id, item.name, item.raw)
+                          for item in reconciliation.bundle_conditions(bundle)[0]])
+        self.assertEqual([None if item is None else (item.id, item.raw) for item in check.conditions],
+                         [("C1", members["records/C1.json"]), None, ("C3", members["records/C3.json"]),
+                          ("C4", members["records/C4.json"])])
+        self.assertEqual(check.reruns, {})  # nothing was re-run
 
     def test_another_solver_or_ensemble_version_leaves_reproduction_unchecked(self):
         solver, ensemble = model.SOLVER_VERSION, uncertainty.ENSEMBLE_VERSION
