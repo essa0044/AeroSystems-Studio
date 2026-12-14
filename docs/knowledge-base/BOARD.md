@@ -33,7 +33,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| A narrow no-break space (U+202F) pasted into a prediction's hypothesis is refused as a control character; store special spaces as plain spaces, as the Reconciliation workspace does | `uncertainty_panel.py` (record dialog) or `predictions._text` | S | The grader reads `predictions.py` |
 
 ## Needs Essa
 
@@ -49,6 +48,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| A narrow no-break space (U+202F) or other special space in a prediction's hypothesis is stored as a plain space instead of refused as a control character | `orchestrator` | 5d4121d | 2026-12-14 |
 | Review fix M-1: the flight-log comparison assigns fixes to lines by flight sequence and direction, not position alone, and compares like with like | `orchestrator` | 13055b8 | 2026-12-14 |
 | CSV number pattern in linear time: `csv_import.NUMBER` no longer tries every split of a long run of digits (the fuzzing row's one finding outside its files) | `orchestrator` | 2ee11f2 | 2026-12-14 |
 | Importer robustness: fuzz every file reader (CSV, GPX, ULog, DataFlash, AVL and VSPAERO, XFOIL and XFLR5 polars, UIUC propellers, project, survey scenario, battery lab CSV and run, study bundle, grader assignment, roster and bundle) with mutated samples; each malformed file gives a plain refusal, never a crash, hang or runaway memory | `orchestrator` | 9667638, e0fa4d9, 2b583ac, f138ef5, e08637b, 7e664a8, 3c5139a | 2026-12-14 |
