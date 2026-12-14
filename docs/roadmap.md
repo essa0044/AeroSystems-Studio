@@ -116,6 +116,8 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 
 ### Phase 4 — Design loop
 
+**Static margin (4.2) is implemented.** Configuration shows the margin live as equipment moves, warns below 5 % MAC and reports an error when it is negative. A vortex lattice of the assumed wing and horizontal tail, in which the tail sees the wing's downwash, puts the neutral point at 3.615 m, so the margin is 29.3 % MAC at the forward CG limit and 6.3 % at the aft limit. The lattice reproduces a published swept-wing lattice to 0.04 % and the tail-volume estimate to 0.8 % MAC. Fuselage and propeller effects are ignored. [Method, validation and limitations](static-margin.md)
+
 - **4.1 Electric endurance chain.** Drag polar, power required, measured propeller data from the UIUC database, motor and controller losses, battery and bay temperature, each step labelled measured or assumed. An evidence-graded alternative to closed calculators.
 - **4.2 Static margin** from a lifting-line or vortex-lattice model, or a neutral point imported from AVL or flow5, updating as equipment moves.
 - **4.3 Importers** for XFLR5/flow5, XFOIL/NeuralFoil, AVL and VSPAERO results, with tool version and validity range.

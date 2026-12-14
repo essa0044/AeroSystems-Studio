@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QTextDocument
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
 
-from aerostudio import model
+from aerostudio import model, stability
 from aerostudio.architecture import ArchitecturePanel, _Node
 from aerostudio.editor import Editor
 from aerostudio.experiments import Experiments
@@ -396,6 +396,50 @@ class EditorNameTests(unittest.TestCase):
             self.assertEqual(model.project_data(project)["schema_version"], 3)
         finally:
             editor.deleteLater()
+
+
+class StaticMarginTests(unittest.TestCase):
+    """The Configuration workspace shows the vortex-lattice static margin beside the CG envelope (roadmap 4.2)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_configuration_shows_the_static_margin_and_updates_it(self):
+        editor = Editor()
+        self.addCleanup(editor.deleteLater)
+        editor.bind(model.Project("Static margin", []))
+        neutral = stability.airframe().neutral_point_m
+        mac = stability.airframe_wing().mac_m
+
+        def shown(cg_m):
+            return f"Static margin {round(100 * (neutral - cg_m) / mac, 1):+.1f} % MAC"
+
+        self.assertIn(shown(model.AIRFRAME_CG_M), editor.static_margin.text())
+        self.assertIn(f"neutral point {neutral:.3f} m", editor.static_margin.text())
+        self.assertTrue(editor.stability_warning.isHidden())
+        self.assertIn(editor.static_margin.text(), editor.cg_envelope.accessibleDescription())
+        self.assertAlmostEqual(editor.cg_envelope.neutral_point_m, neutral)
+
+        editor.install_component("sensor")
+        editor.mass.setValue(345)
+        # Put the loaded CG just ahead of the neutral point: a positive margin under 5 % MAC.
+        editor.station.setValue(round(((neutral - 0.02 * mac) * 1035 - 690 * model.AIRFRAME_CG_M) / 345, 2))
+        cg = model.mass_properties(editor.project).cg_m
+        self.assertTrue(0 < stability.static_margin(cg) < 0.05)
+        self.assertIn(shown(cg), editor.static_margin.text())
+        self.assertFalse(editor.stability_warning.isHidden())
+        self.assertTrue(editor.stability_warning.text().startswith("Warning: static margin below 5 % MAC"))
+
+        editor.station.setValue(model.AIRFRAME_LENGTH_M)
+        cg = model.mass_properties(editor.project).cg_m
+        self.assertLess(stability.static_margin(cg), 0)
+        self.assertIn(shown(cg), editor.static_margin.text())
+        self.assertTrue(editor.stability_warning.text().startswith("Error: negative static margin"))
+        self.assertIn(editor.stability_warning.text(), editor.cg_envelope.accessibleDescription())
+
+        editor.station.setValue(model.AIRFRAME_CG_M)
+        self.assertTrue(editor.stability_warning.isHidden())
 
 
 if __name__ == "__main__":

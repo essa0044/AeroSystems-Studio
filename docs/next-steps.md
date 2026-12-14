@@ -46,6 +46,8 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
+**Static margin (4.2)** shows the synthetic airframe's static margin in Configuration as equipment moves, with a warning below 5 % MAC and an error when it is negative, and derives it in Explore model's mass and balance view. A vortex lattice of the assumed wing and horizontal tail, in which the tail sees the wing's downwash, puts the neutral point at 3.615 m, so the margin is 29.3 % MAC at the forward CG limit and 6.3 % at the aft limit. On the loading bench, moving the 69 kg test mass from 6.45 m to 7.55 m lowers the margin from 6.3 % to 2.5 % MAC and raises the warning. [Method and validation](static-margin.md)
+
 **Survey quality (4.4)** plans lawnmower survey missions over a rectangle in the Survey flight workspace. The plan follows from the camera footprint, the sidelap and the bank-limited turn radius, with a skip pattern when lines are closer than two turn radii. The section flies the mission in the survey lab's wind fields, reports coverage, gaps, achieved sidelap, and time and energy for each leg, and exports the legs as CSV. [Survey missions guide](survey-missions.md)
 
 **Grader and lab bundles (3.5)** give each student their own aircraft parameters from a seed and their ID, then re-run their study bundles and prediction records headlessly and write a mismatch report with per-check tolerances. `studies.repeat_study()` is the in-memory form of the study runner's checks. [Grader guide](grader.md)

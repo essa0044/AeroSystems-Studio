@@ -6,14 +6,14 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpin
                                QFormLayout, QHBoxLayout, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QSplitter, QVBoxLayout, QWidget)
 
-from . import model
+from . import model, stability
 from .library_panel import LibraryPanel
 from .theme import button, card, label
 from .viewport import AircraftViewport
 
 
 class CGEnvelope(QWidget):
-    """Station scale with a synthetic CG interval and a loaded-CG marker."""
+    """Station scale with a synthetic CG interval, a loaded-CG marker and the vortex-lattice neutral point."""
 
     def __init__(self):
         super().__init__()
@@ -21,6 +21,7 @@ class CGEnvelope(QWidget):
         self.setAccessibleName("Loaded centre of gravity on the longitudinal station scale")
         self.cg_m = model.AIRFRAME_CG_M
         self.status = "within"
+        self.neutral_point_m = stability.airframe().neutral_point_m
 
     def set_properties(self, properties):
         self.cg_m = properties.cg_m
@@ -46,6 +47,10 @@ class CGEnvelope(QWidget):
         painter.setBrush(QColor("#142d38" if self.status == "within" else "#933d28"))
         painter.drawPolygon(QPolygonF([QPointF(marker - 5, 1), QPointF(marker + 5, 1),
                                        QPointF(marker, 12)]))
+        neutral = x(self.neutral_point_m)
+        painter.setBrush(QColor("#6b4ea0"))
+        painter.drawPolygon(QPolygonF([QPointF(neutral - 4, 20), QPointF(neutral + 4, 20),
+                                       QPointF(neutral, 12)]))
 
 
 class Editor(QWidget):
@@ -82,7 +87,7 @@ class Editor(QWidget):
         cg_heading = QHBoxLayout()
         cg_heading.addWidget(label("Synthetic airframe CG envelope", "section"))
         cg_heading.addStretch()
-        cg_heading.addWidget(label("▼ Loaded CG", "muted"))
+        cg_heading.addWidget(label("▼ Loaded CG  ·  ▲ Neutral point", "muted"))
         cg_section.addLayout(cg_heading)
         self.cg_envelope = CGEnvelope()
         cg_section.addWidget(self.cg_envelope)
@@ -93,6 +98,16 @@ class Editor(QWidget):
         self.cg_margin = label()
         self.cg_margin.setWordWrap(True)
         cg_section.addWidget(self.cg_margin)
+        self.static_margin = label()
+        self.static_margin.setWordWrap(True)
+        self.static_margin.setToolTip(
+            "Static margin = (neutral point − loaded CG) / wing mean aerodynamic chord. The neutral point comes "
+            "from a vortex-lattice model of the assumed wing and tail; fuselage and propeller effects are ignored.")
+        cg_section.addWidget(self.static_margin)
+        self.stability_warning = label()
+        self.stability_warning.setWordWrap(True)
+        self.stability_warning.setHidden(True)
+        cg_section.addWidget(self.stability_warning)
         self.pitch_inertia = label()
         cg_section.addWidget(self.pitch_inertia)
         left.addLayout(cg_section)
@@ -203,7 +218,22 @@ class Editor(QWidget):
                   else f"{margin_m:+.3f} m")
         self.cg_margin.setText(f"CG margin {margin} · {direction}")
         self.pitch_inertia.setText(f"Pitch inertia {properties.pitch_inertia_kg_m2:,.1f} kg·m²")
-        envelope_description = f"Loaded CG {values[1]}. {self.cg_limits.text()}. {self.cg_margin.text()}."
+        static_margin = stability.static_margin(properties.cg_m)
+        self.static_margin.setText(f"Static margin {round(100 * static_margin, 1) or 0.0:+.1f} % MAC · "
+                                   f"neutral point {self.cg_envelope.neutral_point_m:.3f} m")
+        status = stability.margin_status(static_margin)
+        warning = {
+            "stable": ("", ""),
+            "low": ("Warning: static margin below 5 % MAC. The synthetic airframe is only weakly stable in "
+                    "pitch with this loading.", "#a64b20"),
+            "unstable": ("Error: negative static margin. The loaded CG is aft of the neutral point, so the "
+                         "synthetic airframe would be statically unstable in pitch.", "#933d28"),
+        }[status]
+        self.stability_warning.setText(warning[0])
+        self.stability_warning.setStyleSheet(f"color: {warning[1]};" if warning[1] else "")
+        self.stability_warning.setHidden(status == "stable")
+        envelope_description = (f"Loaded CG {values[1]}. {self.cg_limits.text()}. {self.cg_margin.text()}. "
+                                f"{self.static_margin.text()}." + (f" {warning[0]}" if warning[0] else ""))
         self.cg_envelope.setAccessibleDescription(envelope_description)
         self.cg_envelope.setToolTip(envelope_description)
         self.cg_envelope.set_properties(properties)

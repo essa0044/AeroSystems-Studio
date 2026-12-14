@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QTextBrowser, QVBoxLayout, QWidget,
 )
 
-from . import model
+from . import model, stability
 from .battery_pool import BatteryPool, estimate_endurance, installed_profile
 from .theme import label
 
@@ -36,6 +36,43 @@ def _table(headers, rows):
         cells = "".join(f"<td>{escape(str(value))}</td>" for value in row)
         entries.append(f"<tr>{cells}</tr>")
     return f"<table cellspacing='0' cellpadding='5'><tr>{titles}</tr>{''.join(entries)}</table>"
+
+
+def _stability(properties, depth):
+    """Static margin from the vortex-lattice neutral point (roadmap item 4.2, docs/static-margin.md)."""
+    lattice = stability.airframe()
+    neutral, chord, cg = lattice.neutral_point_m, stability.airframe_wing().mac_m, properties.cg_m
+    margin = stability.static_margin(cg)
+    shown = f"{fixed(100 * margin, 1)} % MAC"
+    verdict = {
+        "stable": "The loaded CG is at least 5 % MAC ahead of the neutral point, so the synthetic airframe is "
+                  "statically stable in pitch",
+        "low": "The margin is below 5 % MAC, so the synthetic airframe is only weakly stable in pitch",
+        "unstable": "The loaded CG is aft of the neutral point, so the synthetic airframe would be statically "
+                    "unstable in pitch",
+    }[stability.margin_status(margin)]
+    if depth == "Overview":
+        return (f"<h3>Static margin</h3><p>The static margin is <b>{shown}</b>. {verdict}. The neutral point, "
+                f"{_n(neutral)} m aft of the nose, is where the extra lift acts when the angle of attack grows. "
+                "With the CG ahead of it, a gust that raises the nose meets a moment that lowers it again. "
+                "Moving equipment aft moves the CG toward the neutral point and shrinks the margin.</p>")
+    method = ("<p>The neutral point comes from a vortex-lattice model of the assumed wing and horizontal tail: "
+              f"{lattice.panels} horseshoe vortices in one lattice, so the tail sees the wing's downwash. The model "
+              "is low speed and incompressible and ignores the fuselage and propeller.</p>")
+    if depth == "Engineering":
+        rows = [("Neutral point", f"{_n(neutral)} m"), ("Loaded CG", f"{_n(cg)} m"),
+                ("Wing mean aerodynamic chord", f"{_n(chord)} m"), ("Static margin", shown)]
+        return "<h3>Static margin</h3>" + _table(("Quantity", "Value"), rows) + f"<p>{verdict}.</p>" + method
+    slope = lattice.lift_slope_per_rad
+    return ("<h3>Static margin</h3>"
+            f"<p>SM = (x<sub>NP</sub> − x<sub>CG</sub>) / c̄ = ({_n(neutral)} − {_n(cg)}) m / {_n(chord)} m "
+            f"= <b>{shown}</b></p>"
+            "<p>x<sub>NP</sub> = Σ ΔL<sub>j</sub> x<sub>j</sub> / Σ ΔL<sub>j</sub> "
+            f"= {_n(neutral)} m, where ΔL<sub>j</sub> is panel j's lift per radian of angle of attack and "
+            "x<sub>j</sub> the station of its bound vortex.</p>"
+            f"<p>dC<sub>m</sub>/dα = −C<sub>Lα</sub> SM = −{_n(slope)} × {fixed(margin, 3)} "
+            f"= {_n(-slope * margin)} per radian about the CG; negative is stable. Moving a mass m by Δx changes "
+            "the static margin by −m Δx / (M c̄).</p>" + method)
 
 
 def _balance(project, properties, depth):
@@ -68,7 +105,8 @@ def _balance(project, properties, depth):
                 "toward the tail. Disconnected equipment still counts toward mass and balance.</p>"
                 + envelope
                 + f"<p>Pitch inertia about the loaded centre of gravity is <b>{_n(inertia)} kg·m²</b>. "
-                "Mass farther from that axis contributes more inertia and resists changes in pitch rate.</p>")
+                "Mass farther from that axis contributes more inertia and resists changes in pitch rate.</p>"
+                + _stability(properties, depth))
     if depth == "Engineering":
         contributions = [
             (name, _n(mass), _n(station), _n(mass * station), _n(station - cg),
@@ -85,7 +123,7 @@ def _balance(project, properties, depth):
                 f"Pitch inertia <b>{_n(inertia)} kg·m²</b>.</p>"
                 "<p>Installed equipment is modelled as point masses. The empty airframe contribution "
                 f"includes its intrinsic {_n(airframe_inertia)} kg·m² plus its shift to the loaded axis.</p>"
-                + envelope)
+                + envelope + _stability(properties, depth))
 
     result = (f"<h2>Longitudinal centre of gravity</h2><p>M = Σ mᵢ = <b>{_n(properties.mass_kg)} kg</b></p>"
               f"<p>J = Σ mᵢ xᵢ = <b>{_n(properties.moment_kg_m)} kg·m</b></p>"
@@ -103,7 +141,8 @@ def _balance(project, properties, depth):
               f"<p>I<sub>empty</sub> = m<sub>empty</sub> r² = {_n(model.AIRFRAME_MASS_KG)} kg "
               f"× ({_n(radius)} m)² = {_n(airframe_inertia)} kg·m².</p>"
               "<p>I<sub>pitch</sub> = I<sub>empty</sub> + Σ mᵢ (xᵢ − x<sub>CG</sub>)² "
-              f"= <b>{_n(inertia)} kg·m²</b>. The sum includes the empty airframe and all installed equipment.</p>")
+              f"= <b>{_n(inertia)} kg·m²</b>. The sum includes the empty airframe and all installed equipment.</p>"
+              + _stability(properties, depth))
     installed = [row for row in rows[1:] if row[1] > 0]
     if installed:
         name, mass, station = max(installed, key=lambda row: row[1])
@@ -111,7 +150,9 @@ def _balance(project, properties, depth):
         result += (f"<h3>Move one installation</h3><p>Moving {escape(name)} from {_n(station)} m "
                    f"to {_n(station+delta)} m would change CG by m Δx / M = "
                    f"{_n(mass)} × {_n(delta)} / {_n(properties.mass_kg)} m = "
-                   f"<b>{_n(1000*mass*delta/properties.mass_kg)} mm</b>. Positive shifts are aft.</p>")
+                   f"<b>{_n(1000*mass*delta/properties.mass_kg)} mm</b> and the static margin by "
+                   f"−m Δx / (M c̄) = <b>{fixed(-100*mass*delta/(properties.mass_kg*stability.airframe_wing().mac_m), 2)}"
+                   " % MAC</b>. Positive shifts are aft.</p>")
     return result
 
 

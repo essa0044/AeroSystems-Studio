@@ -260,6 +260,13 @@
    "summary": "Roadmap 3.5: Grader and lab bundles. Status: docs/roadmap.md"
   },
   {
+   "id": "item:4.2",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Roadmap 4.2: Static margin (vortex-lattice neutral point of wing and tail). Status: docs/roadmap.md"
+  },
+  {
    "id": "item:4.x",
    "type": "roadmap",
    "path": "",
@@ -965,6 +972,11 @@
    "rel": "implements"
   },
   {
+   "from": "mod:aerostudio.stability",
+   "to": "item:4.2",
+   "rel": "implements"
+  },
+  {
    "from": "mod:aerostudio.uncertainty",
    "to": "item:1.2",
    "rel": "implements"
@@ -1402,6 +1414,11 @@
   {
    "from": "doc:docs/mass-properties.md",
    "to": "fn:aerostudio.model.mass_properties",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/static-margin.md",
+   "to": "mod:aerostudio.stability",
    "rel": "documents"
   },
   {

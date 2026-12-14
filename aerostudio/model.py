@@ -45,6 +45,26 @@ AIRFRAME_LENGTH_M = 8.0
 CG_FORWARD_LIMIT_M = 2.85
 CG_AFT_LIMIT_M = 3.45
 AIRFRAME_PITCH_RADIUS_M = 1.50
+# Assumed planar wing and horizontal tail for the vortex-lattice static margin (roadmap item 4.2,
+# aerostudio/stability.py, docs/static-margin.md). The CG limits above came first; this geometry was chosen to
+# fit them, keeping about 6 % MAC of static margin at the aft limit and about 29 % at the forward limit. Spans,
+# sweeps, stations and incidences are typical of a four-seat light aircraft of this length; the chords are
+# larger than typical, because the 0.60 m envelope must span only about a quarter of the mean aerodynamic chord.
+# Leading-edge stations are at the centreline root, in metres aft of the nose; sweep is of the leading edge,
+# positive aft; incidence is to the fuselage datum, nose up positive. None of these enter simulate().
+WING_SPAN_M = 11.0
+WING_ROOT_CHORD_M = 2.9
+WING_TIP_CHORD_M = 2.3
+WING_LE_SWEEP_DEG = 0.0
+WING_LE_STATION_M = 2.74
+WING_INCIDENCE_DEG = 1.5
+HTAIL_SPAN_M = 4.6
+HTAIL_ROOT_CHORD_M = 1.5
+HTAIL_TIP_CHORD_M = 1.0
+HTAIL_LE_SWEEP_DEG = 5.0
+HTAIL_LE_STATION_M = 6.5
+HTAIL_INCIDENCE_DEG = -2.0
+HTAIL_HEIGHT_M = 0.6  # tail plane above the wing plane
 THERMAL_CAPACITY_J_K = 8000.0
 PASSIVE_COOLING_W_K = 4.0
 SAMPLE_STEP_MIN = 0.5

@@ -7,7 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
-from aerostudio import model
+from aerostudio import model, stability
 from aerostudio.experiments import Experiment
 from aerostudio.science import ModelInspector, _n, fixed
 
@@ -122,6 +122,22 @@ class InspectorTests(unittest.TestCase):
         self.assertIn("<Survey & sampling>", d.browser.toPlainText())
         self.assertIn("parallel-axis theorem", d.browser.toPlainText())
         self.assertIn("Signed envelope margin", d.browser.toPlainText())
+
+    def test_balance_shows_the_static_margin_equation_inputs_and_result(self):
+        d = self.open(model.Project("Static margin", []), mode="balance")
+        neutral = stability.airframe().neutral_point_m
+        mac = stability.airframe_wing().mac_m
+        result = f"{fixed(100 * stability.static_margin(model.AIRFRAME_CG_M), 1)} % MAC"
+        for depth in range(3):
+            d.depth_tabs.setCurrentIndex(depth)
+            text = d.browser.toPlainText()
+            self.assertIn("Static margin", text)
+            self.assertIn(result, text)
+            self.assertIn(f"{_n(neutral)} m", text)
+        self.assertIn(f"SM = (xNP − xCG) / c̄ = ({_n(neutral)} − {_n(model.AIRFRAME_CG_M)}) m / {_n(mac)} m = {result}",
+                      text)
+        self.assertIn("vortex-lattice", text)
+        self.assertIn("static margin by", text)
 
     def test_balance_reports_aft_boundary_and_signed_outside_margin(self):
         part = model.make_component("sensor")

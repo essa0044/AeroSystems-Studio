@@ -10,8 +10,8 @@ from pathlib import Path
 from aerostudio import studies
 from aerostudio.model import (
     AIRFRAME_CG_M, AIRFRAME_MASS_KG, CATALOG, LOAD_PHASES, SCHEMA_VERSION, Project, Scenario, analyze,
-    default_project, effective_spec, legacy_project_data, load_project, make_component, project_data,
-    project_fingerprint, project_from_data, save_project, saved_fields, simulate,
+    default_project, effective_spec, legacy_project_data, load_project, make_component, model_inputs,
+    project_data, project_fingerprint, project_from_data, save_project, saved_fields, simulate,
 )
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -513,6 +513,26 @@ class OverrideNoteTests(unittest.TestCase):
                 self.assertEqual(str(caught.exception), f"Component 1 (ID 'part-1', label 'DC generator'): {problem}")
         data["components"][0]["override_note"] = "x" * 240
         self.assertEqual(project_from_data(data).components[0].override_note, "x" * 240)
+
+
+class AirframeGeometryTests(unittest.TestCase):
+    """The assumed wing and tail behind the static margin (roadmap item 4.2, docs/static-margin.md)."""
+
+    def test_assumed_wing_and_tail_fit_the_synthetic_airframe(self):
+        from aerostudio import model
+        self.assertLess(model.WING_LE_STATION_M, model.CG_FORWARD_LIMIT_M)
+        self.assertGreater(model.WING_LE_STATION_M + model.WING_ROOT_CHORD_M, model.CG_AFT_LIMIT_M)
+        self.assertGreater(model.HTAIL_LE_STATION_M, model.WING_LE_STATION_M + model.WING_ROOT_CHORD_M)
+        self.assertLessEqual(model.HTAIL_LE_STATION_M + model.HTAIL_ROOT_CHORD_M, model.AIRFRAME_LENGTH_M)
+        self.assertLess(model.HTAIL_SPAN_M, model.WING_SPAN_M)
+        self.assertLessEqual(model.WING_TIP_CHORD_M, model.WING_ROOT_CHORD_M)
+        self.assertLessEqual(model.HTAIL_TIP_CHORD_M, model.HTAIL_ROOT_CHORD_M)
+        self.assertGreater(model.HTAIL_HEIGHT_M, 0)
+
+    def test_geometry_stays_out_of_the_solver_inputs(self):
+        """simulate() ignores the wing and tail, so study fingerprints and SOLVER_VERSION stay as they were."""
+        constants = model_inputs(default_project())["constants"]
+        self.assertFalse([key for key in constants if key.startswith(("wing", "htail"))])
 
 
 if __name__ == "__main__":
