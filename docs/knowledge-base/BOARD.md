@@ -25,7 +25,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. Reads `predictions.py` without editing it | in progress | 2026-12-13 |
-| Measured data with provenance (3.2, part 1): a dataset format whose signals are labelled measured, estimated or commanded, readers for unit-annotated bench and thrust-stand CSV files and GPX tracks, and bench recordings in the Measured Battery Lab | `orchestrator` | `main` | New `aerostudio/measured_data.py`, `aerostudio/measured_import.py`, `tests/test_measured_data.py`, `docs/measured-data.md`, `examples/measured/`; `measured_battery.py`, `measured_battery_panel.py`, their tests, `docs/measured-battery-lab.md` | in progress | 2026-12-14 |
 | Electric endurance chain (4.1): drag polar, power required, propeller, motor and controller losses, battery and bay temperature, with each step labelled measured, model or assumed | `orchestrator` | `main` | New `aerostudio/endurance.py`, `aerostudio/endurance_panel.py`, `tests/test_endurance.py`, `docs/endurance.md`, `examples/propellers/`; `aero_lab.py`, `aero_lab_panel.py`, `tests/test_aero_lab*.py`, `docs/aerodynamics-data.md` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
@@ -53,6 +52,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Measured data with provenance (3.2, part 1): a dataset format whose signals are labelled measured, estimated or commanded, readers for unit-annotated bench and thrust-stand CSV files and GPX tracks, and bench recordings in the Measured Battery Lab | `orchestrator` | 57e05c6 | 2026-12-14 |
 | Static margin (4.2): vortex-lattice neutral point of wing and tail, live static margin as equipment moves | `orchestrator` | 932df59 | 2026-12-14 |
 | Knowledge base and this board | `orchestrator` | 032ceac, merged into `claude/phase1-stabilisation` in 141da3f | 2026-12-13 |
 | Survey quality (4.4): lawnmower missions, bank-limited turns, footprint and sidelap, coverage gaps under wind, energy per leg | `orchestrator` | 90df4b4 | 2026-12-14 |
