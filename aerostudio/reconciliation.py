@@ -21,16 +21,15 @@ import base64
 import html
 import json
 import math
-import os
 import re
 import struct
 import sys
-import tempfile
+import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import __version__, model, predictions, uncertainty
+from . import __version__, atomic_file, model, predictions, studies, uncertainty
 from .uncertainty import OUTCOMES
 
 FORMAT = "aerostudio.reconciliation.v1"
@@ -52,7 +51,7 @@ RESIDUE = 1e-12  # a statistic below this fraction of its outcome's largest |err
 # floating-point residue; only a crafted record near that bound can make it show a true statistic of under about
 # 1e-3 of the unit as 0.
 MAX_PREDICTED = 1e9
-_FILE_ATTRIBUTES = 0o600 << 16  # what ZipFile.writestr, and so Studio, gives every file it writes
+_FILE_ATTRIBUTES = 0o100644 << 16  # a regular file readable by everyone, as studies._zip_entry writes (SC-09)
 SCORED = ("Inside band", "Below band", "Above band")
 TEXT_FIELDS = ("explanation", "improvement")
 TEXT_NAMES = {"explanation": "explanation", "improvement": "planned improvement"}
@@ -1128,27 +1127,21 @@ def check_text(title, text):
 
 
 def write_bundle(path, report: Report) -> dict:
-    """Write the bundle atomically: reconciliation.json and each record's exact bytes."""
+    """Write the bundle atomically: reconciliation.json and each record's exact bytes.
+
+    As saved projects, records and study ZIPs are (SC-09), the file goes through the shared atomic writer, which
+    keeps the replaced file's permissions, and each member is a regular file readable by everyone (0644).
+    """
     index = report.index()
     encoded = (json.dumps(index, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
     if len(encoded) > MAX_INDEX_BYTES:
         raise ValueError("The report would be larger than 8 MB, so it was not exported.")
-    target = Path(path)
-    temp = None
-    try:
-        with tempfile.NamedTemporaryFile(prefix=".aerostudio-", suffix=".tmp", dir=target.parent,
-                                         delete=False) as handle:
-            temp = Path(handle.name)
-            with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                archive.writestr(INDEX_NAME, encoded)
-                for condition, entry in zip(report.conditions, index["report"]["conditions"]):
-                    archive.writestr(entry["file"], condition.raw)
-            handle.flush()
-            os.fsync(handle.fileno())  # on disk before the rename, as a saved record is
-        os.replace(temp, target)
-    finally:
-        if temp:
-            temp.unlink(missing_ok=True)
+    written = time.localtime()[:6]  # the export time, as ZipFile.writestr gave each member
+    with atomic_file.atomic_write(path) as handle:
+        with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(studies._zip_entry(archive, INDEX_NAME, written), encoded)
+            for condition, entry in zip(report.conditions, index["report"]["conditions"]):
+                archive.writestr(studies._zip_entry(archive, entry["file"], written), condition.raw)
     return index
 
 

@@ -7,6 +7,7 @@ import json
 import lzma
 import math
 import os
+import stat
 import struct
 import subprocess
 import sys
@@ -35,6 +36,13 @@ PEAK_ERRORS = (4.0, 3.5, 4.5, 3.0)
 NOTE = "Illustrative value typed for a test, not a measurement."
 TEXT = {PEAK: {"explanation": "  The bay ran <hotter> than the fan model assumes.  ", "improvement": ""},
         EMPTY: {"explanation": " ", "improvement": ""}}
+
+
+def studio_entry(name):
+    """A member with the attributes Studio gives every member (SC-09), so only the change under test differs."""
+    info = zipfile.ZipInfo(name, date_time=(2026, 12, 1, 0, 0, 0))
+    info.create_system, info.external_attr, info.compress_type = 3, 0o100644 << 16, zipfile.ZIP_DEFLATED
+    return info
 
 
 def outage(ambient_c):
@@ -578,7 +586,7 @@ class BundleTests(unittest.TestCase):
             warnings.simplefilter("ignore")  # zipfile warns about a duplicate name
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
                 for member, data in members:
-                    archive.writestr(member, data)
+                    archive.writestr(studio_entry(member), data)
         return path
 
     def rewritten(self, old, new):
@@ -597,9 +605,7 @@ class BundleTests(unittest.TestCase):
         zip64 = options.pop("force_zip64", False)
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
             for name, data in self.members:
-                info = zipfile.ZipInfo(name, date_time=(2026, 12, 1, 0, 0, 0))
-                info.compress_type = zipfile.ZIP_DEFLATED
-                info.external_attr = 0o600 << 16  # as ZipFile.writestr, and so Studio, gives every file
+                info = studio_entry(name)
                 if member in (None, name):
                     for key, value in options.items():
                         setattr(info, key, value)
@@ -1045,7 +1051,7 @@ class BundleTests(unittest.TestCase):
                                     "records/C2.json in the bundle has an extra ZIP field, which Studio never writes, "
                                     "so it was not read.")
         # Windows tar shows a member flagged as an MS-DOS folder as a folder, whatever the check read from it.
-        cases["folder attribute"] = (self.written("records/C1.json", external_attr=(0o600 << 16) | 0x10),
+        cases["folder attribute"] = (self.written("records/C1.json", external_attr=(0o100644 << 16) | 0x10),
                                      "records/C1.json in the bundle has file attributes or a comment that Studio "
                                      "never writes, such as a folder's, so it was not read.")
         cases["member comment"] = (self.written("records/C3.json", comment=b"note"),
@@ -1102,7 +1108,7 @@ class BundleTests(unittest.TestCase):
                 packed = packer.compress(data) + packer.flush()
                 fields = (0, 8, 0, 0x5821, zlib.crc32(data), len(packed), len(data), len(name))
                 field = (extra or {}).get(name, b"")
-                listing += struct.pack("<4s6H3L5H2L", b"PK\x01\x02", 20, 20, *fields, 0, 0, 0, 0, 0o600 << 16,
+                listing += struct.pack("<4s6H3L5H2L", b"PK\x01\x02", 20, 20, *fields, 0, 0, 0, 0, 0o100644 << 16,
                                        start + len(body)) + name.encode()
                 body += struct.pack("<4s5H3L2H", b"PK\x03\x04", 20, *fields, len(field))
                 body += name.encode() + field + packed
@@ -1244,13 +1250,38 @@ class BundleTests(unittest.TestCase):
     def test_a_bundle_is_on_disk_before_it_replaces_the_target(self):
         calls = []
         fsync, replace_file = os.fsync, os.replace
-        with patch.object(reconciliation.os, "fsync", side_effect=lambda fd: (calls.append("fsync"), fsync(fd))[1]), \
-                patch.object(reconciliation.os, "replace",
+        with patch.object(os, "fsync", side_effect=lambda fd: (calls.append("fsync"), fsync(fd))[1]), \
+                patch.object(os, "replace",
                              side_effect=lambda *paths: (calls.append("replace"), replace_file(*paths))[1]):
             reconciliation.write_bundle(self.folder / "synced.zip", self.report)
         self.assertEqual(calls, ["fsync", "replace"])
         self.assertEqual(self.check(self.folder / "synced.zip").exit_code, 0)
         self.assertEqual([path.name for path in self.folder.iterdir()], ["synced.zip"])
+
+    def test_every_member_is_a_regular_file_readable_by_everyone(self):
+        """Through ZipFile.writestr every member was owner-only (0600), so a bundle unzipped on Linux or macOS was its
+        owner's alone. Members are now written as study ZIP entries are (SC-09)."""
+        with zipfile.ZipFile(self.path) as archive:
+            self.assertEqual([info.filename for info in archive.infolist()],
+                             [INDEX_NAME, *(f"records/C{number}.json" for number in range(1, len(self.conditions) + 1))])
+            for info in archive.infolist():
+                with self.subTest(info.filename):
+                    self.assertEqual((info.create_system, oct(info.external_attr >> 16), info.compress_type),
+                                     (3, "0o100644", zipfile.ZIP_DEFLATED))
+                    self.assertGreater(info.date_time, (1980, 1, 1, 0, 0, 0))  # the export time
+
+    @unittest.skipUnless(os.name == "posix", "Windows files have no POSIX permission bits")
+    def test_export_keeps_the_file_mode_and_a_new_file_follows_the_umask(self):
+        """Through tempfile, every exported bundle was owner-only (0600), unreadable to teammates (SC-09)."""
+        self.addCleanup(os.umask, os.umask(0o027))
+        path = self.folder / "shared.zip"
+        reconciliation.write_bundle(path, self.report)
+        self.assertEqual(oct(stat.S_IMODE(path.stat().st_mode)), "0o640")
+        for mode in (0o644, 0o600):
+            path.chmod(mode)
+            reconciliation.write_bundle(path, self.report)
+            self.assertEqual(oct(stat.S_IMODE(path.stat().st_mode)), oct(mode))
+        self.assertEqual(os.listdir(self.folder), ["shared.zip"])
 
     def test_the_module_runs_as_a_command_in_the_console_encoding(self):
         environment = {key: value for key, value in os.environ.items()
