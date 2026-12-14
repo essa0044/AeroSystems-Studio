@@ -13,3 +13,9 @@ Before exploring the code, read the [knowledge base](docs/knowledge-base/INDEX.m
 - Use the workspace labels in `aerostudio/workspaces.py` and the real menu item names in tooltips, guides and the README. `tests/test_workspace_names.py` checks the tooltip and the README table.
 - README screenshots come from `python tools/screenshots.py`. For a release, use the Windows check's `readme-screenshots-windows` artifact, so the images show the font users see.
 - Follow the shared branch and review workflow in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Owner-approved release and formatting policy (2026-12-14)
+
+- Use Semantic Versioning (MAJOR.MINOR.PATCH), with `v`-prefixed release tags. Remain in 0.x until stable; use minor releases for features and patch releases for compatible fixes. Keep solver and ensemble versions independent. Release only after passing CI, with changelog, installer and test evidence. Preserve project compatibility or provide migration. The historical v0.3.0 tag proposal at 4711275 remains subject to verification before tagging.
+- Adopt Ruff Format with 100-character lines, four-space indentation, double quotes and Python 3.12 target. Coordinate the initial formatting-only commit with all active agents before applying it; then enforce `python -m ruff format --check .` alongside lint in CI. Do not mix the migration with functional changes.
+- The owner defers commercial licence drafting until the software is finished. Keep the existing proprietary licence and third-party notices; review redistribution obligations before distributing builds, and complete legal review before commercial release.
