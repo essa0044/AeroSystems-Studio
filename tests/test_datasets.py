@@ -133,7 +133,8 @@ class RegistryTests(unittest.TestCase):
                         shutil.copyfile(ROOT / item["path"], root / item["path"])
             self.assertEqual(datasets.verify(root=root), [])
             licence = root / "tests" / "data" / "pyulog" / "LICENSE"
-            licence.write_bytes(licence.read_bytes().replace(b"\n", b"\r\n"))  # a Windows text checkout
+            # A Windows text checkout. The copy may already be one (CI on Windows), so go through LF first.
+            licence.write_bytes(licence.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
             self.assertEqual(datasets.verify(root=root), [])
             (root / "aerostudio" / "data" / "equipment.json").write_bytes(b"{}")
             (root / "aerostudio" / "data" / "uiuc_e387" / "GPL.TXT").unlink()
