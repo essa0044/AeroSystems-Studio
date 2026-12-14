@@ -8,7 +8,9 @@ Stations are in metres aft of the nose, as in the [CG envelope](mass-properties.
 
 ## Where Studio shows it
 
-**Configuration** shows the margin under the synthetic airframe CG envelope, for example `Static margin +17.8 % MAC · neutral point 3.615 m` for the empty airframe, and marks the neutral point with ▲ under the station scale. The margin updates whenever equipment is installed, removed, moved or given a new mass. Below 5 % MAC a warning says that the airframe is only weakly stable in pitch. Below zero an error says that it would be statically unstable. **Explore model → Mass and balance** gives the margin at every depth. **Engineering** lists its inputs, and **Equations** derives it and shows how far moving one installation would change it.
+**Configuration** shows the margin under the synthetic airframe CG envelope, for example `Static margin +17.8 % MAC · neutral point 3.615 m` for the empty airframe, and marks the neutral point with ▲ under the station scale. The margin updates whenever equipment is installed, removed, moved or given a new mass. Below 5 % MAC a warning says that the airframe is only weakly stable in pitch. Below zero an error says that it would be statically unstable. **Explore model → Mass and balance** gives the margin at every depth and names the neutral point's source. **Engineering** lists its inputs, and **Equations** derives it and shows how far moving one installation would change it.
+
+**Import neutral point…**, beside the margin, replaces Studio's neutral point with one from AVL or VSPAERO, described below. The readout then shows both, for example `Static margin +16.5 % MAC from the imported neutral point · imported 3.580 m (AVL 3.40, run 'cruise', Xnp 0.84 m) · Studio lattice 3.615 m`, and the ▲ marks the imported point. **Use Studio lattice** returns to the computed one.
 
 ## Assumed wing and tail
 
@@ -100,9 +102,13 @@ The figures below come from `validation_report()` in `aerostudio/stability.py`. 
 - **Tail-volume estimate.** The classical `x_np ≈ x_ac,w + η V_H (a_t / a_w)(1 − dε/dα) c̄`, with `η = 1` and the slopes, centres and downwash taken from isolated lattices, gives 3.636 m. This is 0.8 % MAC aft of the wing-and-tail lattice, inside the 10 % test band. Some texts use the whole aircraft's lift slope in place of `a_w`, which gives 3.611 m. The test also checks the downwash gradient against DATCOM's empirical low-speed formula to within 0.1.
 - **Margins.** The margin is 29.3 % MAC at the forward CG limit, 17.8 % for the empty airframe and 6.3 % at the aft limit.
 
+## Imported neutral point
+
+A neutral point from AVL or VSPAERO can stand in for the lattice's, for example to include a fuselage that the tool modelled. Studio reads AVL's stability-derivative output and VSPAERO's `.stab` file, converts the tool's X with `x_NP = x_origin + X_np × u`, where `x_origin` is the station of the tool's origin and `u` the tool's length unit in metres, and keeps the wing's MAC as `c̄`. The margin is then `(x_NP − x_CG) / c̄` with the imported `x_NP`; the lattice values in this guide are unchanged. The project saves the import as the optional field `imported_neutral_point` (schema 4). [Importing results from design tools](design-tool-imports.md) describes the formats, their sources, the validity warnings and a worked example with two samples.
+
 ## Limitations
 
-- The fuselage, nacelle and propeller are ignored. On a light aircraft with a tractor propeller, each of them usually moves the neutral point forward, so the margins here are larger than a real aircraft with this wing and tail would have.
+- The lattice ignores the fuselage, nacelle and propeller; an imported neutral point includes them only if the tool modelled them. On a light aircraft with a tractor propeller, each of them usually moves the neutral point forward, so the margins here are larger than a real aircraft with this wing and tail would have.
 - The model is linear, inviscid, steady, low speed and incompressible. It has no stall, no loss of section lift slope from viscosity or thickness, and no ground effect.
 - The tail works at the free-stream dynamic pressure (`η = 1`). The wake is flat and stays in each surface's plane; it does not roll up or move with angle of attack.
 - The neutral point is stick-fixed. A free elevator floats with the local flow and moves the neutral point forward. Elevator deflection, trim drag and the elevator power that usually sets a real forward CG limit are not modelled.

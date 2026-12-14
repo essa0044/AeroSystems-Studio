@@ -2,18 +2,99 @@ import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPolygonF
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QFormLayout, QHBoxLayout, QLineEdit, QListWidget,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                               QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QSplitter, QVBoxLayout, QWidget)
 
-from . import model, stability
+from . import model, stability, stability_import
 from .library_panel import LibraryPanel
 from .theme import button, card, label
 from .viewport import AircraftViewport
 
 
+class NeutralPointDialog(QDialog):
+    """Configuration → Import neutral point…: the tool's values, then its version, length unit and origin station.
+
+    The station is the origin's station plus the tool's X times the unit in metres (stability_import.to_station).
+    """
+
+    def __init__(self, result, parent=None):
+        super().__init__(parent)
+        self.result = result
+        self.setWindowTitle("Import neutral point")
+        layout = QVBoxLayout(self)
+        reference = stability_import.REFERENCE_LABEL[result.tool]
+        lines = [f"{result.tool} stability derivatives"
+                 + (f" · configuration {result.title!r}" if result.title else "")
+                 + (f" · run {result.run_case!r}" if result.run_case else ""),
+                 f"File {result.source_name} · SHA-256 {result.source_sha256[:12]}…",
+                 f"{result.tool} {reference} {result.reference_x:g} · Sref {result.reference_area:g} · "
+                 f"Cref {result.reference_chord:g} · Bref {result.reference_span:g}",
+                 f"Mach {result.mach:g} · alpha {result.alpha_deg:g}° · beta {result.beta_deg:g}° · CL {result.cl:g} "
+                 f"· CLα {result.cl_alpha_per_rad:g} /rad · Cmα {result.cm_alpha_per_rad:g} /rad",
+                 f"Neutral point Xnp {result.neutral_point_x:g}, "
+                 + (f"reported by {result.tool}" if result.neutral_point_method == "reported"
+                    else "derived by Studio as Xref − (Cmα/CLα)·cref")]
+        unstated = [what for what, value in (("version", result.tool_version), ("length unit", result.length_unit))
+                    if not value]
+        if unstated:
+            lines.append(f"The file does not state the {result.tool} {' or its '.join(unstated)}: enter "
+                         f"{'them' if len(unstated) > 1 else 'it'} below.")
+        lines.extend(f"Warning: {warning}" for warning in result.warnings)
+        self.summary = QLabel("\n".join(lines))
+        self.summary.setTextFormat(Qt.PlainText)
+        self.summary.setWordWrap(True)
+        layout.addWidget(self.summary)
+        form = QFormLayout()
+        self.version = QLineEdit(result.tool_version)
+        self.version.setPlaceholderText("For example 3.40, from the tool's start-up banner")
+        self.unit = QComboBox()
+        self.unit.addItems(list(stability_import.UNITS))
+        if result.length_unit in stability_import.UNITS:
+            self.unit.setCurrentText(result.length_unit)
+            self.unit.setEnabled(False)
+        self.offset = QDoubleSpinBox()
+        self.offset.setDecimals(3)
+        self.offset.setRange(-100, 100)
+        self.offset.setSingleStep(.01)
+        self.offset.setSuffix(" m")
+        self.offset.setToolTip("Station of the tool's origin (X = 0), in metres aft of Studio's nose datum")
+        form.addRow(f"{result.tool} version", self.version)
+        form.addRow(f"{result.tool} length unit", self.unit)
+        form.addRow("Tool origin's station", self.offset)
+        layout.addLayout(form)
+        self.preview = QLabel()
+        self.preview.setTextFormat(Qt.PlainText)
+        self.preview.setWordWrap(True)
+        layout.addWidget(self.preview)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+        self.unit.currentTextChanged.connect(self.update_preview)
+        self.offset.valueChanged.connect(self.update_preview)
+        self.update_preview()
+
+    def update_preview(self, *args):
+        result, unit, origin = self.result, self.unit.currentText(), self.offset.value()
+        station = stability_import.to_station(result.neutral_point_x, unit, origin)
+        reference = stability_import.to_station(result.reference_x, unit, origin)
+        lines = [f"Xnp {result.neutral_point_x:g} {unit} → {station:.3f} m aft of the nose",
+                 f"{stability_import.REFERENCE_LABEL[result.tool]} {result.reference_x:g} {unit} → {reference:.3f} m",
+                 *stability_import.reference_warnings(result, unit)]
+        inside = 0 <= station <= model.AIRFRAME_LENGTH_M
+        if not inside:
+            lines.append(f"The neutral point would be outside the {model.AIRFRAME_LENGTH_M:g} m airframe: check the "
+                         "length unit and the origin's station.")
+        self.preview.setText("\n".join(lines))
+        self.buttons.button(QDialogButtonBox.Ok).setEnabled(inside)
+
+    def record(self):
+        return stability_import.record(self.result, self.unit.currentText(), self.offset.value(), self.version.text())
+
+
 class CGEnvelope(QWidget):
-    """Station scale with a synthetic CG interval, a loaded-CG marker and the vortex-lattice neutral point."""
+    """Station scale with a synthetic CG interval, a loaded-CG marker and the neutral point in use."""
 
     def __init__(self):
         super().__init__()
@@ -102,8 +183,19 @@ class Editor(QWidget):
         self.static_margin.setWordWrap(True)
         self.static_margin.setToolTip(
             "Static margin = (neutral point − loaded CG) / wing mean aerodynamic chord. The neutral point comes "
-            "from a vortex-lattice model of the assumed wing and tail; fuselage and propeller effects are ignored.")
-        cg_section.addWidget(self.static_margin)
+            "from a vortex-lattice model of the assumed wing and tail; fuselage and propeller effects are ignored. "
+            "Import neutral point… uses one from AVL or VSPAERO instead.")
+        margin_row = QHBoxLayout()
+        margin_row.addWidget(self.static_margin, 1)
+        self.import_button = button("Import neutral point…", lambda: self.import_neutral_point())
+        self.import_button.setToolTip("Use the neutral point from AVL stability-derivative output (ST) or a "
+                                      "VSPAERO .stab file")
+        self.use_lattice = button("Use Studio lattice", lambda: self.use_studio_lattice())
+        self.use_lattice.setToolTip("Return to the neutral point of Studio's own vortex lattice")
+        self.use_lattice.setHidden(True)
+        margin_row.addWidget(self.import_button, 0, Qt.AlignTop)
+        margin_row.addWidget(self.use_lattice, 0, Qt.AlignTop)
+        cg_section.addLayout(margin_row)
         self.stability_warning = label()
         self.stability_warning.setWordWrap(True)
         self.stability_warning.setHidden(True)
@@ -218,9 +310,16 @@ class Editor(QWidget):
                   else f"{margin_m:+.3f} m")
         self.cg_margin.setText(f"CG margin {margin} · {direction}")
         self.pitch_inertia.setText(f"Pitch inertia {properties.pitch_inertia_kg_m2:,.1f} kg·m²")
-        static_margin = stability.static_margin(properties.cg_m)
-        self.static_margin.setText(f"Static margin {round(100 * static_margin, 1) or 0.0:+.1f} % MAC · "
-                                   f"neutral point {self.cg_envelope.neutral_point_m:.3f} m")
+        lattice = stability.airframe().neutral_point_m
+        imported = stability_import.project_import(self.project)
+        neutral = imported.station_m if imported else lattice
+        static_margin = stability.static_margin(properties.cg_m, neutral)
+        shown = f"Static margin {round(100 * static_margin, 1) or 0.0:+.1f} % MAC"
+        self.static_margin.setText(
+            f"{shown} from the imported neutral point · imported {neutral:.3f} m ({imported.source()}) · "
+            f"Studio lattice {lattice:.3f} m" if imported else f"{shown} · neutral point {lattice:.3f} m")
+        self.cg_envelope.neutral_point_m = neutral
+        self.use_lattice.setHidden(imported is None)
         status = stability.margin_status(static_margin)
         warning = {
             "stable": ("", ""),
@@ -240,6 +339,35 @@ class Editor(QWidget):
         self.canvas.set_components([{"id": p.id, "name": p.label, "x_m": p.station_m, "y_m": 0,
                                      "z_m": 0} for p in self.project.components])
         self.canvas.set_selected(self.current.id if self.current else "")
+
+    def import_neutral_point(self, path=None):
+        """Configuration → Import neutral point…: read AVL or VSPAERO stability results and use their neutral point."""
+        if self.project is None:
+            return
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Import neutral point", "",
+                "Stability results (*.st *.stab *.txt *.out *.dat);;All files (*)")
+            if not path:
+                return
+        try:
+            result = stability_import.read_file(path)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Import neutral point", str(exc))
+            return
+        dialog = NeutralPointDialog(result, self)
+        if dialog.exec() == QDialog.Accepted:
+            self.project.imported_neutral_point = dialog.record()
+            self.refresh()
+            self.changed.emit()
+
+    def use_studio_lattice(self):
+        """Use Studio lattice: return the static margin to the neutral point Studio computes."""
+        if self.project is None or self.project.imported_neutral_point is None:
+            return
+        self.project.imported_neutral_point = None
+        self.refresh()
+        self.changed.emit()
 
     @property
     def current(self):

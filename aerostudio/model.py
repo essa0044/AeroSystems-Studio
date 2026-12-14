@@ -18,6 +18,7 @@ The model excludes fuel burn, flight dynamics and thermal protection logic.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -31,7 +32,9 @@ from .battery_pool import EVENT_TOLERANCE_MIN, BatteryPool, installed_profile
 from .catalogue import CATALOG, Spec
 
 
-SCHEMA_VERSION = 3  # schema 3 added override_note; a project without notes still saves as 2 (saved_fields())
+# Schema 3 added override_note and schema 4 imported_neutral_point. A project saves with the oldest schema that
+# holds its fields, so one without either still saves as 2 (saved_fields()).
+SCHEMA_VERSION = 4
 LOAD_BUSES = ("main", "essential")
 LOAD_PHASES = ("ground", "engine_start", "taxi", "takeoff_climb", "cruise", "approach_landing", "emergency")
 LOAD_TIME_BANDS = ("5s", "5min", "continuous")
@@ -106,6 +109,9 @@ class Project:
     components: list[Component] = field(default_factory=list)
     scenario: Scenario = field(default_factory=Scenario)
     emergency_target_min: float = DEFAULT_EMERGENCY_TARGET_MIN
+    # An AVL or VSPAERO neutral point for the static margin, as stability_import.record() writes it (roadmap 4.3).
+    # None uses Studio's own vortex lattice. Saved only when present (schema 4); simulate() never reads it.
+    imported_neutral_point: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -244,6 +250,9 @@ def validate(project: Project) -> None:
         except ValueError as exc:
             raise ValueError(f"{_component_name(index, part.id, part.label)}: {exc}") from exc
         identifiers[part.id] = index
+    if project.imported_neutral_point is not None:
+        from .stability_import import from_record  # deferred: stability_import builds on this module
+        from_record(project.imported_neutral_point)
     scene = project.scenario
     if not isinstance(scene, Scenario):
         raise ValueError("Invalid scenario.")
@@ -537,13 +546,17 @@ def saved_fields(project: Project) -> tuple[int, dict]:
     """The schema version a project needs and the fields it saves, unvalidated: what files and hashes use.
 
     An empty override note is left out, so a project without notes saves as schema 2, exactly as before
-    schema 3, and keeps its fingerprints; a project with a note needs schema 3 (review finding SC-08).
+    schema 3, and keeps its fingerprints; a project with a note needs schema 3 (review finding SC-08). In the
+    same way, imported_neutral_point is saved only when present, and then needs schema 4 (roadmap 4.3).
     """
     data = asdict(project)
     for part in data["components"]:
         if part["override_note"] == "":
             del part["override_note"]
-    return (3 if any("override_note" in part for part in data["components"]) else 2), data
+    if data["imported_neutral_point"] is None:
+        del data["imported_neutral_point"]
+        return (3 if any("override_note" in part for part in data["components"]) else 2), data
+    return 4, data
 
 
 def project_data(project: Project) -> dict:
@@ -577,7 +590,7 @@ _V2_COMPONENT_FIELDS = (*_V1_COMPONENT_FIELDS, "load_bus", "load_priority", "loa
 
 def legacy_project_data(project: Project) -> dict | None:
     """Return the version 1 project identity if its migrated worksheet defaults still match and it has no notes."""
-    if (project.emergency_target_min != DEFAULT_EMERGENCY_TARGET_MIN
+    if (project.emergency_target_min != DEFAULT_EMERGENCY_TARGET_MIN or project.imported_neutral_point is not None
             or any(part.override_note != "" for part in project.components)):
         return None
     parts = []
@@ -640,10 +653,10 @@ def project_from_data(data) -> Project:
         raise ValueError(f"This project file has schema version {version}, older than this Studio reads "
                          f"(1 to {SCHEMA_VERSION}).")
     required = {"schema_version", "name", "components", "scenario"}
-    optional = {"emergency_target_min"}
-    if unknown := data.keys() - required - (optional if version > 1 else set()):
+    optional = {"emergency_target_min": 2, "imported_neutral_point": 4}  # field: the first schema with it
+    if unknown := data.keys() - required - {key for key, first in optional.items() if version >= first}:
         key = min(unknown, key=str)
-        raise ValueError(f"Project field {key!r} is not available in schema 1." if key in optional
+        raise ValueError(f"Project field {key!r} is not available in schema {version}." if key in optional
                          else f"Unknown project field {key!r}.")
     if not required <= data.keys():
         raise ValueError("Project must specify a name, components, and a scenario.")
@@ -655,6 +668,7 @@ def project_from_data(data) -> Project:
         raise ValueError(f"Unknown scenario field {min(unknown, key=str)!r}.")
     parts = [_load_component(part, version, index) for index, part in enumerate(data["components"], 1)]
     project = Project(data["name"], parts, Scenario(**data["scenario"]),
-                      emergency_target_min=data.get("emergency_target_min", DEFAULT_EMERGENCY_TARGET_MIN))
+                      emergency_target_min=data.get("emergency_target_min", DEFAULT_EMERGENCY_TARGET_MIN),
+                      imported_neutral_point=copy.deepcopy(data.get("imported_neutral_point")))
     validate(project)
     return project

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QTextBrowser, QVBoxLayout, QWidget,
 )
 
-from . import model, stability
+from . import model, stability, stability_import
 from .battery_pool import BatteryPool, estimate_endurance, installed_profile
 from .theme import label
 
@@ -38,11 +38,14 @@ def _table(headers, rows):
     return f"<table cellspacing='0' cellpadding='5'><tr>{titles}</tr>{''.join(entries)}</table>"
 
 
-def _stability(properties, depth):
-    """Static margin from the vortex-lattice neutral point (roadmap item 4.2, docs/static-margin.md)."""
+def _stability(project, properties, depth):
+    """Static margin from the neutral point in use: Studio's vortex lattice (roadmap 4.2) or one imported from AVL or
+    VSPAERO (roadmap 4.3); docs/static-margin.md and docs/design-tool-imports.md."""
     lattice = stability.airframe()
-    neutral, chord, cg = lattice.neutral_point_m, stability.airframe_wing().mac_m, properties.cg_m
-    margin = stability.static_margin(cg)
+    imported = stability_import.project_import(project)
+    neutral = imported.station_m if imported else lattice.neutral_point_m
+    chord, cg = stability.airframe_wing().mac_m, properties.cg_m
+    margin = stability.static_margin(cg, neutral)
     shown = f"{fixed(100 * margin, 1)} % MAC"
     verdict = {
         "stable": "The loaded CG is at least 5 % MAC ahead of the neutral point, so the synthetic airframe is "
@@ -51,28 +54,70 @@ def _stability(properties, depth):
         "unstable": "The loaded CG is aft of the neutral point, so the synthetic airframe would be statically "
                     "unstable in pitch",
     }[stability.margin_status(margin)]
+    source = f"imported from {imported.source()}" if imported else "from Studio's vortex lattice"
+    comparison = (f" Studio's own vortex lattice puts it at {_n(lattice.neutral_point_m)} m." if imported else "")
     if depth == "Overview":
         return (f"<h3>Static margin</h3><p>The static margin is <b>{shown}</b>. {verdict}. The neutral point, "
-                f"{_n(neutral)} m aft of the nose, is where the extra lift acts when the angle of attack grows. "
-                "With the CG ahead of it, a gust that raises the nose meets a moment that lowers it again. "
-                "Moving equipment aft moves the CG toward the neutral point and shrinks the margin.</p>")
+                f"{_n(neutral)} m aft of the nose, {escape(source)}, is where the extra lift acts when the angle of "
+                "attack grows. With the CG ahead of it, a gust that raises the nose meets a moment that lowers it "
+                f"again. Moving equipment aft moves the CG toward the neutral point and shrinks the margin."
+                f"{comparison}</p>")
     method = ("<p>The neutral point comes from a vortex-lattice model of the assumed wing and horizontal tail: "
               f"{lattice.panels} horseshoe vortices in one lattice, so the tail sees the wing's downwash. The model "
               "is low speed and incompressible and ignores the fuselage and propeller.</p>")
+    if imported:
+        result = imported.result
+        method = (f"<p>The neutral point in use was imported from {escape(result.tool)}. Studio converts the tool's X, "
+                  "measured aft, to a station with x<sub>NP</sub> = x<sub>origin</sub> + X<sub>np</sub> × u, where "
+                  "x<sub>origin</sub> is the tool origin's station and u the tool's length unit in metres. Studio's "
+                  "own lattice, below, is kept for comparison.</p>" + method.replace(
+                      "The neutral point comes from", "Studio's own neutral point comes from"))
+        warnings = (*result.warnings, *stability_import.reference_warnings(result, result.length_unit))
+        if warnings:
+            method += "<p>Import warnings: " + " ".join(escape(warning) for warning in warnings) + "</p>"
     if depth == "Engineering":
-        rows = [("Neutral point", f"{_n(neutral)} m"), ("Loaded CG", f"{_n(cg)} m"),
-                ("Wing mean aerodynamic chord", f"{_n(chord)} m"), ("Static margin", shown)]
+        rows = [("Neutral point", f"{_n(neutral)} m"),
+                ("Neutral point source", f"Imported: {imported.source()}" if imported else "Studio vortex lattice")]
+        if imported:
+            result = imported.result
+            how = (f"reported by {result.tool}" if result.neutral_point_method == "reported"
+                   else "derived by Studio as Xref − (Cmα/CLα)·cref")
+            rows += [("Tool neutral point", f"Xnp {result.neutral_point_x:g} {result.length_unit}, {how}"),
+                     ("Tool origin's station", f"{_n(imported.origin_station_m)} m"),
+                     ("Tool run", f"Mach {result.mach:g} · α {result.alpha_deg:g}° · β {result.beta_deg:g}° · "
+                                  f"CL {result.cl:g} · CLα {result.cl_alpha_per_rad:g} /rad · "
+                                  f"Cmα {result.cm_alpha_per_rad:g} /rad"),
+                     ("Source file", f"{result.source_name} · SHA-256 {result.source_sha256[:12]}…"),
+                     ("Studio lattice neutral point", f"{_n(lattice.neutral_point_m)} m")]
+        rows += [("Loaded CG", f"{_n(cg)} m"), ("Wing mean aerodynamic chord", f"{_n(chord)} m"),
+                 ("Static margin", shown)]
         return "<h3>Static margin</h3>" + _table(("Quantity", "Value"), rows) + f"<p>{verdict}.</p>" + method
     slope = lattice.lift_slope_per_rad
+    sum_text = ("<p>x<sub>NP</sub> = Σ ΔL<sub>j</sub> x<sub>j</sub> / Σ ΔL<sub>j</sub> "
+                f"= {_n(lattice.neutral_point_m)} m, where ΔL<sub>j</sub> is panel j's lift per radian of angle of "
+                "attack and x<sub>j</sub> the station of its bound vortex.</p>")
+    if imported:
+        result = imported.result
+        unit = stability_import.UNITS[result.length_unit]
+        derived = stability_import.derive_neutral_point(result.reference_x, result.reference_chord,
+                                                        result.cl_alpha_per_rad, result.cm_alpha_per_rad)
+        reported = (f"{escape(result.tool)} reported {result.neutral_point_x:g}"
+                    if result.neutral_point_method == "reported" else "Studio derived it, as the file reports none")
+        source_text = (f"<p>x<sub>NP</sub> = x<sub>origin</sub> + X<sub>np</sub> × u = {_n(imported.origin_station_m)} m "
+                       f"+ {result.neutral_point_x:g} × {unit:g} m = {_n(neutral)} m</p>"
+                       f"<p>X<sub>np</sub> = X<sub>ref</sub> − (C<sub>mα</sub> / C<sub>Lα</sub>) c<sub>ref</sub> = "
+                       f"{result.reference_x:g} − ({result.cm_alpha_per_rad:g} / {result.cl_alpha_per_rad:g}) × "
+                       f"{result.reference_chord:g} = {derived:.6g} {result.length_unit}; {reported}.</p>"
+                       "<p>Studio's own lattice, for comparison: " + sum_text[3:])
+        moment = ""
+    else:
+        source_text = sum_text
+        moment = (f"dC<sub>m</sub>/dα = −C<sub>Lα</sub> SM = −{_n(slope)} × {fixed(margin, 3)} "
+                  f"= {_n(-slope * margin)} per radian about the CG; negative is stable. ")
     return ("<h3>Static margin</h3>"
             f"<p>SM = (x<sub>NP</sub> − x<sub>CG</sub>) / c̄ = ({_n(neutral)} − {_n(cg)}) m / {_n(chord)} m "
-            f"= <b>{shown}</b></p>"
-            "<p>x<sub>NP</sub> = Σ ΔL<sub>j</sub> x<sub>j</sub> / Σ ΔL<sub>j</sub> "
-            f"= {_n(neutral)} m, where ΔL<sub>j</sub> is panel j's lift per radian of angle of attack and "
-            "x<sub>j</sub> the station of its bound vortex.</p>"
-            f"<p>dC<sub>m</sub>/dα = −C<sub>Lα</sub> SM = −{_n(slope)} × {fixed(margin, 3)} "
-            f"= {_n(-slope * margin)} per radian about the CG; negative is stable. Moving a mass m by Δx changes "
-            "the static margin by −m Δx / (M c̄).</p>" + method)
+            f"= <b>{shown}</b></p>" + source_text
+            + f"<p>{moment}Moving a mass m by Δx changes the static margin by −m Δx / (M c̄).</p>" + method)
 
 
 def _balance(project, properties, depth):
@@ -106,7 +151,7 @@ def _balance(project, properties, depth):
                 + envelope
                 + f"<p>Pitch inertia about the loaded centre of gravity is <b>{_n(inertia)} kg·m²</b>. "
                 "Mass farther from that axis contributes more inertia and resists changes in pitch rate.</p>"
-                + _stability(properties, depth))
+                + _stability(project, properties, depth))
     if depth == "Engineering":
         contributions = [
             (name, _n(mass), _n(station), _n(mass * station), _n(station - cg),
@@ -123,7 +168,7 @@ def _balance(project, properties, depth):
                 f"Pitch inertia <b>{_n(inertia)} kg·m²</b>.</p>"
                 "<p>Installed equipment is modelled as point masses. The empty airframe contribution "
                 f"includes its intrinsic {_n(airframe_inertia)} kg·m² plus its shift to the loaded axis.</p>"
-                + envelope + _stability(properties, depth))
+                + envelope + _stability(project, properties, depth))
 
     result = (f"<h2>Longitudinal centre of gravity</h2><p>M = Σ mᵢ = <b>{_n(properties.mass_kg)} kg</b></p>"
               f"<p>J = Σ mᵢ xᵢ = <b>{_n(properties.moment_kg_m)} kg·m</b></p>"
@@ -142,7 +187,7 @@ def _balance(project, properties, depth):
               f"× ({_n(radius)} m)² = {_n(airframe_inertia)} kg·m².</p>"
               "<p>I<sub>pitch</sub> = I<sub>empty</sub> + Σ mᵢ (xᵢ − x<sub>CG</sub>)² "
               f"= <b>{_n(inertia)} kg·m²</b>. The sum includes the empty airframe and all installed equipment.</p>"
-              + _stability(properties, depth))
+              + _stability(project, properties, depth))
     installed = [row for row in rows[1:] if row[1] > 0]
     if installed:
         name, mass, station = max(installed, key=lambda row: row[1])

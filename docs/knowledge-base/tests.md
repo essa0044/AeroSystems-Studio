@@ -1,7 +1,7 @@
 # Tests, CI and coverage
 
 ## 1. How the suite runs
-- Framework: stdlib `unittest`, 53 files `tests/test_*.py`, **609 tests**. No pytest and no conftest.
+- Framework: stdlib `unittest`, 54 files `tests/test_*.py`, **625 tests**. No pytest and no conftest.
 - **Runner** `tests/run_desktop_suite.py:14 main()`: sets `QT_QPA_PLATFORM=offscreen` (default), puts the repo root on `sys.path`, creates **one shared `QApplication([])`** and runs `unittest.defaultTestLoader.discover("tests")` with verbosity 2. In `finally` it calls `QThreadPool.globalInstance().waitForDone()`, `app.processEvents()`, `gc.collect()`, `sendPostedEvents(DeferredDelete)` and `app.shutdown()`. The shutdown happens before interpreter teardown (commit 49f6897). Tests reuse it via `QApplication.instance() or QApplication([])` in `setUpClass`.
 - **Working directory:** `test_regression_values` resolves `examples/` from `__file__`, so it runs from any directory. The `test_studies` CLI-rerun test starts its subprocess in the repo root (`cwd=ROOT`, as `test_predictions` and `test_app_exit` do), so it runs from any directory too.
 - Single module: `python -m unittest tests.test_survey -v` from the root, with the project environment active. Some files also run directly (`unittest.main()` at the bottom; test_survey was fixed in 28869f1).
@@ -20,6 +20,7 @@
 | **test_regression_values (8)** | **Exact solver pins (SC-04):** nominal T(45) 35.482295 °C, cooling failure peak 67.649370, outage heat/cooling scaling, battery refill when the fan fails, AGM power limit, README generator outage, instrumentation bench, model-evidence accounting check |
 | test_mass_properties (5) / _panel (3) | CG, inertia, limits, signed margin, loading-bench example, live envelope |
 | test_stability (10) | roadmap 4.2: the AR-8 rectangle lies below the near-elliptic tapered wing, which lies below Helmbold, and within 7 % of Helmbold; aerodynamic centre within 1 % chord of the quarter chord; Bertin–Cummings swept-wing lattice to 0.1 %; convergence as the panels double; sweep moves the aerodynamic centre aft; wing-and-tail neutral point within 10 % MAC of the tail-volume estimate (downwash within 0.1 of DATCOM); incidence moves trim, not the neutral point; odd strip count refused; margins at the CG limits; the margin falls by exactly ΔCG/MAC; the guide quotes the code's tables |
+| test_stability_import (16) | roadmap 4.3, part 1: every field of the AVL and VSPAERO samples; derived against reported neutral points; refusals naming the line (no neutral point or derivative, NaN, Fortran asterisks, CLα ≤ 0, over 2 MB, unknown format, AVL output without stability derivatives); Mach, alpha, beta, mismatch and several-result warnings; reference checks in metres; unit and origin conversion; record checks; schema 4 round trip, refusal in schema 3, unchanged example bytes and fingerprints and `model_inputs()`; Configuration import, readout, revert and refusal; dialog preview and out-of-airframe refusal; Mass and balance names the source; old static margin values unchanged |
 | test_catalogue (5) | evidence for every numeric field, misspelt status rejected, zero ratings, legacy entries |
 | test_battery (6) | rate fits, order independence (SC-13), bounds, temperature, input validation |
 | test_battery_bench (3) | temperature endpoints in worksheet and time history, guide steps (SC-14) |

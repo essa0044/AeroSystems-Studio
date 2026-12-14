@@ -1,0 +1,317 @@
+"""Imported AVL and VSPAERO stability results and the imported neutral point (roadmap item 4.3, part 1)."""
+
+import hashlib
+import json
+import math
+import tempfile
+import unittest
+from dataclasses import FrozenInstanceError, replace
+from pathlib import Path
+from unittest.mock import patch
+
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox
+
+from aerostudio import model, stability
+from aerostudio import stability_import as si
+from aerostudio.editor import Editor, NeutralPointDialog
+from aerostudio.science import ModelInspector
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLES = ROOT / "examples" / "design-tools"
+AVL = SAMPLES / "avl-synthetic-airframe.st"
+VSP = SAMPLES / "vspaero-synthetic-airframe.stab"
+
+
+def read(path, old=None, new=""):
+    """Read a sample, with one exact substitution that must exist."""
+    text = path.read_text(encoding="ascii")
+    if old is not None:
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    return si.read_stability(text.encode("ascii"), path.name)
+
+
+def without_lines(path, *needles):
+    lines = [line for line in path.read_text(encoding="ascii").splitlines(True) if not any(n in line for n in needles)]
+    return "".join(lines).encode("ascii")
+
+
+class ReadStabilityTests(unittest.TestCase):
+    def test_avl_sample_gives_every_field(self):
+        raw = AVL.read_bytes()
+        self.assertEqual(si.read_stability(raw, AVL.name), si.StabilityResult(
+            tool="AVL", tool_version="", title="Synthetic airframe, sample written for AeroSystems Studio",
+            run_case="cruise", length_unit="", reference_area=28.6, reference_chord=2.612, reference_span=11.0,
+            reference_x=0.41, mach=0.15, alpha_deg=2.0, beta_deg=0.0, cl=0.27712, cl_alpha_per_rad=4.205,
+            cm_alpha_per_rad=-0.692247, neutral_point_x=0.84, neutral_point_method="reported", source_name=AVL.name,
+            source_sha256=hashlib.sha256(raw).hexdigest(), warnings=()))
+
+    def test_vspaero_sample_gives_every_field(self):
+        raw = VSP.read_bytes()
+        self.assertEqual(si.read_stability(raw, VSP.name), si.StabilityResult(
+            tool="VSPAERO", tool_version="", title="", run_case="vspaero-synthetic-airframe", length_unit="",
+            reference_area=307.8478379, reference_chord=8.5695538, reference_span=36.0892388,
+            reference_x=10.3346457, mach=0.15, alpha_deg=2.0, beta_deg=0.0, cl=0.2725, cl_alpha_per_rad=4.18,
+            cm_alpha_per_rad=-0.7041348, neutral_point_x=11.7782153, neutral_point_method="reported",
+            source_name=VSP.name, source_sha256=hashlib.sha256(raw).hexdigest(), warnings=()))
+
+    def test_result_is_frozen_and_samples_say_they_were_written_for_studio(self):
+        with self.assertRaises(FrozenInstanceError):
+            read(AVL).neutral_point_x = 1.0
+        self.assertIn("written for AeroSystems Studio", AVL.read_text(encoding="ascii"))
+        self.assertIn("written for AeroSystems Studio", VSP.read_text(encoding="ascii"))
+
+    def test_derived_neutral_point_matches_the_reported_one(self):
+        for path, line in ((AVL, "Neutral point  Xnp ="), (VSP, "X_np ")):
+            with self.subTest(path=path.name):
+                reported = read(path)
+                derived = si.derive_neutral_point(reported.reference_x, reported.reference_chord,
+                                                  reported.cl_alpha_per_rad, reported.cm_alpha_per_rad)
+                self.assertAlmostEqual(derived, reported.neutral_point_x, delta=1e-6)
+                result = si.read_stability(without_lines(path, line), path.name)
+                self.assertEqual(result.neutral_point_method, "derived")
+                self.assertEqual(result.neutral_point_x, derived)
+                self.assertIn("derived Xnp = Xref − (Cmα/CLα)·cref", result.warnings[0])
+
+    def test_refusals_name_the_line(self):
+        cases = (
+            ("no neutral point or Cma", lambda: si.read_stability(
+                without_lines(AVL, "Neutral point", "Cma ="), AVL.name), r"no neutral point .*Neutral point.*'Cma ='"),
+            ("no CLa", lambda: si.read_stability(without_lines(AVL, "CLa ="), AVL.name), r"no 'CLa =' line"),
+            ("no CMm row", lambda: si.read_stability(without_lines(VSP, "CMm  "), VSP.name), r"no 'CMm \(Alpha\)'"),
+            ("NaN", lambda: read(AVL, "Cma =  -0.692247", "Cma =        NaN"), r"line 41: 'Cma =' .*finite.*'NaN'"),
+            ("overflow", lambda: read(AVL, "CLa =   4.205000", "CLa =***********"), r"line 38: 'CLa =' .*not a number"),
+            ("nan", lambda: read(VSP, "X_np                   11.7782153", "X_np                          nan"),
+             r"line 57: 'X_np' .*finite"),
+            ("CLa <= 0", lambda: read(AVL, "CLa =   4.205000", "CLa =  -4.205000"), r"line 38: 'CLa =' .*positive"),
+            ("CLa = 0", lambda: read(VSP, "    4.1800000    0.0000000", "    0.0000000    0.0000000"),
+             r"line 46: 'CL \(Alpha\)' .*positive"),
+            ("over 2 MB", lambda: si.read_stability(AVL.read_bytes() + b" " * si.MAX_BYTES, AVL.name), r"2 MB"),
+            ("unknown", lambda: si.read_stability(b"alpha,cl\n2,0.3\n", "polar.csv"), r"polar\.csv: unknown format"),
+            ("forces only", lambda: si.read_stability(without_lines(AVL, "Stability-axis"), AVL.name),
+             r"'Stability-axis derivatives\.\.\.'.*ST"),
+        )
+        for name, call, pattern in cases:
+            with self.subTest(name), self.assertRaisesRegex(ValueError, pattern):
+                call()
+
+    def test_validity_warnings(self):
+        cases = ((AVL, "Mach  =     0.150", "Mach  =     0.450", "Mach 0.45 is above 0.3"),
+                 (AVL, "Alpha =   2.00000", "Alpha =  12.00000", "Alpha 12° is beyond ±10°"),
+                 (VSP, "Beta_                   0.0000000", "Beta_                  -8.0000000",
+                  "Beta -8° is beyond ±5°"),
+                 (AVL, "Xnp =   0.840000", "Xnp =   0.900000", "Line 64: the reported neutral point 0.9 differs"))
+        for path, old, new, warning in cases:
+            with self.subTest(warning):
+                warnings = read(path, old, new).warnings
+                self.assertEqual(len(warnings), 1)
+                self.assertTrue(warnings[0].startswith(warning), warnings)
+        doubled = VSP.read_text(encoding="ascii") * 2
+        self.assertIn("holds 2 cases", si.read_stability(doubled.encode(), VSP.name).warnings[0])
+        doubled = AVL.read_text(encoding="ascii") * 2
+        self.assertIn("holds 2 AVL outputs", si.read_stability(doubled.encode(), AVL.name).warnings[0])
+
+    def test_reference_warnings_compare_with_the_synthetic_wing_in_metres(self):
+        self.assertEqual(si.reference_warnings(read(AVL), "m"), ())
+        self.assertEqual(si.reference_warnings(read(VSP), "ft"), ())
+        for result, unit in ((read(AVL), "ft"), (read(VSP), "m")):
+            warnings = si.reference_warnings(result, unit)
+            self.assertEqual([w.split(" ", 2)[1] for w in warnings], ["area", "chord", "span"])
+        chord = si.reference_warnings(replace(read(AVL), reference_chord=2.9), "m")
+        self.assertEqual(chord, ("Reference chord 2.9 m differs from the synthetic wing's mean aerodynamic chord "
+                                 "2.612 m by 11 %, more than 5 %.",))
+
+
+class ConversionTests(unittest.TestCase):
+    def test_unit_and_origin_offset_give_studio_stations(self):
+        self.assertAlmostEqual(si.to_station(0.84, "m", 2.74), 3.58, places=12)
+        self.assertAlmostEqual(si.to_station(11.7782153, "ft", 0.0), 3.59, places=7)
+        self.assertAlmostEqual(si.to_station(100, "in", 0.5), 3.04, places=12)
+        self.assertAlmostEqual(si.to_station(84, "cm", 2.74), 3.58, places=12)
+        self.assertAlmostEqual(si.to_station(840, "mm", 2.74), 3.58, places=12)
+        self.assertEqual(si.UNITS, {"m": 1.0, "cm": 0.01, "mm": 0.001, "in": 0.0254, "ft": 0.3048})
+
+    def test_record_round_trips_and_is_checked(self):
+        record = si.record(read(AVL), "m", 2.74, " 3.40 ")
+        imported = si.from_record(json.loads(json.dumps(record)))
+        self.assertAlmostEqual(imported.station_m, 3.58, places=12)
+        self.assertEqual((imported.result.tool_version, imported.result.length_unit), ("3.40", "m"))
+        self.assertEqual(imported.source(), "AVL 3.40, run 'cruise', Xnp 0.84 m")
+        self.assertEqual(si.from_record(record).result, replace(read(AVL), tool_version="3.40", length_unit="m"))
+        bad = ((("length_unit", "furlong"), r"length unit"), (("origin_station_m", math.inf), r"finite"),
+               (("origin_station_m", 20.0), r"outside the 8 m airframe"), (("cl_alpha_per_rad", 0.0), r"positive"),
+               (("source_sha256", "abc"), r"SHA-256"), (("tool", "XFOIL"), r"tool"), (("colour", "red"), r"unknown"),
+               (("warnings", "none"), r"warnings"), (("title", "a\x00b"), r"control"))
+        for (key, value), pattern in bad:
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, pattern):
+                si.from_record({**record, key: value})
+        with self.assertRaisesRegex(ValueError, r"missing field 'mach'"):
+            si.from_record({key: value for key, value in record.items() if key != "mach"})
+
+
+# Fingerprints and saved-file SHA-256 prefixes recorded before the imported neutral point existed.
+EXAMPLE_HASHES = {
+    "battery-temperature-bench.json": ("679d4e1a18", "2e026f76ea93223b"),
+    "cg-loading-bench.json": ("6c6e68e346", "e130be2d3ee110aa"),
+    "instrumentation-bench.json": ("39bbb5980d", "eb5fe20fb2f0d85e"),
+    "survey-generator-outage.json": ("6621d00fe4", "4ae1b0dbdfa7a094"),
+    "survey-nominal.json": ("8c6f028a2c", "ece62945425fd16b"),
+    "two-bus-survey.json": ("4570da4983", "31a83c2f558239e4"),
+}
+
+
+class ProjectFileTests(unittest.TestCase):
+    def saved(self, project):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "saved.json"
+            model.save_project(project, target)
+            return target.read_bytes(), model.load_project(target)
+
+    def test_projects_without_the_field_save_and_hash_as_before(self):
+        for name, (fingerprint, saved) in EXAMPLE_HASHES.items():
+            with self.subTest(name):
+                project = model.load_project(ROOT / "examples" / name)
+                self.assertIsNone(project.imported_neutral_point)
+                raw, again = self.saved(project)
+                self.assertEqual(model.project_fingerprint(project), fingerprint)
+                self.assertEqual(hashlib.sha256(raw).hexdigest()[:16], saved)
+                self.assertNotIn(b"imported_neutral_point", raw)
+                self.assertEqual(again, project)
+        self.assertEqual(self.saved(model.load_project(ROOT / "examples" / "two-bus-survey.json"))[0],
+                         (ROOT / "examples" / "two-bus-survey.json").read_bytes())
+
+    def test_the_import_saves_as_schema_4_and_round_trips(self):
+        project = model.load_project(ROOT / "examples" / "cg-loading-bench.json")
+        plain_inputs = model.model_inputs(project)
+        project.imported_neutral_point = si.record(read(VSP), "ft", 0.0, "7.2.2")
+        data = model.project_data(project)
+        self.assertEqual((data["schema_version"], model.SCHEMA_VERSION, model.SOLVER_VERSION), (4, 4, 2))
+        self.assertEqual(list(data)[-1], "imported_neutral_point")
+        raw, again = self.saved(project)
+        self.assertEqual(again, project)
+        self.assertEqual(json.loads(raw)["imported_neutral_point"]["length_unit"], "ft")
+        self.assertNotEqual(model.project_fingerprint(project), EXAMPLE_HASHES["cg-loading-bench.json"][0])
+        self.assertEqual(model.model_inputs(project), plain_inputs)  # simulate() never sees it
+        self.assertIsNone(model.legacy_project_data(project))
+        older = {**data, "schema_version": 3}
+        with self.assertRaisesRegex(ValueError, r"'imported_neutral_point' is not available in schema 3"):
+            model.project_from_data(older)
+        broken = json.loads(json.dumps(data))
+        broken["imported_neutral_point"]["length_unit"] = "furlong"
+        with self.assertRaisesRegex(ValueError, r"Imported neutral point: .*length unit"):
+            model.project_from_data(broken)
+        project.imported_neutral_point = None
+        self.assertEqual(model.project_fingerprint(project), EXAMPLE_HASHES["cg-loading-bench.json"][0])
+
+
+class ConfigurationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def editor(self):
+        editor = Editor()
+        self.addCleanup(editor.deleteLater)
+        editor.bind(model.Project("Static margin", []))
+        return editor
+
+    def test_old_static_margin_values_are_unchanged(self):
+        editor = self.editor()
+        self.assertEqual(editor.static_margin.text(), "Static margin +17.8 % MAC · neutral point 3.615 m")
+        self.assertTrue(editor.use_lattice.isHidden())
+        lattice = stability.airframe().neutral_point_m
+        for cg, shown in ((2.85, 29.3), (3.15, 17.8), (3.45, 6.3)):
+            self.assertEqual(round(100 * stability.static_margin(cg), 1), shown)
+            self.assertEqual(stability.static_margin(cg, lattice), stability.static_margin(cg))
+
+    def test_import_shows_both_neutral_points_and_reverts_to_the_lattice(self):
+        editor = self.editor()
+        changes = []
+        editor.changed.connect(lambda: changes.append(True))
+
+        def accept(dialog):
+            dialog.version.setText("3.40")
+            dialog.offset.setValue(2.74)
+            return QDialog.DialogCode.Accepted
+
+        with patch("aerostudio.editor.QFileDialog.getOpenFileName", return_value=(str(AVL), "")), \
+                patch.object(NeutralPointDialog, "exec", accept):
+            editor.import_button.click()
+        self.assertEqual(changes, [True])
+        self.assertEqual(editor.static_margin.text(),
+                         "Static margin +16.5 % MAC from the imported neutral point · imported 3.580 m "
+                         "(AVL 3.40, run 'cruise', Xnp 0.84 m) · Studio lattice 3.615 m")
+        self.assertAlmostEqual(editor.cg_envelope.neutral_point_m, 3.58, places=12)
+        self.assertIn(editor.static_margin.text(), editor.cg_envelope.accessibleDescription())
+        self.assertFalse(editor.use_lattice.isHidden())
+        self.assertEqual(editor.project.imported_neutral_point["source_name"], AVL.name)
+
+        editor.use_lattice.click()
+        self.assertEqual(changes, [True, True])
+        self.assertIsNone(editor.project.imported_neutral_point)
+        self.assertEqual(editor.static_margin.text(), "Static margin +17.8 % MAC · neutral point 3.615 m")
+        self.assertTrue(editor.use_lattice.isHidden())
+
+    def test_a_refused_file_leaves_the_project_unchanged(self):
+        editor = self.editor()
+        with tempfile.TemporaryDirectory() as directory:
+            junk = Path(directory) / "polar.csv"
+            junk.write_text("alpha,cl\n", encoding="ascii")
+            with patch("aerostudio.editor.QFileDialog.getOpenFileName", return_value=(str(junk), "")), \
+                    patch("aerostudio.editor.QMessageBox.warning") as warning:
+                editor.import_neutral_point()
+        self.assertIn("unknown format", warning.call_args.args[2])
+        self.assertIsNone(editor.project.imported_neutral_point)
+
+    def test_dialog_shows_xref_converts_and_refuses_stations_outside_the_airframe(self):
+        dialog = NeutralPointDialog(read(AVL))
+        self.addCleanup(dialog.deleteLater)
+        ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.assertIn("AVL Xref 0.41", dialog.summary.text())
+        self.assertIn("The file does not state the AVL version", dialog.summary.text())
+        self.assertEqual(dialog.unit.currentText(), "m")
+        dialog.offset.setValue(2.74)
+        self.assertIn("Xnp 0.84 m → 3.580 m aft of the nose", dialog.preview.text())
+        self.assertIn("Xref 0.41 m → 3.150 m", dialog.preview.text())
+        self.assertTrue(ok.isEnabled())
+        dialog.unit.setCurrentText("ft")
+        self.assertIn("Reference chord", dialog.preview.text())
+        dialog.unit.setCurrentText("m")
+        dialog.offset.setValue(30.0)
+        self.assertFalse(ok.isEnabled())
+        self.assertIn("outside the 8 m airframe", dialog.preview.text())
+
+
+class ExploreModelTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def texts(self, project):
+        dialog = ModelInspector(project, mode="balance")
+        self.addCleanup(dialog.deleteLater)
+        texts = []
+        for depth in range(3):
+            dialog.depth_tabs.setCurrentIndex(depth)
+            texts.append(dialog.browser.toPlainText())
+        return texts
+
+    def test_mass_and_balance_names_the_neutral_point_source(self):
+        overview, engineering, equations = self.texts(model.Project("Lattice", []))
+        self.assertIn("3.615 m aft of the nose, from Studio's vortex lattice", overview)
+        self.assertIn("Studio vortex lattice", engineering)
+        project = model.Project("Imported", [])
+        project.imported_neutral_point = si.record(read(AVL), "m", 2.74, "3.40")
+        overview, engineering, equations = self.texts(project)
+        self.assertIn("16.5 % MAC", overview)
+        self.assertIn("3.58 m aft of the nose, imported from AVL 3.40, run 'cruise'", overview)
+        self.assertIn("Studio's own vortex lattice puts it at 3.615 m", overview)
+        for text in ("Imported: AVL 3.40, run 'cruise', Xnp 0.84 m", "avl-synthetic-airframe.st",
+                     "Studio lattice neutral point", "reported by AVL"):
+            self.assertIn(text, engineering)
+        self.assertIn("xNP = xorigin + Xnp × u = 2.74 m + 0.84 × 1 m = 3.58 m", equations)
+        self.assertIn("SM = (xNP − xCG) / c̄ = (3.58 − 3.15) m / 2.612 m = 16.5 % MAC", equations)
+
+
+if __name__ == "__main__":
+    unittest.main()

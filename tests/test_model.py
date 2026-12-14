@@ -18,8 +18,10 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
 def schema_2_data(project):
-    """What the schema 2 writer saved: every field but the override note, which schema 3 added (SC-08)."""
+    """What the schema 2 writer saved: every field but the override note, which schema 3 added (SC-08), and the
+    imported neutral point, which schema 4 added (roadmap 4.3)."""
     data = {"schema_version": 2, **asdict(project)}
+    del data["imported_neutral_point"]
     for part in data["components"]:
         del part["override_note"]
     return data
@@ -467,7 +469,7 @@ class OverrideNoteTests(unittest.TestCase):
         project = self.fixed_project()
         project.components[1].override_note = self.NOTE
         data = project_data(project)
-        self.assertEqual((data["schema_version"], SCHEMA_VERSION), (3, 3))
+        self.assertEqual((data["schema_version"], SCHEMA_VERSION), (3, 4))
         self.assertEqual([part.get("override_note") for part in data["components"]],
                          [None, self.NOTE, None, None, None, None])
         self.assertEqual(list(data["components"][1])[-1], "override_note")

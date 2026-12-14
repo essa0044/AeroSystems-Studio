@@ -226,10 +226,14 @@ def airframe() -> Aerodynamics:
     return solve((airframe_wing(), airframe_tail()))
 
 
-def static_margin(cg_m: float) -> float:
-    """SM = (x_np − x_cg) / c̄, a fraction of the wing MAC; positive when the CG is ahead of the neutral point."""
+def static_margin(cg_m: float, neutral_point_m: float | None = None) -> float:
+    """SM = (x_np − x_cg) / c̄, a fraction of the wing MAC; positive when the CG is ahead of the neutral point.
+
+    x_np is the lattice's neutral point unless one is given, such as one imported from AVL or VSPAERO (roadmap 4.3).
+    """
     result = airframe()
-    return (result.neutral_point_m - cg_m) / result.reference_chord_m
+    neutral = result.neutral_point_m if neutral_point_m is None else neutral_point_m
+    return (neutral - cg_m) / result.reference_chord_m
 
 
 def margin_status(margin: float) -> str:
