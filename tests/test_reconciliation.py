@@ -163,11 +163,18 @@ class StatisticsTests(unittest.TestCase):
                          (-5e-301, None, {"rmse": "underflow", "held_out_rms": "underflow"}))
         self.assertEqual(reconciliation.error_statistics([1e-300])["not_computed"], {"rmse": "underflow"})
         self.assertNotIn("not_computed", reconciliation.error_statistics([0.0, 0.0]))
+        # Squares in the subnormal range keep too few digits: errors of -2.3e-162 would show an RMSE below |bias|.
+        subnormal = reconciliation.error_statistics([-2.3e-162, -2.3e-162])
+        self.assertEqual((subnormal["bias"], subnormal["rmse"], subnormal["not_computed"]),
+                         (-2.3e-162, None, {"rmse": "underflow"}))
+        self.assertEqual(reconciliation.error_statistics([1e-160, 1e-160])["not_computed"], {"rmse": "underflow"})
+        # A mean square of the smallest normal size or more is computed as before.
+        self.assertNotIn("not_computed", reconciliation.error_statistics([1.5e-154]))
         entry = {"outcome": SOC, "counted": 2, "n": 2, "inside": 0, "below": [], "above": ["C1", "C2"],
                  "not_predicted": [], "after_end": [], "bias": statistics["bias"], "rmse": None,
                  "largest": {"condition": "C1", "error": -1e-300}, "withheld": None, "withheld_rmse": None,
                  "sensitivity": None, "not_computed": {"rmse": "underflow", "withheld_rmse": "underflow"}}
-        reason = "the final battery charge errors are too small for floating point, so their squares round to 0"
+        reason = "the final battery charge errors are too small for floating point to square precisely"
         self.assertEqual(reconciliation.agreement_cells(entry)[4:7],
                          ("-5e-301 % (n = 2)", f"Not computed: {reason}", f"Not computed: {reason}"))
         self.assertTrue(reconciliation.difference_summary(entry).endswith(
@@ -419,8 +426,13 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(reconciliation.condition_ensemble(conditions[1].record).split(" · ")[2], "spread 1×")
 
     def test_numbers_beyond_floating_point_are_not_computed_or_refused_plainly(self):
-        for name in HUGE:  # the medians are finite, so the records join a report
-            reconciliation.admit((), name, self.files[name])
+        # Medians of 1e308 are finite, but no prediction comes near them: a report refuses them, naming the file,
+        # the outcome and the value. Numbered directly, they still show what floating point cannot hold.
+        for name in HUGE:
+            with self.assertRaisesRegex(ValueError, f"^{name} predicts a peak bay temperature 5th percentile of "
+                                                    "1e\\+308 °C, outside the ±1,000,000,000 °C a report accepts, so "
+                                                    "it was not added.$"):
+                reconciliation.admit((), name, self.files[name])
         conditions = reconciliation.numbered(parsed(*HUGE))
         report = reconciliation.build_report("Huge", conditions, None, reconciliation.rerun_all(conditions))
         entry = report.outcome_results(PEAK)
@@ -450,6 +462,22 @@ class ReportTests(unittest.TestCase):
         message = ("huge-ambient.json holds a 401-digit whole number at prediction › aircraft › scenario › ambient_c, "
                    "too large for Studio to compute with, so it was not added.")
         self.assertEqual(reconciliation.add_records(self.conditions, [path]), (self.conditions, (message,)))
+        # A whole-number median just below the largest float, with a whole-number measurement, and medians of 1e15
+        # are refused plainly: no error from them is meaningful, and the first would not even become a float.
+        near = 2 ** 1024 - 2 ** 970 - 1
+        for value, shown in ((near, repr(near)[:39] + "…"), (1e15, "1000000000000000.0")):
+            with self.subTest(shown):
+                data = json.loads(self.files[MAIN[2]])
+                data["prediction"]["outcomes"][PEAK].update(p05=value, p50=value, p95=value)
+                data["measurements"][0]["value"] = -80
+                path = self.folder / "edited-median.json"
+                path.write_text(json.dumps(rehashed(data)), encoding="utf-8")
+                self.assertTrue(predictions.load_record(path).verified)
+                message = (f"edited-median.json predicts a peak bay temperature 5th percentile of {shown} °C, outside "
+                           "the ±1,000,000,000 °C a report accepts, so it was not added.")
+                self.assertEqual(reconciliation.add_records((), [path]), ((), (message,)))
+        # A record Studio wrote is unaffected.
+        self.assertTrue(reconciliation.admit((), MAIN[0], self.files[MAIN[0]]).verified)
 
     def test_unscored_pending_and_unchecked_states_read_plainly(self):
         entry = {"outcome": EMPTY, "counted": 2, "n": 0, "inside": 0, "below": [], "above": [],
@@ -704,14 +732,15 @@ class BundleTests(unittest.TestCase):
         reconciliation.write_bundle(self.folder / "huge.zip", report)
         code, out, err = self.run_main(self.folder / "huge.zip")
         self.assertEqual((code, err), (1, ""))
-        # The statistics recompute as not computed, as exported; only the edited bands, which re-run differently,
-        # differ.
-        differences = [line for line in out.splitlines() if line.startswith("  - ")]
-        self.assertEqual([line[:62] for line in differences],
-                         [f"  - C{n}: re-running its ensemble does not reproduce the record." for n in (1, 2)])
-        self.assertIn("bias Not computed: the peak bay temperature errors are too large for floating point", out)
+        # Studio does not add a record with medians of 1e308 to a report, so the check names each record and
+        # recomputes nothing from them.
+        refused = [f"C{n}: records/C{n}.json predicts a peak bay temperature 5th percentile of 1e+308 °C, outside the "
+                   "±1,000,000,000 °C a report accepts, and Studio does not add such a record to a report."
+                   for n in (1, 2)]
+        self.assertEqual([line[4:] for line in out.splitlines() if line.startswith("  - ")], refused)
+        self.assertIn("Not checked: The results were not recomputed", out)
         unchecked = reconciliation.check_bundle(reconciliation.read_bundle(self.folder / "huge.zip"), rerun=False)
-        self.assertEqual(unchecked.differences, ())
+        self.assertEqual(unchecked.differences, tuple(refused))
         # A whole number that no float can hold is named, as Studio would not add its record to a report.
         data = json.loads(dict(self.members)["records/C3.json"])
         data["prediction"]["outcomes"][PEAK]["p95"] = 10 ** 400
@@ -721,6 +750,26 @@ class BundleTests(unittest.TestCase):
         self.assertEqual((code, err), (1, ""))
         self.assertIn("C3: records/C3.json holds a 401-digit whole number at prediction › outcomes › peak_temp_c › p95, "
                       "too large for Studio to compute with, and Studio does not add such a record to a report.", out)
+        # So is a whole-number median just below the largest float, with a whole-number measurement, whose error
+        # would not become a float.
+        near = 2 ** 1024 - 2 ** 970 - 1
+        data = json.loads(dict(self.members)["records/C3.json"])
+        data["prediction"]["outcomes"][PEAK].update(p05=near, p50=near, p95=near)
+        data["measurements"][0]["value"] = -80
+        path = self.bundle([(name, json.dumps(rehashed(data)).encode() if name == "records/C3.json" else raw)
+                            for name, raw in self.members])
+        code, out, err = self.run_main(path)
+        self.assertEqual((code, err), (1, ""))
+        self.assertIn(f"C3: records/C3.json predicts a peak bay temperature 5th percentile of {repr(near)[:39]}… °C, "
+                      "outside the ±1,000,000,000 °C a report accepts, and Studio does not add such a record to a "
+                      "report.", out)
+        # A whole number that no float can hold in reconciliation.json is named, and the bundle is not read.
+        path = self.edited(lambda report: self.peak(report)["sensitivity"]["inputs"][0].update(correlation=10 ** 400))
+        code, out, err = self.run_main(path)
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err, f"Cannot read {path}: reconciliation.json holds a 401-digit whole number at report › "
+                              "results › outcomes › peak_temp_c › sensitivity › inputs › 1 › correlation, too large for "
+                              "Studio to compute with, so it was not read.\n")
 
     def test_an_edited_or_unreadable_record_is_named(self):
         raw = dict(self.members)["records/C2.json"]

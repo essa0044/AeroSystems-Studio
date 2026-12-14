@@ -47,6 +47,10 @@ MAX_ARCHIVE_BYTES = MAX_BUNDLE_BYTES + 1_000_000  # ZIP headers can add a little
 MAX_DIRECTORY_BYTES = 65_536  # a ZIP central directory of MAX_CONDITIONS + 1 short names needs a few kB
 TOP_INPUTS = 3
 RESIDUE = 1e-12  # a statistic below this fraction of its outcome's largest |error| is shown as 0
+# A record joins a report only if every predicted percentile lies within ±MAX_PREDICTED in its outcome's unit. No
+# Studio prediction comes near it, and with the measured ranges it bounds every error, so RESIDUE clears only
+# floating-point residue.
+MAX_PREDICTED = 1e9
 SCORED = ("Inside band", "Below band", "Above band")
 TEXT_FIELDS = ("explanation", "improvement")
 TEXT_NAMES = {"explanation": "explanation", "improvement": "planned improvement"}
@@ -242,26 +246,57 @@ def _same_as(conditions, record):
     return None
 
 
-def _number_problem(record) -> str | None:
-    """Where a record holds a whole number too large for a float, which no statistic can use, or None.
+def _whole_number_problem(data, label=lambda item, index: str(index + 1)) -> str | None:
+    """Where JSON data holds a whole number too large for a float, which no statistic can use, or None.
 
     JSON numbers with a fraction or exponent are already finite floats; a whole number such as 10**400 parses as
-    an exact integer. Such a record still loads in the Predictions workspace, so only a report refuses it.
+    an exact integer. A list entry is named by label(entry, index).
     """
-    stack = [(record.data, ())]
-    while stack:  # without recursion: a record may nest as deeply as the JSON parser allows
+    stack = [(data, ())]
+    while stack:  # without recursion: JSON may nest as deeply as the parser allows
         value, path = stack.pop()
         if isinstance(value, dict):
             stack += [(item, (*path, str(key))) for key, item in reversed(value.items())]
         elif isinstance(value, list):
-            stack += [(item, (*path, str(number))) for number, item in reversed(list(enumerate(value, 1)))]
+            stack += [(item, (*path, label(item, index))) for index, item in reversed(list(enumerate(value)))]
         elif type(value) is int:
             try:
                 float(value)
             except OverflowError:
-                return (f"a {len(str(abs(value)))}-digit whole number at {_clip(' › '.join(path))}, too large for "
-                        "Studio to compute with")
+                return (f"a {len(str(abs(value)))}-digit whole number at {_clip(' › '.join(path), 200)}, too large "
+                        "for Studio to compute with")
     return None
+
+
+def _number_problem(record) -> str | None:
+    """Where a record holds a whole number too large for a float, or None. Such a record still loads in the
+    Predictions workspace, so only a report refuses it."""
+    return _whole_number_problem(record.data)
+
+
+def _band_problem(record) -> str | None:
+    """The first predicted percentile beyond ±MAX_PREDICTED in its outcome's unit, described, or None.
+
+    Only a hand-edited record holds one. Refusing it bounds every error, so no statistic shows a residue that
+    hides a measured value, and no error is too large for floating point.
+    """
+    for key, outcome in record.prediction["outcomes"].items():
+        label, unit = OUTCOMES[key]
+        for field, name in predictions._PERCENTILES.items():
+            value = outcome[field]
+            if value is not None and not abs(value) <= MAX_PREDICTED:
+                return (f"a {_lower(label)} {name} of {_clip(repr(value), 40)} {unit}, outside the "
+                        f"±{MAX_PREDICTED:,.0f} {unit} a report accepts")
+    return None
+
+
+def _unusable(record) -> str | None:
+    """Why no statistic can use a record that loads, worded to follow its file name, or None."""
+    problem = _number_problem(record)
+    if problem:
+        return f"holds {problem}"
+    problem = _band_problem(record)
+    return f"predicts {problem}" if problem else None
 
 
 def admit(conditions, name, raw) -> predictions.Record:
@@ -272,9 +307,9 @@ def admit(conditions, name, raw) -> predictions.Record:
         record = parse_record_bytes(raw)
     except ValueError as err:
         raise ValueError(f"{name} is not a prediction record Studio can read, so it was not added. {err}") from err
-    problem = _number_problem(record)
+    problem = _unusable(record)
     if problem:
-        raise ValueError(f"{name} holds {problem}, so it was not added.")
+        raise ValueError(f"{name} {problem}, so it was not added.")
     if not record.verified:
         raise ValueError(f"{name} cannot be verified, so it was not added. {record.problems[0]}")
     if not record.measurements:
@@ -454,14 +489,15 @@ def _mean(values) -> float | None:
 
 def _root_mean_square(values) -> tuple[float | None, str | None]:
     """sqrt(fsum(v²) / len(values)), or None with why not: "overflow" when a square or the sum is too large, or
-    "underflow" when values that are not all 0 give a mean square of 0, which would show an RMS below |mean|."""
+    "underflow" when values that are not all 0 give a mean square below the smallest normal float, 0 or subnormal,
+    whose lost precision would show an RMS below |mean|."""
     try:
         mean_square = math.fsum(value * value for value in values) / len(values)
     except OverflowError:
         return None, "overflow"
     if not math.isfinite(mean_square):  # a square overflowed to infinity
         return None, "overflow"
-    if mean_square == 0 and any(values):
+    if mean_square < sys.float_info.min and any(values):
         return None, "underflow"
     return math.sqrt(mean_square), None
 
@@ -474,7 +510,8 @@ def error_statistics(errors) -> dict:
     Only correctly rounded operations are used, so any machine recomputes the same values.
 
     A statistic that floating point cannot hold is not computed: it is None, and "not_computed" maps its name to
-    "overflow" (a sum or square too large) or "underflow" (squares of errors that are not all 0 round to 0).
+    "overflow" (a sum or square too large) or "underflow" (squares of errors that are not all 0 too small for
+    floating point to hold precisely).
     "not_computed" is present only then, so ordinary errors give exactly the result they always have.
     """
     errors = list(errors)
@@ -633,7 +670,7 @@ def _not_computed(entry, field) -> str | None:
         return None
     what = _lower(OUTCOMES[entry["outcome"]][0])
     if cause == "underflow":
-        return f"the {what} errors are too small for floating point, so their squares round to 0"
+        return f"the {what} errors are too small for floating point to square precisely"
     return f"the {what} errors are too large for floating point"
 
 
@@ -1201,6 +1238,9 @@ def _parse_index(raw) -> dict:
     except (ValueError, RecursionError) as exc:
         raise ValueError(f"{INDEX_NAME} must contain valid UTF-8 JSON.") from exc
     _check_index(data)
+    problem = _whole_number_problem(data, _label)
+    if problem:  # no comparison could use it
+        raise ValueError(f"{INDEX_NAME} holds {problem}, so it was not read.")
     try:
         predictions.canonical_json(data)
     except UnicodeEncodeError as exc:  # a lone surrogate escape such as "\ud800" parses but cannot be hashed
@@ -1440,10 +1480,9 @@ def bundle_conditions(bundle) -> tuple[list, list[str]]:
             found.append(f"{where}: {entry['file']} does not load: {err}")
             conditions.append(None)
             continue
-        problem = _number_problem(record)
+        problem = _unusable(record)
         if problem:  # Studio refuses to add such a record, and no statistic could use it
-            found.append(f"{where}: {entry['file']} holds {problem}, and Studio does not add such a record to a "
-                         "report.")
+            found.append(f"{where}: {entry['file']} {problem}, and Studio does not add such a record to a report.")
             conditions.append(None)
             continue
         if not record.verified:

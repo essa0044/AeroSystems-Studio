@@ -356,6 +356,19 @@ class ComparisonTests(RecordTestCase):
         self.assertEqual([row.number for row in rows], [1, 2, 3, 4, 5])
         self.assertEqual(rows[0].note, "")
 
+    def test_whole_numbers_are_compared_in_floating_point(self):
+        # A hand-edited record can hold whole numbers. Its error is a float, as for the floats Studio writes: a
+        # median just below the largest float gives that float, and one beyond every float gives infinity, rather
+        # than a 309-digit integer that no statistic can use, or an OverflowError.
+        near = 2 ** 1024 - 2 ** 970 - 1
+        row = self.compare("peak_temp_c", (-80,), near, near, near)[0]
+        self.assertEqual((row.status, row.error, type(row.error)), ("Below band", 1.7976931348623157e+308, float))
+        row = self.compare("peak_temp_c", (-80.0,), 10 ** 400, 10 ** 400, 10 ** 400)[0]
+        self.assertEqual((row.status, row.error), ("Below band", float("inf")))
+        rows = self.compare("peak_temp_c", (31, 35), 30, 32, 34)
+        self.assertEqual([(row.status, row.error, type(row.error)) for row in rows],
+                         [("Inside band", 1.0, float), ("Above band", -3.0, float)])
+
     def test_time_to_empty_distinguishes_runs_still_charged_at_the_end(self):
         rows = self.compare("time_to_empty_min", (37.5, 46.0), 34.11, 39.67, 44.45, observed=331)
         self.assertEqual((rows[0].status, rows[0].error), ("Inside band", 39.67 - 37.5))

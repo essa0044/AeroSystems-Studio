@@ -487,8 +487,27 @@ def _band_position(value, p05, p95) -> str:
     return "Below band" if value < p05 else "Above band" if value > p95 else "Inside band"
 
 
+def _as_float(value) -> float:
+    """A recorded number as a float. A whole number beyond the float range, which only a hand-edited record holds, is
+    ±inf, so that such a record still opens."""
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
+def _scored(value, p05, p50, p95) -> tuple[str, float]:
+    value, p05, p50, p95 = (_as_float(number) for number in (value, p05, p50, p95))
+    return _band_position(value, p05, p95), p50 - value
+
+
 def compare(record: Record) -> list[Comparison]:
-    """Place each measurement against its predicted 5–95 % band, in the predicted unit."""
+    """Place each measurement against its predicted 5–95 % band, in the predicted unit.
+
+    The band position and the error are computed in floating point, as for the floats Studio writes, so a whole number
+    in a hand-edited record, such as a median just below the largest float, gives a float error, not an integer that
+    no float can hold.
+    """
     prediction = record.prediction
     samples = prediction["method"]["samples"]
     duration = prediction["aircraft"]["scenario"]["duration_min"]
@@ -512,11 +531,11 @@ def compare(record: Record) -> list[Comparison]:
                 note = (f"{still} of {samples} runs were still charged at the end of the {duration:g} min scenario; "
                         "this battery also outlasted it, so no error is computed.")
             else:
-                status, error = _band_position(value, p05, p95), p50 - value
+                status, error = _scored(value, p05, p50, p95)
                 note = (f"The band covers the {observed} of {samples} runs that emptied within {duration:g} min; "
                         f"{still} were still charged at the end.")
         elif p05 is not None:
-            status, error = _band_position(value, p05, p95), p50 - value
+            status, error = _scored(value, p05, p50, p95)
         file = entry["file"]
         rows.append(Comparison(number, key, label, unit, value, entry["recorded_utc"], entry["method_note"],
                                file["name"] if file else None, p05, p50, p95, status, error, note))
