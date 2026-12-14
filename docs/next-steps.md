@@ -40,11 +40,15 @@ The shared branch includes the survey scenario version check (FS-6) and the desk
 
 Build the report on prediction records: predicted-versus-measured plots, bias and RMSE with one condition withheld, and a differences-and-improvements table that maps to the Design/Build/Fly rubric, exported as HTML or PDF. A teammate must be able to reproduce every number from the exported bundle. `predictions.compare()` already gives each attached measurement's band position and predicted-minus-measured error with its unit. The importers (3.2) need redistributable public sample files chosen by the maintainers. [Phase 3 scope](roadmap.md#phase-3--predict-test-reconcile) · [Prediction records](prediction-records.md)
 
+Done: the Qt-free core and the headless check (`aerostudio/reconciliation.py`, 499fb55..d2c2673). Next: the Reconciliation workspace with the predicted-versus-measured plots, the rubric table and HTML/PDF export, its guide and the README entry.
+
 ### Private Windows build review (1.7)
 
 On a clean Windows x64 machine, follow the download guide for a successful **Package Studio for Windows** run. Open the extracted executable and use the offline guides, try a trainer comparison and export the measured battery exercise. Record the ZIP's version and commit alongside the checks. The workflow smoke test exercises the extracted build on a Windows runner before upload. [Windows download guide](windows-download.md) · [First experiments](first-experiments.md)
 
 ## Recently completed
+
+**Reconciliation core and headless check (3.3)** reconcile verified prediction records across test conditions. For each outcome they give bias, RMSE, the measurements inside the band and, from two scored conditions, the error with one condition withheld. `python -m aerostudio.reconciliation bundle.zip` checks an exported bundle without the desktop app and exits 0, 1 or 2. The workspace is the next part of 3.3 (499fb55..d2c2673).
 
 **Electric endurance chain (4.1)** adds a card at the foot of the Aerodynamics workspace. It flies the wing study's wing through a propeller, a motor, a controller and a pack of measured NASA RW3 cells, and gives endurance and range against airspeed, the best-endurance and best-range speeds and the chain at one airspeed, each step labelled measured, model or assumed, with a CSV export. In the default case the best endurance is 110.7 min at 11.5 m/s. Measured propeller tables load in the UIUC format; the UIUC propeller database itself still needs its host allowed and its terms reviewed. [Endurance guide](endurance.md)
 

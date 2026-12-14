@@ -5,7 +5,7 @@ Anchors are `path:line symbol()` and were verified with ast/grep. "Tests" are di
 ```mermaid
 graph LR
   subgraph Pure_models
-    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; measured_data; measured_import; stability; endurance
+    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; reconciliation; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery; measured_data; measured_import; stability; endurance
   end
   __main__ --> crashes & window & workspaces
   window --> workspaces & model & guides & help_menu & science
@@ -17,6 +17,7 @@ graph LR
   studies --> atomic_file & catalogue & csv_import & model
   predictions --> atomic_file & model & studies & uncertainty
   grader --> model & predictions & studies & uncertainty
+  reconciliation --> atomic_file & model & predictions & studies & uncertainty
   measured_battery --> csv_import & measured_import & model
   measured_import --> csv_import & measured_data
   measured_data --> model
@@ -96,7 +97,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Purpose:** trade-study matrix (ambient × fault onset), threshold intervals, bench-trace comparison, the reproducible ZIP bundle and a CLI re-runner.
 - **Key:** `:23 CHANNELS`, `:28 Recipe`, `:37 Interval`, `:44 Case`, `:53 Study`, `:61 model_fingerprint()` (SC-01), `:91 intervals()`, `:120 run_study()` (≤8 values per axis, so ≤64 cases), `:159 read_trace()` (`,`/`;`/tab, decimal commas, ≤4 MB), `:223 match_trace()` (RMSE/bias), `:268 _installed_evidence()` (installed_equipment.json), `:288 export_study()` (atomic ZIP through `atomic_file.atomic_write()`; every entry comes from `:248 _zip_entry()`, a 0644 regular file with Unix attributes whatever the platform, SC-09), `:330 _changed_ratings()`, `:353 _reproduction_report()` (SHELL-14), `:380 _legacy_results_match()`, `:413 main()` (CLI `python -m aerostudio.studies aircraft settings output`).
 - **Gotchas:** study `fingerprint` = project hash (names count). `model_fingerprint` ignores names, ambient and fault (the recipe sets them). The CLI refuses an edited aircraft even when only names changed, and gives the reason. In `installed_equipment.json`, each parameter is `{installed_value, catalogue}`, plus `"basis": "project override"` between them (and `"note"`, the component's override note, after it when it has one) when the installed value differs from the catalogue record (an author's rating, a moved station, or a battery limit zeroed by a 0 Wh capacity); an override equal to the catalogue value is not marked. Bundles without the key still repeat; only `_changed_ratings()` reads the file, and it ignores `basis` (SC-08).
-- **Used by:** study_panel, predictions (`model_fingerprint`). **Tests:** test_studies, test_model, test_regression_values, test_battery_transient, test_predictions.
+- **Used by:** study_panel, predictions (`model_fingerprint`), reconciliation (`_zip_entry`, so bundle members are written as study ZIP entries are). **Tests:** test_studies, test_model, test_regression_values, test_battery_transient, test_predictions.
 
 ### csv_import — `aerostudio/csv_import.py` (112)
 - **Purpose:** a shared tolerant reader for Excel/locale CSV (SC-03/10/16/17).
@@ -107,13 +108,19 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Purpose:** the one atomic writer for saved projects, prediction records and study ZIPs (SC-09).
 - **Key:** `:29 atomic_write(path)`, a context manager that yields a binary file made beside the target, then fsyncs it and `os.replace`s the target; if the block raises, the target is untouched and the temporary file is removed. `:18 _mode()` gives the replaced file's mode, or 0o666 less the umask for a new file.
 - **Gotchas:** on POSIX the temporary file is `fchmod`ed to that mode, best effort, because some network and FUSE mounts refuse chmod. Windows is left as before. The panel exports use `QSaveFile`, which already keeps an existing file's mode and gives a new file 0o666 less the umask (checked with Qt 6.12.1), so they do not use this writer.
-- **Used by:** model (`save_project`), studies (`export_study`), predictions (`_write`). **Tests:** indirect via test_model, test_studies and test_predictions (file modes, POSIX only).
+- **Used by:** model (`save_project`), studies (`export_study`), predictions (`_write`), reconciliation (`write_bundle`). **Tests:** indirect via test_model, test_studies and test_predictions (file modes, POSIX only).
 
-### predictions — `aerostudio/predictions.py` (626)
+### predictions — `aerostudio/predictions.py` (653)
 - **Purpose:** prediction records (roadmap 3.1). A frozen ensemble prediction is stored with SHA-256 plus hash-chained measurements, and reproduction is checked.
-- **Key:** `:27 FORMAT='aerostudio.prediction.v1'`, `:28 ORIGIN='entered by student'`, limits `:29-34`, `:37 RELATIVE_TOLERANCE=1e-9`, `:40 MEASURED_RANGES`, `:63 Record` (`verified` = no problems), `:86 Comparison`, `:105 ReproductionPlan`, `:120 Reproduction` (exact|rounding|not reproduced|not run), `:129 canonical_json()`, `:159 _chain()`, `:164 build_prediction()`, `:192 new_record()`, `:352 _integrity_problems()`, `:372 parse_record()`, `:407 load_record()` (strict: unique keys, finite floats, ≤4 MB), `:430 save_record()`, `:439 attachable_outcomes()`, `:445 file_reference()`, `:460 append_measurement()`, `:488 compare()`, `:555 reproduction_plan()`, `:584 rerun()`, `:592 assess()`, `:623 reproduce()`.
+- **Key:** `:27 FORMAT='aerostudio.prediction.v1'`, `:28 ORIGIN='entered by student'`, limits `:29-34`, `:37 RELATIVE_TOLERANCE=1e-9`, `:40 MEASURED_RANGES`, `:63 Record` (`verified` = no problems), `:86 Comparison`, `:105 ReproductionPlan`, `:120 Reproduction` (exact|rounding|not reproduced|not run), `:129 canonical_json()`, `:159 _chain()`, `:164 build_prediction()`, `:192 new_record()`, `:358 _integrity_problems()`, `:378 parse_record()`, `:415 load_record()` (strict: unique keys, finite floats, ≤4 MB), `:438 save_record()`, `:447 attachable_outcomes()`, `:453 file_reference()`, `:468 append_measurement()`, `:510 compare()`, `:582 reproduction_plan()`, `:611 rerun()`, `:619 assess()`, `:650 reproduce()`. `:199 _clip()` shortens echoed names and values in refusals, `:398 _unique_fields()` finds a repeated field in one pass, and `compare()` subtracts in floating point through `:496 _as_float()`.
 - **Gotchas:** the hash is not a signature, and removing the newest measurements is undetectable (documented). A record with problems opens read-only. A re-run is refused (`not run`) if solver, ensemble or model fingerprint or the sampled inputs changed.
-- **Used by:** uncertainty_panel, prediction_panel. **Tests:** test_predictions (20), test_prediction_panel (13).
+- **Used by:** uncertainty_panel, prediction_panel, reconciliation, grader. **Tests:** test_predictions (24), test_prediction_panel (13).
+
+### reconciliation — `aerostudio/reconciliation.py` (1694)
+- **Purpose:** reconciliation report (roadmap 3.3), the Qt-free core. Each verified prediction record with measurements is one condition, C1… by prediction time, and the latest measurement of each outcome counts. Per outcome: n, bias, RMSE, k of n inside the band and, from 2 scored conditions, the RMS error with one condition withheld; Spearman ρ of each sampled input against the error only where the re-run reproduces the record. A ZIP bundle holds `reconciliation.json` and `records/Cn.json`. CLI: `python -m aerostudio.reconciliation bundle.zip` exits 0 (consistent, ensembles reproduce), 1 (each difference named) or 2 (unreadable, refused, or not re-runnable here).
+- **Key:** `:35 FORMAT='aerostudio.reconciliation.v1'`, `:38 MAX_CONDITIONS=40`, `:53 MAX_PREDICTED=1e9`, `:60 RUBRIC`, `:71 EXIT_STATUS`, `:84 NO_SIGNATURE`, `:95 Condition`, `:104 Rerun`, `:118 Report` (`pending`, `sha256`), `:169 Bundle`, `:175 Check` (`exit_code`), `:338 add_records()`, `:363 rerun_condition()` (run it in a worker), `:506 error_statistics()`, `:576 compute_results()`, `:619 build_report()`, `:967 report_html()`, `:1129 write_bundle()`, `:1359 read_bundle()`, `:1540 bundle_conditions()`, `:1583 check_bundle()`, `:1666 main()`.
+- **Gotchas:** a bundle has no signature, so exit 0 shows internal consistency only; the check prints the report and prediction SHA-256s to compare with those handed in. Errors are median − measured in floating point, and a statistic that floating point cannot hold is reported as not computed, with the reason. Before zipfile unpacks a member, the reader refuses anything `write_bundle` does not write: other methods, ZIP64, extra fields, local headers unlike the list of files, second names, comments, attributes other than a regular 0644 file, a second disk, stray bytes. A condition that an exporter of other versions stored as not run is a note, not a difference, when this Studio reproduces it. No Qt: the workspace (3.3, part B) is not built yet.
+- **Used by:** command line only, until the Reconciliation workspace lands. **Tests:** test_reconciliation (38).
 
 ### grader — `aerostudio/grader.py` (694)
 - **Purpose:** lab grader (roadmap 3.5). `assign` gives each student seeded aircraft parameters (`random.Random("<seed>:<id>")` on the `low`..`high` step grid); `grade` re-runs study bundles (via `studies.repeat_study`) and prediction records in memory and writes a per-check report and a per-student summary. CLI: `python -m aerostudio.grader assign|grade`.

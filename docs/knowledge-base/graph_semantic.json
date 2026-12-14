@@ -243,7 +243,7 @@
    "type": "roadmap",
    "path": "",
    "line": 0,
-   "summary": "Roadmap 3.3: Reconciliation report (pred-vs-measured, bias/RMSE, HTML/PDF). Status: docs/roadmap.md"
+   "summary": "Roadmap 3.3: Reconciliation report (pred-vs-measured, bias/RMSE, HTML/PDF). Core and headless check on main (499fb55..d2c2673); workspace next. Status: docs/roadmap.md"
   },
   {
    "id": "item:3.4",
@@ -1590,6 +1590,11 @@
    "from": "fn:aerostudio.predictions.rerun",
    "to": "fn:aerostudio.uncertainty.run_uncertainty",
    "rel": "calls"
+  },
+  {
+   "from": "mod:aerostudio.reconciliation",
+   "to": "item:3.3",
+   "rel": "implements"
   }
  ]
 }
