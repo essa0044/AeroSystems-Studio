@@ -50,6 +50,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| CSV number pattern in linear time: `csv_import.NUMBER` no longer tries every split of a long run of digits (the fuzzing row's one finding outside its files) | `orchestrator` | 2ee11f2 | 2026-12-14 |
 | Importer robustness: fuzz every file reader (CSV, GPX, ULog, DataFlash, AVL and VSPAERO, XFOIL and XFLR5 polars, UIUC propellers, project, survey scenario, battery lab CSV and run, study bundle, grader assignment, roster and bundle) with mutated samples; each malformed file gives a plain refusal, never a crash, hang or runaway memory | `orchestrator` | 9667638, e0fa4d9, 2b583ac, f138ef5, e08637b, 7e664a8, 3c5139a | 2026-12-14 |
 | Reconciliation report (3.3): the Qt-free core and headless check, then the Reconciliation workspace with predicted-versus-measured charts, the rubric table, HTML, PDF and bundle export, the unsaved-report prompt and its guide | `stabilisation` | 499fb55..d2c2673, 7055472, 10e17ed | 2026-12-14 |
 | Design-loop follow-ups (4.1 with 4.3 and 3.2): the wing study and the endurance chain can use an imported XFOIL or XFLR5 polar instead of the tunnel data, labelled computed; the endurance chain's motor and static propeller point can be fitted to a thrust-stand CSV, labelled measured | `orchestrator` | f7aabc9, ec9b9c3 | 2026-12-14 |
