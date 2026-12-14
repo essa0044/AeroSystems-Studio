@@ -132,32 +132,48 @@ The tests require agreement within 0.5 %.
 
 **Anchoring and frame.** The plan lives on a flat local frame: across from the area's left edge facing the line heading, along from its start edge. The **anchor** is the latitude and longitude of that frame's origin, the area's start-left corner: on the start edge, at the left edge facing the line heading, so the south-west corner for lines heading 000° true and the north-west corner for 090°. The first log loaded sets the anchor to the log's origin (for GPX, its first fix), so the track appears near the area; enter the corner's own position when the log starts elsewhere. Editing the anchor compares again at once. Each fix's east and north from the log's origin, as the importer gives them, are moved by `measured_import.east_north()` from the anchor to the log's origin, then turned by the line heading ψ: across = e cos ψ − n sin ψ, along = e sin ψ + n cos ψ. The comparison reads the signals `east_m` and `north_m` and the metadata `origin_latitude_deg` and `origin_longitude_deg`, whatever the file format.
 
-**Lines.** A fix belongs to the nearest planned line when it lies within half the line spacing of it and between the line's run-in start and run-out end, as the dashed lines are drawn. Its cross-track error is its distance across from the line, positive right of the planned direction of flight. Per line, the table gives the logged maximum and RMS of that error, the logged mean (the bias), and the time on the line, the sum of the intervals between consecutive fixes on it, beside the simulated line's own maximum, RMS and time over the same length. A dropout on a line still counts as time on it.
+**Lines.** Fixes go to lines by flight sequence, not by position alone, so a run-in that starts 157 m off its line after a turn in wind still counts on its own line, with its whole error.
+- Each fix's course runs from the fix before it to the fix after it, never across a dropout. A fix whose course lies within 45° of the line heading or of its reciprocal (`LOG_STRAIGHT_DEG`) is straight.
+- Consecutive fixes that move the same way along the lines make one pass. A turn of 90° or more between lines reverses that way and ends the pass, and so does a dropout. The pass's straight run goes from its first straight fix to its last, so a steep intercept inside a run-in stays on the run.
+- Each run goes to the planned line flown its way whose centre is nearest the run's median across, if that is within half the line spacing. Otherwise the run is unmatched.
+- A line keeps its runs' fixes between its run-in start and run-out end, as the dashed lines are drawn.
+
+A fix's cross-track error is its distance across from its line, positive right of the planned direction of flight. Per line, the table gives the logged maximum and RMS of that error, the logged mean (the bias), and the time on the line, the sum of the intervals between consecutive fixes on it. A dropout on a line still counts as time on it.
+
+**Like for like.** The simulated columns use the same window as the logged ones: the simulated line's samples between its run-in start and run-out end. A turn that starts from a crab heading or drifts with the wind can end before the next line's run-in start, and the samples flown before it are left out of both columns. A perfect log of the simulated flight therefore gives the simulated maximum, RMS, mean and time on every line. Fixes and samples up to 0.1 m past either end still count (`LOG_EDGE_TOLERANCE_M`), because a simulated line ends exactly at its run-out end and chaining the anchor's plane and the log's moves a fix by centimetres. The legs table's peak cross-track covers the whole flown line, so it can exceed the simulated maximum here.
+
+**Fixes left out.** The comparison counts every fix it leaves out, and why:
+- *in a turn*: on no straight run. These count against the line the turn leads to, as in the legs table, and fixes after the last line count against that line;
+- *outside the along extent*: on one of the line's runs, but before its run-in start or past its run-out end, such as the first and last straight seconds of each turn;
+- *unmatched*: on a run with no line flown its way within half the line spacing of the run's median, such as a line flown against its planned direction or a transit beside the area. They belong to no line, so only the `all` row counts them.
+
+The fixes on the lines and the three kinds left out add up to the log's fixes. The CSV export lists them per line.
 
 **Coverage.** The plan's footprint F is swept along the fixes on each line between the capture margins, square to the logged track: GPS fixes carry no yaw, so crab is unknown. It is not swept across a dropout, an interval longer than 3 times the log's median interval (`LOG_DROPOUT_FACTOR`). The swept quadrilaterals between consecutive fixes go through the same raster as the simulated flight (`_coverage()`), which gives coverage, gap area, the largest gap and the achieved sidelap.
 
 **Refusals.** A file with no `east_m` and `north_m` signals, such as a bench CSV ("… has no position signals (east_m and north_m) …"); positions without an origin; a log with no fix inside the area with this anchor ("… lies entirely outside the survey area: … its nearest fix is 111,195 m from the area. Check the anchor …"); and a log with fewer than 10 fixes on the planned lines ("… is too short to assess: 5 of its 5 fixes lie on the planned lines …").
 
-**Export.** **Export log comparison CSV…** writes one row per line, then a row `all` for every line pooled, with the coverage: `line_number`, `logged_fixes_count`, then simulated and logged pairs of `max_cross_track_m`, `rms_cross_track_m`, `mean_cross_track_m`, `time_on_line_s`, `coverage_percent`, `gap_area_m2`, `largest_gap_m2`, `sidelap_min_percent` and `sidelap_mean_percent` (the coverage columns only on `all`). Numbers keep every digit; blank means none.
+**Export.** **Export log comparison CSV…** writes one row per line, then a row `all` for every line pooled, with the coverage: `line_number`, `logged_fixes_count`, the fixes left out (`excluded_turn_count`, `excluded_outside_count`, and `excluded_unmatched_count`, which is blank on the line rows), then simulated and logged pairs of `max_cross_track_m`, `rms_cross_track_m`, `mean_cross_track_m`, `time_on_line_s`, `coverage_percent`, `gap_area_m2`, `largest_gap_m2`, `sidelap_min_percent` and `sidelap_mean_percent` (the coverage columns only on `all`). Numbers keep every digit; blank means none.
 
 ## Worked example: the sample log
 
 `examples/measured/survey-mission-flown.gpx` is synthetic, written for Studio, not a recorded flight. It flies the section's default plan 3 m right of each line, from the run-in start to the run-out end at 24.27 m/s over the ground (√(25² − 6²), crabbing into the steady crosswind), with simple U-turns at 25 m/s and one fix a second. Five fixes are missing on line 3 near the middle of the area: a 6 s dropout. Its plan origin, the south-west corner, is 45.0000000° N, 30.0000000° W, as the file's description says. The positions were computed through the inverse of Studio's projection chain, so the bias is exact to the 8 decimals written.
 
-1. With the defaults, press **Compare with flight log…** and choose the file. The anchor becomes the first fix, 44.9944618°, −29.9989894°, which is the start of line 1's run-in, so the track appears 615 m too far along and 80 m to the left (logged maximum 80.3 m).
+1. With the defaults, press **Compare with flight log…** and choose the file. The anchor becomes the first fix, 44.9944618°, −29.9989894°, which is the start of line 1's run-in, so the track appears 615 m too far along and 80 m to the left. Line 2's own run then lies 82.7 m from line 2, more than half the 161.7 m spacing, and its 99 fixes are unmatched, while line 3's run lies 79.0 m from line 2 and counts there. The turns at the start edge fall inside the lines' windows, and the logged maximum is 110.4 m.
 2. Enter the anchor 45.0000000 and −30.0000000. The panel then shows:
 
 | Line | Fixes | Simulated max (m) | Logged max (m) | Simulated RMS (m) | Logged RMS (m) | Logged mean (m) | Simulated time (s) | Logged time (s) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 92 | 24.2 | 3.0 | 8.6 | 3.0 | +3.0 | 92.1 | 91.0 |
 | 2 | 92 | 157.0 | 3.0 | 60.8 | 3.0 | +3.0 | 93.9 | 91.0 |
-| 3 | 87 | 124.7 | 3.0 | 46.2 | 3.0 | +3.0 | 95.2 | 91.0 |
-| 4 | 92 | 124.3 | 3.0 | 46.0 | 3.0 | +3.0 | 95.2 | 91.0 |
-| 5 | 92 | 124.6 | 3.0 | 46.2 | 3.0 | +3.0 | 95.2 | 91.0 |
-| All lines | 455 | 157.0 | 3.0 | 45.1 | 3.0 | +3.0 | 471.7 | 455.0 |
+| 3 | 87 | 124.7 | 3.0 | 43.6 | 3.0 | +3.0 | 93.2 | 91.0 |
+| 4 | 92 | 124.3 | 3.0 | 43.5 | 3.0 | +3.0 | 93.2 | 91.0 |
+| 5 | 92 | 124.6 | 3.0 | 43.6 | 3.0 | +3.0 | 93.2 | 91.0 |
+| All lines | 455 | 157.0 | 3.0 | 43.6 | 3.0 | +3.0 | 465.7 | 455.0 |
 
 - **Bias:** every fix on a line is 3.000 m right of it (within 0.4 mm of rounding), so the maximum, RMS and mean are all 3.0 m.
-- **Time:** each line is 2,230.94 m, which takes 91.92 s at 24.27 m/s. Its 92 fixes span 91 s, because the first and last fall inside the line's ends. Line 3 keeps 91 s over its dropout.
+- **Time:** each line is 2,230.94 m, which takes 91.92 s at 24.27 m/s. Its 92 fixes span 91 s, because the first and last fall inside the line's ends. Line 3 keeps 91 s over its dropout. Lines 3, 4 and 5 start 26 m before their run-in start, where their turns from the crab heading ended. Their simulated time is therefore 93.2 s inside the window, against 95.2 s in the legs table.
+- **Fixes left out:** 51 fixes are in the turns, and 28 lie on runs past the lines' ends: the first and last straight seconds of each turn. None is unmatched, and 455 + 51 + 28 = 534.
 - **Coverage:** logged 98.2 % with one gap of 14,308 m², against the simulated 100.0 % with no gaps. Only line 3 covers the strip from line 2's swath edge (238.34 − 3 + 115.47 = 350.81 m) to line 4's (561.66 + 3 − 115.47 = 449.19 m), 98.4 m wide. The dropout leaves it open for 6 s × 24.27 m/s = 145.6 m: 98 × 146 one-metre cells, 14,308 m², and 1 − 14,308 / 800,000 = 98.21 %.
 - **Sidelap:** logged minimum 27.4 %, mean 30.1 %; simulated 15.7 % and 27.6 %. Lines 3 and 4 are flown in opposite directions, so a bias to the right moves them 6 m closer together in overlap terms: (69.28 − 6) / 230.94 = 27.40 %. Lines 1 and 2 gain the same 6 m (32.6 %), and neighbours flown the same way keep 30.0 %.
 - **Why the model is worse here:** the model's turns are fixed manoeuvres in the air mass with no position feedback, so each line starts off the line by the turn's drift in the 6 m/s wind (157 m for line 2, after the longest turn), and line tracking removes it in the run-in. The sample holds every line from the run-in start, as an autopilot with position feedback would. Its crab is unknown to the comparison, so its footprint is square to the track, while the model's turns with the crab and loses sidelap.
@@ -175,7 +191,7 @@ The tests require agreement within 0.5 %.
 - The wind fields are the lab's prescribed fields, centred on the area. A field whose peak is not below the airspeed is refused.
 - The power figures are assumptions. Turn power follows only the induced-drag growth with n²; there is no propulsion, payload or battery model.
 - At most 60 lines. Every input has the limits listed in `survey_mission.INPUT_RANGES`, which the panel's spin boxes share.
-- Flight-log comparison: GPS fixes carry the receiver's error, typically a few metres for a standalone receiver, which is the size of the bias in the sample: treat cross-track differences of that order with care, and know your receiver. The footprint uses the plan's height above ground: there is no height-above-ground correction from the logged altitude or terrain. Positions use a local plane (`measured_import.east_north()`), exact at its origin; chaining the anchor's plane and the log's moves points by a few centimetres over a 1 km area. Crab is unknown from fixes, so the logged footprint is square to the track. Only fixes within half the line spacing count, so a log's run-in errors beyond that are left out, while the simulated values cover the whole line.
+- Flight-log comparison: GPS fixes carry the receiver's error, typically a few metres for a standalone receiver, which is the size of the bias in the sample: treat cross-track differences of that order with care, and know your receiver. The footprint uses the plan's height above ground: there is no height-above-ground correction from the logged altitude or terrain. Positions use a local plane (`measured_import.east_north()`), exact at its origin; chaining the anchor's plane and the log's moves points by a few centimetres over a 1 km area. Crab is unknown from fixes, so the logged footprint is square to the track. Fixes go to lines by straight runs. A stretch that is straight for a few seconds but is not a line, such as part of an orbit over the area, can therefore count on a line flown its way within half a spacing. Where a turn ends past a line's run-in start, its last straight seconds count on that line, while the simulated line starts where the turn ended.
 
 ## What the tests check
 
@@ -193,8 +209,9 @@ The tests require agreement within 0.5 %.
 - scenario `mission` settings round-trip, and every refusal names its field; the anchor settings;
 - the anchor math: east_north() from the anchor to the log's origin, then the turn by the line heading;
 - a track exactly on the plan gives zero cross-track error and the plan's coverage, the same raster cell for cell;
-- the sample gives its 3 m bias on every line, its dropout's gap and sidelap, and a CSV with units in its headers;
-- each refusal: no position signals, no origin, entirely outside the area, too short.
+- a perfect log of the simulated flight, one fix per line sample, gives the simulated maximum, RMS, mean, time on the line and fix count on every line (review M-1). This holds for the default plan and for lines at 030° in the steady crosswind, and line 2 keeps its 157.0 m run-in error. With its turns as fixes too, a turn point counts only inside a line's window;
+- the sample gives its 3 m bias on every line, its 51 fixes in turns and 28 past the lines' ends, its dropout's gap and sidelap, and a CSV with units in its headers;
+- each refusal: no position signals, no origin, entirely outside the area, too short, and a line flown against its planned direction, which matches no line.
 
 `MissionPanelTests` in `tests/test_survey_panel.py`:
 - fly a mission from the panel and check the summary, the legs table with its Total row, the plan view and the CSV export;

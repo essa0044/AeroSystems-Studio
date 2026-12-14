@@ -685,8 +685,11 @@ def anchor_from_settings(settings):
 # Flight-log comparison: measured position fixes beside the plan and the simulated flight (module docstring).
 LOG_MIN_FIXES = 10  # fixes on the planned lines needed to assess a log
 LOG_DROPOUT_FACTOR = 3.0  # an interval over 3 x the median between fixes is a dropout: no swath across it
+LOG_STRAIGHT_DEG = 45.0  # a course within this of the line axis is straight; a run matches lines flown its way
+LOG_EDGE_TOLERANCE_M = 0.1  # this close past a line's run-in start or run-out end still counts: see _within_line
 LOG_COLUMNS = (
     "line_number", "logged_fixes_count",
+    "excluded_turn_count", "excluded_outside_count", "excluded_unmatched_count",
     "simulated_max_cross_track_m", "logged_max_cross_track_m",
     "simulated_rms_cross_track_m", "logged_rms_cross_track_m",
     "simulated_mean_cross_track_m", "logged_mean_cross_track_m",
@@ -711,6 +714,9 @@ class LineComparison:
     logged_mean_m: float | None
     simulated_time_s: float
     logged_time_s: float
+    excluded_turn: int = 0  # fixes left out: in the turn that leads to the line (after the last line: to it)
+    excluded_outside: int = 0  # fixes left out: in the line's runs, but before its run-in start or past its run-out end
+    excluded_unmatched: int | None = None  # fixes left out: in runs that match no line; for every line pooled only
 
 
 @dataclass(frozen=True)
@@ -768,12 +774,50 @@ def _rms(values):
     return float(np.sqrt(np.mean(np.square(values)))) if len(values) else None
 
 
-def _line_comparison(number, simulated, logged, simulated_time, logged_time):
+def _line_comparison(number, simulated, logged, simulated_time, logged_time, turn, outside, unmatched=None):
     simulated = np.asarray(simulated, float)
     return LineComparison(number, len(logged), float(np.abs(simulated).max()),
                           float(np.abs(logged).max()) if len(logged) else None, _rms(simulated), _rms(logged),
                           float(simulated.mean()), float(np.mean(logged)) if len(logged) else None,
-                          float(simulated_time), float(logged_time))
+                          float(simulated_time), float(logged_time), int(turn), int(outside), unmatched)
+
+
+def _within_line(plan, along):
+    """Whether points lie between a line's run-in start and run-out end, as the dashed lines are drawn.
+
+    Both columns of a log comparison use this window. A simulated line ends exactly at its run-out end, and a log's
+    chain of local planes moves a fix by centimetres, so LOG_EDGE_TOLERANCE_M past either end still counts."""
+    reach = plan.capture_margin_m + plan.run_in_m + LOG_EDGE_TOLERANCE_M
+    along = np.asarray(along, float)
+    return (along >= -reach) & (along <= plan.case.area_length_m + reach)
+
+
+def _straight_runs(across, along, dropout):
+    """A log's straight runs as (first, end, way): fixes first to end - 1, flown along the line heading (way 1) or
+    against it (way -1).
+
+    A fix's course runs from the fix before it to the fix after it, never across a dropout. Consecutive fixes that
+    move the same way along the lines, with no dropout between them, make one pass: a turn of 90° or more reverses
+    the course's along part and so ends it. A pass's run goes from its first to its last fix whose course lies within
+    LOG_STRAIGHT_DEG of the line axis, so a steep intercept inside it stays on it. Fixes outside every run are in a
+    turn."""
+    count = len(across)
+    index = np.arange(count)
+    piece = np.concatenate([[0], np.cumsum(dropout)])
+    before, after = np.maximum(index - 1, 0), np.minimum(index + 1, count - 1)
+    before = np.where(piece[before] == piece, before, index)
+    after = np.where(piece[after] == piece, after, index)
+    dc, du = across[after] - across[before], along[after] - along[before]
+    way = np.sign(du).astype(int)  # 0 for a fix with no course: alone between dropouts, or standing still
+    straight = (way != 0) & (np.abs(du) >= cos(radians(LOG_STRAIGHT_DEG)) * np.hypot(dc, du))
+    key = np.where(way != 0, 2 * piece + (way > 0), -1)
+    bounds = [0, *(np.flatnonzero(np.diff(key)) + 1).tolist(), count]
+    runs = []
+    for first, end in zip(bounds, bounds[1:]):
+        found = np.flatnonzero(straight[first:end])
+        if len(found):
+            runs.append((first + int(found[0]), first + int(found[-1]) + 1, int(way[first])))
+    return runs
 
 
 def _log_swaths(plan, across, along, line_of, sweep):
@@ -816,6 +860,12 @@ def _log_swaths(plan, across, along, line_of, sweep):
 def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
     """Compare a flight log's measured position fixes with the planned lines and the simulated flight.
 
+    Fixes go to lines by flight sequence, not by position alone. The log splits into straight runs at its turns
+    (_straight_runs), and each run goes to the line flown its way whose centre is nearest the run's median across,
+    within half the line spacing; otherwise it is unmatched. A line keeps its runs' fixes between its run-in start
+    and run-out end, and its simulated columns use the same window (_within_line), so a perfect log of the simulated
+    flight gives the simulated numbers. Each line counts the fixes it left out, and why.
+
     anchor: the plan's origin as (latitude, longitude) in degrees; None takes the log's origin."""
     plan, case = result.plan, result.plan.case
     name = dataset.source_name
@@ -828,34 +878,54 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
         raise ValueError(f"{name} lies entirely outside the survey area: with the anchor at {anchor[0]:.7f}°, "
                          f"{anchor[1]:.7f}°, its nearest fix is {away.min():,.0f} m from the area. Check the anchor "
                          "(the area's start-left corner) and the line heading.")
-    centres = np.array([line.across_m for line in plan.lines])
-    nearest = np.abs(across[:, None] - centres[None, :]).argmin(axis=1)
-    offset = across - centres[nearest]
-    reach = plan.capture_margin_m + plan.run_in_m
-    on = (np.abs(offset) <= plan.spacing_m / 2) & (along >= -reach) & (along <= length + reach)
-    count = int(on.sum())
-    if count < LOG_MIN_FIXES:
-        raise ValueError(f"{name} is too short to assess: {count} of its {len(times)} fixes lie on the planned "
-                         "lines (within half the line spacing of a line and along its length), and Studio needs at "
-                         f"least {LOG_MIN_FIXES}.")
-    line_of = np.where(on, nearest, -1)
-    signed = offset * np.array([1.0 if line.outbound else -1.0 for line in plan.lines])[nearest]
     dt = np.diff(times)
     positive = dt[dt > 0]
     dropout = dt > LOG_DROPOUT_FACTOR * (float(np.median(positive)) if len(positive) else 0.0)
+    centres = np.array([line.across_m for line in plan.lines])
+    ways = np.array([1 if line.outbound else -1 for line in plan.lines])
+    owner = np.full(len(times), -1)  # the line each fix's run went to
+    in_run = np.zeros(len(times), bool)
+    unmatched = 0
+    for first, end, way in _straight_runs(across, along, dropout):
+        in_run[first:end] = True
+        distance = np.where(ways == way, np.abs(centres - np.median(across[first:end])), np.inf)
+        nearest = int(distance.argmin())
+        if distance[nearest] <= plan.spacing_m / 2:
+            owner[first:end] = nearest
+        else:
+            unmatched += end - first
+    inside = _within_line(plan, along)
+    line_of = np.where(inside, owner, -1)
+    count = int((line_of >= 0).sum())
+    if count < LOG_MIN_FIXES:
+        raise ValueError(f"{name} is too short to assess: {count} of its {len(times)} fixes lie on the planned "
+                         "lines (on a straight run flown the line's way, between its run-in start and run-out end), "
+                         f"and Studio needs at least {LOG_MIN_FIXES}.")
+    # A turn's fixes count against the line it leads to, as in the legs; fixes after the last line, against it.
+    later = np.where(owner >= 0, np.arange(len(times)), len(times))
+    later = np.minimum.accumulate(later[::-1])[::-1]
+    turn_line = np.where(later < len(times), owner[np.minimum(later, len(times) - 1)], owner[owner >= 0][-1])
+    turns = np.bincount(turn_line[~in_run], minlength=len(plan.lines))
+    outside = np.bincount(owner[(owner >= 0) & ~inside], minlength=len(plan.lines))
+    on = np.maximum(line_of, 0)
+    signed = (across - centres[on]) * ways[on]
     stay = (line_of[:-1] >= 0) & (line_of[:-1] == line_of[1:])
     lines, simulated_all, logged_all = [], [], []
     for index, line in enumerate(plan.lines):
         samples = result.line_tracks[index].samples
-        simulated = [s.cross_track_m for s in samples]
+        sign, start = _line_frame(plan, line)[:2]
+        kept = _within_line(plan, [start + sign * s.north_m for s in samples])  # the logged fixes' window
+        simulated = np.array([s.cross_track_m for s in samples])[kept]
         logged = signed[line_of == index]
-        simulated_all += simulated
+        simulated_all.append(simulated)
         logged_all.append(logged)
-        lines.append(_line_comparison(line.number, simulated, logged, samples[-1].time_s - samples[0].time_s,
-                                      dt[stay & (line_of[:-1] == index)].sum()))
+        lines.append(_line_comparison(
+            line.number, simulated, logged, fsum(np.diff([s.time_s for s in samples])[kept[:-1] & kept[1:]]),
+            fsum(dt[stay & (line_of[:-1] == index)]), turns[index], outside[index]))
     lines.sort(key=lambda item: item.line_number)
-    total = _line_comparison(0, simulated_all, np.concatenate(logged_all), fsum(item.simulated_time_s for item in lines),
-                             fsum(item.logged_time_s for item in lines))
+    total = _line_comparison(0, np.concatenate(simulated_all), np.concatenate(logged_all),
+                             fsum(item.simulated_time_s for item in lines), fsum(item.logged_time_s for item in lines),
+                             turns.sum(), outside.sum(), unmatched)
     coverage = _coverage(plan, _log_swaths(plan, across, along, line_of, stay & ~dropout))
     points = list(zip(across.tolist(), along.tolist()))
     cuts = [0, *(np.flatnonzero(dropout) + 1).tolist(), len(points)]
@@ -870,7 +940,8 @@ def log_comparison_csv(comparison: LogComparison) -> str:
     writer = csv.writer(text)
     writer.writerow(LOG_COLUMNS)
     for item in (*comparison.lines, comparison.total):
-        row = ["all" if item.line_number == 0 else item.line_number, item.logged_fixes]
+        row = ["all" if item.line_number == 0 else item.line_number, item.logged_fixes, item.excluded_turn,
+               item.excluded_outside, item.excluded_unmatched]
         for name in ("max", "rms", "mean"):
             row += [getattr(item, f"simulated_{name}_m"), getattr(item, f"logged_{name}_m")]
         row += [item.simulated_time_s, item.logged_time_s]

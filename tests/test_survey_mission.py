@@ -231,6 +231,28 @@ def offset_point(origin, east_m, north_m):
             origin[1] + degrees(east_m / (prime_vertical * cos(radians(origin[0])))))
 
 
+def flown_log(result, turns=False):
+    """The simulated flight as a log, a fix per line sample, east and north of ANCHOR: plan_frame() inverted.
+
+    This is the review's perfect-log check (M-1). With turns, every point of each turn between is a fix too."""
+    psi = radians(result.plan.case.line_heading_deg)
+    lines = [path for path in result.paths if path.kind == "Line"]
+    turn_paths = [path for path in result.paths if path.kind == "Turn"]
+    times, points = [], []
+    for index, (track, path) in enumerate(zip(result.line_tracks, lines)):
+        times += [sample.time_s for sample in track.samples]
+        points += path.points
+        if turns and index < len(turn_paths):
+            inner = turn_paths[index].points[1:-1]  # its ends are the lines' own end and start
+            span = np.linspace(track.samples[-1].time_s, result.line_tracks[index + 1].samples[0].time_s,
+                               len(inner) + 2)
+            times += span[1:-1].tolist()
+            points += inner
+    across, along = np.array(points).T
+    return position_log(times, (across * cos(psi) + along * sin(psi)).tolist(),
+                        (along * cos(psi) - across * sin(psi)).tolist())
+
+
 class ScenarioSettingsTests(unittest.TestCase):
     def test_mission_settings_round_trip(self):
         for case in (CASE, MissionCase(), replace(CASE, line_heading_deg=359.5, wind="Variable wind")):
@@ -305,6 +327,57 @@ class LogComparisonTests(unittest.TestCase):
         self.assertAlmostEqual(comparison.coverage.sidelap_mean_percent, CASE.sidelap_percent, places=6)
         self.assertIs(comparison.simulated, result.coverage)
 
+    def test_a_perfect_log_of_the_simulated_flight_gives_the_simulated_columns(self):
+        # Review M-1: after a turn in wind a line starts up to 157 m off its centre. Its run-in must stay on its own
+        # line, and both columns must use the same window: from the line's run-in start to its run-out end.
+        for name, case in (("default", MissionCase()), ("030° in crosswind", MissionCase(line_heading_deg=30.0))):
+            with self.subTest(name):
+                result = fly_mission(case)
+                plan = result.plan
+                comparison = compare_log(result, flown_log(result), ANCHOR)
+                numbers = [line.number for line in plan.lines]
+                outside = 0
+                for item in comparison.lines:
+                    samples = result.line_tracks[numbers.index(item.line_number)].samples
+                    kept = [s for s in samples if -1e-6 <= s.north_m <= plan.line_length_m + 1e-6]
+                    errors = np.array([s.cross_track_m for s in kept])
+                    outside += len(samples) - len(kept)
+                    self.assertEqual(item.logged_fixes, len(kept), item.line_number)
+                    for simulated, logged, expected in (
+                            (item.simulated_max_m, item.logged_max_m, np.abs(errors).max()),
+                            (item.simulated_rms_m, item.logged_rms_m, np.sqrt(np.mean(errors ** 2))),
+                            (item.simulated_mean_m, item.logged_mean_m, errors.mean()),
+                            (item.simulated_time_s, item.logged_time_s, kept[-1].time_s - kept[0].time_s)):
+                        self.assertAlmostEqual(simulated, expected, delta=1e-9, msg=item.line_number)
+                        self.assertAlmostEqual(logged, expected, delta=1e-6, msg=item.line_number)
+                for name_ in ("max", "rms", "mean"):
+                    self.assertAlmostEqual(getattr(comparison.total, f"logged_{name_}_m"),
+                                           getattr(comparison.total, f"simulated_{name_}_m"), delta=1e-6)
+                total = comparison.total
+                self.assertEqual(comparison.on_lines, total.logged_fixes)
+                self.assertEqual(total.logged_fixes + total.excluded_turn + total.excluded_outside
+                                 + total.excluded_unmatched, comparison.fixes)
+                self.assertEqual(total.excluded_unmatched, 0)
+                self.assertEqual((total.excluded_turn, total.excluded_outside), (0, outside))
+                self.assertEqual(sum(item.excluded_outside for item in comparison.lines), outside)
+                if name == "default":  # the review's line 2: 157.02 m simulated against 75.45 m logged before the fix
+                    self.assertAlmostEqual(comparison.lines[1].logged_max_m, 157.02, delta=0.01)
+                if name.startswith("030"):  # some lines start before their run-in: the window matters
+                    self.assertGreater(outside, 0)
+        # With its turns as fixes too, a turn point counts only inside a line's window, on the run toward that line
+        # (where the turn ended past the run-in start); every other turn point is left out.
+        result = fly_mission(MissionCase())
+        plain, full = (compare_log(result, flown_log(result, turns), ANCHOR) for turns in (False, True))
+        reach = result.plan.capture_margin_m + result.plan.run_in_m
+        inner = [along for path in result.paths if path.kind == "Turn" for _, along in path.points[1:-1]]
+        inside = sum(-reach <= along <= result.plan.case.area_length_m + reach for along in inner)
+        self.assertEqual(full.on_lines, plain.on_lines + inside)
+        self.assertEqual(full.total.excluded_turn + full.total.excluded_outside,
+                         plain.total.excluded_outside + len(inner) - inside)
+        self.assertEqual(sum(item.excluded_turn for item in full.lines), full.total.excluded_turn)
+        self.assertGreater(full.total.excluded_turn, 0)
+        self.assertEqual(full.total.excluded_unmatched, 0)
+
     def test_the_biased_sample_gives_its_3_m_bias(self):
         result = fly_mission(MissionCase())
         dataset = import_file(SAMPLE)
@@ -315,6 +388,9 @@ class LogComparisonTests(unittest.TestCase):
                 for value in (item.logged_max_m, item.logged_rms_m, item.logged_mean_m):
                     self.assertAlmostEqual(value, 3.0, delta=0.002)  # right of the planned direction
         self.assertEqual([item.logged_fixes for item in comparison.lines], [92, 92, 87, 92, 92])
+        # The other 79 fixes are in its turns (51) or on its runs past the lines' ends (28); none is unmatched.
+        total = comparison.total
+        self.assertEqual((total.excluded_turn, total.excluded_outside, total.excluded_unmatched), (51, 28, 0))
         self.assertEqual({item.logged_time_s for item in comparison.lines}, {91.0})
         # The dropout leaves the strip only line 3 covers, 98.4 m wide, open for 6 s at 24.27 m/s.
         coverage = comparison.coverage
@@ -330,6 +406,8 @@ class LogComparisonTests(unittest.TestCase):
         self.assertEqual([row[0] for row in rows[1:]], ["1", "2", "3", "4", "5", "all"])
         self.assertEqual(float(rows[-1][LOG_COLUMNS.index("logged_coverage_percent")]), coverage.coverage_percent)
         self.assertEqual(rows[1][LOG_COLUMNS.index("logged_coverage_percent")], "")
+        self.assertEqual([row[LOG_COLUMNS.index("excluded_unmatched_count")] for row in rows[1:]], [""] * 5 + ["0"])
+        self.assertEqual(rows[-1][LOG_COLUMNS.index("excluded_turn_count")], "51")
 
     def test_refusals(self):
         result = fly_mission(CASE)
@@ -343,6 +421,10 @@ class LogComparisonTests(unittest.TestCase):
         along_line = [10.0 * t for t in range(40)]
         on_line = position_log(times, [line.across_m] * 40, along_line)
         self.assertEqual(compare_log(result, on_line, ANCHOR).on_lines, 40)
+        # Flown against its planned direction, the same run matches no line: no line flown that way lies within s/2.
+        against = position_log(times, [line.across_m] * 40, along_line[::-1])
+        with self.assertRaisesRegex(ValueError, "too short to assess: 0 of its 40 fixes"):
+            compare_log(result, against, ANCHOR)
         far = offset_point(ANCHOR, -5000.0, 0.0)
         with self.assertRaisesRegex(ValueError, "lies entirely outside the survey area.*nearest fix is 4,"):
             compare_log(result, on_line, far)
