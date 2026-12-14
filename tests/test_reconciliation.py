@@ -15,6 +15,7 @@ import time
 import unittest
 import warnings
 import zipfile
+import zlib
 from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
@@ -663,6 +664,8 @@ class BundleTests(unittest.TestCase):
         reworded = self.edited(lambda report: self.peak(report)["sensitivity"]["inputs"][0].update(
             measurement="Reworded by a later Studio."))
         self.assertEqual(self.check(reworded).exit_code, 0)
+        unsuggested = self.edited(lambda report: self.peak(report)["sensitivity"]["inputs"][0].update(measurement=None))
+        self.assertEqual(self.check(unsuggested).exit_code, 0)
 
     def test_an_edited_number_or_text_is_named(self):
         for rehash in (False, True):
@@ -719,6 +722,12 @@ class BundleTests(unittest.TestCase):
             "repeated input": (lambda report: self.peak(report)["sensitivity"]["inputs"][1].update(
                 self.peak(report)["sensitivity"]["inputs"][0]), "sensitivity › inputs › input 2: listed twice."),
             "skipped input": (self.list_fourth_input, "ranks above a listed input."),
+            "suggested measurement": (lambda report: self.peak(report)["sensitivity"]["inputs"][0].update(
+                measurement={"a": 1}), 'sensitivity › inputs › input 1 › measurement: bundle {"a": 1}, but a suggested '
+                                       "measurement is text or null."),
+            "numeric suggestion": (lambda report: self.peak(report)["sensitivity"]["inputs"][0].update(
+                measurement=10 ** 30), "input 1 › measurement: bundle 1000000000000000000000000000000, but a "
+                                       "suggested measurement is text or null."),
         }
         for name, (change, message) in cases.items():
             with self.subTest(name):
@@ -1024,6 +1033,21 @@ class BundleTests(unittest.TestCase):
         with patch.object(zipfile, "ZIP_FILECOUNT_LIMIT", 1):  # zipfile then ends the archive with ZIP64 records
             cases["ZIP64 directory"] = (self.bundle(self.members), "The bundle uses ZIP64, which a reconciliation "
                                                                    "bundle never needs, so it was not read.")
+        # A Unicode Path field gives a member a second name that zipfile and unzip tools show; Studio writes no
+        # extra field at all.
+        unicode_path = struct.pack("<HHBL", 0x7075, 5 + 9, 1, zlib.crc32(b"records/C1.json")) + b"evil.json"
+        cases["Unicode Path field"] = (self.written("records/C1.json", extra=unicode_path),
+                                       "records/C1.json in the bundle carries a second name, 'evil.json', that zipfile "
+                                       "and other ZIP tools show in its place, so it was not read.")
+        cases["timestamp field"] = (self.written("records/C2.json", extra=struct.pack("<HHBL", 0x5455, 5, 1, 0)),
+                                    "records/C2.json in the bundle has an extra ZIP field, which Studio never writes, "
+                                    "so it was not read.")
+        # Two bundles in one file read as the second, though the file starts with the first.
+        concatenated = self.folder / "concatenated.zip"
+        concatenated.write_bytes(self.edited(lambda report: report.update(title="Edited title")).read_bytes()
+                                 + self.path.read_bytes())
+        cases["two bundles"] = (concatenated, "The bundle has bytes before or inside its ZIP archive, which a Studio "
+                                              "bundle never has, so it was not read.")
         for name, (path, message) in cases.items():
             with self.subTest(name):
                 code, out, err = self.run_main(path)
@@ -1084,6 +1108,26 @@ class BundleTests(unittest.TestCase):
             key="drag" * 25_000)))
         self.assertEqual(check.exit_code, 1)
         self.assertLess(max(len(line) for line in check.differences), 400)
+        # So are field names: an unexpected one in the results, an unknown one in the report, and an unknown or
+        # repeated one in a record, each 1,000,000 characters long.
+        long = "x" * 1_000_000
+        check = self.check(self.edited(lambda report: report["results"].update({long: 1})))
+        self.assertEqual(check.exit_code, 1)
+        self.assertIn("results: the bundle has an unexpected 'xxxxxxxx", check.differences[0])
+        self.assertLess(max(len(line) for line in check.differences), 400)
+        code, _, err = self.run_main(self.edited(lambda report: report.update({long: 1})))
+        self.assertEqual(code, 2)
+        self.assertIn("has an unknown field: 'xxxxxxxx", err)
+        self.assertLess(len(err), 400)
+        raw = dict(self.members)["records/C1.json"].decode()
+        for name, fields in (("unknown", f'"{long}": 1, '), ("repeated", f'"{long}": 1, "{long}": 2, ')):
+            with self.subTest(name):
+                record = ("{" + fields + raw.lstrip()[1:]).encode()
+                code, out, err = self.run_main(self.bundle([(member, record if member == "records/C1.json" else data)
+                                                            for member, data in self.members]))
+                self.assertEqual((code, err), (1, ""))
+                self.assertIn("C1: records/C1.json does not load: ", out)
+                self.assertLess(max(len(line) for line in out.splitlines()), 400)
 
     def test_a_repeated_field_is_found_in_one_pass(self):
         # 50,000 distinct fields and one repeat are refused quickly, not by comparing every pair.

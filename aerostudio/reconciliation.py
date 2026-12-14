@@ -1162,6 +1162,8 @@ def _check_directory(handle, size):
     zipfile makes an entry for every record in the central directory, whatever count the archive states, so the
     stated count and the directory's size are limited here, and ZIP64, which no bundle needs, is refused. The end
     record is found as zipfile finds it: in the last 22 bytes, or else as the last signature in the final 64 kB.
+    A directory that does not end where the end record starts means bytes before or inside the archive, which
+    zipfile skips, such as a second bundle appended to a first: Studio never writes them, so they are refused.
     """
     handle.seek(max(size - (1 << 16) - _END.size, 0))
     tail = handle.read()
@@ -1170,7 +1172,7 @@ def _check_directory(handle, size):
         start = tail.rfind(_END_SIGNATURE)
     if start < 0 or len(tail) - start < _END.size:
         raise zipfile.BadZipFile("File is not a zip file")
-    _, _, _, here, total, directory, _, _ = _END.unpack_from(tail, start)
+    _, _, _, here, total, directory, offset, _ = _END.unpack_from(tail, start)
     position = size - len(tail) + start
     if position >= 20:
         handle.seek(position - 20)
@@ -1183,6 +1185,9 @@ def _check_directory(handle, size):
     if directory > MAX_DIRECTORY_BYTES:
         raise ValueError(f"The bundle's list of files takes {directory:,} bytes; a reconciliation bundle's takes at "
                          f"most {MAX_DIRECTORY_BYTES:,}, so it was not read.")
+    if offset + directory != position:
+        raise ValueError("The bundle has bytes before or inside its ZIP archive, which a Studio bundle never has, so "
+                         "it was not read.")
 
 
 def _extra_ids(extra) -> list[int]:
@@ -1252,7 +1257,9 @@ def _read_archive(archive) -> Bundle:
     """The bundle's index and records, by the names exactly as the archive stores them.
 
     zipfile also offers a cleaned-up name, cut at NUL, with backslashes turned into slashes on Windows or taken
-    from a Unicode path field, so two different stored names could otherwise pass as one expected name.
+    from a Unicode path field, so two different stored names could otherwise pass as one expected name. A member
+    whose cleaned-up name differs, which other ZIP tools show too, or that has any extra field is refused: Studio
+    writes neither.
     """
     infos = archive.infolist()
     if len(infos) > MAX_CONDITIONS + 1:
@@ -1264,6 +1271,9 @@ def _read_archive(archive) -> Bundle:
         problem = _member_problem(name)
         if problem:
             raise ValueError(problem)
+        if info.filename != name:  # a Unicode Path extra field names it otherwise
+            raise ValueError(f"{name} in the bundle carries a second name, {_clip(repr(info.filename))}, that zipfile "
+                             "and other ZIP tools show in its place, so it was not read.")
         if name in members:
             raise ValueError("The bundle holds two files with the same name, so it was not read.")
         members[name] = info
@@ -1277,6 +1287,9 @@ def _read_archive(archive) -> Bundle:
                              "not read.")
         if info.flag_bits & 0x1:
             raise ValueError(f"{name} in the bundle is encrypted, so it was not read.")
+        if info.extra:
+            raise ValueError(f"{name} in the bundle has an extra ZIP field, which Studio never writes, so it was not "
+                             "read.")
     total = sum(info.file_size for info in infos)
     if total > MAX_BUNDLE_BYTES:
         raise ValueError(f"The bundle's files would take {total:,} bytes; at most {MAX_BUNDLE_BYTES:,} are read.")
@@ -1350,7 +1363,8 @@ def _walk(stored, fresh, path, found, unchecked):
                 found.append(f"{where}: the bundle has no {key!r}.")
             else:
                 _walk(stored[key], fresh[key], (*path, key), found, unchecked)
-        found += [f"{where}: the bundle has an unexpected {key!r}." for key in stored if key not in fresh]
+        found += [f"{where}: the bundle has an unexpected {predictions._clip(repr(key))}."
+                  for key in stored if key not in fresh]
     elif isinstance(fresh, list):
         if not isinstance(stored, list) or len(stored) != len(fresh):
             size = f"{len(stored)} entries" if isinstance(stored, list) else json.dumps(stored)[:80]
@@ -1366,7 +1380,8 @@ def _compare_inputs(stored, ranked, record, where) -> list[str]:
     """Stored inputs against a fresh ranking, with |ρ| agreeing within tolerance counted as tied.
 
     As _top_scores() lists them: the TOP_INPUTS largest |ρ|, then every input tied with the last of those. The
-    suggested measurement is display text from the exporting Studio and is not compared.
+    suggested measurement is display text from the exporting Studio: it must be text or null, and its wording is not
+    compared.
     """
     expected = len(_top_scores(ranked))
     if not isinstance(stored, list) or len(stored) != expected:
@@ -1392,6 +1407,9 @@ def _compare_inputs(stored, ranked, record, where) -> list[str]:
         recomputed = _input_entry(record, score)
         found += [f"{place} › {field}: bundle {_clip(json.dumps(entry[field]), 200)}, recomputed "
                   f"{json.dumps(recomputed[field])}." for field in ("label", "basis") if entry[field] != recomputed[field]]
+        if not isinstance(entry["measurement"], (str, type(None))):
+            found.append(f"{place} › measurement: bundle {_clip(json.dumps(entry['measurement']), 80)}, but a "
+                         "suggested measurement is text or null.")
         rho = entry["correlation"]
         if not predictions._number(rho) or not _close(rho, score.correlation):
             found.append(f"{place} › correlation: bundle {_clip(json.dumps(rho), 80)}, recomputed "

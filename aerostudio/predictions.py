@@ -196,6 +196,11 @@ def new_record(prediction: dict) -> dict:
 
 # Strict structure checks. Each raises ValueError naming the field.
 
+def _clip(text: str, limit: int = 80) -> str:
+    """Text as it is, or its first limit - 1 characters and "…", so that a refusal never echoes a huge name."""
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
 def _fields(value, expected, where):
     if not isinstance(value, dict):
         raise ValueError(f"{where} must be a JSON object.")
@@ -204,7 +209,7 @@ def _fields(value, expected, where):
         raise ValueError(f"{where} is missing {', '.join(missing)}.")
     unknown = [key for key in value if key not in expected]
     if unknown:
-        raise ValueError(f"{where} has an unknown field: {unknown[0]!r}.")
+        raise ValueError(f"{where} has an unknown field: {_clip(repr(unknown[0]))}.")
 
 
 def _number(value) -> bool:
@@ -394,7 +399,7 @@ def _unique_fields(pairs):
     fields = {}
     for key, value in pairs:
         if key in fields:
-            raise _Refused(f"Prediction record repeats the field {key!r}.")
+            raise _Refused(f"Prediction record repeats the field {_clip(repr(key))}.")
         fields[key] = value
     return fields
 
