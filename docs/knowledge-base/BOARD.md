@@ -26,7 +26,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | --- | --- | --- | --- | --- | --- |
 | Reconciliation report (3.3), approved design | `stabilisation` | `main` | New `aerostudio/reconciliation.py`, `aerostudio/reconciliation_panel.py`, `tests/test_reconciliation.py` and a guide in `docs/`; additions to `workspaces.py`, `window.py`, `guides.py`, `README.md` and `tests/test_workspace_routing.py`. The core also changed `predictions.py` (`_unique_fields`, `compare`, `_clip` and three refusal messages) | core and headless check pushed 499fb55..d2c2673; the workspace is next | 2026-12-14 |
 | Flight logs (3.2, part 2): PX4 ULog and ArduPilot DataFlash readers that label each signal measured, estimated or commanded, tested on a public sample log | `orchestrator` | `main` | New `aerostudio/flight_logs.py`, `tests/test_flight_logs.py`; `measured_import.import_file()`, `examples/measured/`, `docs/measured-data.md`, `docs/third-party-notices.md` | in progress | 2026-12-14 |
-| Design-tool importers (4.3, part 1): AVL and VSPAERO stability results with tool version and validity range, and an imported neutral point for the static margin | `orchestrator` | `main` | New `aerostudio/stability_import.py`, `tests/test_stability_import.py`, `docs/design-tool-imports.md`, `examples/design-tools/`; `stability.py`, `editor.py`, `science.py`, `model.py` (one optional project field), their tests, `docs/static-margin.md` | in progress | 2026-12-14 |
 | Design-tool importers (4.3, part 2): XFOIL and XFLR5 polars with tool version and validity range, overlaid on the measured E387 polar in the Aerodynamics workspace with computed-against-measured differences | `orchestrator` | `main` | New `aerostudio/polar_import.py`, `tests/test_polar_import.py`, `docs/polar-imports.md`, `examples/design-tools/*polar*`; `aero_lab.py`, `aero_lab_panel.py`, `tests/test_aero_lab*.py`, `docs/aerodynamics-data.md` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
@@ -54,6 +53,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Design-tool importers (4.3, part 1): AVL and VSPAERO stability results with tool version and validity range, and an imported neutral point for the static margin | `orchestrator` | 33ff05f | 2026-12-14 |
 | Electric endurance chain (4.1): drag polar, power required, propeller, motor and controller losses, battery and bay temperature, with each step labelled measured, model or assumed | `orchestrator` | 304708b | 2026-12-14 |
 | Measured data with provenance (3.2, part 1): a dataset format whose signals are labelled measured, estimated or commanded, readers for unit-annotated bench and thrust-stand CSV files and GPX tracks, and bench recordings in the Measured Battery Lab | `orchestrator` | 57e05c6 | 2026-12-14 |
 | Static margin (4.2): vortex-lattice neutral point of wing and tail, live static margin as equipment moves | `orchestrator` | 932df59 | 2026-12-14 |
