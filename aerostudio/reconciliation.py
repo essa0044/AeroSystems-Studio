@@ -66,9 +66,11 @@ STATISTIC_NAMES = {"bias": "bias", "rmse": "RMSE", "withheld_rmse": "held-out RM
 EXIT_STATUS = (
     "Exit status 0: the bundle is internally consistent. Every record verifies, every number matches a "
     "recomputation from the records exactly, and every ensemble re-runs here and reproduces its record with the "
-    "listed input rankings; one that the exporting Studio could not re-run but this one reproduces is noted. A "
-    "bundle has no signature, so this cannot show that nobody edited the report or a record and recomputed its "
-    "hashes: compare the report and prediction SHA-256s that the check prints with those handed in. 1: something "
+    "listed input rankings. An exporting Studio of other versions that could not re-run a condition stores it as "
+    "not run, with its reasons and no input ranking from it; when this Studio reproduces such a condition, a note "
+    "says so, and exit 0 then says that no input ranking from it was compared. A bundle has no signature, so this "
+    "cannot show that nobody edited the report or a record and recomputed its hashes: compare the report and "
+    "prediction SHA-256s that the check prints with those handed in. 1: something "
     "differs, and each difference is named, such as a report that no longer matches its SHA-256, a number that "
     "does not match its recomputation, a record that no longer verifies, or an ensemble that re-runs here but does "
     "not reproduce its record. 2: the bundle cannot be read or is refused, or nothing differs but an ensemble "
@@ -1378,15 +1380,30 @@ def _compare_inputs(stored, ranked, record, where) -> list[str]:
     return found
 
 
-def compare_results(stored, report: Report, reruns, unchecked=frozenset()) -> list[str]:
+def compare_results(stored, report: Report, reruns, unchecked=frozenset(), noted=frozenset()) -> list[str]:
     """Differences between stored results and a recomputed report.
 
     Re-runs map prediction SHA-256 to Rerun. The reproduction and input rankings of the conditions whose IDs are
-    in unchecked, which were not re-run here, are not compared.
+    in unchecked, which were not re-run here, are not compared. Those in noted reproduce here, but the bundle stores
+    them as not run by an exporting Studio that could not re-run them, so it must hold what such a Studio stores:
+    its reasons as text, and no input ranking from them. Anything else is a difference.
     """
     found = []
-    _walk(stored, report.results, ("results",), found, unchecked)
-    if not isinstance(stored, dict) or not isinstance(stored.get("outcomes"), list):
+    _walk(stored, report.results, ("results",), found, {*unchecked, *noted})
+    if not isinstance(stored, dict):
+        return found
+    conditions = stored.get("conditions")
+    for entry in conditions if isinstance(conditions, list) else ():
+        if not (isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"] in noted
+                and "not_run_reasons" in entry):  # the walk names a missing field
+            continue
+        reasons = entry["not_run_reasons"]
+        if not (isinstance(reasons, list) and reasons
+                and all(isinstance(reason, str) and reason.strip() for reason in reasons)):
+            found.append(f"results › conditions › {entry['id']} › not_run_reasons: bundle "
+                         f"{_clip(json.dumps(reasons), 80)}, but a Studio that stores a condition as not run gives its "
+                         "reasons as text.")
+    if not isinstance(stored.get("outcomes"), list):
         return found
     for old, new in zip(stored["outcomes"], report.results["outcomes"]):
         if not isinstance(old, dict) or old.get("outcome") != new["outcome"]:
@@ -1396,6 +1413,12 @@ def compare_results(stored, report: Report, reruns, unchecked=frozenset()) -> li
             continue
         where = f"results › outcomes › {new['outcome']} › sensitivity › inputs"
         old_inputs, inputs = old_sensitivity.get("inputs"), sensitivity["inputs"]
+        if sensitivity["condition"] in noted:
+            if old_inputs is not None:
+                found.append(f"{where}: bundle {_clip(json.dumps(old_inputs), 80)}, expected null: the bundle stores "
+                             f"{sensitivity['condition']} as not run, and a Studio that could not re-run it ranks no "
+                             "inputs from it.")
+            continue
         if inputs is None or old_inputs is None:
             if inputs != old_inputs:
                 found.append(f"{where}: bundle {json.dumps(old_inputs)[:200]}, recomputed {json.dumps(inputs)[:200]}.")
@@ -1455,10 +1478,11 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
 
     A condition re-run here that does not reproduce its record is a difference. One this Studio cannot re-run, such
     as a record of another solver or ensemble method version, is unchecked, and so is every one when rerun is
-    False; their reproduction and input rankings are not compared. Nor are they for a condition that reproduces
-    here but was stored as not run by an exporting Studio of other versions, which could not re-run it: that is a
-    note. With the exporter's versions equal to this Studio's, it would be a difference, as the exporter would have
-    re-run it too. Pure Python: the panel can run it in a worker.
+    False; their reproduction and input rankings are not compared. A condition that reproduces here but was stored
+    as not run by an exporting Studio of other versions, which could not re-run it, is a note: the bundle must still
+    hold what such a Studio stores, its reasons and no input ranking from it, and anything else is a difference.
+    With the exporter's versions equal to this Studio's, "not run" is itself a difference, as the exporter would
+    have re-run it too. Pure Python: the panel can run it in a worker.
     """
     stored = bundle.index["report"]
     found, unchecked = [], []
@@ -1478,7 +1502,7 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
         reruns = {item.record.prediction_sha256: Rerun("not checked", "The ensembles were not re-run.")
                   for item in conditions}
         unchecked.append("The ensembles were not re-run, so reproduction and input rankings are not checked.")
-    skipped, notes = set(), []
+    skipped, noted, notes = set(), set(), []
     statuses, exporter = _stored_statuses(stored["results"]), stored["versions"]
     for item in conditions:
         outcome = reruns[item.record.prediction_sha256]
@@ -1490,12 +1514,12 @@ def check_bundle(bundle: Bundle, rerun=True) -> Check:
         elif outcome.status == "not reproduced":
             found.append(f"{item.id}: re-running its ensemble does not reproduce the record. {outcome.message}")
         elif outcome.status == "reproduced" and statuses.get(item.id) == "not run" and exporter != current_versions():
-            skipped.add(item.id)
-            notes.append(f"{item.id} was re-run here and reproduces its record; the exporting Studio "
-                         f"{exporter['studio']} (solver {exporter['solver']}, ensemble {exporter['ensemble']}) could "
-                         "not re-run it, so the reproduction and input rankings it stored are not compared.")
+            noted.add(item.id)
+            notes.append(f"{item.id} was re-run here and reproduces its record. The exporting Studio "
+                         f"{exporter['studio']} (solver {exporter['solver']}, ensemble {exporter['ensemble']}) stored "
+                         "it as not run, so no input ranking from it is compared with this re-run.")
     report = build_report(stored["title"], conditions, stored["text"], reruns)
-    found += compare_results(stored["results"], report, reruns, skipped)
+    found += compare_results(stored["results"], report, reruns, skipped, noted)
     shown = {entry["outcome"] for entry in report.results["outcomes"]}
     found += [f"The report text names {_lower(OUTCOMES[key][0])}, which has no counted measurement."
               for key in stored["text"] if key not in shown]
@@ -1519,7 +1543,11 @@ def check_lines(path, bundle: Bundle, check: Check) -> list[str]:
         lines += [f"  - {line}" for line in check.differences]
     lines += [f"Not checked: {line}" for line in check.unchecked]
     lines += [f"Note: {line}" for line in check.notes]
-    if check.exit_code == 0:
+    if check.exit_code == 0 and check.notes:  # a noted condition's ranking was not compared
+        lines.append("Everything checked matches: every record verifies, every number in the bundle matches a "
+                     "recomputation from the records, and every ensemble re-runs here and reproduces its record. "
+                     "No input ranking from a condition noted above was compared: see the note.")
+    elif check.exit_code == 0:
         lines.append("Everything matches: every record verifies, and every number matches a recomputation from the "
                      "records, including the re-run ensembles.")
     elif check.exit_code == 2:

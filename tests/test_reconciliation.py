@@ -769,12 +769,18 @@ class BundleTests(unittest.TestCase):
             later = reconciliation.current_versions()
         self.assertEqual({rerun.status for rerun in reruns.values()}, {"not run"})
         # Untouched and checked by this Studio, which re-runs C1 and reproduces it: a note, not a difference.
-        note = (f"C1 was re-run here and reproduces its record; the exporting Studio {later['studio']} (solver "
-                f"{later['solver']}, ensemble {later['ensemble']}) could not re-run it, so the reproduction and input "
-                "rankings it stored are not compared.")
+        note = (f"C1 was re-run here and reproduces its record. The exporting Studio {later['studio']} (solver "
+                f"{later['solver']}, ensemble {later['ensemble']}) stored it as not run, so no input ranking from it "
+                "is compared with this re-run.")
         code, out, err = self.run_main(self.folder / "later-C1.zip")
         self.assertEqual((code, err), (0, ""))
         self.assertIn(f"Note: {note}", out)
+        # Exit 0 says what was checked and points to the note, rather than that every number matches the re-runs.
+        self.assertTrue(out.rstrip().endswith(
+            "Everything checked matches: every record verifies, every number in the bundle matches a recomputation "
+            "from the records, and every ensemble re-runs here and reproduces its record. No input ranking from a "
+            "condition noted above was compared: see the note."))
+        self.assertNotIn("including the re-run ensembles", out)
         # Checked without re-running, nothing was re-run here, so C1 is unchecked and no note says it reproduces.
         check = reconciliation.check_bundle(reconciliation.read_bundle(self.folder / "later-C1.zip"), rerun=False)
         self.assertEqual((check.exit_code, check.differences, check.notes), (2, (), ()))
@@ -797,6 +803,33 @@ class BundleTests(unittest.TestCase):
         self.assertEqual((check.exit_code, check.notes), (1, ()))
         self.assertIn('results › conditions › C1 › reproduction: bundle "not run", recomputed "reproduced".',
                       check.differences)
+        # Stored as not run by an exporter of other versions, a condition must still hold what such an exporter
+        # stores: its reasons, and no input ranking from it. An invented ranking, or anything but null, is a
+        # difference, even beside the note.
+        invented = {"key": "made_up", "component_id": "nothing-01", "label": "Pilot skill", "basis": "manufacturer",
+                    "correlation": 0.99, "measurement": "Invented suggestion."}
+
+        def noted(versions, inputs, reasons):
+            def change(report):
+                report["versions"].update(versions)
+                report["results"]["conditions"][2].update(reproduction="not run", not_run_reasons=list(reasons))
+                self.peak(report)["sensitivity"]["inputs"] = inputs  # C3 has the largest peak discrepancy
+            return self.check(self.edited(change))
+
+        for name, versions, inputs, reasons, message in (
+                ("an edited Studio string and an invented ranking", {"studio": "0.2.9"}, [invented],
+                 ("Invented reason.",), 'peak_temp_c › sensitivity › inputs: bundle [{"key": "made_up", '),
+                ("an edited solver and inputs replaced by text", {"solver": model.SOLVER_VERSION - 1}, "anything",
+                 ("Invented reason.",), 'peak_temp_c › sensitivity › inputs: bundle "anything", expected null: the '
+                                        "bundle stores C3 as not run, and a Studio that could not re-run it ranks no "
+                                        "inputs from it."),
+                ("no reasons", {"studio": "0.2.9"}, None, (),
+                 "results › conditions › C3 › not_run_reasons: bundle [], but a Studio that stores a condition as not "
+                 "run gives its reasons as text.")):
+            with self.subTest(name):
+                check = noted(versions, inputs, reasons)
+                self.assertEqual((check.exit_code, len(check.notes)), (1, 1))
+                self.assertTrue(any(message in line for line in check.differences), check.differences)
 
     def test_anything_a_check_does_not_anticipate_ends_without_a_traceback(self):
         for target, error, message in (
