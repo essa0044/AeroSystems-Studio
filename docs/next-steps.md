@@ -46,6 +46,8 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
+**Grader and lab bundles (3.5)** give each student their own aircraft parameters from a seed and their ID, then re-run their study bundles and prediction records headlessly and write a mismatch report with per-check tolerances. `studies.repeat_study()` is the in-memory form of the study runner's checks. [Grader guide](grader.md)
+
 **Prediction records (3.1)** let a student save an uncertainty ensemble before a test and attach measurements afterwards. The record's SHA-256 detects edits to the prediction, and each measurement is chained to it. Opening a record re-runs the ensemble and reports whether it reproduces exactly, within floating-point rounding or not at all. `ENSEMBLE_VERSION` in `aerostudio/uncertainty.py` must increase whenever ensemble results change for the same inputs and seed. [Record the outage prediction](prediction-records.md)
 
 **CG envelope and pitch inertia (2.4)** adds a live loading check to Configuration and a component-by-component explanation in Explore model. The loading bench puts a 69 kg test mass at 6.45 m. The resulting CG is exactly at the 3.45 m aft limit with 2,235.6 kg·m² pitch inertia. [Loading bench](../examples/cg-loading-bench.json) · [Worked calculation](mass-properties.md)

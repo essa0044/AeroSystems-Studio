@@ -1,0 +1,21 @@
+{
+  "format": "aerostudio.assignment.v1",
+  "title": "Generator outage: bay temperature and battery reserve",
+  "aircraft": "survey-generator-outage.json",
+  "seed": "outage-2026",
+  "parameters": [
+    {"path": "scenario.ambient_c", "low": 10, "high": 40, "step": 0.5, "unit": "°C"},
+    {"path": "scenario.fault_min", "low": 5, "high": 30, "step": 1, "unit": "min"}
+  ],
+  "deliverables": ["study", "prediction"],
+  "tolerances": {
+    "scenario.ambient_c": {"absolute": 0, "unit": "°C"},
+    "scenario.fault_min": {"absolute": 0, "unit": "min"},
+    "peak_temp_c": {"absolute": 0.001, "unit": "°C"},
+    "temp_c": {"absolute": 0.001, "unit": "°C"},
+    "final_soc_pct": {"absolute": 0.01, "unit": "%"},
+    "soc_pct": {"absolute": 0.01, "unit": "%"},
+    "energy_unserved_wh": {"absolute": 0.01, "unit": "Wh"},
+    "time_to_empty_min": {"absolute": 0.01, "unit": "min"}
+  }
+}

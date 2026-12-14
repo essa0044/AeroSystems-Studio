@@ -49,11 +49,11 @@ Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. The `test_s
 ## Directory map
 | Path | Contents |
 | --- | --- |
-| `aerostudio/` | 43 modules (incl. `__init__`, `__main__`). Pure models: model, catalogue, battery, battery_pool, load_analysis, dc_feeder, uncertainty, predictions, studies, csv_import, atomic_file, flight, survey, aero_lab, structures, measured_battery. Qt: window, workspaces, `*_panel`, editor, experiments, architecture, viewport, flight_replay, science, charts, theme, guides, help_menu, crashes, home_panel |
+| `aerostudio/` | 44 modules (incl. `__init__`, `__main__`). Pure models: model, catalogue, battery, battery_pool, load_analysis, dc_feeder, uncertainty, predictions, studies, grader, csv_import, atomic_file, flight, survey, aero_lab, structures, measured_battery. Qt: window, workspaces, `*_panel`, editor, experiments, architecture, viewport, flight_replay, science, charts, theme, guides, help_menu, crashes, home_panel |
 | `aerostudio/data/` | `equipment.json` (30 catalogue entries, 16 sources). `measured-battery-reference.csv` (NASA RW3 runs 3, 5, 945). `uiuc_e387/` (E387C.DRG + GPL.TXT, MANIFEST.TXT, README03.TXT) |
 | `aerostudio/assets/` | SVG arrows and check mark, home preview PNGs |
 | `examples/` | Projects: survey-nominal (schema 1), survey-generator-outage (1), instrumentation-bench (1), two-bus-survey (2), battery-temperature-bench (2), cg-loading-bench (2). Survey scenario: survey-crosswind-comparison (survey schema 1) |
-| `tests/` | 47 `test_*.py` (465 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
+| `tests/` | 48 `test_*.py` (476 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
 | `tools/` | `screenshots.py` renders the README screenshots from the real Studio window (offscreen, 1440×900 and 1440×1080) |
 | `tools/windows/` | PyInstaller `studio.spec`, `studio_boot.py`, `package_smoke.py` (`--package-smoke`), pinned build requirements |
 | `docs/` | User guides, `roadmap.md`, `next-steps.md`, `review-2026-12.md`, `market-study.md`, `model-evidence.md`, this KB |

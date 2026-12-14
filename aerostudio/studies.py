@@ -169,6 +169,13 @@ def read_trace(path, field):
         raise ValueError("Unknown measurement channel.")
     with Path(path).open("rb") as file:
         raw = file.read(4_000_001)
+    return parse_trace(raw, field)
+
+
+def parse_trace(raw, field):
+    """Read (time_min, value) pairs from the bytes of a bench recording, as read_trace() reads its file."""
+    if field not in CHANNELS:
+        raise ValueError("Unknown measurement channel.")
     if len(raw) > 4_000_000:
         raise ValueError("Trace exceeds 4 MB.")
     # Blank comment lines rather than removing them, so that messages give the right line numbers.
@@ -330,10 +337,13 @@ def export_study(study, path, comparison=None):
                                                "excluded_samples": match.excluded})
 
 
-def _changed_ratings(path, project):
-    """Readable lines for installed values that differ from an exported installed_equipment.json."""
+def _changed_ratings(read, project):
+    """Readable lines for installed values that differ from an exported installed_equipment.json.
+
+    `read` returns the parsed file; when it fails or returns something else, there is nothing to name.
+    """
     try:
-        recorded = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        recorded = read()
         before = {(entry["id"], key): item["installed_value"]
                   for entry in recorded for key, item in entry["parameters"].items()}
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
@@ -413,6 +423,73 @@ def _legacy_results_match(study):
     return True
 
 
+def _settings_version(inputs):
+    """The aircraft schema version of a parsed study.json, after checking it is a study this Studio repeats."""
+    if not isinstance(inputs, dict) or inputs.get("format") != "aerostudio.study.v1":
+        raise ValueError("Unsupported study format.")
+    aircraft_version = inputs.get("aircraft_schema_version", 1)
+    if type(aircraft_version) is not int or not 1 <= aircraft_version <= model.SCHEMA_VERSION:
+        raise ValueError("Unsupported study aircraft file version.")
+    return aircraft_version
+
+
+def repeat_study(inputs, project, *, installed_equipment=None, read_bench=None):
+    """Repeat an exported study in memory, with the checks `python -m aerostudio.studies` makes before it exports.
+
+    `inputs` is the parsed study.json and `project` the study's aircraft. `installed_equipment()` returns the parsed
+    installed_equipment.json, which only names changed ratings in a refusal, and `read_bench(channel)` returns the
+    bundle's bench trace. Returns the study, its bench comparison or None, and notes for the reader. Raises
+    ValueError, or KeyError or TypeError for malformed settings, when the study cannot be repeated.
+    """
+    aircraft_version = _settings_version(inputs)
+    study = run_study(project, Recipe(**inputs["recipe"]))
+    recorded = inputs.get("model_fingerprint")
+    legacy_model = (recorded is not None and recorded != study.model_fingerprint
+                    and recorded == model_fingerprint(project, legacy=True))
+    model_changed = recorded is not None and recorded != study.model_fingerprint
+    changes = "".join(f"\n  {line}" for line in (
+        _changed_ratings(installed_equipment or (lambda: None), study.aircraft) if model_changed else ()))
+    repeated_hash = study.fingerprint
+    if aircraft_version == 1:
+        legacy_data = model.legacy_project_data(project)
+        repeated_hash = _project_fingerprint(legacy_data) if legacy_data is not None else None
+    if repeated_hash is None or inputs.get("project_hash") != repeated_hash:
+        if recorded == study.model_fingerprint or legacy_model and _legacy_results_match(study):
+            raise ValueError("The aircraft file differs from the exported one, but not in anything the results "
+                             "depend on: only in names, IDs, override notes, number formatting, load worksheet settings, or "
+                             "the scenario's ambient temperature and fault, which each study case sets. "
+                             "Use the aircraft.json from the study to repeat it exactly.")
+        raise ValueError("Aircraft configuration differs from the exported study." + changes)
+    notes = []
+    if legacy_model or recorded is None:
+        if not _legacy_results_match(study):
+            raise ValueError("The study's results cannot be repeated because the installed battery profiles "
+                             "change its solver 1 results. Run a new study to use the current battery model.")
+    if legacy_model:
+        notes.append("Solver 1 was used to export this study. Its results match the current solver.")
+    elif recorded is None:
+        notes.append("This study was exported before model fingerprints, so changed equipment ratings "
+                     "or solver constants cannot be detected.")
+    elif model_changed:
+        raise ValueError("Equipment ratings, solver constants or the solver version differ from those that "
+                         "produced the study, or battery discharge evidence has changed. Its results cannot "
+                         "be repeated." + changes)
+    if inputs.get("studio_version") != __version__:
+        notes.append(f"The study was exported by Studio {inputs.get('studio_version', 'of unknown version')}; "
+                     f"this is Studio {__version__}.")
+    comparison = None
+    if "bench_trace" in inputs:
+        bench = inputs["bench_trace"]
+        case = next((c for c in study.cases if c.key == bench["case"]), None)
+        if case is None:
+            raise ValueError("Bench trace refers to an unknown case.")
+        field = bench["channel"]
+        if read_bench is None:
+            raise ValueError("The study's bench trace is missing.")
+        comparison = case.key, field, match_trace(case, field, read_bench(field))
+    return study, comparison, notes
+
+
 def main():
     parser = argparse.ArgumentParser(description="Repeat an exported AeroSystems Studio study.")
     parser.add_argument("aircraft", type=Path)
@@ -421,65 +498,23 @@ def main():
     args = parser.parse_args()
     try:
         inputs = json.loads(args.settings.read_text(encoding="utf-8-sig"))
-        if not isinstance(inputs, dict) or inputs.get("format") != "aerostudio.study.v1":
-            raise ValueError("Unsupported study format.")
-        aircraft_version = inputs.get("aircraft_schema_version", 1)
-        if type(aircraft_version) is not int or not 1 <= aircraft_version <= model.SCHEMA_VERSION:
-            raise ValueError("Unsupported study aircraft file version.")
+        _settings_version(inputs)
         project = model.load_project(args.aircraft)
-        study = run_study(project, Recipe(**inputs["recipe"]))
-        recorded = inputs.get("model_fingerprint")
-        legacy_model = (recorded is not None and recorded != study.model_fingerprint
-                        and recorded == model_fingerprint(project, legacy=True))
-        model_changed = recorded is not None and recorded != study.model_fingerprint
-        changes = "".join(f"\n  {line}" for line in (
-            _changed_ratings(args.settings.parent / "installed_equipment.json", study.aircraft) if model_changed else ()))
-        repeated_hash = study.fingerprint
-        if aircraft_version == 1:
-            legacy_data = model.legacy_project_data(project)
-            repeated_hash = _project_fingerprint(legacy_data) if legacy_data is not None else None
-        if repeated_hash is None or inputs.get("project_hash") != repeated_hash:
-            if recorded == study.model_fingerprint or legacy_model and _legacy_results_match(study):
-                raise ValueError("The aircraft file differs from the exported one, but not in anything the results "
-                                 "depend on: only in names, IDs, override notes, number formatting, load worksheet settings, or "
-                                 "the scenario's ambient temperature and fault, which each study case sets. "
-                                 "Use the aircraft.json from the study to repeat it exactly.")
-            raise ValueError("Aircraft configuration differs from the exported study." + changes)
-        notes = []
-        if legacy_model or recorded is None:
-            if not _legacy_results_match(study):
-                raise ValueError("The study's results cannot be repeated because the installed battery profiles "
-                                 "change its solver 1 results. Run a new study to use the current battery model.")
-        if legacy_model:
-            notes.append("Solver 1 was used to export this study. Its results match the current solver.")
-        elif recorded is None:
-            notes.append("This study was exported before model fingerprints, so changed equipment ratings "
-                         "or solver constants cannot be detected.")
-        elif model_changed:
-            raise ValueError("Equipment ratings, solver constants or the solver version differ from those that "
-                             "produced the study, or battery discharge evidence has changed. Its results cannot "
-                             "be repeated." + changes)
-        if inputs.get("studio_version") != __version__:
-            notes.append(f"The study was exported by Studio {inputs.get('studio_version', 'of unknown version')}; "
-                         f"this is Studio {__version__}.")
+        folder = args.settings.parent
+        study, comparison, notes = repeat_study(
+            inputs, project,
+            installed_equipment=lambda: json.loads((folder / "installed_equipment.json").read_text(encoding="utf-8-sig")),
+            read_bench=lambda field: read_trace(folder / "bench.csv", field))
         protected = [args.aircraft.resolve(), args.settings.resolve()]
-        comparison = None
-        if "bench_trace" in inputs:
-            bench = inputs["bench_trace"]
-            trace_path = args.settings.parent / "bench.csv"
-            protected.append(trace_path.resolve())
-            case = next((c for c in study.cases if c.key == bench["case"]), None)
-            if case is None:
-                raise ValueError("Bench trace refers to an unknown case.")
-            field = bench["channel"]
-            comparison = case.key, field, match_trace(case, field, read_trace(trace_path, field))
+        if comparison:
+            protected.append((folder / "bench.csv").resolve())
         if args.output.resolve() in protected:
             raise ValueError("Choose an output path distinct from the inputs.")
         export_study(study, args.output, comparison)
         for note in notes:
             print(f"Note: {note}", file=sys.stderr)
         print(f"Exported {len(study.cases)} cases for {study.aircraft.name}.")
-        report = _reproduction_report(args.settings.parent / "cases.csv", study)
+        report = _reproduction_report(folder / "cases.csv", study)
         if report:
             print(report)
     except (OSError, ValueError, TypeError, KeyError, csv.Error) as error:

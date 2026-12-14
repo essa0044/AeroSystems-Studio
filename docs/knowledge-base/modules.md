@@ -5,7 +5,7 @@ Anchors are `path:line symbol()` and were verified with ast/grep. "Tests" are di
 ```mermaid
 graph LR
   subgraph Pure_models
-    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; csv_import; atomic_file; flight; survey; aero_lab; structures; measured_battery
+    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; grader; csv_import; atomic_file; flight; survey; aero_lab; structures; measured_battery
   end
   __main__ --> crashes & window & workspaces
   window --> workspaces & model & guides & help_menu & science
@@ -16,6 +16,7 @@ graph LR
   uncertainty --> catalogue & model
   studies --> atomic_file & catalogue & csv_import & model
   predictions --> atomic_file & model & studies & uncertainty
+  grader --> model & predictions & studies & uncertainty
   measured_battery --> csv_import & model
   science --> battery_pool & model
   editor --> library_panel & model & viewport
@@ -107,6 +108,12 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Key:** `:27 FORMAT='aerostudio.prediction.v1'`, `:28 ORIGIN='entered by student'`, limits `:29-34`, `:37 RELATIVE_TOLERANCE=1e-9`, `:40 MEASURED_RANGES`, `:63 Record` (`verified` = no problems), `:86 Comparison`, `:105 ReproductionPlan`, `:120 Reproduction` (exact|rounding|not reproduced|not run), `:129 canonical_json()`, `:159 _chain()`, `:164 build_prediction()`, `:192 new_record()`, `:352 _integrity_problems()`, `:372 parse_record()`, `:407 load_record()` (strict: unique keys, finite floats, ≤4 MB), `:430 save_record()`, `:439 attachable_outcomes()`, `:445 file_reference()`, `:460 append_measurement()`, `:488 compare()`, `:555 reproduction_plan()`, `:584 rerun()`, `:592 assess()`, `:623 reproduce()`.
 - **Gotchas:** the hash is not a signature, and removing the newest measurements is undetectable (documented). A record with problems opens read-only. A re-run is refused (`not run`) if solver, ensemble or model fingerprint or the sampled inputs changed.
 - **Used by:** uncertainty_panel, prediction_panel. **Tests:** test_predictions (20), test_prediction_panel (13).
+
+### grader — `aerostudio/grader.py` (694)
+- **Purpose:** lab grader (roadmap 3.5). `assign` gives each student seeded aircraft parameters (`random.Random("<seed>:<id>")` on the `low`..`high` step grid); `grade` re-runs study bundles (via `studies.repeat_study`) and prediction records in memory and writes a per-check report and a per-student summary. CLI: `python -m aerostudio.grader assign|grade`.
+- **Key:** `:62 Parameter`, `:71 Tolerance`, `:77 Assignment`, `:89 Row`, `:210 parse_assignment()`, `:248 load_assignment()`, `:264 read_roster()`, `:298 assigned_values()`, `:310 student_project()`, `:331 assign()`, `:606 grade()`, `:630 summarise()`, `:653 main()`.
+- **Gotchas:** submissions are untrusted: size limits, ZIP entries read in memory, absolute or `..` paths refused, nothing run. A file belongs to the student whose ID starts its name (longest ID wins). A quantity with no tolerance must match to a relative 1e-9. The parameter checks do not prove which cases a study ran.
+- **Used by:** command line only. **Tests:** test_grader (11). Guide: docs/grader.md.
 
 ## Flight, survey, labs (pure)
 

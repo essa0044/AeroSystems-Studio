@@ -104,6 +104,8 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 
 **Prediction records (3.1) are implemented.** A record freezes the aircraft, ensemble settings, sampled input ranges and predicted bands with a SHA-256 of their canonical JSON. Measurements are appended and chained to that hash. Edits to the prediction or to earlier measurements are detected, and a record that fails verification opens read-only. Opening a record re-runs its ensemble; the outage example at 512 samples reproduces exactly. [Prediction records guide](prediction-records.md)
 
+**Grader and lab bundles (3.5) are implemented.** `python -m aerostudio.grader assign` gives each student their own aircraft parameters, drawn from a seed and their ID, and `grade` re-runs their study bundles and prediction records headlessly. The report has one row per check with the expected value, the found value and the tolerance, and a summary has one row per student. The outage example gives three students 44, 44 and 2 checks: one passes, one has an edited peak temperature that is reported as a mismatch, and one is missing. [Grader guide](grader.md)
+
 | Work | Why | How to check it |
 | --- | --- | --- |
 | **3.1 Prediction records.** Freeze a prediction with its uncertainty and configuration fingerprint before a test. | Prediction before testing is what makes a lab credible and what Design/Build/Fly scores. | A record cannot be edited after measurements are attached. |
