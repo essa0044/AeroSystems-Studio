@@ -1,6 +1,6 @@
 # Next steps
 
-Last updated 13 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
+Last updated 14 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
 
 ## Where the work is
 
@@ -36,17 +36,13 @@ Done since this page was first written: the wing study's speed margin (ENG-AERO-
 
 The shared branch includes the survey scenario version check (FS-6) and the desktop shell work through commit `f3f339f`. Exercise them by saving and reopening a Survey flight scenario and pressing F1 in each workspace. The Help menu includes the third-party notices.
 
-### Reconciliation report (3.3)
-
-Build the report on prediction records: predicted-versus-measured plots, bias and RMSE with one condition withheld, and a differences-and-improvements table that maps to the Design/Build/Fly rubric, exported as HTML or PDF. A teammate must be able to reproduce every number from the exported bundle. `predictions.compare()` already gives each attached measurement's band position and predicted-minus-measured error with its unit. The importers (3.2) need redistributable public sample files chosen by the maintainers. [Phase 3 scope](roadmap.md#phase-3--predict-test-reconcile) · [Prediction records](prediction-records.md)
-
-Done: the Qt-free core and the headless check (`aerostudio/reconciliation.py`, 499fb55..d2c2673). Next: the Reconciliation workspace with the predicted-versus-measured plots, the rubric table and HTML/PDF export, its guide and the README entry.
-
 ### Private Windows build review (1.7)
 
 On a clean Windows x64 machine, follow the download guide for a successful **Package Studio for Windows** run. Open the extracted executable and use the offline guides, try a trainer comparison and export the measured battery exercise. Record the ZIP's version and commit alongside the checks. The workflow smoke test exercises the extracted build on a Windows runner before upload. [Windows download guide](windows-download.md) · [First experiments](first-experiments.md)
 
 ## Recently completed
+
+**Reconciliation workspace (3.3)** completes the reconciliation report. Add verified prediction records with measurements, one per test condition; read each outcome's bias, RMSE and held-out RMSE, each with its n; plot predicted medians against measured values; write an explanation and a planned improvement for each Design/Build/Fly rubric row; and export a bundle, an HTML page and a PDF that show the same report SHA-256. Closing Studio asks before discarding report text that no bundle holds. In the guide's outage example, three conditions with illustrative values typed by the student give a peak bay temperature bias of +3.98 °C, an RMSE of 4.03 °C and a held-out RMSE of 0.935 °C (7055472). [Reconciliation report](reconciliation-report.md)
 
 **Thrust-stand fit (4.1 with 3.2).** **Fit to thrust-stand file…** fits Kv, Rm and I0 and the propeller's static CT0 and CP0 to a thrust-stand CSV and labels the motor steps measured, with the file's SHA-256; the generic propeller is scaled to the static point and stays assumed. The synthetic sweep gives Kv 763.2 rpm/V, Rm 0.0867 Ω and I0 0.612 A against its true 760, 0.085 and 0.70. [Guide](endurance.md#thrust-stand-fit)
 
@@ -62,7 +58,7 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 **Flight logs (3.2, part 2)** read PX4 ULog and ArduPilot DataFlash logs of up to 200 MB with Studio's own `struct` parsers. A curated table per format labels GPS, battery, attitude, airspeed, outputs and setpoints measured, estimated or commanded and lists every other topic, and a malformed log is refused with its byte offset and message type. The tests pin PX4's public `sample_px4_events.ulg` (BSD-3-Clause) against pyulog and write their own DataFlash logs. TecQuipment VDAS and Quanser readers still wait for vendor sample files. [Measured data guide](measured-data.md#flight-logs)
 
-**Reconciliation core and headless check (3.3)** reconcile verified prediction records across test conditions. For each outcome they give bias, RMSE, the measurements inside the band and, from two scored conditions, the error with one condition withheld. `python -m aerostudio.reconciliation bundle.zip` checks an exported bundle without the desktop app and exits 0, 1 or 2. The workspace is the next part of 3.3 (499fb55..d2c2673).
+**Reconciliation core and headless check (3.3)** reconcile verified prediction records across test conditions. For each outcome they give bias, RMSE, the measurements inside the band and, from two scored conditions, the error with one condition withheld. `python -m aerostudio.reconciliation bundle.zip` checks an exported bundle without the desktop app and exits 0, 1 or 2. The workspace followed in 7055472 (499fb55..d2c2673).
 
 **Electric endurance chain (4.1)** adds a card at the foot of the Aerodynamics workspace. It flies the wing study's wing through a propeller, a motor, a controller and a pack of measured NASA RW3 cells, and gives endurance and range against airspeed, the best-endurance and best-range speeds and the chain at one airspeed, each step labelled measured, model or assumed, with a CSV export. In the default case the best endurance is 110.7 min at 11.5 m/s. Measured propeller tables load in the UIUC format; the UIUC propeller database itself still needs its host allowed and its terms reviewed. [Endurance guide](endurance.md)
 
