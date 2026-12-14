@@ -1,0 +1,1205 @@
+"""Reconciliation report (roadmap 3.3): compare measurements with predictions across test conditions.
+
+A condition is one prediction record: one aircraft and scenario, predicted before one test. For each outcome,
+the latest measurement attached to each record counts, and earlier ones are listed as superseded. Its error is
+the predicted median minus the value the student entered, in the outcome's unit. The statistics use only
+correctly rounded operations (IEEE arithmetic, math.fsum and math.sqrt), so a recomputation from the exported
+bundle matches exactly on any machine.
+
+A bundle is a ZIP holding each record's exact bytes and reconciliation.json, which holds the report title, the
+student's text and every computed result with the SHA-256 of their canonical JSON. Like a record's hashes, it
+detects edits but is not a signature. `python -m aerostudio.reconciliation bundle.zip` checks a bundle and exits
+with the status EXIT_STATUS describes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import html
+import json
+import math
+import os
+import re
+import sys
+import tempfile
+import zipfile
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import __version__, model, predictions, uncertainty
+from .uncertainty import OUTCOMES
+
+FORMAT = "aerostudio.reconciliation.v1"
+COUNTING = "latest"
+INDEX_NAME = "reconciliation.json"
+MAX_CONDITIONS = 40
+TITLE_CHARACTERS = 160
+TEXT_CHARACTERS = predictions.HYPOTHESIS_CHARACTERS
+DEFAULT_TITLE = "Reconciliation report"
+# reconciliation.json holds a few short entries per measurement; this allowance covers 40 full records.
+MAX_INDEX_BYTES = 8_000_000
+MAX_BUNDLE_BYTES = MAX_CONDITIONS * predictions.MAX_RECORD_BYTES + MAX_INDEX_BYTES
+MAX_ARCHIVE_BYTES = MAX_BUNDLE_BYTES + 1_000_000  # ZIP headers can add a little to stored data
+TOP_INPUTS = 3
+SCORED = ("Inside band", "Below band", "Above band")
+TEXT_FIELDS = ("explanation", "improvement")
+TEXT_NAMES = {"explanation": "explanation", "improvement": "planned improvement"}
+# Studio's mapping to the two rubric items its market study documents. Points are left out on purpose.
+RUBRIC_YEAR = "2026–27"
+RUBRIC = {
+    "explanation": "Performance Results: comparing tests with predictions",
+    "improvement": "Preliminary Design: prediction methods with uncertainties",
+}
+RUBRIC_SOURCE = "https://aiaa.org/wp-content/uploads/2026/10/DBF-2027-Rules-Final.pdf"
+RUBRIC_NOTE = (f"Rubric items are Studio's mapping to two items of the AIAA Design/Build/Fly {RUBRIC_YEAR} rubric, "
+               f"as summarised in Studio's market study from the rules at {RUBRIC_SOURCE}. They are not the rules' "
+               "wording, and the rules change every year: check the current rules.")
+ASSOCIATION = "association within the ensemble, not the cause of the difference"
+NOT_WITHHELD = "Not computed: needs at least 2 scored conditions"
+EXIT_STATUS = (
+    "Exit status 0: every record verifies, every number matches a recomputation from the records exactly, and "
+    "every ensemble re-runs and reproduces its record with the listed input rankings. 1: something differs, and "
+    "each difference is named, such as an edited number, text or record, or an ensemble that re-runs here but does "
+    "not reproduce its record. 2: the bundle cannot be read or is refused, or nothing differs but an ensemble "
+    "cannot be re-run here, for example because its record names another solver or ensemble method version; the "
+    "numbers are still recomputed and compared.")
+
+_INDEX_FIELDS = ("format", "report", "report_sha256")
+_REPORT_FIELDS = ("title", "versions", "counting", "conditions", "text", "results")
+_VERSION_FIELDS = ("studio", "solver", "ensemble")
+_CONDITION_FIELDS = ("id", "file", "name", "prediction_sha256", "measurements", "last_measurement_sha256")
+_INPUT_FIELDS = ("key", "component_id", "label", "basis", "correlation", "measurement")
+
+
+@dataclass(frozen=True)
+class Condition:
+    """One record in the report. The name is the record's file name, a label only."""
+    id: str
+    name: str
+    raw: bytes
+    record: predictions.Record
+
+
+@dataclass(frozen=True)
+class Rerun:
+    """A condition's re-run: "reproduced" (exactly or within rounding), "not reproduced" or "not run".
+
+    The message is the Predictions wording, which can vary by machine, so only the status is reported. A check
+    made without re-running shows "not checked", and Report.index() refuses to export it, as it refuses a pending
+    re-run.
+    """
+    status: str
+    message: str
+    reasons: tuple[str, ...] = ()
+    sensitivity: dict | None = None  # outcome key -> the ensemble's ranked inputs, when reproduced
+
+
+@dataclass(frozen=True)
+class Report:
+    title: str
+    conditions: tuple[Condition, ...]
+    text: dict
+    results: dict
+    versions: dict
+
+    @property
+    def pending(self) -> bool:
+        return any(entry["reproduction"] == "pending" for entry in self.results["conditions"])
+
+    def data(self) -> dict:
+        """The hashed part of reconciliation.json."""
+        conditions = [{"id": item.id, "file": f"records/{item.id}.json", "name": item.name,
+                       "prediction_sha256": item.record.prediction_sha256,
+                       "measurements": len(item.record.measurements),
+                       "last_measurement_sha256": item.record.measurements[-1]["sha256"]}
+                      for item in self.conditions]
+        return {"title": self.title, "versions": self.versions, "counting": COUNTING, "conditions": conditions,
+                "text": self.text, "results": self.results}
+
+    @property
+    def sha256(self) -> str:
+        return predictions.sha256_hex(predictions.canonical_json(self.data()))
+
+    def index(self) -> dict:
+        """The content of reconciliation.json. Refused while re-runs are pending or text is invalid."""
+        if self.pending:
+            raise ValueError("Studio is still re-running the conditions' ensembles. Export when it finishes.")
+        if any(entry["reproduction"] == "not checked" for entry in self.results["conditions"]):
+            raise ValueError("The conditions' ensembles were not re-run, so this report cannot be exported.")
+        data = self.data()
+        index = {"format": FORMAT, "report": data, "report_sha256": predictions.sha256_hex(
+            predictions.canonical_json(data))}
+        _check_index(index)
+        return index
+
+    def condition(self, condition_id) -> Condition:
+        return next(item for item in self.conditions if item.id == condition_id)
+
+    def condition_results(self, condition_id) -> dict:
+        return next(item for item in self.results["conditions"] if item["id"] == condition_id)
+
+    def outcome_results(self, key) -> dict | None:
+        return next((item for item in self.results["outcomes"] if item["outcome"] == key), None)
+
+
+@dataclass(frozen=True)
+class Bundle:
+    index: dict
+    records: tuple[bytes, ...]
+
+
+@dataclass(frozen=True)
+class Check:
+    """What a bundle check found. Differences are definite; unchecked items could not be checked here."""
+    report: Report | None
+    differences: tuple[str, ...]
+    unchecked: tuple[str, ...]
+
+    @property
+    def exit_code(self) -> int:
+        return 1 if self.differences else 2 if self.unchecked else 0
+
+
+class _Refused(ValueError):
+    """A JSON value the strict loader refuses, reported as it is rather than as invalid JSON."""
+
+
+# Conditions
+
+def parse_record_bytes(raw: bytes) -> predictions.Record:
+    """Parse a record's bytes exactly as predictions.load_record() parses a file."""
+    if len(raw) > predictions.MAX_RECORD_BYTES:
+        raise ValueError("Prediction records must be 4 MB or smaller.")
+    try:
+        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=predictions._unique_fields,
+                          parse_constant=predictions._finite, parse_float=predictions._finite)
+    except predictions._Refused:
+        raise
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("Prediction record must contain valid UTF-8 JSON.") from exc
+    try:
+        return predictions.parse_record(data)
+    except RecursionError as exc:  # hashing a value nested deeper than json.dumps allows
+        raise ValueError("Prediction record is nested too deeply.") from exc
+
+
+def read_record_file(path) -> bytes:
+    with Path(path).open("rb") as handle:
+        raw = handle.read(predictions.MAX_RECORD_BYTES + 1)
+    if len(raw) > predictions.MAX_RECORD_BYTES:
+        raise ValueError("Prediction records must be 4 MB or smaller.")
+    return raw
+
+
+def record_name(path) -> str:
+    """A file name that is safe to store and show: printable, without a folder, at most 255 characters."""
+    name = "".join(char if char.isprintable() and char not in "/\\" else "?" for char in Path(path).name)
+    return name[:predictions.FILE_NAME_CHARACTERS].strip() or "record.json"
+
+
+def _same_as(conditions, record):
+    """The first condition holding the same prediction or the same aircraft and scenario, with which, or None."""
+    for other in conditions:
+        if other.record.prediction_sha256 == record.prediction_sha256:
+            return other, "prediction"
+        if other.record.prediction["aircraft_fingerprint"] == record.prediction["aircraft_fingerprint"]:
+            return other, "aircraft"
+    return None
+
+
+def admit(conditions, name, raw) -> predictions.Record:
+    """Check that a record can join the report, or raise ValueError naming the file and saying why not."""
+    if len(conditions) >= MAX_CONDITIONS:
+        raise ValueError(f"A report can hold at most {MAX_CONDITIONS} conditions, so {name} was not added.")
+    try:
+        record = parse_record_bytes(raw)
+    except ValueError as err:
+        raise ValueError(f"{name} is not a prediction record Studio can read, so it was not added. {err}") from err
+    if not record.verified:
+        raise ValueError(f"{name} cannot be verified, so it was not added. {record.problems[0]}")
+    if not record.measurements:
+        raise ValueError(f"{name} has no measurements yet. Attach what you measured in the Predictions workspace, "
+                         "then add the record.")
+    same = _same_as(conditions, record)
+    if same and same[1] == "prediction":
+        other = same[0]
+        raise ValueError(f"{name} holds the same prediction as {other.name} ({other.id}), which is already in "
+                         "the report.")
+    if same:
+        other = same[0]
+        raise ValueError(f"{name} and {other.name} ({other.id}) describe the same aircraft and scenario. "
+                         f"Repeated tests of one condition belong in one record: attach each measurement to "
+                         f"{other.name}.")
+    return record
+
+
+def numbered(items) -> tuple[Condition, ...]:
+    """Number (name, raw, record) items C1… by prediction time, then prediction SHA-256, whatever the order."""
+    ordered = sorted(items, key=lambda item: (item[2].prediction["created_utc"], item[2].prediction_sha256))
+    return tuple(Condition(f"C{number}", name, raw, record) for number, (name, raw, record) in enumerate(ordered, 1))
+
+
+def add_records(conditions, paths) -> tuple[tuple[Condition, ...], tuple[str, ...]]:
+    """Admit record files in turn to the conditions.
+
+    Returns every condition, renumbered, and one plain message naming each refused file.
+    """
+    items = [(item.name, item.raw, item.record) for item in conditions]
+    refusals = []
+    for path in paths:
+        name = record_name(path)
+        try:
+            raw = read_record_file(path)
+        except (OSError, ValueError) as err:
+            reason = err.strerror if isinstance(err, OSError) and err.strerror else str(err)
+            refusals.append(f"{name} could not be read, so it was not added. {reason}"
+                            f"{'' if reason.endswith('.') else '.'}")
+            continue
+        try:
+            record = admit(numbered(items), name, raw)
+        except ValueError as err:
+            refusals.append(str(err))
+            continue
+        items.append((name, raw, record))
+    return numbered(items), tuple(refusals)
+
+
+def rerun_condition(record: predictions.Record) -> Rerun:
+    """Re-run a record's ensemble as the Predictions workspace does and keep its input ranking if reproduced."""
+    try:
+        plan = predictions.reproduction_plan(record)
+    except (ValueError, TypeError, KeyError, RecursionError) as err:  # an aircraft no loader anticipates
+        reason = f"This Studio cannot load the recorded aircraft: {err}"
+        return Rerun("not run", f"Not re-run: {reason}", (reason,))
+    if not plan.runnable:
+        return Rerun("not run", predictions.not_run(plan).message, plan.reasons)
+    try:
+        result = predictions.rerun(plan)
+    except (ValueError, ArithmeticError) as err:
+        return Rerun("not reproduced", f"The re-run failed: {err}")
+    reproduction = predictions.assess(record, plan, result)
+    if reproduction.status in ("exact", "rounding"):
+        return Rerun("reproduced", reproduction.message, (),
+                     {key: result.outcomes[key].sensitivity for key in OUTCOMES})
+    return Rerun("not reproduced", reproduction.message)
+
+
+def rerun_all(conditions) -> dict:
+    return {item.record.prediction_sha256: rerun_condition(item.record) for item in conditions}
+
+
+# Results
+
+def _ranges(numbers) -> str:
+    """Condition numbers as compact ranges: [1, 2, 3, 5] gives "C1–C3, C5"."""
+    parts, start = [], None
+    for index, number in enumerate(numbers):
+        start = number if start is None else start
+        if index + 1 == len(numbers) or numbers[index + 1] != number + 1:
+            parts.append(f"C{start}" if start == number else f"C{start}–C{number}")
+            start = None
+    return ", ".join(parts)
+
+
+def _grouped(values, describe) -> str:
+    groups = {}
+    for number, value in enumerate(values, 1):
+        groups.setdefault(value, []).append(number)
+    return ", ".join(f"{_ranges(numbers)} {describe(value)}" for value, numbers in groups.items())
+
+
+def version_flag(conditions) -> str | None:
+    """One plain line naming conditions predicted with different model versions or spreads, or None."""
+    parts, mixed = [], []
+    for field in ("solver", "ensemble"):
+        values = [item.record.prediction["versions"][field] for item in conditions]
+        if len(set(values)) > 1:
+            parts.append(_grouped(values, lambda value, field=field: f"{field} {value}"))
+    if parts:
+        mixed.append("model versions")
+    spreads = [item.record.prediction["method"]["spread"] for item in conditions]
+    if len(set(spreads)) > 1:
+        parts.append(_grouped(spreads, lambda value: f"spread {value:g}×"))
+        mixed.append("spreads")
+    if not parts:
+        return None
+    return f"Conditions were predicted with different {' and '.join(mixed)}: {'; '.join(parts)}."
+
+
+def _latest(record) -> dict:
+    latest = {}
+    for number, entry in enumerate(record.measurements, 1):
+        latest[entry["outcome"]] = number
+    return latest
+
+
+def _input_entry(record, score) -> dict:
+    assumption = score.assumption
+    recorded = next((item for item in record.prediction["sampled_inputs"]
+                     if (item["key"], item["component_id"]) == (assumption.key, assumption.component_id)), {})
+    return {"key": assumption.key, "component_id": assumption.component_id,
+            "label": recorded.get("label", assumption.label), "basis": recorded.get("basis", assumption.basis),
+            "correlation": score.correlation, "measurement": assumption.measurement}
+
+
+def _inputs(condition, key, rerun):
+    if rerun is None or rerun.status != "reproduced":
+        return None
+    return [_input_entry(condition.record, score) for score in rerun.sensitivity[key][:TOP_INPUTS]]
+
+
+def error_statistics(errors) -> dict:
+    """Bias, RMSE and the leave-one-out held-out errors of errors (median − measured), in condition order.
+
+    Withholding each condition in turn, its held-out error is its error minus the mean error of the others: what a
+    bias correction estimated without it leaves. Held-out values need at least 2 errors and are None otherwise.
+    Only correctly rounded operations are used, so any machine recomputes the same values.
+    """
+    errors = list(errors)
+    n = len(errors)
+    result = {"n": n, "bias": None, "rmse": None, "others_bias": None, "held_out": None, "held_out_rms": None}
+    if n:
+        result["bias"] = math.fsum(errors) / n
+        result["rmse"] = math.sqrt(math.fsum(error * error for error in errors) / n)
+    if n >= 2:
+        others = [math.fsum(errors[:index] + errors[index + 1:]) / (n - 1) for index in range(n)]
+        held_out = [error - bias for error, bias in zip(errors, others)]
+        result.update(others_bias=others, held_out=held_out,
+                      held_out_rms=math.sqrt(math.fsum(value * value for value in held_out) / n))
+    return result
+
+
+def _outcome_results(key, rows, reruns) -> dict:
+    """Statistics for one outcome from (condition, counted comparison) pairs in condition order."""
+    scored = [(condition, row.error) for condition, row in rows if row.error is not None]
+    statistics = error_statistics(error for _, error in scored)
+    n = statistics["n"]
+
+    def having(status):
+        return [condition.id for condition, row in rows if row.status == status]
+
+    entry = {"outcome": key, "counted": len(rows), "n": n, "inside": len(having("Inside band")),
+             "below": having("Below band"), "above": having("Above band"),
+             "not_predicted": having("Not predicted"), "after_end": having("After scenario end"),
+             "bias": statistics["bias"], "rmse": statistics["rmse"], "largest": None, "withheld": None,
+             "withheld_rmse": statistics["held_out_rms"], "sensitivity": None}
+    if n:
+        largest, error = max(scored, key=lambda item: abs(item[1]))  # the first condition on a tie
+        entry["largest"] = {"condition": largest.id, "error": error}
+        entry["sensitivity"] = {"condition": largest.id,
+                                "inputs": _inputs(largest, key, reruns.get(largest.record.prediction_sha256))}
+    if n >= 2:
+        entry["withheld"] = [{"condition": condition.id, "error": error, "others_bias": others, "corrected": held}
+                             for (condition, error), others, held in zip(scored, statistics["others_bias"],
+                                                                        statistics["held_out"])]
+    return entry
+
+
+def compute_results(conditions, reruns=None) -> dict:
+    """Every computed result of a report. Re-runs map prediction SHA-256 to Rerun; missing ones are pending."""
+    reruns = reruns or {}
+    measurements, counted = [], {}
+    for condition in conditions:
+        latest = _latest(condition.record)
+        for row in predictions.compare(condition.record):
+            last = latest[row.outcome]
+            measurements.append({"condition": condition.id, "number": row.number, "outcome": row.outcome,
+                                 "status": row.status, "error": row.error,
+                                 "superseded_by": None if row.number == last else last})
+            if row.number == last:
+                counted[condition.id, row.outcome] = row
+    outcomes = []
+    for key in OUTCOMES:
+        rows = [(condition, counted[condition.id, key]) for condition in conditions
+                if (condition.id, key) in counted]
+        if rows:
+            outcomes.append(_outcome_results(key, rows, reruns))
+    statuses = []
+    for condition in conditions:
+        rerun = reruns.get(condition.record.prediction_sha256)
+        statuses.append({"id": condition.id, "reproduction": rerun.status if rerun else "pending",
+                         "not_run_reasons": list(rerun.reasons) if rerun and rerun.status == "not run" else []})
+    return {"flag": version_flag(conditions), "conditions": statuses, "measurements": measurements,
+            "outcomes": outcomes}
+
+
+def current_versions() -> dict:
+    return {"studio": __version__, "solver": model.SOLVER_VERSION, "ensemble": uncertainty.ENSEMBLE_VERSION}
+
+
+def _report_text(text, results) -> dict:
+    """The student's text for the outcomes in the table, stripped, leaving out outcomes with none."""
+    kept = {}
+    for entry in results["outcomes"]:
+        fields = (text or {}).get(entry["outcome"]) or {}
+        values = {field: (fields.get(field) or "").strip() for field in TEXT_FIELDS}
+        if any(values.values()):
+            kept[entry["outcome"]] = values
+    return kept
+
+
+def build_report(title, conditions, text=None, reruns=None) -> Report:
+    results = compute_results(conditions, reruns)
+    title = title.strip() if isinstance(title, str) else ""
+    return Report(title or DEFAULT_TITLE, tuple(conditions), _report_text(text, results), results,
+                  current_versions())
+
+
+# Display text shared by the panel, the HTML and the headless check
+
+def outcome_title(key) -> str:
+    label, unit = OUTCOMES[key]
+    return f"{label} ({unit})"
+
+
+def _lower(text) -> str:
+    return text[:1].lower() + text[1:]
+
+
+def _clip(text, limit=80) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def _signed(value) -> str:
+    return f"{(value or 0.0):+.3g}"
+
+
+def _plain(value) -> str:
+    return f"{(value or 0.0):.3g}"
+
+
+def condition_scenario(record) -> str:
+    aircraft = record.prediction["aircraft"]
+    name = aircraft.get("name")
+    scenario = aircraft["scenario"]
+    parts = []
+    if predictions._number(scenario.get("ambient_c")):
+        parts.append(f"{scenario['ambient_c']:g} °C ambient")
+    fault = scenario.get("fault")
+    if fault == "None":
+        parts.append("no fault")
+    elif isinstance(fault, str):
+        at = scenario.get("fault_min")
+        parts.append(f"{_lower(_clip(fault, 40))} at {at:g} min" if predictions._number(at) else _clip(fault, 40))
+    parts.append(f"{scenario['duration_min']:g} min scenario")
+    return f"{_clip(name) if isinstance(name, str) else 'Unnamed aircraft'}: {', '.join(parts)}"
+
+
+def condition_ensemble(record) -> str:
+    prediction = record.prediction
+    method, versions = prediction["method"], prediction["versions"]
+    return (f"{method['samples']} samples · seed {method['seed']} · spread {method['spread']:g}× · "
+            f"solver {versions['solver']} · ensemble {versions['ensemble']}")
+
+
+def condition_measurements(report, condition) -> str:
+    rows = [entry for entry in report.results["measurements"] if entry["condition"] == condition.id]
+    superseded = sum(entry["superseded_by"] is not None for entry in rows)
+    return f"{len(rows)} ({len(rows) - superseded} counted, {superseded} superseded)"
+
+
+def reproduction_text(entry) -> str:
+    status = entry["reproduction"]
+    if status == "pending":
+        return "Re-running…"
+    if status == "not checked":
+        return "Not re-run here"
+    if status == "not run":
+        return f"Not re-run: {' '.join(entry['not_run_reasons'])}"
+    return status.capitalize()
+
+
+def agreement_cells(entry) -> tuple[str, ...]:
+    """Outcome, counted, scored n, inside band, bias, RMSE, held-out RMSE and largest discrepancy."""
+    key, n = entry["outcome"], entry["n"]
+    unit = OUTCOMES[key][1]
+    unscored = entry["counted"] - n
+    counted = f"{entry['counted']}" + (f" ({unscored} not scored)" if unscored else "")
+    if not n:
+        return (outcome_title(key), counted, "0", "—", "No scored measurement", "—", "—", "—")
+    largest = entry["largest"]
+    return (outcome_title(key), counted, "1 (one condition)" if n == 1 else str(n), f"{entry['inside']} of {n}",
+            f"{_signed(entry['bias'])} {unit} (n = {n})", f"{_plain(entry['rmse'])} {unit} (n = {n})",
+            f"{_plain(entry['withheld_rmse'])} {unit} (n = {n})" if n >= 2 else NOT_WITHHELD,
+            f"{largest['condition']}: {_signed(largest['error'])} {unit}")
+
+
+def difference_summary(entry) -> str:
+    """Studio's part of the Difference row."""
+    key, n = entry["outcome"], entry["n"]
+    unit = OUTCOMES[key][1]
+    if n:
+        largest = entry["largest"]
+        parts = [f"Largest discrepancy: {largest['condition']}, median − measured {_signed(largest['error'])} {unit}."]
+    else:
+        parts = ["No scored measurement."]
+    parts += [f"{words}: {', '.join(entry[field]) or 'none'}."
+              for field, words in (("below", "Below band"), ("above", "Above band"))]
+    if entry["not_predicted"]:
+        parts.append(f"Not predicted: {', '.join(entry['not_predicted'])}.")
+    if entry["after_end"]:
+        parts.append(f"After scenario end, not scored: {', '.join(entry['after_end'])}.")
+    if n >= 2:
+        parts.append(f"Bias {_signed(entry['bias'])} {unit}, RMSE {_plain(entry['rmse'])} {unit} and held-out RMSE "
+                     f"{_plain(entry['withheld_rmse'])} {unit} (n = {n}).")
+    elif n == 1:
+        parts.append(f"One condition: bias {_signed(entry['bias'])} {unit} and RMSE {_plain(entry['rmse'])} {unit} "
+                     f"(n = 1). Held-out RMSE: {_lower(NOT_WITHHELD)}.")
+    return " ".join(parts)
+
+
+def improvement_summary(report, entry) -> str:
+    """Studio's part of the Improvement row: the inputs most associated with the largest discrepancy's spread."""
+    key = entry["outcome"]
+    sensitivity = entry["sensitivity"]
+    if sensitivity is None:
+        return "No scored measurement, so no condition's ensemble is examined."
+    condition_id, inputs = sensitivity["condition"], sensitivity["inputs"]
+    what = f"{condition_id}'s predicted {_lower(OUTCOMES[key][0])}"
+    status = report.condition_results(condition_id)
+    if inputs is None:
+        if status["reproduction"] == "pending":
+            return f"Re-running {condition_id}'s ensemble to rank the inputs behind {what}…"
+        if status["reproduction"] == "not checked":
+            return f"{condition_id}'s ensemble was not re-run here, so the inputs behind {what} are not ranked."
+        if status["reproduction"] == "not run":
+            return (f"{condition_id}'s ensemble was not re-run, so the inputs behind {what} are not ranked. "
+                    + " ".join(status["not_run_reasons"]))
+        return f"{condition_id}'s ensemble was not reproduced, so the inputs behind {what} are not ranked."
+    if not inputs:
+        return f"No sampled input is associated with {what}."
+    lines = [f"Inputs most associated with {what} (Spearman ρ: {ASSOCIATION}):"]
+    for number, item in enumerate(inputs, 1):
+        measurement = item["measurement"]
+        suggestion = (f" Suggested measurement: {measurement}" if isinstance(measurement, str) and measurement.strip()
+                      else "")  # only where the input carries the text, never made up here
+        lines.append(f"{number}. {item['label']}: ρ {item['correlation']:+.2f}, evidence basis {item['basis']}."
+                     f"{suggestion}")
+    outcome = report.condition(condition_id).record.prediction["outcomes"][key]
+    samples = report.condition(condition_id).record.prediction["method"]["samples"]
+    if outcome["observed"] < samples:
+        lines.append(f"Ranked over the {outcome['observed']} of {samples} runs that emptied.")
+    return "\n".join(lines)
+
+
+def comparisons(report) -> dict:
+    """compare() rows of every condition, keyed by (condition ID, measurement number)."""
+    return {(condition.id, row.number): row for condition in report.conditions
+            for row in predictions.compare(condition.record)}
+
+
+def measurement_cells(report, rows=None) -> list[tuple[str, ...]]:
+    """Condition, #, outcome, measured, band, median, position, error, counting and method, for every entry."""
+    rows = rows if rows is not None else comparisons(report)
+    cells = []
+    for entry in report.results["measurements"]:
+        row = rows[entry["condition"], entry["number"]]
+        unit = row.unit
+        cells.append((entry["condition"], str(entry["number"]), row.label, f"{row.value:.6g} {unit}",
+                      f"{row.p05:.4g}–{row.p95:.4g} {unit}" if row.p05 is not None else "—",
+                      f"{row.p50:.4g} {unit}" if row.p50 is not None else "—", row.status,
+                      f"{_signed(row.error)} {unit}" if row.error is not None else "—",
+                      "Counted" if entry["superseded_by"] is None else f"Superseded by measurement {entry['superseded_by']}",
+                      " ".join(row.method_note.split())))
+    return cells
+
+
+def chart_points(report, key) -> list[tuple[str, float, float, float, float]]:
+    """(condition, measured, p05, p50, p95) for each scored counted measurement of an outcome."""
+    rows = comparisons(report)
+    return [(entry["condition"], row.value, row.p05, row.p50, row.p95)
+            for entry in report.results["measurements"]
+            if entry["outcome"] == key and entry["superseded_by"] is None and entry["error"] is not None
+            for row in (rows[entry["condition"], entry["number"]],)]
+
+
+def chart_description(report, key) -> str:
+    entry = report.outcome_results(key)
+    label, unit = OUTCOMES[key]
+    points = chart_points(report, key)
+    if not points:
+        return f"No scored measurement of {_lower(label)} to plot."
+    return (f"Predicted median against measured {_lower(label)} in {unit} for {_ranges_of(points)}, with 5th–95th "
+            f"percentile bars and a dashed 1:1 line. Points above the line are over-predicted. "
+            f"Bias {_signed(entry['bias'])} {unit} and RMSE {_plain(entry['rmse'])} {unit} (n = {entry['n']}).")
+
+
+def _ranges_of(points) -> str:
+    return _ranges([int(point[0][1:]) for point in points])
+
+
+def supporting_files(report) -> list[str]:
+    lines = []
+    for condition in report.conditions:
+        for number, entry in enumerate(condition.record.measurements, 1):
+            file = entry["file"]
+            if file:
+                lines.append(f"{condition.id} measurement {number}: {file['name']} · {file['size_bytes']:,} bytes · "
+                             f"SHA-256 {file['sha256']}")
+    return lines
+
+
+# HTML
+
+_STYLE = """body { font-family: sans-serif; color: #172d37; }
+h1 { font-size: 20pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 11pt; }
+table { border-collapse: collapse; margin-bottom: 10px; }
+th, td { border: 1px solid #9fb1b8; padding: 3px 5px; text-align: left; vertical-align: top; }
+th { background-color: #eef3f4; }
+.note { color: #46616a; }
+.flag { font-weight: bold; }
+code { font-family: monospace; }"""
+
+
+def _cell(text) -> str:
+    return html.escape(str(text)).replace("\n", "<br>")
+
+
+def _table(headers, rows) -> str:
+    head = "".join(f"<th>{_cell(header)}</th>" for header in headers)
+    body = "".join("<tr>" + "".join(f"<td>{_cell(value)}</td>" for value in row) + "</tr>" for row in rows)
+    return f'<table border="1" cellspacing="0" cellpadding="3"><tr>{head}</tr>{body}</table>'
+
+
+def _paragraph(text, kind="") -> str:
+    style = f' class="{kind}"' if kind else ""
+    return f"<p{style}>{_cell(text)}</p>"
+
+
+CONDITION_HEADERS = ("Condition", "Record file", "Aircraft and scenario", "Predicted (UTC)", "Ensemble",
+                     "Measurements", "Reproduction")
+AGREEMENT_HEADERS = ("Outcome", "Conditions counted", "Scored (n)", "Inside band", "Bias (median − measured)",
+                     "RMSE", "Held-out RMSE after bias correction", "Largest discrepancy")
+MEASUREMENT_HEADERS = ("Condition", "#", "Outcome", f"Measured ({predictions.ORIGIN})", "Predicted band",
+                       "Median", "Position", "Median − measured", "Counting", "How it was measured")
+DIFFERENCE_HEADERS = ("Outcome", "Row", "Studio's summary", "Student's text", f"Rubric item (DBF {RUBRIC_YEAR})")
+WITHHELD_HEADERS = ("Withheld condition", "Median − measured", "Bias from the other conditions",
+                    "Error after correcting by that bias")
+STATISTICS_NOTE = (
+    "For each outcome, the latest measurement in each record counts. Its error is the predicted median minus the "
+    "measured value, in the outcome's unit; positive means over-predicted. Bias is the mean error and RMSE the root "
+    "mean square error over the n scored conditions. Withholding one condition at a time, the bias estimated from "
+    "the other conditions is subtracted from the withheld condition's error, and the held-out RMSE is the RMSE of "
+    "those corrected errors. Uncorrected errors involve no fitting; corrected ones show whether a bias correction "
+    "carries to a condition it was not estimated from. Bands are 5th to 95th percentiles of each record's ensemble "
+    "under its assumed input ranges, not confidence intervals.")
+MEASURED_NOTE = (f"Measured values were typed by students and are marked \"{predictions.ORIGIN}\" in each record. "
+                 "Predicted values come from each record's frozen ensemble.")
+
+
+def condition_rows(report) -> list[tuple[str, ...]]:
+    return [(condition.id, condition.name, condition_scenario(condition.record),
+             condition.record.prediction["created_utc"], condition_ensemble(condition.record),
+             condition_measurements(report, condition), reproduction_text(report.condition_results(condition.id)))
+            for condition in report.conditions]
+
+
+def difference_rows(report) -> list[tuple[str, ...]]:
+    rows = []
+    for entry in report.results["outcomes"]:
+        text = report.text.get(entry["outcome"], {})
+        title = outcome_title(entry["outcome"])
+        rows.append((title, "Difference", difference_summary(entry), text.get("explanation") or "—",
+                     RUBRIC["explanation"]))
+        rows.append((title, "Improvement", improvement_summary(report, entry), text.get("improvement") or "—",
+                     RUBRIC["improvement"]))
+    return rows
+
+
+def report_html(report: Report, charts=None) -> str:
+    """One self-contained HTML page. Charts are PNG bytes keyed by outcome, inlined as data URIs."""
+    index = report.index()
+    charts = charts or {}
+    versions = report.versions
+    parts = [
+        "<!DOCTYPE html>", '<html lang="en"><head><meta charset="utf-8">',
+        f"<title>{_cell(report.title)}</title><style>{_STYLE}</style></head><body>",
+        f"<h1>{_cell(report.title)}</h1>",
+        f"<p>Report SHA-256 <code>{index['report_sha256']}</code>. Running <code>python -m "
+        "aerostudio.reconciliation</code> on the bundle prints the same SHA-256 and recomputes every number "
+        "from its records.</p>",
+        _paragraph(f"Made with AeroSystems Studio {versions['studio']}, solver version {versions['solver']} and "
+                   f"ensemble method version {versions['ensemble']}. {MEASURED_NOTE}", "note"),
+        "<h2>Conditions</h2>", _table(CONDITION_HEADERS, condition_rows(report)),
+        _paragraph("Prediction SHA-256 of each record, as submitted before its test:\n" + "\n".join(
+            f"{condition.id} {condition.record.prediction_sha256}" for condition in report.conditions), "note"),
+        "<h2>Agreement by outcome</h2>",
+    ]
+    if report.results["flag"]:
+        parts.append(_paragraph(report.results["flag"], "flag"))
+    parts += [_table(AGREEMENT_HEADERS, [agreement_cells(entry) for entry in report.results["outcomes"]]),
+              _paragraph(STATISTICS_NOTE, "note")]
+    for entry in report.results["outcomes"]:
+        if not entry["n"]:
+            continue
+        key, unit = entry["outcome"], OUTCOMES[entry["outcome"]][1]
+        parts.append(f"<h3>{_cell(outcome_title(key))}</h3>")
+        png = charts.get(key)
+        if png:
+            parts.append(f'<p><img src="data:image/png;base64,{base64.b64encode(png).decode("ascii")}" width="640" '
+                         f'alt="{html.escape(chart_description(report, key), quote=True)}"></p>')
+        if entry["withheld"]:
+            parts.append(_table(WITHHELD_HEADERS, [
+                (item["condition"], f"{_signed(item['error'])} {unit}", f"{_signed(item['others_bias'])} {unit}",
+                 f"{_signed(item['corrected'])} {unit}") for item in entry["withheld"]]))
+    rows = comparisons(report)
+    notes = [f"{entry['condition']} measurement {entry['number']}: {rows[entry['condition'], entry['number']].note}"
+             for entry in report.results["measurements"] if rows[entry["condition"], entry["number"]].note]
+    parts += ["<h2>Counted and superseded measurements</h2>",
+              _table(MEASUREMENT_HEADERS, measurement_cells(report, rows))]
+    if notes:
+        parts.append(_paragraph("\n".join(notes), "note"))
+    parts += ["<h2>Differences and improvements</h2>", _table(DIFFERENCE_HEADERS, difference_rows(report)),
+              _paragraph(RUBRIC_NOTE, "note")]
+    files = supporting_files(report)
+    parts += ["<h2>Supporting files</h2>", _paragraph(
+        ("Hand these in alongside the bundle. Each SHA-256 lets a teammate check the file:\n" + "\n".join(files))
+        if files else "No measurement names a supporting file.", "note"), "</body></html>"]
+    return "\n".join(parts) + "\n"
+
+
+def summary_lines(report: Report) -> list[str]:
+    """The report as plain text, for the headless check."""
+    lines = [report.title, "", "Conditions"]
+    lines += [f"  {row[0]}  {row[1]} · {row[2]} · {row[4]} · {row[5]} · {row[6]}" for row in condition_rows(report)]
+    lines += [MEASURED_NOTE, "", "Agreement by outcome (median − measured, in each outcome's unit)"]
+    if report.results["flag"]:
+        lines.append(report.results["flag"])
+    for entry in report.results["outcomes"]:
+        cells = agreement_cells(entry)
+        lines.append(f"  {cells[0]}: {cells[1]} counted, scored {cells[2]}; inside band {cells[3]}; bias {cells[4]}; "
+                     f"RMSE {cells[5]}; held-out RMSE {cells[6]}; largest {cells[7]}")
+    lines += ["", "Differences and improvements"]
+    for row in difference_rows(report):
+        lines.append(f"  {row[0]}, {row[1].lower()} ({row[4]}):")
+        lines += [f"    {line}" for line in row[2].split("\n")]
+        lines += [f"    Student: {line}" for line in row[3].split("\n")]
+    lines.append(RUBRIC_NOTE)
+    return lines
+
+
+# Bundles
+
+def _unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        repeated = next(key for index, (key, _) in enumerate(pairs) if key in dict(pairs[:index]))
+        raise _Refused(f"{INDEX_NAME} repeats the field {repeated!r}.")
+    return fields
+
+
+def _finite(text):
+    number = float(text)
+    if not math.isfinite(number):
+        raise _Refused(f"{INDEX_NAME} contains {text}, which is not a finite number.")
+    return number
+
+
+def _check_name(name, where):
+    predictions._text(name, where, predictions.FILE_NAME_CHARACTERS)
+    if "/" in name or "\\" in name or name in (".", ".."):
+        raise ValueError(f"{where} must not include a folder.")
+
+
+def _check_index(index):
+    """Strict structure checks of reconciliation.json, except the results, which a check recomputes."""
+    if not isinstance(index, dict) or index.get("format") != FORMAT:
+        raise ValueError(f"Choose a reconciliation bundle: its {INDEX_NAME} is not in the {FORMAT} format.")
+    predictions._fields(index, _INDEX_FIELDS, INDEX_NAME)
+    report = index["report"]
+    predictions._fields(report, _REPORT_FIELDS, "The report")
+    predictions._text(report["title"], "The report title", TITLE_CHARACTERS)
+    versions = report["versions"]
+    predictions._fields(versions, _VERSION_FIELDS, "The report's version list")
+    predictions._text(versions["studio"], "The report's Studio version", 40)
+    for key in ("solver", "ensemble"):
+        if type(versions[key]) is not int or not 1 <= versions[key] <= 1_000_000:
+            raise ValueError(f"The report's {key} version must be a whole number from 1.")
+    if report["counting"] != COUNTING:
+        raise ValueError(f"The report counts measurements as {report['counting']!r}; Studio counts the latest "
+                         "entry for each outcome.")
+    conditions = report["conditions"]
+    if not isinstance(conditions, list) or not 1 <= len(conditions) <= MAX_CONDITIONS:
+        raise ValueError(f"The report must list 1–{MAX_CONDITIONS} conditions.")
+    for number, entry in enumerate(conditions, 1):
+        where = f"Condition {number}"
+        predictions._fields(entry, _CONDITION_FIELDS, where)
+        if entry["id"] != f"C{number}" or entry["file"] != f"records/C{number}.json":
+            raise ValueError(f"{where} must have ID C{number} and file records/C{number}.json.")
+        _check_name(entry["name"], f"{where} file name")
+        predictions._hex(entry["prediction_sha256"], 64, f"{where} prediction SHA-256")
+        count = entry["measurements"]
+        if type(count) is not int or not 1 <= count <= predictions.MAX_MEASUREMENTS:
+            raise ValueError(f"{where} measurement count must be a whole number from 1 to "
+                             f"{predictions.MAX_MEASUREMENTS}.")
+        predictions._hex(entry["last_measurement_sha256"], 64, f"{where} last measurement SHA-256")
+    text = report["text"]
+    if not isinstance(text, dict):
+        raise ValueError("The report text must be a JSON object.")
+    for key, entry in text.items():
+        if key not in OUTCOMES:
+            raise ValueError(f"The report text names an unknown outcome: {key!r}.")
+        predictions._fields(entry, TEXT_FIELDS, f"The report text for {key}")
+        for field in TEXT_FIELDS:
+            where = f"The {TEXT_NAMES[field]} for {_lower(OUTCOMES[key][0])}"
+            if entry[field] != "":
+                predictions._text(entry[field], where, TEXT_CHARACTERS, multiline=True)
+    if not isinstance(report["results"], dict):
+        raise ValueError("The report results must be a JSON object.")
+    predictions._hex(index["report_sha256"], 64, "The report SHA-256")
+
+
+def check_text(title, text):
+    """Raise ValueError naming the first title or text entry that cannot be exported, as build_report stores it."""
+    title = title.strip() if isinstance(title, str) else ""
+    predictions._text(title or DEFAULT_TITLE, "The report title", TITLE_CHARACTERS)
+    for key, entry in (text or {}).items():
+        if key not in OUTCOMES:
+            raise ValueError(f"The report text names an unknown outcome: {key!r}.")
+        for field in TEXT_FIELDS:
+            value = (entry or {}).get(field)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"The {TEXT_NAMES[field]} for {_lower(OUTCOMES[key][0])} must be text.")
+            if value and value.strip():
+                predictions._text(value.strip(), f"The {TEXT_NAMES[field]} for {_lower(OUTCOMES[key][0])}",
+                                  TEXT_CHARACTERS, multiline=True)
+
+
+def write_bundle(path, report: Report) -> dict:
+    """Write the bundle atomically: reconciliation.json and each record's exact bytes."""
+    index = report.index()
+    encoded = (json.dumps(index, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+    if len(encoded) > MAX_INDEX_BYTES:
+        raise ValueError("The report would be larger than 8 MB, so it was not exported.")
+    target = Path(path)
+    with tempfile.NamedTemporaryFile(prefix=".aerostudio-", suffix=".tmp", dir=target.parent, delete=False) as handle:
+        temp = Path(handle.name)
+    try:
+        with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(INDEX_NAME, encoded)
+            for condition, entry in zip(report.conditions, index["report"]["conditions"]):
+                archive.writestr(entry["file"], condition.raw)
+        os.replace(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
+    return index
+
+
+def _member_problem(name) -> str | None:
+    if name.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", name):
+        return f"The bundle holds a file with an absolute path, {name!r}, so it was not read."
+    if ".." in re.split(r"[/\\]", name):
+        return f"The bundle holds a path that leaves its folder, {name!r}, so it was not read."
+    return None
+
+
+def _member(archive, info, limit) -> bytes:
+    if info.file_size > limit:
+        raise ValueError(f"{info.filename} in the bundle is larger than {limit // 1_000_000} MB.")
+    with archive.open(info) as handle:
+        data = handle.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"{info.filename} in the bundle is larger than {limit // 1_000_000} MB.")
+    return data
+
+
+def _parse_index(raw) -> dict:
+    try:
+        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique, parse_constant=_finite,
+                          parse_float=_finite)
+    except _Refused:
+        raise
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f"{INDEX_NAME} must contain valid UTF-8 JSON.") from exc
+    _check_index(data)
+    return data
+
+
+def _read_archive(archive) -> Bundle:
+    infos = archive.infolist()
+    if len(infos) > MAX_CONDITIONS + 1:
+        raise ValueError(f"The bundle holds {len(infos)} files; a reconciliation bundle holds at most "
+                         f"{MAX_CONDITIONS + 1}.")
+    names = [info.filename for info in infos]
+    for name in names:
+        problem = _member_problem(name)
+        if problem:
+            raise ValueError(problem)
+    if len(set(names)) != len(names):
+        raise ValueError("The bundle holds two files with the same name, so it was not read.")
+    total = sum(info.file_size for info in infos)
+    if total > MAX_BUNDLE_BYTES:
+        raise ValueError(f"The bundle's files would take {total:,} bytes; at most {MAX_BUNDLE_BYTES:,} are read.")
+    encrypted = next((info.filename for info in infos if info.flag_bits & 0x1), None)
+    if encrypted:
+        raise ValueError(f"{encrypted} in the bundle is encrypted, so it was not read.")
+    if INDEX_NAME not in names:
+        raise ValueError(f"The bundle has no {INDEX_NAME}, so it is not a reconciliation bundle.")
+    index = _parse_index(_member(archive, archive.getinfo(INDEX_NAME), MAX_INDEX_BYTES))
+    expected = [INDEX_NAME] + [entry["file"] for entry in index["report"]["conditions"]]
+    unexpected = next((name for name in names if name not in expected), None)
+    if unexpected:
+        raise ValueError(f"The bundle holds an unexpected file, {unexpected!r}, so it was not read.")
+    missing = next((name for name in expected if name not in names), None)
+    if missing:
+        raise ValueError(f"The bundle is missing {missing}.")
+    return Bundle(index, tuple(_member(archive, archive.getinfo(name), predictions.MAX_RECORD_BYTES)
+                               for name in expected[1:]))
+
+
+def read_bundle(path) -> Bundle:
+    """Read a bundle in place, accepting only the expected member names and sizes."""
+    source = Path(path)
+    if source.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise ValueError(f"Reconciliation bundles must be {MAX_ARCHIVE_BYTES // 1_000_000} MB or smaller.")
+    try:
+        with zipfile.ZipFile(source) as archive:
+            return _read_archive(archive)
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"This file is not a readable ZIP bundle: {exc}") from exc
+    except (zlib.error, EOFError, NotImplementedError) as exc:
+        raise ValueError(f"The bundle could not be read: {exc}") from exc
+
+
+# Checks
+
+def _label(item, index) -> str:
+    if isinstance(item, dict):
+        if {"condition", "number"} <= item.keys():
+            return f"{item['condition']} measurement {item['number']}"
+        for field in ("id", "outcome", "condition"):
+            if isinstance(item.get(field), str):
+                return item[field]
+    return str(index + 1)
+
+
+def _skipped(path, unchecked) -> bool:
+    """Whether the walk leaves a path out: input rankings, and the reproduction of conditions not re-run here."""
+    if path[-2:] == ("sensitivity", "inputs"):
+        return True  # compared separately, with ties
+    return len(path) == 4 and path[1] == "conditions" and path[2] in unchecked and path[3] in (
+        "reproduction", "not_run_reasons")
+
+
+def _walk(stored, fresh, path, found, unchecked):
+    if _skipped(path, unchecked):
+        return
+    where = " › ".join(path)
+    if isinstance(fresh, dict):
+        if not isinstance(stored, dict):
+            found.append(f"{where}: the bundle holds {json.dumps(stored)[:80]}, not an object.")
+            return
+        for key in fresh:
+            if key not in stored:
+                found.append(f"{where}: the bundle has no {key!r}.")
+            else:
+                _walk(stored[key], fresh[key], (*path, key), found, unchecked)
+        found += [f"{where}: the bundle has an unexpected {key!r}." for key in stored if key not in fresh]
+    elif isinstance(fresh, list):
+        if not isinstance(stored, list) or len(stored) != len(fresh):
+            size = f"{len(stored)} entries" if isinstance(stored, list) else json.dumps(stored)[:80]
+            found.append(f"{where}: the bundle holds {size}, recomputed {len(fresh)} entries.")
+            return
+        for index, (old, new) in enumerate(zip(stored, fresh)):
+            _walk(old, new, (*path, _label(new, index)), found, unchecked)
+    elif type(stored) is not type(fresh) or stored != fresh:
+        found.append(f"{where}: bundle {json.dumps(stored)[:200]}, recomputed {json.dumps(fresh)[:200]}.")
+
+
+def _close(stored, fresh) -> bool:
+    """Within 3.1's reproduction tolerance of the stored value."""
+    return abs(fresh - stored) <= max(predictions.RELATIVE_TOLERANCE * abs(stored), predictions.ABSOLUTE_TOLERANCE)
+
+
+def _compare_inputs(stored, ranked, record, where) -> list[str]:
+    """Stored top inputs against a fresh ranking, with |ρ| agreeing within tolerance counted as tied."""
+    expected = min(TOP_INPUTS, len(ranked))
+    if not isinstance(stored, list) or len(stored) != expected:
+        return [f"{where}: the bundle lists {len(stored) if isinstance(stored, list) else 'no'} inputs, "
+                f"recomputed {expected}."]
+    fresh = {(score.assumption.key, score.assumption.component_id): score for score in ranked}
+    found, magnitudes, listed = [], [], set()
+    for number, entry in enumerate(stored, 1):
+        place = f"{where} › input {number}"
+        if not isinstance(entry, dict) or set(entry) != set(_INPUT_FIELDS):
+            found.append(f"{place}: the entry must have the fields {', '.join(_INPUT_FIELDS)}.")
+            continue
+        if not isinstance(entry["key"], str) or not isinstance(entry["component_id"], (str, type(None))):
+            found.append(f"{place}: the key and component ID must be text.")
+            continue
+        identity = (entry["key"], entry["component_id"])
+        score = fresh.get(identity)
+        if score is None or identity in listed:
+            found.append(f"{place}: {entry['key']} for {entry['component_id'] or 'the bay'} is not among the "
+                         "re-run's associated inputs." if score is None else f"{place}: listed twice.")
+            continue
+        listed.add(identity)
+        recomputed = _input_entry(record, score)
+        found += [f"{place} › {field}: bundle {json.dumps(entry[field])}, recomputed {json.dumps(recomputed[field])}."
+                  for field in ("label", "basis", "measurement") if entry[field] != recomputed[field]]
+        rho = entry["correlation"]
+        if not predictions._number(rho) or not _close(rho, score.correlation):
+            found.append(f"{place} › correlation: bundle {json.dumps(rho)}, recomputed {score.correlation!r}.")
+        magnitudes.append(abs(score.correlation))
+    if found:
+        return found
+    for number, (before, after) in enumerate(zip(magnitudes, magnitudes[1:]), 1):
+        if before < after and not _close(before, after):
+            found.append(f"{where}: input {number + 1} has a larger |ρ| than input {number}.")
+    smallest = min(magnitudes, default=0.0)
+    for identity, score in fresh.items():
+        if identity not in listed and abs(score.correlation) > smallest and not _close(smallest,
+                                                                                      abs(score.correlation)):
+            found.append(f"{where}: {score.assumption.label} (ρ {score.correlation:+.3f}) ranks above a listed input.")
+            break
+    return found
+
+
+def compare_results(stored, report: Report, reruns, unchecked=frozenset()) -> list[str]:
+    """Differences between stored results and a recomputed report.
+
+    Re-runs map prediction SHA-256 to Rerun. The reproduction and input rankings of the conditions whose IDs are
+    in unchecked, which were not re-run here, are not compared.
+    """
+    found = []
+    _walk(stored, report.results, ("results",), found, unchecked)
+    if not isinstance(stored, dict) or not isinstance(stored.get("outcomes"), list):
+        return found
+    for old, new in zip(stored["outcomes"], report.results["outcomes"]):
+        if not isinstance(old, dict) or old.get("outcome") != new["outcome"]:
+            continue  # the walk has reported the difference
+        old_sensitivity, sensitivity = old.get("sensitivity"), new["sensitivity"]
+        if not isinstance(old_sensitivity, dict) or sensitivity is None or sensitivity["condition"] in unchecked:
+            continue
+        where = f"results › outcomes › {new['outcome']} › sensitivity › inputs"
+        old_inputs, inputs = old_sensitivity.get("inputs"), sensitivity["inputs"]
+        if inputs is None or old_inputs is None:
+            if inputs != old_inputs:
+                found.append(f"{where}: bundle {json.dumps(old_inputs)[:200]}, recomputed {json.dumps(inputs)[:200]}.")
+            continue
+        condition = report.condition(sensitivity["condition"])
+        ranked = reruns[condition.record.prediction_sha256].sensitivity[new["outcome"]]
+        found += _compare_inputs(old_inputs, ranked, condition.record, where)
+    return found
+
+
+def bundle_conditions(bundle) -> tuple[list, list[str]]:
+    """Each bundled record parsed in index order as (condition or None), and what differs from the index."""
+    found, conditions = [], []
+    for entry, raw in zip(bundle.index["report"]["conditions"], bundle.records):
+        where = entry["id"]
+        try:
+            record = parse_record_bytes(raw)
+        except ValueError as err:
+            found.append(f"{where}: {entry['file']} does not load: {err}")
+            conditions.append(None)
+            continue
+        if not record.verified:
+            found.append(f"{where}: the record no longer verifies: {record.problems[0]}")
+        if record.prediction_sha256 != entry["prediction_sha256"]:
+            found.append(f"{where}: the record holds prediction SHA-256 {record.prediction_sha256}, but the index "
+                         f"lists {entry['prediction_sha256']}.")
+        count = len(record.measurements)
+        if count != entry["measurements"]:
+            found.append(f"{where}: the record holds {count} measurements, but the index lists "
+                         f"{entry['measurements']}, so measurements were added or removed.")
+        elif record.measurements[-1]["sha256"] != entry["last_measurement_sha256"]:
+            found.append(f"{where}: the record's last measurement differs from the one the index lists.")
+        same = _same_as([item for item in conditions if item is not None], record)
+        if same:
+            shared = "prediction" if same[1] == "prediction" else "aircraft and scenario"
+            found.append(f"{where}: the record holds the same {shared} as {same[0].id}, and Studio does not add such "
+                         "a record to a report.")
+        conditions.append(Condition(entry["id"], entry["name"], raw, record))
+    return conditions, found
+
+
+def check_bundle(bundle: Bundle, rerun=True) -> Check:
+    """Verify the records against the index and recompute every result, re-running each ensemble.
+
+    A condition re-run here that does not reproduce its record is a difference. One this Studio cannot re-run, such
+    as a record of another solver or ensemble method version, is unchecked, and so is every one when rerun is
+    False; their reproduction and input rankings are not compared. Pure Python: the panel can run it in a worker.
+    """
+    stored = bundle.index["report"]
+    found, unchecked = [], []
+    if predictions.sha256_hex(predictions.canonical_json(stored)) != bundle.index["report_sha256"]:
+        found.append(f"{INDEX_NAME} was edited after export: its report SHA-256 no longer matches.")
+    conditions, problems = bundle_conditions(bundle)
+    found += problems
+    if any(condition is None for condition in conditions):
+        return Check(None, tuple(found), ("The results were not recomputed, because a record does not load.",))
+    expected = numbered([(item.name, item.raw, item.record) for item in conditions])
+    if [item.record.prediction_sha256 for item in expected] != [item.record.prediction_sha256 for item in conditions]:
+        found.append("The conditions are not numbered in order of prediction time, as Studio numbers them.")
+    if rerun:
+        reruns = rerun_all(conditions)
+    else:
+        reruns = {item.record.prediction_sha256: Rerun("not checked", "The ensembles were not re-run.")
+                  for item in conditions}
+        unchecked.append("The ensembles were not re-run, so reproduction and input rankings are not checked.")
+    skipped = set()
+    for item in conditions:
+        outcome = reruns[item.record.prediction_sha256]
+        if outcome.status in ("not run", "not checked"):
+            skipped.add(item.id)
+        if outcome.status == "not run":
+            unchecked.append(f"{item.id}'s ensemble cannot be re-run here, so its reproduction and input rankings "
+                             f"are not checked. {' '.join(outcome.reasons)}")
+        elif outcome.status == "not reproduced":
+            found.append(f"{item.id}: re-running its ensemble does not reproduce the record. {outcome.message}")
+    report = build_report(stored["title"], conditions, stored["text"], reruns)
+    found += compare_results(stored["results"], report, reruns, skipped)
+    shown = {entry["outcome"] for entry in report.results["outcomes"]}
+    found += [f"The report text names {_lower(OUTCOMES[key][0])}, which has no counted measurement."
+              for key in stored["text"] if key not in shown]
+    if any(entry != report.text.get(key) for key, entry in stored["text"].items() if key in shown):
+        found.append("The report text is not stored as Studio stores it: stripped, and only where written.")
+    return Check(report, tuple(found), tuple(unchecked))
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m aerostudio.reconciliation",
+        description="Check a reconciliation bundle: verify its records and recompute every number in its report.",
+        epilog=EXIT_STATUS)
+    parser.add_argument("bundle", type=Path, help="a reconciliation bundle (.zip) exported by Studio")
+    args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")  # a console that cannot show a character prints "?"
+    try:
+        bundle = read_bundle(args.bundle)
+    except (OSError, ValueError) as err:
+        print(f"Cannot read {args.bundle}: {err}", file=sys.stderr)
+        return 2
+    try:
+        check = check_bundle(bundle)
+    except (ValueError, TypeError, KeyError, RecursionError) as err:  # content no check anticipates: no traceback
+        print(f"Cannot check {args.bundle}: {err}", file=sys.stderr)
+        return 2
+    print(f"Reconciliation bundle {args.bundle}")
+    print(f"Report SHA-256 {predictions.sha256_hex(predictions.canonical_json(bundle.index['report']))}")
+    print("Compare it with the SHA-256 printed on the report that was handed in.")
+    if check.report is not None:
+        print()
+        print("\n".join(summary_lines(check.report)))
+    print()
+    if check.differences:
+        print(f"Differences ({len(check.differences)}):")
+        print("\n".join(f"  - {line}" for line in check.differences))
+    for line in check.unchecked:
+        print(f"Not checked: {line}")
+    if check.exit_code == 0:
+        print("Everything matches: every record verifies, and every number matches a recomputation from the "
+              "records, including the re-run ensembles.")
+    elif check.exit_code == 2:
+        print("Nothing checked differs, but the check is incomplete: see what was not checked above.")
+    return check.exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
