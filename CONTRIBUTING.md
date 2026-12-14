@@ -46,6 +46,10 @@ python tests/startup_smoke.py
 
 A separate workflow, Check Studio on macOS (`.github/workflows/macos.yml`), runs the same test suite on macOS with Python 3.12 and Qt's offscreen platform. It has no push trigger: start it by hand from the repository's Actions tab (choose the workflow, then Run workflow), for example before a release. On a private repository, macOS runners use ten times as many minutes as Linux runners.
 
+### Installing with pip
+
+`pyproject.toml` (setuptools, version from `aerostudio.__version__`) makes the repository installable: `python -m pip install -e .` installs Studio and its dependencies, with lower bounds, and adds a `aerosystems-studio` launcher that runs `aerostudio.__main__:main`. `requirements.txt` stays the pinned set that CI installs. Keep the two in step: `tests/test_packaging.py` checks that they name the same packages and that each pin satisfies its lower bound. The package data globs cover `aerostudio/data/**` and `aerostudio/assets/**`. The licence is all rights reserved (`LICENSE`), so there is no open-source classifier.
+
 ### README screenshots
 
 The two README images, `docs/airfoil-lab.png` and `docs/cessna-replay.png`, are rendered from the real Studio window on Qt's offscreen platform, not captured by hand. From the repository root with the project environment active, run `python tools/screenshots.py`. It writes both files to `docs/`, 1440 pixels wide (the replay is taller, so its altitude chart fits), and prints the UI font it used. `--out DIR` changes the folder, `--only NAME` renders one image, and `--font-dir DIR` sets `QT_QPA_FONTDIR`, the font folder that Qt's offscreen platform reads on Windows (by default the Windows fonts; Linux finds fonts through fontconfig). A local run uses your machine's fonts, and the script refuses to render if no font is available. The Windows job of the Check Studio workflow also renders the images and uploads them as the `readme-screenshots-windows` artifact (kept for 14 days), which shows Segoe UI, the font Windows users see. Download that artifact, copy the PNGs into `docs/` and commit them. Check that the alt text in `README.md` still describes each image.

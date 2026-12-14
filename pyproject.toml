@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aerosystems-studio"
+dynamic = ["version"]  # aerostudio.__version__, the version that Help and the crash log report
+description = "AeroSystems Studio: a desktop evidence workbench for civilian aircraft systems teaching (predict, test, reconcile)."
+readme = "README.md"
+requires-python = ">=3.12"
+# Lower bounds are the minor versions that requirements.txt pins and CI tests; requirements.txt stays the pinned set.
+dependencies = [
+    "PySide6-Essentials>=6.12",
+    "jsbsim>=1.3",
+    "numpy>=2.5",
+]
+license = "LicenseRef-Proprietary"  # all rights reserved: see LICENSE
+license-files = ["LICENSE"]
+
+[project.gui-scripts]
+aerosystems-studio = "aerostudio.__main__:main"
+
+[tool.setuptools]
+packages = ["aerostudio"]
+
+[tool.setuptools.dynamic]
+version = {attr = "aerostudio.__version__"}
+
+[tool.setuptools.package-data]
+aerostudio = ["data/**/*", "assets/**/*"]
