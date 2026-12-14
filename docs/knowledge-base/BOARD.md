@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Importer robustness: fuzz every file reader (CSV, GPX, ULog, DataFlash, AVL and VSPAERO, project, survey scenario, battery lab CSV and run, study bundle) with mutated samples; each malformed file must give a plain refusal, never a crash, hang or runaway memory | `orchestrator` | `main` | New `tests/test_fuzz_readers.py`; fixes in `measured_data.py`, `measured_import.py`, `flight_logs.py`, `stability_import.py`, `model.py` (loading only), `survey.py` (scenario loading only), `measured_battery.py`, `studies.py` (bundle reading only) | in progress | 2026-12-14 |
 | Review fix M-1: the flight-log comparison assigns fixes to lines by flight sequence and direction, not position alone, and compares like with like | `orchestrator` | `main` | `survey_mission.py`, `tests/test_survey_mission.py`, `docs/survey-missions.md` | in progress | 2026-12-14 |
 | Review fixes E-1 to E-3 in the endurance chain: the momentum-theory limit on propeller efficiency, the controller loss counted twice after a thrust-stand fit, invalid wing inputs refused as inputs | `orchestrator` | `main` | `endurance.py`, `endurance_panel.py`, `tests/test_endurance.py`, `docs/endurance.md` | waiting for the fuzzing row to release `endurance.py` | 2026-12-14 |
 
@@ -54,6 +53,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Importer robustness: fuzz every file reader (CSV, GPX, ULog, DataFlash, AVL and VSPAERO, XFOIL and XFLR5 polars, UIUC propellers, project, survey scenario, battery lab CSV and run, study bundle, grader assignment, roster and bundle) with mutated samples; each malformed file gives a plain refusal, never a crash, hang or runaway memory | `orchestrator` | 9667638, e0fa4d9, 2b583ac, f138ef5, e08637b, 7e664a8, 3c5139a | 2026-12-14 |
 | Reconciliation report (3.3): the Qt-free core and headless check, then the Reconciliation workspace with predicted-versus-measured charts, the rubric table, HTML, PDF and bundle export, the unsaved-report prompt and its guide | `stabilisation` | 499fb55..d2c2673, 7055472, 10e17ed | 2026-12-14 |
 | Design-loop follow-ups (4.1 with 4.3 and 3.2): the wing study and the endurance chain can use an imported XFOIL or XFLR5 polar instead of the tunnel data, labelled computed; the endurance chain's motor and static propeller point can be fitted to a thrust-stand CSV, labelled measured | `orchestrator` | f7aabc9, ec9b9c3 | 2026-12-14 |
 | Sync the `docs/review-2026-12.md` table with the roadmap's review log: SHELL-08 and SHELL-11 statuses, SC-02 wording and the missing SHAs | `orchestrator` | a28017b | 2026-12-14 |
