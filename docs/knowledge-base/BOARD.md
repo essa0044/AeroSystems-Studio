@@ -29,6 +29,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | 5.3 start: Survey flight exports its mission as a QGroundControl `.plan` and the steady wind as ArduPilot SITL parameters | `orchestrator` | `main` | new `mission_export.py`, `survey_panel.py` (the mission section's export control only), `measured_import.py` (an inverse of `east_north` only), `tests/test_mission_export.py`, `tests/test_survey_panel.py`, `docs/survey-missions.md` | in progress | 2026-12-14 |
 
 
+| 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
+
 ## Up next (unclaimed)
 
 These are the review findings and gaps that do not overlap the active claims, in priority order. The team's own ordered list stays in [next steps](../next-steps.md#next-tasks-in-order). File anchors are in the [index](INDEX.md) and the cards.
