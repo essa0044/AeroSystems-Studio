@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| SHELL-18 Windows source launcher and 1.7 local extracted-package verification | `sol-terra-validation` | `main` | `Launch Studio.cmd`, launcher tests and Windows download guide | in progress | 2026-12-14 |
 | 3.4 public measurements and independent held-out checks, including a second UIUC section | `sol-terra-validation` | `main` | `aero_lab.py` (section hold-out), dataset checks, registry, data guides and tests | in progress | 2026-12-14 |
 | 5.1 headless run, compare and evidence for the civilian systems lab, through a CLI and local MCP server | `sol-terra-validation` | `main` | new `lab_api.py`, `lab_mcp.py`, their tests and guide | in progress | 2026-12-14 |
 | Shell batch after 3.3: SHELL-08 one resource resolver for guides and examples in a source checkout, the Windows build and an installed wheel; **Open project** asks about unsaved changes before it reads the chosen file; the coverage floor raised to 94% | `orchestrator` | `main` | `guides.py`, `window.py`, a new resource module, `pyproject.toml`, `tools/windows/studio.spec`, `.coveragerc`, `tests/test_project_dialogs.py`, `tests/test_help_menu.py`, `tests/test_packaging.py` | in progress | 2026-12-14 |
