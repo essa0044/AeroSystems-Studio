@@ -1,5 +1,6 @@
 import csv
 import json
+import math
 import os
 import unittest
 from pathlib import Path
@@ -8,14 +9,16 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import numpy as np
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
 from aerostudio import __version__
 from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES, model_parameters
-from aerostudio.survey_panel import BAND_EDGE, BAND_FILL, CHART_BACKGROUND, SurveyPanel
+from aerostudio.survey_mission import INPUT_RANGES, read_legs_csv
+from aerostudio.survey_panel import BAND_EDGE, BAND_FILL, CHART_BACKGROUND, MISSION_GAP, SurveyPanel
 from aerostudio.theme import sized_font
 
 
@@ -557,3 +560,116 @@ class SurveyPanelTests(unittest.TestCase):
         self.assertEqual(len(rows[0]), 11)
         self.assertTrue(all(len(row) == 11 for row in rows))
         self.assertIn("Exported comparison.csv", p.file_status.text())
+
+
+class MissionPanelTests(unittest.TestCase):
+    """The Survey mission section of the Survey flight workspace (roadmap item 4.4)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.panel = SurveyPanel()
+        self.panel.resize(670, 470)
+        self.panel.show()
+        self.app.processEvents()
+        self.mission = self.panel.mission
+        for name, value in (("area_width_m", 600.0), ("area_length_m", 400.0), ("height_above_ground_m", 150.0),
+                            ("airspeed_mps", 22.0)):
+            self.mission.inputs[name].setValue(value)
+
+    def tearDown(self):
+        self.panel.close()
+        self.panel.deleteLater()
+        self.app.processEvents()
+
+    def gap_pixels(self):
+        image = self.mission.map.image.convertToFormat(QImage.Format.Format_RGBA8888)
+        rows = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.bytesPerLine())
+        pixels = rows[:, :4 * image.width()].reshape(image.height(), image.width(), 4)
+        return (pixels == MISSION_GAP).all(axis=2)
+
+    def test_panel_flies_a_mission_and_shows_its_summary(self):
+        m = self.mission
+        self.assertIn("Footprint 173.2 m", m.plan_text.text())
+        self.assertIn("skip", m.plan_text.text())
+        self.assertFalse(m.export_button.isEnabled())
+        m.fly_button.click()
+        result = m.result
+        self.assertEqual(result.plan.case, m.mission_case())
+        self.assertEqual(result.plan.case.wind, "Steady crosswind")
+        self.assertEqual(result.coverage.coverage_percent, 100.0)
+        self.assertIn("Coverage 100.0 %  ·  no gaps", m.summary.text())
+        self.assertIn(f"{result.total_energy_wh:.1f} Wh", m.summary.text())
+        self.assertEqual(m.legs_table.rowCount(), len(result.legs) + 1)
+        self.assertEqual(m.legs_table.item(len(result.legs), 0).text(), "Total")
+        self.assertEqual(m.legs_table.item(len(result.legs), 8).text(), f"{result.total_energy_wh:.2f}")
+        headers = [m.legs_table.horizontalHeaderItem(c).text() for c in range(m.legs_table.columnCount())]
+        self.assertTrue(all(header.endswith(")") for header in headers[4:]))
+        self.assertIsNotNone(m.map.image)
+        m.map.grab()  # paints the plan view with its coverage and flown tracks
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "legs.csv"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                m.export_button.click()
+            self.assertEqual(read_legs_csv(path.read_text(encoding="utf-8")), result.legs)
+            self.assertIn("Exported legs.csv", m.file_status.text())
+        # A changed input replans and clears the flight.
+        m.inputs["strategy"].setCurrentText("Heading hold")
+        self.assertIsNone(m.result)
+        self.assertFalse(m.export_button.isEnabled())
+        self.assertEqual(m.legs_table.rowCount(), 0)
+        self.assertIn("Fly mission", m.summary.text())
+        m.fly_button.click()
+        coverage = m.result.coverage
+        self.assertLess(coverage.coverage_percent, 100.0)
+        self.assertIn(f"Coverage {math.floor(coverage.coverage_percent * 10) / 10:.1f} %", m.summary.text())
+        self.assertIn(f"gaps {coverage.gap_area_m2:,.0f} m², largest {coverage.largest_gap_m2:,.0f} m²",
+                      m.summary.text())
+
+    def test_the_plan_view_highlights_gaps_and_can_show_the_whole_flight(self):
+        m = self.mission
+        m.fly_button.click()
+        self.assertFalse(self.gap_pixels().any())
+        area = m.map.extent()
+        m.whole.setChecked(True)
+        whole = m.map.extent()
+        run_in = m.result.plan.run_in_m
+        self.assertLess(whole[2], area[2] - run_in)
+        self.assertGreater(whole[3], area[3] + run_in)
+        m.map.grab()
+        m.inputs["strategy"].setCurrentText("Heading hold")
+        m.fly_button.click()
+        m.map.grab()
+        gaps = self.gap_pixels()
+        self.assertTrue(gaps.any())
+        # A block of cells with any gap shows as gap, so gaps never shrink on a small map.
+        self.assertGreaterEqual(gaps.mean(), (100 - m.result.coverage.coverage_percent) / 100 - 0.02)
+
+    def test_mission_inputs_share_the_model_limits(self):
+        for name, _, low, high, _ in INPUT_RANGES:
+            with self.subTest(name=name):
+                control = self.mission.inputs[name]
+                self.assertEqual((control.minimum(), control.maximum()), (low, high))
+        self.assertEqual(self.mission.inputs["line_heading_deg"].maximum(), 359.9)
+        self.mission.inputs["sidelap_percent"].setValue(150.0)
+        self.assertEqual(self.mission.mission_case().sidelap_percent, 90.0)
+
+    def test_an_impossible_plan_explains_itself(self):
+        m = self.mission
+        m.inputs["height_above_ground_m"].setValue(20.0)
+        m.inputs["area_width_m"].setValue(2000.0)
+        m.inputs["sidelap_percent"].setValue(80.0)
+        self.assertIn("This mission cannot be planned. This plan needs", m.plan_text.text())
+        self.assertIn("lines", m.plan_text.text())
+        self.assertFalse(m.fly_button.isEnabled())
+        m.map.grab()
+        m.inputs["height_above_ground_m"].setValue(150.0)  # 54 lines 34.6 m apart
+        self.assertTrue(m.fly_button.isEnabled())
+        self.assertIn("54 lines", m.plan_text.text())
+
+    def test_mission_controls_fit_the_narrowest_page(self):
+        content = self.panel.findChild(QScrollArea).widget()
+        self.app.processEvents()
+        self.assertLessEqual(content.minimumSizeHint().width(), 675)

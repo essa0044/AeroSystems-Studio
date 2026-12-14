@@ -190,25 +190,42 @@ def _crab_angle(wind_east, airspeed):
     return asin(-wind_east / airspeed)
 
 
-def _motion(case, t, east_m, response_heading, lane_east_m=0.0):
-    wind_east, wind_north = _wind(case.wind, t, east_m)
+def wind_mps(preset, time_s, east_m):
+    """Wind of a field toward east and north in m/s, at a time in s and an east position in m."""
+    return _wind(preset, time_s, east_m)
+
+
+def lane_velocity(strategy, airspeed_mps, wind_cross_mps, wind_along_mps, cross_track_m, response_heading):
+    """Ground velocity and heading of one steering strategy on a lane, in the lane's own frame.
+
+    The frame is the module's northbound lane: along the lane is "north" and cross-track
+    is to the right of travel ("east"). Wind components point toward those axes, the
+    cross-track error is positive to the right and headings are in radians from the lane
+    direction, clockwise. Returns (cross speed, along speed, heading rate, heading).
+    survey_mission flies lanes in any direction through this function.
+    """
     heading_rate = 0.0
-    if case.strategy == "Heading hold":
+    if strategy == "Heading hold":
         heading = 0.0
-    elif case.strategy == "Wind correction":
-        heading = _crab_angle(wind_east, case.airspeed_mps)
-    elif case.strategy == "Gradual wind correction":
+    elif strategy == "Wind correction":
+        heading = _crab_angle(wind_cross_mps, airspeed_mps)
+    elif strategy == "Gradual wind correction":
         heading = response_heading
-        heading_rate = (_crab_angle(wind_east, case.airspeed_mps) - heading) / HEADING_RESPONSE_S
+        heading_rate = (_crab_angle(wind_cross_mps, airspeed_mps) - heading) / HEADING_RESPONSE_S
     else:
         heading = response_heading
-        command = (_crab_angle(wind_east, case.airspeed_mps)
-                   + atan2(-(east_m - lane_east_m), LINE_LOOKAHEAD_M))
+        command = _crab_angle(wind_cross_mps, airspeed_mps) + atan2(-cross_track_m, LINE_LOOKAHEAD_M)
         limit = radians(MAX_TURN_RATE_DEG_S)
         heading_rate = max(-limit, min(limit, (command - heading) / HEADING_RESPONSE_S))
-    east_speed = 0.0 if case.strategy == "Wind correction" else case.airspeed_mps * sin(heading) + wind_east
-    north_speed = case.airspeed_mps * cos(heading) + wind_north
-    return east_speed, north_speed, heading_rate, heading, wind_east, wind_north
+    cross_speed = 0.0 if strategy == "Wind correction" else airspeed_mps * sin(heading) + wind_cross_mps
+    along_speed = airspeed_mps * cos(heading) + wind_along_mps
+    return cross_speed, along_speed, heading_rate, heading
+
+
+def _motion(case, t, east_m, response_heading, lane_east_m=0.0):
+    wind_east, wind_north = _wind(case.wind, t, east_m)
+    return (*lane_velocity(case.strategy, case.airspeed_mps, wind_east, wind_north, east_m - lane_east_m,
+                           response_heading), wind_east, wind_north)
 
 
 def _substeps(case, t, state, first, lane_east_m):

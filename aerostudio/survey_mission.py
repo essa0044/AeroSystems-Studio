@@ -1,0 +1,603 @@
+"""Lawnmower survey missions over a rectangular area: plan, fly, coverage and energy (roadmap item 4.4).
+
+Frames. survey.py's flat frame (east and north in metres, wind toward east and north) holds the
+area with its centre at the origin. The mission frame measures "across" from the area's left edge,
+facing the line heading, and "along" from its start edge. Headings in the mission frame are
+clockwise from the line heading, as true headings are clockwise from north.
+
+Plan. The camera's cross-track footprint on flat ground is F = 2 h tan(FOV / 2). Lines are
+s = F (1 - sidelap) apart and centred across the area, so the outer swaths reach both edges. A
+coordinated turn at the bank limit has radius R = V^2 / (g tan(phi_max)). Every line runs past the
+area by a capture margin of F / 2, where the camera still records so that a crabbed footprint still
+reaches the edge, and by a run-in of RUN_IN_S = 20 s at the airspeed more with the camera off, so the
+steering can settle after a turn. Linearised, line tracking's error decays inside an envelope
+exp(-t / 2 tau) with tau = HEADING_RESPONSE_S = 8 s at any airspeed, so 20 s leaves under 30 % of the
+drift a turn left. The run-in is a teaching assumption, like survey.py's steering constants.
+- s >= 2R: the lines are flown in order and neighbours are joined by U-turns (a lawnmower).
+- s < 2R: the lines are flown out of order, k = ceil(2R / s) apart, so every turn spans at least
+  2R (a skip pattern): ascending passes over every k-th line when there are 3k - 1 lines or more,
+  or a racetrack that alternates between the two halves of the area for 2k to 3k - 2 lines.
+- Fewer than 2k lines: no order keeps every turn 2R wide. The lines are flown in order and joined
+  by bulb turns: away from the next line by alpha, back through 180 deg + 2 alpha and away by alpha
+  again, all at radius R, with cos(alpha) = (D + 2R) / 4R for lines D apart.
+A U-turn spanning D >= 2R is a quarter circle, a straight of D - 2R and a quarter circle.
+
+Fly. Each line is flown with a survey.py steering strategy in a survey.py wind field through
+survey.lane_velocity() in the line's own frame, with survey.py's one-second Heun step and 0.25 s
+substeps for line tracking. The aircraft enters each line where the turn left it, heading along
+the line. Turns are flown at the bank limit in the air mass: heading and air-relative position
+follow exact circles, and the wind's drift is added with 0.25 s Heun steps, which gives a
+trochoidal ground track in wind. The straight part of a turn holds its heading. The camera records
+only on lines, between the capture margins. Its footprint is a segment of width F across the
+aircraft's heading, centred below it: the camera is stabilised in roll and pitch but fixed in yaw,
+so a crab angle turns the footprint against the track.
+
+Coverage. The area is rasterised into square cells of 1 m or F / 20, whichever is smaller; a large
+area takes larger cells to stay within MAX_CELLS, up to F / 10. A cell is covered when
+its centre lies inside the region its footprint sweeps along a captured line. Gaps are the
+uncovered cells; the largest gap is the largest 4-connected group of them. Achieved sidelap
+compares neighbouring swaths row by row: their overlap across the lines over F, negative where
+they leave a gap.
+
+Energy. E = P t. Lines and the straight part of a turn use the cruise power. Arcs at the bank limit
+use P = P_cruise (1 + k_i (n^2 - 1)) with n = 1 / cos(phi_max): at the same airspeed the induced
+drag, a share k_i of the cruise drag, grows with n^2. Cruise power and k_i are assumptions entered
+by the user, not data of a particular aircraft.
+"""
+
+import csv
+import io
+from dataclasses import dataclass, field, fields
+from math import acos, ceil, cos, degrees, fsum, hypot, isfinite, pi, radians, sin, sqrt, tan
+
+import numpy as np
+
+from .survey import (
+    LINE_TRACKING_STEP_S,
+    STEP_S,
+    STRATEGIES,
+    WIND_PEAK_EAST_MPS,
+    WINDS,
+    SurveySample,
+    SurveyTrack,
+    lane_metrics,
+    lane_velocity,
+    wind_mps,
+)
+
+G_MPS2 = 9.80665  # standard gravity
+RUN_IN_S = 20.0  # camera-off approach to each line, in s at the airspeed: 2.5 heading time constants (assumed)
+TURN_STEP_S = LINE_TRACKING_STEP_S
+MAX_LINES = 60
+MAX_CELLS = 4_000_000
+EDGE_TOLERANCE_M = 1e-6  # a cell centre this close outside a swath edge still counts as covered
+LEG_COLUMNS = ("leg_number", "kind", "line_number", "direction", "heading_deg", "ground_speed_mps",
+               "ground_distance_m", "time_s", "mean_power_w", "energy_wh", "peak_cross_track_m")
+
+
+@dataclass(frozen=True)
+class MissionCase:
+    area_width_m: float = 800.0
+    area_length_m: float = 1000.0
+    line_heading_deg: float = 0.0  # true heading of the first line; lines alternate with the reciprocal
+    height_above_ground_m: float = 200.0
+    cross_track_fov_deg: float = 60.0
+    sidelap_percent: float = 30.0
+    airspeed_mps: float = 25.0  # true airspeed
+    max_bank_deg: float = 30.0
+    wind: str = "Steady crosswind"
+    strategy: str = "Line tracking"  # steering on lines
+    cruise_power_w: float = 600.0  # assumed
+    induced_drag_fraction: float = 0.4  # k_i: induced share of cruise drag, assumed
+
+
+@dataclass(frozen=True)
+class PlannedLine:
+    number: int  # 1 is nearest the area's left edge, facing the line heading
+    across_m: float  # centre line from the left edge
+    outbound: bool  # flown along the line heading; otherwise along its reciprocal
+    heading_deg: float  # true heading flown
+
+
+@dataclass(frozen=True)
+class PlannedTurn:
+    from_line: int
+    to_line: int
+    kind: str  # "U-turn" or "Bulb turn"
+    side: str  # "right" or "left": the side of the next line
+    span_m: float  # distance across the lines between the two lines
+    radius_m: float
+    segments: tuple  # ("arc", side +1/-1, end heading from the line heading in rad) or ("straight", 0, length m)
+
+
+@dataclass(frozen=True)
+class MissionPlan:
+    case: MissionCase
+    footprint_m: float
+    spacing_m: float
+    turn_radius_m: float
+    load_factor: float  # n = 1 / cos(bank) in the turns
+    turn_power_w: float
+    skip: int  # k: lines between consecutive flown lines, 1 in a lawnmower
+    pattern: str
+    run_in_m: float
+    capture_margin_m: float
+    line_length_m: float  # each line from its run-in to its run-out
+    lines: tuple[PlannedLine, ...]  # in flight order
+    turns: tuple[PlannedTurn, ...]
+
+
+@dataclass(frozen=True)
+class MissionLeg:
+    leg_number: int
+    kind: str  # "Line" or "Turn"
+    line_number: int  # the line flown, or the line a turn leads to
+    direction: str  # a line's heading, such as "090°", or the turn, such as "U-turn right"
+    heading_deg: float  # heading flown on a line, or at the end of a turn
+    ground_speed_mps: float  # mean over the leg
+    ground_distance_m: float
+    time_s: float
+    mean_power_w: float
+    energy_wh: float
+    peak_cross_track_m: float | None  # lines only
+
+
+@dataclass(frozen=True)
+class FlownPath:
+    kind: str  # "Line" or "Turn"
+    line_number: int
+    points: tuple  # (across m, along m) ground positions in the mission frame
+    captured: tuple = ()  # the camera's part of a line, as points
+
+
+@dataclass(frozen=True)
+class Coverage:
+    cell_across_m: float
+    cell_along_m: float
+    coverage_percent: float
+    gap_area_m2: float
+    largest_gap_m2: float
+    sidelap_min_percent: float | None  # None with a single line
+    sidelap_mean_percent: float | None
+    covered: np.ndarray = field(compare=False, repr=False)  # rows from the start edge, columns from the left
+
+
+@dataclass(frozen=True)
+class MissionResult:
+    plan: MissionPlan
+    legs: tuple[MissionLeg, ...]
+    paths: tuple[FlownPath, ...]
+    line_tracks: tuple[SurveyTrack, ...]  # each line in its own frame, as survey.py's northbound lane
+    coverage: Coverage
+    total_time_s: float
+    total_distance_m: float
+    total_energy_wh: float
+    line_energy_wh: float
+    turn_energy_wh: float
+
+
+def footprint_width_m(height_m, fov_deg):
+    """Cross-track footprint of a nadir camera over flat ground, in m."""
+    return 2 * height_m * tan(radians(fov_deg) / 2)
+
+
+def turn_radius_m(airspeed_mps, bank_deg):
+    """Radius of a coordinated level turn in the air mass, in m."""
+    return airspeed_mps ** 2 / (G_MPS2 * tan(radians(bank_deg)))
+
+
+def turn_power_w(cruise_power_w, induced_drag_fraction, bank_deg):
+    """Power in a level turn at the cruise airspeed: the induced drag grows with n^2."""
+    n = 1 / cos(radians(bank_deg))
+    return cruise_power_w * (1 + induced_drag_fraction * (n * n - 1))
+
+
+INPUT_RANGES = (  # MissionCase field, label, low, high, unit; the panel's spin boxes use the same limits
+    ("area_width_m", "Area width", 50.0, 2000.0, "m"),
+    ("area_length_m", "Area length", 50.0, 3000.0, "m"),
+    ("height_above_ground_m", "Height above ground", 10.0, 3000.0, "m"),
+    ("cross_track_fov_deg", "The camera's cross-track field of view", 5.0, 140.0, "degrees"),
+    ("sidelap_percent", "Sidelap", 0.0, 90.0, "%"),
+    ("airspeed_mps", "True airspeed", 15.0, 75.0, "m/s"),
+    ("max_bank_deg", "The maximum bank angle", 10.0, 60.0, "degrees"),
+    ("cruise_power_w", "Cruise power", 10.0, 500_000.0, "W"),
+    ("induced_drag_fraction", "The induced-drag share k_i", 0.0, 1.0, ""),
+)
+
+
+def _validate(case):
+    if not isinstance(case, MissionCase):
+        raise ValueError("Expected a survey mission case.")
+    numbers = [(name, label) for name, label, *_ in INPUT_RANGES] + [("line_heading_deg", "Line heading")]
+    for name, label in numbers:
+        value = getattr(case, name)
+        if type(value) not in (int, float) or not isfinite(value):
+            raise ValueError(f"{label} must be a number.")
+    for name, label, low, high, unit in INPUT_RANGES:
+        if not low <= getattr(case, name) <= high:
+            raise ValueError(f"{label} must be between {low:,g} and {high:,g}{' ' + unit if unit else ''}.")
+    if not 0 <= case.line_heading_deg < 360:
+        raise ValueError("Line heading must be at least 0 and below 360 degrees true.")
+    if case.wind not in WINDS:
+        raise ValueError(f"Unknown wind field: {case.wind!r}.")
+    if case.strategy not in STRATEGIES:
+        raise ValueError(f"Unknown steering strategy: {case.strategy!r}.")
+    peak = WIND_PEAK_EAST_MPS[case.wind]
+    if peak >= case.airspeed_mps:
+        raise ValueError(f"The {case.wind.lower()} reaches {peak:g} m/s, which is not below the airspeed.")
+
+
+def _cell_m(width_m, length_m, footprint_m):
+    """Side of a coverage cell in m: 1 m or F / 20, or larger for a large area so it needs at most MAX_CELLS."""
+    return max(min(1.0, footprint_m / 20), sqrt(width_m * length_m / MAX_CELLS))
+
+
+def _order(n, k):
+    """Flight order of n lines numbered across the area, with consecutive lines at least k apart."""
+    if n == 1:
+        return list(range(n)), "one line"
+    if k == 1:
+        return list(range(n)), "lawnmower in order"
+    if n >= 3 * k - 1:
+        return [i for start in range(k) for i in range(start, n, k)], f"skip pattern, every {k} lines"
+    if n >= 2 * k:
+        half = (n + 1) // 2
+        if n % 2 == 0:
+            order = [i for j in range(half) for i in (half - 1 - j, 2 * half - 1 - j)]
+        else:
+            order = [i for j in range(half - 1) for i in (j, half + j)] + [half - 1]
+        return order, "racetrack skip pattern"
+    return list(range(n)), "too few lines to skip, bulb turns"
+
+
+def _turn(radius, span, side):
+    """Segments of a turn to a line `span` m away on `side` (+1 right, -1 left), radius `radius`."""
+    if span >= 2 * radius * (1 - 1e-12):
+        return "U-turn", (("arc", side, side * pi / 2), ("straight", 0, max(0.0, span - 2 * radius)),
+                          ("arc", side, side * pi))
+    alpha = acos((span + 2 * radius) / (4 * radius))
+    return "Bulb turn", (("arc", -side, -side * alpha), ("arc", side, side * (pi + alpha)), ("arc", -side, side * pi))
+
+
+def plan_mission(case: MissionCase) -> MissionPlan:
+    _validate(case)
+    footprint = footprint_width_m(case.height_above_ground_m, case.cross_track_fov_deg)
+    spacing = footprint * (1 - case.sidelap_percent / 100)
+    radius = turn_radius_m(case.airspeed_mps, case.max_bank_deg)
+    width, length = case.area_width_m, case.area_length_m
+    count = 1 if width <= footprint else ceil((width - footprint) / spacing - 1e-9) + 1
+    if count > MAX_LINES:
+        raise ValueError(
+            f"This plan needs {count} lines; the limit is {MAX_LINES}. Fly higher, widen the field of view, "
+            "lower the sidelap or narrow the area.")
+    cell = _cell_m(width, length, footprint)
+    if cell > footprint / 10:
+        raise ValueError(
+            f"The {footprint:.1f} m footprint is too narrow to map coverage over this area: the coverage grid "
+            f"would need cells of {cell:.2f} m, more than a tenth of the footprint. Fly higher, widen the field "
+            "of view or use a smaller area.")
+    first = (width - (count - 1) * spacing) / 2
+    skip = 1 if spacing >= 2 * radius * (1 - 1e-12) else ceil(2 * radius / spacing - 1e-9)
+    order, pattern = _order(count, skip)
+    lines = tuple(
+        PlannedLine(i + 1, first + i * spacing, outbound=position % 2 == 0,
+                    heading_deg=(case.line_heading_deg + (0.0 if position % 2 == 0 else 180.0)) % 360)
+        for position, i in enumerate(order))
+    turns = []
+    for a, b in zip(lines, lines[1:]):
+        offset = (b.across_m - a.across_m) * (1 if a.outbound else -1)  # positive: to the right of travel
+        side = 1 if offset > 0 else -1
+        kind, segments = _turn(radius, abs(offset), side)
+        turns.append(PlannedTurn(a.number, b.number, kind, "right" if side > 0 else "left", abs(offset), radius,
+                                 segments))
+    margin, run_in = footprint / 2, RUN_IN_S * case.airspeed_mps
+    return MissionPlan(case, footprint, spacing, radius, 1 / cos(radians(case.max_bank_deg)),
+                       turn_power_w(case.cruise_power_w, case.induced_drag_fraction, case.max_bank_deg),
+                       skip, pattern, run_in, margin, length + 2 * (margin + run_in), lines, tuple(turns))
+
+
+def _line_frame(plan, line):
+    """Sign, start along the area, east of the start, and the line's right and along unit vectors (east, north)."""
+    case = plan.case
+    psi = radians(case.line_heading_deg)
+    ce, se = cos(psi), sin(psi)
+    sign = 1.0 if line.outbound else -1.0
+    reach = plan.capture_margin_m + plan.run_in_m
+    start = -reach if line.outbound else case.area_length_m + reach
+    east0 = (line.across_m - case.area_width_m / 2) * ce + (start - case.area_length_m / 2) * se
+    return sign, start, east0, (sign * ce, -sign * se), (sign * se, sign * ce)
+
+
+def _substeps(motion, t, state, first):
+    """Line tracking over one sample interval with Heun substeps, as survey._substeps."""
+    dt = LINE_TRACKING_STEP_S
+    x, y, d = state
+    vx, vy, dd = first
+    increments = ([], [], [])
+    for k in range(round(STEP_S / dt)):
+        if k:
+            vx, vy, dd, *_ = motion(t + k * dt, x, y, d)
+        nvx, nvy, ndd, *_ = motion(t + (k + 1) * dt, x + dt * vx, y + dt * vy, d + dt * dd)
+        steps = (0.5 * (vx + nvx) * dt, 0.5 * (vy + nvy) * dt, 0.5 * (dd + ndd) * dt)
+        x, y, d = x + steps[0], y + steps[1], d + steps[2]
+        for collected, step in zip(increments, steps):
+            collected.append(step)
+    return tuple(start + fsum(collected) for start, collected in zip(state, increments))
+
+
+def _fly_line(plan, frame, x, y, t):
+    """Samples of one line in its own frame from (x, y) at time t until it reaches the run-out end."""
+    case = plan.case
+    _, _, east0, right, along = frame
+    end = plan.line_length_m
+
+    def motion(time, cross, ahead, heading):
+        wind_east, wind_north = wind_mps(case.wind, time, east0 + cross * right[0] + ahead * along[0])
+        wind_x = wind_east * right[0] + wind_north * right[1]
+        wind_y = wind_east * along[0] + wind_north * along[1]
+        return (*lane_velocity(case.strategy, case.airspeed_mps, wind_x, wind_y, cross, heading), wind_x, wind_y)
+
+    samples, headings = [], []
+
+    def record(time, cross, ahead, response):
+        vx, vy, dd, heading, wind_x, wind_y = motion(time, cross, ahead, response)
+        samples.append(SurveySample(time, cross, ahead, degrees(heading) % 360, wind_x, wind_y, case.airspeed_mps,
+                                    hypot(vx, vy), cross))
+        headings.append(heading)
+        return vx, vy, dd
+
+    d = 0.0
+    first = record(t, x, y, d)
+    limit = t + 20 * end / case.airspeed_mps + 600
+    while y < end:
+        if case.strategy == "Line tracking":
+            nx, ny, nd = _substeps(motion, t, (x, y, d), first)
+        else:
+            vx, vy, dd = first
+            nvx, nvy, ndd, *_ = motion(t + STEP_S, x + STEP_S * vx, y + STEP_S * vy, d + STEP_S * dd)
+            nx, ny, nd = (x + 0.5 * (vx + nvx) * STEP_S, y + 0.5 * (vy + nvy) * STEP_S,
+                          d + 0.5 * (dd + ndd) * STEP_S)
+        if ny >= end:
+            f = (end - y) / (ny - y)
+            record(t + f * STEP_S, x + f * (nx - x), end, d + f * (nd - d))
+            break
+        t, x, y, d = t + STEP_S, nx, ny, nd
+        if t > limit:
+            raise ValueError("The aircraft could not finish a line in this wind.")
+        first = record(t, x, y, d)
+    return samples, headings
+
+
+def _fly_turn(plan, turn, line_heading, state, t, wind):
+    """Fly a planned turn from (across, along, heading) at time t. Returns the new state, time and path."""
+    case = plan.case
+    speed, radius = case.airspeed_mps, plan.turn_radius_m
+    c, u, theta = state
+    w = wind(t, c, u)
+    points, times = [(c, u)], [t]
+    speeds = [hypot(speed * sin(theta) + w[0], speed * cos(theta) + w[1])]
+    arc_s = straight_s = 0.0
+    for kind, side, value in turn.segments:
+        if kind == "arc":
+            target = line_heading + value
+            duration = max(0.0, side * (target - theta)) * radius / speed
+        else:
+            target, duration = theta, value / speed
+        if duration <= 0:
+            continue
+        steps = max(1, ceil(duration / TURN_STEP_S - 1e-9))
+        dt = duration / steps
+        c0, u0, t0, theta0, drift_c, drift_u = c, u, t, theta, 0.0, 0.0
+        rate = side * speed / radius if kind == "arc" else 0.0
+        for k in range(1, steps + 1):
+            tau = k * dt
+            if kind == "arc":
+                heading = theta0 + rate * tau
+                air_c = side * radius * (cos(theta0) - cos(heading))
+                air_u = side * radius * (sin(heading) - sin(theta0))
+            else:
+                heading, air_c, air_u = theta0, speed * tau * sin(theta0), speed * tau * cos(theta0)
+            predicted = wind(t0 + tau, c0 + air_c + drift_c + dt * w[0], u0 + air_u + drift_u + dt * w[1])
+            drift_c += 0.5 * dt * (w[0] + predicted[0])
+            drift_u += 0.5 * dt * (w[1] + predicted[1])
+            c, u = c0 + air_c + drift_c, u0 + air_u + drift_u
+            w = wind(t0 + tau, c, u)
+            points.append((c, u))
+            times.append(t0 + tau)
+            speeds.append(hypot(speed * sin(heading) + w[0], speed * cos(heading) + w[1]))
+        t, theta = t0 + duration, target
+        if kind == "arc":
+            arc_s += duration
+        else:
+            straight_s += duration
+    distance = fsum(0.5 * (a + b) * (tb - ta) for a, b, ta, tb in zip(speeds, speeds[1:], times, times[1:]))
+    return (c, u, theta), t, tuple(points), arc_s, straight_s, distance
+
+
+def _captured(plan, samples, headings, frame, line):
+    """The camera's part of a line: centre points and the footprint's two edges, in the mission frame."""
+    sign, start = frame[0], frame[1]
+    ys = np.array([s.north_m for s in samples])
+    low, high = plan.run_in_m, plan.line_length_m - plan.run_in_m
+    if len(samples) < 2 or ys[-1] <= low or ys[0] >= high:
+        return (), None
+    begin = max(low, ys[0])
+    ahead = np.concatenate(([begin], ys[(ys > begin) & (ys < high)], [high]))
+    cross = np.interp(ahead, ys, [s.cross_track_m for s in samples])
+    heading = np.interp(ahead, ys, headings) + (0.0 if line.outbound else pi)
+    across = line.across_m + sign * cross
+    along = start + sign * ahead
+    half = plan.footprint_m / 2
+    right_c, right_u = half * np.cos(heading), -half * np.sin(heading)
+    polygon = (np.concatenate((across - right_c, (across + right_c)[::-1])),
+               np.concatenate((along - right_u, (along + right_u)[::-1])))
+    return tuple(zip(across.tolist(), along.tolist())), polygon
+
+
+def _crossings(polygon, rows_m):
+    """Rows of cell centres a closed polygon crosses, and where across: half-open in the along direction."""
+    pc, pu = polygon
+    rows, places = [], []
+    for a_c, a_u, b_c, b_u in zip(pc.tolist(), pu.tolist(), np.roll(pc, -1).tolist(), np.roll(pu, -1).tolist()):
+        if a_u == b_u:
+            continue
+        j0, j1 = np.searchsorted(rows_m, (min(a_u, b_u), max(a_u, b_u)))
+        if j1 > j0:
+            rows.append(np.arange(j0, j1))
+            places.append(a_c + (rows_m[j0:j1] - a_u) * ((b_c - a_c) / (b_u - a_u)))
+    if not rows:
+        return np.zeros(0, int), np.zeros(0)
+    rows, places = np.concatenate(rows), np.concatenate(places)
+    order = np.lexsort((places, rows))
+    return rows[order], places[order]
+
+
+def _largest_group(gap):
+    """Cells in the largest 4-connected group of True cells, by runs along each row."""
+    parent, size, previous = [], [], []
+
+    def root(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for row in gap:
+        if not row.any():
+            previous = []
+            continue
+        edges = np.flatnonzero(np.diff(np.concatenate(([0], row.astype(np.int8), [0])))).tolist()
+        runs = []
+        for start, end in zip(edges[::2], edges[1::2]):
+            label = len(parent)
+            parent.append(label)
+            size.append(end - start)
+            for p_start, p_end, p_label in previous:
+                if p_start < end and start < p_end:
+                    a, b = root(label), root(p_label)
+                    if a != b:
+                        parent[a] = b
+            runs.append((start, end, label))
+        previous = runs
+    totals = {}
+    for label, cells in enumerate(size):
+        key = root(label)
+        totals[key] = totals.get(key, 0) + cells
+    return max(totals.values(), default=0)
+
+
+def _coverage(plan, swaths):
+    """Raster coverage of the area by the swept footprints of every line, with achieved sidelap."""
+    case = plan.case
+    cell = _cell_m(case.area_width_m, case.area_length_m, plan.footprint_m)
+    nx, ny = ceil(case.area_width_m / cell - 1e-9), ceil(case.area_length_m / cell - 1e-9)
+    cw, ch = case.area_width_m / nx, case.area_length_m / ny
+    rows_m = (np.arange(ny) + 0.5) * ch
+    count = np.zeros((ny, nx + 1), np.int32)
+    edges = {}
+    for number, polygon in swaths:
+        rows, places = _crossings(polygon, rows_m)
+        if not len(rows):
+            continue
+        rank = np.arange(len(rows)) - np.maximum.accumulate(
+            np.where(np.r_[True, rows[1:] != rows[:-1]], np.arange(len(rows)), 0))
+        starts = np.flatnonzero((rank % 2 == 0)[:-1] & (rows[1:] == rows[:-1]))
+        lo = np.clip(np.ceil((places[starts] - EDGE_TOLERANCE_M) / cw - 0.5), 0, nx).astype(int)
+        hi = np.clip(np.floor((places[starts + 1] + EDGE_TOLERANCE_M) / cw - 0.5) + 1, 0, nx).astype(int)
+        keep = hi > lo
+        np.add.at(count, (rows[starts][keep], lo[keep]), 1)
+        np.add.at(count, (rows[starts][keep], hi[keep]), -1)
+        left, right = np.full(ny, np.inf), np.full(ny, -np.inf)
+        np.minimum.at(left, rows, places)
+        np.maximum.at(right, rows, places)
+        edges[number] = (left, right)
+    covered = np.cumsum(count[:, :nx], axis=1) > 0
+    overlaps = []
+    numbers = sorted(edges, key=lambda n: next(line.across_m for line in plan.lines if line.number == n))
+    for a, b in zip(numbers, numbers[1:]):
+        right, left = edges[a][1], edges[b][0]
+        both = np.isfinite(right) & np.isfinite(left)
+        overlaps.append(100 * (right[both] - left[both]) / plan.footprint_m)
+    sidelap = np.concatenate(overlaps) if overlaps else np.zeros(0)
+    gaps = int(covered.size - np.count_nonzero(covered))
+    return Coverage(cw, ch, 100 * (covered.size - gaps) / covered.size, gaps * cw * ch,
+                    _largest_group(~covered) * cw * ch if gaps else 0.0,
+                    float(sidelap.min()) if len(sidelap) else None,
+                    float(sidelap.mean()) if len(sidelap) else None, covered)
+
+
+def fly_mission(case: MissionCase) -> MissionResult:
+    """Plan the mission, fly every line and turn in the wind, and measure coverage and energy."""
+    plan = plan_mission(case)
+    psi = radians(case.line_heading_deg)
+    ce, se = cos(psi), sin(psi)
+    half_width, half_length = case.area_width_m / 2, case.area_length_m / 2
+
+    def wind(time, across, along):
+        east, north = wind_mps(case.wind, time, (across - half_width) * ce + (along - half_length) * se)
+        return east * ce - north * se, east * se + north * ce
+
+    legs, paths, tracks, swaths = [], [], [], []
+    t, x, y, state = 0.0, 0.0, 0.0, None
+    for index, line in enumerate(plan.lines):
+        frame = _line_frame(plan, line)
+        sign, start = frame[0], frame[1]
+        if state is not None:
+            x, y = sign * (state[0] - line.across_m), sign * (state[1] - start)
+        samples, headings = _fly_line(plan, frame, x, y, t)
+        track = SurveyTrack(f"Line {line.number}", 0.0, samples[0].north_m, tuple(samples))
+        lane = lane_metrics(track, plan.footprint_m / 2)
+        duration = samples[-1].time_s - samples[0].time_s
+        tracks.append(track)
+        legs.append(MissionLeg(len(legs) + 1, "Line", line.number, f"{round(line.heading_deg) % 360:03d}°",
+                               line.heading_deg, lane.mean_ground_speed_mps, lane.mean_ground_speed_mps * duration,
+                               duration, case.cruise_power_w, case.cruise_power_w * duration / 3600, lane.peak_abs_m))
+        points = tuple((line.across_m + sign * s.east_m, start + sign * s.north_m) for s in samples)
+        captured, polygon = _captured(plan, samples, headings, frame, line)
+        if polygon is not None:
+            swaths.append((line.number, polygon))
+        paths.append(FlownPath("Line", line.number, points, captured))
+        t = samples[-1].time_s
+        if index < len(plan.turns):
+            turn = plan.turns[index]
+            line_heading = 0.0 if line.outbound else pi
+            state, end, turn_points, arc_s, straight_s, distance = _fly_turn(
+                plan, turn, line_heading, (*points[-1], line_heading + headings[-1]), t, wind)
+            energy = (plan.turn_power_w * arc_s + case.cruise_power_w * straight_s) / 3600
+            duration = end - t
+            following = plan.lines[index + 1]
+            legs.append(MissionLeg(len(legs) + 1, "Turn", turn.to_line, f"{turn.kind} {turn.side}",
+                                   following.heading_deg, distance / duration if duration else 0.0, distance, duration,
+                                   energy * 3600 / duration if duration else plan.turn_power_w, energy, None))
+            paths.append(FlownPath("Turn", turn.to_line, turn_points))
+            t = end
+    line_energy = fsum(leg.energy_wh for leg in legs if leg.kind == "Line")
+    turn_energy = fsum(leg.energy_wh for leg in legs if leg.kind == "Turn")
+    return MissionResult(plan, tuple(legs), tuple(paths), tuple(tracks), _coverage(plan, swaths),
+                         fsum(leg.time_s for leg in legs), fsum(leg.ground_distance_m for leg in legs),
+                         fsum(leg.energy_wh for leg in legs), line_energy, turn_energy)
+
+
+def legs_csv(legs) -> str:
+    """The legs as CSV text with LEG_COLUMNS; numbers keep every digit, so the file reads back exactly."""
+    text = io.StringIO(newline="")
+    writer = csv.writer(text)
+    writer.writerow(LEG_COLUMNS)
+    for leg in legs:
+        writer.writerow(["" if value is None else value for value in (getattr(leg, f.name) for f in fields(leg))])
+    return text.getvalue()
+
+
+def read_legs_csv(text) -> tuple[MissionLeg, ...]:
+    """Legs from legs_csv() text."""
+    rows = list(csv.reader(io.StringIO(text)))
+    if not rows or tuple(rows[0]) != LEG_COLUMNS:
+        raise ValueError("This is not a survey mission legs file.")
+    legs = []
+    for row in rows[1:]:
+        if len(row) != len(LEG_COLUMNS):
+            raise ValueError("A row of the survey mission legs file has the wrong number of columns.")
+        number, kind, line, direction, *values, peak = row
+        legs.append(MissionLeg(int(number), kind, int(line), direction, *map(float, values),
+                               float(peak) if peak else None))
+    return tuple(legs)

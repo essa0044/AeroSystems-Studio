@@ -5,7 +5,7 @@ Anchors are `path:line symbol()` and were verified with ast/grep. "Tests" are di
 ```mermaid
 graph LR
   subgraph Pure_models
-    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; grader; csv_import; atomic_file; flight; survey; aero_lab; structures; measured_battery
+    catalogue; battery; battery_pool; model; load_analysis; dc_feeder; uncertainty; studies; predictions; grader; csv_import; atomic_file; flight; survey; survey_mission; aero_lab; structures; measured_battery
   end
   __main__ --> crashes & window & workspaces
   window --> workspaces & model & guides & help_menu & science
@@ -30,7 +30,8 @@ graph LR
   prediction_panel --> predictions & uncertainty & uncertainty_panel
   flight_panel --> flight & flight_replay
   flight_replay --> flight & viewport
-  survey_panel --> survey
+  survey_panel --> survey & survey_mission
+  survey_mission --> survey
   aero_lab_panel --> aero_lab
   structures_panel --> model & structures
   measured_battery_panel --> measured_battery
@@ -123,11 +124,17 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Gotchas:** `jsbsim` is imported lazily inside run_flight. The wings-level hold is C172P-only. The Cub has no baggage station, so payload must be 0. Payload is 0–54 kg. The run raises ValueError if trim fails or the aircraft reaches the ground. JSBSim leaves a thread-local logger on pool threads, which is why `__main__` joins the pool (SHELL-23).
 - **Used by:** flight_panel, flight_replay, package_smoke. **Tests:** test_flight (golden values, lateral), test_flight_panel, test_flight_replay, test_app_exit.
 
-### survey — `aerostudio/survey.py` (349)
+### survey — `aerostudio/survey.py` (366)
 - **Purpose:** kinematic wind-triangle lane keeping with four steering strategies, four wind fields and three layouts.
-- **Key:** `:48-50 STRATEGIES/WINDS/LAYOUTS`, `:51-55` step 1 s, heading response 8 s, line-tracking step 0.25 s, lookahead 150 m, 3°/s, `:60 SETTLE_DWELL_S`, `:66 WIND_PEAK_EAST_MPS`, `:68 WIND_LAW_VERSION=1`, `:69 COMPARISON_COLUMNS` (11 columns, ending with `aircraft_peak_cross_track_m` and `aircraft_rms_cross_track_m`), `:75 SurveyCase`, `:85 SurveySample`, `:106 SurveyResult` (`track_max_cross_track_m`, `track_rms_cross_track_m`), `:125 LaneMetrics`, `:139 model_parameters()`, `:173 _wind()`, `:184 _crab_angle()`, `:256 run_survey()`, `:269 compare_strategies()`, `:297 lane_metrics()`, `:339 comparison_rows()`.
+- **Key:** `:48-50 STRATEGIES/WINDS/LAYOUTS`, `:51-55` step 1 s, heading response 8 s, line-tracking step 0.25 s, lookahead 150 m, 3°/s, `:60 SETTLE_DWELL_S`, `:66 WIND_PEAK_EAST_MPS`, `:68 WIND_LAW_VERSION=1`, `:69 COMPARISON_COLUMNS` (11 columns, ending with `aircraft_peak_cross_track_m` and `aircraft_rms_cross_track_m`), `:75 SurveyCase`, `:85 SurveySample`, `:106 SurveyResult` (`track_max_cross_track_m`, `track_rms_cross_track_m`), `:125 LaneMetrics`, `:139 model_parameters()`, `:173 _wind()`, `:184 _crab_angle()`, `:193 wind_mps()`, `:198 lane_velocity()` (one strategy's ground velocity in a lane's own frame; `_motion()` and survey_mission fly lanes through it), `:273 run_survey()`, `:286 compare_strategies()`, `:314 lane_metrics()`, `:356 comparison_rows()`.
 - **Gotchas:** Scenario files of schema 2 record WIND_LAW_VERSION through `model_parameters()`; schema 1 files carry no model settings. Pooled max/RMS includes t=0 and all aircraft; `SurveyResult.track_max_cross_track_m` and `track_rms_cross_track_m` give per-aircraft values (FS-7). The model is accurate to within 0.1 m of RK4 over 300 s.
-- **Used by:** survey_panel. **Tests:** test_survey (19), test_survey_panel (27).
+- **Used by:** survey_panel, survey_mission. **Tests:** test_survey (19), test_survey_panel (32), test_survey_mission (11).
+
+### survey_mission — `aerostudio/survey_mission.py` (603)
+- **Purpose:** lawnmower survey missions over a rectangle (roadmap 4.4). Plan: footprint F = 2h tan(FOV/2), spacing F(1 − sidelap), turn radius V²/(g tan φ); a skip pattern when spacing < 2R, bulb turns when there are too few lines to skip. Fly: lines through `survey.lane_velocity()` in each line's own frame, turns at the bank limit drifting with the wind. Then raster coverage with gaps and achieved sidelap, and energy per leg.
+- **Key:** `:68 G_MPS2`, `:69 RUN_IN_S=20` (camera-off run-in at the airspeed), `:71 MAX_LINES=60`, `:72 MAX_CELLS`, `:74 LEG_COLUMNS` (11; a unit on every physical column), `:79 MissionCase`, `:114 MissionPlan`, `:131 MissionLeg`, `:154 Coverage`, `:166 MissionResult`, `:179 footprint_width_m()`, `:184 turn_radius_m()`, `:189 turn_power_w()`, `:195 INPUT_RANGES` (also the panel's spin-box limits), `:235 _order()` (flight order), `:253 _turn()`, `:262 plan_mission()`, `:328 _fly_line()`, `:371 _fly_turn()`, `:489 _coverage()`, `:529 fly_mission()`, `:581 legs_csv()`, `:591 read_legs_csv()`.
+- **Gotchas:** across is measured from the area's left edge facing the first line's heading, along from its start edge. Turns are fixed manoeuvres in the air mass, so heading hold and wind correction (no position feedback) keep each turn's drift and the offsets add up from line to line. Cruise power and kᵢ are user assumptions. Pure: no Qt. Survey scenario files do not store mission inputs.
+- **Used by:** survey_panel. **Tests:** test_survey_mission (11), test_survey_panel (`MissionPanelTests`, 5). Guide: docs/survey-missions.md.
 
 ### aero_lab — `aerostudio/aero_lab.py` (435)
 - **Purpose:** ISA troposphere + UIUC E387 polars (5 runs, Re about 60k–460k) + Glauert lifting line for a rectangular wing.
@@ -157,7 +164,7 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 | `viewport` (473) | `:95 _aircraft()`, `:191 aircraft_faces()`, `:196 AircraftViewport` | theme | indirect |
 | `flight_panel` (570) | `:26 _FlightJob` (an unexpected error is logged, SHELL-15), `:71 channel_values()`, `:133 FlightPanel` (`:327 set_payload`, `:398 start_comparison`, `:421 _launch`, `:548 _export`) | flight, flight_replay | test_flight_panel |
 | `flight_replay` (389) | `:17 cub_faces()`, `:93 _FlightView`, `:256 FlightReplay` (`:335 _seek`) | flight, viewport | test_flight_replay |
-| `survey_panel` (1196, largest) | `:69 _expected_errors()`, `:78 _scenario_warnings()`, `:110 BASELINE_LANE`, `:111 LANE_MATCH_M`, `:158 _TransectMap` (`:191 lane_lines()`: current and baseline planned lanes, a baseline lane within `LANE_MATCH_M` of a current one is not drawn again; the legend shows "Baseline lane" only when baseline lanes are drawn), `:423 _ErrorChart`, `:567 SurveyPanel` (`:811 _rebuild`, `:1008 _update_comparison`, `:1036 export_comparison`, `:1088 save_scenario`, `:1120 open_scenario`; the comparison readout labels the pooled peak/RMS and adds a per-aircraft line, `_describe_comparison()` `:1059`) | survey | test_survey_panel |
+| `survey_panel` (1581, largest) | `:71 _expected_errors()`, `:80 _scenario_warnings()`, `:112 BASELINE_LANE`, `:113 LANE_MATCH_M`, `:160 _TransectMap` (`:193 lane_lines()`: current and baseline planned lanes, a baseline lane within `LANE_MATCH_M` of a current one is not drawn again; the legend shows "Baseline lane" only when baseline lanes are drawn), `:425 _ErrorChart`, `:588 _coverage_image()`, `:633 _MissionMap` (mission plan view, one scale on both axes: `:661 extent()`, `:678 frame()`), `:766 _MissionSection` (the Survey mission section: `:857 _replan`, `:877 fly`, `:922 export_legs`), `:950 SurveyPanel` (`:1196 _rebuild`, `:1393 _update_comparison`, `:1421 export_comparison`, `:1473 save_scenario`, `:1505 open_scenario`; the comparison readout labels the pooled peak/RMS and adds a per-aircraft line, `_describe_comparison()` `:1444`) | survey, survey_mission | test_survey_panel |
 | `library_panel` (292) | `:81 LibraryPanel` (`install_requested`) | catalogue.provenance, CATALOG | test_library_panel |
 | `load_panel` (380) | `:138 LoadPanel` (`:318 commit_pending`, `:329 _render_case`) | load_analysis | test_load_panel |
 | `feeder_panel` (199) | `:35 FeederPanel` (`:110 bind`, `:187 export_csv`) | dc_feeder | test_feeder_panel |

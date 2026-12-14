@@ -21,7 +21,7 @@ This is a token-efficient map of the code for people and their Codex/Claude agen
 - Mark anything you inferred rather than read with "(inferred)".
 
 ## Project summary
-AeroSystems Studio (`aerostudio/__init__.py:3 __version__`) is a Python 3.12 PySide6 desktop "evidence workbench" for civilian aircraft systems teaching: predict, test, reconcile. It has 15 workspaces (`aerostudio/workspaces.py:25 WORKSPACES`). They cover equipment configuration with CG/pitch inertia, an ideal-DC-bus electrical/thermal solver with faults (`model.simulate()`), electrical load analysis, a DC feeder, seeded Monte Carlo uncertainty, prediction records, trade studies with bench-CSV comparison, a JSBSim trainer flight (C172P, J-3 Cub), a kinematic survey-steering lab, an E387 airfoil lab (UIUC data), a cantilever structures lab, and a NASA measured-battery lab. The code is about 20k lines of Python in 149 files, with numpy and jsbsim 1.3.3. For progress and next tasks, see [next steps](../next-steps.md) and the [roadmap](../roadmap.md).
+AeroSystems Studio (`aerostudio/__init__.py:3 __version__`) is a Python 3.12 PySide6 desktop "evidence workbench" for civilian aircraft systems teaching: predict, test, reconcile. It has 15 workspaces (`aerostudio/workspaces.py:25 WORKSPACES`). They cover equipment configuration with CG/pitch inertia, an ideal-DC-bus electrical/thermal solver with faults (`model.simulate()`), electrical load analysis, a DC feeder, seeded Monte Carlo uncertainty, prediction records, trade studies with bench-CSV comparison, a JSBSim trainer flight (C172P, J-3 Cub), a kinematic survey-steering lab with lawnmower survey missions (coverage, gaps and energy per leg), an E387 airfoil lab (UIUC data), a cantilever structures lab, and a NASA measured-battery lab. The code is about 20k lines of Python in 149 files, with numpy and jsbsim 1.3.3. For progress and next tasks, see [next steps](../next-steps.md) and the [roadmap](../roadmap.md).
 
 ## Commands (repo root, with the project environment active)
 Setup is in [README → run from source](../../README.md#download-or-run-from-source) and [CONTRIBUTING.md](../../CONTRIBUTING.md#development-setup). Dev tools come from `python -m pip install -r requirements-dev.txt`.
@@ -49,11 +49,11 @@ Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. The `test_s
 ## Directory map
 | Path | Contents |
 | --- | --- |
-| `aerostudio/` | 44 modules (incl. `__init__`, `__main__`). Pure models: model, catalogue, battery, battery_pool, load_analysis, dc_feeder, uncertainty, predictions, studies, grader, csv_import, atomic_file, flight, survey, aero_lab, structures, measured_battery. Qt: window, workspaces, `*_panel`, editor, experiments, architecture, viewport, flight_replay, science, charts, theme, guides, help_menu, crashes, home_panel |
+| `aerostudio/` | 45 modules (incl. `__init__`, `__main__`). Pure models: model, catalogue, battery, battery_pool, load_analysis, dc_feeder, uncertainty, predictions, studies, grader, csv_import, atomic_file, flight, survey, survey_mission, aero_lab, structures, measured_battery. Qt: window, workspaces, `*_panel`, editor, experiments, architecture, viewport, flight_replay, science, charts, theme, guides, help_menu, crashes, home_panel |
 | `aerostudio/data/` | `equipment.json` (30 catalogue entries, 16 sources). `measured-battery-reference.csv` (NASA RW3 runs 3, 5, 945). `uiuc_e387/` (E387C.DRG + GPL.TXT, MANIFEST.TXT, README03.TXT) |
 | `aerostudio/assets/` | SVG arrows and check mark, home preview PNGs |
 | `examples/` | Projects: survey-nominal (schema 1), survey-generator-outage (1), instrumentation-bench (1), two-bus-survey (2), battery-temperature-bench (2), cg-loading-bench (2). Survey scenario: survey-crosswind-comparison (survey schema 1) |
-| `tests/` | 48 `test_*.py` (476 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
+| `tests/` | 49 `test_*.py` (492 unittest tests) + `run_desktop_suite.py` + `startup_smoke.py` |
 | `tools/` | `screenshots.py` renders the README screenshots from the real Studio window (offscreen, 1440×900 and 1440×1080) |
 | `tools/windows/` | PyInstaller `studio.spec`, `studio_boot.py`, `package_smoke.py` (`--package-smoke`), pinned build requirements |
 | `docs/` | User guides, `roadmap.md`, `next-steps.md`, `review-2026-12.md`, `market-study.md`, `model-evidence.md`, this KB |
@@ -68,7 +68,7 @@ Node ids: `mod:aerostudio.model`, `cls:aerostudio.model.Project`, `fn:aerostudio
 | Status, priorities, what to do next | [next-steps.md](../next-steps.md), [roadmap.md](../roadmap.md) | "Next tasks, in order"; review log |
 | Systems solver, faults, batteries | domain.md, modules.md | domain §1–3, §9; cards model, battery, battery_pool; tests.md §3 |
 | Uncertainty, prediction records, reconciliation | domain.md, modules.md | domain §4, §7; cards uncertainty, predictions, studies |
-| Flight (JSBSim) or survey steering | domain.md, ui.md | domain §5–6; ui §2, §4 (flight worker) |
+| Flight (JSBSim), survey steering or survey missions | domain.md, ui.md, modules.md | domain §5–6; ui §2, §4 (flight worker); cards survey, survey_mission |
 | Aero, structures, measured-battery labs | domain.md, modules.md | domain §8; cards aero_lab, structures, measured_battery |
 | Project file, schema or export change | domain.md | §7, §7.1; rules "Compatibility" above |
 | New or changed workspace, panel, dialog | ui.md, modules.md | ui §1–5; table "Qt shell and panels" |

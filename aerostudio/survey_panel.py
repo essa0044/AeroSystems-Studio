@@ -1,4 +1,4 @@
-"""Replay independent civilian sampling transects on a local east/north grid."""
+"""Replay independent civilian sampling transects on a local east/north grid, and fly survey missions."""
 
 import csv
 import io
@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import (
     QElapsedTimer,
     QIODevice,
@@ -20,7 +21,7 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -63,6 +64,7 @@ from .survey import (
     run_survey,
     settling_dwell_s,
 )
+from .survey_mission import INPUT_RANGES, MissionCase, fly_mission, legs_csv, plan_mission
 from .theme import CHART_DARK, bearing, button, card, label, signed, sized_font
 
 
@@ -558,6 +560,387 @@ class _ErrorChart(QWidget):
             p.end()
 
 
+MISSION_COVERED = (119, 228, 200, 72)  # covered cells: the tolerance band's teal, a little stronger
+MISSION_GAP = (255, 99, 71, 240)  # gap cells, nearly opaque so that even a one-cell gap stands out
+MISSION_INK = "#d2dfe5"  # the area's outline and the planned lines
+MISSION_TURN = "#a9bcc6"
+# Mission inputs: MissionCase field, label and either a unit suffix with decimals or the choices.
+# Number limits come from survey_mission.INPUT_RANGES, so the spin boxes and the model agree.
+MISSION_INPUTS = (
+    ("area_width_m", "Area width", " m", 0),
+    ("area_length_m", "Area length", " m", 0),
+    ("line_heading_deg", "Line heading, true", "°", 1),
+    ("height_above_ground_m", "Height above ground", " m", 1),
+    ("cross_track_fov_deg", "Field of view across", "°", 1),
+    ("sidelap_percent", "Sidelap", " %", 1),
+    ("airspeed_mps", "True airspeed", " m/s", 1),
+    ("max_bank_deg", "Bank limit", "°", 1),
+    ("wind", "Wind field", None, WINDS),
+    ("strategy", "Steering on lines", None, STRATEGIES),
+    ("cruise_power_w", "Cruise power, assumed", " W", 0),
+    ("induced_drag_fraction", "Induced share kᵢ, assumed", "", 2),
+)
+LEG_HEADERS = ("Leg", "Kind", "Line", "Direction", "Ground speed (m/s)", "Ground distance (m)", "Time (s)",
+               "Mean power (W)", "Energy (Wh)", "Peak cross-track (m)")
+LEG_ROWS_SHOWN = 10
+
+
+def _coverage_image(covered, block):
+    """Covered cells in teal and gaps in coral, start edge at the bottom, one pixel for each block × block cells.
+
+    A block that holds any gap cell shows as gap, so no gap vanishes when the map is small. The cells that pad
+    the last blocks beyond the area stay transparent.
+    """
+    ny, nx = covered.shape
+    by, bx = -(-ny // block), -(-nx // block)
+    inside = np.zeros((by * block, bx * block), bool)
+    gap = np.zeros_like(inside)
+    inside[:ny, :nx] = True
+    gap[:ny, :nx] = ~covered
+    rgba = np.zeros((by, bx, 4), np.uint8)
+    rgba[inside.reshape(by, block, bx, block).any(axis=(1, 3))] = MISSION_COVERED
+    rgba[gap.reshape(by, block, bx, block).any(axis=(1, 3))] = MISSION_GAP
+    rgba = np.ascontiguousarray(rgba[::-1])
+    return QImage(rgba.data, bx, by, 4 * bx, QImage.Format.Format_RGBA8888).copy()
+
+
+def _plan_text(plan):
+    case, count = plan.case, len(plan.lines)
+    return (
+        f"Footprint {plan.footprint_m:.1f} m  ·  line spacing {plan.spacing_m:.1f} m  ·  turn radius "
+        f"{plan.turn_radius_m:.1f} m, so 2R = {2 * plan.turn_radius_m:.1f} m  ·  {count} line{'s' * (count > 1)}: "
+        f"{plan.pattern}\nEach line is {plan.line_length_m:,.0f} m: the area, a {plan.capture_margin_m:.0f} m camera "
+        f"margin and a {plan.run_in_m:.0f} m run-in with the camera off at each end  ·  turns at "
+        f"{case.max_bank_deg:g}° bank: n = {plan.load_factor:.3f}, {plan.turn_power_w:,.0f} W against "
+        f"{case.cruise_power_w:,.0f} W in cruise"
+    )
+
+
+def _mission_summary(result):
+    c = result.coverage
+    shown = math.floor(c.coverage_percent * 10) / 10  # never round a gap up to 100 %
+    gaps = "no gaps" if not c.gap_area_m2 else f"gaps {c.gap_area_m2:,.0f} m², largest {c.largest_gap_m2:,.0f} m²"
+    sidelap = ("" if c.sidelap_min_percent is None else
+               f"  ·  achieved sidelap min {c.sidelap_min_percent:.1f} %, mean {c.sidelap_mean_percent:.1f} %")
+    return (
+        f"Coverage {shown:.1f} %  ·  {gaps}{sidelap}\n{len(result.plan.lines)} lines and "
+        f"{len(result.plan.turns)} turns  ·  {result.total_time_s / 60:.1f} min  ·  "
+        f"{result.total_distance_m / 1000:.2f} km over the ground  ·  {result.total_energy_wh:.1f} Wh "
+        f"({result.line_energy_wh:.1f} Wh on lines, {result.turn_energy_wh:.1f} Wh in turns)"
+    )
+
+
+class _MissionMap(QWidget):
+    """Plan view of a survey mission: the area, planned lines, flown tracks and coverage, gaps highlighted.
+
+    The mission frame runs across from the area's left edge, facing the first line's heading, and along
+    from its start edge. Both axes share one scale, so shapes and gaps keep their true proportions.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.setMinimumHeight(340)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setAccessibleName("Survey mission plan view: planned lines, flown tracks and coverage")
+        self.plan = self.result = self.image = None
+        self.block = 0
+        self.message = ""
+        self.whole_flight = False
+
+    def set_mission(self, plan, result=None, message=""):
+        self.plan, self.result, self.message = plan, result, message
+        self.image, self.block = None, 0
+        if result is not None:
+            self._refresh_image(self.frame(charts.metrics(self)))
+        self.update()
+
+    def set_whole_flight(self, enabled):
+        self.whole_flight = enabled
+        self.update()
+
+    def extent(self):
+        """The ground shown, (across low, across high, along low, along high) in m: the area with its swath
+        margin, or with the whole flight, every flown point (or every planned line and turn before a flight)."""
+        plan, case = self.plan, self.plan.case
+        margin = plan.footprint_m / 2
+        x0, x1, y0, y1 = -margin, case.area_width_m + margin, -margin, case.area_length_m + margin
+        if self.whole_flight:
+            if self.result is not None:
+                points = [point for path in self.result.paths for point in path.points]
+            else:
+                reach = plan.capture_margin_m + plan.run_in_m + plan.turn_radius_m
+                points = [(line.across_m + side * plan.turn_radius_m, end) for line in plan.lines
+                          for side in (-1, 1) for end in (-reach, case.area_length_m + reach)]
+            x0, x1 = min(x0, *(p[0] for p in points)), max(x1, *(p[0] for p in points))
+            y0, y1 = min(y0, *(p[1] for p in points)), max(y1, *(p[1] for p in points))
+        return x0, x1, y0, y1
+
+    def frame(self, metrics):
+        """The charts.py frame with both axes at one scale, centred on extent()."""
+        bounds = QRectF(self.rect())
+        x0, x1, y0, y1 = self.extent()
+        y = charts.Axis(y0, y1, "Along the lines (m)")
+        for _ in range(2):  # the y tick labels set the plot's left edge, which sets the scale and the y range
+            rect = charts.plot_rect(bounds, metrics, y, rows=1)
+            scale = min(rect.width() / (x1 - x0), rect.height() / (y1 - y0))
+            half_x, half_y = rect.width() / scale / 2, rect.height() / scale / 2
+            y = charts.Axis((y0 + y1) / 2 - half_y, (y0 + y1) / 2 + half_y, y.title)
+        x = charts.Axis((x0 + x1) / 2 - half_x, (x0 + x1) / 2 + half_x, "Across the lines from the area's left edge (m)")
+        return charts.fit(bounds, rect, x, y)
+
+    def _refresh_image(self, frame):
+        covered = self.result.coverage.covered
+        ny, nx = covered.shape
+        case = self.plan.case
+        wide = max(1.0, frame.px(case.area_width_m) - frame.px(0))
+        tall = max(1.0, frame.py(0) - frame.py(case.area_length_m))
+        block = max(1, math.ceil(max(nx / wide, ny / tall)))  # at most one image pixel per screen pixel
+        if block != self.block:
+            self.block, self.image = block, _coverage_image(covered, block)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        try:
+            metrics = charts.begin(p, self, CHART_DARK)
+            bounds = QRectF(self.rect())
+            if self.plan is None:
+                charts.draw_message(p, bounds, self.message or "The mission plan appears here.", CHART_DARK)
+                return
+            plan, case = self.plan, self.plan.case
+            frame = self.frame(metrics)
+            charts.draw_axes(p, frame, metrics, CHART_DARK,
+                             title=f"Along the lines (m)  ·  line 1 is on the left, facing {case.line_heading_deg:g}° true")
+            p.save()
+            p.setClipRect(frame.rect)
+            if self.result is not None:
+                self._refresh_image(frame)
+                c = self.result.coverage
+                ny, nx = c.covered.shape
+                top = -(-ny // self.block) * self.block * c.cell_along_m
+                right = -(-nx // self.block) * self.block * c.cell_across_m
+                p.drawImage(QRectF(frame.point(0, top), frame.point(right, 0)), self.image)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(MISSION_INK), 1.5))
+            p.drawRect(QRectF(frame.point(0, case.area_length_m), frame.point(case.area_width_m, 0)))
+            p.setPen(QPen(QColor(MISSION_INK), 1.0, Qt.PenStyle.DashLine))
+            reach = plan.capture_margin_m + plan.run_in_m
+            for line in plan.lines:
+                p.drawLine(frame.point(line.across_m, -reach), frame.point(line.across_m, case.area_length_m + reach))
+            if self.result is not None:
+                for path in self.result.paths:
+                    on_line = path.kind == "Line"
+                    p.setPen(QPen(QColor(STRATEGY_COLORS[case.strategy] if on_line else MISSION_TURN),
+                                  1.8 if on_line else 1.2))
+                    p.drawPolyline(QPolygonF([frame.point(a, u) for a, u in path.points]))
+            spacing = plan.spacing_m * (frame.px(1) - frame.px(0))
+            if spacing >= metrics.horizontalAdvance("00") + 6:
+                p.setPen(QColor(MISSION_INK))
+                row = frame.py(-plan.capture_margin_m / 2)
+                for line in plan.lines:
+                    x = frame.px(line.across_m)
+                    p.drawText(QRectF(x - spacing / 2, row - metrics.height() / 2, spacing, metrics.height()),
+                               Qt.AlignmentFlag.AlignCenter, str(line.number))
+            p.restore()
+            self._legend(p, metrics, charts.text_row(bounds, metrics, 1), case.strategy)
+        finally:
+            p.end()
+
+    @staticmethod
+    def _legend(p, metrics, row, strategy):
+        x, middle = row.left(), row.center().y()
+        for kind, color, text in (("dash", MISSION_INK, "Planned line"), ("line", STRATEGY_COLORS[strategy], "Flown line"),
+                                  ("line", MISSION_TURN, "Turn"), ("box", MISSION_COVERED, "Covered"),
+                                  ("box", MISSION_GAP, "Gap")):
+            if x + 22 + metrics.horizontalAdvance(text) > row.right():
+                break
+            if kind == "box":
+                p.fillRect(QRectF(x + 3, middle - 5, 12, 10), QColor(*color))
+            else:
+                p.setPen(QPen(QColor(color), 1.8, Qt.PenStyle.DashLine if kind == "dash" else Qt.PenStyle.SolidLine))
+                p.drawLine(QPointF(x, middle), QPointF(x + 18, middle))
+            p.setPen(QColor(CHART_DARK.ink))
+            p.drawText(QPointF(x + 22, row.top() + metrics.ascent()), text)
+            x += 36 + metrics.horizontalAdvance(text)
+
+
+class _MissionSection(QWidget):
+    """Plan and fly a lawnmower survey mission over a rectangle (roadmap item 4.4), from survey_mission."""
+
+    def __init__(self):
+        super().__init__()
+        self.plan = self.result = None
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        frame, box = card()
+        outer.addWidget(frame)
+        heading = QHBoxLayout()
+        heading.addWidget(label("Survey mission", "section"))
+        heading.addStretch(1)
+        self.whole = QCheckBox("Show the whole flight")
+        self.whole.setToolTip("Show the run-ins and turns beyond the area as well as the area itself.")
+        heading.addWidget(self.whole)
+        box.addLayout(heading)
+        note = label(
+            "Plan a lawnmower over a rectangle, fly every line with a steering method in a wind field above and "
+            "every turn at the bank limit, drifting with the wind, then see where the camera's swaths leave gaps. "
+            "The camera records on the lines only. Cruise power and the induced share of cruise drag kᵢ are "
+            "assumptions, not data of a particular aircraft.",
+            "muted",
+        )
+        note.setWordWrap(True)
+        box.addWidget(note)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(3)
+        limits = {name: (low, high) for name, _, low, high, _ in INPUT_RANGES}
+        limits["line_heading_deg"] = (0.0, 359.9)
+        defaults = MissionCase()
+        self.inputs = {}
+        for i, (name, title, unit, detail) in enumerate(MISSION_INPUTS):
+            if unit is None:
+                control = QComboBox()
+                control.addItems(detail)
+                control.setCurrentText(getattr(defaults, name))
+                control.currentIndexChanged.connect(self._replan)
+            else:
+                control = QDoubleSpinBox()
+                control.setDecimals(detail)
+                control.setRange(*limits[name])
+                control.setValue(getattr(defaults, name))
+                control.setSuffix(unit)
+                control.setKeyboardTracking(False)
+                control.valueChanged.connect(self._replan)
+            caption = label(title, "muted")
+            caption.setBuddy(control)
+            control.setAccessibleName(f"Mission {title[0].lower()}{title[1:]}")
+            grid.addWidget(caption, 2 * (i // 3), i % 3)
+            grid.addWidget(control, 2 * (i // 3) + 1, i % 3)
+            grid.setColumnStretch(i % 3, 1)
+            self.inputs[name] = control
+        box.addLayout(grid)
+        self.plan_text = label("", "muted")
+        self.plan_text.setWordWrap(True)
+        box.addWidget(self.plan_text)
+        actions = QHBoxLayout()
+        self.fly_button = button("Fly mission", self.fly, "primary")
+        self.export_button = button("Export legs CSV…", self.export_legs)
+        actions.addWidget(self.fly_button)
+        actions.addWidget(self.export_button)
+        actions.addStretch(1)
+        box.addLayout(actions)
+        self.summary = label()
+        self.summary.setWordWrap(True)
+        box.addWidget(self.summary)
+        self.file_status = label("", "muted")
+        self.file_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.file_status.hide()
+        box.addWidget(self.file_status)
+        self.map = _MissionMap()
+        self.whole.toggled.connect(self.map.set_whole_flight)
+        box.addWidget(self.map)
+        self.legs_table = QTableWidget(0, len(LEG_HEADERS))
+        self.legs_table.setHorizontalHeaderLabels(LEG_HEADERS)
+        self.legs_table.setAccessibleName("Survey mission legs: direction, ground speed, time and energy")
+        self.legs_table.verticalHeader().setVisible(False)
+        self.legs_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.legs_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        header = self.legs_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setStretchLastSection(True)
+        box.addWidget(self.legs_table)
+        self._replan()
+
+    def mission_case(self):
+        return MissionCase(**{name: control.currentText() if isinstance(control, QComboBox) else control.value()
+                              for name, control in self.inputs.items()})
+
+    def _replan(self, *_):
+        """Plan from the inputs; a changed input clears the flight, and a plan the model refuses explains why."""
+        self.result = None
+        self.export_button.setEnabled(False)
+        self.file_status.hide()
+        self._fill_legs(None)
+        try:
+            self.plan = plan_mission(self.mission_case())
+        except ValueError as exc:
+            self.plan = None
+            self.plan_text.setText(f"This mission cannot be planned. {exc}")
+            self.fly_button.setEnabled(False)
+            self.summary.setText("")
+            self.map.set_mission(None, message=str(exc))
+            return
+        self.plan_text.setText(_plan_text(self.plan))
+        self.fly_button.setEnabled(True)
+        self.summary.setText("Fly mission to see the coverage, gaps, achieved sidelap and energy.")
+        self.map.set_mission(self.plan)
+
+    def fly(self):
+        try:
+            result = fly_mission(self.mission_case())
+        except ValueError as exc:
+            self.summary.setText(f"The mission could not be flown. {exc}")
+            return
+        self.result = result
+        self.summary.setText(_mission_summary(result))
+        self._fill_legs(result)
+        self.export_button.setEnabled(True)
+        self.map.set_mission(result.plan, result)
+
+    def _fill_legs(self, result):
+        table = self.legs_table
+        if result is None:
+            table.setRowCount(0)
+            table.setFixedHeight(table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth() + 4)
+            return
+        rows = [(str(leg.leg_number), leg.kind, str(leg.line_number), leg.direction, f"{leg.ground_speed_mps:.1f}",
+                 f"{leg.ground_distance_m:,.0f}", f"{leg.time_s:.1f}", f"{leg.mean_power_w:,.0f}",
+                 f"{leg.energy_wh:.2f}", "" if leg.peak_cross_track_m is None else f"{leg.peak_cross_track_m:.1f}")
+                for leg in result.legs]
+        peaks = [leg.peak_cross_track_m for leg in result.legs if leg.peak_cross_track_m is not None]
+        time_s = result.total_time_s
+        rows.append(("Total", "", "", f"{len(result.plan.lines)} lines, {len(result.plan.turns)} turns",
+                     f"{result.total_distance_m / time_s:.1f}", f"{result.total_distance_m:,.0f}", f"{time_s:.1f}",
+                     f"{result.total_energy_wh * 3600 / time_s:,.0f}", f"{result.total_energy_wh:.2f}",
+                     f"{max(peaks):.1f}"))
+        table.setRowCount(len(rows))
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        bold = sized_font(table.font(), table.font().pointSizeF())
+        bold.setBold(True)
+        for r, values in enumerate(rows):
+            for c, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                if c >= 4 or c in (0, 2):
+                    item.setTextAlignment(right)
+                if r == len(rows) - 1:
+                    item.setFont(bold)
+                table.setItem(r, c, item)
+        table.resizeRowsToContents()
+        shown = min(len(rows), LEG_ROWS_SHOWN)
+        table.setFixedHeight(table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
+                             + sum(table.rowHeight(i) for i in range(shown)))
+
+    def export_legs(self):
+        if self.result is None:
+            return
+        name, _ = QFileDialog.getSaveFileName(
+            self, "Export survey mission legs", "survey-mission-legs.csv", "CSV (*.csv)"
+        )
+        if not name:
+            return
+        payload = legs_csv(self.result.legs).encode("utf-8")
+        output = QSaveFile(name)
+        if (
+            not output.open(QIODevice.OpenModeFlag.WriteOnly)
+            or output.write(payload) != len(payload)
+            or not output.commit()
+        ):
+            message = f"Could not export the legs. {output.errorString()}"
+        else:
+            message = f"Exported {Path(name).name}."
+        self.file_status.setText(message)
+        self.file_status.show()
+
+
 def _swatch(color):
     pixmap = QPixmap(12, 12)
     pixmap.fill(QColor(color))
@@ -688,6 +1071,8 @@ class SurveyPanel(QWidget):
         self.compare_card.hide()
         details, info = card()
         body.addWidget(details)
+        self.mission = _MissionSection()
+        body.addWidget(self.mission)
         header = QHBoxLayout()
         header.addWidget(label("Flight telemetry", "section"))
         header.addStretch(1)

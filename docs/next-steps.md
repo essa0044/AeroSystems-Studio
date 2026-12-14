@@ -46,6 +46,8 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
+**Survey quality (4.4)** plans lawnmower survey missions over a rectangle in the Survey flight workspace. The plan follows from the camera footprint, the sidelap and the bank-limited turn radius, with a skip pattern when lines are closer than two turn radii. The section flies the mission in the survey lab's wind fields, reports coverage, gaps, achieved sidelap, and time and energy for each leg, and exports the legs as CSV. [Survey missions guide](survey-missions.md)
+
 **Grader and lab bundles (3.5)** give each student their own aircraft parameters from a seed and their ID, then re-run their study bundles and prediction records headlessly and write a mismatch report with per-check tolerances. `studies.repeat_study()` is the in-memory form of the study runner's checks. [Grader guide](grader.md)
 
 **Prediction records (3.1)** let a student save an uncertainty ensemble before a test and attach measurements afterwards. The record's SHA-256 detects edits to the prediction, and each measurement is chained to it. Opening a record re-runs the ensemble and reports whether it reproduces exactly, within floating-point rounding or not at all. `ENSEMBLE_VERSION` in `aerostudio/uncertainty.py` must increase whenever ensemble results change for the same inputs and seed. [Record the outage prediction](prediction-records.md)
