@@ -48,7 +48,7 @@ A separate workflow, Check Studio on macOS (`.github/workflows/macos.yml`), runs
 
 ### Installing with pip
 
-`pyproject.toml` (setuptools, version from `aerostudio.__version__`) makes the repository installable: `python -m pip install -e .` installs Studio and its dependencies, with lower bounds, and adds a `aerosystems-studio` launcher that runs `aerostudio.__main__:main`. `requirements.txt` stays the pinned set that CI installs. Keep the two in step: `tests/test_packaging.py` checks that they name the same packages and that each pin satisfies its lower bound. The package data globs cover `aerostudio/data/**` and `aerostudio/assets/**`. The licence is all rights reserved (`LICENSE`), so there is no open-source classifier.
+`pyproject.toml` (setuptools, version from `aerostudio.__version__`) makes the repository installable: `python -m pip install -e .` installs Studio and its dependencies, with lower bounds, and adds a `aerosystems-studio` launcher that runs `aerostudio.__main__:main`. `requirements.txt` stays the pinned set that CI installs. Keep the two in step: `tests/test_packaging.py` checks that they name the same packages and that each pin satisfies its lower bound. The package data globs cover `aerostudio/data/**` and `aerostudio/assets/**`, and the wheel carries `docs/*.md` and `examples/**` as the data packages `aerostudio._docs` and `aerostudio._examples`. Name a file outside the package, such as a guide or an example, by its repository path and find it with `aerostudio.resources.path()`, for example `resources.path("examples/battery-temperature-bench.json")`: it looks in the Windows build, a source checkout or an installed wheel, while a path built from `__file__` misses the file in an installed wheel. The **wheel** job in CI installs the wheel in a fresh virtual environment and opens every guide and its local links from it. The licence is all rights reserved (`LICENSE`), so there is no open-source classifier.
 
 ### README screenshots
 
@@ -67,7 +67,7 @@ python -m ruff check .
 
 ### Coverage
 
-The same Ubuntu job runs the suite under [coverage.py](https://coverage.readthedocs.io/) and fails if the tests run less than 93% of the lines in the `aerostudio` package. `.coveragerc` sets this floor. It also measures with Python's `sys.monitoring`, because on Python 3.12 the default method misses code that runs on Qt's worker threads, such as flights and studies. Check it before you push:
+The same Ubuntu job runs the suite under [coverage.py](https://coverage.readthedocs.io/) and fails if the tests run less than 94% of the lines in the `aerostudio` package. `.coveragerc` sets this floor. It also measures with Python's `sys.monitoring`, because on Python 3.12 the default method misses code that runs on Qt's worker threads, such as flights and studies. Check it before you push:
 
 ```bash
 python -m pip install -r requirements-dev.txt
@@ -75,4 +75,4 @@ python -X faulthandler -m coverage run tests/run_desktop_suite.py
 python -m coverage report
 ```
 
-Add `-m` to `coverage report` to list the lines that no test runs. The floor is 1 point below the 94.9% that the suite reached when the floor was set. Raise it as coverage grows, so that it keeps catching untested code. `requirements-dev.txt` pins coverage.py too. Another release can count lines differently and move the total against the floor, and Studio does not use it.
+Add `-m` to `coverage report` to list the lines that no test runs. The floor was set at 93% when the suite covered 94.9% of the lines, and raised to 94% when it covered 96.1% on Ubuntu and on Windows. Raise it as coverage grows, one point at a time and at least 1 point below the total on both, so that it keeps catching untested code. `requirements-dev.txt` pins coverage.py too. Another release can count lines differently and move the total against the floor, and Studio does not use it.
