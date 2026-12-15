@@ -104,9 +104,9 @@ class Condition:
 class Rerun:
     """A condition's re-run: "reproduced" (exactly or within rounding), "not reproduced" or "not run".
 
-    The message is the Predictions wording, which can vary by machine, so only the status is reported. A check
-    made without re-running shows "not checked", and Report.index() refuses to export it, as it refuses a pending
-    re-run.
+    The message is the Predictions wording, or the error of a re-run that fails or cannot be compared with its
+    record; it can vary by machine, so only the status is reported. A check made without re-running shows "not
+    checked", and Report.index() refuses to export it, as it refuses a pending re-run.
     """
     status: str
     message: str
