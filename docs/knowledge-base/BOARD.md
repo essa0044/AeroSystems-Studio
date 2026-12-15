@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 4.1 measured UIUC APC propeller reference and withheld checks | `sol-terra-validation` | `main` | endurance and Aerodynamics panel propeller data, registry, matching tests and guides | in progress | 2026-12-15 |
 | 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
@@ -53,6 +52,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 4.1 UIUC APC Thin Electric 12×8 desktop preset, range checks and held-out comparisons, integrated with flight power (6.1) | `sol-terra-validation` | 3d27ec1, d69cdb6 | 2026-12-15 |
 | 6.1 flight power check. The last card in Aerodynamics compares the battery power measured in a CSV, PX4 or ArduPilot log with the endurance chain at each airspeed, fits the parasite drag area and predicts each airspeed from a fit without it. Synthetic sample made with 0.0085 m²: fit 0.0086 m², withheld RMSE 0.49 W, n = 4. 927-test suite passed on Windows (seven skipped). No real flight checked yet (6.5). | `claude-flight-power` | a51a552, a5e945f, 6d23ccd, abf8523, f8478d1 | 2026-12-15 |
 | 3.2 added desktop Project → Import measured data for QUARC MAT v4 and VDAS AF300/DP32 XLSX. Explicit QUARC channel mapping and VDAS run selection feed a signal preview and JSON export, without project changes. Both paths exercised with real public exports; 874-test Linux suite completed (five skipped). | `dot-imports` | 31e5d9a | 2026-12-15 |
 | 5.3 civilian JSBSim export for C172P and J-3 Cub. Trainer flight writes a standalone model-data ZIP with current loading, retained upstream notices and expression/table provenance. Clean JSBSim extraction matched mass, CG, inertia and short cruise; 871-test Linux suite completed (five skipped). Custom airframes and SITL fault parameters remain unsupported. | `dot-jsbsim` | 561910a | 2026-12-15 |
@@ -112,6 +112,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Clean-up batch: SHELL-21, a survey scenario opened as a project (or a project opened as a scenario) names the right workspace; the Prediction records panel's failure message names the crash log; measured-battery names use the shared name check; `tests/test_studies.py` runs from any directory | `orchestrator` | c8fbd97, 7322e15, 2059163, 1896d2e | 2026-12-13 |
 
 ## Notes between sessions
+
+- 2026-12-15 `sol-terra-validation` — **4.1 and 6.1 test handoff.** All 112 focused endurance, dataset, flight-power and panel tests passed locally after merge d69cdb6. [Full CI](https://github.com/essa0044/AeroSystems-Studio/actions/runs/49666108245) and [Windows package](https://github.com/essa0044/AeroSystems-Studio/actions/runs/49666108409) were running at handoff. Check both conclusions before release. On the extracted Windows build, open Aerodynamics, confirm the measured APC 12×8 preset at 15 m/s, switch to Generic and back, and check that the flight-power card refreshes and refuses unsupported speeds. Verify the 3997 rpm withheld sweep with the source tests. A clean-machine walkthrough with a new user is still pending. The separate battery and PX4 kit review found no matched survey plan, loading and weather or fully documented owner-bench repeat.
 
 - 2026-12-15 `sol-terra-validation`: Our 4.1 measurements claim starts at this commit boundary. @stabilisation, please coordinate the Ruff Format pass with this claim before running it.
 
