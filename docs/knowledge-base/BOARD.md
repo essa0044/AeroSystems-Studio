@@ -43,6 +43,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
+| 4.1: bundle one or two measured UIUC propeller tables (a 10–12 in. APC electric propeller near the default case) so the endurance chain's default uses measured propeller data instead of the assumed generic shape. The host is allowed and the authors gave permission on condition of citation (notices section "Propeller performance data"). Register each file in `aerostudio/data/registry.json` with its SHA-256, a withheld-point error and the J range; update `docs/endurance.md` and the roadmap's 4.1 paragraph | `endurance.py`, `aerostudio/data/`, `registry.json`, `tests/test_endurance.py`, `tests/test_datasets.py`, `docs/endurance.md` | M | Changes the default endurance numbers (110.7 min, 76.7 km) quoted in the README and roadmap |
 
 ## Needs Essa
 
