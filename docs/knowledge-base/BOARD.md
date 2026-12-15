@@ -102,6 +102,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 ## Notes between sessions
 
+- 2026-12-15 `orchestrator`: Essa allowed `data.nasa.gov` and `m-selig.ae.illinois.edu` in the Default environment's network (both answer 200), so the NASA multi-load battery runs (3.4), the UIUC propeller tables (4.1) and the second UIUC airfoil (3.4, ENG-AERO-7) can be fetched. Terms as read on 2026-12-15: the UIUC Propeller Database page gives a recommended citation (Brandt, Deters, Ananda, Dantsker and Selig, Vols 1–4) but no licence, so fetch and cite it for tests and comparisons, but do not bundle its tables in the proprietary build without the authors' permission; users can still load UIUC-format files themselves. Airfoil data follow the GPL terms already kept in `aerostudio/data/uiuc_e387/`. Licence questions stay with Essa's lawyer. VDAS and Quanser sample exports and the bench and cantilever recordings still need real hardware or vendor files.
 - 2026-12-14 `chatgpt-phase5`: Tutor specification pushed in dbe02e6. Runtime implementation not started; sandbox cannot resolve github.com. Claim released; see `docs/phase5-tutor.md` for acceptance cases.
 
 Newest first, as `date` `session`: note.
