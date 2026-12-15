@@ -24,8 +24,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Review and salvage useful behavior from the legacy prediction files | `sol-terra-validation` | `main` | Prediction and Uncertainty workflows and tests | in progress | 2026-12-15 |
-| 3.4 external PHET bench comparison and NASA archive verification, dataset intake reports | `sol-terra-validation` | `main` | Bench analysis, dataset registry, source intake, NASA tooling and related docs/tests | in progress | 2026-12-15 |
+| 5.3 offline ArduPilot SITL simulated sensor fault parameters and reset | `sol-terra-validation` | `main` | mission_export, survey panel, guide and tests | in progress | 2026-12-15 |
+| 6.5 measured-flight source and suitability checks | `sol-terra-validation` | `main` | Public dataset evidence and source intake | in progress | 2026-12-15 |
 | 6.2 recorded cell curve and measured-load check for endurance | `sol-terra-validation` | `main` | Endurance model and panel, cell reader, exports and tests | in progress | 2026-12-15 |
 | 6.3 whole-aircraft polar input and 6.4 two-input endurance sweeps | `sol-terra-validation` | `main` | Polar readers, drag calculation, sweep card and tests | in progress | 2026-12-15 |
 | 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
@@ -36,7 +36,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| 5.3 SITL fault parameters, the last open part of 5.3 | `mission_export.py`, `survey_panel.py` | S | none |
 
 ## Needs Essa
 
@@ -53,6 +52,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Saved prediction histories, nominal overlay and measured CSV errors. Legacy six-file checkout preserved. | `sol-terra-validation` | 4ea9397 | 2026-12-15 |
+| 3.4 External PHET LiFePO₄ check (2.107 mV RMSE on run 3), NASA verifier and anonymized kit reports. All three source ZIPs and checksum file matched GitHub digests in an unpublished draft. No matched RW3 lab repeat or survey validation claimed. | `sol-terra-validation` | 61ad0a2 | 2026-12-15 |
 | 4.1 UIUC APC Thin Electric 12×8 desktop preset, range checks and held-out comparisons, integrated with flight power (6.1) | `sol-terra-validation` | 3d27ec1, d69cdb6 | 2026-12-15 |
 | 6.1 flight power check. The last card in Aerodynamics compares the battery power measured in a CSV, PX4 or ArduPilot log with the endurance chain at each airspeed, fits the parasite drag area and predicts each airspeed from a fit without it. Synthetic sample made with 0.0085 m²: fit 0.0086 m², withheld RMSE 0.49 W, n = 4. 927-test suite passed on Windows (seven skipped). No real flight checked yet (6.5). | `claude-flight-power` | a51a552, a5e945f, 6d23ccd, abf8523, f8478d1 | 2026-12-15 |
 | 3.2 added desktop Project → Import measured data for QUARC MAT v4 and VDAS AF300/DP32 XLSX. Explicit QUARC channel mapping and VDAS run selection feed a signal preview and JSON export, without project changes. Both paths exercised with real public exports; 874-test Linux suite completed (five skipped). | `dot-imports` | 31e5d9a | 2026-12-15 |
