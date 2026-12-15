@@ -99,6 +99,17 @@ def nudged_median(outcomes):
     outcomes["peak_temp_c"]["p50"] += 0.01
 
 
+def edited_report(edit):
+    """An edit_entry() change to reconciliation.json: edit its report, then recompute the report's SHA-256, as anyone
+    who edits a bundle can."""
+    def change(data):
+        index = json.loads(data)
+        edit(index["report"])
+        index["report_sha256"] = predictions.sha256_hex(predictions.canonical_json(index["report"]))
+        return json.dumps(index, ensure_ascii=False).encode("utf-8")
+    return change
+
+
 class AssignmentTest(unittest.TestCase):
     def setUp(self):
         self.assignment = grader.load_assignment(EXAMPLE)
@@ -206,12 +217,13 @@ class ReconciliationBundleTest(unittest.TestCase):
         records, folder = root / "records", root / "submissions"
         records.mkdir()
         folder.mkdir()
+        cls.submissions = folder
         cls.genuine = folder / "s1-reconciliation.zip"
         reconciliation_bundle([condition_record(first, 15.0, 1, records / "s1-15C.json", 1.5),
                                condition_record(first, 25.0, 2, records / "s1-25C.json", -0.5)], cls.genuine)
         cool = condition_record(second, 15.0, 1, records / "s2-15C.json", 1.0)
-        reconciliation_bundle([cool, condition_record(second, 25.0, 2, records / "s2-25C.json", 0.5, nudged_median)],
-                              folder / "s2-a-rerun.zip")
+        cls.nudged = condition_record(second, 25.0, 2, records / "s2-25C.json", 0.5, nudged_median)
+        reconciliation_bundle([cool, cls.nudged], folder / "s2-a-rerun.zip")
         reconciliation_bundle([cool, condition_record(second, 35.0, 3, records / "s2-35C.json", 2.0)],
                               folder / "s2-b-edited.zip", better_bias)
         shutil.copy(cls.genuine, folder / "s3-reconciliation.zip")  # a classmate's bundle
@@ -238,6 +250,16 @@ class ReconciliationBundleTest(unittest.TestCase):
     def not_passing(self, file):
         return [row.check for row in self.rows if row.file == file and row.status != "pass"]
 
+    def grade_alone(self, student, *paths):
+        """Grade copies of the files as the student's only submissions: their rows, by file and then by check."""
+        folder = Path(tempfile.mkdtemp(dir=self.folder.name))
+        for path in paths:
+            shutil.copy(path, folder)
+        graded = {}
+        for row in grader.grade(self.assignment, (student,), folder):
+            graded.setdefault(row.file, {})[row.check] = row
+        return graded
+
     def expected_checks(self):
         paths = [parameter.path for parameter in self.assignment.parameters]
         checks = ["headless check"]
@@ -263,10 +285,16 @@ class ReconciliationBundleTest(unittest.TestCase):
         for path, value in values.items():
             self.assertEqual(rows[f"C1 parameter {path}"].found, repr(value))
 
-    def test_a_rerun_mismatch_names_the_condition(self):
+    def test_a_rerun_mismatch_names_the_condition_and_why(self):
         rows = self.rows_for("s2-a-rerun.zip")
         self.assertEqual(self.not_passing("s2-a-rerun.zip"), ["headless check", "C2 re-run"])
-        self.assertEqual((rows["C2 re-run"].expected, rows["C2 re-run"].found), ("reproduced", "not reproduced"))
+        # Why, as the Predictions workspace says it when it re-runs the record: the median moved by the 0.01 °C edit.
+        reason = ("largest difference 0.01 °C in the peak bay temperature median. Studio, Python, NumPy and OS match "
+                  "the recording.")
+        shown = predictions.reproduce(predictions.load_record(self.nudged))
+        self.assertEqual((shown.status, shown.message), ("not reproduced", f"Not reproduced: {reason}"))
+        row = rows["C2 re-run"]
+        self.assertEqual((row.expected, row.found, row.status), ("reproduced", f"not reproduced: {reason}", "mismatch"))
         self.assertEqual(rows["C1 re-run"].found, "reproduced")
         found = rows["headless check"].found
         self.assertTrue(found.startswith("exit 1: something differs. C2: re-running its ensemble does not "
@@ -322,6 +350,82 @@ class ReconciliationBundleTest(unittest.TestCase):
         self.assertEqual([check for check in rows if "parameter" in check],
                          [f"C2 parameter {parameter.path}" for parameter in self.assignment.parameters])
         self.assertFalse([check for check in rows if check.startswith("peak_temp_c")])  # nothing was recomputed
+
+    def test_a_condition_that_is_not_run_keeps_its_reasons(self):
+        rows = self.rows_for("s6-a-next-solver.zip")
+        check = reconciliation.check_bundle(reconciliation.read_bundle(self.submissions / "s6-a-next-solver.zip"))
+        reasons = check.report.condition_results("C2")["not_run_reasons"]  # the reasons the report stores
+        self.assertEqual(list(check.reruns["C2"].reasons), reasons)
+        self.assertEqual(reasons[0], f"Solver version {model.SOLVER_VERSION + 1} → {model.SOLVER_VERSION}.")
+        row = rows["C2 re-run"]
+        self.assertEqual((row.found, row.status), ("not run: " + " ".join(reasons), "error"))
+
+    def test_the_records_are_parsed_once_when_nothing_is_recomputed(self):
+        # C1 does not load, so nothing is recomputed, and C2's parameter rows use the check's own parse of C2.
+        with patch.object(reconciliation, "parse_record_bytes", wraps=reconciliation.parse_record_bytes) as parse:
+            rows = self.grade_alone("s6", self.submissions / "s6-b-broken.zip")["s6-b-broken.zip"]
+        self.assertEqual(parse.call_count, 2)  # C1 and C2, once each
+        paths = [parameter.path for parameter in self.assignment.parameters]
+        self.assertEqual(list(rows), ["headless check", "C1 re-run", "C2 re-run",
+                                      *(f"C2 parameter {p}" for p in paths)])
+        reason = "The results were not recomputed, because a record does not load or cannot join a report."
+        self.assertEqual({(rows[f"{c} re-run"].found, rows[f"{c} re-run"].status) for c in ("C1", "C2")},
+                         {(f"not run: {reason}", "error")})
+        values = grader.assigned_values(self.assignment, "s6")
+        self.assertEqual([(rows[f"C2 parameter {p}"].found, rows[f"C2 parameter {p}"].status) for p in paths],
+                         [(repr(values[p]), "pass") for p in paths])
+
+    def test_a_reordered_index_is_refused_and_swapped_records_keep_the_index_ids(self):
+        # A condition's ID comes from the index, which the reader requires to list C1, C2… in order, each with its file
+        # records/Cn.json. An index in another order is one row with the reader's reason. Records swapped between
+        # those files are read: their rows keep the index's IDs, and the headless check names what differs.
+        folder = Path(tempfile.mkdtemp(dir=self.folder.name))
+        reordered, swapped = folder / "s1-a-reordered.zip", folder / "s1-b-swapped.zip"
+        for path in (reordered, swapped):
+            shutil.copy(self.genuine, path)
+        edit_entry(reordered, reconciliation.INDEX_NAME, edited_report(lambda report: report["conditions"].reverse()))
+        with zipfile.ZipFile(self.genuine) as archive:
+            first, second = archive.read("records/C1.json"), archive.read("records/C2.json")
+        edit_entry(swapped, "records/C1.json", lambda data: second)
+        edit_entry(swapped, "records/C2.json", lambda data: first)
+        graded = self.grade_alone("s1", reordered, swapped)
+        self.assertEqual([(row.check, row.expected, row.found, row.status) for row in graded[reordered.name].values()],
+                         [("reconciliation bundle", "readable", "Condition 1 must have ID C1 and file records/C1.json.",
+                           "error")])
+        rows = graded[swapped.name]
+        self.assertEqual(list(rows), self.expected_checks())
+        self.assertEqual([check for check, row in rows.items() if row.status != "pass"], ["headless check"])
+        found = rows["headless check"].found
+        self.assertTrue(found.startswith("exit 1: something differs. C1: the record holds prediction SHA-256 "), found)
+        self.assertEqual([rows[f"{c} re-run"].found for c in ("C1", "C2")], ["reproduced", "reproduced"])
+
+    def test_a_check_naming_conditions_otherwise_than_the_index_still_gives_every_row(self):
+        # check_bundle names each condition and re-run by the index's ID. Were a check to name them otherwise, the
+        # re-run rows would be errors, and the parameter and statistic rows would still follow.
+        check_bundle = reconciliation.check_bundle
+
+        def renamed(bundle):
+            check = check_bundle(bundle)
+            conditions = tuple(replace(item, id=item.id.lower()) for item in check.conditions)
+            results = {**check.report.results, "conditions": [{**entry, "id": entry["id"].lower()}
+                                                              for entry in check.report.results["conditions"]]}
+            return replace(check, report=replace(check.report, conditions=conditions, results=results),
+                           conditions=conditions, reruns={key.lower(): rerun for key, rerun in check.reruns.items()})
+
+        with patch.object(reconciliation, "check_bundle", renamed):
+            rows = self.grade_alone("s1", self.genuine)[self.genuine.name]
+        self.assertEqual(list(rows), self.expected_checks())
+        self.assertEqual([check for check, row in rows.items() if row.status != "pass"], ["C1 re-run", "C2 re-run"])
+        self.assertEqual({rows[f"{c} re-run"].found for c in ("C1", "C2")},
+                         {"not run: the check has no re-run for this condition ID."})
+
+    def test_a_rerun_that_was_not_checked_is_an_error(self):
+        # The grader re-runs every ensemble. A check made without re-running leaves each condition "not checked".
+        check_bundle = reconciliation.check_bundle
+        with patch.object(reconciliation, "check_bundle", lambda bundle: check_bundle(bundle, rerun=False)):
+            rows = self.grade_alone("s1", self.genuine)[self.genuine.name]
+        self.assertEqual({(rows[f"{c} re-run"].found, rows[f"{c} re-run"].status) for c in ("C1", "C2")},
+                         {("not checked", "error")})
 
     def test_the_summary_counts_the_new_rows(self):
         first = self.summary["s1"]

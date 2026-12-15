@@ -165,7 +165,7 @@ Ada opens `ada.json`. Before each of three tests, at 15, 25 and 35 °C, she sets
 For each reconciliation bundle, the grader:
 
 1. reads it as `python -m aerostudio.reconciliation` does, with the bundle reader's limits, and runs the same headless check in memory. Every record must verify and match the bundle's index, every number in the report must match its recomputation from the records exactly, and every ensemble is re-run. The `headless check` row gives the exit status and its meaning, with the first five findings;
-2. reports each condition's re-run as the check found it, in `C1 re-run` and so on: `reproduced` passes, `not reproduced` is a mismatch, and `not run`, with the reasons, such as a record made by another solver version, is an error;
+2. reports each condition's re-run as the check found it, in `C1 re-run` and so on: `reproduced` passes; `not reproduced`, followed by the reason that the **Predictions** workspace gives, such as the largest difference with its outcome and percentile, is a mismatch; and `not run`, with the reasons, such as a record made by another solver version, is an error. When a record does not load or cannot join a report, nothing is re-run, and every condition's row is `not run` with the check's reason;
 3. checks that each condition's record carries the student's values, as for a prediction record, in `C1 parameter components.battery-01.capacity_wh` and so on;
 4. compares the bundle's statistics for each measured outcome with the check's recomputation: the number of scored conditions `n`, the number `inside` the band, `bias`, `rmse` and the held-out `withheld_rmse`. They must match exactly, as the headless check requires, so their tolerance reads `exact`. When a record does not load, nothing is recomputed, and these rows are left out.
 
@@ -201,7 +201,7 @@ bo,bo-reconciliation.zip,peak_temp_c bias,0.8657242461664746,0.0,°C,exact,misma
 cy,,reconciliation bundle,cy*.zip,no file,,,missing
 ```
 
-A classmate's bundle passes its headless check but fails the `parameter` rows of every condition. A bundle with a record whose ensemble does not reproduce it fails that condition's `re-run` row and the headless check.
+A classmate's bundle passes its headless check but fails the `parameter` rows of every condition. A bundle with a record whose ensemble does not reproduce it fails that condition's `re-run` row and the headless check. The row says what moved. For a record whose median peak bay temperature was raised by 0.01 °C before it was hashed, the row reads `not reproduced: largest difference 0.01 °C in the peak bay temperature median. Studio, Python, NumPy and OS match the recording.` When any of these differs from the recording, the last sentence names what changed instead, such as the NumPy version.
 
 ## What the grader does not check
 

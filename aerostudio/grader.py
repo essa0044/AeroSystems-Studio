@@ -630,7 +630,13 @@ def _grade_prediction(assignment, values, entry, report):
 
 
 def _grade_reconciliation(assignment, values, entry, report):
-    """The headless check's exit status, each condition's re-run and parameters, and the recomputed statistics."""
+    """The headless check's exit status, each condition's re-run and parameters, and the recomputed statistics.
+
+    The rows use the records as the check parsed them and the re-runs it used, under the index's condition IDs, which
+    the bundle reader requires to be C1, C2… in order. A re-run row gives its reason in the Predictions workspace's
+    words, uncut: unlike the headless check's findings, which MAX_LISTED limits, a reason is one message of a few
+    clauses, and cutting it would drop what moved.
+    """
     bundle = reconciliation.read_bundle(entry)  # with the reader's own size, layout and member limits
     check = reconciliation.check_bundle(bundle)  # as python -m aerostudio.reconciliation, re-running each ensemble
     meaning, status = EXIT_MEANINGS[check.exit_code]
@@ -641,18 +647,21 @@ def _grade_reconciliation(assignment, values, entry, report):
     report.row("headless check", "exit 0", f"exit {check.exit_code}: {meaning}" + (f". {listed}" if listed else ""),
                status)
     stored = bundle.index["report"]
-    conditions = check.report.conditions if check.report else reconciliation.bundle_conditions(bundle)[0]
-    for listing, condition in zip(stored["conditions"], conditions):
+    for listing, condition in zip(stored["conditions"], check.conditions):  # both in index order
         identifier = listing["id"]
+        rerun = check.reruns.get(identifier)
         if check.report is None:  # a record does not load or cannot join a report, so nothing was re-run
             report.row(f"{identifier} re-run", "reproduced", f"not run: {check.unchecked[0]}", "error")
+        elif rerun is None:  # never from check_bundle, which names each re-run by its condition's index ID
+            report.row(f"{identifier} re-run", "reproduced", "not run: the check has no re-run for this condition ID.",
+                       "error")
         else:
-            result = check.report.condition_results(identifier)
-            found = result["reproduction"]
-            if found == "not run":
-                found += ": " + " ".join(result["not_run_reasons"])
-            report.row(f"{identifier} re-run", "reproduced", found, RERUN_STATUSES.get(result["reproduction"],
-                                                                                         "error"))
+            found = rerun.status
+            if found == "not reproduced":  # Predictions words it "Not reproduced: <what differs>. <environment>"
+                found += ": " + rerun.message.removeprefix("Not reproduced: ")
+            elif found == "not run":
+                found += ": " + " ".join(rerun.reasons)
+            report.row(f"{identifier} re-run", "reproduced", found, RERUN_STATUSES.get(rerun.status, "error"))
         if condition is None:
             continue
         try:
