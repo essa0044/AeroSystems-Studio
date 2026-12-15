@@ -83,6 +83,7 @@ class HelpMenuTests(unittest.TestCase):
         site = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         package, licences = site / "aerostudio", site / "aerosystems_studio-1.0.dist-info" / "licenses"
         copies = {"docs/model-evidence.md": package / "_docs" / "model-evidence.md",
+                  "docs/dc-feeder.md": package / "_docs" / "dc-feeder.md",
                   "examples/two-bus-survey.json": package / "_examples" / "two-bus-survey.json",
                   "aerostudio/model.py": package / "model.py", "LICENSE": licences / "LICENSE"}
         for name, copy in copies.items():
@@ -109,15 +110,26 @@ class HelpMenuTests(unittest.TestCase):
             self.assertEqual(guide.reader.toPlainText(),
                              "tests/data/pyulog/LICENSE is not installed with this copy of AeroSystems Studio.")
             self.assertIsNone(guide.current)
+            self.assertIsNone(guide.location)  # the message is no page, so it never enters the history
             self.assertEqual(guide.topics.currentIndex(), -1)  # so any guide can be chosen, this one included
             self.assertTrue(guide.back.isEnabled())
             guide.back.click()  # Back leaves the message for the guide
             self.assertEqual(guide.current, guide_page)
             self.assertEqual(guide.topics.currentText(), "Model evidence")
             self.assertFalse(guide.back.isEnabled())
+            # A guide chosen from the list while the message shows: Back returns to the page with the link, not to
+            # the message
+            guide.follow(QUrl("../tests/data/pyulog/LICENSE"))
+            guide.topics.setCurrentIndex(guide.topics.findText("DC feeder"))
+            self.assertEqual(guide.current, copies["docs/dc-feeder.md"])
+            self.assertEqual([str(name) for name, _ in guide.history], ["docs/model-evidence.md"])
+            guide.back.click()
+            self.assertEqual((guide.current, guide.topics.currentText()), (guide_page, "Model evidence"))
+            self.assertFalse(guide.back.isEnabled())
             guide.follow(QUrl("../tests/data/pyulog/LICENSE"))
             guide.topics.setCurrentIndex(guide.topics.findText("Model evidence"))
             self.assertEqual(guide.current, guide_page)
+            self.assertEqual([str(name) for name, _ in guide.history], ["docs/model-evidence.md"])
 
     def test_links_that_leave_studios_files_change_nothing_and_open_nothing(self):
         # Whatever form a link takes, the guide viewer opens only Studio's own files (review finding SHELL-08)
