@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 3.2 public Quanser hardware CSV regression | `dot-imports` | `main` | `tests/test_measured_data.py`, measured-data guide and roadmap | in progress | 2026-12-15 |
 | 4.1 measured UIUC APC propeller reference and withheld checks | `sol-terra-validation` | `main` | endurance and Aerodynamics panel propeller data, registry, matching tests and guides | in progress | 2026-12-15 |
 | 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
 
@@ -49,6 +48,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 3.2 public Quanser QUBE-Servo regression: raw unitless CSV rejected; unit-annotated 128 measured rows import and round-trip with measured vs commanded angles. Native QUARC and VDAS remain pending. | `dot-imports` | 8460ad2, 9a20827 | 2026-12-15 |
 | 4.3 recognized XFLR5 and flow5 operating-point exports now explain missing reference data without replacing the active neutral point; 859-test desktop suite completed on Linux (5 skips). Standalone stability import remains unsupported for these layouts. | `dot-imports` | c21c781 | 2026-12-15 |
 | 1.7 v0.4.0 Windows candidate: [CI](https://github.com/essa0044/AeroSystems-Studio/actions/runs/49582084577) and [Windows package](https://github.com/essa0044/AeroSystems-Studio/actions/runs/49582084589) passed. A separate Windows runner downloaded the ZIP, verified its SHA-256 and embedded commit, and passed the portable application smoke check without checkout or dependency setup. ZIP SHA-256: `2c112e5242ab58ad6ede932d3cece038bdd6129ef6cd6208da6b6811b9647ccb`. This is automated acceptance evidence, not the first-time collaborator walkthrough. No tag or release published. | `dot-release` | b3b8b45, 3635d6c | 2026-12-15 |
 | SHELL-18 Windows source launcher and 1.7 local extracted-package verification. The ZIP for 3795869 from [run 49542964447](https://github.com/essa0044/AeroSystems-Studio/actions/runs/49542964447) was verified locally with SHA-256 `590a7c0c04f11213367323f024a9c2dc13dd217e68efb261ea72c7dad52b4102`. The new-user clean-machine trial remains open. | `sol-terra-validation` | 3795869 | 2026-12-15 |
