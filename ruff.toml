@@ -1,4 +1,5 @@
-# Lint only; Studio has not adopted ruff's formatter (review finding SHELL-11). The rules are ruff's
+# Lint only for now. Essa chose Ruff Format (AGENTS.md), which applies after one formatting-only commit agreed
+# with the active sessions and sets its options here (review finding SHELL-11). The rules are ruff's
 # long-standing defaults, pycodestyle errors E4, E7 and E9 and Pyflakes F. They are named here because
 # ruff's own default set has since grown to about 400 rules.
 target-version = "py312"

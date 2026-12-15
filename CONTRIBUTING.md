@@ -56,7 +56,7 @@ The two README images, `docs/airfoil-lab.png` and `docs/cessna-replay.png`, are 
 
 ### Lint
 
-CI checks the code with [ruff](https://docs.astral.sh/ruff/) in a separate Ubuntu job. `ruff.toml` selects ruff's long-standing default rules, pycodestyle errors E4, E7 and E9 and Pyflakes F. They catch syntax errors, undefined names, unused imports and variables, and similar slips. Ruff does not check or change formatting here. Run it from the repository root before you push:
+CI checks the code with [ruff](https://docs.astral.sh/ruff/) in a separate Ubuntu job. `ruff.toml` selects ruff's long-standing default rules, pycodestyle errors E4, E7 and E9 and Pyflakes F. They catch syntax errors, undefined names, unused imports and variables, and similar slips. Ruff does not check or change formatting yet. Essa has chosen Ruff Format (`AGENTS.md`), which applies after one formatting-only commit agreed with the active sessions; until then, keep each file's current style. Run it from the repository root before you push:
 
 ```bash
 python -m pip install -r requirements-dev.txt
