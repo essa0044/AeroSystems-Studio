@@ -26,6 +26,10 @@ The nominal outer-fibre stress magnitude is 5.88399 MPa. Tip deflection is 0.078
 
 For lateral-torsional buckling, take a 5052-H32 beam 1,000 mm long, 5 mm wide and 60 mm deep. The lateral second moment is I<sub>y</sub> = hb³/12 = 6.25 × 10⁻¹⁰ m⁴, and the torsion constant J = hb³[1/3 − 0.21(b/h)(1 − b⁴/(12h⁴))] = 2.3687 × 10⁻⁹ m⁴. With E = 69.3 GPa and G = 25.9 GPa, a tip load alone buckles it at P<sub>cr</sub> = 4.013√(EI<sub>y</sub>GJ)/L² = 206.9 N. A 25 kg end mass weighs 245.2 N, so the beam twists sideways long before it yields: its root stress, 83.0 MPa, leaves a safety factor of 1.93 against yield.
 
+## Measured tip deflection
+
+The Structures solver predicts 2.47 mm at the published 1.01 N tip load of a three-ply poplar cantilever. The experiment measured 4.77 mm. Recompute the signed error (−48.20%) with `python -m aerostudio.cantilever_check`. [Fixture, stiffness assumptions and measured values](cantilever-check.md)
+
 ## Model scope
 
 The solver adds the Euler–Bernoulli solution for a downward point force at the tip and for a uniform line load from beam self-weight. The diagram plots the deflected centreline with independently labelled horizontal and vertical scales. Dimensions are entered in millimetres, and calculations use SI units.

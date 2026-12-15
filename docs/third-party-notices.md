@@ -6,15 +6,25 @@ AeroSystems Studio's own code, documentation and examples are proprietary and al
 
 ## Third-party notices
 
-The following notices identify the data and software used in the desktop checkout and its private Windows package. The [dataset registry](datasets.md) records each bundled data file's SHA-256, source and terms, and links each dataset to its section below.
+The following notices identify the data and software used in the desktop checkout and its portable Windows package. The [dataset registry](datasets.md) records each bundled data file's SHA-256, source and terms, and links each dataset to its section below.
 
 ## Wind-tunnel measurements
 
 The Eppler E387 measurements in `aerostudio/data/uiuc_e387/E387C.DRG` were produced by the UIUC Low-Speed Airfoil Test Program. They are from *Summary of Low-Speed Airfoil Data*, volume 3, by Christopher A. Lyon, Andy P. Broeren, Philippe Giguère, Ashok Gopalarathnam and Michael S. Selig. The archive supplies GPL version 2 and accompanying conditions on attribution, copying and distribution. The original measurements and all three accompanying notices are available offline. [Original measurements](../aerostudio/data/uiuc_e387/E387C.DRG) · [Copyright and use conditions](../aerostudio/data/uiuc_e387/README03.TXT) · [GPL text](../aerostudio/data/uiuc_e387/GPL.TXT) · [UIUC manifesto](../aerostudio/data/uiuc_e387/MANIFEST.TXT) · [UIUC archive](https://m-selig.ae.illinois.edu/pd.html)
 
+The clean SA7035 runs were also produced by the UIUC Low-Speed Airfoil Test Program and published in the same volume. The original measurements, GPL text, copyright notice and manifesto are available together offline. [SA7035 measurements](../aerostudio/data/uiuc_sa7035/SA7035.DRG) · [Copyright and use conditions](../aerostudio/data/uiuc_sa7035/README03.TXT) · [Published SA7035 data](https://m-selig.ae.illinois.edu/pd/pub/lsat/vol3/SA7035.DRG)
+
+## DMEGC cell measurements
+
+The multi-load comparison uses time, current, voltage and surface-temperature samples from the authors’ Exp25_R1 through Exp25_R4 experimental files. The authors release their dataset under the MIT licence. Studio includes the copyright and permission notice with the extracted measurements. [Dataset and authors’ citation](https://github.com/Silencefrog9305/Digital-Twins-for-Battery-Using-CTA-MTL/tree/fdc2b6f0504e5f8a34a688b80c62ae5051a4f378) · [Bundled notice](../aerostudio/data/dmegc/LICENSE) · [Extraction and comparison](battery-load-check.md)
+
 ## Battery-discharge measurements
 
 The measured battery lab includes three discharges of lithium-ion cell RW3, extracted from NASA Ames Research Center's *Randomized Battery Usage Data Set*, Part 2, by Brian Bole, Chetan S. Kulkarni and Matthew Daigle. The NASA catalog identifies the data as public and links to the U.S. government works policy. The bundled CSV preserves the voltage, current and cell-temperature samples and expresses time relative to the first loaded sample of each run. [Bundled measurements](../aerostudio/data/measured-battery-reference.csv) · [Provenance and archive checksums](measured-battery-lab.md#archive-provenance-and-reuse) · [NASA catalog and terms](https://data.nasa.gov/dataset/randomized-battery-usage-2-room-temperature-random-walk) · [U.S. government works policy](https://www.usa.gov/government-works) · [Companion paper](https://doi.org/10.36001/phmconf.2014.v6i1.2490)
+
+## Poplar cantilever measurements
+
+The two transcribed P-orientation load cases and dimensions are from Tables 1–3 of *Plywood Cantilever Deflection* by Alma Žiga and Josip Kačmarčik (2023). Studio reports its own comparison. Credit the authors and retain the CC BY 4.0 terms when sharing these data. [Article](https://doi.org/10.5552/drvind.2023.0053) · [Bundled notice](../aerostudio/data/poplar/LICENSE.txt) · [Calculation](cantilever-check.md)
 
 ## PX4 flight-log sample
 

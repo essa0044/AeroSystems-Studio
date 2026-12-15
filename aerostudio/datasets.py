@@ -17,6 +17,7 @@ from math import isfinite, log10
 from pathlib import Path
 from typing import Callable, NamedTuple
 
+from . import resources
 from .workspaces import START_WORKSPACE, WORKSPACES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,9 @@ STATISTICS = {
     "cd_relative_error_percent": "100 × (c_d interpolated without the run ÷ measured c_d − 1)",
     "cutoff_error_s": "predicted minus observed time to the 3.20 V cutoff",
     "voltage_rmse_mv": "time-weighted RMS of predicted minus measured voltage over the shared loaded time",
+    "cell_cutoff_error_s": "predicted minus recorded time to the 2.5 V cutoff",
+    "cell_voltage_rmse_mv": "time-weighted RMS voltage error over the shared discharge interval",
+    "tip_error_percent": "100 × (predicted tip deflection ÷ measured tip deflection − 1)",
     "runtime_relative_error_percent": "100 × (estimated runtime at the withheld rating's current ÷ its published "
                                       "duration − 1)",
 }
@@ -73,6 +77,18 @@ def _airfoil_holdout(holdout_check, inputs):
     }
 
 
+def _section_holdout(holdout_points, inputs):
+    from . import aero_lab
+
+    files = {"uiuc-sa7035": aero_lab.SA7035_FILE, "uiuc-e387": aero_lab.DATA_FILE}
+    runs = aero_lab.read_tunnel_runs(files[inputs["section"]])
+    measured, predicted = holdout_points(runs, inputs["reynolds"], inputs["alpha_deg"])
+    return {
+        "cl_relative_error_percent": 100 * (predicted.cl / measured.cl - 1),
+        "cd_relative_error_percent": 100 * (predicted.cd / measured.cd - 1),
+    }
+
+
 def _held_out_discharge(compare, inputs):
     from . import measured_battery
 
@@ -92,8 +108,26 @@ def _withheld_rating(evaluate_battery, inputs):
     return {"runtime_relative_error_percent": 100 * (runtime_h / rate.duration_h - 1)}
 
 
+def _withheld_load(all_checks, inputs):
+    results = {result.cell: result for result in all_checks()}
+    result = results[inputs["cell"]]
+    return {"cell_cutoff_error_s": result.cutoff_error_s, "cell_voltage_rmse_mv": 1000 * result.rmse_v}
+
+
+def _cantilever_tip(held_out_check, inputs):
+    return {"tip_error_percent": held_out_check().error_percent}
+
+
 # The only code a withheld check may name, with its inputs and the statistics it gives.
 METHODS = {
+    "aerostudio.cantilever_check.held_out_check": Method((), ("tip_error_percent",), _cantilever_tip),
+    "aerostudio.battery_load_check.all_checks": Method(
+        ("cell",), ("cell_cutoff_error_s", "cell_voltage_rmse_mv"), _withheld_load,
+    ),
+    "aerostudio.aero_lab.holdout_points": Method(
+        ("section", "reynolds", "alpha_deg"),
+        ("cl_relative_error_percent", "cd_relative_error_percent"), _section_holdout,
+    ),
     "aerostudio.aero_lab_panel.holdout_check": Method(
         ("reynolds", "alpha_deg"), ("cl_relative_error_percent", "cd_relative_error_percent"), _airfoil_holdout,
     ),
@@ -243,7 +277,7 @@ def _resolve(code):
     return getattr(importlib.import_module(module), name)
 
 
-def verify(entries=None, root: Path = ROOT) -> list[Mismatch]:
+def verify(entries=None, root: Path | None = None) -> list[Mismatch]:
     """Hash every registered file and resolve every code location; return the mismatches.
 
     A checkout that turned the committed LF line endings into CRLF still matches; tests/test_licence.py
@@ -259,9 +293,14 @@ def verify(entries=None, root: Path = ROOT) -> list[Mismatch]:
                     mismatches.append(Mismatch(item["id"], file["code"], "defined", "missing"))
                 continue
             try:
-                raw = (Path(root) / file["path"]).read_bytes()
-            except OSError:
-                mismatches.append(Mismatch(item["id"], file["path"], file["sha256"], "missing"))
+                path = resources.path(file["path"]) if root is None else Path(root) / file["path"]
+                raw = path.read_bytes()
+            except OSError as error:
+                # Only test fixtures are optional. NotInstalled can also describe a broken runtime package.
+                omitted = (root is None and isinstance(error, resources.NotInstalled)
+                           and file["path"].startswith("tests/data/"))
+                mismatches.append(Mismatch(item["id"], file["path"], file["sha256"],
+                                           "not installed" if omitted else "missing"))
                 continue
             found = hashlib.sha256(raw).hexdigest()
             if file["sha256"] not in (found, hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()):
@@ -269,15 +308,22 @@ def verify(entries=None, root: Path = ROOT) -> list[Mismatch]:
     return mismatches
 
 
-def unregistered(entries=None, root: Path = ROOT) -> list[str]:
+def unregistered(entries=None, root: Path | None = None) -> list[str]:
     """Files under aerostudio/data and tests/data that no entry registers, apart from the registry itself."""
     registered = {file["path"] for item in (registry() if entries is None else entries)
                   for file in item["files"] if "path" in file}
     registered.add(REGISTRY.relative_to(ROOT).as_posix())
     found = []
     for folder in DATA_FOLDERS:
-        for path in sorted((Path(root) / folder).rglob("*")):
-            relative = path.relative_to(root).as_posix()
+        if root is None:
+            try:
+                directory = resources.path(folder)
+            except OSError:
+                continue
+        else:
+            directory = Path(root) / folder
+        for path in sorted(directory.rglob("*")):
+            relative = f"{folder}/{path.relative_to(directory).as_posix()}"
             if path.is_file() and "__pycache__" not in path.parts and relative not in registered:
                 found.append(relative)
     return found
@@ -371,19 +417,23 @@ def main(argv=None) -> int:
         print(markdown_table(entries))
         return 0
     mismatches = verify(entries)
-    failures = len(mismatches)
+    failures = sum(mismatch.found != "not installed" for mismatch in mismatches)
     print(f"{'Dataset':<22}{'Evidence':<14}{'Files':>5}  Hashes")
     for item in entries:
         own = [mismatch for mismatch in mismatches if mismatch.entry == item["id"]]
-        print(f"{item['id']:<22}{item['evidence']:<14}{len(item['files']):>5}  {'ok' if not own else 'MISMATCH'}")
+        status = "ok" if not own else "not installed" if all(m.found == "not installed" for m in own) else "MISMATCH"
+        print(f"{item['id']:<22}{item['evidence']:<14}{len(item['files']):>5}  {status}")
         for mismatch in own:
             print(f"    {mismatch.location}: expected {mismatch.expected}, found {mismatch.found}")
         if item["withheld"] is None:
             print(f"    No withheld condition: {item['withheld_reason']}")
             continue
+        if any(m.found != "not installed" for m in own):
+            print("    Withheld errors not recomputed: registered input is missing or mismatched.")
+            continue
         try:
             values = withheld_error(item["id"], entries)
-        except (RegistryError, ArithmeticError, LookupError, TypeError) as error:
+        except (ValueError, ArithmeticError, LookupError, TypeError, OSError) as error:
             print(f"    Withheld errors could not be recomputed: {error}")
             failures += 1
             continue

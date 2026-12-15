@@ -26,6 +26,7 @@ Y_TITLES = {"cl": "Lift coefficient, cl", "cd": "Profile drag coefficient, cd"} 
 OUTSIDE_MESSAGE = "Choose a condition inside the measured envelope."
 NO_DATA_MESSAGE = "The wind-tunnel data could not be loaded."
 HOLDOUT_RE, HOLDOUT_ALPHA_DEG = 199604, 4.15  # the bundled run left out of the inspector's hold-out check
+SA7035_HOLDOUT_RE, SA7035_HOLDOUT_ALPHA_DEG = 150_142, 3.81
 
 
 @lru_cache(maxsize=1)
@@ -295,7 +296,7 @@ class AeroLabPanel(QWidget):
             actions.addWidget(widget)
         actions.addStretch(1)
         self.import_polar = QPushButton("Import polar…")  # roadmap 4.3; docs/polar-imports.md
-        self.import_polar.setToolTip("Overlay an XFOIL polar save file or an XFLR5 polar text export, computed, "
+        self.import_polar.setToolTip("Overlay an XFOIL, XFLR5, flow5 7.59 or Studio NeuralFoil bridge polar, computed, "
                                      "on the measured polar and compare them.")
         self.import_polar.clicked.connect(self.import_computed_polar)
         actions.addWidget(self.import_polar)
@@ -373,34 +374,95 @@ class AeroLabPanel(QWidget):
 
     def show_measurements(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle("UIUC wind-tunnel measurements · E387 (C)")
-        dialog.resize(510,450)
+        dialog.setWindowTitle("UIUC wind-tunnel measurements")
+        dialog.resize(570, 510)
         layout = QVBoxLayout(dialog)
-        layout.addWidget(label("Clean Eppler E387 (C)", "section"))
-        credit = label("UIUC Low-Speed Airfoil Test Program · Volume 3 · Model built by J. Robertson","muted")
+        airfoil = QComboBox()
+        airfoil.addItems(["Clean Eppler E387 (C)", "Clean SA7035"])
+        airfoil.setAccessibleName("Wind-tunnel airfoil")
+        layout.addWidget(caption_for("&Airfoil to inspect", airfoil))
+        layout.addWidget(airfoil)
+        credit = label("UIUC Low-Speed Airfoil Test Program · Volume 3", "muted")
         credit.setWordWrap(True)
         layout.addWidget(credit)
-        runs = aero.tunnel_runs()
+        source = QLabel()
+        source.setOpenExternalLinks(True)
+        source.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        source.setWordWrap(True)
+        layout.addWidget(source)
+        validation = QLabel()
+        validation.setObjectName("tunnelHoldout")
+        validation.setTextFormat(Qt.PlainText)
+        validation.setWordWrap(True)
+        layout.addWidget(validation)
         combo = QComboBox()
-        for r in runs:
-            combo.addItem(f"Tunnel Reynolds number {r.reynolds:,}")
+        combo.setAccessibleName("Tunnel Reynolds number")
+        layout.addWidget(caption_for("&Run", combo))
         layout.addWidget(combo)
         table = QTableWidget(0,3)
+        table.setAccessibleName("Measured airfoil coefficients")
         table.setHorizontalHeaderLabels(["Section angle (°)", "Lift coefficient", "Mean drag coefficient"])
         table.verticalHeader().hide()
         table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         layout.addWidget(table)
+        runs = ()
+
         def display(index):
+            if index < 0:
+                table.setRowCount(0)
+                return
             points = runs[index].points
             table.setRowCount(len(points))
             for i,point in enumerate(points):
                 for j,v in enumerate((f"{point.alpha_deg:.2f}",f"{point.cl:.3f}",f"{point.cd:.4f}")):
                     table.setItem(i,j,QTableWidgetItem(v))
+        def select_airfoil(index):
+            nonlocal runs
+            if index == 0:
+                path, builder = aero.DATA_FILE, "J. Robertson"
+                reynolds, alpha = HOLDOUT_RE, HOLDOUT_ALPHA_DEG
+                url = aero.DATA_URL
+                initial_re = self.result.reynolds if self.result else reynolds
+            else:
+                path, builder = aero.SA7035_FILE, "M. Allen"
+                reynolds, alpha = SA7035_HOLDOUT_RE, SA7035_HOLDOUT_ALPHA_DEG
+                url = "https://m-selig.ae.illinois.edu/pd/pub/lsat/vol3/SA7035.DRG"
+                initial_re = reynolds
+            credit.setText(f"UIUC Low-Speed Airfoil Test Program · Volume 3 · Model built by {builder}")
+            source.setText(
+                f'<a href="{url}">{path.name} source</a> · '
+                f'<a href="{aero.DATA_URL}">UIUC distribution terms</a>'
+            )
+            try:
+                runs = aero.read_tunnel_runs(path)
+                measured, predicted = aero.holdout_points(runs, reynolds, alpha)
+            except (OSError, ValueError) as error:
+                runs = ()
+                validation.setText(f"{NO_DATA_MESSAGE} {error}")
+            else:
+                validation.setText(
+                    f"Held out Re {reynolds:,} at {alpha:g}°. "
+                    f"Lift coefficient {measured.cl:.3f} measured, {predicted.cl:.5f} predicted "
+                    f"({_signed_percent(100 * (predicted.cl / measured.cl - 1))}). "
+                    f"Drag coefficient {measured.cd:.4f} measured, {predicted.cd:.5f} predicted "
+                    f"({_signed_percent(100 * (predicted.cd / measured.cd - 1))})."
+                    "\nThis dialog inspects the data independently of the wing study and endurance chain."
+                )
+            with QSignalBlocker(combo):
+                combo.clear()
+                for run in runs:
+                    combo.addItem(f"Re {run.reynolds:,}")
+                if runs:
+                    combo.setCurrentIndex(
+                        min(range(len(runs)), key=lambda i: abs(runs[i].reynolds - initial_re))
+                    )
+            combo.setEnabled(bool(runs))
+            display(combo.currentIndex())
+
         combo.currentIndexChanged.connect(display)
-        if self.result:
-            combo.setCurrentIndex(min(range(len(runs)),key=lambda i: abs(runs[i].reynolds-self.result.reynolds)))
-        display(combo.currentIndex())
+        airfoil.currentIndexChanged.connect(select_airfoil)
+        select_airfoil(airfoil.currentIndex())
         close = QDialogButtonBox(QDialogButtonBox.Close)
         close.rejected.connect(dialog.reject)
         layout.addWidget(close)
@@ -433,7 +495,7 @@ class AeroLabPanel(QWidget):
         The study and the endurance card keep the tunnel data until Section data, shown from now on, chooses the polar.
         """
         filename, _ = QFileDialog.getOpenFileName(self, "Import polar", "",
-                                                  "Polar files (*.txt *.dat *.pol);;All files (*)")
+                                                  "Polar files (*.txt *.dat *.pol *.json);;All files (*)")
         if not filename:
             return
         try:

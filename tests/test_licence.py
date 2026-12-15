@@ -19,12 +19,15 @@ class LicenceTests(unittest.TestCase):
 
     def test_uiuc_entry_covers_every_file_byte_for_byte(self):
         # The pinned hashes live in the dataset registry (roadmap 3.4): aerostudio/data/registry.json.
-        files = {Path(item["path"]).name: item for item in datasets.entry("uiuc-e387")["files"]}
-        self.assertEqual({path.name for path in UIUC.iterdir() if path.is_file()}, set(files))
-        for name, item in files.items():
-            with self.subTest(name=name):
-                self.assertEqual(item["path"], f"aerostudio/data/uiuc_e387/{name}")
-                self.assertEqual(hashlib.sha256((UIUC / name).read_bytes()).hexdigest(), item["sha256"])
+        for dataset, directory in (("uiuc-e387", UIUC), ("uiuc-sa7035", UIUC.with_name("uiuc_sa7035"))):
+            files = {Path(item["path"]).name: item for item in datasets.entry(dataset)["files"]}
+            self.assertEqual({path.name for path in directory.iterdir() if path.is_file()}, set(files))
+            self.assertEqual({name for name, item in files.items() if item["role"] == "terms"}, UIUC_TERMS)
+            for name, item in files.items():
+                with self.subTest(dataset=dataset, name=name):
+                    path = directory / name
+                    self.assertEqual(item["path"], path.relative_to(ROOT).as_posix())
+                    self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), item["sha256"])
 
     def test_uiuc_terms_files_are_present_and_registered_as_terms(self):
         entry = datasets.entry("uiuc-e387")

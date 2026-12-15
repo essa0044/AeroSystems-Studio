@@ -2,6 +2,8 @@
 
 Use this guide to trace an output to its inputs and identify the measurements needed to check it. Studio bundles experimental airfoil and battery-discharge datasets, a catalogue of equipment and material properties, and several engineering models. A computed trajectory, temperature trace or stress distribution is a prediction even when some of its inputs come from measurements.
 
+The registry now includes the SA7035 wind-tunnel holdout and a separate four-cell, three-current DMEGC discharge experiment, plus the 1.01 N poplar cantilever check (2.47 mm predicted against 4.77 mm measured). Each check lists the conditions and errors that its measurements support. [Dataset registry](datasets.md) · [Battery load comparison](battery-load-check.md)
+
 ## Configuration, component library and architecture
 
 The synthetic aircraft uses a fixed CG band from 2.85 to 3.45 m aft of the nose and an assumed empty-airframe pitch radius of gyration of 1.50 m. The empty inertia is 1,552.5 kg·m². The model translates the empty airframe’s inertia and each installed point mass to the loaded CG. The worked loading bench reproduces the aft boundary with one 69 kg mass. These constants describe this teaching airframe only. [Mass properties and worked calculation](mass-properties.md) · [Loading bench](../examples/cg-loading-bench.json)

@@ -166,7 +166,7 @@ def evaluate_battery(
     if current_a and not low.current_a <= current_a <= high.current_a:
         warnings.append(
             f"Battery current outside the {low.current_a:g} to {high.current_a:g} A fitted range. "
-            "Rate correction limited to the nearest boundary."
+            f"Rate correction limited to the nearest boundary. Above {high.current_a:g} A, runtime may be overestimated."
         )
     bounded_current = min(max(current_a, low.current_a), high.current_a)
     left, exponent = next(

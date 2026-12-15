@@ -14,6 +14,8 @@ On the home screen, compare two trainers, test four steering methods in crosswin
 
 The **Reconciliation** workspace, roadmap milestone 3.3, compares measurements with predictions across test conditions and exports a report that a teammate can re-check. [Next steps](docs/next-steps.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)
 
+The headless systems interface runs the same electrical and thermal model as the desktop. Use the JSON CLI or local MCP server to run a project, compare two projects, or inspect evidence. [Commands and example](docs/lab-api.md)
+
 ## Engineering workspaces
 
 - **Configuration** shows how moving installed equipment shifts the synthetic aircraft’s centre of gravity and changes its pitch inertia. Open the loading bench and move the 69 kg test mass from 6.45 m to 7.55 m. The loaded CG goes from exactly on the aft limit to 0.100 m beyond it. [Loading bench project](examples/cg-loading-bench.json) · [Equations and assumptions](docs/mass-properties.md)
@@ -32,7 +34,7 @@ Press **F1** for the current workspace’s guide. The **Help** menu also lists i
 
 ## Download or run from source
 
-On **Windows x64**, use the portable build from the repository’s GitHub Actions workflow. Downloading it needs a GitHub sign-in. Extract the ZIP and open **AeroSystems Studio.exe**. [Download and installation guide](docs/windows-download.md)
+On **Windows x64**, use the portable build from the public repository’s GitHub Actions workflow. Sign in to GitHub to download the ZIP, then extract it and open **AeroSystems Studio.exe**. [Download and installation guide](docs/windows-download.md)
 
 To run from source on **Windows**, install 64-bit Python 3.12 with the Python launcher, then double-click **Launch Studio.cmd** in this folder.
 

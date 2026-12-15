@@ -246,6 +246,296 @@
       "range": "One 31 s simulated flight: 423 GPS fixes from 9.18 s, 157 battery samples with the current logged as unknown, 622 attitudes and 624 attitude setpoints. It checks the ULog reader only.",
       "withheld": null,
       "withheld_reason": "Used for importer round trips only: tests/test_flight_logs.py checks the reader against pyulog, and a simulated log validates no prediction."
+    },
+    {
+      "id": "uiuc-sa7035",
+      "title": "UIUC SA7035 wind-tunnel polars",
+      "subject": "Clean SA7035 test article built by M. Allen",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "aerostudio/data/uiuc_sa7035/SA7035.DRG",
+          "sha256": "f891bb3fb40ffa920509554b324a1d75c15de373e83b42ad32f3007c8d41a42e",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/uiuc_sa7035/GPL.TXT",
+          "sha256": "ac88d8b5251b5b4e8340aad3abfc9eb01e91ce4d8564c4b883047d9b23e601b2",
+          "role": "terms"
+        },
+        {
+          "path": "aerostudio/data/uiuc_sa7035/MANIFEST.TXT",
+          "sha256": "51147d48fea1bb6a4840bfb14540576fca48d2b45a1f7fe91c4be0909c93c60f",
+          "role": "terms"
+        },
+        {
+          "path": "aerostudio/data/uiuc_sa7035/README03.TXT",
+          "sha256": "ba3665c95507cde1d80ad605ffeb88fac8afb702e94f5449421da02d92697b42",
+          "role": "terms"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://m-selig.ae.illinois.edu/pd/pub/lsat/vol3/SA7035.DRG",
+          "https://m-selig.ae.illinois.edu/pd/pub/lsat/volume03.zip"
+        ],
+        "citation": "UIUC Low-Speed Airfoil Test Program. Lyon, Broeren, Giguère, Gopalarathnam and Selig, Summary of Low-Speed Airfoil Data, volume 3 (1998)."
+      },
+      "terms": {
+        "summary": "GPL version 2 and the UIUC conditions on attribution, copying and distribution; keep the measurements and all three notices unchanged",
+        "notice": "docs/third-party-notices.md#wind-tunnel-measurements"
+      },
+      "quantities": [
+        {
+          "name": "Reynolds number, run average",
+          "unit": "1"
+        },
+        {
+          "name": "angle of attack",
+          "unit": "°"
+        },
+        {
+          "name": "section lift coefficient c_l",
+          "unit": "1"
+        },
+        {
+          "name": "published section drag coefficient",
+          "unit": "1"
+        }
+      ],
+      "workspaces": [
+        "Aerodynamics"
+      ],
+      "range": "89 measured points in five runs at Re 59,893 to 299,447. The runs bracketing the withheld Re 150,142 overlap from −5.30° to 10.82°.",
+      "withheld": [
+        {
+          "condition": "Entire Re 150,142 run withheld. Compare the measured point at 3.81° with its prediction from the bracketing runs.",
+          "function": "aerostudio.aero_lab.holdout_points",
+          "inputs": {
+            "section": "uiuc-sa7035",
+            "reynolds": 150142,
+            "alpha_deg": 3.81
+          },
+          "statistic": "cl_relative_error_percent",
+          "error": -1.21,
+          "unit": "%",
+          "precision": 0.01
+        },
+        {
+          "condition": "Entire Re 150,142 run withheld. Compare the measured point at 3.81° with its prediction from the bracketing runs.",
+          "function": "aerostudio.aero_lab.holdout_points",
+          "inputs": {
+            "section": "uiuc-sa7035",
+            "reynolds": 150142,
+            "alpha_deg": 3.81
+          },
+          "statistic": "cd_relative_error_percent",
+          "error": 4.06,
+          "unit": "%",
+          "precision": 0.01
+        }
+      ]
+    },
+    {
+      "id": "dmegc-discharge",
+      "title": "DMEGC multi-load cell discharges",
+      "subject": "Four 2.6 Ah DMEGC 18650 cells, R1–R4",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "aerostudio/data/dmegc/constant-discharge.csv",
+          "sha256": "2b7992f41864b4e35498f286755cf538f0935bff9bef4e8f1be6d3c2b6115523",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/dmegc/LICENSE",
+          "sha256": "4b41d1a7b78ab0bb227cee8666505f5927cb4bad9a261e14d368fbc16e83053c",
+          "role": "terms"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://github.com/Silencefrog9305/Digital-Twins-for-Battery-Using-CTA-MTL/tree/fdc2b6f0504e5f8a34a688b80c62ae5051a4f378",
+          "https://doi.org/10.1109/TII.2025.3624407"
+        ],
+        "citation": "Wang, He, Ke, Zhou and Wu. AI-Enhanced Digital Twin Modeling of Cell-Level Lithium-Ion Batteries via Cross-Task Attention-Based Multitask Learning. Experimental files Exp25_R1–R4."
+      },
+      "terms": {
+        "summary": "MIT licence; copyright and permission notice bundled with measurements",
+        "notice": "docs/third-party-notices.md#dmegc-cell-measurements"
+      },
+      "quantities": [
+        {
+          "name": "time",
+          "unit": "s"
+        },
+        {
+          "name": "current",
+          "unit": "A"
+        },
+        {
+          "name": "terminal voltage",
+          "unit": "V"
+        },
+        {
+          "name": "cell surface temperature",
+          "unit": "°C"
+        }
+      ],
+      "workspaces": [],
+      "range": "Three discharge rates per cell at 25 °C ambient, nominal 1.3, 2.6 and 5.2 A to 2.5 V. Tests an empirical interpolation on each cell with its 2.6 A run withheld.",
+      "withheld": [
+        {
+          "condition": "Hold out the complete 1C discharge of cell R1. Predict it using the 0.5C and 2C discharges of that cell.",
+          "function": "aerostudio.battery_load_check.all_checks",
+          "inputs": {
+            "cell": "R1"
+          },
+          "statistic": "cell_cutoff_error_s",
+          "error": 33.67,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Hold out the complete 1C discharge of cell R1. Predict it using the 0.5C and 2C discharges of that cell.",
+          "function": "aerostudio.battery_load_check.all_checks",
+          "inputs": {
+            "cell": "R1"
+          },
+          "statistic": "cell_voltage_rmse_mv",
+          "error": 23.03,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "Hold out the complete 1C discharge of cell R2. Predict it using the 0.5C and 2C discharges of that cell.",
+          "function": "aerostudio.battery_load_check.all_checks",
+          "inputs": {
+            "cell": "R2"
+          },
+          "statistic": "cell_cutoff_error_s",
+          "error": 26.33,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Hold out the complete 1C discharge of cell R2. Predict it using the 0.5C and 2C discharges of that cell.",
+          "function": "aerostudio.battery_load_check.all_checks",
+          "inputs": {
+            "cell": "R2"
+          },
+          "statistic": "cell_voltage_rmse_mv",
+          "error": 16.9,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "Hold out the complete 1C discharge of cell R3. Predict it using the 0.5C and 2C discharges of that cell.",
+          "function": "aerostudio.battery_load_check.all_checks",
+          "inputs": {
+            "cell": "R3"
+          },
+          "statistic": "cell_cutoff_error_s",
+          "error": 25.33,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Hold out the complete 1C discharge of cell R3. Predict it using the 0.5C and 2C discharges of that cell.",
+          "function": "aerostudio.battery_load_check.all_checks",
+          "inputs": {
+            "cell": "R3"
+          },
+          "statistic": "cell_voltage_rmse_mv",
+          "error": 16.94,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "Hold out the complete 1C discharge of cell R4. Predict it using the 0.5C and 2C discharges of that cell.",
+          "function": "aerostudio.battery_load_check.all_checks",
+          "inputs": {
+            "cell": "R4"
+          },
+          "statistic": "cell_cutoff_error_s",
+          "error": 46.67,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Hold out the complete 1C discharge of cell R4. Predict it using the 0.5C and 2C discharges of that cell.",
+          "function": "aerostudio.battery_load_check.all_checks",
+          "inputs": {
+            "cell": "R4"
+          },
+          "statistic": "cell_voltage_rmse_mv",
+          "error": 29.02,
+          "unit": "mV",
+          "precision": 0.01
+        }
+      ]
+    },
+    {
+      "id": "poplar-cantilever",
+      "title": "Measured static tip deflection of three-ply poplar",
+      "subject": "P-oriented 80 × 6 × 4 mm cantilever",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "aerostudio/data/poplar/measurements.csv",
+          "sha256": "b9df1cdf8eeb70dd23fc67ebdd2310703286702740e1d0aa3c750d6acf77e49f",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/poplar/LICENSE.txt",
+          "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+          "role": "terms"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://doi.org/10.5552/drvind.2023.0053",
+          "https://hrcak.srce.hr/296393"
+        ],
+        "citation": "Alma Žiga and Josip Kačmarčik. Plywood Cantilever Deflection: Experimental, Analytical and FEM Approach (2023), Tables 1–3, P orientation."
+      },
+      "terms": {
+        "summary": "CC BY 4.0; two rows transcribed with attribution",
+        "notice": "docs/third-party-notices.md#poplar-cantilever-measurements"
+      },
+      "quantities": [
+        {
+          "name": "load",
+          "unit": "N"
+        },
+        {
+          "name": "free span",
+          "unit": "mm"
+        },
+        {
+          "name": "section width and depth",
+          "unit": "mm"
+        },
+        {
+          "name": "tip deflection",
+          "unit": "mm"
+        }
+      ],
+      "workspaces": [
+        "Structures"
+      ],
+      "range": "One P-oriented laminate geometry, 80 mm free span, tip loads 0.50 and 1.01 N. Effective elastic stiffness comes from layer properties. Only static tip deflection was checked.",
+      "withheld": [
+        {
+          "condition": "Run 2, 1.01 N. Predict tip deflection from geometry and independently specified stiffness, then compare with the measured 4.77 mm.",
+          "function": "aerostudio.cantilever_check.held_out_check",
+          "inputs": {},
+          "statistic": "tip_error_percent",
+          "error": -48.2,
+          "unit": "%",
+          "precision": 0.01
+        }
+      ]
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Polar imports (roadmap 4.3, part 2)
 
-**Import polar…** in the Aerodynamics toolbar reads an XFOIL or XFLR5 polar file and draws it on the measured E387 chart as a violet dashed line, with its own legend entry. **Clear polar** removes it. The reader is `read_polar(raw, name)` in `aerostudio/polar_import.py`, and the comparison is `compare_with_tunnel()` in the same file.
+**Import polar…** in the Aerodynamics toolbar reads XFOIL, XFLR5 and flow5 7.59 text polar files or a Studio NeuralFoil bridge and draws them on the measured E387 chart as a violet dashed line, with its own legend entry. **Clear polar** removes it. The reader is `read_polar(raw, name)` in `aerostudio/polar_import.py`, and the comparison is `compare_with_tunnel()` in the same file.
 
 A computed polar is a model result, not a measurement. The overlay shows how far the model lies from the wind-tunnel polar; it does not say which of the two is right.
 
@@ -48,6 +48,24 @@ Both were computed by running `compare_with_tunnel()` on the sample files.
 
 ## Not supported
 
-- **flow5.** Its export format is unconfirmed, so no reader exists.
-- **NeuralFoil.** It has no file format of its own; it is a Python library that returns arrays.
+- **flow5 stability files and other versions.** The 7.59 source-grounded 2D text polar is supported; 3D operating-point exports and other versions are not.
 - Blending two imported polars at different Reynolds numbers. One polar is used at a time, near its own Reynolds number.
+
+## Studio NeuralFoil bridge
+
+NeuralFoil is a Python library, not a native polar file format. Studio accepts a **Studio-owned** JSON bridge identified by `aerostudio.neuralfoil.v1`; this is not a NeuralFoil export format. The upstream [NeuralFoil README](https://github.com/peterdsharpe/NeuralFoil) documents `get_aero_from_dat_file` and its dictionary of arrays. [Its implementation](https://github.com/peterdsharpe/NeuralFoil/blob/master/neuralfoil/main.py) documents the inputs and output keys. The optional generator `tools/neuralfoil_bridge.py` calls that function and writes one row per requested angle. It requires separately installed NeuralFoil and AeroSandbox; the Studio application and importer do not. Example invocation, after installing NeuralFoil in a separate Python environment:
+
+```text
+python tools/neuralfoil_bridge.py path/to/e387.dat output.json
+```
+
+The script's deliberately fixed demo conditions are Reynolds 200,000, Ncrit 9, transition trips x/c 1 on each surface, xlarge network, and angles −4° through 10° at 1° intervals. Modify the script explicitly for another study. The library function used has no Mach input and is treated as incompressible, represented in Studio by Mach 0. Bridge rows carry alpha in degrees, dimensionless CL/CD/CM, dimensionless transition x/c and `analysis_confidence`. Pressure drag is unavailable and remains unknown, not zero. All output rows are retained, including low-confidence ones, and the importer shows the confidence range; confidence is a model indicator, not a calibrated probability or measured error. Non-finite, invalid, duplicate, or nonpositive-drag rows cause a clear refusal rather than being silently removed. The bridge records model and dependency versions, airfoil name, geometry SHA-256 and inputs. It does not preserve NeuralFoil's additional boundary-layer arrays, and does not provide a prediction interval or an experimental measurement.
+
+`examples/design-tools/e387-neuralfoil-studio.json` is actual output from NeuralFoil 0.3.3 and AeroSandbox 4.2.10, generated with the script from [UIUC E387 coordinates](https://m-selig.ae.illinois.edu/ads/coord/e387.dat) (input bytes SHA-256 `98aa8a4076edbfd1c52e3a2d0cf17b1ef1cbc51ae5da3ab8e5361047b89ee523`). The JSON SHA-256 is `9519ebcfb1c80fe5a0fd38a06d5d4965c7c781f404c4c3a460b62f662f0d978f`. These are computed results; coordinate and wind-tunnel model geometry are not established as identical. The file is an example, not independent validation of NeuralFoil. Select it with **Import polar…** like other supported polars.
+
+flow5 documents a binary `.xfl` exchange with XFLR5 but no sufficiently verified standalone text layout was found. Studio does not claim to read flow5 output; an XFLR5 text export separately produced after an appropriate exchange can be imported under the existing XFLR5 rules.
+## flow5 7.59 airfoil polar text
+
+Studio also reads the fixed-Reynolds-number text export from flow5 source version 7.59. The implementation is grounded in the upstream [Polar::exportToString](https://github.com/techwinder/flow5/blob/66031cf70c57454f56dd2be7add6d682f87eedd1/flow5-lib/objects2d/foilobjects/polar.cpp) and [versionName](https://github.com/techwinder/flow5/blob/66031cf70c57454f56dd2be7add6d682f87eedd1/flow5-lib/utils/fl5core.cpp) at commit `66031cf70c57454f56dd2be7add6d682f87eedd1`, whose `fl5core.h` declares 7.59. The first line is `flow5 v7.59`; its full text header, fixed-Re columns and optional transition values match the XFLR5 text layout already handled by Studio. Files with missing transitions are accepted, retaining them as unknown. CSV, data-only exports, variable-Re or fixed-angle sweeps, and other flow5 versions are refused; no native binary `.xfl` project is read. Tests reconstruct this layout from the upstream formatting code with synthetic values; they are not claimed as generated output from a running flow5 executable. Source version 7.59 is a source snapshot, not a claim about a released binary.
+
+The 7.59 `PlaneOpp::exportMainDataToString` writes an `NP.x(unit)` value and stability derivatives, but the inspected operating-point export does not supply all the reference area, span, chord and Mach that the existing neutral-point record needs. XFLR5 6.10.04 `Miarex.cpp` similarly writes XNP in its operating-point export without a complete explicit reference geometry. Neither format is accepted as a stability input; a plotted derivative or zero/default NP must not be treated as a verified neutral point. The separate 2D airfoil polar support does not imply 3D stability support.

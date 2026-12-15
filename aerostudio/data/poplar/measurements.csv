@@ -1,0 +1,3 @@
+run,orientation,load_n,span_mm,width_mm,depth_mm,measured_tip_mm
+1,P,0.5,80,6,4,2.40
+2,P,1.01,80,6,4,4.77

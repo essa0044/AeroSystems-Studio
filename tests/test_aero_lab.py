@@ -13,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QRectF, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QLabel, QTableWidget
 
 from aerostudio import __version__, aero_lab, charts, polar_import
 from aerostudio.aero_lab import (OutsideData, WingCase, atmosphere, polar_curve, read_tunnel_runs,
@@ -262,6 +262,47 @@ class WingStudyTests(unittest.TestCase):
                         {"balance_lift":True, "mass_kg":90}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 solve(replace(WingCase(), **changes))
+
+    def test_tunnel_data_dialog_inspects_sa7035_with_keyboard(self):
+        app = QApplication.instance() or QApplication([])
+        panel = AeroLabPanel()
+        original_result = panel.result
+
+        def inspect(dialog):
+            dialog.show()
+            app.processEvents()
+            airfoil, run = dialog.findChildren(QComboBox)
+            table = dialog.findChild(QTableWidget)
+            validation = dialog.findChild(QLabel, "tunnelHoldout")
+            self.assertEqual(airfoil.accessibleName(), "Wind-tunnel airfoil")
+            self.assertEqual(airfoil.currentText(), "Clean Eppler E387 (C)")
+            self.assertIn("199,604", validation.text())
+            airfoil.setFocus()
+            QTest.keyClick(airfoil, Qt.Key_Down)
+            self.assertEqual(airfoil.currentText(), "Clean SA7035")
+            self.assertEqual(run.count(), 5)
+            self.assertEqual(run.currentText(), "Re 150,142")
+            self.assertEqual(table.rowCount(), 17)
+            self.assertIn("3.81°", validation.text())
+            self.assertIn("−1.2 %", validation.text())
+            self.assertIn("+4.1 %", validation.text())
+            self.assertTrue(any("vol3/SA7035.DRG" in node.text()
+                                for node in dialog.findChildren(QLabel)))
+            run.setFocus()
+            QTest.keyClick(run, Qt.Key_Home)
+            self.assertEqual(run.currentText(), "Re 59,893")
+            self.assertEqual(table.rowCount(), 19)
+            self.assertIs(panel.result, original_result)
+            self.assertIsNone(panel.section_polar())
+            dialog.close()
+
+        try:
+            with patch.object(QDialog, "exec", new=inspect):
+                panel.show_measurements()
+        finally:
+            panel.close()
+            panel.deleteLater()
+            app.processEvents()
 
     def test_student_workflow(self):
         app = QApplication.instance() or QApplication([])

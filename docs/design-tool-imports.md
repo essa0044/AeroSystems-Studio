@@ -39,7 +39,7 @@ Both tools compute the neutral point the same way: `Xnp = Xref − (Cmα / CLα)
 
 Neither file states a physical length unit. AVL prints lengths in whatever unit its geometry file used, and VSPAERO labels them only `Lunit`. Neither prints its version: AVL shows it only in its start-up banner, and VSPAERO only on the console. The dialog therefore asks for both. Both tools measure X aft, AVL in its geometry axes and VSPAERO in the OpenVSP model's axes. AVL's stability-axis orientation line changes the signs of some printed coefficients but not `Xref` or `Xnp`.
 
-When a file holds more than one result, Studio reads the first and warns. AVL's `ST` offers to append a new output to an existing file (`GETFILE` in `src/aoper.f`), and VSPAERO writes one block, each opening with a line of asterisks, for every Mach number, angle of attack and sideslip.
+A file can hold more than one result. AVL's `ST` offers to append a new output to an existing file (`GETFILE` in `src/aoper.f`), and VSPAERO writes one block, each opening with a line of asterisks, for every Mach number, angle of attack and sideslip. For such a file, **Import neutral point…** first lists the results and asks which to use. Each entry gives the result's number, run case, Mach, alpha, beta and CL, and the line it starts on, for example `Result 2 of 3, run case 'climb', Mach 0.15, alpha 4°, beta 0°, CL 0.415, from line 68`. A result that Studio cannot read is listed as unreadable, with the reason, and is refused only if you choose it. **Cancel** leaves the project unchanged. A file with one result goes straight to the dialog, as before. The dialog's file line names the chosen result (`File runs.st, result 2`), its warnings say which result was read (`The file holds 3 AVL outputs; Studio read result 2 of 3, run case 'climb', …`), and the project keeps the choice.
 
 ## Refusals
 
@@ -68,7 +68,7 @@ Moment references convert the same way, so the dialog's converted `Xref` shows w
 | Sideslip | \|beta\| above 5° | The derivatives describe a sideslipping aircraft. |
 | Reference area, chord or span | more than 5 % from the synthetic wing's 28.60 m², 2.612 m MAC or 11.00 m span, after unit conversion | The tool modelled another wing, or the unit is wrong. |
 | Neutral point | reported and derived values disagree, or the point is derived | The file may have been edited or cut short. |
-| Several results | more than one output or case in the file | Studio read the first. |
+| Several results | more than one output or case in the file | The file holds other results. The warning names the one you chose, for example result 2 of 3, with its run case, Mach, alpha, beta, CL and first line. |
 
 The dialog also refuses a neutral point outside the 8 m airframe, which usually means a wrong unit or origin.
 
@@ -89,7 +89,7 @@ Two small samples in [`examples/design-tools/`](../examples/design-tools/) follo
 
 ## In the project file
 
-The import is saved as one optional field, `imported_neutral_point`, after `emergency_target_min`. It holds every field above, with the chosen `length_unit` and `tool_version`, the parsing warnings, and `origin_station_m`. Studio checks the field when it opens the file and refuses an unknown tool or unit, a number that is not finite, a malformed SHA-256 or a station outside the airframe.
+The import is saved as one optional field, `imported_neutral_point`, after `emergency_target_min`. It holds every field above, with the chosen `length_unit` and `tool_version`, the parsing warnings, and `origin_station_m`. When the file holds several results, it also holds `result_number`, the chosen result's place in the file, counted from 1. An import from a file with one result has no such key, so it saves byte for byte as before the choice existed. Studio checks the field when it opens the file and refuses an unknown tool or unit, a number that is not finite, a malformed SHA-256, a `result_number` that is not a whole number of at least 1, or a station outside the airframe.
 
 A project with the field saves as schema 4. One without it saves exactly as before, with schema 2 or 3, the same bytes and the same fingerprints, so every example still hashes identically. Studio still reads schemas 1 to 3. An older Studio refuses a schema 4 file as newer than it reads. The import does not enter `simulate()`, so `SOLVER_VERSION` and study fingerprints are unchanged.
 
@@ -98,5 +98,4 @@ A project with the field saves as schema 4. One without it saves exactly as befo
 - XFOIL, XFLR5 and flow5 polars, and XFLR5 and flow5 stability exports. Polars will come later, in the Aerodynamics lab.
 - NeuralFoil results.
 - AVL's body-axis derivatives (`SB`) and other AVL outputs, and VSPAERO's `.adjoint.stab`, `.aerocenter.stab`, `.polar` and `.history` files, whose layouts differ.
-- Choosing a case other than the first from a file that holds several.
 - Lateral and control derivatives. Studio reads only what the static margin needs.

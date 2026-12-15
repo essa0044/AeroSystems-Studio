@@ -31,6 +31,6 @@ package-dir = {"aerostudio._docs" = "docs", "aerostudio._examples" = "examples"}
 version = {attr = "aerostudio.__version__"}
 
 [tool.setuptools.package-data]
-aerostudio = ["data/**/*", "assets/**/*"]
+aerostudio = ["data/**/*", "assets/**/*", "fmi_feeder.c"]
 "aerostudio._docs" = ["*.md"]  # every document in docs/, the guides among them; not the images or knowledge-base/
 "aerostudio._examples" = ["**/*"]

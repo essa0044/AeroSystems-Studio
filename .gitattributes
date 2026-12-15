@@ -6,4 +6,9 @@
 *.cmd text eol=crlf
 *.png binary
 aerostudio/data/uiuc_e387/* binary
+aerostudio/data/uiuc_sa7035/* binary
+aerostudio/data/dmegc/* -text
+aerostudio/data/dmegc/LICENSE binary
+aerostudio/data/poplar/* -text
+aerostudio/data/poplar/LICENSE.txt binary
 aerostudio/data/measured-battery-reference.csv text eol=lf

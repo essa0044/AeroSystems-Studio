@@ -14,6 +14,10 @@ The [distributed excerpt](../aerostudio/data/uiuc_e387/E387C.DRG) preserves the 
 
 The publisher permits copying and commercial use of the data under its stated terms, including conspicuous attribution, the freedom to copy and redistribute the source data, and no separate charge for the data beyond its reproduction and distribution cost. The original [data license identifying GPL version 2](../aerostudio/data/uiuc_e387/GPL.TXT), [copyright and distribution notice](../aerostudio/data/uiuc_e387/README03.TXT) and [program manifesto](../aerostudio/data/uiuc_e387/MANIFEST.TXT) accompany the data. Keep these files with redistributed copies.
 
+Open **Tunnel data…** and choose **Clean SA7035** to inspect a second measured section. M. Allen built this test article for the UIUC Low-Speed Airfoil Test Program. The five sweeps at Re 59,893, 99,882, 150,142, 199,609 and 299,447 contain 89 measured rows. Use **Run** to inspect each sweep. The dialog also shows both test articles' held-out comparisons and links to the UIUC source and terms. The wing study and endurance chain default to the clean E387 (C). [SA7035 source](https://m-selig.ae.illinois.edu/pd/pub/lsat/vol3/SA7035.DRG) · [Bundled measurements](../aerostudio/data/uiuc_sa7035/SA7035.DRG)
+
+For SA7035, Studio withholds the entire Re 150,142 run. At the measured angle 3.81°, interpolation from the Re 99,882 and 199,609 runs gives a lift coefficient of 0.64706 (−1.21% versus 0.655 measured) and a drag coefficient of 0.01353 (+4.06% versus 0.0130 measured). The two retained runs support interpolation from −5.30° to 10.82° at the held-out Reynolds number.
+
 ## Calculation
 
 1. Use geopotential altitude H from 0 to 11,000 m, dry air and standard gravity g = 9.80665 m/s². Calculate T = 288.15 − 0.0065 H in kelvin, p = 101325 (T/288.15) raised to g/(0.0065 R), and ρ = p/(RT), with R = 287.05287 J/(kg K). Calculate dynamic viscosity with Sutherland's formula μ = 1.458 × 10⁻⁶ T^(3/2)/(T + 110.4) in Pa·s. The [U.S. Standard Atmosphere, 1976](https://ntrs.nasa.gov/citations/19770009539) documents the troposphere model.

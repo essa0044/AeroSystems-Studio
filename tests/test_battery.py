@@ -58,6 +58,8 @@ class BatteryEvidenceTests(unittest.TestCase):
                 self.assertAlmostEqual(above.available_capacity_ah, high.capacity_ah)
                 self.assertAlmostEqual(above.runtime_h, high.duration_h / 2)
                 self.assertTrue(below.warnings and above.warnings)
+                self.assertIn("runtime may be overestimated", " ".join(above.warnings))
+                self.assertEqual(below.warnings, above.warnings)
                 idle = evaluate_battery(profile, 0)
                 self.assertIsNone(idle.runtime_h)
                 self.assertAlmostEqual(idle.available_capacity_ah, low.capacity_ah)

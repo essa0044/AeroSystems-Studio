@@ -205,15 +205,33 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Gotchas:** refusals name the line; Re varying with CL, Re 0, multi-element, fixed-angle XFLR5 and CSV exports are refused. Nothing is compared outside the tunnel runs. Not an input to the wing study. flow5 and NeuralFoil unsupported.
 - **Used by:** aero_lab_panel. **Tests:** test_polar_import (10). Guide: docs/polar-imports.md; samples in `examples/design-tools/`.
 
+Multi-case AVL and VSPAERO files retain the selected result when a project is saved and reopened. [Design-tool imports](../design-tool-imports.md)
+
 ### stability_import — `aerostudio/stability_import.py` (312)
 - **Purpose:** design-tool stability results (roadmap 4.3, part 1). `read_stability()` reads AVL stability-derivative output (`ST`, subroutines DERMATS and OUTTOT of AVL 3.32 `aoutput.f`, RobotLocomotion/avl b67837f) and VSPAERO `.stab` (`CalculateStabilityDerivatives()` and `WriteCaseHeader()` of VSPAERO 7.2.2, OpenVSP db456f7) into a frozen `StabilityResult`, and refuses, naming the line, files over 2 MB, unknown formats, missing derivatives (with no neutral point, naming both), non-finite numbers (`NaN`, `inf`, Fortran asterisks) and CLα ≤ 0. Neither format states the tool version or a length unit; the Configuration dialog asks. Station = origin station + X × metres per unit; both tools measure X aft.
 - **Key:** `:28 MAX_BYTES=2_000_000`, `:29 UNITS` (m, cm, mm, in, ft), `:33-37` warning limits (Mach 0.3, alpha 10°, beta 5°, references 5 %, reported against derived neutral point 0.1 % of cref), `:58 StabilityResult` (tool, version, title, run case, length unit, Sref/Cref/Bref, Xref, Mach, alpha, beta, CL, CLα and Cmα per radian, Xnp, `reported` or `derived`, file name, SHA-256, warnings), `:84 NeutralPointImport` (`station_m`, `source()`), `:101 to_station()`, `:106 derive_neutral_point()` (Xref − (Cmα/CLα)·cref, as both tools compute it), `:178 read_stability(raw, name)`, `:231 read_file()`, `:238 reference_warnings(result, unit)` (against the synthetic wing's area, MAC and span), `:259 record()` (the project field), `:269 from_record()` (checks it; station within the 8 m airframe), `:310 project_import(project)`.
 - **Gotchas:** a file with several results (AVL appends; VSPAERO writes one block per Mach, alpha and beta) gives the first, with a warning. A missing neutral-point line is derived, with a warning. `model.validate()` imports `from_record` lazily, because this module builds on stability, which imports model. Not a `simulate()` input.
 - **Used by:** model (`validate`), editor, science. **Tests:** test_stability_import (16), test_model. Guide: docs/design-tool-imports.md; samples in `examples/design-tools/`.
 
+### fmi_export
+
+- The CLI builds the Windows x64 DC feeder FMU with the bundled C adapter, a local compiler and FMI 2.0.4 headers. Its evidence record identifies the static feeder model and supported inputs. [Interface and checks](../fmi-export.md)
+
+### sysml_export
+
+- `render(project)` describes existing equipment, scenario and evidence as SysML v2 text. `export(source, destination)` validates a saved project and writes atomically. [Usage and model limits](../sysml-export.md)
+
+### lab_api and lab_mcp
+
+- `aerostudio.lab_api.invoke` runs, compares and describes inline electrical/thermal lab projects. The CLI and the local stdio server share its result schema, model inputs and units. [Protocol and usage](../lab-api.md)
+
+### battery_load_check
+
+- `all_checks()` scores the entire 1C discharge of each DMEGC cell against its 0.5C and 2C discharges. Durations use the recorded cutoff sample and the voltage error uses the common time interval. [Method](../battery-load-check.md)
+
 ### datasets — `aerostudio/datasets.py` (407)
-- **Purpose:** the dataset registry (roadmap 3.4, part 1; ENG-AERO-7). `aerostudio/data/registry.json` lists every bundled dataset (uiuc-e387, nasa-rw3, agm-battery-ratings, equipment-catalogue, px4-ulog-sample) with its files and SHA-256 or a code location (`aerostudio.battery:BATTERY_PROFILES`), source, terms (a heading of docs/third-party-notices.md), quantities with units, workspace labels, evidence class, supported range and withheld-condition errors, or `null` with a `withheld_reason`.
-- **Key:** `:23 REGISTRY`, `:24 FORMAT`, `:26 DATA_FOLDERS`, `:27 EVIDENCE`, `:34 STATISTICS`, `:46 RegistryError`, `:50 Mismatch`, `:96 METHODS` (the only code a check may name: `aero_lab_panel.holdout_check`, `measured_battery.compare`, `battery.evaluate_battery`), `:174 validate()` (unknown or missing fields refused, message starts with the entry id), `:225 registry()`, `:246 verify()` (hashes and code locations; a CRLF checkout still matches), `:272 unregistered()`, `:286 withheld_error()`, `:302 workspaces_without_measured_comparison()`, `:314 anchor()`, `:328 markdown_table()` (embedded verbatim in docs/datasets.md), `:358 main()` (`python -m aerostudio.datasets [--markdown]`, exit 1 on any mismatch).
+- **Purpose:** the dataset registry (roadmap 3.4, part 1; ENG-AERO-7). `aerostudio/data/registry.json` lists every bundled dataset (uiuc-e387, nasa-rw3, agm-battery-ratings, equipment-catalogue, px4-ulog-sample, uiuc-sa7035, dmegc-discharge, poplar-cantilever) with its files and SHA-256 or a code location (`aerostudio.battery:BATTERY_PROFILES`), source, terms (a heading of docs/third-party-notices.md), quantities with units, workspace labels, evidence class, supported range and withheld-condition errors, or `null` with a `withheld_reason`.
+- **Key:** `:23 REGISTRY`, `:24 FORMAT`, `:26 DATA_FOLDERS`, `:27 EVIDENCE`, `:34 STATISTICS`, `:46 RegistryError`, `:50 Mismatch`, `:96 METHODS` (the allowlist for tunnel-section, battery-load, RW3 and AGM-rating checks), `:174 validate()` (unknown or missing fields refused, message starts with the entry id), `:225 registry()`, `:246 verify()` (hashes and code locations; a CRLF checkout still matches), `:272 unregistered()`, `:286 withheld_error()`, `:302 workspaces_without_measured_comparison()`, `:314 anchor()`, `:328 markdown_table()` (embedded verbatim in docs/datasets.md), `:358 main()` (`python -m aerostudio.datasets [--markdown]`, exit 1 on any mismatch).
 - **Gotchas:** editing a registered file (such as equipment.json) means updating its SHA-256; the command prints the one it found. A new file under `aerostudio/data/` or `tests/data/` needs an entry. `withheld_error("uiuc-e387")` imports the Qt module aero_lab_panel and refuses if `HOLDOUT_RE` or `HOLDOUT_ALPHA_DEG` move without the registry.
 - **Used by:** test_licence (UIUC pins). **Tests:** test_datasets (16), test_licence. Guide: docs/datasets.md.
 

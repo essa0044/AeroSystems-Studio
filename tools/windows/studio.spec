@@ -22,6 +22,7 @@ datas.append((str(root / "LICENSE"), "."))
 datas.append((str(root / "LICENSE"), "licenses/AeroSystems Studio"))
 # The guides link to implementation files so readers can inspect the models offline.
 datas += [(str(path), "aerostudio") for path in sorted((root / "aerostudio").glob("*.py"))]
+datas.append((str(root / "aerostudio/fmi_feeder.c"), "aerostudio"))
 datas += [(str(root / name), ".") for name in ("README.md", "CHANGELOG.md", "AGENTS.md", "CONTRIBUTING.md")]
 for name in (
     "aircraft/c172p",

@@ -36,6 +36,36 @@ def without_lines(path, *needles):
     return "".join(lines).encode("ascii")
 
 
+def substituted(text, *pairs):
+    """text with exact substitutions, each of which must occur once."""
+    for old, new in pairs:
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    return text
+
+
+AVL_TEXT = AVL.read_text(encoding="ascii")
+VSP_TEXT = VSP.read_text(encoding="ascii")
+VSP_CASE = VSP_TEXT.index("*****")  # each VSPAERO case opens with a line of asterisks
+CLIMB = (("Run case: cruise", "Run case: climb "), ("Alpha =   2.00000", "Alpha =   4.00000"),
+         ("CLtot =   0.27712", "CLtot =   0.41500"))
+DASH = (("Run case: cruise", "Run case: dash  "), ("Mach  =     0.150", "Mach  =     0.250"),
+        ("Alpha =   2.00000", "Alpha =   1.00000"), ("CLtot =   0.27712", "CLtot =   0.20000"))
+ALPHA_4 = (("AoA_                    2.0000000", "AoA_                    4.0000000"),
+           ("CL        0.2725000", "CL        0.4185000"))
+MACH_25 = (("Mach_                   0.1500000", "Mach_                   0.2500000"),)
+
+
+def avl_runs(*runs):
+    """AVL ST outputs appended to one file, as its OPER menu offers: the sample once per run, with substitutions."""
+    return "".join(substituted(AVL_TEXT, *pairs) for pairs in runs).encode("ascii")
+
+
+def vsp_cases(*cases):
+    """A .stab file with several cases: the sample's case, from its asterisks, once per case, with substitutions."""
+    return (VSP_TEXT[:VSP_CASE] + "".join(substituted(VSP_TEXT[VSP_CASE:], *pairs) for pairs in cases)).encode()
+
+
 class ReadStabilityTests(unittest.TestCase):
     def test_avl_sample_gives_every_field(self):
         raw = AVL.read_bytes()
@@ -122,6 +152,65 @@ class ReadStabilityTests(unittest.TestCase):
                                  "2.612 m by 11 %, more than 5 %.",))
 
 
+class SeveralResultsTests(unittest.TestCase):
+    """A file that holds several results: AVL outputs appended by ST, or VSPAERO cases (roadmap 4.3)."""
+
+    def test_results_describe_each_result_and_the_line_it_starts_on(self):
+        self.assertEqual(si.results(avl_runs((), CLIMB, DASH), "runs.st"), (
+            "Result 1 of 3, run case 'cruise', Mach 0.15, alpha 2°, beta 0°, CL 0.27712, from line 2",
+            "Result 2 of 3, run case 'climb', Mach 0.15, alpha 4°, beta 0°, CL 0.415, from line 68",
+            "Result 3 of 3, run case 'dash', Mach 0.25, alpha 1°, beta 0°, CL 0.2, from line 134"))
+        self.assertEqual(si.results(vsp_cases((), ALPHA_4), "cases.stab"), (
+            "Result 1 of 2, run case 'cases', Mach 0.15, alpha 2°, beta 0°, CL 0.2725, from line 3",
+            "Result 2 of 2, run case 'cases', Mach 0.15, alpha 4°, beta 0°, CL 0.4185, from line 61"))
+        self.assertEqual(si.results(AVL.read_bytes(), AVL.name),
+                         ("Result 1 of 1, run case 'cruise', Mach 0.15, alpha 2°, beta 0°, CL 0.27712, from line 2",))
+        with self.assertRaisesRegex(ValueError, r"polar\.csv: unknown format"):
+            si.results(b"alpha,cl\n2,0.3\n", "polar.csv")
+
+    def test_choosing_result_2_gives_its_values_and_the_file_hash(self):
+        held = {"runs.st": "3 AVL outputs",
+                "cases.stab": "3 cases, one for each Mach number, angle of attack and sideslip"}
+        for raw, name, alone in ((avl_runs((), CLIMB, DASH), "runs.st", avl_runs(CLIMB)),
+                                 (vsp_cases((), ALPHA_4, MACH_25), "cases.stab", vsp_cases(ALPHA_4))):
+            with self.subTest(name):
+                chosen = si.read_stability(raw, name, 1)
+                description = si.results(raw, name)[1]
+                self.assertEqual(chosen, replace(
+                    si.read_stability(alone, name), result_number=2, source_sha256=hashlib.sha256(raw).hexdigest(),
+                    warnings=(f"The file holds {held[name]}; Studio read r{description[1:]}.",)))
+                self.assertEqual((chosen.alpha_deg, chosen.result_number), (4.0, 2))
+                self.assertIn("read result 2 of 3, run case ", chosen.warnings[0])
+                first = si.read_stability(raw, name)  # a caller that passes no index reads the first, as before
+                self.assertEqual((first, first.result_number, first.alpha_deg), (si.read_stability(raw, name, 0), 1, 2))
+                self.assertIn("read result 1 of 3", first.warnings[0])
+        self.assertEqual(si.read_stability(AVL.read_bytes(), AVL.name, 0).result_number, 0)  # one result: no number
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "runs.st"
+            path.write_bytes(avl_runs((), CLIMB))
+            self.assertEqual(si.read_file(path, 1), si.read_stability(path.read_bytes(), path.name, 1))
+            self.assertEqual(si.read_file(path), si.read_stability(path.read_bytes(), path.name))
+
+    def test_a_malformed_result_refuses_only_when_chosen(self):
+        raw = avl_runs((), CLIMB, (("CLa =   4.205000", "CLa =***********"),))
+        listed = si.results(raw, "runs.st")
+        self.assertEqual(listed[2], "Result 3 of 3, from line 134: unreadable. runs.st, line 170: 'CLa =' is not a "
+                                    "number ('***********').")
+        self.assertTrue(listed[1].startswith("Result 2 of 3, run case 'climb'"))
+        self.assertEqual(si.read_stability(raw, "runs.st", 1).run_case, "climb")
+        with self.assertRaisesRegex(ValueError, r"^runs\.st, line 170: 'CLa =' is not a number"):
+            si.read_stability(raw, "runs.st", 2)
+        for index in (3, -1):
+            with self.assertRaisesRegex(ValueError, r"^runs\.st holds 3 results; there is no result "):
+                si.read_stability(raw, "runs.st", index)
+        cases = vsp_cases((), (("AoA_                    2.0000000 deg", "AoA_                    2.0000000 rad"),))
+        self.assertEqual(si.results(cases, "cases.stab")[1],
+                         "Result 2 of 2, from line 61: unreadable. cases.stab, line 71: AoA_ is not in degrees.")
+        self.assertEqual(si.read_stability(cases, "cases.stab").alpha_deg, 2.0)
+        with self.assertRaisesRegex(ValueError, r"line 71: AoA_ is not in degrees"):
+            si.read_stability(cases, "cases.stab", 1)
+
+
 class ConversionTests(unittest.TestCase):
     def test_unit_and_origin_offset_give_studio_stations(self):
         self.assertAlmostEqual(si.to_station(0.84, "m", 2.74), 3.58, places=12)
@@ -203,6 +292,41 @@ class ProjectFileTests(unittest.TestCase):
         project.imported_neutral_point = None
         self.assertEqual(model.project_fingerprint(project), EXAMPLE_HASHES["cg-loading-bench.json"][0])
 
+    def test_a_saved_schema_4_project_keeps_its_bytes(self):
+        # cg-loading-bench.json with each sample's neutral point: unit, origin, version, fingerprint and the saved
+        # file's SHA-256, recorded before a result could be chosen from a file that holds several.
+        saves = ((AVL, "m", 2.74, "3.40", "b28edae0c0",
+                  "d635caba87b114bd89430ae026590581f07b4984792cfe36420b4997809e1e50"),
+                 (VSP, "ft", 0.0, "7.2.2", "328cf4c4da",
+                  "370be318078abb3293df5c8ed7639fabd140444f468742e16f33ae8875fd26a1"))
+        for path, unit, origin, version, fingerprint, digest in saves:
+            with self.subTest(path.name):
+                project = model.load_project(ROOT / "examples" / "cg-loading-bench.json")
+                # The reference hashes were made from LF input; Windows checkouts can use CRLF.
+                project.imported_neutral_point = si.record(read(path), unit, origin, version)
+                raw, again = self.saved(project)
+                self.assertEqual((model.project_fingerprint(project), hashlib.sha256(raw).hexdigest()),
+                                 (fingerprint, digest))
+                self.assertNotIn(b"result_number", raw)
+                self.assertEqual(self.saved(again)[0], raw)  # reopened and saved again, byte for byte
+
+    def test_a_chosen_result_saves_its_number_and_round_trips(self):
+        raw = avl_runs((), CLIMB, DASH)
+        chosen = si.read_stability(raw, "runs.st", 1)
+        project = model.load_project(ROOT / "examples" / "cg-loading-bench.json")
+        project.imported_neutral_point = si.record(chosen, "m", 2.74, "3.40")
+        saved, again = self.saved(project)
+        self.assertEqual(again, project)
+        self.assertEqual(json.loads(saved)["schema_version"], 4)
+        self.assertEqual(json.loads(saved)["imported_neutral_point"]["result_number"], 2)
+        imported = si.project_import(again)
+        self.assertEqual(imported.result, replace(chosen, tool_version="3.40", length_unit="m"))
+        self.assertEqual(imported.source(), "AVL 3.40, result 2, run 'climb', Xnp 0.84 m")
+        self.assertIn("Studio read result 2 of 3, run case 'climb'", imported.result.warnings[0])
+        for value in (0, -1, 1.5, True, "2", None):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, r"'result_number' must be a whole"):
+                si.from_record({**project.imported_neutral_point, "result_number": value})
+
 
 class ConfigurationTests(unittest.TestCase):
     @classmethod
@@ -262,6 +386,47 @@ class ConfigurationTests(unittest.TestCase):
                 editor.import_neutral_point()
         self.assertIn("unknown format", warning.call_args.args[2])
         self.assertIsNone(editor.project.imported_neutral_point)
+
+    def test_a_file_with_several_results_asks_which_to_use(self):
+        editor = self.editor()
+        changes, shown = [], []
+        editor.changed.connect(lambda: changes.append(True))
+
+        def accept(dialog):
+            shown.append(dialog.summary.text())
+            dialog.offset.setValue(2.74)
+            return QDialog.DialogCode.Accepted
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "runs.st"
+            path.write_bytes(avl_runs((), CLIMB, DASH))
+            with patch("aerostudio.editor.QInputDialog.getItem", return_value=("", False)) as ask, \
+                    patch.object(NeutralPointDialog, "exec", accept):
+                editor.import_neutral_point(str(path))  # Cancel changes nothing
+            self.assertEqual(ask.call_args.args[3], list(si.results(path.read_bytes(), "runs.st")))
+            self.assertIn("runs.st holds 3 results", ask.call_args.args[2])
+            self.assertEqual((shown, changes, editor.project.imported_neutral_point), ([], [], None))
+            with patch("aerostudio.editor.QInputDialog.getItem", side_effect=lambda *args: (args[3][1], True)), \
+                    patch.object(NeutralPointDialog, "exec", accept):
+                editor.import_neutral_point(str(path))
+        self.assertEqual(changes, [True])
+        self.assertIn("File runs.st, result 2 · SHA-256", shown[0])
+        self.assertIn("Warning: The file holds 3 AVL outputs; Studio read result 2 of 3, run case 'climb'", shown[0])
+        record = editor.project.imported_neutral_point
+        self.assertEqual((record["result_number"], record["run_case"], record["alpha_deg"]), (2, "climb", 4.0))
+        self.assertIn("(AVL, result 2, run 'climb', Xnp 0.84 m)", editor.static_margin.text())
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "project.json"
+            model.save_project(editor.project, path)
+            reopened = model.load_project(path)
+            editor.bind(reopened)
+            self.assertEqual(editor.project.imported_neutral_point, record)
+            self.assertIn("result 2, run 'climb'", editor.static_margin.text())
+        with patch("aerostudio.editor.QInputDialog.getItem") as ask, patch.object(NeutralPointDialog, "exec", accept):
+            editor.import_neutral_point(str(AVL))  # one result: straight to the dialog, as before
+        ask.assert_not_called()
+        self.assertNotIn("result_number", editor.project.imported_neutral_point)
+        self.assertEqual(changes, [True, True])
 
     def test_dialog_shows_xref_converts_and_refuses_stations_outside_the_airframe(self):
         dialog = NeutralPointDialog(read(AVL))

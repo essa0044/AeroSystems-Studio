@@ -9,9 +9,14 @@ read_stability() reads two text outputs into a StabilityResult, each layout take
   VSP_SOLVER::WriteCaseHeader() in VSP_Solver.C of VSPAERO 7.2.2 (github.com/OpenVSP/OpenVSP at
   db456f703b28991c9fe269a393a297ef12c030aa, OpenVSP 3.57.1).
 
+A file can hold several results: AVL's ST appends outputs to an existing file, and VSPAERO writes a case for every
+Mach number, angle of attack and sideslip. results() lists them and read_stability(raw, name, index) reads the one
+chosen; a malformed result is refused only when it is the one chosen.
+
 Neither file states the tool version or the length unit, so Configuration → Import neutral point… asks for them.
 Both tools measure X aft, so a Studio station is origin_station_m + X × metres per unit. The project saves the
-import as one optional field, record(); from_record() checks it. Nothing here enters simulate().
+import as one optional field, record(), with the result's number when the file holds several; from_record()
+checks it. Nothing here enters simulate().
 """
 
 from __future__ import annotations
@@ -78,6 +83,7 @@ class StabilityResult:
     source_name: str
     source_sha256: str
     warnings: tuple[str, ...] = ()
+    result_number: int = 0  # the result's place, from 1, in a file that holds several; 0 when it holds one
 
 
 @dataclass(frozen=True)
@@ -92,9 +98,10 @@ class NeutralPointImport:
         return to_station(self.result.neutral_point_x, self.result.length_unit, self.origin_station_m)
 
     def source(self) -> str:
-        """For example "AVL 3.40, run 'cruise', Xnp 0.84 m"."""
+        """For example "AVL 3.40, run 'cruise', Xnp 0.84 m", or "AVL 3.40, result 2, run 'climb', Xnp 0.84 m"."""
         r = self.result
-        parts = [f"{r.tool} {r.tool_version}".strip()] + ([f"run {r.run_case!r}"] if r.run_case else [])
+        parts = ([f"{r.tool} {r.tool_version}".strip()] + ([f"result {r.result_number}"] if r.result_number else [])
+                 + ([f"run {r.run_case!r}"] if r.run_case else []))
         return ", ".join(parts + [f"Xnp {r.neutral_point_x:g} {r.length_unit}"])
 
 
@@ -128,16 +135,37 @@ def _numbered(lines, start, stop):
     return ((index + 1, lines[index]) for index in range(start, len(lines) if stop is None else stop))
 
 
-def _read_avl(name, lines):
-    starts = [index for index, text in enumerate(lines) if text.strip() == AVL_HEADER]
-    block = (starts[0], starts[1] if len(starts) > 1 else None)
-    warnings = [f"The file holds {len(starts)} AVL outputs; Studio read the first, from line {starts[0] + 1}."
-                ] if len(starts) > 1 else []
-    if not any(text.strip() == AVL_DERIVATIVES for _, text in _numbered(lines, *block)):
+def _lines(raw, name):
+    if len(raw) > MAX_BYTES:
+        raise ValueError(f"{name} exceeds the {MAX_BYTES // 1_000_000} MB import limit.")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1")
+    return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+
+
+def _blocks(name, lines):
+    """The tool that wrote the file and, for each result in it, the line it starts on and its lines[start:stop].
+
+    AVL's ST offers to append its output to an existing file (GETFILE in src/aoper.f), each output opening with
+    OUTTOT's header; VSPAERO opens each case, one for every Mach number, angle of attack and sideslip, with asterisks."""
+    if starts := [index for index, text in enumerate(lines) if text.strip() == AVL_HEADER]:
+        return "AVL", [(start + 1, start, stop) for start, stop in zip(starts, [*starts[1:], None])]
+    if not any(line.split()[:1] == ["Sref_"] for line in lines):
+        raise ValueError(f"{name}: unknown format. Studio reads AVL stability-derivative output (the ST command) "
+                         "and VSPAERO .stab files.")
+    banners = [index for index, text in enumerate(lines) if len(text.strip()) >= 20 and set(text.strip()) == {"*"}]
+    return "VSPAERO", [(banner + 1, banner + 1, stop) for banner, stop in zip(banners, [*banners[1:], None])] or [
+        (1, 0, None)]
+
+
+def _read_avl(name, lines, start, stop):
+    if not any(text.strip() == AVL_DERIVATIVES for _, text in _numbered(lines, start, stop)):
         raise ValueError(f"{name}: no {AVL_DERIVATIVES!r} section. Write AVL's stability derivatives with the ST "
                          "command of its OPER menu.")
     found, title, case = {}, "", ""
-    for number, text in _numbered(lines, *block):
+    for number, text in _numbered(lines, start, stop):
         stripped = text.strip()
         if stripped.startswith("Configuration:") and not title:
             title = _text(stripped.removeprefix("Configuration:"))
@@ -147,16 +175,12 @@ def _read_avl(name, lines):
             found.setdefault(_AVL_KEYS[match.group(1)], (number, match.group(2)))
         if match := _AVL_NEUTRAL_POINT.search(text):
             found.setdefault("xnp", (number, match.group(1)))
-    return "AVL", title, case, found, _AVL_LABELS, warnings
+    return title, case, found, _AVL_LABELS
 
 
-def _read_vspaero(name, lines):
-    banners = [index for index, text in enumerate(lines) if len(text.strip()) >= 20 and set(text.strip()) == {"*"}]
-    block = (banners[0] + 1, banners[1] if len(banners) > 1 else None) if banners else (0, None)
-    warnings = [f"The file holds {len(banners)} cases, one for each Mach number, angle of attack and sideslip; "
-                "Studio read the first."] if len(banners) > 1 else []
+def _read_vspaero(name, lines, start, stop):
     found, columns = {}, None
-    for number, text in _numbered(lines, *block):
+    for number, text in _numbered(lines, start, stop):
         tokens = text.split()
         if not tokens or tokens[0].startswith("#"):
             continue
@@ -177,25 +201,13 @@ def _read_vspaero(name, lines):
             found.setdefault("cla" if head == "CL" else "cma", (number, tokens[columns.index("Alpha")]))
         elif head == "X_np" and len(tokens) >= 2:
             found.setdefault("xnp", (number, tokens[1]))
-    return "VSPAERO", "", _text(Path(name).stem), found, _VSP_LABELS, warnings
+    return "", _text(Path(name).stem), found, _VSP_LABELS
 
 
-def read_stability(raw: bytes, name: str) -> StabilityResult:
-    """Read AVL stability-derivative output or a VSPAERO .stab file; refuse, naming the line, what Studio cannot use."""
-    if len(raw) > MAX_BYTES:
-        raise ValueError(f"{name} exceeds the {MAX_BYTES // 1_000_000} MB import limit.")
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = raw.decode("latin-1")
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    if any(line.strip() == AVL_HEADER for line in lines):
-        tool, title, case, found, labels, warnings = _read_avl(name, lines)
-    elif any(line.split()[:1] == ["Sref_"] for line in lines):
-        tool, title, case, found, labels, warnings = _read_vspaero(name, lines)
-    else:
-        raise ValueError(f"{name}: unknown format. Studio reads AVL stability-derivative output (the ST command) "
-                         "and VSPAERO .stab files.")
+def _read_result(name, digest, tool, lines, start, stop):
+    """The result in lines[start:stop], checked: refuse, naming the line, what Studio cannot use."""
+    title, case, found, labels = (_read_avl if tool == "AVL" else _read_vspaero)(name, lines, start, stop)
+    warnings = []
     for key in _REQUIRED:
         if key not in found:
             if key in ("cla", "cma") and "xnp" not in found:
@@ -230,14 +242,61 @@ def read_stability(raw: bytes, name: str) -> StabilityResult:
                         "sideslipping aircraft.")
     return StabilityResult(
         tool, "", title, case, "", v["area"], v["chord"], v["span"], v["xref"], v["mach"], v["alpha"], v["beta"],
-        v["cl"], v["cla"], v["cma"], neutral, method, _text(name), hashlib.sha256(raw).hexdigest(), tuple(warnings))
+        v["cl"], v["cla"], v["cma"], neutral, method, _text(name), digest, tuple(warnings))
 
 
-def read_file(path: str | Path) -> StabilityResult:
+def _describe(result, number, count, line):
+    """For example "result 2 of 3, run case 'climb', Mach 0.15, alpha 4°, beta 0°, CL 0.415, from line 68"."""
+    case = f", run case {result.run_case!r}" if result.run_case else ""
+    return (f"result {number} of {count}{case}, Mach {result.mach:g}, alpha {result.alpha_deg:g}°, "
+            f"beta {result.beta_deg:g}°, CL {result.cl:g}, from line {line}")
+
+
+def results(raw: bytes, name: str) -> tuple[str, ...]:
+    """One description for each result the file holds, to choose from: its number, run case, Mach, alpha, beta and
+    CL, and the line it starts on. A result Studio cannot read is listed as unreadable, with the reason
+    read_stability() gives when it is chosen; only the whole file is refused here (too large, unknown format)."""
+    lines = _lines(raw, name)
+    tool, blocks = _blocks(name, lines)
+    listed = []
+    for number, (line, start, stop) in enumerate(blocks, 1):
+        try:
+            result = _read_result(name, "", tool, lines, start, stop)
+        except ValueError as exc:
+            listed.append(f"Result {number} of {len(blocks)}, from line {line}: unreadable. {exc}")
+        else:
+            listed.append("R" + _describe(result, number, len(blocks), line)[1:])
+    return tuple(listed)
+
+
+def read_stability(raw: bytes, name: str, index: int = 0) -> StabilityResult:
+    """Read AVL stability-derivative output or a VSPAERO .stab file; refuse, naming the line, what Studio cannot use.
+
+    index counts from 0 in the list results() gives; without it, Studio reads the first result, as before. A result
+    from a file that holds several carries its number, and a warning names it."""
+    lines = _lines(raw, name)
+    tool, blocks = _blocks(name, lines)
+    if not 0 <= index < len(blocks):
+        raise ValueError(f"{name} holds {len(blocks)} result{'s' if len(blocks) > 1 else ''}; there is no result "
+                         f"{index + 1}.")
+    line, start, stop = blocks[index]
+    result = _read_result(name, hashlib.sha256(raw).hexdigest(), tool, lines, start, stop)
+    if len(blocks) == 1:
+        return result
+    held = "AVL outputs" if tool == "AVL" else "cases, one for each Mach number, angle of attack and sideslip"
+    warning = f"The file holds {len(blocks)} {held}; Studio read {_describe(result, index + 1, len(blocks), line)}."
+    return replace(result, result_number=index + 1, warnings=(warning, *result.warnings))
+
+
+def read_bytes(path: str | Path) -> bytes:
+    """A file's bytes, read to one byte past the import limit, so that read_stability() refuses a larger file."""
+    with Path(path).open("rb") as stream:
+        return stream.read(MAX_BYTES + 1)
+
+
+def read_file(path: str | Path, index: int = 0) -> StabilityResult:
     path = Path(path)
-    with path.open("rb") as stream:
-        raw = stream.read(MAX_BYTES + 1)
-    return read_stability(raw, path.name)
+    return read_stability(read_bytes(path), path.name, index)
 
 
 def reference_warnings(result: StabilityResult, unit: str) -> tuple[str, ...]:
@@ -258,14 +317,20 @@ def reference_warnings(result: StabilityResult, unit: str) -> tuple[str, ...]:
 _FIELDS = tuple(item.name for item in fields(StabilityResult)) + ("origin_station_m",)
 _TEXT_FIELDS = ("tool", "tool_version", "title", "run_case", "length_unit", "neutral_point_method", "source_name",
                 "source_sha256")
-_NUMBER_FIELDS = tuple(key for key in _FIELDS if key not in _TEXT_FIELDS and key != "warnings")
+_OPTIONAL_FIELDS = ("result_number",)  # written only for a file that holds several results
+_NUMBER_FIELDS = tuple(key for key in _FIELDS if key not in (*_TEXT_FIELDS, *_OPTIONAL_FIELDS, "warnings"))
 
 
 def record(result: StabilityResult, unit: str, origin_station_m: float, tool_version: str | None = None) -> dict:
-    """The project field for an import: the result with its chosen unit and version, and the origin's station."""
+    """The project field for an import: the result with its chosen unit and version, and the origin's station.
+
+    The result's number is written only when its file holds several, so an import from a one-result file saves
+    exactly as it did before a result could be chosen."""
     version = result.tool_version if tool_version is None else tool_version
     data = asdict(replace(result, length_unit=unit, tool_version=_text(version)))
     data["warnings"] = list(result.warnings)
+    if not result.result_number:
+        del data["result_number"]
     data["origin_station_m"] = float(origin_station_m)
     from_record(data)
     return data
@@ -278,7 +343,7 @@ def from_record(data) -> NeutralPointImport:
         raise ValueError(prefix + "it must be an object.")
     if unknown := data.keys() - set(_FIELDS):
         raise ValueError(f"{prefix}unknown field {min(unknown, key=str)!r}.")
-    if missing := set(_FIELDS) - data.keys():
+    if missing := set(_FIELDS) - set(_OPTIONAL_FIELDS) - data.keys():
         raise ValueError(f"{prefix}missing field {min(missing)!r}.")
     for key in _TEXT_FIELDS:
         if not isinstance(data[key], str) or len(data[key]) > MAX_TEXT:
@@ -303,7 +368,10 @@ def from_record(data) -> NeutralPointImport:
     for key in ("reference_area", "reference_chord", "reference_span", "cl_alpha_per_rad"):
         if data[key] <= 0:
             raise ValueError(f"{prefix}{key!r} must be positive.")
-    values = {key: float(data[key]) if key in _NUMBER_FIELDS else data[key] for key in _FIELDS}
+    number = data.get("result_number", 1)
+    if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+        raise ValueError(f"{prefix}'result_number' must be a whole number of at least 1.")
+    values = {key: float(data[key]) if key in _NUMBER_FIELDS else data[key] for key in _FIELDS if key in data}
     origin = values.pop("origin_station_m")
     imported = NeutralPointImport(StabilityResult(**{**values, "warnings": tuple(warnings)}), origin)
     if not 0 <= imported.station_m <= model.AIRFRAME_LENGTH_M:

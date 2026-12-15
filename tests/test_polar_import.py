@@ -1,6 +1,7 @@
 """XFOIL and XFLR5 polar imports and their overlay on the measured E387 polar (roadmap 4.3, part 2)."""
 
 import hashlib
+import json
 import os
 import tempfile
 import unittest
@@ -181,6 +182,21 @@ class AeroLabOverlayTest(unittest.TestCase):
             self.panel.import_polar.click()
         self.app.processEvents()
 
+    def test_neuralfoil_bridge_import_via_control(self):
+        self.import_file(EXAMPLES / "e387-neuralfoil-studio.json")
+        self.assertEqual(self.panel.plot.imported.tool, "NeuralFoil")
+        self.assertIn("confidence", self.panel.comparison.text().lower())
+        self.assertIn("NeuralFoil", self.panel.legend.text())
+
+    def test_flow5_import_via_control(self):
+        raw = XFLR5_SAMPLE.read_bytes().replace(b"xflr5 v6.10.04", b"flow5 v7.59", 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "flow5.txt"
+            path.write_bytes(raw)
+            self.import_file(path)
+        self.assertEqual(self.panel.plot.imported.tool, "flow5")
+        self.assertIn("flow5 7.59", self.panel.legend.text())
+
     def test_overlay_legend_comparison_and_clear(self):
         before, readings = self.panel.result, [m.text() for m in self.panel.metrics]
         self.assertFalse(self.panel.clear_polar.isEnabled())
@@ -263,5 +279,64 @@ class AeroLabOverlayTest(unittest.TestCase):
                              + self.panel.clear_polar.minimumSizeHint().width(), narrowest_card)
 
 
+class NeuralFoilBridgeTests(unittest.TestCase):
+    def test_import_real_bridge_sample(self):
+        p = polar_import.load_polar(EXAMPLES / "e387-neuralfoil-studio.json")
+        self.assertEqual(p.tool, "NeuralFoil")
+        self.assertEqual(p.reynolds, 200000)
+        self.assertGreater(len(p.points), 3)
+        self.assertTrue(all(0 <= x.confidence <= 1 for x in p.points))
+        self.assertTrue(any("confidence" in w.lower() for w in p.warnings))
+        raw = json.loads((EXAMPLES / "e387-neuralfoil-studio.json").read_text())
+        self.assertEqual(len(p.points), len(raw["rows"]))
+        self.assertAlmostEqual(p.points[0].confidence, raw["rows"][0]["analysis_confidence"])
+        self.assertAlmostEqual(p.points[0].cd, raw["rows"][0]["CD"])
+        self.assertEqual(p.points[0].cdp, None)
+        self.assertEqual(p.mach, 0)
+
+    def test_reject_bad_bridge(self):
+        with self.assertRaises(ValueError):
+            polar_import.read_polar(b'{"format":"aerostudio.neuralfoil.v1"}', 'bad.json')
+        for field, value in (("airfoil", None), ("model_size", ["xlarge"]), ("reynolds", True)):
+            with self.subTest(field=field):
+                sample = json.loads((EXAMPLES / "e387-neuralfoil-studio.json").read_text())
+                sample[field] = value
+                with self.assertRaises(ValueError):
+                    polar_import.read_polar(json.dumps(sample).encode(), "bad.json")
+
+    def test_bad_rows_are_rejected_not_silently_discarded(self):
+        sample = json.loads((EXAMPLES / "e387-neuralfoil-studio.json").read_text())
+        sample["rows"][0]["analysis_confidence"] = -0.1
+        with self.assertRaisesRegex(ValueError, "invalid output row"):
+            polar_import.read_polar(json.dumps(sample).encode(), "bad.json")
+        sample["rows"][0]["analysis_confidence"] = 0.01
+        p = polar_import.read_polar(json.dumps(sample).encode(), "low.json")
+        self.assertEqual(p.points[0].confidence, 0.01)
+        self.assertEqual(len(p.points), len(sample["rows"]))
+
+
 if __name__ == "__main__":
     unittest.main()
+
+class Flow5PolarTests(unittest.TestCase):
+    def test_source_layout_fixed_re(self):
+        raw = XFLR5_SAMPLE.read_bytes().replace(b"xflr5 v6.10.04", b"flow5 v7.59", 1)
+        result = read_polar(raw, "flow5.txt")
+        self.assertEqual((result.tool, result.tool_version), ("flow5", "7.59"))
+        self.assertEqual(result.reynolds, 300000)
+        self.assertGreater(len(result.points), 3)
+
+    def test_unverified_version_rejected(self):
+        raw = XFLR5_SAMPLE.read_bytes().replace(b"xflr5 v6.10.04", b"flow5 v7.50", 1)
+        with self.assertRaisesRegex(ValueError, "7.59"):
+            read_polar(raw, "flow5.txt")
+
+    def test_reject_csv_and_variable_re(self):
+        raw = XFLR5_SAMPLE.read_bytes().replace(b"xflr5 v6.10.04", b"flow5 v7.59", 1)
+        csv = raw.replace(b"alpha     CL", b"alpha,    CL", 1)
+        with self.assertRaises(ValueError):
+            read_polar(csv, "flow5.csv")
+        variable = raw.replace(b" 1 1 Reynolds number", b" 2 1 Reynolds number", 1)
+        self.assertNotEqual(variable, raw)
+        with self.assertRaisesRegex(ValueError, "varies with CL"):
+            read_polar(variable, "flow5.txt")

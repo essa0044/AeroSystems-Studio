@@ -15,6 +15,7 @@ G = 9.80665
 R_AIR = 287.05287
 DATA_DIR = Path(__file__).parent / "data" / "uiuc_e387"
 DATA_FILE = DATA_DIR / "E387C.DRG"
+SA7035_FILE = DATA_DIR.parent / "uiuc_sa7035" / "SA7035.DRG"
 DATA_URL = "https://m-selig.ae.illinois.edu/pd.html"
 ATMOS_URL = "https://ntrs.nasa.gov/citations/19770009539"
 # The section data of the wing study (roadmap 4.1 with 4.3): the bundled tunnel runs, or an imported XFOIL or XFLR5
@@ -203,6 +204,22 @@ def section_point(points, alpha):
     lo, hi, t = _bracket([p.alpha_deg for p in points], alpha, "Effective angle (°)")
     return PolarPoint(alpha, _lerp(points[lo].cl, points[hi].cl, t),
                       _lerp(points[lo].cd, points[hi].cd, t))
+
+
+def holdout_points(runs, reynolds, alpha_deg):
+    """Compare an original tunnel measurement with a prediction made without its entire run."""
+    for index, run in enumerate(runs):
+        if run.reynolds == reynolds:
+            break
+    else:
+        raise ValueError(f"No measured run at Re {reynolds}.")
+    if index == 0 or index == len(runs) - 1:
+        raise ValueError("A held-out run needs measured runs on both sides.")
+    measured = next((point for point in run.points if point.alpha_deg == alpha_deg), None)
+    if measured is None:
+        raise ValueError(f"No measured point at {alpha_deg}° in the Re {reynolds} run.")
+    curve, _ = polar_curve(reynolds, (*runs[:index], *runs[index + 1:]))
+    return measured, section_point(curve, alpha_deg)
 
 
 # Review finding ENG-AERO-3. Between two measured angles, a lift slope above 0.15 per degree (about

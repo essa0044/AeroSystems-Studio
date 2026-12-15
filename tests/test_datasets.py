@@ -31,7 +31,8 @@ class RegistryTests(unittest.TestCase):
     def test_bundled_datasets_are_registered(self):
         self.assertEqual(
             [entry["id"] for entry in self.entries],
-            ["uiuc-e387", "nasa-rw3", "agm-battery-ratings", "equipment-catalogue", "px4-ulog-sample"],
+            ["uiuc-e387", "nasa-rw3", "agm-battery-ratings", "equipment-catalogue", "px4-ulog-sample",
+             "uiuc-sa7035", "dmegc-discharge", "poplar-cantilever"],
         )
 
     def test_every_hash_matches(self):
@@ -63,6 +64,9 @@ class RegistryTests(unittest.TestCase):
         errors = {entry["id"]: [check["error"] for check in entry["withheld"] or ()] for entry in self.entries}
         # The Aerodynamics inspector's hold-out text (ENG-TEST-1), to two decimals.
         self.assertEqual(errors["uiuc-e387"], [-0.67, 10.91])
+        self.assertEqual(errors["uiuc-sa7035"], [-1.21, 4.06])
+        self.assertEqual(errors["dmegc-discharge"], [33.67, 23.03, 26.33, 16.90, 25.33, 16.94, 46.67, 29.02])
+        self.assertEqual(errors["poplar-cantilever"], [-48.20])
         # docs/measured-battery-lab.md instructor values: steps 945 and 5 against step 3.
         self.assertEqual(errors["nasa-rw3"], [235.99, 31.8, 21.51, 4.4])
         # docs/battery-data.md, "Rate model and held-out comparisons".
@@ -156,6 +160,42 @@ class RegistryTests(unittest.TestCase):
             [datasets.Mismatch("agm-battery-ratings", "aerostudio.battery:NO_SUCH_PROFILES", "defined", "missing")],
         )
 
+    def test_installed_missing_test_fixture_is_distinct_from_missing_runtime(self):
+        from aerostudio import resources
+        test = datasets.entry("px4-ulog-sample", self.entries)
+        runtime = datasets.entry("dmegc-discharge", self.entries)
+        with mock.patch.object(resources, "path", side_effect=resources.NotInstalled("fixture")):
+            found = datasets.verify([test, runtime])
+        self.assertEqual(len(found), len(test["files"]) + len(runtime["files"]))
+        self.assertTrue(all(x.found == "not installed" for x in found if x.entry == test["id"]))
+        self.assertTrue(all(x.found == "missing" for x in found if x.entry == runtime["id"]))
+        omitted = [x for x in found if x.entry == test["id"]]
+        with redirect_stdout(io.StringIO()) as output, mock.patch.object(datasets, "verify", return_value=omitted):
+            self.assertEqual(datasets.main([]), 0)
+        self.assertIn("not installed", output.getvalue())
+        with redirect_stdout(io.StringIO()) as output, mock.patch.object(datasets, "verify", return_value=found):
+            self.assertEqual(datasets.main([]), 1)
+        self.assertIn("not installed", output.getvalue())
+        with tempfile.TemporaryDirectory() as root:
+            self.assertTrue(all(x.found == "missing" for x in datasets.verify([test], root=Path(root))))
+            with mock.patch.object(resources, "bundle", return_value=Path(root)):
+                frozen = datasets.verify([test, runtime])
+            self.assertTrue(all(x.found == "not installed" for x in frozen if x.entry == test["id"]))
+            self.assertTrue(all(x.found == "missing" for x in frozen if x.entry == runtime["id"]))
+
+    def test_bad_runtime_file_skips_its_holdout_and_checks_others(self):
+        bad = datasets.Mismatch("nasa-rw3", "aerostudio/data/measured-battery-reference.csv", "expected", "missing")
+        original = datasets.withheld_error
+        def guarded(entry_id, entries=None):
+            if entry_id == "nasa-rw3":
+                self.fail("must not read missing runtime data")
+            return original(entry_id, entries)
+        with mock.patch.object(datasets, "verify", return_value=[bad]), \
+                mock.patch.object(datasets, "withheld_error", side_effect=guarded), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(datasets.main([]), 1)
+        self.assertIn("Withheld errors not recomputed", out.getvalue())
+        self.assertIn("tip_error_percent", out.getvalue())
+
     def test_command_prints_the_table_and_fails_on_a_mismatch(self):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(datasets.main([]), 0)
@@ -186,7 +226,7 @@ class RegistryTests(unittest.TestCase):
         missing = datasets.workspaces_without_measured_comparison()
         for label in ("Aerodynamics", "Measured battery", "Experiments"):
             self.assertNotIn(label, missing)
-        self.assertIn("Structures", missing)
+        self.assertNotIn("Structures", missing)
         section = GUIDE.read_text(encoding="utf-8").split("## Workspaces without a measured comparison", 1)[1]
         self.assertEqual(set(re.findall(r"\*\*(.+?)\*\*", section.split("\n## ", 1)[0])), set(missing))
 

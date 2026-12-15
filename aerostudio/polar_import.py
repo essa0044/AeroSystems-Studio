@@ -23,6 +23,7 @@ polar at the same Reynolds number; it does not say which is right, and the wing 
 """
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from math import isfinite
@@ -52,6 +53,7 @@ class ComputedPoint:
     cm: float                 # quarter-chord pitching moment coefficient
     xtr_top: float | None     # free-transition location x/c on the upper surface, when the file has it
     xtr_bottom: float | None  # and on the lower surface
+    confidence: float | None = None  # NeuralFoil's own analysis-confidence indicator
 
 
 @dataclass(frozen=True)
@@ -99,16 +101,23 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         text = raw.decode("latin-1")
+    if text.lstrip().startswith("{"):
+        return _read_neuralfoil_bridge(text, raw, name)
     lines = text.splitlines()
     first = next((i for i, line in enumerate(lines) if line.strip()), 0)
     head = lines[first].strip() if lines else ""
     if match := re.fullmatch(r"xflr5 v(\S+)", head):
         tool = "XFLR5"
+    elif match := re.fullmatch(r"flow5 v(\S+)", head):
+        tool = "flow5"
+        if match.group(1) != "7.59":
+            _fail(name, first + 1, "unverified flow5 version; Studio supports the 7.59 text export.")
     elif match := re.fullmatch(r"XFOIL\s+Version\s+(\S+)", head):
         tool = "XFOIL"
     else:
         _fail(name, first + 1, "unknown format. Studio reads an XFOIL polar save file, which starts with "
-                               "'XFOIL Version', or an XFLR5 polar text export, which starts with 'xflr5 v'.")
+                               "'XFOIL Version', an XFLR5 polar text export, which starts with 'xflr5 v', "
+                               "or a flow5 7.59 polar text export.")
     version, warnings, found = match.group(1), [], {}
     for i in range(first + 1, len(lines)):
         line, words = lines[i], lines[i].split()
@@ -175,7 +184,7 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
             reason = ("a fixed-angle (type 4) polar, which sweeps the Reynolds number" if header.split()[1:2] == ["Re"]
                       else "the CSV export; export the polar as text" if "," in header
                       else f"unexpected columns {header}")
-            _fail(name, table + 1, f"{reason}. Studio reads XFLR5's text export with the columns {XFLR5_HEADER}.")
+            _fail(name, table + 1, f"{reason}. Studio reads {tool}'s text export with the columns {XFLR5_HEADER}.")
         layouts = {len(XFLR5_ROW): XFLR5_ROW, len(XFLR5_ROW_NO_TRANSITION): XFLR5_ROW_NO_TRANSITION}
     dashes = table + 1
     if dashes >= len(lines) or not lines[dashes].strip() or set(lines[dashes].strip()) - {"-", " "}:
@@ -206,6 +215,57 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
     return ImportedPolar(tool, version, airfoil, reynolds, mach, ncrit, ncrit_bottom, xtr_top, xtr_bottom,
                          tuple(ordered), (ordered[0].alpha_deg, ordered[-1].alpha_deg), name,
                          hashlib.sha256(raw).hexdigest(), tuple(warnings))
+
+
+def _read_neuralfoil_bridge(text, raw, name):
+    """Read Studio's bridge, not a purported native NeuralFoil file format."""
+    def label(data, field):
+        value = data[field]
+        if not isinstance(value, str) or not value.strip() or len(value) > 160 or not value.isprintable():
+            raise ValueError(f"{field} must be a short printable name")
+        return value
+
+    def number(data, field):
+        value = data[field]
+        if type(value) not in (int, float) or not isfinite(value):
+            raise ValueError(f"{field} must be a finite JSON number")
+        return value
+
+    try:
+        data = json.loads(text)
+        if data["format"] != "aerostudio.neuralfoil.v1":
+            raise ValueError("unknown bridge format")
+        version = label(data, "neuralfoil_version")
+        model = label(data, "model_size")
+        airfoil = label(data, "airfoil")
+        aerosandbox_version = label(data, "aerosandbox_version")
+        geometry_hash = data["geometry_sha256"]
+        re_value = number(data, "reynolds")
+        ncrit = number(data, "n_crit")
+        top, bottom = number(data, "xtr_upper"), number(data, "xtr_lower")
+        if (not isinstance(geometry_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", geometry_hash)
+                or re_value <= 0
+                or ncrit <= 0 or not 0 <= top <= 1 or not 0 <= bottom <= 1):
+            raise ValueError("invalid metadata")
+        points = []
+        for row in data["rows"]:
+            values = [number(row, k) for k in ("alpha_deg", "CL", "CD", "CM", "Top_Xtr", "Bot_Xtr", "analysis_confidence")]
+            if values[2] <= 0 or any(not 0 <= fraction <= 1 for fraction in values[4:]):
+                raise ValueError("invalid output row")
+            points.append(ComputedPoint(values[0], values[1], values[2], None, values[3], values[4], values[5], values[6]))
+        if not points or len({p.alpha_deg for p in points}) != len(points):
+            raise ValueError("empty or duplicate angles")
+        points.sort(key=lambda p: p.alpha_deg)
+        warning = (f"NeuralFoil analysis confidence ranges from {min(p.confidence for p in points):.3f} "
+                   f"to {max(p.confidence for p in points):.3f}; all rows are retained. "
+                   "Confidence is a model indicator, not a measured error or probability.")
+        return ImportedPolar("NeuralFoil", f"{version} ({model})", airfoil, re_value, 0.0, ncrit, ncrit,
+                             top, bottom, tuple(points), (points[0].alpha_deg, points[-1].alpha_deg), name,
+                             hashlib.sha256(raw).hexdigest(), (warning,
+                             f"Studio bridge; AeroSandbox {aerosandbox_version}; geometry SHA-256 {geometry_hash}. "
+                             "NeuralFoil output is incompressible (Mach 0)."))
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError) as exc:
+        raise ValueError(f"{name}: invalid Studio NeuralFoil bridge: {exc}") from exc
 
 
 def load_polar(path) -> ImportedPolar:
