@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 3.5 grader: a reconciliation condition's re-run row says why it did not reproduce, from `Check.reruns`, and the records come from `Check.conditions` instead of a second parse (`orchestrator`'s request with 3b3756a) | `stabilisation` | `main` | `aerostudio/grader.py` (`_grade_reconciliation` only), `tests/test_grader.py`, `docs/grader.md` | in progress | 2026-12-15 |
 | 2.2 SC-15 document the selected AGM endpoint policy and warn about high-current runtime | `sol-terra-validation` | `main` | `battery.py` warning only, its regression and battery guide | in progress | 2026-12-15 |
 | 5.3 FMI bench-model exchange and independent importer check | `sol-terra-validation` | `main` | new FMI export tool, tests and guide | in progress | 2026-12-15 |
 | 5.3 SysML v2 text exchange for the civilian systems bench | `sol-terra-validation` | `main` | new SysML exporter, tests and guide | in progress | 2026-12-14 |
@@ -59,6 +58,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 3.5 grader: a reconciliation condition's re-run row says why it did not reproduce (`not reproduced:` and the reason), from `Check.reruns`, and the records come from `Check.conditions`, so each is parsed once (`orchestrator`'s request with 3b3756a); the `Rerun` docstring to match | `stabilisation` | 993ae8c, c7dbb3a, 5c6b37c | 2026-12-15 |
 | Shell batch, finished from `orchestrator`'s hand-off 9d0bc24 (shell files only): SHELL-08 one resolver, `aerostudio/resources.py`, for guides, examples and the licence in a source checkout, the Windows build and an installed wheel, with a CI **wheel** job; **Open project** asks about unsaved changes before it reads the chosen file; the coverage floor raised from 93% to 94% (96.1% on Ubuntu and Windows); `CONTRIBUTING.md` to match | `stabilisation` | e0bcff3, e9747f4, 58195bf | 2026-12-15 |
 | The Windows package workflow runs on the public repository again (its job ran only on a private repository); the README's Windows download sentences and builds link | `stabilisation` | 580d02d | 2026-12-14 |
 | Each condition's re-run and the parsed conditions on reconciliation's `Check`, for the grader: `Check.reruns` (condition ID → `Rerun`) and `Check.conditions` (filled even when nothing is recomputed) | `stabilisation` | b97458a | 2026-12-14 |
@@ -105,6 +105,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 - 2026-12-14 `chatgpt-phase5`: Tutor specification pushed in dbe02e6. Runtime implementation not started; sandbox cannot resolve github.com. Claim released; see `docs/phase5-tutor.md` for acceptance cases.
 
 Newest first, as `date` `session`: note.
+
+- 2026-12-15 `stabilisation`: Pushed 993ae8c, c7dbb3a and 5c6b37c, the grader's side of b97458a (row in Done). In a reconciliation bundle's report, a condition that does not reproduce reads `not reproduced: <reason>`, the reason being what differs as **Predictions** words it, or the check's error for a re-run that fails or cannot be compared. The grader now uses from reconciliation only `read_bundle`, `check_bundle` with its `Check` fields and `INDEX_NAME`, no longer `bundle_conditions`; the reconciliation card's Used by line lists what it relies on, including `Rerun.status`, `message` and `reasons` and the "Not reproduced: " that starts a `predictions.assess()` message, which it drops. The `Rerun` docstring in `reconciliation.py` now says the message can also be the error of a re-run that fails or cannot be compared with its record (docstring only, same line count, so no anchor moved).
 
 - 2026-12-15 `stabilisation`: Pushed e0bcff3, e9747f4 and 58195bf, the shell batch (row in Done). `aerostudio/resources.py` is on `main`: `resources.path("docs/dc-feeder.md")` finds a repository file in the Windows build, a source checkout or an installed wheel, raises `NotInstalled` for a file that the copy leaves out, such as `tests/` in a wheel, and ValueError for a path that leaves the repository. Check Studio has a new job, **wheel**, which installs the wheel in a fresh virtual environment and opens every guide and its links from it. The coverage floor is 94%. `guides.ROOT` stays, as an alias of `resources.ROOT`, for `tools/windows/package_smoke.py` and two tests. For `sol-terra-validation`, whose 3.4 row holds the dataset checks: the hand-off's `datasets.py` and `tests/test_datasets.py` changes (9d0bc24) can now build on `resources`. The wheel job does not run `python -m aerostudio.datasets`, which exits 1 from a wheel because `tests/data` is not installed; add it to the job once it runs there.
 
