@@ -121,6 +121,8 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Used by:** model (`save_project`), studies (`export_study`), predictions (`_write`), reconciliation (`write_bundle`). **Tests:** indirect via test_model, test_studies and test_predictions (file modes, POSIX only).
 
 ### predictions — `aerostudio/predictions.py` (653)
+The Predictions panel obtains a nominal history with `model.simulate(plan.project)` alongside the saved plan's rerun. Only a verified reproduction enables the measured CSV overlay. `studies.match_run_trace` matches the nominal and measured points and `_BandPlot` draws them over the bands. No measurements are written to the record.
+
 - **Purpose:** prediction records (roadmap 3.1). A frozen ensemble prediction is stored with SHA-256 plus hash-chained measurements, and reproduction is checked.
 - **Key:** `:27 FORMAT='aerostudio.prediction.v1'`, `:28 ORIGIN='entered by student'`, limits `:29-34`, `:37 RELATIVE_TOLERANCE=1e-9`, `:40 MEASURED_RANGES`, `:63 Record` (`verified` = no problems), `:86 Comparison`, `:105 ReproductionPlan`, `:120 Reproduction` (exact|rounding|not reproduced|not run), `:129 canonical_json()`, `:159 _chain()`, `:164 build_prediction()`, `:192 new_record()`, `:358 _integrity_problems()`, `:378 parse_record()`, `:415 load_record()` (strict: unique keys, finite floats, ≤4 MB), `:438 save_record()`, `:447 attachable_outcomes()`, `:453 file_reference()`, `:468 append_measurement()`, `:510 compare()`, `:582 reproduction_plan()`, `:611 rerun()`, `:619 assess()`, `:650 reproduce()`. `:199 _clip()` shortens echoed names and values in refusals, `:398 _unique_fields()` finds a repeated field in one pass, and `compare()` subtracts in floating point through `:496 _as_float()`.
 - **Gotchas:** the hash is not a signature, and removing the newest measurements is undetectable (documented). A record with problems opens read-only. A re-run is refused (`not run`) if solver, ensemble or model fingerprint or the sampled inputs changed.
@@ -250,6 +252,10 @@ Multi-case AVL and VSPAERO files retain the selected result when a project is sa
 ### battery_load_check
 
 - `all_checks()` scores the entire 1C discharge of each DMEGC cell against its 0.5C and 2C discharges. Durations use the recorded cutoff sample and the voltage error uses the common time interval. [Method](../battery-load-check.md)
+
+### controlled_bench — `aerostudio/controlled_bench.py`
+
+The registry and `python -m aerostudio.controlled_bench` compare the third public PHET discharge with the mean voltage of the first two over their shared loaded time. Shutoff is reported separately. See [the source, input rules and limits](../controlled-bench.md). `tools/nasa_archives.py` verifies separate upstream ZIPs without extracting them.
 
 ### datasets — `aerostudio/datasets.py` (407)
 - **Purpose:** the dataset registry (roadmap 3.4, part 1; ENG-AERO-7). `aerostudio/data/registry.json` lists every bundled dataset (uiuc-e387, nasa-rw3, agm-battery-ratings, equipment-catalogue, px4-ulog-sample, uiuc-sa7035, dmegc-discharge, poplar-cantilever) with its files and SHA-256 or a code location (`aerostudio.battery:BATTERY_PROFILES`), source, terms (a heading of docs/third-party-notices.md), quantities with units, workspace labels, evidence class, supported range and withheld-condition errors, or `null` with a `withheld_reason`.

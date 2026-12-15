@@ -42,6 +42,8 @@ STATISTICS = {
     "tip_error_percent": "100 × (predicted tip deflection ÷ measured tip deflection − 1)",
     "propeller_ct_error": "interpolated C_T minus withheld C_T",
     "propeller_cp_error": "interpolated C_P minus withheld C_P",
+    "bench_switch_time_error_s": "mean reference shutoff midpoint minus withheld shutoff midpoint",
+    "bench_voltage_rmse_mv": "time-weighted RMS voltage error over shared loaded time",
     "runtime_relative_error_percent": "100 × (estimated runtime at the withheld rating's current ÷ its published "
                                       "duration − 1)",
 }
@@ -125,8 +127,19 @@ def _propeller_coefficients(holdout, inputs):
     return {"propeller_ct_error": ct, "propeller_cp_error": cp}
 
 
+def _controlled_bench(report, inputs):
+    held = report()["holdout"]
+    return {
+        "bench_switch_time_error_s": held["cutoff_switch_time_error_s"],
+        "bench_voltage_rmse_mv": held["time_weighted_voltage_rmse_mv"],
+    }
+
+
 # The only code a withheld check may name, with its inputs and the statistics it gives.
 METHODS = {
+    "aerostudio.controlled_bench.report": Method(
+        (), ("bench_switch_time_error_s", "bench_voltage_rmse_mv"), _controlled_bench,
+    ),
     "aerostudio.endurance.apc_holdout": Method(
         ("rpm", "row"), ("propeller_ct_error", "propeller_cp_error"), _propeller_coefficients,
     ),

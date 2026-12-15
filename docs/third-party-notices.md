@@ -22,6 +22,10 @@ The multi-load comparison uses time, current, voltage and surface-temperature sa
 
 The measured battery lab includes three discharges of lithium-ion cell RW3, extracted from NASA Ames Research Center's *Randomized Battery Usage Data Set*, Part 2, by Brian Bole, Chetan S. Kulkarni and Matthew Daigle. The NASA catalog identifies the data as public and links to the U.S. government works policy. The bundled CSV preserves the voltage, current and cell-temperature samples and expresses time relative to the first loaded sample of each run. [Bundled measurements](../aerostudio/data/measured-battery-reference.csv) · [Provenance and archive checksums](measured-battery-lab.md#archive-provenance-and-reuse) · [NASA catalog and terms](https://data.nasa.gov/dataset/randomized-battery-usage-2-room-temperature-random-walk) · [U.S. government works policy](https://www.usa.gov/government-works) · [Companion paper](https://doi.org/10.36001/phmconf.2014.v6i1.2490)
 
+## External LiFePO4 discharge recordings
+
+The three derived discharge CSVs reproduce time, terminal voltage, current and the temperature channel from the PHET discharge workbooks in *Data for fast-charging of lithium iron phosphate battery with ohmic-drop compensation method* by Yann Bultel, Mohd Hilmi Noh, Pierre-Xavier Thivel and Christine Lefrou. Recherche Data Gouv released version 1 on 5 November 2024 under Etalab Open Licence 2.0. Time is relative to each recording's first row and current is expressed in amperes, positive on discharge. [Source and attribution](https://doi.org/10.57745/IZDE4Q) · [Etalab Open Licence 2.0](https://spdx.org/licenses/etalab-2.0.html) · [Empirical comparison and workbook checksums](controlled-bench.md)
+
 ## Poplar cantilever measurements
 
 The two transcribed P-orientation load cases and dimensions are from Tables 1–3 of *Plywood Cantilever Deflection* by Alma Žiga and Josip Kačmarčik (2023). Studio reports its own comparison. Credit the authors and retain the CC BY 4.0 terms when sharing these data. [Article](https://doi.org/10.5552/drvind.2023.0053) · [Bundled notice](../aerostudio/data/poplar/LICENSE.txt) · [Calculation](cantilever-check.md)

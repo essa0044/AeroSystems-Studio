@@ -1,0 +1,19 @@
+# Dataset kit review
+
+The incoming kit was inspected read-only on 15 December 2026. Direct archive checks establish the identity and integrity of the copies inspected. Selected extracted files were also compared to archive members. The kit's downloader and included virtual environment were left unused.
+
+| Source in the kit | Evidence and current use |
+| --- | --- |
+| NASA PCoE random-walk series | The kit's download report recorded failed downloads for parts 1 and 3. Subsequent recovery obtained both originals. All three are now verified for exact SHA-256, CRC, entry count and MATLAB/R cell names. Studio uses a small part 2 RW3 reference subset. The originals stay outside Git. [Acquisition and offline verification](../docs/nasa-random-walk-acquisition.md) |
+| UIUC Low-Speed Airfoil Tests, Volume 1 | 254,863 bytes, 11 ZIP entries, SHA-256 `124b990a3d22163cadf6efb8e805860e89275f2f987d96e4fbe7a07bda8e03ab`. Archive includes measurements, coordinates and notices. Additional sections need a documented dataset, range and held-out check. |
+| UIUC Low-Speed Airfoil Tests, Volume 2 | 232,146 bytes, 11 ZIP entries, SHA-256 `5a678fd02ed71ffd4a0a2c4a9f891f739001426ab0d258f7d7370389f0b121c3`. Same scope as Volume 1. |
+| UIUC Low-Speed Airfoil Tests, Volume 3 | 381,532 bytes, 10 ZIP entries, SHA-256 `199e7fd9441469c4c49ab21b4f3443cd0de26d950a7053cf6d0e53575b706421`. The stage's SD7037D source archive matches. Studio registers E387 and SA7035, and the three SA7035 notices match their archive members byte for byte. [Airfoil evidence](../docs/aerodynamics-data.md) |
+| UIUC Propeller Database, Volumes 1–4 | 90,906,721 bytes and 3,673 entries including directories, SHA-256 `089b66db10391b9a3ad53aac1b95fa63d24bb7130f0dc1e6a4e7d971c5645995`. All 15 staged APC 12×6 and 12×8 source tables match their ZIP members byte for byte. Studio's optional measured 12×8 profile uses two sweeps inside their shared J and rpm range. Use the source citation required by the propeller data permission. [Endurance guide](../docs/endurance.md) · [Notices](../docs/third-party-notices.md#propeller-performance-data) |
+| PX4 flight logs | Twelve files had the ULog signature. Ten were accepted by Studio's importer, including five with accepted position fixes. The cohort has no confirmed independent survey validation condition. [Anonymized importer check](px4-kit-check.md) |
+| Bench templates and downloader | The three paired template CSVs have headers only. They are acquisition aids. The downloader and dependencies supply no measurement evidence. |
+
+## Related staged evidence
+
+The three [controlled-bench discharge CSVs](README.md#controlled-external-battery-bench-recordings), from Bultel et al., each have 390 measured rows for the PHET IFR13N0-PE1150 cell model. The recordings contain rests, about 1.651 A loaded discharge, a loaded start close to 3.42 V and shutoff near 2.00 V. They fall outside the Measured battery importer limits. An offline empirical comparison averaged loaded-time traces 1 and 2, held out recording 3 and found **2.107 mV** time-weighted voltage RMSE over 2,405.9 s and a logged load-shutoff difference of **−0.105 s**. Cell identity, prior charge protocol, ambient conditions and calibration remain unverified. A documented project-bench run remains separate. [Bultel et al. dataset](https://doi.org/10.57745/IZDE4Q)
+
+The staged stainless hollow-section cyclic experiment needs fixture and elastic-range evidence plus a matching section model for a structural comparison. The poplar cantilever registry check is a separate experiment. Studio supports the documented QUARC MAT v4 and TecQuipment VDAS AF300/DP32 XLSX layouts. A NASA MATLAB file or a generic kit CSV does not inherit those vendor-layout semantics. [Validation registry](../docs/datasets.md) · [Vendor import verification](vendor-import-verification.md)

@@ -637,6 +637,80 @@
           "precision": 1e-06
         }
       ]
+    },
+    {
+      "id": "external-lifepo4-bench",
+      "title": "External PHET LiFePO₄ discharge benchmark",
+      "subject": "Nominal 1.1 Ah PHET IFR13N0-PE1150, same observed load across three recordings; specimen identity unverified",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "aerostudio/data/controlled_bench/discharge-1.csv",
+          "sha256": "9c7330fe639cbf2a22eb498c0b78e13e133c985b332fa431ba78677073f9d3f8",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/controlled_bench/discharge-2.csv",
+          "sha256": "953475b40dde16d8221b4bc7897668669bb469e12c51463f27548d694986b2b3",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/controlled_bench/discharge-3.csv",
+          "sha256": "59e3b6ca6839827cf91320e4560bb8c53e8e269fe852bfa4aace01e134271322",
+          "role": "data"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://doi.org/10.57745/IZDE4Q",
+          "https://entrepot.recherche.data.gouv.fr/api/datasets/:persistentId/?persistentId=doi:10.57745/IZDE4Q"
+        ],
+        "citation": "Y. Bultel, M. H. Noh, P.-X. Thivel and C. Lefrou, Data for fast-charging of lithium iron phosphate battery with ohmic-drop compensation method, Recherche Data Gouv, v1, last updated 2024-11-05."
+      },
+      "terms": {
+        "summary": "Etalab Open Licence 2.0 with source attribution",
+        "notice": "docs/third-party-notices.md#external-lifepo4-discharge-recordings"
+      },
+      "quantities": [
+        {
+          "name": "elapsed time",
+          "unit": "s"
+        },
+        {
+          "name": "cell terminal voltage",
+          "unit": "V"
+        },
+        {
+          "name": "discharge current",
+          "unit": "A"
+        },
+        {
+          "name": "recorded temperature channel",
+          "unit": "°C"
+        }
+      ],
+      "workspaces": [],
+      "range": "Three external 390-row recordings, about 1.651 A during discharge. The benchmark supports 0–2405.9212 s of shared loaded time; measured loaded temperatures span 25.34–30.41 °C and shutoff occurs near 2.000 V. Empirical holdout only.",
+      "withheld": [
+        {
+          "condition": "Discharge 3 withheld. Average discharges 1 and 2 at equal loaded times; compare only on the common recorded interval, and compare the load-switch brackets.",
+          "function": "aerostudio.controlled_bench.report",
+          "inputs": {},
+          "statistic": "bench_switch_time_error_s",
+          "error": -0.105,
+          "unit": "s",
+          "precision": 0.001
+        },
+        {
+          "condition": "Discharge 3 withheld. Average discharges 1 and 2 at equal loaded times; compare only on the common recorded interval, and compare the load-switch brackets.",
+          "function": "aerostudio.controlled_bench.report",
+          "inputs": {},
+          "statistic": "bench_voltage_rmse_mv",
+          "error": 2.107,
+          "unit": "mV",
+          "precision": 0.001
+        }
+      ]
     }
   ]
 }
