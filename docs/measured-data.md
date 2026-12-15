@@ -318,7 +318,7 @@ print(dict(stand.metadata)["skipped_columns"])
 
 ## Sample files
 
-The five files in [`examples/measured/`](../examples/measured/) are synthetic. They were written for Studio and are not recordings of real equipment or of anyone's location.
+The six files in [`examples/measured/`](../examples/measured/) are synthetic. They were written for Studio and are not recordings of real equipment or of anyone's location.
 
 | File | Contents |
 |---|---|
@@ -327,9 +327,10 @@ The five files in [`examples/measured/`](../examples/measured/) are synthetic. T
 | `survey-track.gpx` | A GPX 1.1 lawnmower pattern of three 300 m legs at 15 m/s, over the open North Atlantic at 45° N, 30° W |
 | `survey-mission-flown.gpx` | The default Survey mission flown with a 3 m cross-track bias and a short gap, for **Compare with flight log…** in Survey flight ([survey missions](survey-missions.md)) |
 | `thrust-stand-sweep.csv` | A full-throttle sweep with the supply stepped from 3.0 to 12.0 V, made from known motor and propeller constants with seeded noise, for **Fit to thrust-stand file…** in the endurance chain ([endurance](endurance.md)) |
+| `flight-power.csv` | A flight of four airspeeds with level runs and turns, made from the endurance chain with a known drag area, 5 W of avionics and seeded noise, for **Compare with flight log…** in the flight power check ([flight power](flight-power.md)) |
 
 ## Not supported yet
 
 - **Other vendor layouts:** QUARC MAT v5 and later, unlabelled QUARC CSV, and VDAS proprietary `.dat`, HTML and other instrument workbooks are not supported. The generic CSV reader can read vendor CSV files with unit-annotated headers.
-- **Imported data in other workspaces.** Three places read these files so far: the Measured Battery Lab (bench recordings), Survey flight (**Compare with flight log…** takes the position signals of a GPX, ULog or DataFlash file) and the endurance chain in Aerodynamics (**Fit to thrust-stand file…**). Nothing resamples or aligns signals with different sample times.
+- **Imported data in other workspaces.** Four places read these files so far: the Measured Battery Lab (bench recordings), Survey flight (**Compare with flight log…** takes the position signals of a GPX, ULog or DataFlash file), the endurance chain in Aerodynamics (**Fit to thrust-stand file…**) and the flight power check below it (**Compare with flight log…**). Only the flight power check aligns signals with different sample times, by averaging them into one-second cells.
 - **Dates in CSV time columns.** A CSV time column must hold numbers. A column of dates or clock times is refused.

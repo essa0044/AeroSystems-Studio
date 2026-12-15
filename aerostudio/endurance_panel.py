@@ -8,7 +8,7 @@ as CSV. docs/endurance.md gives the equations, assumptions and limits.
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, QSize, Qt
+from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout,
@@ -242,6 +242,8 @@ class ThrustStandDialog(QDialog):
 class EnduranceCard(QWidget):
     """The chain for the wing study's wing: its own inputs, the chart, the chain at one airspeed and the CSV."""
 
+    changed = Signal()  # after the chain ran with new inputs, for the flight power check below
+
     def __init__(self, wing, parent=None):
         super().__init__(parent)
         self.wing = _flight_independent(wing)
@@ -400,6 +402,7 @@ class EnduranceCard(QWidget):
             else ". No propeller data are bundled: load a table in the UIUC format to make this step measured."
             if propeller.basis == "assumed" else ". Studio labels any loaded table measured, so load measured data."))
         self.update_chain()
+        self.changed.emit()
 
     def update_chain(self, *_):
         speed = self.chain_speed.value()

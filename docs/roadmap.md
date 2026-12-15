@@ -145,6 +145,8 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 
 Direction set by the owner on 15 December 2026. Aerodynamics tools stop at the polar, and calculators stop at the prediction. Studio takes the next step: it carries an aerodynamic result through the propeller, motor, battery and bay temperature without asking for code, then scores the prediction against the user's own motor, battery and flight measurements. The [market study](market-study.md) describes each tool named here.
 
+**Flight power check (6.1) is implemented.** The last card of the Aerodynamics workspace reads a flight log, averages the battery's measured voltage × current over its steady, level windows and compares each airspeed with the endurance chain. The synthetic sample was made with a parasite drag area of 0.0085 m² and 5 W of avionics. At the entered 0.0060 m² the chain's bias is −12.75 W (−11.1 %), n = 4 airspeeds. The fit gives 0.0086 m² and leaves an RMSE of 0.32 W, and each airspeed predicted from a fit without it gives 0.49 W. With the 5 W left out, that withheld RMSE is 2.91 W. A real flight is still to be checked (6.5). [Flight power guide](flight-power.md)
+
 | Work | What it adds beyond existing tools | How to check it |
 | --- | --- | --- |
 | **6.1 Flight power check.** Find the steady, level stretches of a flight log and compare the battery's measured power at each airspeed with the power the endurance chain (4.1) predicts. Fit the assumed parasite drag area to the flight, and predict each airspeed from a fit that leaves it out. | eCalc predicts but never sees the flight. XFLR5, flow5 and OpenVSP end at the aerodynamic result. | A synthetic flight made with a known drag area gives that area back. With no climb the prediction equals the chain's own pack power. |
@@ -153,7 +155,7 @@ Direction set by the owner on 15 December 2026. Aerodynamics tools stop at the p
 | **6.4 Design sweeps.** Vary two of the chain's inputs, such as cells in parallel and wing area, and show endurance, range and the limit that refuses each case. | AeroSandbox and Aviary offer trade studies to people who write Python. | Every case equals the chain run on its own. |
 | **6.5 A measured flight for 6.1.** Register a public flight of a documented aircraft and report the error at a withheld airspeed. | Shows the method on a real aircraft, not only on synthetic data. | The registry recomputes the error. |
 
-6.1 is in progress. The rest are unclaimed on the [board](knowledge-base/BOARD.md).
+6.2 to 6.5 are unclaimed on the [board](knowledge-base/BOARD.md).
 
 ## Decisions for the owner
 
