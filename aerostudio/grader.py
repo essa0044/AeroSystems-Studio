@@ -633,9 +633,9 @@ def _grade_reconciliation(assignment, values, entry, report):
     """The headless check's exit status, each condition's re-run and parameters, and the recomputed statistics.
 
     The rows use the records as the check parsed them and the re-runs it used, under the index's condition IDs, which
-    the bundle reader requires to be C1, C2… in order. A re-run row gives its reason in the Predictions workspace's
-    words, uncut: unlike the headless check's findings, which MAX_LISTED limits, a reason is one message of a few
-    clauses, and cutting it would drop what moved.
+    the bundle reader requires to be C1, C2… in order. A re-run row gives the re-run's reason uncut: what differs, in
+    the Predictions workspace's words, or why it was not run or failed. Unlike the headless check's findings, which
+    MAX_LISTED limits, a reason is one message of a few clauses, and cutting it would drop what moved.
     """
     bundle = reconciliation.read_bundle(entry)  # with the reader's own size, layout and member limits
     check = reconciliation.check_bundle(bundle)  # as python -m aerostudio.reconciliation, re-running each ensemble

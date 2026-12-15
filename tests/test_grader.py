@@ -424,8 +424,41 @@ class ReconciliationBundleTest(unittest.TestCase):
         check_bundle = reconciliation.check_bundle
         with patch.object(reconciliation, "check_bundle", lambda bundle: check_bundle(bundle, rerun=False)):
             rows = self.grade_alone("s1", self.genuine)[self.genuine.name]
+        self.assertEqual(list(rows), self.expected_checks())  # the parameter and statistic rows follow
+        self.assertEqual([check for check, row in rows.items() if row.status != "pass"],
+                         ["headless check", "C1 re-run", "C2 re-run"])
         self.assertEqual({(rows[f"{c} re-run"].found, rows[f"{c} re-run"].status) for c in ("C1", "C2")},
                          {("not checked", "error")})
+
+    def test_a_rerun_that_fails_or_cannot_be_compared_gives_the_checks_error(self):
+        # A re-run that raises a ValueError or an ArithmeticError, or whose result cannot be compared with the record,
+        # does not reproduce it. Its message is the check's, with no "Not reproduced: " to drop, so the row gives it
+        # whole, in the words the headless check uses for that condition.
+        rerun, assess = predictions.rerun, predictions.assess
+
+        def failing(plan):  # C2, at 25 °C
+            if plan.project.scenario.ambient_c == 25.0:
+                raise ValueError("Sample count must be an integer.")
+            return rerun(plan)
+
+        def not_comparable(record, plan, result):  # C1, at 15 °C
+            if plan.project.scenario.ambient_c == 15.0:
+                raise OverflowError("int too large to convert to float")
+            return assess(record, plan, result)
+
+        with patch.object(predictions, "rerun", failing), patch.object(predictions, "assess", not_comparable):
+            rows = self.grade_alone("s1", self.genuine)[self.genuine.name]
+        self.assertEqual(list(rows), self.expected_checks())
+        self.assertEqual([check for check, row in rows.items() if row.status != "pass"],
+                         ["headless check", "C1 re-run", "C2 re-run"])
+        reasons = {"C1": "The re-run could not be compared with the record: int too large to convert to float",
+                   "C2": "The re-run failed: Sample count must be an integer."}
+        for condition, reason in reasons.items():
+            row = rows[f"{condition} re-run"]
+            self.assertEqual((row.expected, row.found, row.status), ("reproduced", f"not reproduced: {reason}",
+                                                                     "mismatch"))
+            self.assertIn(f"{condition}: re-running its ensemble does not reproduce the record. {reason}",
+                          rows["headless check"].found)
 
     def test_the_summary_counts_the_new_rows(self):
         first = self.summary["s1"]
