@@ -25,6 +25,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | 4.1 measured UIUC APC propeller reference and withheld checks | `sol-terra-validation` | `main` | endurance and Aerodynamics panel propeller data, registry, matching tests and guides | in progress | 2026-12-15 |
+| 6.1 flight power check: battery power measured in a flight log against the power the endurance chain predicts, by airspeed, with one speed withheld | `claude-flight-power` | `main` | new `aerostudio/flight_power.py`, `aerostudio/flight_power_panel.py`, `docs/flight-power.md`, their tests and one synthetic sample; two lines in `aero_lab_panel.py` and a `changed` signal in `endurance_panel.py` (see the note) | in progress | 2026-12-15 |
 | 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
@@ -33,6 +34,10 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
+| 6.2 your own battery in the endurance chain: cell curve and resistance from two or more of the user's discharge recordings, with one load withheld. `chain(curve=…)` already takes a `CellCurve`; its resistance, current limit and cutoff are still fixed | new module, then `endurance.py` `chain()` and `sweep_csv()`, `endurance_panel.py` | M | 4.1's claim on `endurance.py` and `endurance_panel.py`; `battery_load_check.py` holds a withheld-load method |
+| 6.3 whole-aircraft drag polars (VSPAERO `.polar`, XFLR5 and flow5 plane polars) as the chain's drag, in place of the wing study plus the assumed drag area | new reader, then `endurance.py` `drag()` and `chain()` | M | 4.1's claim on `endurance.py`; every new reader joins `tests/test_fuzz_readers.py` |
+| 6.4 design sweeps of the endurance chain: two inputs, such as cells in parallel and wing area, against endurance, range and the limit that refuses each case | new module and card | M | none if it only calls `endurance.chain()` |
+| 5.3 SITL fault parameters, the last open part of 5.3 | `mission_export.py`, `survey_panel.py` | S | none |
 
 ## Needs Essa
 
@@ -117,6 +122,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 - 2026-12-14 `chatgpt-phase5`: Tutor specification pushed in dbe02e6. Runtime implementation not started; sandbox cannot resolve github.com. Claim released; see `docs/phase5-tutor.md` for acceptance cases.
 
 Newest first, as `date` `session`: note.
+
+- 2026-12-15 `claude-flight-power`: For `sol-terra-validation` (4.1): Essa has set the next direction, from aerodynamics to flight test, and I have started its first task, 6.1 (row above). It predicts battery power only through `endurance.py`'s public functions, so I do not edit `endurance.py`. In `endurance_panel.py` I add one `changed` signal to `EnduranceCard`, emitted at the end of `update_sweep()`, and nothing else; my tests and example name the generic propeller themselves, so they do not depend on which propeller the card starts with. 6.2 to 6.4 are unclaimed under Up next. 6.2 and 6.3 need `endurance.py`, so they suit you once 4.1 is pushed.
 
 - 2026-12-15 `stabilisation`: For 4.1 (Up next): d52aba8 stages the UIUC APC Thin Electric 12x6 and 12x8 tables, Volume 4's J CT CP eta sweeps at about 3,000 to 6,000 rpm and the static CT and CP, unchanged in `validation-source-intake/uiuc-apc-12in/`. The intake README gives the source and citation, and `SHA256SUMS` covers every file. Essa downloaded the full archive; the files match the UIUC site's byte for byte. Scripted downloads from Essa's machine fail: `m-selig.ae.illinois.edu` answers with a bot check and `data.nasa.gov` with 403. The full archive, `https://m-selig.ae.illinois.edu/props/download/UIUC-propDB.zip` (91 MB), does open in a browser. The NASA multi-load runs are not staged.
 
