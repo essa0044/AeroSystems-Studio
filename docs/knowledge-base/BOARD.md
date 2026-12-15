@@ -27,6 +27,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Review and salvage useful behavior from the legacy prediction files | `sol-terra-validation` | `main` | Prediction and Uncertainty workflows and tests | in progress | 2026-12-15 |
 | 3.4 external PHET bench comparison and NASA archive verification, dataset intake reports | `sol-terra-validation` | `main` | Bench analysis, dataset registry, source intake, NASA tooling and related docs/tests | in progress | 2026-12-15 |
 | 6.2 recorded cell curve and measured-load check for endurance | `sol-terra-validation` | `main` | Endurance model and panel, cell reader, exports and tests | in progress | 2026-12-15 |
+| 6.3 whole-aircraft polar input and 6.4 two-input endurance sweeps | `sol-terra-validation` | `main` | Polar readers, drag calculation, sweep card and tests | in progress | 2026-12-15 |
 | 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
@@ -35,8 +36,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| 6.3 whole-aircraft drag polars (VSPAERO `.polar`, XFLR5 and flow5 plane polars) as the chain's drag, in place of the wing study plus the assumed drag area | new reader, then `endurance.py` `drag()` and `chain()` | M | 4.1's claim on `endurance.py`; every new reader joins `tests/test_fuzz_readers.py` |
-| 6.4 design sweeps of the endurance chain: two inputs, such as cells in parallel and wing area, against endurance, range and the limit that refuses each case | new module and card | M | none if it only calls `endurance.chain()` |
 | 5.3 SITL fault parameters, the last open part of 5.3 | `mission_export.py`, `survey_panel.py` | S | none |
 
 ## Needs Essa
