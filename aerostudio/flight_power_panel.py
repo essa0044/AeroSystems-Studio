@@ -5,6 +5,7 @@ predicts through flight_power.check(), and exports the comparison as CSV. It com
 chain or a setting changes, without reading the file again. docs/flight-power.md gives the method and its limits.
 """
 
+import re
 from html import escape
 from pathlib import Path
 
@@ -40,6 +41,10 @@ COLUMNS = ("Airspeed\n(m/s)", "Windows", "Climb\n(m/s)", "Measured\n(W)", "Predi
            "Difference\n(%)", "Withheld\nerror (W)")  # on two lines, so that the table fits the narrowest page
 NO_COMPARISON = "There is no comparison. The text above the chart gives the reason."
 NO_PREDICTION = "The chain has no prediction at these airspeeds. The text above the chart gives the reasons."
+MEASURED_TIP = ("The mean over the windows ± 1 standard deviation of measured minus predicted power, each window "
+                "against its own prediction. The deviation therefore changes a little with the inputs above.")
+CHART_TIP = ("The chain's lines are level flight at the log's mean altitude and battery voltage, with the avionics "
+             "power added.")
 USE_TIP = "Set Parasite drag area, in the endurance chain above, to the fitted value."
 
 
@@ -49,6 +54,12 @@ def _signed(value, digits=2):
 
 def _count(number, noun):
     return f"{number:,} {noun}{'s' * (number != 1)}"
+
+
+def _breakable(text):
+    """The text with a zero-width space every 40 characters of a longer word, such as a file name, so that a label
+    can wrap it instead of widening the page."""
+    return re.sub(r"\S{40}(?=\S)", "\\g<0>\u200b", text)
 
 
 def provenance(log):
@@ -87,14 +98,17 @@ def summary(result):
 
 class PowerChart(QWidget):
     """Battery power against true airspeed: the chain in level flight at the entered and the fitted drag area, and the
-    measured power less the climb allowance. A line breaks where the chain refuses."""
+    measured power less the climb allowance. Where the chain refuses, a line breaks and a point is hollow, at the power
+    as it was measured."""
 
     def __init__(self):
         super().__init__()
         self.result = None
         self.entered = self.fitted = ()  # flight_power.power_curve() at each drag area
         self.message = NO_COMPARISON
+        self.agree = False  # both drag areas read the same to four decimals, so one line stands for both
         self.setMinimumSize(250, 280)
+        self.setToolTip(CHART_TIP)
         self.setAccessibleName("Battery power against true airspeed, measured in flight and predicted by the chain")
 
     def sizeHint(self):
@@ -102,11 +116,13 @@ class PowerChart(QWidget):
 
     def set_result(self, result):
         """Show a comparison, or the message when it is None. The curves are worked out here, once."""
-        self.result, self.entered, self.fitted = result, (), ()
+        self.result, self.entered, self.fitted, self.agree = result, (), (), False
         if result is not None:
-            self.entered = flight_power.power_curve(result, result.case.parasite_drag_area_m2)
-            if result.fitted_drag_area_m2 is not None:
-                self.fitted = flight_power.power_curve(result, result.fitted_drag_area_m2)
+            entered, fitted = result.case.parasite_drag_area_m2, result.fitted_drag_area_m2
+            self.entered = flight_power.power_curve(result, entered)
+            self.agree = fitted is not None and f"{fitted:.4f}" == f"{entered:.4f}"
+            if fitted is not None and not self.agree:
+                self.fitted = flight_power.power_curve(result, fitted)
         self.message = NO_COMPARISON if result is None else NO_PREDICTION
         self.update()
 
@@ -117,15 +133,26 @@ class PowerChart(QWidget):
         finally:
             painter.end()
 
+    def marks(self):
+        """The measured points as (airspeed m/s, power W, scatter W or None, refused)."""
+        return [(point.airspeed_m_s, point.measured_power_w, None, True) if point.level_power_w is None else
+                (point.airspeed_m_s, point.level_power_w, point.scatter_w, False)
+                for point in (self.result.points if self.result else ())]
+
     def _bars(self):
-        return any(point.scatter_w is not None for point in self.result.points)
+        return any(scatter is not None for _, _, scatter, _ in self.marks())
 
     def _legend(self, metrics, width):
         """The legend's entries in rows no wider than `width`: [[(kind, text, left), …], …]."""
-        entries = [("line", f"Chain, entered drag area {self.result.case.parasite_drag_area_m2:.4f} m²")]
+        which = "entered and fitted" if self.agree else "entered"
+        entries = [("line", f"Chain, {which} drag area {self.result.case.parasite_drag_area_m2:.4f} m²")]
         if self.fitted:
             entries.append(("dash", f"Chain, fitted drag area {self.result.fitted_drag_area_m2:.4f} m²"))
-        entries.append(("point", "Measured, less the climb allowance" + ", ± 1 standard deviation" * self._bars()))
+        refusals = {refused for *_, refused in self.marks()}
+        if False in refusals:
+            entries.append(("point", "Measured, less the climb allowance" + ", ± 1 standard deviation" * self._bars()))
+        if True in refusals:
+            entries.append(("hollow", "Measured, refused by the chain"))
         rows, left = [[]], 0
         for kind, text in entries:
             needed = 30 + metrics.horizontalAdvance(text) + 4
@@ -139,12 +166,12 @@ class PowerChart(QWidget):
     def _paint(self, painter):
         metrics = charts.begin(painter, self)
         bounds = QRectF(self.rect())
-        marks = [point for point in self.result.points if point.level_power_w is not None] if self.result else []
+        marks = self.marks()
         powers = [power for _, power in (*self.entered, *self.fitted) if power is not None]
-        if not marks and not powers:
+        if not powers and all(refused for *_, refused in marks):
             charts.draw_message(painter, bounds, self.message)
             return
-        top = max([*powers, *(point.level_power_w + (point.scatter_w or 0) for point in marks)])
+        top = max([*powers, *(power + (scatter or 0) for _, power, scatter, _ in marks)])
         legend = self._legend(metrics, charts.text_row(bounds, metrics, 1).width())
         frame = charts.layout(bounds, metrics,
                               charts.Axis(self.entered[0][0], self.entered[-1][0], "True airspeed (m/s)"),
@@ -153,10 +180,11 @@ class PowerChart(QWidget):
         teal, amber = QColor(CHART_TEAL), QColor(CHART_AMBER)
         solid, dashed, bar = QPen(teal, 2), QPen(teal, 2, Qt.DashLine), QPen(amber, 1.5)
 
-        def mark(at, half):
+        def mark(at, half, hollow=False):
             """A measured point, with a bar of `half` pixels either way unless it is None."""
-            painter.setPen(QPen(QColor(CHART.background), 1))
-            painter.setBrush(amber)
+            background = QColor(CHART.background)
+            painter.setPen(QPen(amber, 2) if hollow else QPen(background, 1))
+            painter.setBrush(background if hollow else amber)
             painter.drawEllipse(at, 4, 4)
             if half is not None:
                 painter.setPen(bar)
@@ -173,16 +201,16 @@ class PowerChart(QWidget):
                     (path.lineTo if joined else path.moveTo)(frame.point(speed, power))
                 joined = power is not None
             painter.drawPath(path)
-        for point in marks:
-            at = frame.point(point.airspeed_m_s, point.level_power_w)
-            mark(at, None if point.scatter_w is None else frame.py(0) - frame.py(point.scatter_w))
+        for speed, power, scatter, refused in marks:
+            mark(frame.point(speed, power), None if scatter is None else frame.py(0) - frame.py(scatter), refused)
         for index, entries in enumerate(legend, 1):
             row = charts.text_row(bounds, metrics, index)
             middle = row.center().y()
             for kind, text, offset in entries:
                 left = row.left() + offset
-                if kind == "point":
-                    mark(QPointF(left + 12, middle), 6 if self._bars() else None)
+                if kind in ("point", "hollow"):
+                    hollow = kind == "hollow"
+                    mark(QPointF(left + 12, middle), 6 if self._bars() and not hollow else None, hollow)
                 else:
                     painter.setPen(solid if kind == "line" else dashed)
                     painter.drawLine(QPointF(left, middle), QPointF(left + 24, middle))
@@ -216,7 +244,8 @@ class FlightPowerCard(QWidget):
         intro = label("Compares the endurance chain above with a flight. The check finds the steady, level stretches of "
                       "a flight log, averages the battery's measured voltage times current at each airspeed and sets it "
                       "beside the power the chain predicts. The aircraft is the one entered above: its mass, wing, "
-                      "propeller and motor. The flight power guide gives the method and its limits.", "muted")
+                      "propeller and motor. The altitude is the log's, not the wing study's, and the avionics power "
+                      "entered below is added. The flight power guide gives the method and its limits.", "muted")
         intro.setWordWrap(True)
         layout.addWidget(intro)
         open_row = QHBoxLayout()
@@ -284,6 +313,7 @@ class FlightPowerCard(QWidget):
         header.setSectionResizeMode(QHeaderView.Stretch)
         for column in range(3):  # the short values leave their room to the powers
             header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
+        self.table.horizontalHeaderItem(3).setToolTip(f"<p>{MEASURED_TIP}</p>")  # rich text, so that it wraps
         self.table.horizontalHeaderItem(len(COLUMNS) - 1).setToolTip(
             "Predicted minus measured, from a drag area fitted to the other airspeeds only.")
         layout.addWidget(self.table)
@@ -297,19 +327,22 @@ class FlightPowerCard(QWidget):
         return flight_power.Settings(**{name: spin.value() for name, spin in self.settings.items()})
 
     def open_log(self):
-        """Read a log and compare it. A file without the signals the check needs leaves the last comparison as it
-        was."""
+        """Read a log and compare it, at its first airspeed that can be used. A file without the signals the check
+        needs leaves the last comparison as it was. A log without a steady window replaces it, because a setting can
+        give it one, and the status says so."""
         filename, _ = QFileDialog.getOpenFileName(self, "Compare with flight log", "", LOG_FILES)
         if not filename:
             return
         name = Path(filename).name
-        kept = (f"The comparison with {self.dataset.source_name} is unchanged." if self.dataset
-                else "There is no comparison.")
+        previous = self.dataset.source_name if self.dataset else None
+        compared = self.result is not None
+        kept = ("There is no comparison." if previous is None else f"The comparison with {previous} is unchanged."
+                if compared else f"{previous} is still loaded, but it has no comparison.")
         QGuiApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             try:
                 dataset = measured_import.import_file(filename)
-                log = flight_power.read_log(dataset)
+                log, notes = self._read(dataset)
             except OSError as exc:
                 self._report(f"{name} could not be read: {exc.strerror or exc}. {kept}")
                 return
@@ -323,11 +356,32 @@ class FlightPowerCard(QWidget):
                     kind = "autopilot estimate" if choice.kind == "estimated" else choice.kind
                     self.airspeed.addItem(f"{choice.name} ({kind}, {'true' if choice.true else 'indicated'})",
                                           choice.name)
+                self.airspeed.setCurrentIndex(self.airspeed.findData(log.airspeed_choice.name))
             for widget in (self.airspeed, self.airspeed_caption, self.settings_box, self.chart):
                 widget.show()
             self.update_check()
+            if compared and self.result is None:
+                notes.append(f"{name} has replaced {previous} and its comparison.")
+            if notes:
+                self._report("\n".join(notes))
         finally:
             QGuiApplication.restoreOverrideCursor()
+
+    @staticmethod
+    def _read(dataset):
+        """(the log at its first airspeed that can be used, what to say when that is not the default). When none can,
+        the default's refusal."""
+        refusal = None
+        choices = flight_power.airspeed_choices(dataset)
+        for choice in choices or (None,):
+            try:
+                log = flight_power.read_log(dataset, choice and choice.name)
+            except ValueError as exc:
+                refusal = refusal or exc
+            else:
+                return log, [f"{choices[0].name} could not be used, so the check uses {choice.name}. "
+                             f"{refusal}"] if refusal else []
+        raise refusal
 
     def select_airspeed(self, *_):
         try:
@@ -359,16 +413,16 @@ class FlightPowerCard(QWidget):
 
     def _report(self, problem):
         """A problem that leaves the comparison as it is: the status says it first and keeps what it said."""
-        self.status.setText("\n".join(filter(None, (problem, self.description))))
+        self.status.setText(_breakable("\n".join(filter(None, (problem, self.description)))))
         self.status.show()
 
     def _show(self, result, description):
         self.result, self.description = result, description
-        self.status.setText(description)
+        self.status.setText(_breakable(description))
         self.status.show()
         self.chart.set_result(result)
         self.export.setEnabled(result is not None)
-        self.summary.setText(summary(result) if result else "")
+        self.summary.setText(_breakable(summary(result)) if result else "")
         self.use_fit.setEnabled(self._fitted_input() is not None)
         self._fill_table(result.points if result else ())
         for widget in (self.summary, self.use_fit, self.table):
