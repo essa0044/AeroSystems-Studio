@@ -12,6 +12,27 @@ A dataset also records the file's name and the SHA-256 of its bytes, so that a r
 
 `measured_import.import_file(path)` chooses a reader by the file's first bytes: `ULog` 0x01 0x12 0x35 starts a PX4 ULog log, and 0xA3 0x95 an ArduPilot DataFlash log. For non-vendor files it goes by the extension: `.ulg` and `.bin` files go to the flight-log readers, which refuse them if their first bytes are wrong, and `.gpx` files, or files whose content starts with `<`, are read as GPX. Other files are read as CSV. Use the vendor options below for `.mat` and `.xlsx`. Flight logs may be up to 200 MB (`flight_logs.MAX_BYTES`) and other files up to 20 MB (`measured_import.MAX_BYTES`). `read_csv(raw, name)`, `read_gpx(raw, name)`, `flight_logs.read_ulog(raw, name)` and `flight_logs.read_dataflash(raw, name)` take the file's bytes and its name, and keep only the file name, without its folders.
 
+## Import vendor recordings in the desktop app
+
+Open **Project → Import measured data…** and choose a supported recording:
+
+- **QUARC MAT v4 (`.mat`):** the dialog shows the detected matrix and
+  sample count. Row 1 is the clock in seconds. For each signal row you want,
+  enter its name and choose the recorded unit and whether it is measured,
+  estimated or commanded. Leave unused rows blank. An estimated signal needs
+  a note saying how it was derived. Use your QUARC model's channel map; the
+  MAT file does not describe the rows.
+- **VDAS AF300/DP32 (`.xlsx`):** Studio finds the recorded Data Series
+  numbers. If there are multiple runs, choose the one to read. Studio does
+  not combine independent clocks.
+
+The review shows canonical units, provenance, sample counts, time span,
+first and last values, and the original source fields and file hash.
+Choose **Save dataset JSON…** to keep a portable dataset. Closing the
+review without saving discards it. Import does not edit the aircraft
+project, install a validation dataset, or attach the recording to a workspace.
+The programmatic import examples below use the same readers.
+
 ## CSV recordings
 
 A CSV file is read as the [bench traces](workbench-guide.md#compare-a-recorded-trace) are. It may be UTF-8 text, with or without a byte-order mark, or UTF-16 with one, such as Excel's Unicode Text. Commas, semicolons or tabs may separate the columns, and a file separated by semicolons or tabs may use decimal commas. The decimal mark is decided once for the whole file, and a file that leaves it in doubt is refused.
@@ -112,7 +133,7 @@ The [MAT-file specification](https://de.mathworks.com/help/pdf_doc/matlab/matfil
 describes the binary layout. The reader was checked against four public
 [QUBE-Servo 3 To Host File runs](https://github.com/ShubhamNayk/rotary-inverted-pendulum/tree/1262b006b6bb867f5d8585c4dc25755edcff66e9);
 the source files are not redistributed. Automated tests generate synthetic
-matrices. This is a Python import path; it does not add a QUARC dialog.
+matrices. The desktop mapping dialog and Python importer read the same format.
 
 ## TecQuipment VDAS AF300 / DP32 XLSX
 
@@ -131,8 +152,7 @@ dataset = import_file("wind-tunnel.xlsx", vdas_series=2)
 Omit `vdas_series` for a single-series file. A workbook with multiple runs
 requires the explicit Data Series number shown in the sheet. The reader
 does not merge runs whose clocks restart. Input cells must contain recorded
-values, not formulas. This is not a general Excel reader or a desktop file
-picker for VDAS.
+values, not formulas. This is not a general Excel reader.
 
 The [Georgia Tech lab guide](https://gtae.gitbook.io/ae3610/supersonic-wind-tunnel)
 documents this export. The reader was checked against two public

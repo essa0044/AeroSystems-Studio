@@ -167,22 +167,34 @@ def _number(text, unit, address):
     return value
 
 
-def _series(rows, shared, selected, columns, time_unit):
+def _series_events(rows, shared):
+    """Yield each marker and its following rows in recording order."""
+    active = None
     seen = set()
-    first = None
-    readings = {column: ([], []) for column in columns}
-    row_count = 0
-    active = previous_time = None
     last_row = 4
     for index, cells in rows:
         if index <= last_row:
             raise ValueError(f"Data row {index} is repeated or out of order.")
         last_row = index
         text = _value(cells, "A", shared)
-        if match := _SERIES.fullmatch(text):
-            active = int(match[1])
+        marker = _SERIES.fullmatch(text)
+        if marker:
+            active = int(marker[1])
             if active in seen:
                 raise ValueError(f"Data Series {active} is repeated in row {index}.")
+            seen.add(active)
+        if active is None:
+            raise ValueError(f"Data row {index} is missing a preceding Data Series marker.")
+        yield active, index, cells, text, marker is not None
+
+
+def _series(rows, shared, selected, columns, time_unit):
+    seen = set()
+    readings = {column: ([], []) for column in columns}
+    row_count = 0
+    first = previous_time = None
+    for active, index, cells, text, marker in _series_events(rows, shared):
+        if marker:
             seen.add(active)
             if first is None:
                 first = active
@@ -190,8 +202,6 @@ def _series(rows, shared, selected, columns, time_unit):
             if len(seen) > 1 and selected is None:
                 raise ValueError("the workbook has multiple data series; pass series= with its Data Series number.")
             continue
-        if active is None:
-            raise ValueError(f"Data row {index} is missing a preceding Data Series marker.")
         if selected is not None and active != selected:
             continue
         values = {column: _value(cells, column, shared) for column in columns}
@@ -214,20 +224,46 @@ def _series(rows, shared, selected, columns, time_unit):
     return selected if selected is not None else first, row_count, readings
 
 
+_READ_ERRORS = (zipfile.BadZipFile, ET.ParseError, UnicodeError, KeyError, RuntimeError,
+                NotImplementedError, zlib.error, ValueError, OSError)
+
+
+def _layout(raw, name):
+    if len(raw) > MAX_BYTES:
+        raise ValueError(f"{name} exceeds the 20 MB VDAS import limit.")
+    row_elements, shared = _rows(raw)
+    rows = (_columns(row) for row in row_elements.findall(_NS + "row"))
+    time_unit, columns = _headers(rows, shared)
+    return rows, shared, time_unit, columns
+
+
+def inspect_vdas_series(raw: bytes, name: str) -> tuple[int, ...]:
+    """List actual Data Series markers, without importing another run's readings."""
+    name = re.split(r"[\\/]", str(name))[-1]
+    try:
+        rows, shared, _, _ = _layout(raw, name)
+        numbers = []
+        for active, _, _, _, marker in _series_events(rows, shared):
+            if marker:
+                numbers.append(active)
+                if len(numbers) > 1000:
+                    raise ValueError("there are too many Data Series to list.")
+        if not numbers:
+            raise ValueError("no Data Series markers were found.")
+        return tuple(numbers)
+    except _READ_ERRORS as exc:
+        raise ValueError(f"{name}: cannot read VDAS XLSX: {exc}") from None
+
+
 def read_vdas_xlsx(raw: bytes, name: str, *, series: int | None = None) -> Dataset:
     """Import one AF300/DP32 timed VDAS series. Select a series explicitly for multi-run workbooks."""
     name = re.split(r"[\\/]", str(name))[-1]
-    if len(raw) > MAX_BYTES:
-        raise ValueError(f"{name} exceeds the 20 MB VDAS import limit.")
     if series is not None and (type(series) is not int or series < 1):
         raise ValueError(f"{name}: series must be a positive Data Series number.")
     try:
-        row_elements, shared = _rows(raw)
-        rows = (_columns(row) for row in row_elements.findall(_NS + "row"))
-        time_unit, columns = _headers(rows, shared)
+        rows, shared, time_unit, columns = _layout(raw, name)
         selected, row_count, readings = _series(rows, shared, series, columns, time_unit)
-    except (zipfile.BadZipFile, ET.ParseError, UnicodeError, KeyError, RuntimeError,
-            NotImplementedError, zlib.error, ValueError, OSError) as exc:
+    except _READ_ERRORS as exc:
         raise ValueError(f"{name}: cannot read VDAS XLSX: {exc}") from None
     signals = []
     # Atmospheric pressure is in Operating Conditions; the file does not distinguish

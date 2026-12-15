@@ -26,6 +26,7 @@ from .load_panel import LoadPanel
 from .study_panel import StudyPanel
 from .structures_panel import StructurePanel
 from .uncertainty_panel import UncertaintyPanel
+from .vendor_import_dialog import MENU_LABEL, open_vendor_import
 from .theme import button, label, warn
 from .workspaces import DEFAULT_WORKSPACE, WORKSPACES, WORKSPACES_BY_KEY
 
@@ -105,6 +106,7 @@ class Studio(QMainWindow):
         for title, slot, shortcut in [
             ("New project…", self.new_project, QKeySequence.New),
             ("Open project…", self.open_dialog, QKeySequence.Open),
+            (MENU_LABEL, lambda: open_vendor_import(self), None),
             ("Rename project…", self.rename_project, None),
             ("Save project", self.save, QKeySequence.Save),
             ("Save project as…", lambda: self.save(choose=True), QKeySequence.SaveAs),

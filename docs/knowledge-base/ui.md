@@ -49,6 +49,8 @@ Panels bound to the shared project: editor, architecture, experiments, studies, 
 | `reconciliation_panel.py:287 _Job` | `reconciliation.rerun_condition` for each record not yet re-run, or for an opened bundle `:328 _checked()`: `rerun_condition` for each record, then `reconciliation.check_bundle(bundle, reruns=…)`, which re-runs none twice | done(serial, result, err) | same as uncertainty | serial; a `threading.Event` also stops a re-run or a bundle check between conditions when the conditions change or Studio closes (`:792 stop_work()`) |
 - Everything else (simulate, survey, aero and its endurance sweep of about 30 ms, structures, feeder, loads, measured lab) runs **synchronously on the GUI thread**. That is fine for current sizes. A 64-case study or a 1024-sample ensemble is the reason those two use workers.
 - Signals emitted from worker threads are delivered queued to the GUI thread (QObject `_Signals` created in the GUI thread). Tests wait with `QThreadPool.waitForDone()` or polling helpers.
+- **Project → Import measured data…** opens `vendor_import_dialog`: QUARC MAT v4 row mapping or VDAS AF300/DP32 series selection, then a signal review and optional atomic JSON export. The current aircraft project is untouched. Tests: `test_vendor_import_dialog`.
+
 - `FlightPanel.showEvent` (`flight_panel.py:310`) **auto-starts a flight on the first visit**, which spawns a JSBSim worker. Any test or smoke that shows the trainer workspace runs JSBSim, and exiting needs the pool join. `SurveyPanel.showEvent`/`hideEvent` (`survey_panel.py:1586`) start and stop the playback timers.
 
 ## 5. UI gotchas and conventions

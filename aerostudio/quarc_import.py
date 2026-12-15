@@ -24,9 +24,7 @@ class Channel:
     note: str = ""
 
 
-def read_quarc_mat4(raw: bytes, name: str, *, channels) -> md.Dataset:
-    """Read QUARC File Write or To Host File MAT v4; do not infer units or kinds."""
-    name = _file_name(name)
+def _layout(raw, name):
     _check_size(raw, name)
     if len(raw) < 20:
         raise ValueError(f"{name}: truncated QUARC MAT-file v4 header.")
@@ -44,7 +42,19 @@ def read_quarc_mat4(raw: bytes, name: str, *, channels) -> md.Dataset:
     variable = raw[20:start]
     if not re.fullmatch(rb"[A-Za-z][A-Za-z0-9_]*\x00", variable):
         raise ValueError(f"{name}: invalid MAT-file variable name.")
-    variable_name = variable[:-1].decode("ascii")
+    return endian, rows, samples, start, variable[:-1].decode("ascii")
+
+
+def inspect_quarc_mat4(raw: bytes, name: str) -> tuple[str, int, int]:
+    """Return the matrix variable, rows and sample count without interpreting its channels."""
+    _, rows, samples, _, variable = _layout(raw, _file_name(name))
+    return variable, rows, samples
+
+
+def read_quarc_mat4(raw: bytes, name: str, *, channels) -> md.Dataset:
+    """Read QUARC File Write or To Host File MAT v4; do not infer units or kinds."""
+    name = _file_name(name)
+    endian, rows, samples, start, variable_name = _layout(raw, name)
 
     channels = tuple(channels)
     if not channels or len(channels) >= rows:
