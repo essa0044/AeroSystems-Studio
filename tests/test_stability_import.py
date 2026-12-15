@@ -152,6 +152,39 @@ class ReadStabilityTests(unittest.TestCase):
                                  "2.612 m by 11 %, more than 5 %.",))
 
 
+# Synthetic excerpts from XFLR5 OnExportCurWOpp and flow5 PlaneOpp::exportMainDataToString.
+XFLR5_OPPOINT = b"xflr5 v6.10.04\n\nTrainer\nT7\nQInf  =  24 m/s\nXNP   =  0.000000\n"
+FLOW5_HEADERS = ("CP.x(m)", "CP.y(m)", "CP.z(m)", "NP.x(m)")
+
+
+class UnsupportedOperatingPointTests(unittest.TestCase):
+    def test_text_and_csv_operating_points_get_specific_refusals(self):
+        for tool, name, raw in (
+            ("XFLR5", "trainer.txt", XFLR5_OPPOINT),
+            ("XFLR5", "trainer.csv", XFLR5_OPPOINT.replace(b"XNP   =  ", b"XNP=, ")),
+            *(
+                ("flow5", "trainer.data",
+                 ("Trainer\nT7\n\n" + sep.join(FLOW5_HEADERS) + sep.strip() + "\n0 0 0 0\n").encode())
+                for sep in ("  ", ", ", "; ", "\t")
+            ),
+        ):
+            for reader in (si.results, si.read_stability):
+                with self.subTest(tool=tool, reader=reader.__name__, raw=raw):
+                    with self.assertRaises(ValueError) as raised:
+                        reader(raw, name)
+                    message = str(raised.exception)
+                    for part in (name, tool, "operating-point export", "reference area", "chord", "span",
+                                 "pitching-moment reference", "Mach", "AVL", "VSPAERO"):
+                        self.assertIn(part, message)
+
+    def test_foil_polar_and_unlabelled_single_neutral_point_stay_unknown(self):
+        for raw in (b"xflr5 v6.10.04\nalpha CL CD Cm\n", b"flow5 v7.59\nalpha CL CD Cm\n",
+                    b"XNP = 0.2\n", b"NP.x(m)\n"):
+            with self.subTest(raw=raw):
+                with self.assertRaisesRegex(ValueError, "unknown format"):
+                    si.read_stability(raw, "not-a-stability-result.txt")
+
+
 class SeveralResultsTests(unittest.TestCase):
     """A file that holds several results: AVL outputs appended by ST, or VSPAERO cases (roadmap 4.3)."""
 
@@ -386,6 +419,25 @@ class ConfigurationTests(unittest.TestCase):
                 editor.import_neutral_point()
         self.assertIn("unknown format", warning.call_args.args[2])
         self.assertIsNone(editor.project.imported_neutral_point)
+
+    def test_operating_point_refusal_preserves_the_active_neutral_point(self):
+        editor = self.editor()
+        editor.project.imported_neutral_point = si.record(
+            si.read_file(AVL), "m", 2.74, tool_version="3.40")
+        editor.refresh()
+        old = editor.project.imported_neutral_point.copy()
+        changes = []
+        editor.changed.connect(lambda: changes.append(True))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "trainer.txt"
+            path.write_bytes(XFLR5_OPPOINT)
+            with patch("aerostudio.editor.QMessageBox.warning") as warning, \
+                    patch("aerostudio.editor.NeutralPointDialog") as dialog:
+                editor.import_neutral_point(path)
+        self.assertIn("XFLR5 operating-point export", warning.call_args.args[2])
+        dialog.assert_not_called()
+        self.assertEqual(editor.project.imported_neutral_point, old)
+        self.assertEqual(changes, [])
 
     def test_a_file_with_several_results_asks_which_to_use(self):
         editor = self.editor()

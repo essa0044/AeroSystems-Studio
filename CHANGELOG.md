@@ -4,6 +4,10 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+### Fixed
+
+- **Stability imports (4.3).** Identify incomplete XFLR5 and flow5 3D operating-point exports and explain why they cannot replace the project's neutral point. [Design-tool imports](docs/design-tool-imports.md)
+
 ## 0.4.0 (candidate)
 
 First Windows release candidate. Packaging and clean-machine verification are tracked separately; this entry is not a published release.

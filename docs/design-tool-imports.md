@@ -95,7 +95,24 @@ A project with the field saves as schema 4. One without it saves exactly as befo
 
 ## Not yet supported
 
-- XFOIL, XFLR5 and flow5 polars, and XFLR5 and flow5 stability exports. Polars will come later, in the Aerodynamics lab.
+- For **2D airfoil polars**, use **Import polar…** in Aerodynamics, not **Import neutral point…**. See [supported polar layouts](polar-imports.md).
+
+### XFLR5 and flow5 operating-point exports
+
+Studio identifies the operating-point text and CSV layouts shown in the pinned
+[XFLR5 6.10.04 `QMiarex::OnExportCurWOpp`](https://github.com/subprotocol/xflr5/blob/dc0c97faf6ea7d156758dce10274146cee455c1f/xflr5-6.10/src/miarex/Miarex.cpp)
+and [flow5 7.59 `PlaneOpp::exportMainDataToString`](https://github.com/techwinder/flow5/blob/66031cf70c57454f56dd2be7add6d682f87eedd1/flow5-lib/objects3d/analysis3d/planeopp.cpp)
+sources. XFLR5 includes an `XNP` field; flow5 includes `NP.x` beside its centre-of-pressure columns.
+Neither inspected export supplies the complete reference geometry, pitching-moment reference and flight-condition
+data that Studio's stability comparison requires. In particular, airspeed alone does not establish Mach;
+the printed neutral point is not a substitute for the reference data or derivative conventions.
+
+**Import neutral point…** names the recognized format and the missing context, then refuses the import without
+changing the current comparison. Studio does not substitute its own wing geometry, assume Mach zero or import a
+printed zero as a neutral point. For a comparison, export AVL stability derivatives with **ST**, or a VSPAERO
+`.stab` file for the same aircraft and flight condition. A filename change, multi-case selection or the
+working 2D polar import does not make these 3D files valid stability results. Other operating-point layouts and
+binary project files are not supported.
 - NeuralFoil results.
 - AVL's body-axis derivatives (`SB`) and other AVL outputs, and VSPAERO's `.adjoint.stab`, `.aerocenter.stab`, `.polar` and `.history` files, whose layouts differ.
 - Lateral and control derivatives. Studio reads only what the static margin needs.

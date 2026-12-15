@@ -58,6 +58,14 @@ _VSP_LABELS = {"area": "Sref_", "chord": "Cref_", "span": "Bref_", "xref": "Xcg_
 _VSP_HEADER = {"Sref_": "area", "Cref_": "chord", "Bref_": "span", "Xcg_": "xref", "Mach_": "mach",
                "AoA_": "alpha", "Beta_": "beta"}
 
+# These vendor signatures identify a diagnostic only, never a successful import. See docs/design-tool-imports.md.
+_XFLR5_VERSION = re.compile(r"xflr5 v[0-9]+(?:\.[0-9]+)+", re.IGNORECASE)
+_XFLR5_XNP = re.compile(r"^\s*XNP[ \t]*=")
+_FLOW5_POINT_COLUMNS = re.compile(
+    r"CP\.x\(([^()\s,;]{1,16})\)[ \t,;]+CP\.y\(\1\)[ \t,;]+"
+    r"CP\.z\(\1\)[ \t,;]+NP\.x\(\1\)[,;]?"
+)
+
 
 @dataclass(frozen=True)
 class StabilityResult:
@@ -145,6 +153,17 @@ def _lines(raw, name):
     return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
 
+def _operating_point_tool(lines: list[str]) -> str | None:
+    """Identify the documented 3D operating-point exports, not the 2D polar formats."""
+    first = next((line.strip() for line in lines if line.strip()), "")
+    if _XFLR5_VERSION.fullmatch(first) and any(_XFLR5_XNP.match(line) for line in lines):
+        return "XFLR5"
+    # flow5 can write the plane name first instead of a program banner. Its same-unit CP/NP columns are distinctive.
+    if any(_FLOW5_POINT_COLUMNS.fullmatch(line.strip()) for line in lines):
+        return "flow5"
+    return None
+
+
 def _blocks(name, lines):
     """The tool that wrote the file and, for each result in it, the line it starts on and its lines[start:stop].
 
@@ -152,6 +171,12 @@ def _blocks(name, lines):
     OUTTOT's header; VSPAERO opens each case, one for every Mach number, angle of attack and sideslip, with asterisks."""
     if starts := [index for index, text in enumerate(lines) if text.strip() == AVL_HEADER]:
         return "AVL", [(start + 1, start, stop) for start, stop in zip(starts, [*starts[1:], None])]
+    if tool := _operating_point_tool(lines):
+        raise ValueError(f"{name}: {tool} operating-point export cannot be used for a neutral-point comparison. "
+                         "The export does not provide complete reference data (reference area, mean aerodynamic chord, span, "
+                         "pitching-moment reference, Mach and derivative conventions). A printed neutral point alone "
+                         "does not establish these values. Export AVL stability derivatives (ST) or a VSPAERO .stab "
+                         "file for the same aircraft and flight condition.")
     if not any(line.split()[:1] == ["Sref_"] for line in lines):
         raise ValueError(f"{name}: unknown format. Studio reads AVL stability-derivative output (the ST command) "
                          "and VSPAERO .stab files.")
