@@ -104,7 +104,7 @@ Not measured:
 
 No part of the chain has been compared with a flight.
 
-No UIUC propeller data are bundled. The UIUC Propeller Data Site's host is blocked in the environment where this was built, and its terms have not been reviewed. You can load a measured table in its layout:
+The repository's validation source intake contains measured UIUC APC 12×6 and 12×8 tables with permission to share them with citation. These tables stay outside the installed runtime dataset. You can load a measured table in the UIUC layout:
 
 - a header line `J CT CP eta`, then one row per advance ratio in whitespace-separated columns;
 - blank lines and lines starting with `#` are skipped;

@@ -26,6 +26,12 @@ The measured battery lab includes three discharges of lithium-ion cell RW3, extr
 
 The two transcribed P-orientation load cases and dimensions are from Tables 1–3 of *Plywood Cantilever Deflection* by Alma Žiga and Josip Kačmarčik (2023). Studio reports its own comparison. Credit the authors and retain the CC BY 4.0 terms when sharing these data. [Article](https://doi.org/10.5552/drvind.2023.0053) · [Bundled notice](../aerostudio/data/poplar/LICENSE.txt) · [Calculation](cantilever-check.md)
 
+## Propeller performance data
+
+The measured APC 12×6 and 12×8 tables in the repository's [source intake](https://github.com/essa0044/AeroSystems-Studio/blob/main/validation-source-intake/README.md#uiuc-apc-thin-electric-12x6-and-12x8-propeller-tables) are from the UIUC Propeller Database. The authors granted Essa Ahmad permission in December 2026 on condition that the database is cited.
+
+J.B. Brandt, R.W. Deters, G.K. Ananda, O.D. Dantsker and M.S. Selig, *UIUC Propeller Database*, Vols 1–4, University of Illinois at Urbana-Champaign, Department of Aerospace Engineering, retrieved December 2026 from https://m-selig.ae.illinois.edu/props/propDB.html.
+
 ## PX4 flight-log sample
 
 The tests read `tests/data/pyulog/sample_px4_events.ulg`, a PX4 ULog log from the test data of pyulog, copyright (c) 2016 PX4 Pro Drone Autopilot, under the BSD 3-Clause licence, whose text is beside it. The file is unchanged: 1 563 146 bytes with SHA-256 `4b43a23a7b7f649004facba5c7835d800bbc8cc13e71cbc96678d971451e3d7e`, as published at pyulog commit `5512a1a0cfd4eb91b3cf966990da20a0fc57912f`. [Sample at that commit](https://github.com/PX4/pyulog/blob/5512a1a0cfd4eb91b3cf966990da20a0fc57912f/test/sample_px4_events.ulg) · [Licence text](../tests/data/pyulog/LICENSE) · [pyulog](https://github.com/PX4/pyulog) · [Provenance](measured-data.md#the-px4-sample)

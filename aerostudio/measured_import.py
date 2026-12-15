@@ -242,6 +242,20 @@ def east_north(origin_lat_deg, origin_lon_deg, lat_deg, lon_deg):
             meridional * radians(lat_deg - origin_lat_deg))
 
 
+def lat_lon(origin_lat_deg, origin_lon_deg, east_m, north_m):
+    """Latitude and longitude (degrees, longitude in [-180, 180)) of a point east_m and north_m of an origin fix.
+
+    The exact inverse of east_north() on the same local plane. The plane has no east at a pole, and a point
+    past a pole has no latitude on it, so both are refused."""
+    meridional, prime_vertical = radii(origin_lat_deg)
+    parallel = prime_vertical * cos(radians(origin_lat_deg))  # radius of the origin's parallel, m
+    lat = origin_lat_deg + degrees(north_m / meridional)
+    if abs(origin_lat_deg) >= 90 or parallel <= 0 or abs(lat) > 90:
+        raise ValueError(f"A point {east_m:,.0f} m east and {north_m:,.0f} m north of {origin_lat_deg:.7f}°, "
+                         f"{origin_lon_deg:.7f}° is at or past a pole, where the local plane does not reach.")
+    return lat, (origin_lon_deg + degrees(east_m / parallel) + 180) % 360 - 180
+
+
 def _gpx_number(text, what, number, name, limit=None):
     try:
         value = float(text)

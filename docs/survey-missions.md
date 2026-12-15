@@ -7,7 +7,8 @@ The **Survey mission** section of the **Survey flight** workspace plans a lawnmo
 - Panel: the Survey mission section of `aerostudio/survey_panel.py`, below the lane experiment's telemetry.
 - Flight logs: `compare_log()`, `plan_frame()`, `log_comparison_csv()` in the same module set a log's measured GPS fixes, read by `measured_import.import_file()`, beside the plan and the simulated flight ([below](#compare-with-a-flight-log)).
 - Scenario files: `mission_settings()`, `mission_case_from_settings()` and `anchor_from_settings()` ([below](#scenario-files)).
-- Tests: `tests/test_survey_mission.py` (model) and `MissionPanelTests` in `tests/test_survey_panel.py`.
+- Export: `aerostudio/mission_export.py` (`plan_json()`, `sitl_wind_parameters()`) writes the plan for QGroundControl and the wind for ArduPilot SITL, with `measured_import.lat_lon()` for the positions ([below](#export-to-qgroundcontrol-and-sitl)).
+- Tests: `tests/test_survey_mission.py` (model), `tests/test_mission_export.py` (export) and `MissionPanelTests` in `tests/test_survey_panel.py`.
 
 ## Use it
 
@@ -21,6 +22,7 @@ Changing any input clears the flight, so the summary, table and CSV always match
 
 6. **Compare with flight log…** under the legs table loads a GPS track and sets it beside the plan and the simulated flight (flying the mission first if needed). The panel names the file and its SHA-256, and states that the positions are measured GPS fixes while the plan and the simulated flight are a model. The plan view draws the logged track as a white dotted line, with a legend entry, broken where the log has a dropout. A summary gives the logged and simulated coverage, and a table gives, per line, the simulated and logged cross-track error and time on the line. **Export log comparison CSV…** saves it. A changed input clears the comparison but keeps the log, and **Fly mission** compares it again.
 7. The **Scenario** menu's **Save survey scenario…** and **Open survey scenario…** keep the mission inputs and the anchor with the lane experiment ([below](#scenario-files)).
+8. **Export QGroundControl plan and SITL wind…**, under **Fly mission**, writes the planned lines as a QGroundControl plan for an ArduPilot plane and the steady wind as ArduPilot SITL parameters. It is a planning aid, not a flight-ready mission ([below](#export-to-qgroundcontrol-and-sitl)).
 
 ## The model
 
@@ -182,6 +184,48 @@ The fixes on the lines and the three kinds left out add up to the log's fixes. T
 
 `leg_number`, `kind` (`Line` or `Turn`), `line_number` (the line flown, or the line a turn leads to), `direction` (a line's heading such as `090°`, or a turn such as `U-turn left`), `heading_deg`, `ground_speed_mps`, `ground_distance_m`, `time_s`, `mean_power_w`, `energy_wh` and `peak_cross_track_m` (empty for turns). Every physical column names its unit. Numbers keep every digit, so `read_legs_csv()` reads a file back to the same legs. Totals are sums of the columns.
 
+## Export to QGroundControl and SITL
+
+**Export QGroundControl plan and SITL wind…**, under **Fly mission**, writes the planned lines as a QGroundControl plan for an ArduPilot fixed-wing aircraft, and the steady wind as ArduPilot SITL parameters in a file beside it. **The export is a planning aid, not a flight-ready mission.** Open the plan in QGroundControl, add a takeoff and a landing, and check every altitude against the terrain and the airspace before any flight.
+
+- It needs a plan and the anchor, not a flight. Without an anchor it opens no file dialog and asks for one: the page scrolls to **Anchor latitude, north +** and **Anchor longitude, east +** under **Compare with a flight log**, puts the cursor in the latitude and says below them how to set the anchor. Enter the latitude and longitude of the area's start-left corner there, or open a scenario or a flight log that sets the anchor, then export again.
+- Name the plan in the file dialog, for example `survey-mission.plan`. The SITL file is written beside it as `survey-mission-sitl-wind.parm`, replacing a file of that name. Like Studio's other exports, each file is written whole or not at all. A file that cannot be written is reported under the buttons, and the plan, the flight and the anchor stay as they were.
+
+**What the plan holds.** `mission_export.plan_json()` writes a QGroundControl plan file (`fileType` `Plan`, version 1) with an empty geofence and no rally points, and a mission (version 2) for ArduPilot (`firmwareType` 3, `MAV_AUTOPILOT_ARDUPILOTMEGA`) on a fixed-wing aircraft (`vehicleType` 1, `MAV_TYPE_FIXED_WING`):
+- a waypoint (`MAV_CMD_NAV_WAYPOINT`, command 16) at each line's run-in start and another at its run-out end, line by line in the plan's flight order, so each line is flown from its run-in start to its run-out end. The default plan's 5 lines give 10 waypoints, numbered from 1;
+- every waypoint at the plan's height above ground, as an altitude in metres relative to home (frame 3, `MAV_FRAME_GLOBAL_RELATIVE_ALT`, and QGroundControl's altitude mode `AltitudeFrameRelative`);
+- the planned home at the anchor. Its height above sea level, which Studio does not know, is written as 0 m, QGroundControl's own default, and QGroundControl replaces it with the terrain's height when it has terrain data. Altitudes relative to home do not depend on it;
+- `cruiseSpeed`: the plan's true airspeed in m/s. QGroundControl uses it only to estimate the mission's time; it does not command a speed. Opening the plan changes QGroundControl's own settings: it stores this value as the offline-editing cruise speed, and when no vehicle is connected it sets the offline-editing firmware and vehicle type to ArduPilot fixed wing. Planning for other aircraft in the same QGroundControl then starts from these values until they are changed back;
+- each waypoint's hold, acceptance radius and pass radius are 0 and its yaw is unset, so ArduPlane decides with its own waypoint radius (`WP_RADIUS`) and turn when a waypoint is reached. It may start its turn before a line's run-out end.
+
+Not exported: takeoff, landing, return to launch, camera triggering, a speed command and Studio's turns. **The autopilot flies its own turns between the lines, so its turns, track and coverage will differ from Studio's simulated flight.** No speed command is written because ArduPlane takes an airspeed target as an indicated airspeed and accepts it only between `AIRSPEED_MIN` and `AIRSPEED_MAX`, while Studio's airspeed is a true airspeed. The aircraft flies at its own `AIRSPEED_CRUISE`: set that to the indicated airspeed that gives the plan's true airspeed at the survey's height and temperature.
+
+**Positions.** A waypoint's across and along are turned by the line heading ψ into metres east and north of the anchor: e = across cos ψ + along sin ψ and n = along cos ψ − across sin ψ, the inverse of the turn that **Compare with flight log…** applies. `measured_import.lat_lon()`, the exact inverse of `east_north()` on the anchor's local plane, then gives each waypoint's latitude and longitude in degrees, across the antimeridian too. Compared with the plan as a flight log would be, every waypoint lands back on its line's run-in start or run-out end.
+
+**Flat ground.** The altitudes are relative to home: ArduPlane's own home, not the plan's planned home. ArduPlane keeps its own home as the mission's first item, so uploading the plan does not move it, and it normally sets its home where the aircraft is when it arms. The altitudes are therefore measured from where the aircraft arms, and they equal the plan's height above ground only where the ground is level with home, which is what Studio's flat-ground model assumes. Over sloping ground or hills the camera's footprint, the line spacing and the clearance above the ground all change: check them in QGroundControl against terrain data, and check the airspace, before flying.
+
+**SITL wind.** The SITL file sets ArduPilot SITL's wind to Studio's at every height. ArduPilot parameter files carry no units, so the file's comment lines give them:
+
+| Parameter | Steady crosswind | Meaning |
+| --- | --- | --- |
+| `SIM_WIND_SPD` | 6 | wind speed, m/s |
+| `SIM_WIND_DIR` | 270 | the direction the wind blows **from**, degrees true (clockwise from north) |
+| `SIM_WIND_DIR_Z` | 0 | no vertical wind, degrees above horizontal |
+| `SIM_WIND_T` | 1 | the same wind at every height. SITL's default, 0, weakens the wind as the square root of the height below `SIM_WIND_T_ALT` (60 m by default) |
+| `SIM_WIND_TURB` | 0 | no turbulence, m/s |
+| `SIM_THML_SCENARI` | 0 | no thermals |
+
+Studio's winds point toward east and north; SITL's direction is where the wind comes from. So `SIM_WIND_SPD` = √(e² + n²) and `SIM_WIND_DIR` = atan2(−e, −n) in degrees, from 0 up to 360, for a wind of e m/s toward east and n m/s toward north. The Steady crosswind, 6 m/s toward east (090°), gives 270; a wind toward north gives 180. **Calm** gives speed 0 and direction 0. SITL holds the wind at zero for its first 5 s, then eases it in with the time constant `SIM_WIND_TC` (5 s by default).
+
+Load the file with `sim_vehicle.py -v ArduPlane --add-param-file=survey-mission-sitl-wind.parm -w --custom-location=LAT,LON,ALT,HEADING`. `--custom-location` starts SITL at the anchor: `LAT` and `LON` are the anchor's latitude and longitude in degrees, `ALT` the ground's height in metres above sea level and `HEADING` the aircraft's heading in degrees true. Without it SITL starts at its default location, which may be thousands of kilometres from the waypoints, and its home, and so every altitude, is wherever it arms. SITL takes the file's values as defaults, and a value it has already stored wins, so `-w` (wipe EEPROM) makes it start from the file. `sim_vehicle.py` and SITL split their list of parameter files at commas, so keep the file in a folder whose path has no comma.
+
+**Winds SITL cannot represent.** SITL's wind parameters give one speed and direction, the same everywhere, varied only with height and by random turbulence. The **Variable wind** changes with time and the **Sheared crosswind** changes with east position, so for them the plan is written and the SITL file is not. The line under the buttons says why: "Exported survey-mission.plan. No SITL wind file was written. The Variable wind changes with time, which ArduPilot SITL cannot represent: …".
+
+**Sources.** Every key, enumeration value and convention comes from these releases. `mission_export.py`'s docstring cites each file and line.
+- [QGroundControl](https://github.com/mavlink/qgroundcontrol) v5.1.5, the latest stable release: the Plan File Format guide (`docs/en/qgc-dev-guide/file_formats/plan.md`) and the loader (`src/MissionManager/PlanMasterController.cc`, `MissionController.cc`, `MissionItem.cc`, `SimpleMissionItem.cc`, `GeoFenceController.cc`, `RallyPointController.cc`). Where the two differ, the file follows the loader: it requires `geoFence` and `rallyPoints`, which the guide marks optional, so both are written; and it reads `hoverSpeed`, a multirotor speed that the guide lists as required, as optional and keeps it as the user's own setting, so a fixed-wing plan leaves it out.
+- [MAVLink](https://github.com/mavlink/mavlink) at commit c409cf69, the one QGroundControl v5.1.5 builds with: `message_definitions/v1.0/minimal.xml` and `common.xml`. ArduPilot Plane-4.7.3's own MAVLink has the same values.
+- [ArduPilot](https://github.com/ArduPilot/ardupilot) Plane-4.7.3, the ArduPlane stable release: the SITL parameters (`libraries/SITL/SITL.cpp`), the wind model (`libraries/AP_HAL/SIMState.cpp`, `libraries/SITL/SIM_Aircraft.cpp`), the parameter-file reader (`libraries/AP_Param/AP_Param.cpp`), `Tools/autotest/sim_vehicle.py`, and ArduPlane's waypoints and airspeeds (`ArduPlane/commands_logic.cpp`, `ArduPlane/Parameters.cpp`, `libraries/AP_Mission/AP_Mission.cpp`).
+
 ## Assumptions and limits
 
 - Flat ground. The camera points straight down, stabilised in roll and pitch but fixed in yaw. Only the cross-track footprint is modelled, so forward overlap along the line is not assessed.
@@ -213,6 +257,12 @@ The fixes on the lines and the three kinds left out add up to the log's fixes. T
 - the sample gives its 3 m bias on every line, its 51 fixes in turns and 28 past the lines' ends, its dropout's gap and sidelap, and a CSV with units in its headers;
 - each refusal: no position signals, no origin, entirely outside the area, too short, and a line flown against its planned direction, which matches no line.
 
+`tests/test_mission_export.py` states each expected key, version and number with its source instead of reading the exporter's constants. It does not run QGroundControl or SITL:
+- `measured_import.lat_lon()` inverts `east_north()` to 1e-6 m and 1e-9 degrees at latitudes from −80° to 80°, across the antimeridian, and refuses the poles;
+- for a lawnmower, a skip pattern and bulb turns, with lines at 000°, 090° and 037° and anchors at 45° N, 30° W and 62.5° S, 179.995° E, every waypoint placed back by `plan_frame()`, as **Compare with flight log…** places a fix, lands within 1e-6 m of its line's run-in start or run-out end, in flight order, at the plan's height; each line runs along its true heading;
+- the plan file is strict JSON with the keys, versions and numbers that QGroundControl v5.1.5 and MAVLink give, and holds waypoints only;
+- a wind toward east gives `SIM_WIND_DIR` 270, one toward north 180, toward west 90 and toward south 0, with the speed in m/s, and SITL's own formula gives the wind back; a direction a hair below 0° is written as 0, not 360; Calm and the Steady crosswind give the six parameters, written with up to six decimals; the file is ASCII and reads as SITL's parameter reader reads it (comment lines, names of up to 16 characters, lines of up to 98 characters) and says how to start SITL at the anchor (`--custom-location`); the Variable wind and the Sheared crosswind are refused with the reason, and an unknown wind field is refused.
+
 `MissionPanelTests` in `tests/test_survey_panel.py`:
 - fly a mission from the panel and check the summary, the legs table with its Total row, the plan view and the CSV export;
 - a changed input clears the flight;
@@ -222,4 +272,6 @@ The fixes on the lines and the three kinds left out add up to the log's fixes. T
 - the section fits the narrowest page;
 - scenario files keep the mission inputs and the anchor, refusals name the field, and every `examples/survey-*.json` and a schema 2 file load as before, with the default mission;
 - **Compare with flight log…** loads the sample, sets the anchor from the first log, names the file and SHA-256, draws the track with its legend entry, fills the table and exports the CSV; a changed input clears the comparison and **Fly mission** compares again;
-- each refusal explains itself in the panel, and the comparison does not widen the page beyond its other cards.
+- each refusal explains itself in the panel, and the comparison does not widen the page beyond its other cards;
+- **Export QGroundControl plan and SITL wind…** writes both files for the default scenario with an anchor, without a flight; for the Variable wind it writes the plan and says why there is no SITL file, in a line that wraps instead of widening the page; it is disabled when the model refuses the plan;
+- without an anchor it opens no file dialog, says under the anchor's fields how to set the anchor, with the fields and the request in view and the cursor in **Anchor latitude, north +**, and the request goes once the anchor is entered; a cancelled dialog writes nothing; an anchor at a pole is refused with the reason; a file that cannot be written is reported, and the plan, the flight, the inputs and the anchor are kept.
