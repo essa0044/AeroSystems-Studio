@@ -32,7 +32,7 @@ A cell that is not a finite number is refused with its file, CSV line and column
 
 ### Quanser QUBE-Servo hardware CSV
 
-The [public DECAR sample](../validation-source-intake/quanser-qube/README.md)
+The [public DECAR sample](https://github.com/essa0044/AeroSystems-Studio/blob/a817578a4d16edb82dd21031d7f046715a8e367c/validation-source-intake/quanser-qube/README.md)
 was recorded on Quanser hardware with a Quanser HIL SDK logger, not exported
 by QUARC File Write. Its original headers have no units. For this sample,
 add `(s)` to `t` and `(rad)` to `theta`, `alpha`, `target_theta` and
