@@ -4,7 +4,9 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
-Work on `main` toward the first release, v0.4.0.
+## 0.4.0 (candidate)
+
+First Windows release candidate. Packaging and clean-machine verification are tracked separately; this entry is not a published release.
 
 ### Added
 
