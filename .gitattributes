@@ -7,3 +7,4 @@
 *.png binary
 aerostudio/data/uiuc_e387/* binary
 aerostudio/data/measured-battery-reference.csv text eol=lf
+validation-source-intake/uiuc-apc-12in/* binary

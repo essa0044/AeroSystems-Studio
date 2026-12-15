@@ -101,3 +101,32 @@ SHA-256: 21e2ccb55e028e2e66278a37d0fc6a5e26c3fd5a90436c773bef4c95e417d56f.
 Not a ULog/DataFlash fixture or a documented straight-line survey mission:
 no commanded route or run-specific loading is supplied in this extract, so
 the data alone do not close the Survey flight cross-track validation criterion.
+
+## UIUC APC Thin Electric 12x6 and 12x8 propeller tables
+
+J.B. Brandt, R.W. Deters, G.K. Ananda, O.D. Dantsker and M.S. Selig,
+*UIUC Propeller Database*, Vols 1–4, University of Illinois at
+Urbana-Champaign, Department of Aerospace Engineering. These tables are from
+Volume 4 (tests by Or Dantsker, 2021–2022).
+[Volume 4](https://m-selig.ae.illinois.edu/props/volume-4/propDB-volume-4.html) ·
+[full archive](https://m-selig.ae.illinois.edu/props/download/UIUC-propDB.zip).
+The authors permit their use on condition that the database is cited; see
+[Propeller performance data](../docs/third-party-notices.md#propeller-performance-data)
+in the third-party notices.
+
+The 15 files in `uiuc-apc-12in/` are copied unchanged from
+`UIUC-propDB/volume-4/data/` in the full archive (90,906,721 bytes, dated
+27 June 2022, SHA-256
+089b66db10391b9a3ad53aac1b95fa63d24bb7130f0dc1e6a4e7d971c5645995). `.gitattributes` marks the folder binary, so no checkout converts their
+line endings. On 15 December
+2026 they matched, byte for byte, the files served at
+https://m-selig.ae.illinois.edu/props/volume-4/data/.
+
+`apce_12x6_*` and `apce_12x8_*` are the APC Thin Electric 12x6 and 12x8
+propellers: 12 in (0.3048 m) diameter, 6 and 8 in pitch. Each `*od_NNNN.txt`
+file is one wind-tunnel sweep at the propeller speed in its name, NNNN rpm,
+with columns J, CT, CP and eta: advance ratio, thrust coefficient, power
+coefficient and efficiency, all dimensionless. Each `*_static_*.txt` file
+gives the static CT and CP against propeller speed in rpm. They are staged for
+the endurance chain (4.1), whose default propeller is an assumed generic shape
+of 0.30 m diameter; Studio does not read them yet.
