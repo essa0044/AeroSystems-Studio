@@ -23,7 +23,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 ## Active
 
 | Task | Session | Branch | Files claimed | Status | Updated |
-| Correct stale PR #2 status in the coordination notes | `gpt6-aero` | `docs/correct-pr-status` | `docs/knowledge-base/BOARD.md` | in progress | 2026-12-15 |
 | --- | --- | --- | --- | --- | --- |
 | 2.2 SC-15 document the selected AGM endpoint policy and warn about high-current runtime | `sol-terra-validation` | `main` | `battery.py` warning only, its regression and battery guide | in progress | 2026-12-15 |
 | 5.3 FMI bench-model exchange and independent importer check | `sol-terra-validation` | `main` | new FMI export tool, tests and guide | in progress | 2026-12-15 |
@@ -60,6 +59,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Correct stale PR #2 status in the coordination notes | `gpt6-aero` | `2726f94` | 2026-12-15 |
 | 3.5 grader: a reconciliation condition's re-run row says why it did not reproduce (`not reproduced:` and the reason), from `Check.reruns`, and the records come from `Check.conditions`, so each is parsed once (`orchestrator`'s request with 3b3756a); the `Rerun` docstring to match | `stabilisation` | 993ae8c, c7dbb3a, 5c6b37c | 2026-12-15 |
 | Shell batch, finished from `orchestrator`'s hand-off 9d0bc24 (shell files only): SHELL-08 one resolver, `aerostudio/resources.py`, for guides, examples and the licence in a source checkout, the Windows build and an installed wheel, with a CI **wheel** job; **Open project** asks about unsaved changes before it reads the chosen file; the coverage floor raised from 93% to 94% (96.1% on Ubuntu and Windows); `CONTRIBUTING.md` to match | `stabilisation` | e0bcff3, e9747f4, 58195bf | 2026-12-15 |
 | The Windows package workflow runs on the public repository again (its job ran only on a private repository); the README's Windows download sentences and builds link | `stabilisation` | 580d02d | 2026-12-14 |
