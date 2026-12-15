@@ -48,6 +48,16 @@ When a record opens, Studio loads its aircraft and checks the solver version, th
 
 A record of 1024 samples of the battery-temperature bench takes about 15 s to re-run. Closing Studio waits for a running check to finish.
 
+## Compare a time history with a bench CSV
+
+When a verified record reproduces exactly or within rounding, **Reproduced time history** shows the ensemble median and the 5th–95th percentile band at each time, alongside the nominal run of the frozen aircraft. Studio regenerates these curves from the record's aircraft and settings. The record's hash covers the saved scalar outcomes, while the time-series curves are generated for this view.
+
+Choose **Bay temperature**, **Battery charge**, or **Unserved power**, then select **Compare bench CSV…**. Use the same elapsed-time origin as the scenario and a `time_min` column. Name the measured column `temp_c` for degrees Celsius, `soc_pct` for percent (0–100), or `unserved_w` for watts. Battery charge is available when the frozen aircraft has connected storage. The CSV reader uses the same units and formats as **Trade studies**. [Bench trace format](workbench-guide.md)
+
+The comparison needs at least two measured rows within the run. Studio plots those rows and reports the root mean square error and the mean of **nominal − measured**, in the selected channel's unit. It linearly interpolates nominal temperature and charge at the measured timestamps and holds nominal unserved power constant between samples. Rows outside the run are counted and excluded.
+
+The CSV filename and SHA-256 identify the bytes used for the overlay. **Clear trace** or opening a record removes the overlay. The overlay leaves the record file and its measurements unchanged. Use **Attach measurement…** to preserve a scalar reading with its supporting file reference.
+
 ## File format
 
 | Field | Content |

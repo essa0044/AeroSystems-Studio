@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import charts, crashes, model, predictions
-from .theme import CHART_TEAL, button, caption, card, label, plain_tooltip, warn
+from .theme import CHART_AMBER, CHART_GREY, CHART_TEAL, button, caption, card, label, plain_tooltip, warn
 from .uncertainty import (
     DEFAULT_SAMPLES, MAX_SAMPLES, MAX_SCALE, MIN_SAMPLES, OUTCOMES, assumptions_for, run_uncertainty,
 )
@@ -120,19 +120,29 @@ class _BandPlot(QWidget):
     def axis_titles(self):
         return "Time (min)", f"{self.title} ({self.unit})"
 
-    def set_series(self, times, series, title, unit, message):
+    def set_series(self, times, series, title, unit, message, *, nominal=(), measured=()):
         self.median = self.band = None
+        self.overlays = []
         self.title, self.unit = title, unit
         self.message = message
         description = message
         if series is not None:
             self.xmax = times[-1]
             lower, upper = min(series.p05), max(series.p95)
-            pad = max(0.1, 0.06 * (upper - lower))
-            self.ymin, self.ymax = (0, 100) if unit == "%" else (lower - pad, upper + pad)
-            if unit == "W":
-                self.ymin = 0
             steps = unit == "W"
+            for points, color, style, text, step in (
+                (nominal, CHART_GREY, Qt.PenStyle.DashLine, "Nominal model run", steps),
+                (measured, CHART_AMBER, Qt.PenStyle.SolidLine, "Measured bench CSV", False),
+            ):
+                if points:
+                    overlay_times, values = zip(*points)
+                    self.overlays.append((self._path(overlay_times, values, step), color, style, text))
+            values = [value for points in (nominal, measured) for _, value in points]
+            floor, ceiling = min([lower, *values]), max([upper, *values])
+            pad = max(0.1, 0.06 * (ceiling - floor))
+            self.ymin, self.ymax = (0, 100) if unit == "%" else (floor - pad, ceiling + pad)
+            if unit == "W" and floor >= 0:
+                self.ymin = 0
             self.median = self._path(times, series.p50, steps)
             self.band = self._path(times, series.p95, steps)
             self.band.connectPath(self._path(reversed(times), reversed(series.p05), steps, reverse=True))
@@ -140,6 +150,9 @@ class _BandPlot(QWidget):
             description = (f"{title} in {unit}, from 0 to {self.xmax:g} minutes. "
                            f"The 5th to 95th percentile band spans {lower:.4g} to {upper:.4g} {unit}. "
                            f"Final median {series.p50[-1]:.4g} {unit}.")
+            if self.overlays:
+                description += " Re-run ensemble median and 5th–95th percentile band. " + ". ".join(
+                    text for _, _, _, text in self.overlays) + "."
         self.setAccessibleDescription(description)
         self.update()
 
@@ -164,8 +177,12 @@ class _BandPlot(QWidget):
             charts.draw_message(painter, bounds, self.message)
             return
         x_title, y_title = self.axis_titles()
+        legend = []
+        if self.overlays:
+            legend = [(CHART_TEAL, Qt.PenStyle.SolidLine, "Re-run ensemble median and 5th–95th percentile band")]
+            legend.extend((color, style, text) for _, color, style, text in self.overlays)
         frame = charts.layout(bounds, metrics, charts.Axis(0, self.xmax, x_title),
-                              charts.Axis(self.ymin, self.ymax, y_title))
+                              charts.Axis(self.ymin, self.ymax, y_title), rows=len(legend))
         charts.draw_axes(painter, frame, metrics)
         rect, x, y = frame.rect, frame.x, frame.y
         transform = QTransform()
@@ -179,7 +196,18 @@ class _BandPlot(QWidget):
         painter.fillPath(transform.map(self.band), shade)
         painter.setPen(QPen(QColor(CHART_TEAL), 2.2))
         painter.drawPath(transform.map(self.median))
+        for path, color, style, _ in self.overlays:
+            painter.setPen(QPen(QColor(color), 1.8, style))
+            painter.drawPath(transform.map(path))
         painter.restore()
+        for index, (color, style, text) in enumerate(legend, 1):
+            row = charts.text_row(bounds, metrics, index)
+            key_x, key_y = row.left(), row.center().y()
+            painter.setPen(QPen(QColor(color), 1.8, style))
+            painter.drawLine(QPointF(key_x, key_y), QPointF(key_x + 18, key_y))
+            row.adjust(24, 0, 0, 0)
+            painter.setPen(QColor(charts.CHART.ink))
+            painter.drawText(row, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
 
 
 def _outcome_line(outcome, samples, key):

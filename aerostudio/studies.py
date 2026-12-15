@@ -22,6 +22,7 @@ from .catalogue import provenance
 
 CHANNELS = {"temp_c": ("Bay temperature", "°C"), "soc_pct": ("Battery charge", "%"),
             "unserved_w": ("Unserved electrical demand", "W")}
+MAX_TRACE_BYTES = 4_000_000
 
 
 @dataclass(frozen=True)
@@ -168,7 +169,7 @@ def read_trace(path, field):
     if field not in CHANNELS:
         raise ValueError("Unknown measurement channel.")
     with Path(path).open("rb") as file:
-        raw = file.read(4_000_001)
+        raw = file.read(MAX_TRACE_BYTES + 1)
     return parse_trace(raw, field)
 
 
@@ -176,7 +177,7 @@ def parse_trace(raw, field):
     """Read (time_min, value) pairs from the bytes of a bench recording, as read_trace() reads its file."""
     if field not in CHANNELS:
         raise ValueError("Unknown measurement channel.")
-    if len(raw) > 4_000_000:
+    if len(raw) > MAX_TRACE_BYTES:
         raise ValueError("Trace exceeds 4 MB.")
     # Blank comment lines rather than removing them, so that messages give the right line numbers.
     text = "\n".join("" if line.lstrip().startswith("#") else line for line in csv_import.decode(raw).split("\n"))
@@ -228,11 +229,16 @@ class Match:
 
 
 def match_trace(case, field, trace):
+    return match_run_trace(case.run, field, trace, has_storage=case.has_storage)
+
+
+def match_run_trace(run, field, trace, *, has_storage):
+    """Compare bench observations with one deterministic run at the measured timestamps."""
     if field not in CHANNELS:
         raise ValueError("Unknown measurement channel.")
-    if field == "soc_pct" and not case.has_storage:
+    if field == "soc_pct" and not has_storage:
         raise ValueError("This configuration has no connected battery.")
-    samples = case.run.samples
+    samples = run.samples
     times = [s.time_min for s in samples]
     trace = tuple((float(t), float(v)) for t, v in trace)
     rows = []

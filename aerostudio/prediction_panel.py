@@ -1,20 +1,21 @@
 """Open a prediction record, attach measurements and check that its ensemble reproduces (roadmap 3.1)."""
 
+import hashlib
 import logging
 import math
 from pathlib import Path
 
-from PySide6.QtCore import QLocale, QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import QLocale, QObject, QRunnable, QSignalBlocker, Qt, QThreadPool, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit,
     QPlainTextEdit, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from . import crashes, predictions
+from . import crashes, model, predictions, studies
 from .theme import button, caption, card, label, warn
 from .uncertainty import OUTCOMES
-from .uncertainty_panel import RECORD_FILTER, _note, _table
+from .uncertainty_panel import HISTORIES, RECORD_FILTER, _BandPlot, _note, _table
 
 
 def _number(text):
@@ -45,13 +46,14 @@ class _Rerun(QRunnable):
     def run(self):
         try:
             result = predictions.rerun(self.plan)
+            nominal = model.simulate(self.plan.project)
         except (ValueError, ArithmeticError) as err:
             self.signals.done.emit(self.serial, None, str(err))
         except Exception:
             logging.getLogger(__name__).exception("Reproduction worker failed")
             self.signals.done.emit(self.serial, None, crashes.unexpected_error_message())
         else:
-            self.signals.done.emit(self.serial, result, "")
+            self.signals.done.emit(self.serial, (result, nominal), "")
 
 
 class AttachMeasurementDialog(QDialog):
@@ -161,6 +163,7 @@ class PredictionPanel(QWidget):
     def __init__(self):
         super().__init__()
         self.path = self.record = self.plan = self.job = None
+        self._ensemble = self._nominal = self._trace = None
         self._serial = 0
         self._comparisons = []
 
@@ -202,6 +205,28 @@ class PredictionPanel(QWidget):
         col.addWidget(self.outcomes)
         col.addWidget(_note("Bands are the 5th to 95th percentiles of the ensemble under the recorded input ranges. "
                             "They show the spread of the model under assumed priors, not a confidence interval."))
+
+        history, col = card()
+        layout.addWidget(history)
+        col.addWidget(label("Reproduced time history", "section"))
+        toolbar = QHBoxLayout()
+        col.addLayout(toolbar)
+        self.history_channel = QComboBox()
+        self.history_channel.setAccessibleName("Time history channel")
+        toolbar.addWidget(caption("Channel", self.history_channel))
+        toolbar.addWidget(self.history_channel)
+        toolbar.addStretch()
+        self.import_trace_button = button("Compare bench CSV…", self.import_trace)
+        self.clear_trace_button = button("Clear trace", self.clear_trace)
+        toolbar.addWidget(self.import_trace_button)
+        toolbar.addWidget(self.clear_trace_button)
+        self.history_chart = _BandPlot()
+        self.history_chart.setAccessibleName("Reproduced prediction time history")
+        col.addWidget(self.history_chart)
+        self.trace_note = _note()
+        col.addWidget(self.trace_note)
+        self.history_channel.currentIndexChanged.connect(self._show_history)
+        self._show_history()
 
         measured, col = card()
         layout.addWidget(measured)
@@ -303,6 +328,8 @@ class PredictionPanel(QWidget):
     def _check_reproduction(self):
         self._serial += 1
         self.job = None
+        self._ensemble = self._nominal = self._trace = None
+        self._set_history_channels()
         try:
             self.plan = predictions.reproduction_plan(self.record)
         except Exception:
@@ -318,14 +345,78 @@ class PredictionPanel(QWidget):
         self.job.signals.done.connect(self._finish)
         QThreadPool.globalInstance().start(self.job)
 
-    def _finish(self, serial, result, error):
+    def _finish(self, serial, runs, error):
         if serial != self._serial:
             return
         self.job = None
         if error:
             self.reproduction.setText(f"Reproduction check failed. {error}")
         else:
-            self.reproduction.setText(predictions.assess(self.record, self.plan, result).message)
+            result, nominal = runs
+            assessment = predictions.assess(self.record, self.plan, result)
+            self.reproduction.setText(assessment.message)
+            if self.record.verified and assessment.status in ("exact", "rounding"):
+                self._ensemble, self._nominal = result, nominal
+                self._set_history_channels()
+
+    def _set_history_channels(self):
+        with QSignalBlocker(self.history_channel):
+            self.history_channel.clear()
+            if self._ensemble is not None:
+                for field, (title, unit) in HISTORIES.items():
+                    if field != "soc_pct" or self._ensemble.outcomes["final_soc_pct"].observed:
+                        self.history_channel.addItem(f"{title} ({unit})", field)
+        self._show_history()
+
+    def _show_history(self, *_):
+        field = self.history_channel.currentData()
+        self.history_channel.setEnabled(field is not None)
+        self.import_trace_button.setEnabled(field is not None)
+        self.clear_trace_button.setEnabled(self._trace is not None)
+        if field is None:
+            self.history_chart.set_series((), None, "", "", "Available after a verified record reproduces.")
+            self.trace_note.clear()
+            return
+        title, unit = HISTORIES[field]
+        nominal = tuple((sample.time_min, getattr(sample, field)) for sample in self._nominal.samples)
+        measured = ()
+        note = "Compare a CSV for the selected channel. The overlay lasts until you clear it or open a record."
+        if self._trace:
+            trace_field, name, digest, match = self._trace
+            if field == trace_field:
+                measured = tuple((time, value) for time, value, _, _ in match.rows)
+                note = (f"{name} · SHA-256 {digest}\n"
+                        f"Nominal − measured · RMSE {match.rmse:.3g} {unit} · "
+                        f"mean residual {match.bias:+.3g} {unit} · "
+                        f"{len(measured)} matched, {match.excluded} outside the run")
+            else:
+                note = f"{name} is loaded for {HISTORIES[trace_field][0].lower()}."
+        self.history_chart.set_series(self._ensemble.times_min, getattr(self._ensemble, field), title, unit,
+                                      "", nominal=nominal, measured=measured)
+        self.trace_note.setText(note)
+
+    def import_trace(self):
+        field, serial = self.history_channel.currentData(), self._serial
+        if field is None:
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Compare bench CSV", "", "CSV files (*.csv);;All files (*)")
+        if not path or serial != self._serial or field != self.history_channel.currentData():
+            return
+        try:
+            with Path(path).open("rb") as file:
+                raw = file.read(studies.MAX_TRACE_BYTES + 1)
+            trace = studies.parse_trace(raw, field)
+            match = studies.match_run_trace(self._nominal, field, trace,
+                                            has_storage=bool(self._ensemble.outcomes["final_soc_pct"].observed))
+        except (OSError, ValueError, ArithmeticError) as err:
+            warn(self, "Trace not loaded", str(err))
+            return
+        self._trace = field, Path(path).name, hashlib.sha256(raw).hexdigest(), match
+        self._show_history()
+
+    def clear_trace(self):
+        self._trace = None
+        self._show_history()
 
     def attach(self):
         if not self.attach_button.isEnabled():

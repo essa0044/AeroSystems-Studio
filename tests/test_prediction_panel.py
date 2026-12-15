@@ -1,4 +1,5 @@
 """Record, open, attach and copy prediction records through the desktop panels (roadmap 3.1)."""
+import hashlib
 import json
 import os
 import tempfile
@@ -315,6 +316,61 @@ class PredictionPanelTests(PanelTestCase):
         self.assertEqual(QGuiApplication.clipboard().text(), predictions.load_record(self.path).prediction_sha256)
         self.assertIn("Submit it before you test", self.panel.action_note.text())
 
+    def test_time_history_compares_a_csv_to_the_frozen_nominal_run(self):
+        record_bytes = self.path.read_bytes()
+        self.open(self.path)
+        panel = self.panel
+        self.assertTrue(panel.import_trace_button.isEnabled())
+        self.assertEqual(panel.history_chart.axis_titles(), ("Time (min)", "Bay temperature (°C)"))
+        nominal = model.simulate(model.load_project(OUTAGE))
+        start, end = nominal.samples[0], nominal.samples[-1]
+        bench = self.directory / "bench.csv"
+        bench.write_bytes(
+            f"time_min,temp_c\n-1,15\n{start.time_min},{start.temp_c - 2}\n"
+            f"{end.time_min},{end.temp_c + 2}\n{end.time_min + 1},20\n".encode()
+        )
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(bench), "")):
+            panel.import_trace_button.click()
+        self.assertIn("RMSE 2 °C", panel.trace_note.text())
+        self.assertIn("2 matched, 2 outside the run", panel.trace_note.text())
+        self.assertIn(hashlib.sha256(bench.read_bytes()).hexdigest(), panel.trace_note.text())
+        self.assertIn("Re-run ensemble median", panel.history_chart.accessibleDescription())
+        self.assertIn("Measured bench CSV", panel.history_chart.accessibleDescription())
+        self.assertFalse(panel.history_chart.grab().isNull())
+        self.assertEqual(self.path.read_bytes(), record_bytes)
+
+        panel.history_channel.setCurrentIndex(panel.history_channel.findData("soc_pct"))
+        self.assertNotIn("RMSE", panel.trace_note.text())
+        panel.history_channel.setCurrentIndex(panel.history_channel.findData("temp_c"))
+        self.assertIn("RMSE 2 °C", panel.trace_note.text())
+        panel.clear_trace_button.click()
+        self.assertNotIn("RMSE", panel.trace_note.text())
+
+    def test_bad_trace_and_a_new_record_do_not_leave_an_overlay(self):
+        self.open(self.path)
+        panel = self.panel
+        bench = self.directory / "bench.csv"
+        for content, error in (
+            ("time_s,temp_c\n0,20\n1,21\n", "time_min"),
+            ("time_min,temp_c\n70,20\n71,21\n", "within the run"),
+        ):
+            with self.subTest(content=content):
+                bench.write_text(content, encoding="utf-8")
+                with patch.object(QFileDialog, "getOpenFileName", return_value=(str(bench), "")), \
+                        patch("aerostudio.prediction_panel.warn") as warned:
+                    panel.import_trace_button.click()
+                self.assertIn(error, warned.call_args.args[2])
+                self.assertFalse(panel.clear_trace_button.isEnabled())
+        bench.write_text("time_min,temp_c\n0,20\n1,21\n", encoding="utf-8")
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(bench), "")):
+            panel.import_trace_button.click()
+        self.assertTrue(panel.clear_trace_button.isEnabled())
+        with patch.object(predictions, "rerun", side_effect=ValueError("test solver failure")):
+            self.open(self.path)
+        self.assertFalse(panel.import_trace_button.isEnabled() or panel.clear_trace_button.isEnabled())
+        self.assertIsNone(panel.history_chart.median)
+        self.assertIn("test solver failure", panel.reproduction.text())
+
     def test_edited_record_opens_read_only_and_does_not_reproduce(self):
         data = json.loads(self.path.read_text(encoding="utf-8"))
         data["prediction"]["outcomes"]["time_to_empty_min"]["p50"] += 1
@@ -355,6 +411,8 @@ class PredictionPanelTests(PanelTestCase):
         QThreadPool.globalInstance().waitForDone()
         self.app.processEvents()
         self.assertIn("other.json", self.panel.summary.text())
+        self.assertFalse(self.panel.import_trace_button.isEnabled())
+        self.assertIsNone(self.panel.history_chart.median)
         self.assertEqual(self.panel.reproduction.text(),
                          f"Not re-run: Ensemble method version {uncertainty.ENSEMBLE_VERSION} → "
                          f"{uncertainty.ENSEMBLE_VERSION + 1}. The prediction is shown as recorded.")
@@ -365,6 +423,7 @@ class PredictionPanelTests(PanelTestCase):
         self.open(make_record(self.directory / "no-battery.json", project))
         rows = self.panel.outcomes.model().rows
         self.assertEqual(rows[0], ("Time to empty (min)", "—", "—", "—", "0 of 64"))
+        self.assertEqual(self.panel.history_channel.findData("soc_pct"), -1)
 
         def offered(dialog):
             self.assertEqual([dialog.outcome.itemData(index) for index in range(dialog.outcome.count())],
