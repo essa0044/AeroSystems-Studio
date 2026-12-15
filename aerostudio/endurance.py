@@ -10,6 +10,7 @@ import csv
 import hashlib
 import io
 import re
+from pathlib import Path
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from math import isfinite, pi, sqrt
@@ -207,6 +208,82 @@ class PropellerTable:
         return f"{self.name}, SHA-256 {self.sha256[:12]}…, J {lo:.2f}–{hi:.2f}"
 
 
+APC_SWEEPS = {
+    3026: "apce_12x8_0622od_3026.txt",
+    6024: "apce_12x8_0628od_6024.txt",
+}
+APC_SOURCE_URL = "https://m-selig.ae.illinois.edu/props/volume-4/propDB-volume-4.html"
+
+
+@dataclass(frozen=True)
+class ApcPropeller:
+    """Two measured 12×8 sweeps with interpolation bounded in J and shaft speed."""
+
+    low: PropellerTable
+    high: PropellerTable
+    name = "UIUC APC Thin Electric 12×8"
+    basis = "measured"
+    diameter_m = 0.3048
+    speed_range_rpm = tuple(APC_SWEEPS)
+
+    @property
+    def advance_ratio_range(self):
+        return (max(self.low.advance_ratio_range[0], self.high.advance_ratio_range[0]),
+                min(self.low.advance_ratio_range[1], self.high.advance_ratio_range[1]))
+
+    @property
+    def sha256(self):
+        return hashlib.sha256(f"{self.low.sha256}\n{self.high.sha256}\n".encode("ascii")).hexdigest()
+
+    @property
+    def label(self):
+        low, high = self.speed_range_rpm
+        lo, hi = self.advance_ratio_range
+        return (f"{self.name}, {low}–{high} rpm, J {lo:.3f}–{hi:.3f}; "
+                f"UIUC Vol. 4, profile SHA-256 {self.sha256[:12]}…")
+
+    def bracket(self, speed_m_s, diameter_m):
+        if abs(diameter_m - self.diameter_m) > 1e-8:
+            raise Refused("The measured APC reference requires its 0.3048 m diameter.", outside=True)
+        rpm_factor = 60 * speed_m_s / diameter_m
+        rpm_low, rpm_high = self.speed_range_rpm
+        lo, hi = self.advance_ratio_range
+        lo, hi = max(lo, rpm_factor / rpm_high), min(hi, rpm_factor / rpm_low)
+        if lo >= hi:
+            raise Refused(f"At {speed_m_s:.1f} m/s there is no overlap with the measured APC "
+                          "advance-ratio and shaft-speed range.", outside=True)
+        knots = sorted({lo, hi, *(j for j in (*self.low.knots(), *self.high.knots()) if lo < j < hi)})
+
+        def coefficients(j):
+            weight = (rpm_factor / j - rpm_low) / (rpm_high - rpm_low)
+            weight = min(1.0, max(0.0, weight))  # endpoint roundoff only
+            return tuple(a + weight * (b - a)
+                         for a, b in zip(self.low.coefficients(j), self.high.coefficients(j)))
+
+        return knots, coefficients
+
+
+def _apc_sweep(rpm):
+    name = APC_SWEEPS[rpm]
+    path = Path(__file__).with_name("data") / "uiuc_apc" / name
+    return read_uiuc_propeller(path.read_bytes(), name)
+
+
+def apc_reference_propeller() -> ApcPropeller:
+    return ApcPropeller(*(_apc_sweep(rpm) for rpm in APC_SWEEPS))
+
+
+def apc_holdout(rpm, row):
+    """Signed CT and CP errors when an interior row is withheld from its own sweep."""
+    data = _apc_sweep(rpm)
+    if not 0 < row < len(data.advance_ratio) - 1:
+        raise ValueError("An APC holdout must be an interior data row.")
+    j = data.advance_ratio
+    fraction = (j[row] - j[row - 1]) / (j[row + 1] - j[row - 1])
+    return tuple(values[row - 1] + fraction * (values[row + 1] - values[row - 1]) - values[row]
+                 for values in (data.thrust_coefficient, data.power_coefficient))
+
+
 def read_uiuc_propeller(raw: bytes, name: str) -> PropellerTable:
     """A propeller table in the UIUC Propeller Data Site's layout: whitespace columns J CT CP eta under a header.
 
@@ -278,22 +355,28 @@ def propeller_point(propeller, thrust_n, speed_m_s, diameter_m, density_kg_m3) -
     if not all(isfinite(x) and x > 0 for x in (thrust_n, speed_m_s, diameter_m, density_kg_m3)):
         raise ValueError("Thrust, airspeed, diameter and air density must be positive finite values.")
     scale = density_kg_m3 * speed_m_s**2 * diameter_m**2
+    if isinstance(propeller, ApcPropeller):
+        knots, coefficients = propeller.bracket(speed_m_s, diameter_m)
+    else:
+        knots, coefficients = sorted(propeller.knots()), propeller.coefficients
 
     def excess(j):  # thrust at advance ratio j over the thrust needed, minus one
-        return scale * propeller.coefficients(j)[0] / j**2 / thrust_n - 1 if j > 0 else float("inf")
+        return scale * coefficients(j)[0] / j**2 / thrust_n - 1 if j > 0 else float("inf")
 
     def thrust_at(j):
         return (excess(j) + 1) * thrust_n
 
-    knots = sorted(propeller.knots())
     values = [excess(j) for j in knots]
     lo, hi = knots[0], knots[-1]
+    bracket = next(((knots[k - 1], knots[k]) for k in range(len(knots) - 1, 0, -1)
+                    if values[k - 1] >= 0 >= values[k]), None)
+    if isinstance(propeller, ApcPropeller) and (values[-1] > 0 or bracket is None):
+        raise Refused(f"At {speed_m_s:.1f} m/s the required {thrust_n:.2f} N has no operating point "
+                      "inside the joint APC advance-ratio and shaft-speed range.", outside=True)
     if values[-1] > 0:
         raise Refused(f"At {speed_m_s:.1f} m/s, {thrust_n:.2f} N of thrust needs an advance ratio above the "
                       f"propeller data's highest, J {hi:.2f}, where it gives {thrust_at(hi):.2f} N. The data are "
                       f"not extrapolated.", outside=True)
-    bracket = next(((knots[k - 1], knots[k]) for k in range(len(knots) - 1, 0, -1)
-                    if values[k - 1] >= 0 >= values[k]), None)
     if bracket is None:
         given = "" if lo == 0 else f", where it gives {thrust_at(lo):.2f} N"
         raise Refused(f"At {speed_m_s:.1f} m/s, {thrust_n:.2f} N of thrust needs an advance ratio below the "
@@ -308,7 +391,7 @@ def propeller_point(propeller, thrust_n, speed_m_s, diameter_m, density_kg_m3) -
         else:
             b = middle
     j = (a + b) / 2
-    ct, cp = propeller.coefficients(j)
+    ct, cp = coefficients(j)
     efficiency, limit = j * ct / cp, ideal_efficiency(ct, j)
     if efficiency > limit:
         raise Refused(f"At {speed_m_s:.1f} m/s the propeller efficiency {efficiency:.3f} exceeds the momentum-theory "
@@ -645,7 +728,7 @@ class EnduranceCase:
     wing: aero.WingCase = aero.WingCase()  # its speed, angle and mode are ignored
     section_polar: object = None  # an imported polar_import.ImportedPolar as the section data; None: the tunnel runs
     parasite_drag_area_m2: float = PARASITE_DRAG_AREA_M2
-    propeller: PropellerTable | GenericPropeller | None = None  # None: the assumed generic propeller
+    propeller: PropellerTable | ApcPropeller | GenericPropeller | None = None
     propeller_diameter_m: float = PROPELLER_DIAMETER_M
     motor_kv_rpm_per_v: float = MOTOR_KV_RPM_PER_V
     motor_no_load_current_a: float = MOTOR_NO_LOAD_CURRENT_A
@@ -843,6 +926,7 @@ def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
     wing, polar, fit = case.wing, case.section_polar, case.motor_fit
     kv, no_load, resistance = motor_constants(case)
     static = isinstance(propeller, GenericPropeller)
+    apc = propeller if isinstance(propeller, ApcPropeller) else None
     conditions = {
         "altitude_m": wing.altitude_m, "chord_m": wing.chord_m, "area_m2": wing.area_m2, "mass_kg": wing.mass_kg,
         "span_efficiency_fraction": wing.span_efficiency, "parasite_drag_area_m2": case.parasite_drag_area_m2,
@@ -867,6 +951,15 @@ def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
         "section_polar_reynolds": "" if polar is None else polar.reynolds,
         "studio_version": __version__,
     }
+    if apc is not None:
+        conditions.update(
+            propeller_source_url=APC_SOURCE_URL,
+            propeller_low_sweep_file=apc.low.name, propeller_high_sweep_file=apc.high.name,
+            propeller_low_sweep_sha256=apc.low.sha256, propeller_high_sweep_sha256=apc.high.sha256,
+            propeller_min_rpm=apc.speed_range_rpm[0], propeller_max_rpm=apc.speed_range_rpm[1],
+            propeller_min_j_fraction=apc.advance_ratio_range[0],
+            propeller_max_j_fraction=apc.advance_ratio_range[1],
+        )
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer)
     writer.writerow(["airspeed_m_s", "status", "refusal", *map(column, UNITS),

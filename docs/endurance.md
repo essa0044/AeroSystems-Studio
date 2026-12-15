@@ -8,7 +8,7 @@ Every step is labelled **measured**, **model** or **assumed**, so you can see wh
 
 The card reads the wing study's **Geopotential altitude**, **Wing chord**, **Wing planform area**, **Supported mass** and **Span efficiency**. The study's own airspeed, angle and mode do not affect the card, because the chain sets its own airspeed and solves for level lift. Changing the card does not change the wing study's results.
 
-The card's own inputs are the parasite drag area, the propeller, its diameter, the motor's Kv, no-load current and resistance, the controller efficiency, the cells in series and in parallel, and the bay conductance. **Propeller** offers the assumed generic propeller and every table loaded with **Load UIUC propeller file…**. The note under it shows the propeller's formula, or the file name, the start of its SHA-256 and its advance-ratio range.
+The card's own inputs are the parasite drag area, the propeller, its diameter, the motor's Kv, no-load current and resistance, the controller efficiency, the cells in series and in parallel, and the bay conductance. **Propeller** starts with the measured UIUC APC Thin Electric 12×8 and offers the assumed generic propeller and every table loaded with **Load UIUC propeller file…**. The note under it shows the propeller's formula, or the file name, the start of its SHA-256 and its advance-ratio range.
 
 The card follows the wing study's **Section data**. When an imported XFOIL or XFLR5 polar is chosen there, the chain's profile drag comes from that polar instead of the tunnel runs ([E387 wing study guide](aerodynamics-data.md#imported-polar-as-the-section-data)).
 
@@ -41,7 +41,7 @@ Symbols: V true airspeed (m/s), ρ air density (kg/m³), q dynamic pressure (Pa)
    - With n = V / (J D), the thrust balance reads ρ V² D² C_T(J) / J² = T. It is bracketed between the propeller's knots and bisected. Where a table has several roots, the chain takes the highest J, which is the lowest rpm.
    - A thrust that needs J outside the propeller's range is refused.
    - Propeller speed is 60 n (rpm), torque is Q = P_s / (2π n) (N·m), and the propeller efficiency is η_p = J C_T / C_P = T V / P_s.
-   - **Momentum-theory limit.** No propeller is more efficient than an actuator disk of the same diameter giving the same thrust at the same speed (Rankine–Froude momentum theory): η_i = 2 / (1 + √(1 + T_c)), with the thrust loading T_c = T / (q π D² / 4) = 8 C_T / (π J²). A point with η_p > η_i is refused for every propeller, generic, scaled or loaded, because the propeller model is not physical there. It is a refusal of the model, not of the data's range, so it is not marked outside. The default sweep reaches at most 0.81 η_i, and the fitted example below 0.75 η_i, both at 11.5 m/s.
+   - **Momentum-theory limit.** No propeller is more efficient than an actuator disk of the same diameter giving the same thrust at the same speed (Rankine–Froude momentum theory): η_i = 2 / (1 + √(1 + T_c)), with the thrust loading T_c = T / (q π D² / 4) = 8 C_T / (π J²). A point with η_p > η_i is refused for every propeller, generic, scaled or loaded, because the propeller model is not physical there. It is a refusal of the model, not of the data's range, so it is not marked outside. The generic sweep reaches at most 0.81 η_i, and the fitted example below 0.75 η_i, both at 11.5 m/s.
 3. **Motor.** A first-order DC model.
    - The torque constant is K_t = 60 / (2π K_v) (N·m/A), where K_v is in rpm/V, and the shaft speed is ω = 2π n (rad/s).
    - Current I_m = Q / K_t + I_0 (A), voltage V_m = ω K_t + I_m R_m (V), input power P_m = V_m I_m (W), and efficiency η_m = Q ω / P_m.
@@ -70,7 +70,7 @@ The defaults describe the 3.5 kg, 2 m span airframe of the wing study's default 
 |---|---|---|
 | Parasite drag area | 0.006 m² | A fuselage of about 0.012 m² frontal area at a drag coefficient of about 0.25 (0.003 m²), tail surfaces of about 0.08 m² at a profile drag coefficient of about 0.012 (0.001 m²) and a fixed two-wheel gear with struts (0.002 m²). |
 | Propeller diameter | 0.30 m (12 in) | A usual size for an electric model of this mass and power. |
-| Generic propeller | C_T = 0.11 (1 − (J/0.85)²), C_P = 0.06 (1 − 0.5 (J/0.85)²), J 0.10–0.80 | A smooth curve with the shape of a fixed-pitch propeller's data: thrust falls to zero at J 0.85, and the efficiency peaks at 0.742 near J 0.56. Across its range it stays below the momentum-theory limit, at most 0.84 of it. The range leaves out static thrust and the approach to zero thrust, where a quadratic is least like real propellers. No UIUC propeller data are bundled, so this is the default. |
+| Generic propeller | C_T = 0.11 (1 − (J/0.85)²), C_P = 0.06 (1 − 0.5 (J/0.85)²), J 0.10–0.80 | A smooth curve with the shape of a fixed-pitch propeller's data: thrust falls to zero at J 0.85, and the efficiency peaks at 0.742 near J 0.56. Across its range it stays below the momentum-theory limit, at most 0.84 of it. The range leaves out static thrust and the approach to zero thrust, where a quadratic is least like real propellers. Select this profile to reproduce the generic worked example or explore outside the APC profile’s measured range. |
 | Motor Kv | 700 rpm/V | It puts the motor voltage near half the pack voltage at cruise (duty 0.49 to 0.57 from 11.5 to 15 m/s), which leaves room to climb. |
 | Motor no-load current | 0.6 A | The order of magnitude for an outrunner of a few hundred watts. |
 | Motor resistance | 0.10 Ω | Same class of motor. It gives a motor efficiency of 0.81 to 0.82 at cruise. |
@@ -104,7 +104,13 @@ Not measured:
 
 No part of the chain has been compared with a flight.
 
-The repository's validation source intake contains measured UIUC APC 12×6 and 12×8 tables with permission to share them with citation. These tables stay outside the installed runtime dataset. You can load a measured table in the UIUC layout:
+Choose **UIUC APC Thin Electric 12×8** under **Propeller** to use the bundled 3026 and 6024 rpm wind-tunnel sweeps. This fixes the diameter at the nominal 12 in (0.3048 m). The database defines coefficients using the test specimen’s true diameter. Studio uses the nominal diameter as a dimensional assumption.
+
+The solver interpolates C_T and C_P linearly in J within each sweep and then linearly in rpm between the two runs. It brackets thrust balance only where both runs cover J (0.333772–0.789003) and shaft speed is within 3026–6024 rpm. The CSV includes both original filenames and SHA-256 hashes, the profile fingerprint, bounds and source. The registry checks a withheld interior row from each sweep. A separate 3997 rpm source-intake sweep checks interpolation between runs. Across its nine rows inside the shared bounds, RMSE is 0.00309 for C_T and 0.00173 for C_P. These are propeller coefficient checks. [UIUC Propeller Database, Volume 4](https://m-selig.ae.illinois.edu/props/volume-4/propDB-volume-4.html) · [Data and holdout checks](datasets.md) · [Reuse terms](third-party-notices.md#propeller-performance-data)
+
+With the reference wing and battery, the measured option flies 11.5–20.5 m/s, gives 88.3 min at 15.0 m/s and reaches 114.6 min at 11.5 m/s and 80.7 km at 14.0 m/s. This is the desktop startup preset. The generic option and existing Python callers using `EnduranceCase()` retain the original 11.5–21.5 m/s envelope. The measured preset refuses the top two generic speeds because their operating points are outside the joint RPM and J range.
+
+You can also load a single measured table in the UIUC layout:
 
 - a header line `J CT CP eta`, then one row per advance ratio in whitespace-separated columns;
 - blank lines and lines starting with `#` are skipped;
@@ -116,9 +122,9 @@ A refusal names the file and line. The card records the table's SHA-256 in each 
 
 `examples/propellers/synthetic-12x8-uiuc-format.txt` is a synthetic table in that layout, written to try the reader. It is not UIUC data and was not measured. Studio labels any loaded table measured, so load only measured data for an evidence-graded result.
 
-## Worked example: the default case
+## Worked example: the generic comparison
 
-The wing is at sea level: 0.20 m chord, 0.40 m², 3.50 kg and span efficiency 0.85, so AR is 10. The card defaults to the generic propeller of 0.30 m, a 700 rpm/V motor with 0.6 A and 0.10 Ω, a 0.95 controller, 4S3P and 0.5 W/K. The chain at 15 m/s:
+The wing is at sea level: 0.20 m chord, 0.40 m², 3.50 kg and span efficiency 0.85, so AR is 10. For this comparison, select **Assumed generic propeller** and use a diameter of 0.30 m, a 700 rpm/V motor with 0.6 A and 0.10 Ω, a 0.95 controller, 4S3P and 0.5 W/K. The chain at 15 m/s:
 
 | Step | Value | Basis |
 |---|---|---|
@@ -153,7 +159,7 @@ The sweep evaluates 11.5 to 21.5 m/s. At 11.0 m/s the root section would need a 
 
 ## Worked example: an imported polar
 
-Import the XFOIL sample `examples/design-tools/e387-xfoil-polar-sample.txt` (Re 200,000) in the wing study and choose **Imported polar (computed)** under **Section data**. The default case at 15 m/s has Re 205,378, 2.7 % from the polar's. Its profile drag is 0.5656 N, labelled model, against the tunnel data's 0.7015 N, so the pack lasts 83.5 min and covers 75.1 km, against 79.7 min and 71.8 km.
+Select **Assumed generic propeller** for these reference results. Import the XFOIL sample `examples/design-tools/e387-xfoil-polar-sample.txt` (Re 200,000) in the wing study and choose **Imported polar (computed)** under **Section data**. The default case at 15 m/s has Re 205,378, 2.7 % from the polar's. Its profile drag is 0.5656 N, labelled model, against the tunnel data's 0.7015 N, so the pack lasts 83.5 min and covers 75.1 km, against 79.7 min and 71.8 km.
 
 The sweep evaluates only 13.5 to 16.0 m/s, where the chord Reynolds number is within 10 % of 200,000; the refused speeds name both numbers. The best endurance is 99.6 min and the best range 80.7 km, both at 13.5 m/s, the slowest speed evaluated; the tunnel data give 92.8 min and 75.1 km there. The sample is synthetic, not XFOIL output, so these numbers show the method only.
 
@@ -201,7 +207,7 @@ The equations, with ω = 2π rpm / 60 (rad/s) and n = rpm / 60 (rev/s):
 
 The 19 rows span 3.02–28.47 A and 2,083–7,278 rpm. The RMS residuals are 0.010 V and 0.172 A for the motor, and 0.033 N and 0.0022 N·m for the propeller. The current residual is mostly the torque noise: 0.002 N·m over K_t 0.01251 N·m/A is 0.16 A. The test requires K_v within 1 %, R_m within 10 %, I_0 within 0.15 A, and CT0 and CP0 within 1 %.
 
-In the default case at 15 m/s, the fitted motor and the scaled propeller need 9.625 A at 5,186 rpm, inside the fitted range. The sample's CT0 / CP0 is 2.30, against the generic 1.83, so the scaled propeller has the lower pitch: J0 is 0.679, its range J 0.08–0.64, and its efficiency peaks at the generic 0.742 near J 0.45. At 15 m/s it runs at J 0.578, past that peak, so its efficiency is 0.570 against the generic 0.677. With the controller efficiency at 1, the pack lasts 71.6 min against 79.7 min. The sweep evaluates 11.5 to 20.5 m/s with no speed outside the fitted range; above 20.5 m/s each cell would carry more than 4.0 A. The best endurance is 110.2 min at 11.5 m/s and the best range 76.0 km at 11.5 m/s, against the default case's 110.7 min and 76.7 km. Only the static point was measured: the propeller's shape stays assumed, and so do these flight numbers. The constants are synthetic, so these numbers show the method only.
+Starting with **Assumed generic propeller** at 15 m/s, the fitted motor and the scaled propeller need 9.625 A at 5,186 rpm, inside the fitted range. The sample's CT0 / CP0 is 2.30, against the generic 1.83, so the scaled propeller has the lower pitch: J0 is 0.679, its range J 0.08–0.64, and its efficiency peaks at the generic 0.742 near J 0.45. At 15 m/s it runs at J 0.578, past that peak, so its efficiency is 0.570 against the generic 0.677. With the controller efficiency at 1, the pack lasts 71.6 min against 79.7 min. The sweep evaluates 11.5 to 20.5 m/s with no speed outside the fitted range; above 20.5 m/s each cell would carry more than 4.0 A. The best endurance is 110.2 min at 11.5 m/s and the best range 76.0 km at 11.5 m/s, against the unfitted generic case's 110.7 min and 76.7 km. Only the static point was measured: the propeller's shape stays assumed, and so do these flight numbers. The constants are synthetic, so these numbers show the method only.
 
 ## Why the best-endurance speed can differ from the minimum-power speed
 
@@ -241,7 +247,7 @@ In the default case the propeller works near its best advance ratio, and both sp
 - **The wing.** It covers only what the E387 wing study supports: Reynolds numbers 59,885 to 458,992, the root section inside the lift data, Mach below 0.3 and aspect ratio 4 to 25. The study's own limits apply: a rectangular, untwisted wing with one span efficiency, and no trim or tail drag beyond the parasite area.
 - **An imported polar.** One Reynolds number, used within 10 % of it and inside its angles, never extrapolated. It is computed, so the result carries the tool's transition model and Ncrit.
 - **A thrust-stand fit.** It is static and first order, and is trusted only inside its currents and rpm; see [Thrust-stand fit](#thrust-stand-fit).
-- **The propeller.** It is used only inside its advance-ratio range and below the momentum-theory limit. The generic propeller is a shape, not a propeller. Tables are interpolated linearly in J. There are no Reynolds-number or tip-Mach corrections.
+- **The propeller.** It is used only inside its advance-ratio range and below the momentum-theory limit. The generic propeller is a shape, not a propeller. Tables are interpolated linearly in J. The bundled APC option also interpolates within its two measured shaft speeds. There are no separate Reynolds-number or tip-Mach corrections.
 - **The motor and controller.** The motor is first order: constant K_v, I_0 and R_m, with no iron losses that grow with speed and no heating of the windings. The controller has a constant efficiency, 1 with a thrust-stand fit, and its duty is checked against the pack at its cutoff.
 - **The battery.**
   - It is one cell, one run, at room temperature, measured at 1.00 A.

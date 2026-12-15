@@ -40,6 +40,8 @@ STATISTICS = {
     "cell_cutoff_error_s": "predicted minus recorded time to the 2.5 V cutoff",
     "cell_voltage_rmse_mv": "time-weighted RMS voltage error over the shared discharge interval",
     "tip_error_percent": "100 × (predicted tip deflection ÷ measured tip deflection − 1)",
+    "propeller_ct_error": "interpolated C_T minus withheld C_T",
+    "propeller_cp_error": "interpolated C_P minus withheld C_P",
     "runtime_relative_error_percent": "100 × (estimated runtime at the withheld rating's current ÷ its published "
                                       "duration − 1)",
 }
@@ -118,8 +120,16 @@ def _cantilever_tip(held_out_check, inputs):
     return {"tip_error_percent": held_out_check().error_percent}
 
 
+def _propeller_coefficients(holdout, inputs):
+    ct, cp = holdout(inputs["rpm"], inputs["row"])
+    return {"propeller_ct_error": ct, "propeller_cp_error": cp}
+
+
 # The only code a withheld check may name, with its inputs and the statistics it gives.
 METHODS = {
+    "aerostudio.endurance.apc_holdout": Method(
+        ("rpm", "row"), ("propeller_ct_error", "propeller_cp_error"), _propeller_coefficients,
+    ),
     "aerostudio.cantilever_check.held_out_check": Method((), ("tip_error_percent",), _cantilever_tip),
     "aerostudio.battery_load_check.all_checks": Method(
         ("cell",), ("cell_cutoff_error_s", "cell_voltage_rmse_mv"), _withheld_load,

@@ -7,6 +7,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 ### Added
 
 - **Desktop vendor data import (3.2).** **Project → Import measured data…** maps Quanser QUARC MAT v4 rows or selects a TecQuipment VDAS AF300/DP32 XLSX run, reviews signal provenance, and saves measured-data JSON without changing the aircraft project. [Measured data guide](docs/measured-data.md#import-vendor-recordings-in-the-desktop-app)
+- **Measured APC endurance option (4.1).** Aerodynamics starts with two unchanged UIUC APC Thin Electric 12×8 wind-tunnel sweeps at 3026 and 6024 rpm. The chain interpolates only inside both measured bounds and exports the source hashes. The generic propeller stays selectable and remains the Python API default. The dataset checker recomputes held-out thrust and power coefficient errors. [Measured propeller worked example](docs/endurance.md)
 
 ### Fixed
 

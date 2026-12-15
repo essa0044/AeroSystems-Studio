@@ -433,6 +433,43 @@ class ChainTests(unittest.TestCase):
         self.assertAlmostEqual(flown[11.5].endurance_min / 110.67808644968798, 1, places=12)
         self.assertAlmostEqual(flown[12.0].range_km / 76.74441994626882, 1, places=12)
 
+    def test_measured_apc_reference_stays_within_both_sweeps_and_rpm_bounds(self):
+        table = endurance.apc_reference_propeller()
+        case = EnduranceCase(propeller=table, propeller_diameter_m=table.diameter_m)
+        point = chain(case, 15.0)
+        rpm = point.value("Propeller speed")
+        self.assertGreater(rpm, 3026)
+        self.assertLess(rpm, 6024)
+        self.assertEqual(point.step("Thrust coefficient").basis, "measured")
+        result = sweep(case)
+        flown = [p for p in result.points if p.chain]
+        self.assertEqual((flown[0].speed_m_s, flown[-1].speed_m_s), (11.5, 20.5))
+        self.assertEqual((result.best_endurance_speed_m_s, result.best_range_speed_m_s), (11.5, 14))
+        self.assertAlmostEqual(point.endurance_min, 88.3169558056, places=8)
+        exported = next(csv.DictReader(endurance.sweep_csv(case, result).splitlines()))
+        self.assertEqual(exported["propeller_low_sweep_sha256"], table.low.sha256)
+        self.assertEqual(exported["propeller_high_sweep_sha256"], table.high.sha256)
+        with self.assertRaisesRegex(endurance.Refused, "diameter"):
+            chain(EnduranceCase(propeller=table), 15)
+        with self.assertRaisesRegex(endurance.Refused, "shaft-speed range"):
+            chain(case, 21)
+
+    def test_external_apc_sweep_checks_the_rpm_interpolation(self):
+        path = ROOT / "validation-source-intake" / "uiuc-apc-12in" / "apce_12x8_0623od_3997.txt"
+        measured = endurance.read_uiuc_propeller(path.read_bytes(), path.name)
+        self.assertEqual(measured.sha256, "a18b101c6977b68b746dcc941bb3f101da7996f82be398b5830a35bb0d921a79")
+        table = endurance.apc_reference_propeller()
+        lo, hi = table.advance_ratio_range
+        residuals = []
+        for j in measured.knots():
+            if lo <= j <= hi:
+                speed = j * 3997 * table.diameter_m / 60
+                _, coefficients = table.bracket(speed, table.diameter_m)
+                residuals.append(np.subtract(coefficients(j), measured.coefficients(j)))
+        self.assertEqual(len(residuals), 9)
+        np.testing.assert_allclose(np.sqrt(np.mean(np.square(residuals), axis=0)),
+                                   [0.0030901148724, 0.0017282307952], rtol=0, atol=1e-12)
+
     def test_an_imported_polar_makes_the_profile_drag_a_model_step(self):
         polar = polar_import.load_polar(XFOIL_SAMPLE)
         tunnel, computed = chain(EnduranceCase(), 15.0), chain(EnduranceCase(section_polar=polar), 15.0)
@@ -504,6 +541,9 @@ class EnduranceCardTests(unittest.TestCase):
     def test_card_builds_updates_and_exports(self):
         card = self.card
         self.assertIsNotNone(card.result)
+        self.assertEqual(card.propeller_choice.currentText(), endurance.ApcPropeller.name)
+        self.assertAlmostEqual(card.chain.endurance_min, 114.6196318164, places=8)
+        self.assertIn("20.5", card.summary.text())
         self.assertEqual(card.chain_speed.value(), card.result.best_endurance_speed_m_s)
         self.assertEqual(set(self.column("Basis")), {"measured", "model", "assumed"})
         self.assertIn("Endurance", self.column("Step"))
@@ -533,6 +573,7 @@ class EnduranceCardTests(unittest.TestCase):
 
     def test_loading_a_propeller_file(self):
         card = self.card
+        card.propeller_choice.setCurrentIndex(0)
         with tempfile.TemporaryDirectory() as directory:
             broken = Path(directory) / "broken.txt"
             broken.write_bytes(HEADER + b"0.2 0.1 0.05\n")
@@ -546,6 +587,19 @@ class EnduranceCardTests(unittest.TestCase):
         self.assertEqual(card.chain.step("Advance ratio").basis, "measured")
         card.propeller_choice.setCurrentIndex(0)
         self.assertEqual(card.chain.step("Advance ratio").basis, "assumed")
+
+    def test_selecting_measured_apc_sets_its_diameter_and_restores_the_generic_setting(self):
+        card = self.card
+        card.propeller_choice.setCurrentIndex(0)
+        diameter = card.inputs["propeller_diameter_m"]
+        diameter.setValue(0.321)
+        card.propeller_choice.setCurrentText(endurance.ApcPropeller.name)
+        self.assertEqual(diameter.value(), 0.3048)
+        self.assertFalse(diameter.isEnabled())
+        self.assertEqual(card.chain.step("Thrust coefficient").basis, "measured")
+        card.propeller_choice.setCurrentIndex(0)
+        self.assertTrue(diameter.isEnabled())
+        self.assertEqual(diameter.value(), 0.321)
 
     def test_card_does_not_widen_the_page(self):
         # Relative, as for the Survey flight page: Windows styles widen every control, so no fixed width holds.
@@ -734,6 +788,7 @@ class ThrustStandCardTests(unittest.TestCase):
         self.panel.show()
         self.app.processEvents()
         self.card = self.panel.endurance
+        self.card.propeller_choice.setCurrentIndex(0)
         self.card.chain_speed.setValue(15.0)
 
     def tearDown(self):
@@ -772,7 +827,7 @@ class ThrustStandCardTests(unittest.TestCase):
         self.assertNotEqual(card.chain.endurance_min, before)
         card.clear_fit.click()
         self.assertIsNone(card.motor_fit)
-        self.assertEqual(card.propeller_choice.count(), 1)
+        self.assertEqual(card.propeller_choice.count(), 2)
         self.assertTrue(card.inputs["motor_kv_rpm_per_v"].isEnabled())
         self.assertEqual(card.inputs["motor_kv_rpm_per_v"].value(), 700)
         self.assertTrue(controller.isEnabled())

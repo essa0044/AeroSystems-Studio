@@ -25,7 +25,7 @@ FITTED_CONTROLLER_TIP = ("Disabled while a thrust-stand fit is loaded: the stand
 FIELDS = (
     ("parasite_drag_area_m2", "Parasite drag area", 0, .1, 4, .001, " m²",
      "Assumed drag area of the fuselage, tail and gear: their drag is the dynamic pressure times this area."),
-    ("propeller_diameter_m", "Propeller diameter", .05, 2, 3, .01, " m",
+    ("propeller_diameter_m", "Propeller diameter", .05, 2, 4, .01, " m",
      "Propeller diameter D: thrust is ρ n² D⁴ CT and shaft power ρ n³ D⁵ CP."),
     ("motor_kv_rpm_per_v", "Motor Kv", 10, 5000, 0, 10, " rpm/V", "Assumed motor speed constant."),
     ("motor_no_load_current_a", "Motor no-load current", 0, 20, 2, .05, " A",
@@ -248,6 +248,7 @@ class EnduranceCard(QWidget):
         self.section_polar = None  # the wing study's imported polar when its Section data chooses it
         self.result = self.chain = None
         self.propellers = [None]  # one per propeller_choice item; None is the assumed generic propeller
+        self.unlocked_diameter = None
         self.motor_fit = None      # an endurance.ThrustStandFit in place of the assumed motor
         self.assumed_motor = None  # the assumed Kv, I0 and Rm a fit replaced, which Clear fit restores
         self.inputs = {}
@@ -273,6 +274,14 @@ class EnduranceCard(QWidget):
         self.propeller_choice = QComboBox()
         self.propeller_choice.addItem(endurance.GENERIC_PROPELLER.name)
         self.propeller_choice.setItemData(0, endurance.GENERIC_PROPELLER.label, Qt.ToolTipRole)
+        try:
+            measured = endurance.apc_reference_propeller()
+        except (OSError, ValueError):
+            measured = None
+        if measured is not None:
+            self.propellers.append(measured)
+            self.propeller_choice.addItem(measured.name)
+            self.propeller_choice.setItemData(1, measured.label, Qt.ToolTipRole)
         self.propeller_choice.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.propeller_choice.setMinimumContentsLength(14)  # a long file name must not widen the page
         self.propeller_choice.setAccessibleName("Propeller")
@@ -360,10 +369,28 @@ class EnduranceCard(QWidget):
         layout.addWidget(self.table)
         for spin in self.inputs.values():
             spin.valueChanged.connect(self.update_sweep)
-        self.propeller_choice.currentIndexChanged.connect(self.update_sweep)
+        self.propeller_choice.currentIndexChanged.connect(self.change_propeller)
         self.chain_speed.valueChanged.connect(self.update_chain)
-        self.update_sweep()
+        if measured is None:
+            self.update_sweep()
+        else:
+            self.propeller_choice.setCurrentIndex(1)
         self.show_best()
+
+    def change_propeller(self):
+        diameter = self.inputs["propeller_diameter_m"]
+        propeller = self.propellers[self.propeller_choice.currentIndex()]
+        with QSignalBlocker(diameter):
+            if isinstance(propeller, endurance.ApcPropeller):
+                if self.unlocked_diameter is None:
+                    self.unlocked_diameter = diameter.value()
+                diameter.setValue(propeller.diameter_m)
+                diameter.setEnabled(False)
+            elif self.unlocked_diameter is not None:
+                diameter.setValue(getattr(propeller, "stand_diameter_m", None) or self.unlocked_diameter)
+                self.unlocked_diameter = None
+                diameter.setEnabled(True)
+        self.update_sweep()
 
     def case(self):
         return endurance.EnduranceCase(wing=self.wing, section_polar=self.section_polar, motor_fit=self.motor_fit,
@@ -397,8 +424,11 @@ class EnduranceCard(QWidget):
         propeller = self.propellers[self.propeller_choice.currentIndex()] or endurance.GENERIC_PROPELLER
         self.propeller_note.setText(propeller.label + (
             ". Its shape stays assumed: only the static point was measured." if getattr(propeller, "static_point", "")
-            else ". No propeller data are bundled: load a table in the UIUC format to make this step measured."
-            if propeller.basis == "assumed" else ". Studio labels any loaded table measured, so load measured data."))
+            else ". Choose the APC reference or load a measured UIUC-format table."
+            if propeller.basis == "assumed"
+            else ". Interpolated in advance ratio and rpm at the measured 0.3048 m diameter."
+            if isinstance(propeller, endurance.ApcPropeller)
+            else ". Studio labels any loaded table measured, so load measured data."))
         self.update_chain()
 
     def update_chain(self, *_):
@@ -497,7 +527,8 @@ class EnduranceCard(QWidget):
             self.inputs[name].setEnabled(False)
         self.inputs["controller_efficiency"].setToolTip(FITTED_CONTROLLER_TIP)
         propeller, index = fit.propeller(), self._scaled_index()
-        table = isinstance(self.propellers[self.propeller_choice.currentIndex()], endurance.PropellerTable)
+        table = isinstance(self.propellers[self.propeller_choice.currentIndex()],
+                           (endurance.PropellerTable, endurance.ApcPropeller))
         with QSignalBlocker(self.propeller_choice):
             if index is None:
                 self.propellers.append(propeller)

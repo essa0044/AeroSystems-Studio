@@ -28,7 +28,7 @@ The two transcribed P-orientation load cases and dimensions are from Tables 1–
 
 ## Propeller performance data
 
-The measured APC 12×6 and 12×8 tables in the repository's [source intake](https://github.com/essa0044/AeroSystems-Studio/blob/main/validation-source-intake/README.md#uiuc-apc-thin-electric-12x6-and-12x8-propeller-tables) are from the UIUC Propeller Database. The authors granted Essa Ahmad permission in December 2026 on condition that the database is cited.
+The bundled 3026 and 6024 rpm APC Thin Electric 12×8 sweeps and the additional APC 12×6 and 12×8 tables in the repository’s [source intake](https://github.com/essa0044/AeroSystems-Studio/blob/main/validation-source-intake/README.md#uiuc-apc-thin-electric-12x6-and-12x8-propeller-tables) are from the UIUC Propeller Database. The authors granted Essa Ahmad permission in December 2026 on condition that the database is cited.
 
 J.B. Brandt, R.W. Deters, G.K. Ananda, O.D. Dantsker and M.S. Selig, *UIUC Propeller Database*, Vols 1–4, University of Illinois at Urbana-Champaign, Department of Aerospace Engineering, retrieved December 2026 from https://m-selig.ae.illinois.edu/props/propDB.html.
 

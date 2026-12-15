@@ -536,6 +536,107 @@
           "precision": 0.01
         }
       ]
+    },
+    {
+      "id": "uiuc-apc-12x8",
+      "title": "UIUC APC Thin Electric 12×8 propeller sweeps",
+      "subject": "APC Thin Electric 12×8 propeller, Volume 4 wind-tunnel runs",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "aerostudio/data/uiuc_apc/apce_12x8_0622od_3026.txt",
+          "sha256": "5f8003ed39cb06c5af737a62c3c3f2e1eed111f04d76fb316d6d297fc3e7b9c3",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/uiuc_apc/apce_12x8_0628od_6024.txt",
+          "sha256": "8d00aec2c0da3e2656d4184d0b9b7a9c1ee4a81f8ca08ea0a3f516de5313b089",
+          "role": "data"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://m-selig.ae.illinois.edu/props/volume-4/propDB-volume-4.html",
+          "https://doi.org/10.2514/6.2022-4020"
+        ],
+        "citation": "UIUC Propeller Database, Vol. 4, wind-tunnel sweeps at 3026 and 6024 rpm; O.D. Dantsker, M. Caccamo, R.W. Deters and M.S. Selig, AIAA Paper 2022-4020."
+      },
+      "terms": {
+        "summary": "Permission from the authors to distribute with UIUC Propeller Database citation",
+        "notice": "docs/third-party-notices.md#propeller-performance-data"
+      },
+      "quantities": [
+        {
+          "name": "advance ratio J",
+          "unit": "1"
+        },
+        {
+          "name": "thrust coefficient C_T",
+          "unit": "1"
+        },
+        {
+          "name": "power coefficient C_P",
+          "unit": "1"
+        },
+        {
+          "name": "efficiency eta",
+          "unit": "1"
+        }
+      ],
+      "workspaces": [
+        "Aerodynamics"
+      ],
+      "range": "3026 rpm: J 0.150071–0.789003; 6024 rpm: J 0.333772–0.792405. Studio interpolates within their common J 0.333772–0.789003 and 3026–6024 rpm, using the nominal 0.3048 m diameter. No extrapolation.",
+      "withheld": [
+        {
+          "condition": "3026 rpm, J 0.427343: interpolate from the adjacent rows in the same measured sweep",
+          "function": "aerostudio.endurance.apc_holdout",
+          "inputs": {
+            "rpm": 3026,
+            "row": 7
+          },
+          "statistic": "propeller_ct_error",
+          "error": 3e-05,
+          "unit": "1",
+          "precision": 1e-06
+        },
+        {
+          "condition": "3026 rpm, J 0.427343: interpolate from the adjacent rows in the same measured sweep",
+          "function": "aerostudio.endurance.apc_holdout",
+          "inputs": {
+            "rpm": 3026,
+            "row": 7
+          },
+          "statistic": "propeller_cp_error",
+          "error": -0.000209,
+          "unit": "1",
+          "precision": 1e-06
+        },
+        {
+          "condition": "6024 rpm, J 0.474602: interpolate from the adjacent rows in the same measured sweep",
+          "function": "aerostudio.endurance.apc_holdout",
+          "inputs": {
+            "rpm": 6024,
+            "row": 7
+          },
+          "statistic": "propeller_ct_error",
+          "error": -0.00031,
+          "unit": "1",
+          "precision": 1e-06
+        },
+        {
+          "condition": "6024 rpm, J 0.474602: interpolate from the adjacent rows in the same measured sweep",
+          "function": "aerostudio.endurance.apc_holdout",
+          "inputs": {
+            "rpm": 6024,
+            "row": 7
+          },
+          "statistic": "propeller_cp_error",
+          "error": -0.000249,
+          "unit": "1",
+          "precision": 1e-06
+        }
+      ]
     }
   ]
 }

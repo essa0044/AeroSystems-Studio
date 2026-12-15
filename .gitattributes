@@ -13,4 +13,5 @@ aerostudio/data/poplar/* -text
 aerostudio/data/poplar/LICENSE.txt binary
 aerostudio/data/measured-battery-reference.csv text eol=lf
 validation-source-intake/uiuc-apc-12in/* binary
+aerostudio/data/uiuc_apc/* binary
 validation-source-intake/uiuc-sd7037d/* binary
