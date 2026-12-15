@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 3.2 QUARC MAT v4 hardware import and VDAS export research | `dot-imports` | `main` | `aerostudio/quarc_import.py`, measured import dispatch, tests and measured-data guide | in progress | 2026-12-15 |
 | 4.1 measured UIUC APC propeller reference and withheld checks | `sol-terra-validation` | `main` | endurance and Aerodynamics panel propeller data, registry, matching tests and guides | in progress | 2026-12-15 |
 | 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
 
@@ -43,12 +42,13 @@ These are the review findings and gaps that do not overlap the active claims, in
 - **Before a paid release:** a lawyer drafts the commercial licence that replaces the all-rights-reserved LICENSE and reviews the LGPL obligations of the Windows build. Get a contributor agreement from anyone else who commits.
 - **Needs a Windows machine:** complete the 1.7 clean-machine walkthrough with a new user. The extracted ZIP has been verified locally.
 - **Measured comparisons:** [datasets](../datasets.md) lists the workspaces that still have none and the data each needs.
-- **Data that needs you:** share representative TecQuipment VDAS and Quanser exports for 3.2 and record a controlled repeat on the owner’s bench. AGM pack validation still needs recordings with matched chemistry, load, cutoff and temperature. A real flight log with reviewed terms and enough aircraft, loading and weather metadata is still needed for a scored survey comparison. The runtime registry already includes SA7035, four multi-load DMEGC cells and a poplar cantilever holdout. The separate source intake includes external bench and cantilever measurements, a flight track and the permitted UIUC APC tables. [Dataset guide](../datasets.md) · [Source intake](../../validation-source-intake/README.md)
+- **Data that needs you:** a controlled bench repeat remains open. Broader vendor import support needs public examples beyond the verified QUARC MAT v4 and VDAS AF300 XLSX layouts. AGM pack validation still needs recordings with matched chemistry, load, cutoff and temperature. A real flight log with reviewed terms and enough aircraft, loading and weather metadata is still needed for a scored survey comparison. The runtime registry already includes SA7035, four multi-load DMEGC cells and a poplar cantilever holdout. The separate source intake includes external bench and cantilever measurements, a flight track and the permitted UIUC APC tables. [Dataset guide](../datasets.md) · [Source intake](../../validation-source-intake/README.md)
 
 ## Done
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 3.2 added scoped QUARC MAT v4 and VDAS AF300/DP32 XLSX readers. Verified four public QUARC runs and five series in two VDAS exports without redistributing originals. 867-test Linux suite completed (five skipped). Other vendor layouts and desktop controls remain out of scope. | `dot-imports` | 9df7dbb | 2026-12-15 |
 | 3.2 public Quanser QUBE-Servo regression: raw unitless CSV rejected; unit-annotated 128 measured rows import and round-trip with measured vs commanded angles. Native QUARC and VDAS remain pending. | `dot-imports` | 8460ad2, 9a20827 | 2026-12-15 |
 | 4.3 recognized XFLR5 and flow5 operating-point exports now explain missing reference data without replacing the active neutral point; 859-test desktop suite completed on Linux (5 skips). Standalone stability import remains unsupported for these layouts. | `dot-imports` | c21c781 | 2026-12-15 |
 | 1.7 v0.4.0 Windows candidate: [CI](https://github.com/essa0044/AeroSystems-Studio/actions/runs/49582084577) and [Windows package](https://github.com/essa0044/AeroSystems-Studio/actions/runs/49582084589) passed. A separate Windows runner downloaded the ZIP, verified its SHA-256 and embedded commit, and passed the portable application smoke check without checkout or dependency setup. ZIP SHA-256: `2c112e5242ab58ad6ede932d3cece038bdd6129ef6cd6208da6b6811b9647ccb`. This is automated acceptance evidence, not the first-time collaborator walkthrough. No tag or release published. | `dot-release` | b3b8b45, 3635d6c | 2026-12-15 |
