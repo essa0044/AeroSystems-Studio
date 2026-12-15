@@ -867,3 +867,121 @@ class MissionPanelTests(unittest.TestCase):
         without_mission = narrowest()
         self.mission.show()
         self.assertLessEqual(with_log, without_mission)
+
+    # Export QGroundControl plan and SITL wind…
+
+    def export_plan(self, path):
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")) as dialog:
+            self.mission.export_plan_button.click()
+        return dialog
+
+    def in_view(self, widget):
+        """Whether a widget lies wholly inside the page's scrolled view, top to bottom."""
+        viewport = self.panel.findChild(QScrollArea).viewport()
+        top = widget.mapTo(viewport, QPoint(0, 0)).y()
+        return widget.isVisible() and 0 <= top and top + widget.height() <= viewport.height()
+
+    def test_export_plan_writes_the_plan_and_the_sitl_wind_beside_it(self):
+        m = self.mission
+        content = self.panel.findChild(QScrollArea).widget()
+        self.app.processEvents()
+        narrowest = content.minimumSizeHint().width()
+        m.set_inputs(MissionCase(), (45.0, -30.0))  # the default scenario with an anchor
+        self.assertEqual(m.export_plan_button.text(), "Export QGroundControl plan and SITL wind…")
+        self.assertTrue(m.export_plan_button.isEnabled())  # a plan is enough: no flight needed
+        self.assertIsNone(m.result)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "survey.plan"
+            dialog = self.export_plan(path)
+            self.assertEqual(dialog.call_args.args[1:], ("Export QGroundControl plan", "survey-mission.plan",
+                                                         "QGroundControl plan (*.plan)"))
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["fileType"], "Plan")
+            self.assertEqual(data["mission"]["plannedHomePosition"], [45.0, -30.0, 0.0])
+            self.assertEqual(len(data["mission"]["items"]), 2 * len(m.plan.lines))
+            wind = (Path(folder) / "survey-sitl-wind.parm").read_text(encoding="utf-8")
+            self.assertIn("\nSIM_WIND_SPD 6\n", wind)
+            self.assertIn("\nSIM_WIND_DIR 270\n", wind)
+            self.assertEqual(m.file_status.text(), "Exported survey.plan and survey-sitl-wind.parm.")
+            self.assertTrue(m.file_status.isVisible())
+            # A wind SITL cannot represent: the plan is still written, the wind file is not, and the status says why.
+            m.inputs["wind"].setCurrentText("Variable wind")
+            other = Path(folder) / "variable.plan"
+            self.export_plan(other)
+            self.assertTrue(other.exists())
+            self.assertFalse((Path(folder) / "variable-sitl-wind.parm").exists())
+            status = m.file_status.text()
+            self.assertTrue(status.startswith("Exported variable.plan. No SITL wind file was written. The Variable wind "),
+                            status)
+            self.assertIn("changes with time", status)
+            # The reason wraps under the buttons instead of widening the page.
+            self.assertTrue(m.file_status.isVisible())
+            self.app.processEvents()
+            self.assertLessEqual(content.minimumSizeHint().width(), narrowest)
+        # A plan the model refuses cannot be exported.
+        m.inputs["height_above_ground_m"].setValue(20.0)
+        m.inputs["area_width_m"].setValue(2000.0)
+        m.inputs["sidelap_percent"].setValue(80.0)
+        self.assertIsNone(m.plan)
+        self.assertFalse(m.export_plan_button.isEnabled())
+        with patch.object(QFileDialog, "getSaveFileName") as dialog:
+            m.export_plan()
+        dialog.assert_not_called()
+
+    def test_export_plan_asks_for_the_anchor_and_keeps_state_on_a_write_error(self):
+        m = self.mission
+        content = self.panel.findChild(QScrollArea).widget()
+        self.app.processEvents()
+        narrowest = content.minimumSizeHint().width()
+        self.assertIsNone(m.anchor())
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "survey.plan"
+            dialog = self.export_plan(path)
+            dialog.assert_not_called()
+            self.assertFalse(path.exists())
+            # The request sits under the anchor's fields, both scrolled into view, with the cursor in the latitude.
+            status = m.log_status.text()
+            for text in ("Set the anchor", "Anchor latitude, north +", "Anchor longitude, east +", "start-left corner",
+                         "export again"):
+                self.assertIn(text, status)
+            self.assertTrue(self.in_view(m.log_status))
+            self.assertTrue(self.in_view(m.anchor_inputs[0]))
+            focus = self.panel.focusWidget()
+            self.assertTrue(focus is m.anchor_inputs[0] or m.anchor_inputs[0].isAncestorOf(focus), focus)
+            self.app.processEvents()
+            self.assertLessEqual(content.minimumSizeHint().width(), narrowest)
+            # Once the anchor is entered the request goes and the export goes ahead; an unwritable folder is
+            # reported, and nothing is lost.
+            m.anchor_inputs[0].setValue(45.0)
+            self.assertFalse(m.log_status.isVisible())
+            m.anchor_inputs[1].setValue(-30.0)
+            m.fly_button.click()
+            plan, result, case = m.plan, m.result, m.mission_case()
+            # A cancelled dialog writes nothing and leaves the status as it was.
+            status = m.file_status.text()
+            with patch.object(QFileDialog, "getSaveFileName", return_value=("", "")):
+                m.export_plan_button.click()
+            self.assertEqual(list(Path(folder).iterdir()), [])
+            self.assertEqual(m.file_status.text(), status)
+            # An anchor at a pole: the local plane does not reach the lines, so nothing is asked for or written.
+            m.anchor_inputs[0].setValue(90.0)
+            dialog = self.export_plan(path)
+            dialog.assert_not_called()
+            self.assertTrue(m.file_status.text().startswith("Could not export the QGroundControl plan. "))
+            self.assertIn("pole", m.file_status.text())
+            m.anchor_inputs[0].setValue(45.0)
+            missing = Path(folder) / "missing" / "survey.plan"
+            self.export_plan(missing)
+            self.assertTrue(m.file_status.text().startswith("Could not export the QGroundControl plan. "),
+                            m.file_status.text())
+            self.assertFalse(missing.parent.exists())
+            self.assertIs(m.plan, plan)
+            self.assertIs(m.result, result)
+            self.assertEqual(m.mission_case(), case)
+            self.assertEqual(m.anchor(), (45.0, -30.0))
+            self.assertTrue(m.export_plan_button.isEnabled())
+            self.assertTrue(m.export_button.isEnabled())
+            self.export_plan(path)
+            self.assertEqual(m.file_status.text(), "Exported survey.plan and survey-sitl-wind.parm.")
+            self.assertTrue(path.exists())
+            self.assertTrue((Path(folder) / "survey-sitl-wind.parm").exists())

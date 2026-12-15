@@ -11,7 +11,9 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import (
+    QCoreApplication,
     QElapsedTimer,
+    QEvent,
     QIODevice,
     QPointF,
     QRectF,
@@ -65,6 +67,7 @@ from .survey import (
     settling_dwell_s,
 )
 from .measured_import import import_file
+from .mission_export import plan_json, sitl_file_name, sitl_wind_parameters
 from .survey_mission import (
     INPUT_RANGES,
     MissionCase,
@@ -949,15 +952,25 @@ class _MissionSection(QWidget):
         actions = QHBoxLayout()
         self.fly_button = button("Fly mission", self.fly, "primary")
         self.export_button = button("Export legs CSV…", self.export_legs)
+        self.export_plan_button = button("Export QGroundControl plan and SITL wind…", self.export_plan)
+        self.export_plan_button.setToolTip(
+            "Write the planned lines as a QGroundControl plan for an ArduPilot plane, and the steady wind as "
+            "ArduPilot SITL parameters in a file beside it. A planning aid, not a flight-ready mission: add a "
+            "takeoff and a landing in QGroundControl and check the altitudes against terrain and airspace.")
         actions.addWidget(self.fly_button)
         actions.addWidget(self.export_button)
         actions.addStretch(1)
         box.addLayout(actions)
+        interchange = QHBoxLayout()  # its own row: the plain name is long and must not widen the page
+        interchange.addWidget(self.export_plan_button)
+        interchange.addStretch(1)
+        box.addLayout(interchange)
         self.summary = label()
         self.summary.setWordWrap(True)
         box.addWidget(self.summary)
         self.file_status = label("", "muted")
         self.file_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.file_status.setWordWrap(True)  # an export's refusal is a sentence or two: wrap it, never widen the page
         self.file_status.hide()
         box.addWidget(self.file_status)
         self.map = _MissionMap()
@@ -1083,6 +1096,7 @@ class _MissionSection(QWidget):
         except ValueError as exc:
             self.plan = None
             self.log_button.setEnabled(False)
+            self.export_plan_button.setEnabled(False)
             self.plan_text.setText(f"This mission cannot be planned. {exc}")
             self.fly_button.setEnabled(False)
             self.summary.setText("")
@@ -1091,6 +1105,7 @@ class _MissionSection(QWidget):
         self.plan_text.setText(_plan_text(self.plan))
         self.fly_button.setEnabled(True)
         self.log_button.setEnabled(True)
+        self.export_plan_button.setEnabled(True)
         self.summary.setText("Fly mission to see the coverage, gaps, achieved sidelap and energy.")
         self.map.set_mission(self.plan)
 
@@ -1265,6 +1280,76 @@ class _MissionSection(QWidget):
             message = f"Exported {Path(name).name}."
         self.file_status.setText(message)
         self.file_status.show()
+
+    def export_plan(self):
+        """Export QGroundControl plan and SITL wind…: the planned lines as a .plan, the steady wind beside it."""
+        if self.plan is None:
+            return
+        anchor = self.anchor()
+        if anchor is None:
+            self._ask_for_anchor()
+            return
+        try:
+            plan_text = plan_json(self.plan, anchor)
+        except ValueError as exc:
+            self._file_message(f"Could not export the QGroundControl plan. {exc}")
+            return
+        try:
+            wind_text, refusal = sitl_wind_parameters(self.plan.case), None
+        except ValueError as exc:
+            wind_text, refusal = None, str(exc)
+        name, _ = QFileDialog.getSaveFileName(
+            self, "Export QGroundControl plan", "survey-mission.plan", "QGroundControl plan (*.plan)"
+        )
+        if not name:
+            return
+        error = self._write_file(name, plan_text)
+        if error is not None:
+            message = f"Could not export the QGroundControl plan. {error}"
+        elif refusal is not None:
+            message = f"Exported {Path(name).name}. No SITL wind file was written. {refusal}"
+        else:
+            wind_name = sitl_file_name(name)
+            error = self._write_file(str(wind_name), wind_text)
+            message = (f"Exported {Path(name).name}. Could not export the SITL wind file. {error}" if error is not None
+                       else f"Exported {Path(name).name} and {wind_name.name}.")
+        self._file_message(message)
+
+    def _ask_for_anchor(self):
+        """No anchor yet: say how to set one under the anchor's fields, scroll them into view and focus the latitude."""
+        self.file_status.hide()
+        self._log_message(
+            "Set the anchor to export the QGroundControl plan: enter the latitude and longitude of the area's "
+            "start-left corner in Anchor latitude, north + and Anchor longitude, east + above, or open a scenario or "
+            "a flight log that sets it. Then export again."
+        )
+        field = self.anchor_inputs[0]
+        area = self.parentWidget()
+        while area is not None and not isinstance(area, QScrollArea):
+            area = area.parentWidget()
+        if area is not None:
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)  # place the message before scrolling
+            area.ensureWidgetVisible(self.log_status)
+            area.ensureWidgetVisible(field)
+        field.setFocus(Qt.FocusReason.OtherFocusReason)
+        field.selectAll()
+
+    def _file_message(self, text):
+        self.file_status.setText(text)
+        self.file_status.show()
+
+    @staticmethod
+    def _write_file(name, text):
+        """Write a text file whole or not at all, as the other exports do: the error, or None once written."""
+        payload = text.encode("utf-8")
+        output = QSaveFile(name)
+        if (
+            not output.open(QIODevice.OpenModeFlag.WriteOnly)
+            or output.write(payload) != len(payload)
+            or not output.commit()
+        ):
+            return output.errorString()
+        return None
 
 
 def _swatch(color):

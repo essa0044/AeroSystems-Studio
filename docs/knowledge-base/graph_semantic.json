@@ -1706,6 +1706,16 @@
    "from": "concept:resource-places",
    "to": "const:aerostudio.resources.PACKAGED",
    "rel": "depends_on"
+  },
+  {
+   "from": "mod:aerostudio.mission_export",
+   "to": "item:5.x",
+   "rel": "implements"
+  },
+  {
+   "from": "doc:docs/survey-missions.md",
+   "to": "mod:aerostudio.mission_export",
+   "rel": "documents"
   }
  ]
 }

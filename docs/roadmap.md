@@ -139,7 +139,7 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 
 - **5.1 Agent-safe interface.** A headless command line and an MCP server exposing run, compare and evidence tools. Every answer carries a fingerprint and its evidence.
 - **5.2 Grounded tutor (optional).** Answers only from Studio's equations, inspector text and evidence register, cites them, and works with a local model or the user's own key.
-- **5.3 Interchange.** QGroundControl `.plan` and SITL wind and fault parameters; JSBSim aircraft export with per-coefficient provenance; FMI/FMU; SysML v2 text.
+- **5.3 Interchange.** QGroundControl `.plan` and SITL wind and fault parameters; JSBSim aircraft export with per-coefficient provenance; FMI/FMU; SysML v2 text. Done: the Survey flight workspace exports a survey mission's planned lines as a QGroundControl `.plan` for an ArduPilot fixed-wing aircraft, and its steady wind as ArduPilot SITL wind parameters, as a planning aid ([guide](survey-missions.md#export-to-qgroundcontrol-and-sitl)). Still to do: SITL fault parameters, the JSBSim aircraft export with per-coefficient provenance, FMI/FMU and SysML v2 text.
 
 ## Decisions for the owner
 
