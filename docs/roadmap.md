@@ -141,6 +141,22 @@ Branch `claude/wip-flight-turn` is superseded: its work, checked and corrected, 
 - **5.2 Grounded tutor (optional).** Answers only from Studio's equations, inspector text and evidence register, cites them, and works with a local model or the user's own key.
 - **5.3 Interchange.** Survey flight exports a QGroundControl plan and steady ArduPilot SITL wind as a planning aid. The Windows x64 DC feeder FMU implements FMI 2.0 Co-Simulation and was checked with FMPy. The SysML v2 snapshot exports saved configuration and provenance and was checked with an independent parser. Trainer flight exports the two civilian JSBSim reference trainers with the selected load and per-expression aerodynamic provenance, verified by reloading them in JSBSim. It does not generate an arbitrary new airframe from Studio geometry. SITL fault parameters remain open. [Trainer aircraft export](trainer-flight.md#export-a-jsbsim-aircraft) · [Survey exports](survey-missions.md#export-to-qgroundcontrol-and-sitl) · [Feeder FMU](fmi-export.md) · [SysML v2 export](sysml-export.md)
 
+### Phase 6 — From aerodynamics to flight test
+
+Direction set by the owner on 15 December 2026. Aerodynamics tools stop at the polar, and calculators stop at the prediction. Studio takes the next step: it carries an aerodynamic result through the propeller, motor, battery and bay temperature without asking for code, then scores the prediction against the user's own motor, battery and flight measurements. The [market study](market-study.md) describes each tool named here.
+
+**Flight power check (6.1) is implemented.** The last card of the Aerodynamics workspace reads a flight log, averages the battery's measured voltage × current over its steady, level windows and compares each airspeed with the endurance chain. The synthetic sample was made with a parasite drag area of 0.0085 m² and 5 W of avionics. At the entered 0.0060 m² the chain's bias is −12.75 W (−11.1 %), n = 4 airspeeds. The fit gives 0.0086 m² and leaves an RMSE of 0.32 W, and each airspeed predicted from a fit without it gives 0.49 W. With the 5 W left out, that withheld RMSE is 2.91 W. A real flight is still to be checked (6.5). [Flight power guide](flight-power.md)
+
+| Work | What it adds beyond existing tools | How to check it |
+| --- | --- | --- |
+| **6.1 Flight power check.** Find the steady, level stretches of a flight log and compare the battery's measured power at each airspeed with the power the endurance chain (4.1) predicts. Fit the assumed parasite drag area to the flight, and predict each airspeed from a fit that leaves it out. | eCalc predicts but never sees the flight. XFLR5, flow5 and OpenVSP end at the aerodynamic result. | A synthetic flight made with a known drag area gives that area back. With no climb the prediction equals the chain's own pack power. |
+| **6.2 Your own battery in the chain.** Fit a cell's voltage curve and resistance to two or more of the user's discharge recordings and fly the chain on them. | eCalc offers thousands of predefined batteries. Studio would use the pack on the bench, with its error at a load left out of the fit. | Predict a withheld load on a registered multi-load cell. |
+| **6.3 Whole-aircraft drag polars.** Read a VSPAERO, XFLR5 or flow5 polar of the complete aircraft as the chain's drag, with the tool, version and reference area. | Connects those tools' results to the electrical, thermal and battery models. | A polar written from the chain's own drag reproduces the chain. |
+| **6.4 Design sweeps.** Vary two of the chain's inputs, such as cells in parallel and wing area, and show endurance, range and the limit that refuses each case. | AeroSandbox and Aviary offer trade studies to people who write Python. | Every case equals the chain run on its own. |
+| **6.5 A measured flight for 6.1.** Register a public flight of a documented aircraft and report the error at a withheld airspeed. | Shows the method on a real aircraft, not only on synthetic data. | The registry recomputes the error. |
+
+6.2 to 6.5 are unclaimed on the [board](knowledge-base/BOARD.md).
+
 ## Decisions for the owner
 
 1. **Integration.** Done on 13 December 2026: `main` was fast-forwarded to e75715c, which holds Phase 1 and every earlier branch, and everyone now works from it. The owner chose to mark 4711275 with v0.3.0 as a reviewed historical version. The first release is v0.4.0 after a passing CI run and release evidence. [Release decision](next-steps.md#decisions-for-the-owner)

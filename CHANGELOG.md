@@ -6,6 +6,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Added
 
+- **Flight power check (6.1).** The Aerodynamics workspace reads a CSV, PX4 or ArduPilot flight log, finds its steady, level stretches and compares the battery's measured power at each airspeed with the endurance chain's prediction. It fits the assumed parasite drag area and predicts each airspeed from a fit without it. On the synthetic sample (0.0085 m²), with the generic propeller at 0.30 m and 5 W of avionics power, the entered 0.0060 m² gives a bias of −12.75 W, the fit 0.0086 m² and withheld airspeeds an RMSE of 0.49 W, n = 4. The comparison exports as CSV. No public flight has been checked yet. [Flight power guide](docs/flight-power.md)
 - **Desktop vendor data import (3.2).** **Project → Import measured data…** maps Quanser QUARC MAT v4 rows or selects a TecQuipment VDAS AF300/DP32 XLSX run, reviews signal provenance, and saves measured-data JSON without changing the aircraft project. [Measured data guide](docs/measured-data.md#import-vendor-recordings-in-the-desktop-app)
 - **Measured APC endurance option (4.1).** Aerodynamics starts with two unchanged UIUC APC Thin Electric 12×8 wind-tunnel sweeps at 3026 and 6024 rpm. The chain interpolates only inside both measured bounds and exports the source hashes. The generic propeller stays selectable and remains the Python API default. The dataset checker recomputes held-out thrust and power coefficient errors. [Measured propeller worked example](docs/endurance.md)
 

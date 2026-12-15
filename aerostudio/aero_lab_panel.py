@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from . import __version__, aero_lab as aero, charts, polar_import
 from .endurance_panel import EnduranceCard
+from .flight_power_panel import FlightPowerCard
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 from .theme import caption as caption_for  # the field loop below names its captions "caption"
 
@@ -341,6 +342,8 @@ class AeroLabPanel(QWidget):
         chart.addWidget(self.notes)
         self.endurance = EnduranceCard(self.case())  # roadmap 4.1; it follows the wing inputs in update_case()
         layout.addWidget(self.endurance)
+        self.flight_power = FlightPowerCard(self.endurance)  # roadmap 6.1; it follows the chain's inputs
+        layout.addWidget(self.flight_power)
         for spin in self.inputs.values():
             spin.valueChanged.connect(self.update_case)
         self.mode.currentIndexChanged.connect(self.update_case)
