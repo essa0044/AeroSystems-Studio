@@ -11,6 +11,7 @@ import io
 import re
 from dataclasses import dataclass, fields, replace
 from math import isfinite, sqrt
+from numbers import Integral, Real
 
 import numpy as np
 
@@ -18,6 +19,7 @@ from . import __version__, aero_lab as aero, endurance
 
 CHECK_VERSION = 1          # increase when the results change for the same inputs
 MAX_GAP_S = 3.0            # samples further apart than this are not joined by interpolation
+ATMOSPHERE_TOP_M = 11_000  # the highest altitude of aero_lab's standard atmosphere
 LONGEST_LOG_S = 604_800    # seven days: a longer overlap is a fault in the log's clock
 ROUNDING = 1e-9            # a value that passes its limit only by floating-point rounding is at the limit
 FIT_SLOPE_STEP_M2 = 1e-7   # the forward difference of the fit's slope
@@ -37,17 +39,23 @@ class Settings:
     avionics_power_w: float = 0.0
 
     def __post_init__(self):
-        if type(self.window_s) is not int or self.window_s < 2:
+        def number(value, kind=Real):
+            return isinstance(value, kind) and not isinstance(value, bool)
+
+        def shown(value, unit):
+            return f"{value:g} {unit}" if number(value) else repr(value)
+
+        if not number(self.window_s, Integral) or self.window_s < 2:
             raise ValueError(f"The window must be a whole number of seconds, at least 2, not {self.window_s!r}.")
         for name, value, unit in (("airspeed band", self.airspeed_band_m_s, "m/s"),
                                   ("climb limit", self.climb_limit_m_s, "m/s"),
                                   ("roll limit", self.roll_limit_deg, "deg"),
                                   ("lowest airspeed", self.lowest_airspeed_m_s, "m/s")):
-            if not (isfinite(value) and value > 0):
-                raise ValueError(f"The {name} must be a positive finite value, not {value:g} {unit}.")
-        if not (isfinite(self.avionics_power_w) and self.avionics_power_w >= 0):
-            raise ValueError(f"The avionics power must be zero or a positive finite value, not "
-                             f"{self.avionics_power_w:g} W.")
+            if not (number(value) and isfinite(value) and value > 0):
+                raise ValueError(f"The {name} must be a positive finite value, not {shown(value, unit)}.")
+        power = self.avionics_power_w
+        if not (number(power) and isfinite(power) and power >= 0):
+            raise ValueError(f"The avionics power must be zero or a positive finite value, not {shown(power, 'W')}.")
 
 
 @dataclass(frozen=True)
@@ -238,7 +246,8 @@ def one_second_cells(times, values, start_s, count):
 def true_airspeed(indicated_m_s, altitude_m):
     """V_true = V_ind sqrt(rho0 / rho(h)) in the 1976 ISA. Altitudes below 0 m count as 0 m; one above the model's
     11,000 m gives NaN, a missing cell."""
-    density = [aero.atmosphere(max(0.0, h)).density_kg_m3 if h <= 11_000 else np.nan for h in altitude_m]
+    density = [aero.atmosphere(max(0.0, h)).density_kg_m3 if h <= ATMOSPHERE_TOP_M else np.nan
+               for h in altitude_m]
     return indicated_m_s * np.sqrt(aero.atmosphere(0).density_kg_m3 / np.array(density))
 
 
@@ -269,6 +278,12 @@ def read_log(dataset, airspeed=None) -> FlightLog:
     if not choice.true:
         warnings.append(f"The airspeed {choice.name} is indicated. It was converted to true airspeed with the standard "
                         f"atmosphere's density at the logged altitude, not with the density on the day.")
+    others = [s.name for s in dataset.signals if any(s.values) and re.fullmatch(
+        f"({re.escape(used['battery voltage'].name)}|{re.escape(used['battery current'].name)})_instance_\\d+", s.name)]
+    if others:
+        warnings.append(f"The log has a second battery or battery sensor ({', '.join(others)}). The measured power is "
+                        f"{used['battery voltage'].name} x {used['battery current'].name} only. If the motor also drew "
+                        f"from another battery, the measured power is too low.")
     rolls = [s for s in _plain(dataset) if s.name == "roll_deg"] or [
         s for s in _plain(dataset) if s.unit == "deg" and s.kind != "commanded" and _contains(s.name, "roll", "bank")]
     if len(rolls) == 1:
@@ -291,6 +306,11 @@ def read_log(dataset, airspeed=None) -> FlightLog:
     cells = {what: one_second_cells(*_samples(signal), start_s, count) for what, signal in used.items()}
     power = one_second_cells(*battery_power(used["battery voltage"], used["battery current"]), start_s, count)
     speed = cells["airspeed"] if choice.true else true_airspeed(cells["airspeed"], cells["altitude"])
+    high = 0 if choice.true else int(np.sum(cells["altitude"] > ATMOSPHERE_TOP_M))
+    if high:
+        warnings.append(f"The logged altitude is above {ATMOSPHERE_TOP_M:,} m for {high:,} s of {count:,} s. The "
+                        f"standard atmosphere model ends there, so the indicated airspeed has no true airspeed and "
+                        f"those seconds are left out. Check that the altitude is in metres.")
     return FlightLog(dataset.source_name, dataset.source_sha256, dataset.importer, dataset.importer_version, choice,
                      tuple((what, signal.name, signal.kind) for what, signal in used.items()), start_s, speed,
                      cells["altitude"], cells.get("roll"), cells["battery voltage"], power, tuple(warnings))
@@ -327,7 +347,12 @@ def _scan(log, settings):
             mean_speed >= settings.lowest_airspeed_m_s - ROUNDING,
         "a mean battery power that is not positive": mean_power > 0,
     }
-    excluded = {f"missing samples, a gap of more than {MAX_GAP_S:g} s": int(np.sum(~complete))}
+    high = np.zeros(len(speed), bool)  # true_airspeed() leaves these cells out: no sample is missing from the log
+    if not log.airspeed_choice.true:
+        high = windows(log.altitude_m > ATMOSPHERE_TOP_M).any(axis=1)
+    excluded = {f"missing samples, a gap of more than {MAX_GAP_S:g} s": int(np.sum(~complete & ~high)),
+                f"an altitude above {ATMOSPHERE_TOP_M:,} m, where the standard atmosphere model ends and an indicated "
+                f"airspeed cannot be converted": int(np.sum(high))}
     excluded |= {limit: int(np.sum(complete & ~ok)) for limit, ok in passed.items()}
     steady = np.flatnonzero(complete & np.all(list(passed.values()), axis=0))
     found, at = [], 0
@@ -381,9 +406,9 @@ class _Condition:
 
 
 def _condition(case, airspeed_m_s, altitude_m, climb_m_s, voltage_v):
-    if altitude_m > 11_000:
-        raise endurance.Refused(f"The logged altitude, {altitude_m:,.0f} m, is above the 11,000 m that the standard "
-                                f"atmosphere model covers.", outside=True)
+    if altitude_m > ATMOSPHERE_TOP_M:
+        raise endurance.Refused(f"The logged altitude, {altitude_m:,.0f} m, is above the {ATMOSPHERE_TOP_M:,} m that "
+                                f"the standard atmosphere model covers.", outside=True)
     wing = replace(case.wing, altitude_m=max(0.0, altitude_m))
     solved = endurance.drag(wing, airspeed_m_s, 0.0, case.section_polar)
     return _Condition(airspeed_m_s, climb_m_s, voltage_v, solved.total_drag_n, solved.wing.q_pa,
@@ -460,16 +485,20 @@ def _fit(case, conditions, measured_w, avionics_power_w):
     def powers(area):
         return np.array([_power(case, at, area, avionics_power_w) for at in conditions])
 
-    def stopped(area, refusal):
-        return None, f"The fit stops at a drag area of {area:.4f} m² before it reaches its best value. {refusal}"
+    def stopped(area, wanted, refusal):
+        asked = "" if wanted is None else (f" The measured power asks for about {wanted:.4f} m², where the chain has no "
+                                           f"prediction.")
+        return None, (f"The fit stops at a drag area of {area:.4f} m² before it reaches its best value.{asked} "
+                      f"{refusal} Check the measured voltage and current too.")
 
     area, measured = case.parasite_drag_area_m2, np.array(measured_w)
+    beyond = None, None  # the last whole step that a refusal stopped: its drag area, and the refusal there
     predicted = powers(area)
     for _ in range(FIT_STEPS):
         try:
             slope = (powers(area + FIT_SLOPE_STEP_M2) - predicted) / FIT_SLOPE_STEP_M2
         except endurance.Refused as exc:
-            return stopped(area, exc)
+            return stopped(area, *(beyond if beyond[1] else (None, exc)))
         step = float((measured - predicted) @ slope / (slope @ slope))
         if abs(step) <= FIT_TOLERANCE_M2:
             return area, ""
@@ -478,14 +507,17 @@ def _fit(case, conditions, measured_w, avionics_power_w):
                           "drag, so another input is wrong. Check the mass, the propeller, the motor and the avionics "
                           "power.")
         step = max(step, -area)
+        whole = area + step
         while True:
             try:
                 predicted = powers(area + step)
                 break
             except endurance.Refused as exc:
+                if area + step == whole:
+                    beyond = whole, exc
                 step /= 2
                 if abs(step) <= FIT_TOLERANCE_M2:
-                    return stopped(area, exc)
+                    return stopped(area, *beyond)
         area += step
     return None, f"The fit of the drag area did not settle in {FIT_STEPS} steps."
 
@@ -520,9 +552,10 @@ def check(log: FlightLog, case: endurance.EnduranceCase, settings: Settings = Se
     if not windows:
         limit, count = max(excluded.items(), key=lambda item: item[1])
         total = log.duration_s - settings.window_s + 1
+        advice = ("Check that the altitude is in metres." if "altitude above" in limit else
+                  "Choose a shorter window or another limit, or fly longer level stretches at a constant airspeed.")
         raise ValueError(f"No steady window of {settings.window_s} s was found in the {log.duration_s:,} s searched. "
-                         f"Most windows were excluded by {limit}: {count:,} of {total:,}. Choose a shorter window or "
-                         f"another limit, or fly longer level stretches at a constant airspeed.")
+                         f"Most windows were excluded by {limit}: {count:,} of {total:,}. {advice}")
     avionics = settings.avionics_power_w
     results = [_predict(case, _point(group), avionics) for group in speed_groups(windows, settings.airspeed_band_m_s)]
     points = [point for point, at in results if at is not None]

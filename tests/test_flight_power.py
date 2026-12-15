@@ -1,5 +1,6 @@
 import csv
 import os
+import re
 import tempfile
 import time
 import unittest
@@ -141,15 +142,17 @@ class SignalTests(unittest.TestCase):
         log = dataset(self.T, ("airspeed_estimate_m_s", "m/s", 15.0, "estimated"), ("Ground speed", "m/s", 15.0),
                       ("true_airspeed_estimate_m_s", "m/s", 15.0, "estimated"),
                       ("Airspeed setpoint", "m/s", 15.0, "commanded"),
-                      ("Status airspeed", "m/s", 15.0), ("airspeed_m_s_instance_1", "m/s", 15.0),
+                      ("Untrue airspeed", "m/s", 15.0), ("Datastore airspeed", "m/s", 15.0),  # "true", "tas" in words
+                      ("airspeed_m_s_instance_1", "m/s", 15.0),
                       ("TAS airspeed", "m/s", 15.0), self.ALTITUDE, self.VOLTS, self.AMPS)
         choices = fp.airspeed_choices(log)
         self.assertEqual([(choice.name, choice.true) for choice in choices], [
-            ("TAS airspeed", True), ("Status airspeed", False), ("airspeed_m_s_instance_1", False),
-            ("true_airspeed_estimate_m_s", True), ("airspeed_estimate_m_s", False)])
-        self.assertEqual(choices[3].label, "true_airspeed_estimate_m_s (estimated, true)")
+            ("TAS airspeed", True), ("Untrue airspeed", False), ("Datastore airspeed", False),
+            ("airspeed_m_s_instance_1", False), ("true_airspeed_estimate_m_s", True),
+            ("airspeed_estimate_m_s", False)])
+        self.assertEqual(choices[4].label, "true_airspeed_estimate_m_s (estimated, true)")
         self.assertEqual(read_log(log).airspeed_choice, choices[0])
-        self.assertEqual(read_log(log, "airspeed_estimate_m_s").airspeed_choice, choices[4])
+        self.assertEqual(read_log(log, "airspeed_estimate_m_s").airspeed_choice, choices[5])
         with self.assertRaisesRegex(ValueError, "no airspeed called 'Ground speed'. Choose one of TAS airspeed, "):
             read_log(log, "Ground speed")
 
@@ -187,6 +190,19 @@ class SignalTests(unittest.TestCase):
                       self.refusal(self.SPEED, ("Altitude GPS", "m", 1.0), ("Altitude laser", "m", 1.0),
                                    self.VOLTS, self.AMPS))
 
+    def test_a_second_battery_is_warned_about_unless_it_reads_zero(self):
+        def warnings(volts, amps):
+            return read_log(dataset(
+                self.T, self.SPEED, self.ALTITUDE, ("Roll", "deg", 0.0), ("battery_voltage_v", "V", 16.0),
+                ("battery_current_a", "A", 3.0), ("battery_voltage_v_instance_1", "V", volts),
+                ("battery_current_a_instance_1", "A", amps), ("airspeed_m_s_instance_1", "m/s", 15.0))).warnings
+
+        warning, = warnings(16.0, 3.0)
+        self.assertIn("second battery or battery sensor (battery_voltage_v_instance_1, battery_current_a_instance_1)",
+                      warning)
+        self.assertIn("measured power is battery_voltage_v x battery_current_a only", warning)
+        self.assertEqual(warnings(0.0, 0.0), ())  # a monitor with nothing connected
+
     def test_roll_is_optional_and_a_commanded_roll_is_not_used(self):
         base = (self.SPEED, self.ALTITUDE, self.VOLTS, self.AMPS)
         log = read_log(dataset(self.T, *base, ("Bank angle", "deg", 3.0)))
@@ -206,6 +222,13 @@ class SignalTests(unittest.TestCase):
         np.testing.assert_allclose(power, [20.0, 40.0, 60.0, 80.0, 40.0], rtol=1e-12)
         same = Signal("A", "A", "measured", volts.times_s, tuple(range(8)), "A")
         self.assertEqual(fp.battery_power(volts, same)[1].tolist(), [10.0 * i for i in range(8)])
+        # Exactly 3 s between current samples is no dropout, although 4.4 - 1.4 is above 3 in floating point.
+        volts = Signal("V", "V", "measured", (1.4, 2.0, 4.0), (10.0,) * 3, "V")
+        amps = Signal("A", "A", "measured", (1.4, 4.4), (1.0, 4.0), "A")
+        self.assertGreater(4.4 - 1.4, 3)
+        times, power = fp.battery_power(volts, amps)
+        self.assertEqual(times.tolist(), [1.4, 2.0, 4.0])
+        np.testing.assert_allclose(power, [10.0, 16.0, 36.0], rtol=1e-12)
 
     def test_a_cell_is_the_mean_of_its_second_and_a_short_gap_is_interpolated_at_its_centre(self):
         times = np.array([0.2, 1.0, 1.5, 1.9, 4.5, 7.9, 8.1])
@@ -214,6 +237,8 @@ class SignalTests(unittest.TestCase):
         self.assertTrue(np.isnan(cells[[4, 5]]).all())  # 4.5 to 7.9 s is 3.4 s
         self.assertEqual(fp.one_second_cells(np.array([0.1, 3.1]), np.array([0.0, 3.0]), 0, 3)[1:].round(9).tolist(),
                          [1.4, 2.4])  # exactly 3 s apart, centres at 1.5 and 2.5 s
+        self.assertEqual(fp.one_second_cells(np.array([1.4, 4.4]), np.array([14.0, 44.0]), 1, 3)[1:].round(9).tolist(),
+                         [25.0, 35.0])  # 4.4 - 1.4 is above 3 only in floating point
 
     def test_the_cells_cover_the_whole_seconds_that_every_signal_covers(self):
         log = read_log(dataset(self.T, self.SPEED, ("Altitude", "m", 120.0, "measured", np.arange(2.3, 39)),
@@ -239,7 +264,27 @@ class SignalTests(unittest.TestCase):
         self.assertTrue(warned)
         self.assertEqual(airspeed(-50.0), (15.0, True))  # below 0 m counts as 0 m
         self.assertEqual(airspeed(1500.0, "True airspeed"), (15.0, False))
-        self.assertTrue(np.isnan(airspeed(12_000.0)[0]))  # above the atmosphere model
+
+    def test_an_indicated_airspeed_above_the_atmosphere_model_is_left_out_with_that_reason(self):
+        def log(altitude, name="Airspeed"):
+            return read_log(dataset(self.T, (name, "m/s", 15.0), ("Altitude", "m", altitude), ("Roll", "deg", 0.0),
+                                    self.VOLTS, self.AMPS))
+
+        high = log(12_000.0)
+        self.assertTrue(np.isnan(high.airspeed_m_s).all())
+        self.assertIn("above 11,000 m for 40 s of 40 s", high.warnings[1])
+        with self.assertRaises(ValueError) as caught:
+            check(high, CASE)
+        self.assertRegex(str(caught.exception), "excluded by an altitude above 11,000 m, .* an indicated airspeed "
+                                                "cannot be converted: 21 of 21. Check that the altitude is in metres.")
+        self.assertNotIn("missing samples", str(caught.exception))
+        self.assertEqual(len(log(11_000.0).warnings), 1)  # the conversion only
+        partly = log(np.where(self.T < 10, 12_000.0, 120.0))
+        self.assertIn("above 11,000 m for 10 s of 40 s", partly.warnings[1])
+        self.assertEqual([window.start_s for window in steady_windows(partly)], [10])
+        true = log(12_000.0, "True airspeed")  # needs no conversion: the point itself is refused
+        self.assertEqual(true.warnings, ())
+        self.assertIn("above the 11,000 m", check(true, CASE).points[0].refusal)
 
     def test_dataflash_and_ulog_files_give_the_numbers_put_in(self):
         seconds = range(1, 43)
@@ -310,6 +355,7 @@ class WindowTests(unittest.TestCase):
             ("climb", {"altitude": 120 + 0.3 * t}, {"altitude": 120 + 0.301 * t}, "0.3 m/s climb limit"),
             ("sink", {"altitude": 120 - 0.3 * t}, {"altitude": 120 - 0.301 * t}, "0.3 m/s climb limit"),
             ("lowest airspeed", {"airspeed": 8.0}, {"airspeed": 7.99}, "8 m/s lowest airspeed"),
+            ("lowest mean, not minimum", {"airspeed": 7.5 + t % 2}, {"airspeed": 7.4 + t % 2}, "8 m/s lowest airspeed"),
             ("power", {"amps": 0.001}, {"amps": 0.0}, "mean battery power that is not positive"),
         )
         for what, at_limit, past_limit, named in cases:
@@ -324,6 +370,11 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(self.starts(flight(roll=25.0), roll_limit_deg=25.0), [0, 20])
         self.assertEqual(self.starts(flight(altitude=120 + t), climb_limit_m_s=1.0), [0, 20])
         self.assertEqual(self.starts(flight(airspeed=7.0), lowest_airspeed_m_s=7.0), [0, 20])
+        # A value that passes its limit only in floating point is at the limit.
+        self.assertGreater(0.1 + 0.2, 0.3)
+        self.assertEqual(self.starts(flight(roll=0.1 + 0.2), roll_limit_deg=0.3), [0, 20])
+        self.assertLess(np.full(20, 8.1).mean(), 8.1)
+        self.assertEqual(self.starts(flight(airspeed=8.1), lowest_airspeed_m_s=8.1), [0, 20])
 
     def test_only_a_gap_of_more_than_three_seconds_breaks_a_window(self):
         def log(gap_s):
@@ -335,6 +386,12 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(self.starts(log(3)), [0, 20])
         self.assertEqual(self.starts(log(4)), [14])  # cells 11, 12 and 13 are missing
         self.assertEqual(self.starts(log(3.5)), [13])
+        roll = ("Roll", "deg", 0.0, "measured", np.r_[np.arange(11), np.arange(14, 41)])  # no cells 11, 12 and 13
+        turning = read_log(dataset(np.arange(41), SignalTests.SPEED, SignalTests.ALTITUDE, SignalTests.VOLTS,
+                                   SignalTests.AMPS, roll))
+        self.assertEqual(self.starts(turning), [14])
+        with self.assertRaisesRegex(ValueError, "missing samples, a gap of more than 3 s: 14 of"):
+            check(turning, CASE, Settings(window_s=27))
         with self.assertRaisesRegex(ValueError, "missing samples, a gap of more than 3 s: 10 of 10"):
             check(replace(log(4), **{name: getattr(log(4), name)[:29] for name in (
                 "airspeed_m_s", "altitude_m", "voltage_v", "power_w")}), CASE)
@@ -343,6 +400,9 @@ class WindowTests(unittest.TestCase):
         t = np.arange(21)
         window, = steady_windows(flight(21, 14 + 0.1 * t, 120 - 0.05 * t))
         self.assertAlmostEqual(window.climb_m_s, -0.05 + 14.95 * 0.1 / 9.80665, places=12)
+        # The climb limit applies to the altitude alone: the 0.15 m/s of the speed change does not exclude a window.
+        window, = steady_windows(flight(21, 14 + 0.1 * t), Settings(climb_limit_m_s=0.1))
+        self.assertGreater(window.climb_m_s, 0.15)
 
     def test_groups_split_at_the_largest_gap_and_span_at_most_the_band(self):
         def groups(*speeds, band=2.0):
@@ -352,6 +412,8 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(groups(16.5, 13.0, 14.0, 15.0), [[13.0, 14.0, 15.0], [16.5]])
         self.assertEqual(groups(13.0, 10.0, 11.5), [[10.0], [13.0, 11.5]])  # equal gaps: the first; then by time
         self.assertEqual(groups(13.1, 15.1), [[13.1, 15.1]])  # exactly the band
+        self.assertGreater(16.1 - 14.1, 2)
+        self.assertEqual(groups(14.1, 16.1), [[14.1, 16.1]])  # and above it only in floating point
         self.assertEqual(groups(13.0, 15.01), [[13.0], [15.01]])
         speeds = np.random.default_rng(3).uniform(10, 25, 200).tolist()
         found = groups(*speeds)
@@ -372,9 +434,13 @@ class WindowTests(unittest.TestCase):
                                    ("airspeed_band_m_s", 0.0, "airspeed band"), ("climb_limit_m_s", -1.0, "climb limit"),
                                    ("roll_limit_deg", float("nan"), "roll limit"),
                                    ("lowest_airspeed_m_s", 0.0, "lowest airspeed"),
-                                   ("avionics_power_w", -1.0, "avionics power")):
+                                   ("avionics_power_w", -1.0, "avionics power"), ("window_s", True, "window"),
+                                   ("window_s", None, "window"), ("airspeed_band_m_s", "2", "airspeed band"),
+                                   ("climb_limit_m_s", None, "climb limit"), ("roll_limit_deg", True, "roll limit"),
+                                   ("avionics_power_w", None, "avionics power")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, f"^The {words} must be "):
                 Settings(**{name: value})
+        self.assertEqual(self.starts(flight(), window_s=np.int64(20)), [0, 20])  # any whole number will do
 
 
 class PredictionTests(unittest.TestCase):
@@ -508,6 +574,7 @@ class CheckTests(unittest.TestCase):
         self.assertAlmostEqual(result.fitted_drag_area_m2, TRUE_AREA_M2, delta=2e-9)
         self.assertEqual((result.withheld_count, result.withheld_rmse_w, result.points[0].withheld_drag_area_m2),
                          (0, None, None))
+        self.assertEqual(result.points[0].withheld_refusal, "There is no other airspeed to fit.")
         self.assertTrue(any("Only one airspeed has a prediction, so the fit is not checked" in w
                             for w in result.warnings))
 
@@ -536,6 +603,12 @@ class CheckTests(unittest.TestCase):
         stopped = check(flown_at((speed,), area, volts, scale=1.5), case)  # the best area lies past the limit
         self.assertIsNone(stopped.fitted_drag_area_m2)
         self.assertRegex(stopped.fit_refusal, r"stops at a drag area of 0\.030\d m².*flight's battery held on average")
+        # It names the drag area the power asks for, and the voltage there, not the voltage at the limit itself.
+        asked = float(re.search(r"asks for about (\d\.\d+) m²", stopped.fit_refusal)[1])
+        needed, held = map(float, re.search(r"needs ([\d.]+) V, more than the ([\d.]+) V", stopped.fit_refusal).groups())
+        self.assertGreater(asked, 0.035)
+        self.assertGreater(needed, held + 0.1)
+        self.assertIn("Check the measured voltage and current too.", stopped.fit_refusal)
 
     def power(self, case, speed, volts, area):
         try:
