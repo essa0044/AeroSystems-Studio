@@ -51,6 +51,9 @@ class UnitTableTests(unittest.TestCase):
             "A·h": (2, "A·h", 2), "Ah": (2, "A·h", 2), "mAh": (1500, "A·h", 1.5), "C": (7200, "A·h", 2),
             "W·h": (3, "W·h", 3), "Wh": (3, "W·h", 3), "kWh": (0.5, "W·h", 500), "J": (7200, "W·h", 2),
             "kJ": (3.6, "W·h", 1),
+            "Pa": (98_100, "Pa", 98_100), "kPa": (98.1, "Pa", 98_100),
+            "bar": (0.981, "Pa", 98_100), "mbar": (981, "Pa", 98_100),
+            "deg/s": (24, "deg/s", 24), "rad/s": (math.pi, "deg/s", 180),
             "%": (55, "%", 55), "µs": (1500, "µs", 1500), "μs": (1500, "µs", 1500), "us": (1500, "µs", 1500),
         }
         self.assertEqual(set(cases), set(md.UNITS))
@@ -58,7 +61,7 @@ class UnitTableTests(unittest.TestCase):
             with self.subTest(unit=unit):
                 self.assertEqual(md.UNITS[unit][0], canonical)
                 self.assertAlmostEqual(md.convert(reading, unit), expected, places=9)
-        self.assertEqual(md.CANONICAL_UNITS, ("V", "A", "W", "N", "N·m", "rpm", "s", "m", "m/s", "deg", "°C", "A·h", "W·h", "%", "µs"))
+        self.assertEqual(md.CANONICAL_UNITS, ("V", "A", "W", "N", "N·m", "rpm", "s", "m", "m/s", "deg", "°C", "A·h", "W·h", "Pa", "deg/s", "%", "µs"))
         self.assertEqual(md.convert(4150, "mV"), 4.15)  # exactly the 4.15 V a file in volts holds
 
     def test_long_units_may_be_in_any_case_and_short_ones_may_not(self):

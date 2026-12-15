@@ -34,6 +34,7 @@ SUFFIXES = {
     "m_s": "m/s", "mps": "m/s", "km_h": "km/h", "kmh": "km/h", "kn": "kn", "mph": "mph", "ft_s": "ft/s",
     "deg": "deg", "rad": "rad", "c": "°C", "degc": "°C", "k": "K", "f": "°F", "degf": "°F",
     "mah": "mAh", "ah": "Ah", "wh": "Wh", "kwh": "kWh", "j": "J", "kj": "kJ",
+    "pa": "Pa", "kpa": "kPa", "bar": "bar", "mbar": "mbar", "deg_s": "deg/s", "rad_s": "rad/s",
     "pct": "%", "percent": "%", "us": "µs",
 }
 # The name ends in a non-space, so that a long run of spaces is crossed once: a lazy name tried every split of it.
@@ -374,11 +375,26 @@ def read_gpx(raw: bytes, name: str) -> Dataset:
     return Dataset(name, hashlib.sha256(raw).hexdigest(), "gpx", IMPORTER_VERSION, signals, metadata)
 
 
-def import_file(path) -> Dataset:
+def import_file(path, *, quarc_channels=None, vdas_series=None) -> Dataset:
     """Read a PX4 ULog or ArduPilot DataFlash flight log (up to 200 MB), or a CSV recording or GPX track (up to
-    20 MB), choosing the reader by the file's first bytes and then its extension."""
+    20 MB). Also read QUARC MAT v4 with an explicit row map and supported VDAS .xlsx workbooks."""
     path = Path(path)
     suffix = path.suffix.casefold()
+    if quarc_channels is not None and suffix != ".mat":
+        raise ValueError("A QUARC channel map requires a .mat file.")
+    if vdas_series is not None and suffix != ".xlsx":
+        raise ValueError("A VDAS series selection requires a .xlsx file.")
+    if suffix == ".mat":
+        if quarc_channels is None:
+            raise ValueError(f"{path.name}: QUARC MAT-file v4 needs an explicit channel map "
+                             "with names, units and provenance.")
+        from .quarc_import import read_quarc_mat4
+        with path.open("rb") as stream:
+            return read_quarc_mat4(read_limited(stream, MAX_BYTES), path.name, channels=quarc_channels)
+    if suffix == ".xlsx":
+        from .vdas_import import read_vdas_xlsx
+        with path.open("rb") as stream:
+            return read_vdas_xlsx(read_limited(stream, MAX_BYTES), path.name, series=vdas_series)
     with path.open("rb") as stream:
         head = stream.read(len(ULOG_MAGIC))
         if head.startswith(ULOG_MAGIC):

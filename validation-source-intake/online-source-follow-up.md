@@ -6,6 +6,8 @@ Three public sources are staged for review:
 and [recorded flight track, waypoint commands and estimated wind](flight-idf-ds-lap001/README.md).
 They are not bundled in the app or registered as validated datasets.
 
+For native formats, see the later [QUARC MAT v4 and VDAS XLSX verification](vendor-import-verification.md).
+
 - **Matched AGM:** Rakesh Kumar's [MIT cycle archive](https://dspace.mit.edu/entities/product/d007ce76-05e7-4fb5-abc5-7172bb61c254)
   contains controlled 10 Ah sealed lead-acid runs, including multiple batteries
   at 25 °C under a nominal 5.8 A discharge and 10.5 V cutoff. The archive index

@@ -6,11 +6,11 @@ Studio can import your own bench, thrust-stand and GPS recordings as **datasets*
 - **estimated**: a value that was derived from other readings, with a note that says how;
 - **commanded**: what the operator or autopilot asked for, such as an ESC signal or a speed setpoint.
 
-A dataset also records the file's name and the SHA-256 of its bytes, so that a result can be traced to the exact file. This is roadmap item 3.2. It covers CSV recordings, GPX tracks and PX4 and ArduPilot flight logs; [what is not supported yet](#not-supported-yet) explains the rest. The code is in `aerostudio/measured_data.py` (the dataset and the unit table), `aerostudio/measured_import.py` (the CSV and GPX readers) and `aerostudio/flight_logs.py` (the flight-log readers).
+A dataset also records the file's name and the SHA-256 of its bytes, so that a result can be traced to the exact file. This is roadmap item 3.2. It covers CSV recordings, GPX tracks, PX4 and ArduPilot flight logs, and the specific QUARC and VDAS layouts below; [what is not supported yet](#not-supported-yet) explains the rest. The code is in `aerostudio/measured_data.py` (the dataset and the unit table), `aerostudio/measured_import.py` (the CSV and GPX readers) and `aerostudio/flight_logs.py` (the flight-log readers).
 
 ## Reading a file
 
-`measured_import.import_file(path)` chooses a reader by the file's first bytes: `ULog` 0x01 0x12 0x35 starts a PX4 ULog log, and 0xA3 0x95 an ArduPilot DataFlash log. Otherwise it goes by the extension: `.ulg` and `.bin` files go to the flight-log readers, which refuse them if their first bytes are wrong, and `.gpx` files, or files whose content starts with `<`, are read as GPX. Everything else is read as CSV. Flight logs may be up to 200 MB (`flight_logs.MAX_BYTES`) and other files up to 20 MB (`measured_import.MAX_BYTES`). `read_csv(raw, name)`, `read_gpx(raw, name)`, `flight_logs.read_ulog(raw, name)` and `flight_logs.read_dataflash(raw, name)` take the file's bytes and its name, and keep only the file name, without its folders.
+`measured_import.import_file(path)` chooses a reader by the file's first bytes: `ULog` 0x01 0x12 0x35 starts a PX4 ULog log, and 0xA3 0x95 an ArduPilot DataFlash log. For non-vendor files it goes by the extension: `.ulg` and `.bin` files go to the flight-log readers, which refuse them if their first bytes are wrong, and `.gpx` files, or files whose content starts with `<`, are read as GPX. Other files are read as CSV. Use the vendor options below for `.mat` and `.xlsx`. Flight logs may be up to 200 MB (`flight_logs.MAX_BYTES`) and other files up to 20 MB (`measured_import.MAX_BYTES`). `read_csv(raw, name)`, `read_gpx(raw, name)`, `flight_logs.read_ulog(raw, name)` and `flight_logs.read_dataflash(raw, name)` take the file's bytes and its name, and keep only the file name, without its folders.
 
 ## CSV recordings
 
@@ -76,12 +76,69 @@ Units are case-sensitive, except that units of three or more characters, such as
 | °C | K, °F | − 273.15; (value − 32) × 5 ÷ 9 |
 | A·h | Ah, mAh, C | × 1; ÷ 1000; ÷ 3600 (a bare `(C)` in a header is not read: it could be a temperature) |
 | W·h | Wh, kWh, J, kJ | × 1; × 1000; ÷ 3600; × 1000 ÷ 3600 |
+| Pa | kPa, bar, mbar | × 1000, × 100,000, × 100 respectively |
+| deg/s | rad/s | × 180 ÷ π |
 | % | | |
 | µs | μs (Greek mu), us | × 1 |
 
 Divisions are exact divisions, so 4150 mV becomes exactly the 4.15 V that a file written in volts holds.
 
 Suffixes after an underscore are matched in any case: `v`, `mv`, `a`, `ma`, `w`, `mw`, `kw`, `n`, `kgf`, `gf`, `lbf`, `nm` and `n_m` (N·m), `rpm`, `s`, `ms`, `min`, `h`, `m`, `km`, `ft`, `m_s` and `mps` (m/s), `km_h` and `kmh`, `kn`, `mph`, `ft_s`, `deg`, `rad`, `c` and `degc` (°C), `k`, `f` and `degf` (°F), `mah`, `ah`, `wh`, `kwh`, `j` and `kj` (charge and energy), `pct` and `percent` (%), and `us` (µs). A suffix can be read where none was meant, so `voltage_min` reads as a time in minutes. Use parentheses when in doubt.
+
+## Quanser QUARC MAT-file v4
+
+Studio reads one real double matrix from an uncompressed QUARC
+[To Host File](https://docs.quanser.com/quarc/documentation/to_host_file_block.html)
+or [File Write](https://docs.quanser.com/quarc/documentation/file_write_block.html)
+MAT-file v4. One column is one sample; row 1 is the QUARC time in seconds.
+The file does not describe the input channels. Give each selected row its
+name, recorded unit and provenance from the model that created the log.
+Unmapped rows are left out and listed in the dataset metadata.
+
+```python
+from aerostudio.measured_import import import_file
+from aerostudio.quarc_import import Channel
+
+dataset = import_file("trial.mat", quarc_channels=(
+    Channel(2, "Encoder angle", "rad", "measured"),
+    Channel(3, "Motor voltage request", "V", "commanded"),
+))
+```
+
+These row numbers are examples, not defaults. An estimated channel also
+needs a note saying how it was derived. Import retains the original file
+hash and uses the variable name and row number as each signal's source.
+The [MAT-file specification](https://de.mathworks.com/help/pdf_doc/matlab/matfile_format.pdf#page=31)
+describes the binary layout. The reader was checked against four public
+[QUBE-Servo 3 To Host File runs](https://github.com/ShubhamNayk/rotary-inverted-pendulum/tree/1262b006b6bb867f5d8585c4dc25755edcff66e9);
+the source files are not redistributed. Automated tests generate synthetic
+matrices. This is a Python import path; it does not add a QUARC dialog.
+
+## TecQuipment VDAS AF300 / DP32 XLSX
+
+The reader supports timed AF300 workbooks exported with the DP32 pressure
+channels. It reads the grouped headings and unit row on the workbook's
+`Data` sheet, preserving the recorded clock for each series. It imports the
+reference pressure and pressure taps in Pa and the encoder angle in degrees.
+It skips the liner, pressure-ratio group and the atmospheric pressure entry:
+the workbook does not establish whether the latter is a sensor channel or
+an operator-entered condition.
+
+```python
+dataset = import_file("wind-tunnel.xlsx", vdas_series=2)
+```
+
+Omit `vdas_series` for a single-series file. A workbook with multiple runs
+requires the explicit Data Series number shown in the sheet. The reader
+does not merge runs whose clocks restart. Input cells must contain recorded
+values, not formulas. This is not a general Excel reader or a desktop file
+picker for VDAS.
+
+The [Georgia Tech lab guide](https://gtae.gitbook.io/ae3610/supersonic-wind-tunnel)
+documents this export. The reader was checked against two public
+[original workbooks](https://github.com/sboebel2024/ae3610-supersonic-fa2025/tree/b0df8e802f6bcda947822929bbf192fb5194aaf3/data),
+including all four series in the multi-run workbook. The original files
+are not redistributed. Automated tests generate synthetic workbooks.
 
 ## GPX tracks
 
@@ -253,6 +310,6 @@ The five files in [`examples/measured/`](../examples/measured/) are synthetic. T
 
 ## Not supported yet
 
-- **Native TecQuipment VDAS and Quanser QUARC imports** wait for representative vendor exports, so that the readers can be tested against real exports rather than guessed layouts. A CSV export from either can already be read if its headers carry units.
+- **Other vendor layouts:** QUARC MAT v5 and later, unlabelled QUARC CSV, and VDAS proprietary `.dat`, HTML and other instrument workbooks are not supported. The generic CSV reader can read vendor CSV files with unit-annotated headers.
 - **Imported data in other workspaces.** Three places read these files so far: the Measured Battery Lab (bench recordings), Survey flight (**Compare with flight log…** takes the position signals of a GPX, ULog or DataFlash file) and the endurance chain in Aerodynamics (**Fit to thrust-stand file…**). Nothing resamples or aligns signals with different sample times.
 - **Dates in CSV time columns.** A CSV time column must hold numbers. A column of dates or clock times is refused.

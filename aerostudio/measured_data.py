@@ -36,6 +36,9 @@ UNITS = {
     "C": ("A·h", 1, 3600, 0),  # 1 A·h = 3600 C; "C" is a coulomb here, so °C needs its degree sign
     "W·h": ("W·h", 1, 1, 0), "Wh": ("W·h", 1, 1, 0), "kWh": ("W·h", 1000, 1, 0),
     "J": ("W·h", 1, 3600, 0), "kJ": ("W·h", 1000, 3600, 0),
+    "Pa": ("Pa", 1, 1, 0), "kPa": ("Pa", 1000, 1, 0),
+    "bar": ("Pa", 100_000, 1, 0), "mbar": ("Pa", 100, 1, 0),
+    "deg/s": ("deg/s", 1, 1, 0), "rad/s": ("deg/s", 180, pi, 0),
     "%": ("%", 1, 1, 0),
     "µs": ("µs", 1, 1, 0), "μs": ("µs", 1, 1, 0), "us": ("µs", 1, 1, 0),  # micro sign, Greek mu, ASCII
 }
