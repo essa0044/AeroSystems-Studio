@@ -23,6 +23,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 ## Active
 
 | Task | Session | Branch | Files claimed | Status | Updated |
+| Correct stale PR #2 status in the coordination notes | `gpt6-aero` | `docs/correct-pr-status` | `docs/knowledge-base/BOARD.md` | in progress | 2026-12-15 |
 | --- | --- | --- | --- | --- | --- |
 | 2.2 SC-15 document the selected AGM endpoint policy and warn about high-current runtime | `sol-terra-validation` | `main` | `battery.py` warning only, its regression and battery guide | in progress | 2026-12-15 |
 | 5.3 FMI bench-model exchange and independent importer check | `sol-terra-validation` | `main` | new FMI export tool, tests and guide | in progress | 2026-12-15 |
