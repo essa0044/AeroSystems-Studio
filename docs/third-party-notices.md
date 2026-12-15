@@ -16,6 +16,12 @@ The Eppler E387 measurements in `aerostudio/data/uiuc_e387/E387C.DRG` were produ
 
 The measured battery lab includes three discharges of lithium-ion cell RW3, extracted from NASA Ames Research Center's *Randomized Battery Usage Data Set*, Part 2, by Brian Bole, Chetan S. Kulkarni and Matthew Daigle. The NASA catalog identifies the data as public and links to the U.S. government works policy. The bundled CSV preserves the voltage, current and cell-temperature samples and expresses time relative to the first loaded sample of each run. [Bundled measurements](../aerostudio/data/measured-battery-reference.csv) · [Provenance and archive checksums](measured-battery-lab.md#archive-provenance-and-reuse) · [NASA catalog and terms](https://data.nasa.gov/dataset/randomized-battery-usage-2-room-temperature-random-walk) · [U.S. government works policy](https://www.usa.gov/government-works) · [Companion paper](https://doi.org/10.36001/phmconf.2014.v6i1.2490)
 
+## Propeller performance data
+
+Measured propeller tables in the endurance chain come from the UIUC Propeller Database, used with the authors' permission (granted to Essa Ahmad in December 2026 on condition that the database is cited):
+
+J.B. Brandt, R.W. Deters, G.K. Ananda, O.D. Dantsker and M.S. Selig, *UIUC Propeller Database*, Vols 1–4, University of Illinois at Urbana-Champaign, Department of Aerospace Engineering, retrieved December 2026 from https://m-selig.ae.illinois.edu/props/propDB.html.
+
 ## PX4 flight-log sample
 
 The tests read `tests/data/pyulog/sample_px4_events.ulg`, a PX4 ULog log from the test data of pyulog, copyright (c) 2016 PX4 Pro Drone Autopilot, under the BSD 3-Clause licence, whose text is beside it. The file is unchanged: 1 563 146 bytes with SHA-256 `4b43a23a7b7f649004facba5c7835d800bbc8cc13e71cbc96678d971451e3d7e`, as published at pyulog commit `5512a1a0cfd4eb91b3cf966990da20a0fc57912f`. [Sample at that commit](https://github.com/PX4/pyulog/blob/5512a1a0cfd4eb91b3cf966990da20a0fc57912f/test/sample_px4_events.ulg) · [Licence text](../tests/data/pyulog/LICENSE) · [pyulog](https://github.com/PX4/pyulog) · [Provenance](measured-data.md#the-px4-sample)
