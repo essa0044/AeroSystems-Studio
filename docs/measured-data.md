@@ -30,6 +30,18 @@ Every other column with a known unit becomes a signal, converted to its canonica
 
 A cell that is not a finite number is refused with its file, CSV line and column, for example `bench.csv, CSV line 3: 'Voltage (V)' is 'abc', which is not a finite number.` A time that goes back, a blank time, a row longer than the header and a file with fewer than two rows of readings are refused in the same way.
 
+### Quanser QUBE-Servo hardware CSV
+
+The [public DECAR sample](../validation-source-intake/quanser-qube/README.md)
+was recorded on Quanser hardware with a Quanser HIL SDK logger, not exported
+by QUARC File Write. Its original headers have no units. For this sample,
+add `(s)` to `t` and `(rad)` to `theta`, `alpha`, `target_theta` and
+`target_alpha`, leaving the numeric rows unchanged. Studio imports the
+encoder angles and targets in degrees and labels the targets as commanded.
+The regression test uses all 128 staged rows, checks the time base and
+provenance, and round-trips the dataset through JSON. Other unannotated
+columns are skipped. The dataset hash refers to the annotated copy it read.
+
 ## Provenance rules
 
 The label comes from the column's name, by fixed rules. A word counts only at the start of a word in the name, so `Descent rate` does not contain an ESC, and words may be joined by spaces, underscores or hyphens.
@@ -241,6 +253,6 @@ The five files in [`examples/measured/`](../examples/measured/) are synthetic. T
 
 ## Not supported yet
 
-- **TecQuipment VDAS and Quanser exports** wait for vendor sample files, so that the readers can be tested against real exports rather than guessed layouts. A CSV export from either can already be read if its headers carry units.
+- **Native TecQuipment VDAS and Quanser QUARC imports** wait for representative vendor exports, so that the readers can be tested against real exports rather than guessed layouts. A CSV export from either can already be read if its headers carry units.
 - **Imported data in other workspaces.** Three places read these files so far: the Measured Battery Lab (bench recordings), Survey flight (**Compare with flight log…** takes the position signals of a GPX, ULog or DataFlash file) and the endurance chain in Aerodynamics (**Fit to thrust-stand file…**). Nothing resamples or aligns signals with different sample times.
 - **Dates in CSV time columns.** A CSV time column must hold numbers. A column of dates or clock times is refused.

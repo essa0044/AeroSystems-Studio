@@ -181,6 +181,64 @@ class CsvTests(unittest.TestCase):
                     csv_dataset(text)
 
 
+class QuanserHardwareCsvTests(unittest.TestCase):
+    SOURCE = EXAMPLES.parents[1] / "validation-source-intake" / "quanser-qube" / "response-first-128.csv"
+
+    def test_original_hardware_csv_needs_explicit_time_units(self):
+        with self.assertRaisesRegex(mi.HeaderError, "the time column 't' needs a unit of time"):
+            mi.import_file(self.SOURCE)
+
+    def test_unit_annotated_hardware_samples_round_trip(self):
+        # The DECAR logger uses seconds and radians. Annotate the relevant headers only;
+        # use the real sample rows byte for byte, and leave the other fields unlabelled.
+        header, _, rows = self.SOURCE.read_bytes().partition(b"\n")
+        units = {b"t": b"s", b"target_theta": b"rad", b"target_alpha": b"rad",
+                 b"theta": b"rad", b"alpha": b"rad"}
+        columns = [cell.strip() for cell in header.split(b",")]
+        annotated_header = b",".join(
+            column + b" (" + units[column] + b")" if column in units else column
+            for column in columns
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "qube-with-units.csv"
+            raw = annotated_header + b"\n" + rows
+            path.write_bytes(raw)
+            dataset = mi.import_file(path)
+
+        self.assertEqual(dataset.importer, "csv")
+        self.assertEqual(dataset.source_name, path.name)
+        self.assertEqual(dataset.source_sha256, hashlib.sha256(raw).hexdigest())
+        metadata = dict(dataset.metadata)
+        self.assertEqual(metadata["time_column"], "t (s)")
+        self.assertEqual(metadata["skipped_columns"],
+                         ("control_output", "feedforward", "plant_input", "saturation"))
+        self.assertEqual(
+            [(s.name, s.unit, s.kind, s.source_column) for s in dataset.signals],
+            [("target_theta", "deg", "commanded", "target_theta (rad)"),
+             ("target_alpha", "deg", "commanded", "target_alpha (rad)"),
+             ("theta", "deg", "measured", "theta (rad)"),
+             ("alpha", "deg", "measured", "alpha (rad)")],
+        )
+        for signal in dataset.signals:
+            with self.subTest(signal=signal.name):
+                self.assertEqual(len(signal.values), 128)
+                self.assertEqual(len(signal.times_s), 128)
+                for index, timestamp in enumerate(signal.times_s):
+                    self.assertAlmostEqual(timestamp, index / 500, places=12)
+        for name, first_deg, last_deg in (
+            ("theta", 0.3515625, -0.703125),
+            ("alpha", -4.921875, -1.40625),
+            ("target_theta", 0, 0),
+            ("target_alpha", 0, 0),
+        ):
+            with self.subTest(signal=name):
+                values = dataset.signal(name).values
+                self.assertAlmostEqual(values[0], first_deg, places=9)
+                self.assertAlmostEqual(values[-1], last_deg, places=9)
+
+        self.assertEqual(md.dataset_from_json(dataset.to_json()), dataset)
+
+
 class SignalAndDatasetTests(unittest.TestCase):
     def signal(self, **changes):
         fields = dict(name="Voltage", unit="V", kind="measured", times_s=(0, 1, 2), values=(4.1, 4.0, 3.9),
