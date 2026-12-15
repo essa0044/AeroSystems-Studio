@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| 3.5 grader: a reconciliation condition's re-run row says why it did not reproduce, from `Check.reruns`, and the records come from `Check.conditions` instead of a second parse (`orchestrator`'s request with 3b3756a) | `stabilisation` | `main` | `aerostudio/grader.py` (`_grade_reconciliation` only), `tests/test_grader.py`, `docs/grader.md` | in progress | 2026-12-15 |
 | 2.2 SC-15 document the selected AGM endpoint policy and warn about high-current runtime | `sol-terra-validation` | `main` | `battery.py` warning only, its regression and battery guide | in progress | 2026-12-15 |
 | 5.3 FMI bench-model exchange and independent importer check | `sol-terra-validation` | `main` | new FMI export tool, tests and guide | in progress | 2026-12-15 |
 | 5.3 SysML v2 text exchange for the civilian systems bench | `sol-terra-validation` | `main` | new SysML exporter, tests and guide | in progress | 2026-12-14 |
