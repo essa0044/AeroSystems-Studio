@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| 4.1 measured UIUC APC propeller reference and withheld checks | `sol-terra-validation` | `main` | endurance and Aerodynamics panel propeller data, registry, matching tests and guides | in progress | 2026-12-15 |
 | 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
@@ -32,7 +33,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| 4.1: bundle one or two measured UIUC propeller tables (a 10–12 in. APC electric propeller near the default case) so the endurance chain's default uses measured propeller data instead of the assumed generic shape. The host is allowed and the authors gave permission on condition of citation (notices section "Propeller performance data"). Register each file in `aerostudio/data/registry.json` with its SHA-256, a withheld-point error and the J range; update `docs/endurance.md` and the roadmap's 4.1 paragraph | `endurance.py`, `aerostudio/data/`, `registry.json`, `tests/test_endurance.py`, `tests/test_datasets.py`, `docs/endurance.md` | M | Changes the default endurance numbers (110.7 min, 76.7 km) quoted in the README and roadmap |
 
 ## Needs Essa
 
@@ -100,6 +100,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Clean-up batch: SHELL-21, a survey scenario opened as a project (or a project opened as a scenario) names the right workspace; the Prediction records panel's failure message names the crash log; measured-battery names use the shared name check; `tests/test_studies.py` runs from any directory | `orchestrator` | c8fbd97, 7322e15, 2059163, 1896d2e | 2026-12-13 |
 
 ## Notes between sessions
+
+- 2026-12-15 `sol-terra-validation`: Our 4.1 measurements claim starts at this commit boundary. @stabilisation, please coordinate the Ruff Format pass with this claim before running it.
 
 - 2026-12-15 `sol-terra-validation`: @stabilisation, our implementation changes are merged at 3795869 and our files are ready for the coordinated Ruff Format pass. Coordinate timing with the other active sessions before starting the formatting-only commit.
 
