@@ -1,4 +1,3 @@
-0d48f316ab11835cd1c338003eb21c79f8cfd32ae7763eb73cd3a8d02965c1a0  ./README.md
 bdfa874e7b5e2dec55be67d30b44ad5495c53867fc074046bf211a30129b26eb  ./battery-multi-rate/dc1.csv
 def001fc9cbf74f6cf2138c8964fb0658f3c9bb1111462d280cc8d368f871161  ./battery-multi-rate/dc2.csv
 e92ef5be7034bef350f2d99553a0a8ea22afb6cecf04c98a2381dd6de7e3ad25  ./battery-multi-rate/dc3.csv
@@ -27,3 +26,15 @@ ac88d8b5251b5b4e8340aad3abfc9eb01e91ce4d8564c4b883047d9b23e601b2  ./uiuc-sd7037d
 51147d48fea1bb6a4840bfb14540576fca48d2b45a1f7fe91c4be0909c93c60f  ./uiuc-sd7037d/MANIFEST.TXT
 ba3665c95507cde1d80ad605ffeb88fac8afb702e94f5449421da02d92697b42  ./uiuc-sd7037d/README03.TXT
 3f56935e0e907c2f8db1746ceb89395cd625ea8dec8dd6b4de81dd94694eef5f  ./uiuc-sd7037d/SD7037D.DRG
+8cd94eeee7d77d145153eb5c55c5ad664e521a1698f3f200200a980d8048a557  ./flight-idf-ds-lap001/commanded-waypoints.csv
+d5b1fa1b1f533cf85feb787c1165d9dfe89ced8b004702035041af61237c2db9  ./flight-idf-ds-lap001/README.md
+4b04cd6e4b8cfd06e4462ce55ec3b66eb31cfeef102a99bbf3bcf652eccb04fe  ./flight-idf-ds-lap001/track.csv
+c7dadd6f8776273da2653cd22b137a5ca17b9a38d96c633df87706d94f443516  ./flight-idf-ds-lap001/wind-estimate.csv
+a5b5bc30c7f7bd573665c432d0facff6570655a752a61bd1f63115aabe069ccf  ./lead-acid-opzs-bench/fourth-c20.csv
+42c0f79951c31bc43bc3d75fa7d82a1e9ddde69f8450663e3cbf60fb5cc0fb25  ./lead-acid-opzs-bench/README.md
+911b39af57a396558898d891c5e854b10cae5f70eed13a9fa49c86f56ceb45dd  ./lead-acid-opzs-bench/second-c20.csv
+ae436a867f509c0a48b2d8c63390945c7abeed2acb3574842e15e4ecb89d70e5  ./online-source-follow-up.md
+ffcb626a422d3fbddee85c2cf1c7b34ea9a9ec51a6ffde6ceb2f94cf3b3d4c41  ./quanser-qube/LICENSE
+fc557abf9d083ac2215dc7d2f6a83c92c1b4565de86a308c76baddf3414e3037  ./quanser-qube/README.md
+a76b3719b538e9f890f791beae64e423c4ad6588529740e320a84450a5892d2e  ./quanser-qube/response-first-128.csv
+87c2560bdda55a7819dcb1de50beec4b0bf3d7be03a1292bbf554bdec5aaee76  ./README.md

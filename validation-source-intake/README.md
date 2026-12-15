@@ -130,3 +130,9 @@ coefficient and efficiency, all dimensionless. Each `*_static_*.txt` file
 gives the static CT and CP against propeller speed in rpm. They are staged for
 the endurance chain (4.1), whose default propeller is an assumed generic shape
 of 0.30 m diameter; Studio does not read them yet.
+
+## Online-only sourcing follow-up
+
+See [the public-source intake and remaining limitations](online-source-follow-up.md)
+for Quanser hardware data, repeat-load bench measurements, and a flight with
+logged waypoint commands and estimated wind.
