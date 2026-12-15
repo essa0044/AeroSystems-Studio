@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| 4.3 XFLR5 and flow5 stability format diagnostics | `dot-imports` | `main` | stability importer, tests, stability import guide | in progress | 2026-12-15 |
 | 4.1 measured UIUC APC propeller reference and withheld checks | `sol-terra-validation` | `main` | endurance and Aerodynamics panel propeller data, registry, matching tests and guides | in progress | 2026-12-15 |
 | 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
 
