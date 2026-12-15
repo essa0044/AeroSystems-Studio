@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from .flight import DT_HZ, MODEL_NAME, TRAINERS, FlightCase, FlightResult, run_flight
 from . import charts
 from .flight_replay import FlightReplay
+from .jsbsim_export import save_aircraft
 from .theme import CHART, CHART_AMBER, CHART_TEAL, bearing, signed
 
 
@@ -228,6 +229,13 @@ class FlightPanel(QWidget):
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.status)
+        self.model_export = QPushButton("Export JSBSim aircraft…")
+        self.model_export.setToolTip(
+            "Save the selected civilian trainer and current loading, with upstream sources for "
+            "its aerodynamic expressions. This does not export the flight scenario or telemetry."
+        )
+        self.model_export.clicked.connect(self._export_aircraft)
+        layout.addWidget(self.model_export, alignment=Qt.AlignmentFlag.AlignLeft)
         toolbar = QHBoxLayout()
         layout.addLayout(toolbar)
         self.channel = QComboBox()
@@ -358,6 +366,7 @@ class FlightPanel(QWidget):
         self.case_note.setText(self._case_note(case))
         ready = 0 <= case.payload_kg <= 54
         self.run_button.setEnabled(ready and self.job is None)
+        self.model_export.setEnabled(ready and self.job is None)
         self.compare.setEnabled(self.job is None)
         self.aircraft.setEnabled(self.job is None)
         if self.job is not None:
@@ -544,6 +553,20 @@ class FlightPanel(QWidget):
             f"Δ airspeed {signed(last.airspeed_kcas-first.airspeed_kcas)} kt · "
             f"Δ heading {signed(heading[-1]-heading[0])}° · Final bank {signed(last.bank_deg)}°"
         )
+
+    def _export_aircraft(self):
+        case = self._case()
+        name, _ = QFileDialog.getSaveFileName(
+            self, "Export JSBSim aircraft", f"{case.aircraft.lower()}-jsbsim.zip", "ZIP archives (*.zip)",
+        )
+        if not name:
+            return
+        try:
+            save_aircraft(name, case.aircraft, case.payload_kg)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.status.setText(f"Could not export the JSBSim aircraft. {error}")
+        else:
+            self.status.setText(f"Saved {TRAINERS[case.aircraft].name} JSBSim aircraft to {name}.")
 
     def _export(self):
         result = self.replay.view.result or self.result

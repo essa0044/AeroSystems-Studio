@@ -1,7 +1,9 @@
 import csv
+import json
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from time import sleep
 from types import SimpleNamespace
@@ -46,6 +48,28 @@ class FlightPanelTests(unittest.TestCase):
             sleep(0.02)
             self.app.processEvents()
         self.assertIsNone(self.panel.job)
+
+    def test_exports_the_selected_aircraft_and_load_without_a_completed_flight(self):
+        p = self.panel
+        self.assertIsNone(p.result)
+        self.assertTrue(p.model_export.isEnabled())
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / "trainer.zip")
+            for model, payload in (("c172p", 42.2), ("J3Cub", 0)):
+                with self.subTest(model=model):
+                    p.aircraft.setCurrentIndex(p.aircraft.findData(model))
+                    with patch.object(QFileDialog, "getSaveFileName", return_value=(path, "ZIP archives")):
+                        p.model_export.click()
+                    with zipfile.ZipFile(path) as archive:
+                        evidence = json.loads(archive.read("provenance.json"))
+                    self.assertEqual(evidence["model"], model)
+                    self.assertEqual(evidence["loading"]["payload_kg"], payload)
+                    self.assertIn("Saved", p.status.text())
+        p.aircraft.setCurrentIndex(p.aircraft.findData("c172p"))
+        p.set_payload(55, 2.4)
+        self.assertFalse(p.model_export.isEnabled())
+        p.loading.setCurrentIndex(1)
+        self.assertTrue(p.model_export.isEnabled())
 
     def test_case_note_explains_the_turn_and_the_wind_direction(self):
         p = self.panel

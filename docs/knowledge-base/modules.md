@@ -35,7 +35,7 @@ graph LR
   uncertainty_panel --> predictions & uncertainty
   prediction_panel --> predictions & uncertainty & uncertainty_panel
   reconciliation_panel --> reconciliation & predictions & uncertainty & uncertainty_panel
-  flight_panel --> flight & flight_replay
+  flight_panel --> flight & flight_replay & jsbsim_export
   flight_replay --> flight & viewport
   survey_panel --> survey & survey_mission & mission_export
   survey_mission --> survey
@@ -142,6 +142,11 @@ Layering invariant: the pure model modules import no Qt. `crashes`, `guides`, `c
 - **Key:** `:40 MODEL_NAME='c172p'`, `:42 THROTTLE_REDUCTION=0.15`, `:43 DT_HZ=60`, `:52-54` bank-hold gains KP 0.04/deg, KI 0.01/deg·s, limit 1.0, `:58 Trainer`, `:72 TRAINERS`, `:85 FlightCase`, `:97 FlightSample` (20 fields), `:121 FlightResult` (incl. `cg_y_in`), `:130 compass_deg()`, `:137 WingsLevelHold` (PI with conditional integration), `:152 _sample()`, `:182 run_flight(case)`.
 - **Gotchas:** `jsbsim` is imported lazily inside run_flight. The wings-level hold is C172P-only. The Cub has no baggage station, so payload must be 0. Payload is 0–54 kg. The run raises ValueError if trim fails or the aircraft reaches the ground. JSBSim leaves a thread-local logger on pool threads, which is why `__main__` joins the pool (SHELL-23).
 - **Used by:** flight_panel, flight_replay, package_smoke. **Tests:** test_flight (golden values, lateral), test_flight_panel, test_flight_replay, test_app_exit.
+
+### jsbsim_export — `aerostudio/jsbsim_export.py`
+- **Purpose:** deterministic ZIP for the two pinned civilian trainer models; preserves upstream aerodynamic functions and dependencies and applies the same C172P baggage load as Trainer flight.
+- **Key:** `aircraft_zip()` builds the ZIP; `save_aircraft()` writes it atomically; the embedded JSON records upstream sources and digests for every named aerodynamic function and table. No arbitrary aircraft or scenario export.
+- **Used by:** flight_panel. **Tests:** test_jsbsim_export (standalone extracted ZIP, load/trim, mass properties), test_flight_panel (button).
 
 ### survey — `aerostudio/survey.py` (366)
 - **Purpose:** kinematic wind-triangle lane keeping with four steering strategies, four wind fields and three layouts.

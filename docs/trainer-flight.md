@@ -24,6 +24,37 @@ The teal trace shows the experiment's selected aircraft and the amber trace show
 | Final right bank | 8.8° | 5.9° |
 | Final true heading | 32.8° | 31.2° |
 
+## Export a JSBSim aircraft
+
+With the trainer and loading selected, click **Export JSBSim aircraft…**.
+This exports the current inputs, not the replayed aircraft or the last run;
+a completed run is not required. The ZIP contains the aircraft XML, required
+engine, propeller and control data, upstream notices and `provenance.json`.
+Extract it into an empty directory and follow the included `README.txt` to
+load it in JSBSim 1.3.3. The ZIP is data only and does not include JSBSim
+itself. There is also a Python entry point, `aerostudio.jsbsim_export.save_aircraft`.
+
+- **C172P:** Studio maps selected equipment to the baggage point mass, or
+  leaves it empty. The station is 95 in aft of datum. JSBSim computes loaded
+  mass, centre of gravity and inertia from the same base XML and point masses
+  as in Trainer flight. The distributed equipment locations from the Editor
+  are not exported.
+- **J-3 Cub:** its original loading is retained, since the model has no
+  equipment station.
+- **Aerodynamics:** each named aerodynamic expression is listed by axis and
+  XML name, with a digest of its canonical XML and its lookup tables. These
+  identify unchanged upstream terms, not new measurements or fitted
+  coefficients. The manifest also hashes the exported model files. The
+  exporter refuses model files that differ from the reviewed JSBSim version.
+
+Only the two civilian reference trainers are supported. This does not turn a
+custom Studio wing or model into a new aircraft, and it does not export
+telemetry, autopilot settings, wind, or initial conditions. As the original
+model notes explain, these configurations are for education and simulation,
+not manufacturer-approved flight models. Tests extract the ZIP, load it in
+JSBSim and compare mass, CG, all inertia terms and short cruise behaviour
+with Studio's reference setup.
+
 ## Model scope
 
 JSBSim performs full cruise trim on the longitudinal and lateral axes, integrates the six-degree-of-freedom motion at 60 Hz and records one sample per second. It computes dynamic pressure as *q* = ½ρ*V*² using atmospheric density ρ and true airspeed *V*. Each aircraft XML defines its own geometry, coefficient tables and functions. Aerodynamic terms scale as *qSC* for forces and *qSℓC* for moments, where *S* is reference wing area, *ℓ* is a reference length and *C* is the corresponding coefficient. Individual terms can use a model-specific pressure, such as the Cub's propeller-induced pressure contribution to pitch and yaw.
