@@ -12,6 +12,9 @@ jobs:
   portable:
     runs-on: windows-2025
     timeout-minutes: 20
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.digest.outputs.sha256 }}
     defaults:
       run:
         working-directory: source
@@ -96,7 +99,59 @@ jobs:
           retention-days: 30
           if-no-files-found: error
       - name: Link the verified package
+        id: digest
         run: |
           $sha256 = (Get-FileHash -LiteralPath '${{ steps.archive.outputs.path }}').Hash
           "Download the [verified Windows x64 ZIP](${{ steps.upload.outputs.artifact-url }})." >> $env:GITHUB_STEP_SUMMARY
           "SHA-256: $sha256" >> $env:GITHUB_STEP_SUMMARY
+          "sha256=$sha256" >> $env:GITHUB_OUTPUT
+
+  verify-download:
+    name: Verify the downloaded ZIP on a fresh Windows runner
+    needs: portable
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Download the exact uploaded ZIP
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.portable.outputs.artifact-id }}
+          path: ${{ runner.temp }}/studio-download
+          skip-decompress: true
+      - name: Verify checksum, build identity and portable launch
+        working-directory: ${{ runner.temp }}
+        env:
+          STUDIO_ZIP_SHA256: ${{ needs.portable.outputs.sha256 }}
+        run: |
+          $download = Join-Path $env:RUNNER_TEMP 'studio-download'
+          $zips = @(Get-ChildItem -LiteralPath $download -Recurse -File -Filter '*.zip')
+          if ($zips.Count -ne 1) { throw "Expected one Studio ZIP, found $($zips.Count)." }
+          $zip = $zips[0].FullName
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+          if (-not $env:STUDIO_ZIP_SHA256 -or $digest -ne $env:STUDIO_ZIP_SHA256) {
+            throw 'The downloaded ZIP does not match the recorded build checksum.'
+          }
+          $app = Join-Path $env:RUNNER_TEMP 'Studio extracted zip'
+          $work = Join-Path $env:RUNNER_TEMP 'Studio unrelated working directory'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip, $app)
+          New-Item -ItemType Directory -Path $work | Out-Null
+          $info = Get-Content -LiteralPath (Join-Path $app 'Build information.txt')
+          if ("Commit $env:GITHUB_SHA" -notin $info) { throw 'The ZIP was built from a different commit.' }
+          $env:PATH = "$env:SystemRoot/System32;$env:SystemRoot"
+          foreach ($variable in 'PYTHONPATH', 'PYTHONHOME', 'QT_PLUGIN_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'QT_QPA_PLATFORM') {
+            Remove-Item "Env:$variable" -ErrorAction SilentlyContinue
+          }
+          $report = Join-Path $work 'smoke.txt'
+          $exe = Join-Path $app 'AeroSystems Studio.exe'
+          $process = Start-Process -FilePath $exe -WorkingDirectory $work -PassThru -WindowStyle Hidden `
+            -ArgumentList @('--package-smoke', ('"{0}"' -f $report))
+          if (-not $process.WaitForExit(90000)) {
+            $process.Kill()
+            throw 'Packaged Studio timed out on the fresh Windows runner.'
+          }
+          if (-not (Test-Path -LiteralPath $report)) {
+            throw "Packaged Studio returned $($process.ExitCode) without a smoke report."
+          }
+          Get-Content -LiteralPath $report
+          if ($process.ExitCode -ne 0) { throw "Packaged Studio smoke failed ($($process.ExitCode))." }
+          "Downloaded ZIP verified without a source checkout or dependency setup. SHA-256: $digest" >> $env:GITHUB_STEP_SUMMARY
