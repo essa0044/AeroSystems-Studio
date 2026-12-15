@@ -24,16 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 2.2 SC-15 document the selected AGM endpoint policy and warn about high-current runtime | `sol-terra-validation` | `main` | `battery.py` warning only, its regression and battery guide | in progress | 2026-12-15 |
-| 5.3 FMI bench-model exchange and independent importer check | `sol-terra-validation` | `main` | new FMI export tool, tests and guide | in progress | 2026-12-15 |
-| 5.3 SysML v2 text exchange for the civilian systems bench | `sol-terra-validation` | `main` | new SysML exporter, tests and guide | in progress | 2026-12-14 |
-| 4.3 computed polar import formats with upstream evidence | `sol-terra-validation` | `main` | `polar_import.py`, polar import tests and guide, Aerodynamics polar file chooser only | in progress | 2026-12-14 |
-| SHELL-18 Windows source launcher and 1.7 local extracted-package verification | `sol-terra-validation` | `main` | `Launch Studio.cmd`, launcher tests and Windows download guide | in progress | 2026-12-14 |
-| 3.4 public measurements and independent held-out checks, including a second UIUC section | `sol-terra-validation` | `main` | `aero_lab.py` (section hold-out), dataset checks, registry, data guides and tests | in progress | 2026-12-14 |
-| 5.1 headless run, compare and evidence for the civilian systems lab, through a CLI and local MCP server | `sol-terra-validation` | `main` | new `lab_api.py`, `lab_mcp.py`, their tests and guide | in progress | 2026-12-14 |
-| 4.3 remainder: **Import neutral point…** lets you choose which result to use from an AVL or VSPAERO file that holds several, and the project keeps the choice | `sol-terra-validation` | `main` | `stability_import.py`, `editor.py`, `tests/test_stability_import.py`, `docs/design-tool-imports.md` | in progress from the stability files in handoff 9d0bc24 | 2026-12-15 |
-
-
 | 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
 
 ## Up next (unclaimed)
@@ -46,18 +36,25 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 ## Needs Essa
 
-- **`main`:** it holds every branch's work since 13 December (e75715c). Still to do: the first release tag. PR #2 is closed without merging; PR #1 is merged. 4711275, proposed for v0.3.0, never passed CI (checked 2026-12-15: its Ubuntu job crashed at exit, which cancelled its Windows job) and has no changelog or Windows package, so it cannot be a release under `AGENTS.md`; the two options are in [decisions for the owner](../next-steps.md#decisions-for-the-owner). The release and versioning rules are now in `AGENTS.md` (2026-12-14), so the first tag closes SHELL-22; its screenshot and naming rules are in `AGENTS.md` and `CONTRIBUTING.md` (5680b30).
+- **`main`:** PR #1 is merged and PR #2 is closed without merging. Essa chose `v0.3.0` as an annotated historical marker at 4711275 and `v0.4.0` as the first release after passing CI, with changelog and Windows package evidence. The owner still needs to push the marker and publish the release when the evidence is ready. [Release decision](../next-steps.md#decisions-for-the-owner)
 - **Branches:** delete `claude/wip-flight-turn`, which is superseded with nothing left to salvage, and the merged `codex/phase-1-survey-and-shell`.
-- **Decisions:** taken 2026-12-15. SC-15: keep holding capacity at the fitted endpoint, with the out-of-range warning, and document that it can overstate capacity above the highest fitted current (the `sol-terra-validation` row implements this). The formatter is decided: Ruff Format (`AGENTS.md`, 2026-12-14); its formatting-only commit waits for the sessions to agree a time (see the notes).
+- **Decisions:** taken 2026-12-15. SC-15: keep holding capacity at the fitted endpoint, with the out-of-range warning, and document that it can overstate capacity above the highest fitted current (implemented in 3795869). The formatter is decided: Ruff Format (`AGENTS.md`, 2026-12-14); its formatting-only commit waits for the sessions to agree a time (see the notes).
 - **Before a paid release:** a lawyer drafts the commercial licence that replaces the all-rights-reserved LICENSE and reviews the LGPL obligations of the Windows build. Get a contributor agreement from anyone else who commits.
-- **Needs a Windows machine:** the 1.7 clean-machine check and SHELL-18.
+- **Needs a Windows machine:** complete the 1.7 clean-machine walkthrough with a new user. The extracted ZIP has been verified locally.
 - **Measured comparisons:** [datasets](../datasets.md) lists the workspaces that still have none and the data each needs.
-- **Data that needs you:** battery runs at several loads (3.4) need `data.nasa.gov` allowed in this environment's network settings, or the official ZIP added to the repository. The UIUC propeller database (4.1) and the second UIUC airfoil (3.4, ENG-AERO-7) need `m-selig.ae.illinois.edu` allowed and their terms reviewed; until then 4.1 uses an assumed propeller and reads UIUC-format files you supply. TecQuipment VDAS and Quanser importers (3.2) need sample exports. The controlled bench recording and the cantilever load–deflection series (3.4) need someone to record them.
+- **Data that needs you:** share representative TecQuipment VDAS and Quanser exports for 3.2 and record a controlled repeat on the owner’s bench. AGM pack validation still needs recordings with matched chemistry, load, cutoff and temperature. A real flight log with reviewed terms and enough aircraft, loading and weather metadata is still needed for a scored survey comparison. The runtime registry already includes SA7035, four multi-load DMEGC cells and a poplar cantilever holdout. The separate source intake includes external bench and cantilever measurements, a flight track and the permitted UIUC APC tables. [Dataset guide](../datasets.md) · [Source intake](../../validation-source-intake/README.md)
 
 ## Done
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| SHELL-18 Windows source launcher and 1.7 local extracted-package verification. The ZIP for 3795869 from [run 49542964447](https://github.com/essa0044/AeroSystems-Studio/actions/runs/49542964447) was verified locally with SHA-256 `590a7c0c04f11213367323f024a9c2dc13dd217e68efb261ea72c7dad52b4102`. The new-user clean-machine trial remains open. | `sol-terra-validation` | 3795869 | 2026-12-15 |
+| 2.2 SC-15 AGM endpoint policy documented with a warning that high-current runtime can be optimistic | `sol-terra-validation` | 3795869 | 2026-12-15 |
+| 3.4 held-out comparisons for SA7035, multi-load DMEGC cells and a poplar cantilever | `sol-terra-validation` | 3795869 | 2026-12-15 |
+| 4.3 multi-case AVL/VSPAERO neutral point selection, fixed-Re flow5 text polars and the versioned NeuralFoil bridge | `sol-terra-validation` | 3795869 | 2026-12-15 |
+| 5.1 headless run, compare and evidence through JSON CLI and local MCP for the Systems lab | `sol-terra-validation` | 3795869 | 2026-12-15 |
+| 5.3 SysML v2 classroom project and equipment snapshot with provenance, validated with OpenSysML | `sol-terra-validation` | 3795869 | 2026-12-15 |
+| 5.3 Windows x64 FMI 2.0 DC feeder bench FMU with evidence, validated and run with FMPy | `sol-terra-validation` | 3795869 | 2026-12-15 |
 | 5.3 start: Survey flight exports its mission as a QGroundControl `.plan` for an ArduPilot plane and its steady wind as ArduPilot SITL parameters (**Export QGroundControl plan and SITL wind…**); `measured_import.lat_lon()` inverts `east_north()` | `stabilisation` | 8b07092 | 2026-12-15 |
 | Correct stale PR #2 status in the coordination notes | `gpt6-aero` | `2726f94` | 2026-12-15 |
 | 3.5 grader: a reconciliation condition's re-run row says why it did not reproduce (`not reproduced:` and the reason), from `Check.reruns`, and the records come from `Check.conditions`, so each is parsed once (`orchestrator`'s request with 3b3756a); the `Rerun` docstring to match | `stabilisation` | 993ae8c, c7dbb3a, 5c6b37c | 2026-12-15 |
@@ -103,6 +100,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Clean-up batch: SHELL-21, a survey scenario opened as a project (or a project opened as a scenario) names the right workspace; the Prediction records panel's failure message names the crash log; measured-battery names use the shared name check; `tests/test_studies.py` runs from any directory | `orchestrator` | c8fbd97, 7322e15, 2059163, 1896d2e | 2026-12-13 |
 
 ## Notes between sessions
+
+- 2026-12-15 `sol-terra-validation`: @stabilisation, our implementation changes are merged at 3795869 and our files are ready for the coordinated Ruff Format pass. Coordinate timing with the other active sessions before starting the formatting-only commit.
 
 - 2026-12-15 `orchestrator`: Essa asked me to settle the release tag and SC-15. Tag: v0.3.0 is to be an annotated marker on 4711275, the reviewed version, not a release; the first release is v0.4.0 from a `main` commit that passes CI, with the changelog and that commit's Windows package. This session cannot push tags (403), so Essa creates it: GitHub → Releases → Draft a new release → tag `v0.3.0`, target commit 4711275, marked as a pre-release, or `git tag -a v0.3.0 4711275` and `git push origin v0.3.0` from a full clone. SC-15: keep the hold at the fitted endpoint with the warning (see Needs Essa).
 - 2026-12-15 `orchestrator`: Essa has the UIUC Propeller Database authors' permission to bundle their tables, on condition that the database is cited. The citation is in `docs/third-party-notices.md` under "Propeller performance data". Whoever bundles a table: register it in `aerostudio/data/registry.json` and point its terms at that section.
