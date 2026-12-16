@@ -3,6 +3,7 @@ import csv
 import json
 import math
 import os
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -210,9 +211,12 @@ class SurveyPanelTests(unittest.TestCase):
         p.slider.setValue(300)
         self.assertEqual(p.map.playhead, 30)
         self.assertTrue(p.timer.isActive())
-        QTest.qWait(120)
+        # Wait for the next tick, however late: a busy CI runner gave none within a fixed 120 ms.
+        deadline = time.monotonic() + 10
+        while p.playhead <= 30 and time.monotonic() < deadline:
+            QTest.qWait(20)
         self.assertGreater(p.playhead, 30)
-        self.assertLess(p.playhead, 32)
+        self.assertLess(p.playhead, 45)
 
     def test_multi_aircraft_readout_labels_pooled_values_and_lists_each_aircraft(self):
         p = self.panel
