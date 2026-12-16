@@ -6,7 +6,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
-from aerostudio import resources
+from aerostudio import resources, tutor
 from aerostudio.guides import GUIDES, READABLE
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -110,6 +110,7 @@ class PackagingTests(unittest.TestCase):
         self.assertLessEqual({f"docs/{file}" for file in GUIDES.values()}, wheel)
         self.assertLessEqual({"examples/battery-temperature-bench.json", "examples/measured/bench-discharge.csv",
                               "aerostudio/model.py", "aerostudio/data/equipment.json", "LICENSE"}, wheel)
+        self.assertLessEqual({*tutor.GUIDES, tutor.MANIFEST}, wheel)
         self.assertEqual([name for name in wheel if name.startswith("tests/")], [])
         self.assertEqual(PROJECT["project"]["license-files"], ["LICENSE"])
 

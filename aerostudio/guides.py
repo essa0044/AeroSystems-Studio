@@ -4,12 +4,13 @@ The guides and the files they link to are named by their repository path, such a
 through aerostudio.resources, so that they open in a source checkout, the Windows build and an installed wheel
 (review finding SHELL-08). A link that leaves the repository is ignored.
 """
+from collections import Counter
 from pathlib import PurePosixPath
 import posixpath
 import re
 
 from PySide6.QtCore import QSignalBlocker, QUrl
-from PySide6.QtGui import QDesktopServices, QKeySequence, QTextCursor
+from PySide6.QtGui import QDesktopServices, QKeySequence, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout,
                                QPushButton, QTextBrowser, QVBoxLayout)
 
@@ -38,8 +39,23 @@ GUIDES = {
     "Airfoil measurements": "aerodynamics-data.md",
     "Structural materials": "structures-data.md",
     "Research and user feedback": "research-notes.md",
+    "Ask the guides": "tutor.md",
     "Licences and notices": "third-party-notices.md",
 }
+
+
+def show_markdown(browser, text):
+    """Show a guide's Markdown in a QTextBrowser, from its start.
+
+    Qt loses the text that follows an HTML tag which it does not know, such as <tool>, or a <br> in a table. So a line
+    break becomes a space, and a text with any tag but <sub> is read without HTML, which shows its tags as written.
+    """
+    text = re.sub(r"<br ?/?>", " ", text)
+    features = QTextDocument.MarkdownDialectGitHub
+    if re.search(r"<(?!/?sub>)[/!?a-zA-Z]", text):
+        features |= QTextDocument.MarkdownNoHTML
+    browser.document().setMarkdown(text, features)
+    browser.setTextCursor(QTextCursor(browser.document()))  # Qt scrolls to the cursor when the window first shows
 
 
 class Guides(QDialog):
@@ -109,7 +125,7 @@ class Guides(QDialog):
         base = QUrl.fromLocalFile(str(path))
         self.reader.document().setBaseUrl(base)
         if path.suffix.lower() == ".md":
-            self.reader.setMarkdown(content)
+            show_markdown(self.reader, content)
         else:
             self.reader.setPlainText(content)
         self.reader.verticalScrollBar().setValue(0)
@@ -127,18 +143,32 @@ class Guides(QDialog):
             self.reader.verticalScrollBar().setValue(scroll)
 
     def focus_section(self, heading, *, fragment=False):
-        block = self.reader.document().begin()
+        block, seen = self.reader.document().begin(), Counter()
         while block.isValid():
             if block.blockFormat().headingLevel():
                 title = block.text()
                 if fragment:
                     title = re.sub(r"[^\w\s-]", "", title.lower()).replace(" ", "-")
+                    seen[title] += 1
+                    if seen[title] > 1:  # a repeated heading gets -1, -2 and so on, as on GitHub
+                        title += f"-{seen[title] - 1}"
                 if title == heading:
                     self.reader.setTextCursor(QTextCursor(block))
-                    self.reader.ensureCursorVisible()
+                    self.start_at_cursor()
                     return True
             block = block.next()
         return False
+
+    def start_at_cursor(self):
+        """Scroll until the cursor's line, such as a linked heading, is the first one, with its text below it."""
+        self.reader.document().size()  # finishes the layout, on which the scroll bar's range depends
+        bar = self.reader.verticalScrollBar()
+        bar.setValue(bar.value() + self.reader.cursorRect().top())
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.reader.textCursor().position():  # Qt has just scrolled this line to the bottom
+            self.start_at_cursor()
 
     def focus_fragment(self, fragment):
         if not self.focus_section(fragment, fragment=True):

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from . import __version__
 from .guides import Guides
+from .tutor_panel import AskGuides
 
 
 def install_help_menu(window):
@@ -15,11 +16,19 @@ def install_help_menu(window):
     guides = help_menu.addAction("Workspace guide")
     guides.setShortcut(QKeySequence(Qt.Key_F1))
     guides.triggered.connect(window.open_guides)
+    ask = help_menu.addAction("Ask the guides…")
+    ask.triggered.connect(lambda: _ask_guides(window))
     licences = help_menu.addAction("Licences and notices")
     licences.triggered.connect(lambda: Guides("Licences and notices", window).exec())
     help_menu.addSeparator()
     about = help_menu.addAction("About AeroSystems Studio")
     about.triggered.connect(lambda: _show_about(window))
+
+
+def _ask_guides(window):
+    dialog = AskGuides(window)
+    dialog.exec()
+    dialog.stop()  # exec() also returns, without closing the window, when the application quits
 
 
 def _show_about(window):

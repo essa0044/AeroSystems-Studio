@@ -4,17 +4,18 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QTextBrowser
 
 from aerostudio import __version__, resources
-from aerostudio.guides import Guides
+from aerostudio.guides import Guides, show_markdown
+from aerostudio.tutor_panel import AskGuides
 from aerostudio.window import Studio
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,6 +65,56 @@ class HelpMenuTests(unittest.TestCase):
         self.assertIn("shiboken6", contents[0].lower())
         self.assertIn(f"AeroSystems Studio {__version__}", contents[1])
         self.assertIn("JSBSim", contents[1])
+
+    def test_ask_the_guides_opens_from_help_and_gives_up_its_request_at_the_end(self):
+        seen = []
+        def look():
+            dialog = self.app.activeModalWidget()
+            seen.append((type(dialog), dialog.windowTitle(), dialog.parent()))
+            dialog.job = Mock()
+            QDialog.done(dialog, 0)  # ends exec() as quitting does, without AskGuides.done()
+            seen.append(dialog)
+        QTimer.singleShot(0, look)
+        self.help_actions()["Ask the guides…"].trigger()
+        self.assertEqual(seen[0], (AskGuides, "Ask the guides", self.window))
+        seen[1].job.cancelled.set.assert_called_once_with()
+
+    def test_a_guide_opens_at_its_start(self):
+        guides = Guides("Ask the guides")
+        self.addCleanup(guides.deleteLater)
+        self.addCleanup(guides.close)
+        guides.show()
+        self.app.processEvents()
+        bar = guides.reader.verticalScrollBar()
+        self.assertEqual(bar.value(), 0)
+        self.assertGreater(bar.maximum(), 0)
+
+    def test_a_linked_section_is_shown_from_its_heading_down(self):
+        guides = Guides("Ask the guides")
+        self.addCleanup(guides.deleteLater)
+        self.addCleanup(guides.close)
+        for part in ("what-studio-checks", "which-guides-it-quotes", "ask-a-question"):  # the first before it shows
+            guides.focus_fragment(part)
+            guides.show()
+            self.app.processEvents()
+            self.assertLess(abs(guides.reader.cursorRect().top()), 40, part)
+
+    def test_text_after_an_html_tag_is_shown(self):
+        browser = QTextBrowser()
+        show_markdown(browser, "## One\n\nMade by <tool> <version>.\n\n| A | B |\n|---|---|\n| x<br>y | z |\n\n## Two\n\nEnd.")
+        self.assertEqual(browser.toPlainText().split("\n"),
+                         ["One", "Made by <tool> <version>.", "A", "B", "x y", "z", "", "Two", "End."])
+        show_markdown(browser, "I<sub>y</sub> = hb³/12")
+        self.assertEqual(browser.toPlainText(), "Iy = hb³/12")
+
+    def test_a_repeated_heading_is_found_by_its_number(self):
+        guides = Guides("First experiments")
+        self.addCleanup(guides.deleteLater)
+        show_markdown(guides.reader, "# A\n\n## Same\n\nfirst\n\n## Same\n\nsecond\n\n## Same\n\nthird")
+        for fragment, text in (("same", "first"), ("same-1", "second"), ("same-2", "third")):
+            self.assertTrue(guides.focus_section(fragment, fragment=True))
+            self.assertEqual(guides.reader.textCursor().block().next().text(), text)
+        self.assertFalse(guides.focus_section("same-3", fragment=True))
 
     def test_survey_guide_opens_at_its_science_section(self):
         self.window.show_workspace("survey")

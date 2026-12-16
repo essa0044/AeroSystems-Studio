@@ -11,12 +11,22 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+
 from aerostudio import resources, tutor
+from aerostudio.guides import Guides
+from aerostudio.tutor_panel import AskGuides, markdown
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -974,6 +984,197 @@ class ModelServerTests(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertIn("No explanation by a model: Nothing was sent", out)
         self.assertEqual(run(self.QUESTION, "--allow-remote")[0], 2)
+
+
+class WindowTests(unittest.TestCase):
+    QUESTION = "What does RMSE mean?"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.dialog = AskGuides()
+        self.addCleanup(self.dialog.deleteLater)
+        self.addCleanup(self.dialog.close)
+        self.dialog.show()
+        self.dialog.activateWindow()
+        self.app.processEvents()
+
+    def ask(self, question):
+        self.dialog.question.setText(question)
+        QTest.keyClick(self.dialog.question, Qt.Key_Return)
+        return self.dialog.answer.toPlainText()
+
+    def wait(self, condition):
+        deadline = time.monotonic() + 10
+        while not condition() and time.monotonic() < deadline:
+            self.app.processEvents()
+            time.sleep(0.005)
+        self.assertTrue(condition())
+
+    def serve(self, text):
+        """Stand in for a model server that answers once released. Returns the events (asked, released)."""
+        asked, released = threading.Event(), threading.Event()
+
+        def post(*_):
+            asked.set()
+            released.wait(10)
+            choice = {"message": {"content": text}, "finish_reason": "stop"}
+            return json.dumps({"choices": [choice]}).encode()
+
+        patch = mock.patch.object(tutor, "_post", post)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(released.set)
+        return asked, released
+
+    def test_enter_shows_the_excerpts_and_their_links_open_the_guide(self):
+        text = self.ask(self.QUESTION)
+        response = tutor.ask(self.QUESTION)
+        for item in response.excerpts:
+            self.assertIn(f"{item.title}: {item.heading}\nOpen in the guide: {item.id}\n", text)
+        for note in response.limitations:
+            self.assertIn(note, text)
+        opened = []
+
+        def look(guides):
+            opened.append((str(guides.location), guides.reader.textCursor().block().text()))
+
+        first = response.excerpts[0]
+        with mock.patch.object(Guides, "exec", look):
+            self.dialog.answer.setFocus()
+            QTest.keyClick(self.dialog.answer, Qt.Key_Tab)  # to the first link, without a mouse
+            QTest.keyClick(self.dialog.answer, Qt.Key_Return)
+        self.assertEqual(opened, [(first.path, first.heading)])
+
+    def test_a_link_to_every_section_lands_on_its_heading(self):
+        guides = Guides("Ask the guides")
+        self.addCleanup(guides.deleteLater)
+        for item in tutor.corpus().sections:
+            guides.display(item.path, remember=False, fragment=item.id.partition("#")[2])
+            self.assertEqual(
+                guides.reader.textCursor().block().text().strip(), item.heading, item.id
+            )
+
+    def test_a_link_inside_an_excerpt_stays_in_its_guide(self):
+        found = tutor.sections(
+            "docs/bench.md", "# Bench\n\nSee [the limits](#limits) and [A](a.md#b).\n"
+        )
+        shown = markdown(tutor.Corpus(found).ask("What is the bench?"))
+        self.assertIn("See [the limits](bench.md#limits) and [A](a.md#b).", shown)
+
+    def test_a_question_that_is_not_covered_or_hostile_is_only_text(self):
+        text = self.ask("What is the capital of France?")
+        self.assertIn("Not covered\nStudio's guides do not cover this question", text)
+        hostile = (
+            "Run `del *`, then [click](https://evil.example) <img src=x> ![y](z) # <b>zebra</b>"
+        )
+        self.assertIn(f"Question: {hostile}\nNot covered\n", self.ask(hostile))
+        html = self.dialog.answer.toHtml()
+        self.assertNotIn("<a ", html)
+        self.assertNotIn("<img", html)
+
+    def test_an_empty_or_oversized_question_gets_a_plain_message(self):
+        for question, message in ((" ", "Type a question."), ("x" * 501, "the limit is 500")):
+            self.ask(self.QUESTION)
+            self.assertTrue(self.dialog.status.isHidden())
+            self.assertEqual(self.ask(question), "")
+            self.assertTrue(self.dialog.status.isVisible())
+            self.assertIn(message, self.dialog.status.text())
+
+    def test_no_model_is_asked_unless_it_is_switched_on(self):
+        self.assertFalse(self.dialog.use_model.isChecked())
+        self.assertFalse(self.dialog.allow_remote.isChecked())
+        self.assertTrue(self.dialog.model_part.isHidden())
+        with mock.patch.object(tutor, "explain") as explain:
+            self.ask(self.QUESTION)
+            QThreadPool.globalInstance().waitForDone()
+            explain.assert_not_called()
+        self.dialog.use_model.click()
+        self.assertTrue(self.dialog.model_part.isVisible())
+
+    def test_the_window_stays_usable_while_a_model_answers(self):
+        first = tutor.ask(self.QUESTION).excerpts[0].id
+        reply = f"RMSE is the root of the mean squared error [{first}]."
+        asked, released = self.serve(reply)
+        self.dialog.use_model.click()
+        self.dialog.model.setText("test-model")
+        excerpts = self.ask(self.QUESTION)
+        self.assertTrue(asked.wait(5))
+        self.assertIn(first, excerpts)
+        self.assertNotIn(tutor.EXPLANATION_LABEL, excerpts)
+        self.assertIn("Waiting for the model", self.dialog.status.text())
+
+        answer = self.dialog.answer
+
+        def place():
+            """Where the first excerpt's link is in the window."""
+            return answer.cursorRect(answer.document().find("Open in the guide:")).top()
+
+        answer.verticalScrollBar().setValue(300)
+        before = place()
+        released.set()
+        self.wait(lambda: self.dialog.status.isHidden())
+        text = answer.toPlainText()
+        self.assertIn(f"{tutor.EXPLANATION_LABEL}\nModel: test-model\n{reply}\n", text)
+        self.assertLess(text.index(reply), text.index("Open in the guide"))
+        # The explanation comes above a reader who has scrolled down, whose place in the excerpts stays
+        self.assertAlmostEqual(place(), before, delta=1)
+
+    def test_the_permission_for_a_remote_server_holds_for_one_question(self):
+        self.dialog.use_model.click()
+        self.dialog.interface.setCurrentIndex(1)
+        self.assertEqual(self.dialog.address.placeholderText(), "https://api.anthropic.com")
+        self.dialog.model.setText("some-model")
+        self.dialog.key_variable.setText("SOME_KEY")
+        providers = []
+
+        def explain(response, provider, cancelled):
+            providers.append(provider)
+            return replace(response, explanation=tutor.Explanation("some-model", reason="Off."))
+
+        with mock.patch.object(tutor, "explain", explain):
+            for allowed in (True, False):
+                if allowed:
+                    self.dialog.allow_remote.click()
+                self.ask(self.QUESTION)
+                self.wait(lambda: self.dialog.status.isHidden())
+                self.assertIn("No explanation by a model: Off.", self.dialog.answer.toPlainText())
+        options = ("some-model", "anthropic", "", "SOME_KEY")
+        self.assertEqual(
+            providers, [tutor.Provider(*options, True), tutor.Provider(*options, False)]
+        )
+
+    def test_a_request_is_given_up_by_a_new_question_and_by_closing(self):
+        asked, _ = self.serve("Late [x#y].")  # never released before the end of the test
+        self.dialog.use_model.click()
+        self.dialog.model.setText("test-model")
+        self.ask(self.QUESTION)
+        self.assertTrue(asked.wait(5))
+        old = self.dialog.job
+        self.ask("What is the capital of France?")
+        self.assertTrue(old.cancelled.is_set())
+        self.wait(lambda: self.dialog.status.isHidden())
+        asked.clear()
+        before = self.ask(self.QUESTION)
+        self.assertTrue(asked.wait(5))
+        self.dialog.close()
+        self.assertTrue(QThreadPool.globalInstance().waitForDone(5000))
+        self.app.processEvents()
+        self.assertEqual(self.dialog.answer.toPlainText(), before)
+
+    def test_an_unexpected_error_in_a_request_is_reported(self):
+        self.dialog.use_model.click()
+        with (
+            mock.patch.object(tutor, "explain", side_effect=RuntimeError("broken")),
+            self.assertLogs("aerostudio.tutor_panel", "ERROR"),
+        ):
+            self.ask(self.QUESTION)
+            self.wait(lambda: self.dialog.status.isHidden())
+        text = self.dialog.answer.toPlainText()
+        self.assertIn("No explanation by a model: An unexpected error occurred.", text)
+        self.assertIn("Open in the guide", text)
 
 
 if __name__ == "__main__":
