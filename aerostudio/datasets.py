@@ -39,6 +39,9 @@ STATISTICS = {
     "voltage_rmse_mv": "time-weighted RMS of predicted minus measured voltage over the shared loaded time",
     "cell_cutoff_error_s": "predicted minus recorded time to the 2.5 V cutoff",
     "cell_voltage_rmse_mv": "time-weighted RMS voltage error over the shared discharge interval",
+    "load_voltage_rmse_mv": "time-weighted RMS of predicted minus measured voltage under load, over six discharges",
+    "load_charge_error_percent": "100 × predicted minus measured charge drawn by the 3.20 V cutoff ÷ measured charge, "
+                                 "over six discharges",
     "fitted_cell_cutoff_error_s": "fitted profile minus withheld loaded time to cutoff",
     "fitted_cell_voltage_rmse_mv": "fitted profile time-weighted RMS voltage error",
     "tip_error_percent": "100 × (predicted tip deflection ÷ measured tip deflection − 1)",
@@ -108,6 +111,10 @@ def _held_out_discharge(compare, inputs):
     return {"cutoff_error_s": result.cutoff_error_s, "voltage_rmse_mv": 1000 * result.rmse_v}
 
 
+def _random_loads(errors, inputs):
+    return errors(inputs["cell"])
+
+
 def _withheld_rating(evaluate_battery, inputs):
     from . import battery
 
@@ -156,6 +163,9 @@ def _measured_flight(errors, inputs):
 METHODS = {
     "aerostudio.cell_profile.dmegc_checks": Method(
         ("cell",), ("fitted_cell_cutoff_error_s", "fitted_cell_voltage_rmse_mv"), _fitted_cell_load,
+    ),
+    "aerostudio.cell_loads.errors": Method(
+        ("cell",), ("load_voltage_rmse_mv", "load_charge_error_percent"), _random_loads,
     ),
     "aerostudio.controlled_bench.report": Method(
         (), ("bench_switch_time_error_s", "bench_voltage_rmse_mv"), _controlled_bench,

@@ -2,7 +2,7 @@
 
 The **Electric endurance chain** card sits in the Aerodynamics workspace, below the E387 wing study. It flies the study's wing in level flight and follows the power from the propeller to the battery. At each airspeed it reports the drag, the propeller operating point, the motor and controller losses, how long a pack of measured 18650 cells lasts, and how warm the battery bay gets. It sweeps airspeeds from 6 to 36 m/s in 0.5 m/s steps and gives the best-endurance and best-range speeds.
 
-Every step is labelled **measured**, **model** or **assumed**, so you can see where the result rests on data and where it rests on judgement. A speed outside the data, or over a limit, is refused and the reason is given. Nothing is extrapolated. The calculation is in `aerostudio/endurance.py` and the card in `aerostudio/endurance_panel.py`.
+Every step is labelled **measured**, **model** or **assumed**, so you can see where the result rests on data and where it rests on judgement. A speed outside the data, or over a limit, is refused and the reason is given. Nothing is extrapolated, with one exception that the card warns about: below 0.5 A per cell, the NASA cell keeps [the resistance measured above it](#the-cell-away-from-100-a). The calculation is in `aerostudio/endurance.py` and the card in `aerostudio/endurance_panel.py`.
 
 ## Using the card
 
@@ -24,11 +24,11 @@ To compare many designs at once, vary two of these inputs in the **Endurance des
 
 ## Basis rules
 
-- **measured**: the value is interpolated in measurements and is never extrapolated. These steps are the E387 profile drag from the tunnel data, the advance ratio and coefficients from a loaded propeller table, the motor current and voltage of a motor fitted to a thrust-stand file, and the battery steps (the cell currents and the endurance), which come from the NASA RW3 discharge at 1.00 A or from the recordings of a fitted cell.
+- **measured**: the value is interpolated in measurements and, above 0.5 A per cell, never extrapolated. These steps are the E387 profile drag from the tunnel data, the advance ratio and coefficients from a loaded propeller table, the motor current and voltage of a motor fitted to a thrust-stand file, and the battery steps (the cell currents and the endurance), which come from the NASA RW3 discharge at 1.00 A and [that cell's resistance](#the-cell-away-from-100-a), or from the recordings of a fitted cell.
 - **model**: an equation applied to earlier steps, with no new parameter. Examples are the air density, the lift coefficient, the induced drag, thrust, power, rpm, torque, the motor's input power and efficiency, the duty, the controller loss, the range and the ambient temperature. The profile drag is a model step when the section data is an imported polar: its source reads "Computed by <tool> <version> at Re …".
-- **assumed**: the step brings in an assumed parameter. These steps are the parasite drag, every step of the generic propeller (also when it is scaled to a measured static point), the motor current and voltage unless the motor is fitted, the pack power, the bay heat and the peak bay temperature.
+- **assumed**: the step brings in an assumed parameter. These steps are the parasite drag, every step of the generic propeller (also when it is scaled to a measured static point), the motor current and voltage unless the motor is fitted, the pack power, the bay heat, which assumes that the cells' I² R and the controller loss are all the heat in the bay, and the peak bay temperature.
 
-A basis grades the step's own contribution, not its inputs. The endurance is labelled measured because the energy comes from a measured discharge, but the pack power it is integrated at rests on the assumed motor and controller. Read the table from the top: everything below the first assumed step depends on that assumption. The battery steps also carry an assumed cell resistance, which moves the measured 1.00 A voltage to another current. Their source says "measured at 1.00 A, corrected by an assumed resistance", and the correction vanishes at 1.00 A per cell. With a fitted cell there is no such correction: voltage, resistance and capacity are interpolated between the recorded currents.
+A basis grades the step's own contribution, not its inputs. The endurance is labelled measured because the energy comes from a measured discharge, but the pack power it is integrated at rests on the assumed motor and controller. Read the table from the top: everything below the first assumed step depends on that assumption. The battery steps move the measured 1.00 A voltage to another current by the cell's resistance. Their source says "measured at 1.00 A, corrected by the cell's measured resistance", and the correction vanishes at 1.00 A per cell. With a fitted cell there is no such correction: voltage, resistance and capacity are interpolated between the recorded currents.
 
 ## Equations
 
@@ -58,14 +58,14 @@ Symbols: V true airspeed (m/s), ρ air density (kg/m³), q dynamic pressure (Pa)
    - Pack power P = N_m P_m / η_c (W), and the loss of the N_m controllers is P − N_m P_m (W).
    - With a thrust-stand fit, η_c = 1 and the controller loss is 0 W. The fit takes the stand's supply voltage and current at full throttle, so the controller's losses are inside the fitted R_m and I_0; the pack power's source says so. Part-throttle switching losses, which a full-throttle fit does not see, are left out.
 5. **Battery.** The pack has N_s × N_p identical cells, each giving p = P / (N_s N_p) (W).
-   - The loaded cell voltage at charge drawn q (Ah) is v = v₁(q) − (I − 1.00 A) R_c, where v₁ is the measured voltage at 1.00 A, R_c is the assumed cell resistance and I = p / v is the cell current.
+   - The loaded cell voltage at charge drawn q (Ah) is v = v₁(q) − (I − 1.00 A) R_c, where v₁ is the measured voltage at 1.00 A, R_c is the cell's [measured resistance](#the-cell-away-from-100-a) and I = p / v is the cell current.
    - Together these give v² − (v₁ + 1.00 A × R_c) v + p R_c = 0. The chain takes the larger root.
    - Time follows dt = dq / I, so at constant power t(q) = ∫ v dq / p (s), the cell's energy so far over its power.
    - The discharge ends when v reaches the 3.20 V cutoff. The endurance is t / 60 (min) and the range is V t / 1000 (km), in still air.
    - The speed is refused if the cell current exceeds the maximum anywhere in the discharge, or if p R_c ≥ (3.20 V)², when no stable voltage reaches the cutoff.
    - With a fitted cell, v = b − I R, where b and R depend on the fraction of the charge delivered, the capacity depends on I, and the recordings' own cutoff replaces 3.20 V here and in the duty. A cell current outside the recorded ones is refused ([equations](cell-profile.md#the-fit-model-from-measured-recordings)).
 6. **Bay temperature.** A lumped bay starts at the ambient temperature of the standard atmosphere, T_a (°C).
-   - The heat is H = N_s N_p I² R_c plus the controller loss (W). With a thrust-stand fit the controller loss is 0 W: the controller's heat is counted in the motor's fitted losses, which the chain puts in the airflow at the nose, so the bay heat holds the cells' I² R only. A controller inside the bay warms it more than the card shows: in the fitted example at 15 m/s, a 0.95 controller would add 3.9 W to the cells' 3.5 W at cutoff.
+   - The heat is H = N_s N_p I² R_c plus the controller loss (W). With a thrust-stand fit the controller loss is 0 W: the controller's heat is counted in the motor's fitted losses, which the chain puts in the airflow at the nose, so the bay heat holds the cells' I² R only. A controller inside the bay warms it more than the card shows: in the fitted example at 15 m/s, a 0.95 controller would add 3.9 W to the cells' 5.3 W at cutoff.
    - With a fitted cell, R_c is the fitted resistance, held from 95 % of the discharge on at its value there, because the fitted value falls to zero at the cutoff by construction ([why](cell-profile.md#heat-near-the-cutoff)).
    - C dT/dt = H − G (T − T_a), where G is the bay conductance (W/K) and C = N_s N_p × 45 J/K is the heat capacity of the cells.
    - Each interval between battery samples holds its mean heat and is advanced exactly. A constant heat gives T = T_a + H/G (1 − e^(−G t / C)).
@@ -87,11 +87,10 @@ The defaults describe the 3.5 kg, 2 m span airframe of the wing study's default 
 | Controller efficiency | 0.95; 1 with a thrust-stand fit | A constant for a brushless controller. Real controllers lose a larger share at low duty. A thrust-stand fit holds the controller's losses in its R_m and I_0, so the chain takes 1 and the box is disabled. |
 | Cells | 4 in series, 3 in parallel | 4S holds 12.8 V at the cutoff for the motor. 3P keeps each cell near the measured 1.00 A at cruise, where the correction is smallest. |
 | Bay conductance | 0.5 W/K | A closed fuselage bay with little air flowing through it. |
-| Cell resistance | 0.080 Ω | The order of magnitude of an 18650 cell's DC resistance at room temperature. It only moves the measured 1.00 A voltage to another current. |
 | Cell heat capacity | 45 J/K per cell | An 18650 cell of about 46 g at about 1 J/(g K). The lumped bay is the cells alone. |
 | Cell temperature limit | 60 °C | A usual discharge limit on 18650 datasheets. Above it the card warns. |
 | Air at the thrust stand | 15.0 °C and 101,325 Pa (ρ 1.2250 kg/m³) | ISA sea level, the default when the stand's air was not measured. Enter the measured temperature and pressure when you have them. |
-| Maximum cell current | 4.0 A | Four times the measured current, about 2C for the 2.0 Ah drawn to the cutoff. Beyond it a linear correction of a 1.00 A curve is not trusted, so the speed is refused. |
+| Maximum cell current | 4.0 A | The highest load at which the [cell's resistance](#the-cell-away-from-100-a) was measured, about 2C for the 2.0 Ah drawn to the cutoff. A speed that needs more is refused. |
 
 The motor sits in the airflow at the nose, so its losses do not heat the bay. The controller and the cells share the bay. With a thrust-stand fit the controller's losses are counted in the motor's fitted losses, so they leave the bay, and the bay heat is the cells' alone (step 6 of the equations).
 
@@ -100,7 +99,7 @@ The motor sits in the airflow at the nose, so its losses do not heat the bay. Th
 Measured:
 
 - **Profile drag.** It comes from the UIUC E387 (C) tunnel runs at Reynolds numbers 59,885 to 458,992. The [E387 wing study guide](aerodynamics-data.md) gives their source, terms and SHA-256.
-- **The battery.** It is NASA RW3 step 3 (30 Dec 2013, 00:42:36): one 18650 cell discharged at 1.00 A from 4.11 V to the 3.20 V cutoff, giving 2.009 Ah and about 7.46 Wh. The charge is integrated from the measured current. The [measured battery lab guide](measured-battery-lab.md) gives the data set and its credit.
+- **The battery.** It is NASA RW3 step 3 (30 Dec 2013, 00:42:36): one 18650 cell discharged at 1.00 A from 4.11 V to the 3.20 V cutoff, giving 2.009 Ah and about 7.46 Wh. The charge is integrated from the measured current. Its resistance of 0.12 Ω comes from [the same cell at 0.5 to 4 A](#the-cell-away-from-100-a). The [measured battery lab guide](measured-battery-lab.md) gives the data set and its credit.
 - **A loaded propeller table**, if the file holds measured data.
 - **The motor**, when it is fitted to a thrust-stand file, and the static point of the scaled generic propeller.
 
@@ -109,16 +108,16 @@ Not measured:
 - the induced drag, which uses lifting-line theory with the span-efficiency input;
 - the profile drag from an imported polar, which is computed;
 - the parasite drag and the generic propeller's shape, also when it is scaled to a measured static point;
-- the motor unless it is fitted, the controller and the cell resistance away from 1.00 A;
+- the motor unless it is fitted, and the controller;
 - the bay temperature.
 
-No part of the chain has been compared with a flight.
+The flight power check compares the chain's battery power with [three measured flights](flight-power.md#measured-flights). Its endurance has not been compared with a flight.
 
 Choose **UIUC APC Thin Electric 12×8** under **Propeller** to use the bundled 3026 and 6024 rpm wind-tunnel sweeps. This fixes the diameter at the nominal 12 in (0.3048 m). The database defines coefficients using the test specimen’s true diameter. Studio uses the nominal diameter as a dimensional assumption.
 
 The solver interpolates C_T and C_P linearly in J within each sweep and then linearly in rpm between the two runs. It brackets thrust balance only where both runs cover J (0.333772–0.789003) and shaft speed is within 3026–6024 rpm. The CSV includes both original filenames and SHA-256 hashes, the profile fingerprint, bounds and source. The registry checks a withheld interior row from each sweep. A separate 3997 rpm source-intake sweep checks interpolation between runs. Across its nine rows inside the shared bounds, RMSE is 0.00309 for C_T and 0.00173 for C_P. These are propeller coefficient checks. [UIUC Propeller Database, Volume 4](https://m-selig.ae.illinois.edu/props/volume-4/propDB-volume-4.html) · [Data and holdout checks](datasets.md) · [Reuse terms](third-party-notices.md#propeller-performance-data)
 
-With the reference wing and battery, the measured option flies 11.5–20.5 m/s, gives 88.3 min at 15.0 m/s and reaches 114.6 min at 11.5 m/s and 80.7 km at 14.0 m/s. This is the desktop startup preset. The generic option and existing Python callers using `EnduranceCase()` retain the original 11.5–21.5 m/s envelope. The measured preset refuses the top two generic speeds because their operating points are outside the joint RPM and J range.
+With the reference wing and battery, the measured option flies 11.5–20.5 m/s, gives 87.7 min at 15.0 m/s and reaches 114.5 min at 11.5 m/s and 80.4 km at 13.5 m/s. This is the desktop startup preset. The generic option and existing Python callers using `EnduranceCase()` retain the original 11.5–21.5 m/s envelope. The measured preset refuses the top two generic speeds because their operating points are outside the joint RPM and J range.
 
 You can also load a single measured table in the UIUC layout:
 
@@ -131,6 +130,31 @@ You can also load a single measured table in the UIUC layout:
 A refusal names the file and line. The card records the table's SHA-256 in each step's source and in the export.
 
 `examples/propellers/synthetic-12x8-uiuc-format.txt` is a synthetic table in that layout, written to try the reader. It is not UIUC data and was not measured. Studio labels any loaded table measured, so load only measured data for an evidence-graded result.
+
+## The cell away from 1.00 A
+
+A flight rarely draws exactly the 1.00 A of the reference discharge, so the chain needs the cell's voltage at other currents. NASA also discharged RW3 from full charge to 3.20 V under random loads: 0.5 to 4.0 A, a new one every five minutes. The first six of these discharges, with 68 loads, followed the 1.00 A discharge within two days. They give the resistance R_c in v = v₁(q) − (I − 1.00 A) R_c:
+
+R_c = Σ (I − 1.00 A)(v₁ − v) Δt / Σ (I − 1.00 A)² Δt
+
+The fit gives 0.1185 Ω, and 0.113 to 0.123 Ω from one discharge alone. The chain takes 0.12 Ω. At every load its mean error is then within 18 mV, so one straight line is enough from 0.5 to 4.0 A.
+
+To test the chain's cell, each discharge of RW3 is predicted from a fit to the other five. Cells RW4, RW5 and RW6 of the same set took no part in any fit. They are predicted from RW3's curve and 0.12 Ω, as the cells of your own aircraft would be.
+
+| Discharges predicted | Voltage error (RMS) | Charge by the cutoff, predicted minus measured |
+|---|---|---|
+| RW3, each discharge withheld | 23 mV | +3.5 % |
+| RW4 | 26 mV | +6.3 % |
+| RW5 | 30 mV | +7.7 % |
+| RW6 | 83 mV | +32.0 % |
+
+The predicted voltage is usually still above 3.20 V when the measured discharge ends. The prediction then goes on at the last load until it gets there, and the charge drawn on the way is the error. At a steady load, the endurance is off by about the same percentage.
+
+- **The chain promises too much on average.** On its own cell that is 3.5 %.
+- **Another cell costs more than the method.** RW6 was tested two months after the others. The same fit gives it 0.17 Ω, and NASA's files do not say why.
+- **For your own aircraft, use your own cell.** [Fit its discharge recordings](cell-profile.md), and keep a reserve.
+
+`aerostudio/cell_loads.py` holds the fit and the test, `python -m aerostudio.datasets` recomputes the errors, and `tools/nasa_cells.py` rebuilds the data from [NASA's archive](measured-battery-lab.md#archive-provenance-and-reuse).
 
 ## Worked example: the generic comparison
 
@@ -156,22 +180,22 @@ The wing is at sea level: 0.20 m chord, 0.40 m², 3.50 kg and span efficiency 0.
 | Controller duty at cutoff | 0.568 | model |
 | Pack power | 66.25 W | assumed |
 | Controller loss | 3.313 W | model |
-| Cell current at start, at cutoff | 1.352 A, 1.725 A | measured |
-| Endurance | 79.7 min | measured |
-| Range | 71.8 km | model |
+| Cell current at start, at cutoff | 1.357 A, 1.725 A | measured |
+| Endurance | 79.0 min | measured |
+| Range | 71.1 km | model |
 | Ambient temperature | 15.0 °C | model |
-| Bay heat at cutoff | 6.17 W | assumed |
-| Peak bay temperature | 26.2 °C | assumed |
+| Bay heat at cutoff | 7.60 W | assumed |
+| Peak bay temperature | 28.6 °C | assumed |
 
-The pack delivers 66.25 W × 79.74 min = 88.1 Wh, slightly less than the 12 cells' 89.5 Wh at 1.00 A, because each cell carries more than 1.00 A.
+The pack delivers 66.25 W × 79.02 min = 87.3 Wh, slightly less than the 12 cells' 89.5 Wh at 1.00 A, because each cell carries more than 1.00 A.
 
-The sweep evaluates 11.5 to 21.5 m/s. At 11.0 m/s the root section would need a lift coefficient beyond the measured data, and the data end near 11.4 m/s for this mass. Above 21.5 m/s each cell would carry more than 4.0 A. The best endurance is **110.7 min at 11.5 m/s**, which covers 76.4 km. The best range is **76.7 km at 12.0 m/s**, in 106.6 min. The best-endurance speed is the slowest one evaluated, so the true optimum may be slower than the data reach. The card says so.
+The sweep evaluates 11.5 to 21.5 m/s. At 11.0 m/s the root section would need a lift coefficient beyond the measured data, and the data end near 11.4 m/s for this mass. Above 21.5 m/s each cell would carry more than 4.0 A. The best endurance is **110.5 min at 11.5 m/s**, which covers 76.2 km. The best range is **76.5 km at 12.0 m/s**, in 106.3 min. The best-endurance speed is the slowest one evaluated, so the true optimum may be slower than the data reach. The card says so.
 
 ## Worked example: an imported polar
 
-Select **Assumed generic propeller** for these reference results. Import the XFOIL sample `examples/design-tools/e387-xfoil-polar-sample.txt` (Re 200,000) in the wing study and choose **Imported polar (computed)** under **Section data**. The default case at 15 m/s has Re 205,378, 2.7 % from the polar's. Its profile drag is 0.5656 N, labelled model, against the tunnel data's 0.7015 N, so the pack lasts 83.5 min and covers 75.1 km, against 79.7 min and 71.8 km.
+Select **Assumed generic propeller** for these reference results. Import the XFOIL sample `examples/design-tools/e387-xfoil-polar-sample.txt` (Re 200,000) in the wing study and choose **Imported polar (computed)** under **Section data**. The default case at 15 m/s has Re 205,378, 2.7 % from the polar's. Its profile drag is 0.5656 N, labelled model, against the tunnel data's 0.7015 N, so the pack lasts 82.8 min and covers 74.6 km, against 79.0 min and 71.1 km.
 
-The sweep evaluates only 13.5 to 16.0 m/s, where the chord Reynolds number is within 10 % of 200,000; the refused speeds name both numbers. The best endurance is 99.6 min and the best range 80.7 km, both at 13.5 m/s, the slowest speed evaluated; the tunnel data give 92.8 min and 75.1 km there. The sample is synthetic, not XFOIL output, so these numbers show the method only.
+The sweep evaluates only 13.5 to 16.0 m/s, where the chord Reynolds number is within 10 % of 200,000; the refused speeds name both numbers. The best endurance is 99.3 min and the best range 80.4 km, both at 13.5 m/s, the slowest speed evaluated; the tunnel data give 92.3 min and 74.7 km there. The sample is synthetic, not XFOIL output, so these numbers show the method only.
 
 ## Thrust-stand fit
 
@@ -217,7 +241,7 @@ The equations, with ω = 2π rpm / 60 (rad/s) and n = rpm / 60 (rev/s):
 
 The 19 rows span 3.02–28.47 A and 2,083–7,278 rpm. The RMS residuals are 0.010 V and 0.172 A for the motor, and 0.033 N and 0.0022 N·m for the propeller. The current residual is mostly the torque noise: 0.002 N·m over K_t 0.01251 N·m/A is 0.16 A. The test requires K_v within 1 %, R_m within 10 %, I_0 within 0.15 A, and CT0 and CP0 within 1 %.
 
-Starting with **Assumed generic propeller** at 15 m/s, the fitted motor and the scaled propeller need 9.625 A at 5,186 rpm, inside the fitted range. The sample's CT0 / CP0 is 2.30, against the generic 1.83, so the scaled propeller has the lower pitch: J0 is 0.679, its range J 0.08–0.64, and its efficiency peaks at the generic 0.742 near J 0.45. At 15 m/s it runs at J 0.578, past that peak, so its efficiency is 0.570 against the generic 0.677. With the controller efficiency at 1, the pack lasts 71.6 min against 79.7 min. The sweep evaluates 11.5 to 20.5 m/s with no speed outside the fitted range; above 20.5 m/s each cell would carry more than 4.0 A. The best endurance is 110.2 min at 11.5 m/s and the best range 76.0 km at 11.5 m/s, against the unfitted generic case's 110.7 min and 76.7 km. Only the static point was measured: the propeller's shape stays assumed, and so do these flight numbers. The constants are synthetic, so these numbers show the method only.
+Starting with **Assumed generic propeller** at 15 m/s, the fitted motor and the scaled propeller need 9.625 A at 5,186 rpm, inside the fitted range. The sample's CT0 / CP0 is 2.30, against the generic 1.83, so the scaled propeller has the lower pitch: J0 is 0.679, its range J 0.08–0.64, and its efficiency peaks at the generic 0.742 near J 0.45. At 15 m/s it runs at J 0.578, past that peak, so its efficiency is 0.570 against the generic 0.677. With the controller efficiency at 1, the pack lasts 70.7 min against 79.0 min. The sweep evaluates 11.5 to 20.5 m/s with no speed outside the fitted range; above 20.5 m/s each cell would carry more than 4.0 A. The best endurance is 110.0 min at 11.5 m/s and the best range 75.9 km at 11.5 m/s, against the unfitted generic case's 110.5 min and 76.5 km. Only the static point was measured: the propeller's shape stays assumed, and so do these flight numbers. The constants are synthetic, so these numbers show the method only.
 
 ## Why the best-endurance speed can differ from the minimum-power speed
 
@@ -227,7 +251,7 @@ P = P_req / (η_p η_m η_c)
 
 It coincides with the speed of least power required only if the efficiencies are nearly constant across speed. A fixed-pitch propeller's efficiency is not constant.
 
-In an earlier test, the best-endurance speed had to lie within 1 m/s of the minimum-power speed. Take a light wing: 0.16 m², 1.2 kg, no parasite drag and the default propulsion. Its power required is almost flat. It is least at 16.5 m/s (12.69 W) and only 13 % higher at 11.0 m/s (14.30 W). The 0.30 m propeller needs so little thrust that it runs towards its zero-thrust advance ratio, where its efficiency falls fast with speed: 0.683 at 11.0 m/s against 0.363 at 16.5 m/s. The pack therefore supplies 27.68 W at 11.0 m/s and 44.93 W at 16.5 m/s, and lasts 195.6 min against 119.4 min. The best endurance is at 11.0 m/s, 5.5 m/s slower than the minimum-power speed.
+In an earlier test, the best-endurance speed had to lie within 1 m/s of the minimum-power speed. Take a light wing: 0.16 m², 1.2 kg, no parasite drag and the default propulsion. Its power required is almost flat. It is least at 16.5 m/s (12.69 W) and only 13 % higher at 11.0 m/s (14.30 W). The 0.30 m propeller needs so little thrust that it runs towards its zero-thrust advance ratio, where its efficiency falls fast with speed: 0.683 at 11.0 m/s against 0.363 at 16.5 m/s. The pack therefore supplies 27.68 W at 11.0 m/s and 44.93 W at 16.5 m/s, and lasts 196.4 min against 119.3 min. The best endurance is at 11.0 m/s, 5.5 m/s slower than the minimum-power speed.
 
 The code was right and the expectation was wrong. The test now checks three things:
 
@@ -265,7 +289,8 @@ In the default case the propeller works near its best advance ratio, and both sp
 - **The motor and controller.** The motor is first order: constant K_v, I_0 and R_m, with no iron losses that grow with speed and no heating of the windings. The controller has a constant efficiency, 1 with a thrust-stand fit, and its duty is checked against the pack at its cutoff.
 - **The battery.**
   - The reference is one cell, one run, at room temperature, measured at 1.00 A. A fitted cell has [its own limits](cell-profile.md#limits).
-  - Away from 1.00 A, the result leans on the assumed resistance. At the 4.0 A limit the correction is 0.24 V, about 7 % of the cell voltage.
+  - Away from 1.00 A, the result leans on [one resistance, measured from 0.5 to 4.0 A](#the-cell-away-from-100-a). At the 4.0 A limit the correction is 0.36 V, about 11 % of the cell voltage.
+  - Below 0.5 A per cell, as in a large pack, the correction follows the same line, and the card warns. RW3 itself held more there: in NASA's discharge at 0.04 A (step 1) its voltage was on average 0.16 V above the 1.00 A curve, and the line gives 0.12 V. The endurance is then probably understated.
   - Below 1.00 A per cell, the corrected voltage can stay above 3.20 V to the end of the measured curve. The endurance then stops where the data end and may be longer, and the card warns.
   - The model does not include temperature, ageing, cell imbalance or wiring resistance.
 - **The bay.** One lumped temperature, which indicates whether cooling matters but is not a cell thermal model.

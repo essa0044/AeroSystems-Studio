@@ -55,7 +55,8 @@ POLAR_REPLACES = ("While it is loaded, the wing's section data, chord, area and 
 STAND_FILES = "Thrust-stand CSV (*.csv *.txt);;All files (*)"
 CELL_FILES = "Cell discharge CSV (*.csv *.txt);;All files (*)"
 REFERENCE_CELL_NOTE = (f"NASA RW3, recorded at {endurance.REFERENCE_CURRENT_A:.2f} A to the {endurance.CUTOFF_V:.2f} V "
-                       f"cutoff and moved to other currents by an assumed {endurance.CELL_RESISTANCE_OHM:.3f} Ω.")
+                       f"cutoff and moved to other currents by the {endurance.CELL_RESISTANCE_OHM:.3f} Ω that it showed under "
+                       f"loads of 0.5 to {endurance.MAX_CELL_CURRENT_A:.0f} A.")
 MOTOR_FIELDS = ("motor_kv_rpm_per_v", "motor_no_load_current_a", "motor_resistance_ohm")  # replaced by a fit
 FIT_FIELDS = (*MOTOR_FIELDS, "controller_efficiency")  # set from a fit and disabled while it is loaded
 NO_RESULT = "The endurance chain could not run."

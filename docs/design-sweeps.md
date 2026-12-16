@@ -12,20 +12,20 @@ Every design runs through the [electric endurance chain](endurance.md) as its ow
 
 | Endurance (min) | 3 cells | 6 cells | 12 cells |
 | --- | --- | --- | --- |
-| 0.4 m² | 110.7 | 180.4 | 257.7 |
-| 0.6 m² | 165.2 | 268.0 | 399.2 |
-| 0.8 m² | 205.3 | 347.5 | 514.9 longest |
+| 0.4 m² | 110.5 | 181.0 | 259.2 |
+| 0.6 m² | 165.7 | 269.6 | 402.1 |
+| 0.8 m² | 206.2 | 349.9 | 519.1 longest |
 | 1.2 m² | refused | refused | refused |
 
-The best design, 0.8 m² with 12 cells in parallel, flies 514.9 min and 308.9 km at 10.0 m/s with a mass of 5.56 kg. Twelve is the highest count entered, so the card says that the optimum may lie beyond it. The 1.2 m² wing is refused: its aspect ratio is 30.
+The best design, 0.8 m² with 12 cells in parallel, flies 519.1 min and 311.4 km at 10.0 m/s with a mass of 5.56 kg. Twelve is the highest count entered, so the card says that the optimum may lie beyond it. The 1.2 m² wing is refused: its aspect ratio is 30.
 
-**Show** switches the grid to range, airspeed or all-up mass. Select a design to read its mass, aspect ratio and warnings, or why it is refused. For the best design, the card says that 10.0 m/s is the slowest airspeed the wing data reach, and that the measured discharge ends before the cutoff.
+**Show** switches the grid to range, airspeed or all-up mass. Select a design to read its mass, aspect ratio and warnings, or why it is refused. For the best design, the card says that 10.0 m/s is the slowest airspeed the wing data reach, that its cells draw 0.21 to 0.27 A each, less than the 0.5 A from which their [resistance was measured](endurance.md#the-cell-away-from-100-a), and that the measured discharge ends before the cutoff.
 
 ## The mass rule
 
 A design's mass is the entered mass, plus the **cell mass** for each cell more than the chain has, plus the **wing mass** for each square metre of wing more. Fewer cells or less wing take mass away. Both masses are assumed: 0.046 kg is about one bare 18650 cell, and 1.0 kg/m² is a round figure. Enter the mass of your own cell with its share of the pack. Zero keeps the mass. When the supported mass varies, its values are the entered mass.
 
-The rule decides the answer. At 0.4 m², going from 3 to 12 cells in parallel adds 36 cells and 1.66 kg. It then flies 257.7 min at 14.0 m/s. With a cell mass of zero it would promise 451.4 min at 11.5 m/s.
+The rule decides the answer. At 0.4 m², going from 3 to 12 cells in parallel adds 36 cells and 1.66 kg. It then flies 259.2 min at 14.0 m/s. With a cell mass of zero it would promise 454.9 min at 11.5 m/s.
 
 ## Inputs and airspeed
 

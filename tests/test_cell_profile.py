@@ -353,9 +353,10 @@ class ChainTests(unittest.TestCase):
         self.assertEqual([row[name] for name in columns], ["", "", ""])
 
 
-# Pinned from main before roadmap 6.2 (f8ee65b): the sums over the default sweep's 61 rows of each step's column, and
-# the SHA-256 of the header and of every other column except the Studio version.
-MAIN_TEXT_SHA256 = "0283d3f778856bc5427ddc5e797a79b98897e0c85fc99cd75815239e68640a32"
+# The sums over the default sweep's 61 rows of each step's column, and the SHA-256 of the header and of every other column
+# except the Studio version. Pinned from main before roadmap 6.2 (f8ee65b). Measuring the cell's resistance, 0.12 ohm in
+# place of an assumed 0.08, changed only the starting current, endurance, range, bay heat, bay temperature and texts.
+MAIN_TEXT_SHA256 = "5a3520b168477458983d6337a889742b050707cd9a868ee5b67695766f16d5d9"
 MAIN_SUMS = {
     "air_density_kg_m3": 25.72500038061, "wing_lift_coefficient": 12.01994908513,
     "wing_profile_drag_n": 16.0372112396, "induced_drag_n": 15.44978889322, "parasite_drag_n": 21.71833157133,
@@ -365,9 +366,9 @@ MAIN_SUMS = {
     "shaft_power_w": 1398.772834617, "shaft_torque_n_m": 2.677387232249, "motor_current_a": 208.8627347251,
     "motor_voltage_v": 166.4080429027, "motor_input_power_w": 1702.505007594,
     "motor_efficiency_fraction": 17.23031925783, "controller_duty_at_cutoff_fraction": 13.00062835177,
-    "pack_power_w": 1792.110534309, "controller_loss_w": 89.60552671546, "cell_current_at_start_a": 37.03319967461,
-    "cell_current_at_cutoff_a": 46.6695451643, "endurance_min": 1445.821721011, "range_km": 1340.543061693,
-    "ambient_temperature_c": 315, "bay_heat_at_cutoff_w": 201.1005749962, "peak_bay_temperature_c": 656.8991920262,
+    "pack_power_w": 1792.110534309, "controller_loss_w": 89.60552671546, "cell_current_at_start_a": 37.43688770204,
+    "cell_current_at_cutoff_a": 46.6695451643, "endurance_min": 1421.687931097, "range_km": 1313.916952787,
+    "ambient_temperature_c": 315, "bay_heat_at_cutoff_w": 256.8480991366, "peak_bay_temperature_c": 747.1956305366,
 }
 
 
@@ -418,7 +419,7 @@ class CardTests(unittest.TestCase):
     def test_bundled_fit_shows_its_registered_check(self):
         self.assertEqual(self.choices(), ["NASA RW3 reference", "DMEGC R1 measured fit"])
         self.assertIsNone(self.card.case().cell_profile)
-        self.assertIn("assumed 0.080 Ω", self.card.battery_note.text())
+        self.assertIn("moved to other currents by the 0.120 Ω that it showed", self.card.battery_note.text())
         self.card.battery_choice.setCurrentIndex(1)
         lines = self.card.battery_note.text().splitlines()
         self.assertIn("median fitted resistance 37.8 mΩ", lines[0])

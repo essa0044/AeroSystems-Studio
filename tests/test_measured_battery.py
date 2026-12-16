@@ -44,6 +44,28 @@ class MeasuredBatteryTests(unittest.TestCase):
                 self.assertAlmostEqual(result.common_s, trace.cutoff_s)
                 self.assertEqual(result.residual[-1][0], result.common_s)
 
+    def test_the_other_cells_of_the_set_and_the_guides_table(self):
+        traces = lab.reference_traces()
+        self.assertEqual(list(traces), ["3", "5", "945", "RW4-3", "RW5-3", "RW6-6"])
+        guide = (ROOT / "docs" / "measured-battery-lab.md").read_text(encoding="utf-8")
+        for key, count, cutoff_error, rmse_mv in (
+            ("RW4-3", 714, 110.35, 20.6), ("RW5-3", 711, 140.86, 24.5), ("RW6-6", 696, 287.06, 55.7),
+        ):
+            with self.subTest(run=key):
+                trace = traces[key]
+                self.assertEqual(trace.sha256, "d701ca16ab7a6132da3ee894f444f6ec130c0307822a738df7c06950a4d65cc0")
+                self.assertEqual(len(trace.samples), count)
+                result = lab.compare(traces["3"], trace)
+                self.assertAlmostEqual(result.cutoff_error_s, cutoff_error, delta=0.005)
+                self.assertAlmostEqual(result.rmse_v * 1000, rmse_mv, delta=0.05)
+                self.assertTrue(lab.of_another_cell(result))
+                cell, step = key.split("-")
+                row = (f"| Cell {cell}, step {step} | 120.55 min | {trace.cutoff_s / 60:.2f} min | "
+                       f"{result.cutoff_error_s:+.1f} s | {result.rmse_v * 1000:.1f} mV | {result.bias_v * 1000:+.1f} mV | "
+                       f"{result.max_error_v * 1000:.1f} mV |")
+                self.assertTrue(row in guide, row)
+        self.assertFalse(lab.of_another_cell(lab.compare(traces["3"], traces["5"])))
+
     def test_instructor_values_in_the_lab_guide(self):
         # docs/measured-battery-lab.md, "Instructor values" table and the paragraph below it.
         traces = lab.reference_traces()
@@ -109,6 +131,14 @@ class MeasuredBatteryTests(unittest.TestCase):
 
             payload["measured"]["samples"][1]["voltage_v"] += 0.001
             path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "NASA attribution"):
+                lab.load_run(path)
+
+            other = lab.compare(traces["3"], traces["RW5-3"])
+            path.write_text(lab.recipe(other), encoding="utf-8")
+            self.assertEqual(lab.load_run(path), other)
+            # The baseline is RW3's first discharge, whichever run was measured.
+            path.write_text(lab.recipe(lab.compare(traces["RW4-3"], traces["RW5-3"])), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "NASA attribution"):
                 lab.load_run(path)
 
@@ -344,6 +374,13 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
         panel.runs.setCurrentIndex(1)
         self.assertEqual(panel.result.measured, panel.traces["5"])
         self.assertFalse(panel.plot.grab().isNull())
+        self.assertTrue(panel.bounds.text().startswith("One cell, "))
+        for index, key in enumerate(("RW4-3", "RW5-3", "RW6-6"), start=2):
+            panel.runs.setCurrentIndex(index)
+            self.assertIs(panel.result.measured, panel.traces[key])
+            self.assertIn(key.split("-")[0], panel.runs.currentText())
+            self.assertTrue(panel.bounds.text().startswith("Two cells of one set, "))
+            self.assertIn("another cell of the same set", panel.exercise.text())
         with tempfile.TemporaryDirectory() as work:
             earlier = Path(work) / "earlier.csv"
             heldout = Path(work) / "heldout.csv"
@@ -362,6 +399,7 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
                 panel._import_pair()
             self.assertEqual(panel.result.measured.name, heldout.name)
             self.assertIn("distinct", panel.feedback.text())
+            self.assertTrue(panel.bounds.text().startswith("One cell, "))
             data = Path(work) / "run.json"
             report = Path(work) / "lab.pdf"
             with patch("PySide6.QtWidgets.QFileDialog.getSaveFileName", side_effect=[

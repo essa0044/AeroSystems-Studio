@@ -2,7 +2,7 @@
 
 The **Electric endurance chain** can fly on a cell fitted to its own discharge recordings. Under **Cell profile**, choose:
 
-- **NASA RW3 reference**, the default: one measured 1.00 A discharge, moved to other currents by an assumed resistance;
+- **NASA RW3 reference**, the default: one measured 1.00 A discharge, moved to other currents by [a resistance measured on the same cell](endurance.md#the-cell-away-from-100-a);
 - **DMEGC R1 measured fit**: the public 0.5C and 2C recordings of one cell, to 2.50 V ([data and terms](battery-load-check.md));
 - your own cell, with **Fit cell discharge recordings…**.
 

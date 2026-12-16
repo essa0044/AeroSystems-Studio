@@ -25,9 +25,9 @@ STAND_SWEEP = ROOT / "examples" / "measured" / "thrust-stand-sweep.csv"
 # Wing area (m²), cells in parallel: endurance (min), airspeed (m/s), mass (kg), each at its best endurance with the
 # generic propeller at 0.30 m, 0.046 kg per cell and 1.0 kg/m². From a separate script that only used endurance.sweep().
 REFERENCE = {
-    (.4, 2): (76.7, 11.5, 3.32), (.4, 3): (110.7, 11.5, 3.50), (.4, 4): (136.2, 12.0, 3.68),
-    (.4, 6): (180.4, 12.5, 4.05), (.4, 8): (213.6, 13.0, 4.42), (.4, 12): (257.7, 14.0, 5.16),
-    (.6, 3): (165.2, 9.5, 3.70), (.6, 12): (399.2, 11.5, 5.36),
+    (.4, 2): (75.9, 11.5, 3.32), (.4, 3): (110.5, 11.5, 3.50), (.4, 4): (136.4, 12.0, 3.68),
+    (.4, 6): (181.0, 12.5, 4.05), (.4, 8): (214.6, 13.0, 4.42), (.4, 12): (259.2, 14.0, 5.16),
+    (.6, 3): (165.7, 9.5, 3.70), (.6, 12): (402.1, 11.5, 5.36),
 }
 # The endurance export as it was before case_columns() was taken out of it: the number of columns and the SHA-256 of the
 # header joined by commas, for each kind of case, and that of the default case's own values without the Studio version.
@@ -37,7 +37,7 @@ EXPORT_HEADERS = {
     "fitted cell": (105, "7c91a6feecc28746e14d15d60ded9f1a8b617223caed670571b2f6aac150d881"),
     "thrust stand": (94, "b73c8665386a2129287a3caa834e96b369d3cfb7d0ac0185f3f225847bff9a8c"),
 }
-DEFAULT_CONDITIONS = "468aab18cbadfb462557a1c5563ea367dc04672081fba3a186d03392a668abdc"
+DEFAULT_CONDITIONS = "ec7e78e140623b97775c8ba6b364a6b84e2af3833163042f2d82f749989f5f20"
 
 
 def stand_fit():
@@ -66,8 +66,8 @@ class DesignSweepTests(unittest.TestCase):
             self.assertIn(f"| {area:g} m² | {' | '.join(cells)} |", guide)
         self.assertIn("| Endurance (min) | 3 cells | 6 cells | 12 cells |", guide)  # as the card heads its columns
         self.assertEqual([result.inputs[1].heading(count) for count in (1, 3, 12)], ["1 cell", "3 cells", "12 cells"])
-        self.assertIn("flies 514.9 min and 308.9 km at 10.0 m/s with a mass of 5.56 kg", guide)
-        self.assertIn("514.9 min and 308.9 km at 10.0 m/s, with a mass of 5.56 kg", summary(result))
+        self.assertIn("flies 519.1 min and 311.4 km at 10.0 m/s with a mass of 5.56 kg", guide)
+        self.assertIn("519.1 min and 311.4 km at 10.0 m/s, with a mass of 5.56 kg", summary(result))
 
     def test_every_design_equals_the_chain_run_on_its_own_case(self):
         base = EnduranceCase()
@@ -122,7 +122,7 @@ class DesignSweepTests(unittest.TestCase):
 
     def test_ignoring_the_cells_mass_promises_far_more(self):
         free = sweep(EnduranceCase(), "area_m2", (.4,), "parallel_cells", (12,), cell_mass_kg=0).designs[0]
-        self.assertAlmostEqual(free.chain.endurance_min, 451.4, delta=.0501)
+        self.assertAlmostEqual(free.chain.endurance_min, 454.9, delta=.0501)
         self.assertEqual(free.airspeed_m_s, 11.5)
 
     def test_a_mass_that_is_not_positive_refuses_only_that_design(self):
@@ -266,10 +266,10 @@ class DesignSweepTests(unittest.TestCase):
         self.assertEqual(result.best_endurance.values, (6, 18))
         self.assertEqual(result.best_range.values, (6, 24))
         text = summary(result)
-        self.assertIn("Best endurance: 6 cells in series with 18 cells in parallel. 312.2 min", text)
+        self.assertIn("Best endurance: 6 cells in series with 18 cells in parallel. 314.2 min", text)
         self.assertIn("The cells in series are at the edge of the values entered, so the optimum may lie beyond.", text)
         self.assertIn("Best range at each design's best-endurance airspeed: 6 cells in series with 24 cells in "
-                      "parallel. 310.9 min and 354.4 km at 19.0 m/s",
+                      "parallel. 312.9 min and 356.8 km at 19.0 m/s",
                       text)
         self.assertIn("The cells in series and cells in parallel are at the edge", text)
         self.assertIn("None of the 9 designs was refused.", text)
@@ -283,9 +283,9 @@ class DesignSweepTests(unittest.TestCase):
         request = EnduranceCase(), "area_m2", (.4, .8), "parallel_cells", (3, 12)
         for airspeed, heading, flight in (
                 ("endurance", "Best endurance, and best range at each design's best-endurance airspeed: ",
-                 "514.9 min and 308.9 km at 10.0 m/s"),
+                 "519.1 min and 311.4 km at 10.0 m/s"),
                 ("range", "Best range, and best endurance at each design's best-range airspeed: ",
-                 "494.3 min and 311.4 km at 10.5 m/s"),
+                 "498.3 min and 313.9 km at 10.5 m/s"),
                 ("chain", "Best endurance, and best range at the chain's airspeed: ", "at 14.0 m/s")):
             with self.subTest(airspeed=airspeed):
                 text = summary(sweep(*request, airspeed=airspeed, speed_m_s=14.0))
@@ -312,7 +312,7 @@ class DesignSweepTests(unittest.TestCase):
         result = sweep(EnduranceCase(), "area_m2", (.4, .6), "parallel_cells", (3, 12))
         design = result.design(1, 1)
         text = detail(result, design)
-        for part in ("Wing planform area 0.6 m² with 12 cells in parallel: 399.2 min", "11.5 m/s", "5.36 kg",
+        for part in ("Wing planform area 0.6 m² with 12 cells in parallel: 402.1 min", "11.5 m/s", "5.36 kg",
                      "aspect ratio of 15.0", "plus 1.66 kg for 36 more cells", "plus 0.20 kg for 0.2 m² more wing",
                      "11.5 m/s is the slowest airspeed", "11.0 m/s is outside the wing data", *design.chain.warnings):
             self.assertIn(part, text)
@@ -417,13 +417,13 @@ class DesignSweepCardTests(unittest.TestCase):
         table = card.table
         self.assertEqual([table.verticalHeaderItem(row).text() for row in range(3)], ["0.1 m²", "0.4 m²", "0.6 m²"])
         self.assertEqual([table.horizontalHeaderItem(column).text() for column in range(2)], ["3 cells", "12 cells"])
-        self.assertEqual(self.grid(), [["refused", "refused"], ["110.7", "257.7"], ["165.2", "399.2 longest"]])
+        self.assertEqual(self.grid(), [["refused", "refused"], ["110.5", "259.2"], ["165.7", "402.1 longest"]])
         self.assertIn("2 of 6 designs were refused", card.status.text())
-        for text in ("399.2 min", "275.4 km", "11.5 m/s", "5.36 kg"):
+        for text in ("402.1 min", "277.5 km", "11.5 m/s", "5.36 kg"):
             self.assertIn(text, card.status.text())
-        self.assertIn("Wing planform area 0.6 m² with 12 cells in parallel: 399.2 min", card.detail.text())
+        self.assertIn("Wing planform area 0.6 m² with 12 cells in parallel: 402.1 min", card.detail.text())
         card.show_box.setCurrentIndex(1)
-        self.assertEqual(self.grid()[2], ["94.2", "275.4 farthest"])
+        self.assertEqual(self.grid()[2], ["94.4", "277.5 farthest"])
         card.show_box.setCurrentIndex(2)
         self.assertEqual(self.grid()[1:], [["11.5", "14.0"], ["9.5", "11.5 longest"]])
         card.show_box.setCurrentIndex(3)
@@ -492,7 +492,7 @@ class DesignSweepCardTests(unittest.TestCase):
 
     def test_the_best_design_of_the_sweeps_own_goal_is_selected(self):
         self.choose(0, "series_cells")
-        for airspeed, start in (("endurance", "6 cells in series with 18 cells in parallel: 312.2 min"),
+        for airspeed, start in (("endurance", "6 cells in series with 18 cells in parallel: 314.2 min"),
                                 ("range", "8 cells in series with 24 cells in parallel: ")):
             with self.subTest(airspeed=airspeed):
                 self.card.airspeed.setCurrentIndex(self.card.airspeed.findData(airspeed))

@@ -2,9 +2,9 @@
 
 Each step carries its basis. "measured": interpolated in measurements and never extrapolated (the E387 tunnel
 runs, a loaded UIUC-format propeller table, the NASA RW3 cell or a cell fitted to its recordings, a motor fitted to a
-thrust-stand file). "model": an equation applied to earlier steps, with no new parameter. "assumed": the step brings in
-an assumed parameter. A basis grades the step's own contribution, not its inputs. docs/endurance.md gives every
-equation, assumption, reason and limit.
+thrust-stand file), except that the NASA cell keeps its resistance below LEAST_CELL_CURRENT_A, with a warning. "model":
+an equation applied to earlier steps, with no new parameter. "assumed": the step brings in an assumed parameter. A basis
+grades the step's own contribution, not its inputs. docs/endurance.md gives every equation, assumption, reason and limit.
 """
 
 import csv
@@ -36,16 +36,19 @@ CONTROLLER_EFFICIENCY = 0.95
 SERIES_CELLS = 4
 PARALLEL_CELLS = 3
 BAY_CONDUCTANCE_W_PER_K = 0.5
-CELL_RESISTANCE_OHM = 0.08         # moves the measured 1.00 A voltage to another current
 CELL_HEAT_CAPACITY_J_PER_K = 45.0  # one 18650 cell, about 46 g at about 1 J/(g K); the lumped bay is the cells
 CELL_TEMPERATURE_LIMIT_C = 60.0
-MAX_CELL_CURRENT_A = 4.0           # four times the measured current, about 2C for the 2.0 Ah measured to cutoff
+
+# Measured on the reference cell under random loads of 0.5 to 4 A: cell_loads.py fits it and checks it on withheld loads.
+CELL_RESISTANCE_OHM = 0.12         # moves the measured 1.00 A voltage to another current
+LEAST_CELL_CURRENT_A = 0.5         # the lowest of those loads; the chain warns below it
+MAX_CELL_CURRENT_A = 4.0           # the highest, about 2C for the 2.0 Ah measured to cutoff
 
 CUTOFF_V = measured_battery.CUTOFF_V
 REFERENCE_CURRENT_A = measured_battery.NOMINAL_A
-REFERENCE_RUN = "3"                # the first full 1.00 A discharge of RW3, the measured lab's baseline
+REFERENCE_RUN = measured_battery.BASELINE_RUN  # the first full 1.00 A discharge of RW3
 SWEEP_SPEEDS_M_S = tuple(6 + .5 * i for i in range(61))  # 6 to 36 m/s
-CORRECTION = "measured at 1.00 A, corrected by an assumed resistance"
+CORRECTION = "measured at 1.00 A, corrected by the cell's measured resistance"
 MAX_PROPELLER_BYTES = 1_000_000
 ETA_TOLERANCE = .02                # UIUC tables print four decimals, so eta and J CT/CP agree to about 0.003
 NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
@@ -945,7 +948,7 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         curve = reference_cell_curve()
     cutoff = CUTOFF_V if cell_profile is None else cell_profile.cutoff_v
     if cell_profile is None:
-        cell_resistance_label = f"{CELL_RESISTANCE_OHM:.3f} Ω assumed"
+        cell_resistance_label = f"{CELL_RESISTANCE_OHM:.3f} Ω measured"
     else:
         cell_resistance_label = (
             f"from the cell fit, assumed to hold its {1000 * cell_profile.heat_resistance(1.0):.1f} mΩ at "
@@ -1049,6 +1052,11 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
     if peak > CELL_TEMPERATURE_LIMIT_C:
         warnings.append(f"The bay reaches {peak:.1f} °C, above the assumed {CELL_TEMPERATURE_LIMIT_C:.0f} °C cell "
                         f"limit.")
+    least = float(discharge.cell_current_a.min())
+    if cell_profile is None and least < LEAST_CELL_CURRENT_A:
+        warnings.append(f"The cells draw {least:.2f} to {discharge.cell_current_a.max():.2f} A each. Their resistance was "
+                        f"measured from {LEAST_CELL_CURRENT_A:.1f} A up, and the chain goes on with it below that. At "
+                        f"0.04 A the real cell held more voltage than this gives, so the endurance is probably longer.")
     if not discharge.cutoff_reached:
         warnings.append(f"The corrected cell voltage stays above {cutoff:.2f} V to the end of the measured "
                         f"discharge, so the endurance stops where the data end and may be longer.")

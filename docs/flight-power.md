@@ -69,7 +69,7 @@ The card finds 16 steady windows of 20 s:
 
 The bias is −12.75 W (−11.1 %) and the RMSE 14.47 W (12.6 %), n = 4. The fitted drag area is 0.0086 m², and it leaves an RMSE of 0.32 W. Each airspeed predicted from a fit without it gives an RMSE of 0.49 W.
 
-**Use fitted drag area** sets the chain's input to 0.0086 m². The bias becomes +0.23 W, and the endurance that the chain reports at 15.0 m/s falls from 79.7 to 71.0 min.
+**Use fitted drag area** sets the chain's input to 0.0086 m². The bias becomes +0.23 W, and the endurance that the chain reports at 15.0 m/s falls from 79.0 to 70.1 min.
 
 **Now set the avionics power back to 0 W** and the drag area back to 0.0060 m². The fit answers 0.0094 m², and the withheld RMSE rises from 0.49 to 2.91 W. The withheld errors run from −3.01 W at the slowest airspeed to +4.44 W at the fastest. The power of a drag area grows with V³, so it cannot imitate a constant 5 W: it predicts too little when slow and too much when fast. A trend like this means that an input other than the drag area is wrong. A mass entered too low gives the same trend, and one entered too high gives the opposite. Errors without a trend, no larger than the scatter, are what noise leaves.
 

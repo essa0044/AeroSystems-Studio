@@ -19,6 +19,7 @@ CUTOFF_V = 3.2
 NOMINAL_A = 1.0
 CURRENT_TOLERANCE_A = 0.05
 DATA = Path(__file__).with_name("data") / "measured-battery-reference.csv"
+OTHER_CELLS = Path(__file__).with_name("data") / "measured-battery-cells.csv"
 SOURCE = "https://data.nasa.gov/dataset/randomized-battery-usage-2-room-temperature-random-walk"
 # Dataset credit as docs/third-party-notices.md records it; the notices also give the terms.
 CREDIT = ("NASA Ames Research Center's Randomized Battery Usage Data Set, Part 2, "
@@ -28,17 +29,27 @@ NASA_RUNS = {
     "3": "NASA RW3 step 3 (30 Dec 2013, 00:42:36)",
     "5": "NASA RW3 step 5 (30 Dec 2013, 05:43:27)",
     "945": "NASA RW3 step 945 (6 Jan 2014, 01:03:45)",
+    "RW4-3": "NASA RW4 step 3 (30 Dec 2013, 00:59:13)",
+    "RW5-3": "NASA RW5 step 3 (29 Dec 2013, 23:37:04)",
+    "RW6-6": "NASA RW6 step 6 (26 Feb 2014, 22:35:26)",
 }
+BASELINE_RUN = "3"
 HEADER = ["time_s", "voltage_v", "current_a"]
 TEMPERATURE = "temperature_c"
 MAX_CSV_BYTES = 2_000_000
 MAX_RUN_BYTES = 10_000_000
 MAX_ROWS = 20_000
 METHOD = "Piecewise-linear same-cell baseline from the earlier run, on elapsed loaded time."
+OTHER_CELL_METHOD = "Piecewise-linear baseline from another cell of the same set, on elapsed loaded time."
 BOUNDS = (
     "One cell, full-charge starts, room temperature, 1.00 A discharge and 3.20 V cutoff. "
     "Comparison covers shared time only, with no extrapolation or temperature/aging adjustment. "
     "One held-out run cannot establish a prediction interval."
+)
+OTHER_CELL_BOUNDS = (
+    "Two cells of one set, full-charge starts, room temperature, 1.00 A discharge and 3.20 V cutoff. "
+    "Comparison covers shared time only, with no extrapolation or temperature/aging adjustment. "
+    "One other cell cannot establish the spread between cells."
 )
 
 
@@ -90,6 +101,19 @@ class Comparison:
         predicted = self.baseline.cutoff_s
         observed = self.measured.cutoff_s
         return None if predicted is None or observed is None else predicted - observed
+
+
+def of_another_cell(result: Comparison) -> bool:
+    """Whether a bundled run of another cell was compared. Two imported files are one cell's, as the CSV format asks."""
+    return bool(result.measured.source) and not result.measured.name.startswith("NASA RW3 ")
+
+
+def method(result: Comparison) -> str:
+    return OTHER_CELL_METHOD if of_another_cell(result) else METHOD
+
+
+def bounds(result: Comparison) -> str:
+    return OTHER_CELL_BOUNDS if of_another_cell(result) else BOUNDS
 
 
 def _trace(name, rows, sha256, source="", *, parse=float, first=2) -> Trace:
@@ -191,16 +215,18 @@ def load_csv(path: Path) -> Trace:
 
 
 def reference_traces() -> dict[str, Trace]:
-    raw = DATA.read_bytes()
-    groups = {key: [] for key in NASA_RUNS}
-    reader = csv.reader(io.StringIO(raw.decode("ascii")))
-    next(reader)
-    for run, *sample in reader:
-        groups[run].append(sample)
-    return {
-        run: _trace(name, groups[run], hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest(), SOURCE)
-        for run, name in NASA_RUNS.items()
-    }
+    """The bundled NASA runs under the keys of NASA_RUNS: three of cell RW3, then the first of each other cell."""
+    traces = {}
+    for path in (DATA, OTHER_CELLS):
+        raw = path.read_bytes().replace(b"\r\n", b"\n")
+        reader = csv.reader(io.StringIO(raw.decode("ascii")))
+        next(reader)
+        groups = {}
+        for run, *sample in reader:
+            groups.setdefault(run, []).append(sample)
+        sha256 = hashlib.sha256(raw).hexdigest()
+        traces |= {run: _trace(NASA_RUNS[run], rows, sha256, SOURCE) for run, rows in groups.items()}
+    return traces
 
 
 def compare(baseline: Trace, measured: Trace) -> Comparison:
@@ -251,8 +277,8 @@ def recipe(result: Comparison) -> str:
         "format": RUN_FORMAT,
         "studio_version": __version__,
         "lab_version": LAB_VERSION,
-        "method": METHOD,
-        "bounds": BOUNDS,
+        "method": method(result),
+        "bounds": bounds(result),
         **credit,
         "nominal_current_a": NOMINAL_A,
         "current_tolerance_a": CURRENT_TOLERANCE_A,
@@ -345,6 +371,6 @@ def load_run(path: Path) -> Comparison:
     measured = _run_trace(payload.get("measured"), "Measurement")
     if baseline.source or measured.source:
         references = reference_traces()
-        if baseline != references["3"] or measured not in (references["5"], references["945"]):
+        if baseline != references.pop(BASELINE_RUN) or measured not in references.values():
             raise ValueError("The run's NASA attribution does not match the bundled NASA measurements.")
     return compare(baseline, measured)

@@ -33,7 +33,7 @@ class RegistryTests(unittest.TestCase):
             [entry["id"] for entry in self.entries],
             ["uiuc-e387", "nasa-rw3", "agm-battery-ratings", "equipment-catalogue", "px4-ulog-sample",
              "uiuc-sa7035", "dmegc-discharge", "poplar-cantilever", "uiuc-apc-12x8", "external-lifepo4-bench",
-             "atlantiksolar-flights", "uiuc-cam-11x10", "skywalker-x8-flight"],
+             "atlantiksolar-flights", "uiuc-cam-11x10", "skywalker-x8-flight", "nasa-rw4-to-rw6", "nasa-random-loads"],
         )
 
     def test_every_hash_matches(self):
@@ -78,6 +78,9 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(errors["skywalker-x8-flight"], [-25.8, 6.6])
         # docs/measured-battery-lab.md instructor values: steps 945 and 5 against step 3.
         self.assertEqual(errors["nasa-rw3"], [235.99, 31.8, 21.51, 4.4])
+        self.assertEqual(errors["nasa-rw4-to-rw6"], [110.35, 20.6, 140.86, 24.5, 287.06, 55.7])
+        # docs/endurance.md, "The cell away from 1.00 A".
+        self.assertEqual(errors["nasa-random-loads"], [23.0, 3.5, 26.1, 6.3, 30.4, 7.7, 82.6, 32.0])
         # docs/battery-data.md, "Rate model and held-out comparisons".
         self.assertEqual(errors["agm-battery-ratings"], [-0.28, -2.51, -0.17, -0.24])
         self.assertEqual(errors["equipment-catalogue"], [])

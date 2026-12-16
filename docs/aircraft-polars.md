@@ -27,12 +27,12 @@ VSPAERO's default ReCref is 10,000,000, which is 20 to 50 times too high for a s
 
 The sample `xflr5-synthetic-fixed-lift-plane-polar.txt` in [`examples/design-tools/`](../examples/design-tools/) is synthetic. It holds the chain's own drag at 3.5 kg and 0.40 m², parasite drag included, in XFLR5's layout.
 
-1. Set **Propeller** to **Assumed generic propeller** at 0.30 m. The card gives a best endurance of 110.7 min at 11.5 m/s and a best range of 76.7 km at 12.0 m/s.
+1. Set **Propeller** to **Assumed generic propeller** at 0.30 m. The card gives a best endurance of 110.5 min at 11.5 m/s and a best range of 76.5 km at 12.0 m/s.
 2. Load the sample with 0.4 m² and 0 m. The note says that it stands for 2.84 to 4.23 kg. At every airspeed the endurance agrees within 0.1 %.
-3. Enter 0.0020 m² of landing gear as the parasite drag area. The best endurance falls to 103.8 min.
+3. Enter 0.0020 m² of landing gear as the parasite drag area. The best endurance falls to 103.5 min.
 4. Set it back to 0 and the mass to 4.5 kg. The card refuses every airspeed and gives the masses that fit.
 
-The second sample, `vspaero-synthetic-aircraft.polar`, holds the same aircraft at six Reynolds numbers. With 0.4 m² and a 0.2 m chord it gives 110.4 min at 11.5 m/s. The interpolation changes the endurance by at most 1.3 %.
+The second sample, `vspaero-synthetic-aircraft.polar`, holds the same aircraft at six Reynolds numbers. With 0.4 m² and a 0.2 m chord it gives 110.1 min at 11.5 m/s. The interpolation changes the endurance by at most 1.3 %.
 
 ## Enter drag coefficients
 

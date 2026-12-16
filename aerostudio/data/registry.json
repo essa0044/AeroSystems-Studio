@@ -1002,6 +1002,193 @@
           "precision": 0.1
         }
       ]
+    },
+    {
+      "id": "nasa-rw4-to-rw6",
+      "title": "NASA RW4, RW5 and RW6 cell discharges",
+      "subject": "Lithium-ion cells RW4, RW5 and RW6 (room-temperature random walk), the first reference discharge of each",
+      "evidence": "measured",
+      "files": [
+        {"path": "aerostudio/data/measured-battery-cells.csv", "sha256": "d701ca16ab7a6132da3ee894f444f6ec130c0307822a738df7c06950a4d65cc0", "role": "data"}
+      ],
+      "source": {
+        "urls": [
+          "https://data.nasa.gov/dataset/randomized-battery-usage-2-room-temperature-random-walk",
+          "https://doi.org/10.36001/phmconf.2014.v6i1.2490"
+        ],
+        "citation": "NASA Ames Research Center's Randomized Battery Usage Data Set, Part 2, by Brian Bole, Chetan S. Kulkarni and Matthew Daigle. Step 3 of cells RW4 and RW5 and step 6 of cell RW6, every sample, with time from each run's first loaded sample; tools/nasa_cells.py rebuilds the table; archive checksums in docs/measured-battery-lab.md#archive-provenance-and-reuse."
+      },
+      "terms": {
+        "summary": "Public data; the NASA catalog links to the U.S. government works policy",
+        "notice": "docs/third-party-notices.md#battery-discharge-measurements"
+      },
+      "quantities": [
+        {"name": "elapsed loaded time", "unit": "s"},
+        {"name": "terminal voltage", "unit": "V"},
+        {"name": "discharge current", "unit": "A"},
+        {"name": "cell-sensor temperature", "unit": "°C"}
+      ],
+      "workspaces": ["Measured battery"],
+      "range": "Three more cells of RW3's set, full-charge starts, 0.999 to 1.003 A constant discharge to the 3.20 V cutoff, cell sensor 19.3 to 27.2 °C, 0 to 7,123 s of loaded time. The baseline is another cell, RW3, on elapsed time, with no extrapolation and no current, temperature or ageing adjustment; three cells cannot give the spread between cells.",
+      "withheld": [
+        {
+          "condition": "Cell RW4 step 3, its first reference discharge, predicted from RW3 step 3",
+          "function": "aerostudio.measured_battery.compare",
+          "inputs": {"baseline_run": "3", "measured_run": "RW4-3"},
+          "statistic": "cutoff_error_s",
+          "error": 110.35,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Cell RW4 step 3, its first reference discharge, predicted from RW3 step 3",
+          "function": "aerostudio.measured_battery.compare",
+          "inputs": {"baseline_run": "3", "measured_run": "RW4-3"},
+          "statistic": "voltage_rmse_mv",
+          "error": 20.6,
+          "unit": "mV",
+          "precision": 0.1
+        },
+        {
+          "condition": "Cell RW5 step 3, its first reference discharge, predicted from RW3 step 3",
+          "function": "aerostudio.measured_battery.compare",
+          "inputs": {"baseline_run": "3", "measured_run": "RW5-3"},
+          "statistic": "cutoff_error_s",
+          "error": 140.86,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Cell RW5 step 3, its first reference discharge, predicted from RW3 step 3",
+          "function": "aerostudio.measured_battery.compare",
+          "inputs": {"baseline_run": "3", "measured_run": "RW5-3"},
+          "statistic": "voltage_rmse_mv",
+          "error": 24.5,
+          "unit": "mV",
+          "precision": 0.1
+        },
+        {
+          "condition": "Cell RW6 step 6, its first reference discharge, predicted from RW3 step 3",
+          "function": "aerostudio.measured_battery.compare",
+          "inputs": {"baseline_run": "3", "measured_run": "RW6-6"},
+          "statistic": "cutoff_error_s",
+          "error": 287.06,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Cell RW6 step 6, its first reference discharge, predicted from RW3 step 3",
+          "function": "aerostudio.measured_battery.compare",
+          "inputs": {"baseline_run": "3", "measured_run": "RW6-6"},
+          "statistic": "voltage_rmse_mv",
+          "error": 55.7,
+          "unit": "mV",
+          "precision": 0.1
+        }
+      ]
+    },
+    {
+      "id": "nasa-random-loads",
+      "title": "NASA RW3 to RW6 discharges under random loads",
+      "subject": "Lithium-ion cells RW3, RW4, RW5 and RW6, the first six random-walk discharges of each",
+      "evidence": "measured",
+      "files": [
+        {"path": "aerostudio/data/measured-battery-loads.csv", "sha256": "3af6d464cb6161a02001b883df870dc6793c9c6412960b098411bd198618eacd", "role": "data"}
+      ],
+      "source": {
+        "urls": [
+          "https://data.nasa.gov/dataset/randomized-battery-usage-2-room-temperature-random-walk",
+          "https://doi.org/10.36001/phmconf.2014.v6i1.2490"
+        ],
+        "citation": "NASA Ames Research Center's Randomized Battery Usage Data Set, Part 2, by Brian Bole, Chetan S. Kulkarni and Matthew Daigle. The first six discharges of each cell under random loads: every tenth sample and the last one, with the charge integrated from all samples; tools/nasa_cells.py rebuilds the table; archive checksums in docs/measured-battery-lab.md#archive-provenance-and-reuse."
+      },
+      "terms": {
+        "summary": "Public data; the NASA catalog links to the U.S. government works policy",
+        "notice": "docs/third-party-notices.md#battery-discharge-measurements"
+      },
+      "quantities": [
+        {"name": "time from the start of the discharge", "unit": "s"},
+        {"name": "charge drawn", "unit": "Ah"},
+        {"name": "terminal voltage", "unit": "V"},
+        {"name": "discharge current", "unit": "A"},
+        {"name": "cell-sensor temperature", "unit": "°C"}
+      ],
+      "workspaces": ["Aerodynamics"],
+      "range": "Four cells, full-charge starts at room temperature, loads of 0.5 to 4.0 A for 5 min each to the 3.20 V cutoff, cell sensor 19.8 to 42.3 °C. RW3's 1.00 A voltage is moved to each load by one resistance, with no term for temperature, ageing or time under load, and only inside the 2.009 Ah of that discharge.",
+      "withheld": [
+        {
+          "condition": "RW3, each of its six discharges predicted with the resistance fitted to the other five",
+          "function": "aerostudio.cell_loads.errors",
+          "inputs": {"cell": "RW3"},
+          "statistic": "load_voltage_rmse_mv",
+          "error": 23.0,
+          "unit": "mV",
+          "precision": 0.1
+        },
+        {
+          "condition": "RW3, each of its six discharges predicted with the resistance fitted to the other five",
+          "function": "aerostudio.cell_loads.errors",
+          "inputs": {"cell": "RW3"},
+          "statistic": "load_charge_error_percent",
+          "error": 3.5,
+          "unit": "%",
+          "precision": 0.1
+        },
+        {
+          "condition": "RW4, six discharges predicted from RW3's 1.00 A discharge and the endurance chain's 0.12 Ω",
+          "function": "aerostudio.cell_loads.errors",
+          "inputs": {"cell": "RW4"},
+          "statistic": "load_voltage_rmse_mv",
+          "error": 26.1,
+          "unit": "mV",
+          "precision": 0.1
+        },
+        {
+          "condition": "RW4, six discharges predicted from RW3's 1.00 A discharge and the endurance chain's 0.12 Ω",
+          "function": "aerostudio.cell_loads.errors",
+          "inputs": {"cell": "RW4"},
+          "statistic": "load_charge_error_percent",
+          "error": 6.3,
+          "unit": "%",
+          "precision": 0.1
+        },
+        {
+          "condition": "RW5, six discharges predicted from RW3's 1.00 A discharge and the endurance chain's 0.12 Ω",
+          "function": "aerostudio.cell_loads.errors",
+          "inputs": {"cell": "RW5"},
+          "statistic": "load_voltage_rmse_mv",
+          "error": 30.4,
+          "unit": "mV",
+          "precision": 0.1
+        },
+        {
+          "condition": "RW5, six discharges predicted from RW3's 1.00 A discharge and the endurance chain's 0.12 Ω",
+          "function": "aerostudio.cell_loads.errors",
+          "inputs": {"cell": "RW5"},
+          "statistic": "load_charge_error_percent",
+          "error": 7.7,
+          "unit": "%",
+          "precision": 0.1
+        },
+        {
+          "condition": "RW6, six discharges predicted from RW3's 1.00 A discharge and the endurance chain's 0.12 Ω",
+          "function": "aerostudio.cell_loads.errors",
+          "inputs": {"cell": "RW6"},
+          "statistic": "load_voltage_rmse_mv",
+          "error": 82.6,
+          "unit": "mV",
+          "precision": 0.1
+        },
+        {
+          "condition": "RW6, six discharges predicted from RW3's 1.00 A discharge and the endurance chain's 0.12 Ω",
+          "function": "aerostudio.cell_loads.errors",
+          "inputs": {"cell": "RW6"},
+          "statistic": "load_charge_error_percent",
+          "error": 32.0,
+          "unit": "%",
+          "precision": 0.1
+        }
+      ]
     }
   ]
 }

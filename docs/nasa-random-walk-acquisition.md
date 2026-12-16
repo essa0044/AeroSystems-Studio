@@ -25,7 +25,7 @@ python tools/nasa_archives.py fetch
 ## Experimental scope
 
 - Part 1 applies randomized charging and discharging currents between −4.5 and +4.5 A in five-minute periods. Reference tests follow 1,500 periods.
-- Part 2 applies room-temperature random discharge at 0.5–4 A with periodic reference cycles. Studio bundles three of cell RW3's 1 A reference discharges.
+- Part 2 applies room-temperature random discharge at 0.5–4 A with periodic reference cycles. Studio bundles three of cell RW3's 1 A reference discharges, the first one of RW4, RW5 and RW6, and the first six random discharges of all four cells.
 - Part 3 applies room-temperature random discharge at 0.5–4 A to 3.2 V with variable recharge duration. The archive documents 2 A reference discharge after 50 cycles.
 
 The part number identifies a NASA experimental series. Cell RW3 is in part 2. Variable-current random-use and ageing traces provide useful experimental evidence when matched to the modeled protocol. They do not establish an independent multi-load holdout or validation by archive inspection alone. Cite B. Bole, C. S. Kulkarni and M. Daigle, *Adaptation of an Electrochemistry-based Li-Ion Battery Model to Account for Deterioration Observed Under Randomized Use*, PHM Society, 2014. [Companion paper](https://doi.org/10.36001/phmconf.2014.v6i1.2490) · [Studio measured battery lab](measured-battery-lab.md)

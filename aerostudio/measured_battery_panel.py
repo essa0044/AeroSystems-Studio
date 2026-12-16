@@ -49,12 +49,22 @@ NASA_PROMPT = (
     "Compare the repeat run with the post-cycling run. Where does the baseline first diverge? "
     "Use the voltage error and cutoff timing to discuss what an earlier discharge can predict."
 )
+OTHER_CELL_PROMPT = (
+    "This is another cell of the same set. Compare its cutoff error with that of RW3's own initial repeat. How far "
+    "would you trust one measured cell to predict a battery built from others?"
+)
 IMPORTED_PROMPT = (
     "Where does your prediction first diverge from your measurement? Use the voltage residual and "
     "any observed cutoff to discuss how well the earlier discharge predicts the held-out run."
 )
 # Excel saves its Unicode Text export as .txt.
 RECORDING_FILES = "CSV (*.csv);;Text (*.txt *.tsv);;All files (*)"
+
+
+def _prompt(result):
+    if not result.baseline.source:
+        return IMPORTED_PROMPT
+    return OTHER_CELL_PROMPT if lab.of_another_cell(result) else NASA_PROMPT
 
 
 def _line(painter, points, project, color, width=1.6, style=Qt.SolidLine):
@@ -185,10 +195,10 @@ def write_report(path, result):
             ("Baseline", result.baseline), ("Measured", result.measured),
         ))
         section("Run inputs", names, 62, 70)
-        section("Lab specification", lab.METHOD + " " + lab.BOUNDS, 138, 73)
+        section("Lab specification", lab.method(result) + " " + lab.bounds(result), 138, 73)
         _draw_plot(painter, QRectF(0, 214, 520, 285), result)
         section("Observed result", _cutoff_text(result) + "\n" + _voltage_text(result), 510, 62)
-        section("Exercise", NASA_PROMPT if result.baseline.source else IMPORTED_PROMPT, 576, 53)
+        section("Exercise", _prompt(result), 576, 53)
         provenance = (
             "B. Bole, C. Kulkarni and M. Daigle, NASA PCoE Randomized Battery Usage, Part 2. "
             + lab.SOURCE if result.baseline.source else
@@ -245,6 +255,9 @@ class MeasuredBatteryPanel(QWidget):
         run_label.setBuddy(self.runs)
         self.runs.addItem("After 50 random-walk cycles · RW3 step 945", "945")
         self.runs.addItem("Initial repeat · RW3 step 5", "5")
+        self.runs.addItem("Another cell · RW4 step 3", "RW4-3")
+        self.runs.addItem("Another cell · RW5 step 3", "RW5-3")
+        self.runs.addItem("Another cell, two months later · RW6 step 6", "RW6-6")
         self.runs.currentIndexChanged.connect(self._select_reference)
         sources.addWidget(run_label)
         sources.addWidget(self.runs, 1)
@@ -287,9 +300,9 @@ class MeasuredBatteryPanel(QWidget):
 
         self.plot = DischargePlot()
         layout.addWidget(self.plot, 1)
-        bounds = label(lab.BOUNDS, "detail")
-        bounds.setWordWrap(True)
-        layout.addWidget(bounds)
+        self.bounds = label("", "detail")
+        self.bounds.setWordWrap(True)
+        layout.addWidget(self.bounds)
         self.exercise = label("", "detail")
         self.exercise.setWordWrap(True)
         layout.addWidget(self.exercise)
@@ -298,7 +311,7 @@ class MeasuredBatteryPanel(QWidget):
     def _select_reference(self):
         run = self.runs.currentData()
         if run:
-            self._display(lab.compare(self.traces["3"], self.traces[run]))
+            self._display(lab.compare(self.traces[lab.BASELINE_RUN], self.traces[run]))
 
     def _display(self, result):
         self.result = result
@@ -312,7 +325,8 @@ class MeasuredBatteryPanel(QWidget):
                 lines.append("    " + "; ".join(trace.provenance))
         self.run_details.setText("\n".join(lines))
         self.result_details.setText(_cutoff_text(result) + "\n" + _voltage_text(result))
-        self.exercise.setText(NASA_PROMPT if result.baseline.source else IMPORTED_PROMPT)
+        self.bounds.setText(lab.bounds(result))
+        self.exercise.setText(_prompt(result))
         self.feedback.hide()
 
     def _show_feedback(self, message):
