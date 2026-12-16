@@ -242,6 +242,6 @@ The motor's no-load current is not published. The check assumes 1.6 A, and 0.5 A
 - The chain's 4 A limit for its NASA cells is not applied, because the check does not use those cells.
 - An airspeed outside the wing or propeller data is refused, not extrapolated, and left out of the fit.
 - A battery measured in flight holds only the charge that this flight drew. A flight that began half empty gives about half the endurance of a full battery, and the card cannot tell. Begin with a full one and land with little charge left.
-- It is that battery at its age and temperature in that flight. The resistance holds what the voltage does within one straight piece of the curve, 1 to 4 min in the samples and 14 to 51 min in the nights. What it does more slowly goes into the curve.
+- It is that battery at its age and temperature in that flight, so test it on a flight that began with the battery about as warm. The resistance holds what the voltage does within one straight piece of the curve, 1 to 4 min in the samples and 14 to 51 min in the nights. What it does more slowly goes into the curve.
 - A rest inside the flight that measures the battery, such as a landing, raises the resistance when the voltage recovers slowly. In a made-up flight with 15 minutes on the ground and a slow recovery of 0.13 V per cell, the next flight's time came out 2.3 % too long.
 - A current sensor that reads 5 % too much changes the charge and the power alike, so the battery's own time does not show the error. The time at the chain's power does.

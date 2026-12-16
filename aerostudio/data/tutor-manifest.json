@@ -131,7 +131,7 @@
 {"id": "flight-power#rebuild-the-tables", "path": "docs/flight-power.md", "heading": "Rebuild the tables", "sha256": "79bc61f948ac247336ad1bb843670544337bc5730cda9597e55d2c5adb21227b"},
 {"id": "flight-power#looked-for-and-not-used", "path": "docs/flight-power.md", "heading": "Looked for and not used", "sha256": "be96aa0fdd3dfc52dcdbada2d1cc87b9b6c7b45560dd94cdec93e325e642ed69"},
 {"id": "flight-power#exported-csv", "path": "docs/flight-power.md", "heading": "Exported CSV", "sha256": "f6e2cda6dc64d9abeaff298b37ffb540e4393c8b92d79189cd320011cc31ad71"},
-{"id": "flight-power#limitations", "path": "docs/flight-power.md", "heading": "Limitations", "sha256": "629c6c61e9fa1ad98d64f8b3e0e0d0946a97426c65c613cb67fb062c34d10633"},
+{"id": "flight-power#limitations", "path": "docs/flight-power.md", "heading": "Limitations", "sha256": "194d294161c10e177860da42af3feb609619a4bbf7950c4574135c162f3378f1"},
 {"id": "design-sweeps#endurance-design-sweep", "path": "docs/design-sweeps.md", "heading": "Endurance design sweep", "sha256": "62461489d2ea31f298b1160598a713c37db4fc21fd5ee177680c3f662278edc4"},
 {"id": "design-sweeps#worked-example", "path": "docs/design-sweeps.md", "heading": "Worked example", "sha256": "43715baeaa68e8b47eb85805f8ae55a694ce283d4beac6834c024aec79dee7cc"},
 {"id": "design-sweeps#the-mass-rule", "path": "docs/design-sweeps.md", "heading": "The mass rule", "sha256": "eddcfb74efac215da22a4b6a76816c572c87a75c66634a98d5fe431a4c20e0a1"},

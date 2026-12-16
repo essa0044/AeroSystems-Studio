@@ -100,21 +100,25 @@ def trace_of(log) -> PackTrace:
 
     It leaves out the idle time before and after the flight, when the voltage recovers slowly at almost no charge drawn:
     the fit would take that for resistance. A long cruise at a small current can count as idle too, so the trace keeps
-    the charge left out.
+    the charge that the battery gave then. What a charger put back afterwards does not make that less.
     """
     with np.errstate(divide="ignore", invalid="ignore"):
         current = log.power_w / log.voltage_v
-    logged = known = np.flatnonzero(np.isfinite(current))
+    known = np.flatnonzero(np.isfinite(current))
+    left_out_ah = 0.0
     if known.size:
         average = np.convolve(current[known], np.ones(SMOOTH_S) / SMOOTH_S, "same")
         flying = np.flatnonzero(average > IDLE_SHARE * abs(np.quantile(average, STRONG)))
-        known = known[flying[0]:flying[-1] + 1] if flying.size else known
+        if flying.size:
+            first, after = flying[0], flying[-1] + 1
+            given = np.where(average > 0, current[known], 0.0)
+            left_out_ah = float(given[:first].sum() + given[after:].sum()) / 3600
+            known = known[first:after]
     missing = np.diff(known) - 1
     if missing.size and missing.max() > LONGEST_GAP_S:
         at = int(np.argmax(missing))
         raise ValueError(f"The battery's voltage or current is missing for {missing[at]:,} s after "
                          f"{log.start_s + known[at] + 1:,} s, so the charge drawn is not known.")
-    left_out_ah = float(current[logged].sum() - current[known].sum()) / 3600
     return PackTrace(log.source_name, log.source_sha256, log.start_s + known + 0.5, log.voltage_v[known],
                      current[known], left_out_ah)
 
@@ -170,7 +174,8 @@ def _fit(trace):
         raise ValueError("The battery's voltage rose with its current, which no battery does. Check the two signals.")
     voltage = curves[:, 0] + curves[:, 1] * resistance
     rmse = sqrt(float(left_over @ left_over) / samples)
-    if voltage[0] - voltage.min() <= CLEAR_FALL * rmse:
+    peak = int(np.argmax(voltage))  # a cold battery's voltage rises at first
+    if voltage[peak] - voltage[peak:].min() <= CLEAR_FALL * rmse:
         raise ValueError("The battery's voltage hardly fell over the flight, so the log does not show its charge.")
     return Fit(knots, voltage, mean, resistance, error, rmse)
 
@@ -216,9 +221,11 @@ class FlightBattery:
         more = (f" Before or after that time each gave another {self.left_out_ah:.2f} Ah at less than a tenth of the strong "
                 f"current. That counts as idle time and is left out."
                 if self.left_out_ah > LEFT_OUT_SHARE * self.charge_ah[-1] else "")
+        first, peak, last = self.voltage_v[0], self.voltage_v.max(), self.voltage_v[-1]
+        rise = f" up to {peak:.2f} and down" if peak - first > CLEAR_FALL * self.rmse_v else ""
         return (f"In {spoken_time(self.duration_s)} each cell of the {self.pack} pack gave {self.charge_ah[-1]:.2f} Ah, "
-                f"from {self.voltage_v[0]:.2f} to {self.voltage_v[-1]:.2f} V at its mean {self.current_a:.2f} A, with a "
-                f"resistance of {1000 * self.resistance_ohm:.0f} mΩ.{more}")
+                f"from {first:.2f}{rise} to {last:.2f} V at its mean {self.current_a:.2f} A, with a resistance of "
+                f"{1000 * self.resistance_ohm:.0f} mΩ.{more}")
 
     @property
     def note(self):
