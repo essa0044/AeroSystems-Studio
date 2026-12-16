@@ -594,6 +594,12 @@ class AnswerTests(unittest.TestCase):
         self.assertTrue(answer.startswith(f"{tutor.CUT} Sentence "))
         self.assertTrue(answer.endswith(f"little. {tutor.CUT}"))
 
+    def test_a_sentence_longer_than_an_excerpt_is_cut_at_a_word_and_marked(self):
+        corpus = tutor.Corpus(tutor.sections("docs/long.md", "# Long\n\n" + "fuel pump " * 200 + "end."))
+        answer = corpus.ask("fuel pump").excerpts[0].text
+        self.assertLessEqual(len(answer), tutor.EXCERPT_LIMIT + 20)
+        self.assertRegex(answer, r"(?s)^fuel pump .* (fuel|pump) " + re.escape(tutor.CUT) + "$")
+
     def test_empty_and_oversized_questions_give_short_errors(self):
         for question in ("", " \n\t ", "x" * (tutor.QUESTION_LIMIT + 1)):
             with self.subTest(len(question)), self.assertRaises(tutor.TutorError) as caught:

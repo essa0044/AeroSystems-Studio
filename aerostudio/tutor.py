@@ -508,8 +508,11 @@ def _sentences(text: str, wanted: set[str], limit: int = EXCERPT_LIMIT) -> str:
         last += after
         before = before and first > 0 and len(" ".join(parts[first - 1 : last])) <= limit
         first -= before
-    kept = " ".join(parts[first:last])[:limit]
-    return (f"{CUT} " if first else "") + kept + (f" {CUT}" if last < len(parts) else "")
+    kept = " ".join(parts[first:last])
+    more = last < len(parts) or len(kept) > limit
+    if len(kept) > limit:  # one sentence that is longer than an excerpt
+        kept = kept[:limit].rsplit(" ", 1)[0]
+    return (f"{CUT} " if first else "") + kept + (f" {CUT}" if more else "")
 
 
 # Ranking
