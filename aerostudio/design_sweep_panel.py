@@ -101,7 +101,7 @@ class DesignSweepCard(QWidget):
             grid.setColumnStretch(column, 1)
         for choice in (*self.choices, self.airspeed):  # a long entry must not widen the page
             choice.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-            choice.setMinimumContentsLength(12)
+            choice.setMinimumContentsLength(8)  # 12 made the card the widest one with Linux's fonts
 
         self.status = self._text()
         layout.addWidget(self.status)
