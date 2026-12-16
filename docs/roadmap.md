@@ -161,7 +161,7 @@ Direction set by the owner on 15 December 2026. Aerodynamics tools stop at the p
 | **6.4 Design sweeps.** Vary two of the chain's inputs, such as cells in parallel and wing area, and show endurance, range and the limit that refuses each case. | AeroSandbox and Aviary offer trade studies to people who write Python. | Every case equals the chain run on its own. |
 | **6.5 A measured flight for 6.1.** Register a public flight of a documented aircraft and report the error at a withheld airspeed. | Shows the method on a real aircraft, not only on synthetic data. | The registry recomputes the error. |
 
-6.3 to 6.5 remain open. Claims are on the [board](knowledge-base/BOARD.md).
+6.5 remains open. The chain already flies several motors and published drag coefficients, which a published test aircraft needs; the measured flight itself is missing. Claims are on the [board](knowledge-base/BOARD.md).
 
 ## Decisions for the owner
 
