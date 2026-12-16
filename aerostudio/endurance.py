@@ -18,7 +18,8 @@ from math import isfinite, pi, sqrt
 
 import numpy as np
 
-from . import __version__, aero_lab as aero, measured_battery
+from . import __version__, aero_lab as aero, aircraft_polar as plane_polar, measured_battery
+from .aircraft_polar import AircraftPolar
 from .cell_profile import FIT_VERSION, HEAT_HOLD_PROGRESS, CellProfile
 
 BASES = ("measured", "model", "assumed")
@@ -71,8 +72,9 @@ class Step:
 
 
 class Refused(ValueError):
-    """A speed the chain does not evaluate: outside the wing or propeller data (outside=True), or over a limit. wing
-    says which end of the wing data the speed is beyond, as a key of WING_ENDS; "" when they reach it."""
+    """A speed the chain does not evaluate: outside the wing, aircraft polar or propeller data (outside=True), or over
+    a limit. wing says which end of the wing data or aircraft polar the speed is beyond, as a key of WING_ENDS; "" when
+    they reach it."""
 
     def __init__(self, message, outside=False, wing=""):
         super().__init__(message)
@@ -86,8 +88,16 @@ class Drag:
     parasite_drag_n: float
 
     @property
+    def atmosphere(self):
+        return self.wing.atmosphere
+
+    @property
     def density_kg_m3(self):
         return self.wing.atmosphere.density_kg_m3
+
+    @property
+    def q_pa(self):
+        return self.wing.q_pa
 
     @property
     def lift_coefficient(self):
@@ -104,6 +114,36 @@ class Drag:
     @property
     def total_drag_n(self):
         return self.profile_drag_n + self.induced_drag_n + self.parasite_drag_n
+
+
+@dataclass(frozen=True)
+class AircraftDrag:
+    """Drag from a whole-aircraft polar, under the names of Drag. profile_drag_n is everything in the polar that is not
+    induced drag, for the whole aircraft."""
+    speed_m_s: float
+    atmosphere: aero.Atmosphere
+    q_pa: float
+    lift_coefficient: float
+    profile_drag_n: float
+    induced_drag_n: float
+    parasite_drag_n: float
+    used: str            # how the polar was used, in words
+
+    @property
+    def density_kg_m3(self):
+        return self.atmosphere.density_kg_m3
+
+    @property
+    def total_drag_n(self):
+        return self.profile_drag_n + self.induced_drag_n + self.parasite_drag_n
+
+
+def check_flight(wing: aero.WingCase):
+    """The inputs of a WingCase that an aircraft polar still needs, as check_wing() checks them."""
+    if not (isfinite(wing.altitude_m) and 0 <= wing.altitude_m <= 11_000):
+        raise ValueError(f"The geopotential altitude must be between 0 and 11,000 m, not {wing.altitude_m:,g} m.")
+    if not (isfinite(wing.mass_kg) and wing.mass_kg > 0):
+        raise ValueError(f"The supported mass must be a positive finite value, not {wing.mass_kg:g} kg.")
 
 
 def check_wing(wing: aero.WingCase):
@@ -127,16 +167,21 @@ def check_wing(wing: aero.WingCase):
                          f"the wing study's {low:g}–{high:g}. Change the wing planform area or chord.")
 
 
-def drag(wing: aero.WingCase, speed_m_s: float, parasite_drag_area_m2: float, polar=None) -> Drag:
+def drag(wing: aero.WingCase, speed_m_s: float, parasite_drag_area_m2: float, polar=None,
+         aircraft_polar: AircraftPolar | None = None) -> Drag | AircraftDrag:
     """Level-flight drag: the wing study in level-lift mode at speed_m_s, plus q times the parasite drag area.
 
     polar, an imported polar_import.ImportedPolar, is the section data in place of the tunnel runs (aero.solve).
-    An invalid input raises ValueError; only a speed outside the wing data is Refused(outside=True)."""
-    check_wing(wing)
+    aircraft_polar replaces the wing study: the drag is then q times its reference area times its CD, plus q times the
+    parasite drag area, which holds what the polar leaves out. Of the wing, only the mass and the altitude are used.
+    An invalid input raises ValueError; only a speed outside the wing data or the polar is Refused(outside=True)."""
+    (check_wing if aircraft_polar is None else check_flight)(wing)
     if not (isfinite(speed_m_s) and speed_m_s > 0):
         raise ValueError("The airspeed must be a positive finite value.")
     if not (isfinite(parasite_drag_area_m2) and parasite_drag_area_m2 >= 0):
         raise ValueError("The parasite drag area must be zero or a positive finite value.")
+    if aircraft_polar is not None:
+        return _aircraft_drag(wing, speed_m_s, parasite_drag_area_m2, aircraft_polar)
     try:
         result = aero.solve(replace(wing, speed_m_s=speed_m_s, balance_lift=True), polar)
     except ValueError as exc:  # with the inputs checked: the Reynolds number, the root's lift or Mach at this speed
@@ -146,6 +191,22 @@ def drag(wing: aero.WingCase, speed_m_s: float, parasite_drag_area_m2: float, po
             end = "lift" if str(exc).startswith("Level lift needs") else "other"
         raise Refused(f"{speed_m_s:.1f} m/s is outside the wing data. {exc}", outside=True, wing=end) from None
     return Drag(speed_m_s, result, result.q_pa * parasite_drag_area_m2)
+
+
+def _aircraft_drag(wing, speed_m_s, parasite_drag_area_m2, polar):
+    air = aero.atmosphere(wing.altitude_m)
+    mach = speed_m_s / air.sound_speed_m_s
+    if mach >= plane_polar.MAX_MACH:
+        raise Refused(f"At {speed_m_s:.1f} m/s the Mach number is {mach:.2f}, outside this low-speed chain, which holds "
+                      f"below {plane_polar.MAX_MACH:g}.", outside=True, wing="other")
+    try:
+        found = polar.coefficients(wing.mass_kg, speed_m_s, air)
+    except plane_polar.Outside as exc:
+        raise Refused(str(exc), outside=True, wing=exc.end) from None
+    q_pa = air.density_kg_m3 * speed_m_s**2 / 2
+    scale = q_pa * polar.area_m2
+    return AircraftDrag(speed_m_s, air, q_pa, found.cl, scale * (found.cd - found.induced_cd),
+                        scale * found.induced_cd, q_pa * parasite_drag_area_m2, found.used)
 
 
 @dataclass(frozen=True)
@@ -786,6 +847,7 @@ class EnduranceCase:
     bay_conductance_w_per_k: float = BAY_CONDUCTANCE_W_PER_K
     motor_fit: ThrustStandFit | None = None  # a thrust-stand fit replaces the assumed Kv, I0 and Rm
     cell_profile: CellProfile | None = None  # a cell fitted to its recordings; None: the NASA RW3 curve
+    aircraft_polar: AircraftPolar | None = None  # a whole-aircraft polar in place of the wing study's drag
 
 
 @dataclass(frozen=True)
@@ -817,11 +879,37 @@ class Chain:
 
 
 def _check(case):
-    check_wing(case.wing)
+    (check_wing if case.aircraft_polar is None else check_flight)(case.wing)
     if not all(isinstance(n, int) and n >= 1 for n in (case.series_cells, case.parallel_cells)):
         raise ValueError("The cells in series and in parallel must be whole numbers, at least one.")
     if not all(isfinite(x) and x > 0 for x in (case.propeller_diameter_m, case.bay_conductance_w_per_k)):
         raise ValueError("The propeller diameter and bay conductance must be positive finite values.")
+
+
+def _drag_steps(case, d):
+    """(basis, source) of the chain's lift coefficient, profile, induced, parasite and total drag."""
+    if plane := case.aircraft_polar:
+        return (("model", f"Level flight: CL = m g / (q Sref), Sref {plane.area_m2:g} m²"),
+                ("model", f"Whole aircraft, not the wing alone: q Sref (CD − CDi), {d.used}; {plane.source}"),
+                ("model", "Whole aircraft: q Sref CDi from the same polar"),
+                ("assumed", f"Drag that the polar leaves out: drag area {case.parasite_drag_area_m2:.4f} m², times q"),
+                ("model", "Level flight: T = D, q Sref CD of the polar + parasite"))
+    result = d.wing
+    polar = result.polar
+    if polar is None:
+        lower, upper = result.bracket
+        runs = f"{lower.reynolds:,.0f}" if lower is upper else f"{lower.reynolds:,.0f} and {upper.reynolds:,.0f}"
+        section = ("measured", f"UIUC E387 tunnel data at Re {result.reynolds:,.0f}, interpolated in Reynolds number "
+                               f"between the runs at Re {runs}")
+    else:
+        section = ("model", f"Computed by {polar.tool} {polar.tool_version} at Re {polar.reynolds:,.0f}, used at Re "
+                            f"{result.reynolds:,.0f} (within ±{aero.POLAR_REYNOLDS_TOLERANCE:.0%}); "
+                            f"{polar.source_name}, SHA-256 {polar.sha256[:12]}…")
+    return (("model", "Level flight: CL = m g / (q S)"), section,
+            ("model", f"Prandtl lifting line: CDi = CL² / (π e AR), e {case.wing.span_efficiency:.2f}, "
+                      f"AR {result.aspect_ratio:.2f}"),
+            ("assumed", f"Fuselage, tail and gear drag area {case.parasite_drag_area_m2:.4f} m², times q"),
+            ("model", "Level flight: T = D, profile + induced + parasite"))
 
 
 def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None) -> Chain:
@@ -839,18 +927,9 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
             f"{100 * HEAT_HOLD_PROGRESS:.0f} % of the discharge from there to the cutoff")
     propeller = GENERIC_PROPELLER if case.propeller is None else case.propeller
     wing = case.wing
-    d = drag(wing, speed_m_s, case.parasite_drag_area_m2, case.section_polar)
-    result, atm = d.wing, d.wing.atmosphere
-    polar = result.polar
-    if polar is None:
-        lower, upper = result.bracket
-        runs = f"{lower.reynolds:,.0f}" if lower is upper else f"{lower.reynolds:,.0f} and {upper.reynolds:,.0f}"
-        section = ("measured", f"UIUC E387 tunnel data at Re {result.reynolds:,.0f}, interpolated in Reynolds number "
-                               f"between the runs at Re {runs}")
-    else:
-        section = ("model", f"Computed by {polar.tool} {polar.tool_version} at Re {polar.reynolds:,.0f}, used at Re "
-                            f"{result.reynolds:,.0f} (within ±{aero.POLAR_REYNOLDS_TOLERANCE:.0%}); "
-                            f"{polar.source_name}, SHA-256 {polar.sha256[:12]}…")
+    d = drag(wing, speed_m_s, case.parasite_drag_area_m2, case.section_polar, case.aircraft_polar)
+    atm = d.atmosphere
+    lift, profile, induced, parasite, total = _drag_steps(case, d)
     prop = propeller_point(propeller, d.total_drag_n, speed_m_s, case.propeller_diameter_m, atm.density_kg_m3)
     kv, no_load, resistance = motor_constants(case)
     motor = motor_point(prop.torque_n_m, prop.speed_rpm, kv, no_load, resistance)
@@ -892,13 +971,11 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
     within = f"J {propeller.advance_ratio_range[0]:.2f}–{propeller.advance_ratio_range[1]:.2f}"
     values = (
         (atm.density_kg_m3, "model", f"1976 U.S. Standard Atmosphere at {wing.altitude_m:,.0f} m"),
-        (d.lift_coefficient, "model", "Level flight: CL = m g / (q S)"),
-        (d.profile_drag_n, *section),
-        (d.induced_drag_n, "model", f"Prandtl lifting line: CDi = CL² / (π e AR), e {wing.span_efficiency:.2f}, "
-                                    f"AR {result.aspect_ratio:.2f}"),
-        (d.parasite_drag_n, "assumed", f"Fuselage, tail and gear drag area {case.parasite_drag_area_m2:.4f} m², "
-                                       f"times q"),
-        (d.total_drag_n, "model", "Level flight: T = D, profile + induced + parasite"),
+        (d.lift_coefficient, *lift),
+        (d.profile_drag_n, *profile),
+        (d.induced_drag_n, *induced),
+        (d.parasite_drag_n, *parasite),
+        (d.total_drag_n, *total),
         (d.total_drag_n * speed_m_s, "model", "D × V"),
         (prop.advance_ratio, propeller.basis, f"Root of T = ρ n² D⁴ CT(J), J = V/(n D), within {within}; "
                                               f"{propeller.label}"),
@@ -990,13 +1067,24 @@ def refusal_at(point: SweepPoint) -> str:
     return reason if reason.removeprefix("At ").startswith(speed) else f"At {speed}: {reason}"
 
 
-# What brings a wing back inside its data, by the end of the data that refuses it.
+# What brings a wing or an aircraft polar back inside its data, by the end of the data that refuses it.
 WING_ENDS = {
     "lift": " A smaller mass or a larger wing lowers the lift coefficient that level flight needs.",
     "low Reynolds number": " A larger wing chord raises the Reynolds number.",
     "high Reynolds number": " A smaller wing chord lowers the Reynolds number.",
     "other": "",  # the refusal itself says it
+    "polar high lift": " A larger wing, with a polar of its own, lowers the lift coefficient that is needed.",
+    "polar low lift": " A smaller wing, with a polar of its own, raises the lift coefficient that is needed.",
+    "polar mass": "",
+    "polar low speed": "",
+    "polar high speed": "",
+    "polar low ReCref": " Check too that the reference chord is the Cref of the VSPAERO analysis.",
+    "polar high ReCref": " Check too that the reference chord is the Cref of the VSPAERO analysis.",
 }
+# The ends of an aircraft polar from the nearest miss to the farthest, each with the side on which its nearest speed
+# lies: lift and Reynolds number are checked in an order that leaves the last reason the nearest one.
+POLAR_ENDS = (("polar mass", -1), ("polar high lift", -1), ("polar low lift", 0), ("polar low speed", -1),
+              ("polar high speed", 0), ("polar low ReCref", -1), ("polar high ReCref", 0))
 
 
 def no_flight_reason(result: Sweep) -> str:
@@ -1007,6 +1095,9 @@ def no_flight_reason(result: Sweep) -> str:
              or next((point for point in points if not point.wing), None))
     if point:
         reason = refusal_at(point)
+    elif at_end := next((found[side] for end, side in POLAR_ENDS
+                         if (found := [point for point in points if point.wing == end])), None):
+        reason = at_end.refusal + WING_ENDS[at_end.wing]
     else:  # the lift that is needed falls with speed, so the fastest speed that it refuses is the nearest to the data
         point = next((point for end in ("lift", "other") for point in reversed(points) if point.wing == end),
                      points[-1] if points[-1].wing == "low Reynolds number" else points[0])
@@ -1081,7 +1172,18 @@ def case_columns(case: EnduranceCase) -> dict:
             propeller_min_j_fraction=apc.advance_ratio_range[0],
             propeller_max_j_fraction=apc.advance_ratio_range[1],
         )
-    return conditions
+    return with_aircraft_polar(conditions, case.aircraft_polar)
+
+
+# The export columns of the wing study's inputs, which an aircraft polar replaces.
+REPLACED_COLUMNS = ("chord_m", "area_m2", "span_efficiency_fraction", "section_data", "airfoil_data_file",
+                    "airfoil_data_sha256", "section_polar_reynolds")
+
+
+def with_aircraft_polar(columns: dict, polar: AircraftPolar | None) -> dict:
+    """Export columns with those that name the aircraft polar at the end; the inputs that it replaces are empty then."""
+    replaced = {} if polar is None else {name: "" for name in REPLACED_COLUMNS if name in columns}
+    return columns | replaced | plane_polar.export_columns(polar)
 
 
 def sweep_csv(case: EnduranceCase, result: Sweep) -> str:

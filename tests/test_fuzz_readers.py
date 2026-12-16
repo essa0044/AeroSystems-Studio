@@ -31,9 +31,10 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from aerostudio import (endurance, flight_logs, grader, measured_battery, measured_import, model, polar_import,
-                        stability_import, studies, survey, survey_mission)
+from aerostudio import (aircraft_polar, endurance, flight_logs, grader, measured_battery, measured_import, model,
+                        polar_import, stability_import, studies, survey, survey_mission)
 from aerostudio.survey_panel import _expected_errors, read_scenario
+from tests import aircraft_polar_files
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -548,6 +549,20 @@ class FuzzReaders(unittest.TestCase):
         samples = [(EXAMPLES / "design-tools" / name).read_bytes()
                    for name in ("e387-xfoil-polar-sample.txt", "e387-xflr5-polar-sample.txt")]
         self.fuzz(lambda data: polar_import.read_polar(data, "fuzz.txt"), Fuzz(samples, TEXT), 30)
+
+    def test_read_aircraft_polars(self):
+        rows = aircraft_polar_files.simple_rows()
+        samples = [aircraft_polar_files.xflr5(rows, csv=True), aircraft_polar_files.flow5(rows),
+                   aircraft_polar_files.flow5(rows, separator="; "),
+                   *(path.read_bytes() for path in (aircraft_polar_files.FIXED_LIFT_SAMPLE,
+                                                    aircraft_polar_files.VSPAERO_SAMPLE))]
+
+        def read(data):  # what is read is also used: at one flight condition and in the note and export
+            polar = aircraft_polar.read_polars([(data, "fuzz.polar")], .4, reference_chord_m=.2)
+            polar.note(3.5, 0)
+            aircraft_polar.export_columns(polar)
+            polar.files[0].describe()
+        self.fuzz(read, Fuzz(samples, TEXT), 40)
 
     def test_read_uiuc_propeller(self):
         samples = [path.read_bytes() for path in sorted((EXAMPLES / "propellers").glob("*.txt"))]

@@ -11,6 +11,7 @@ from unittest.mock import patch
 import numpy as np
 
 from aerostudio import cell_profile, endurance, measured_import
+from tests.aircraft_polar_files import without_polar_columns
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -381,7 +382,8 @@ def sweep_fingerprint(text):
 class DefaultSweepTests(unittest.TestCase):
     def test_without_a_fitted_cell_the_export_is_as_before(self):
         case = endurance.EnduranceCase()
-        sums, digest = sweep_fingerprint(endurance.sweep_csv(case, endurance.sweep(case)))
+        text = without_polar_columns(endurance.sweep_csv(case, endurance.sweep(case)))
+        sums, digest = sweep_fingerprint(text)
         self.assertEqual(digest, MAIN_TEXT_SHA256)
         self.assertEqual(list(sums), list(MAIN_SUMS))
         for name, value in MAIN_SUMS.items():

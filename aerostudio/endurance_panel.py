@@ -15,16 +15,18 @@ from PySide6.QtWidgets import (
     QHeaderView, QInputDialog, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import aero_lab as aero, cell_profile, charts, endurance, measured_import
+from . import aero_lab as aero, aircraft_polar as plane_polar, cell_profile, charts, endurance, measured_import
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
 CONTROLLER_TIP = "Assumed: the pack supplies the motor's input power divided by this."
+PARASITE_TIP = "Assumed drag area of the fuselage, tail and gear: their drag is the dynamic pressure times this area."
+POLAR_PARASITE_TIP = ("Assumed drag area of what the whole-aircraft polar leaves out, such as landing gear, a fuselage or "
+                      "an antenna: its drag is the dynamic pressure times this area.")
 FITTED_CONTROLLER_TIP = ("Disabled while a thrust-stand fit is loaded: the stand recorded the supply at full throttle, "
                          "so the controller's losses are inside the fitted Rm and I0, and the chain takes 1.")
 # name, caption, lowest, highest, decimals (None: a whole number), step, suffix, tooltip; defaults are EnduranceCase's.
 FIELDS = (
-    ("parasite_drag_area_m2", "Parasite drag area", 0, .1, 4, .001, " m²",
-     "Assumed drag area of the fuselage, tail and gear: their drag is the dynamic pressure times this area."),
+    ("parasite_drag_area_m2", "Parasite drag area", 0, .1, 4, .001, " m²", PARASITE_TIP),
     ("propeller_diameter_m", "Propeller diameter", .05, 2, 4, .01, " m",
      "Propeller diameter D: thrust is ρ n² D⁴ CT and shaft power ρ n³ D⁵ CP."),
     ("motor_kv_rpm_per_v", "Motor Kv", 10, 5000, 0, 10, " rpm/V", "Assumed motor speed constant."),
@@ -42,6 +44,10 @@ FIELDS = (
 )
 COLUMNS = ("Step", "Value", "Unit", "Basis", "Source")
 PROPELLER_FILES = "Propeller tables (*.txt *.dat);;All files (*)"
+AIRCRAFT_POLAR_FILES = "Whole-aircraft polars (*.polar *.txt *.csv);;All files (*)"
+POLAR_REPLACES = ("While it is loaded, the wing's section data, chord, area and span efficiency are not used; its "
+                  "altitude and mass are. Loading set Parasite drag area to 0: enter there only the drag that the polar "
+                  "leaves out, such as landing gear, a fuselage or an antenna.")
 STAND_FILES = "Thrust-stand CSV (*.csv *.txt);;All files (*)"
 CELL_FILES = "Cell discharge CSV (*.csv *.txt);;All files (*)"
 REFERENCE_CELL_NOTE = (f"NASA RW3, recorded at {endurance.REFERENCE_CURRENT_A:.2f} A to the {endurance.CUTOFF_V:.2f} V "
@@ -243,6 +249,69 @@ class ThrustStandDialog(QDialog):
         return tuple(spin.value() for spin in self.spins)
 
 
+class AircraftPolarDialog(QDialog):
+    """What was read from whole-aircraft polars, and the reference values that the files do not state."""
+
+    def __init__(self, read, wing, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Whole-aircraft polar")
+        self.read, self.polar = read, None
+        self.reynolds = read[0].kind == plane_polar.FIXED_REYNOLDS
+        layout = QVBoxLayout(self)
+        found = label("\n".join(item.describe() for item in read))
+        found.setTextFormat(Qt.PlainText)  # it names the files and the plane
+        found.setWordWrap(True)
+        found.setMinimumWidth(440)  # a long file name must not widen the dialog
+        layout.addWidget(found)
+        note = label("The files do not state their reference values. Enter those of the analysis, not those of the wing "
+                     "study, where they differ.", "muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        grid = QGridLayout()
+        layout.addLayout(grid)
+        self.area = self._field(grid, 0, "Reference area (Sref)", wing.area_m2, .0001, 1000, 4, .01, " m²")
+        self.other = (self._field(grid, 1, "Reference chord (Cref)", wing.chord_m, .0001, 100, 4, .01, " m")
+                      if self.reynolds else
+                      self._field(grid, 1, "Altitude of the analysis", wing.altitude_m, 0, 11_000, 0, 100, " m"))
+        self.state = label("", "muted")
+        self.state.setTextFormat(Qt.PlainText)
+        self.state.setWordWrap(True)
+        self.state.setMinimumWidth(440)
+        layout.addWidget(self.state)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+        for spin in (self.area, self.other):
+            spin.valueChanged.connect(self.apply)
+        self.apply()
+
+    @staticmethod
+    def _field(grid, row, text, value, lo, hi, decimals, step, suffix):
+        spin = QDoubleSpinBox()
+        spin.setDecimals(decimals)
+        spin.setRange(lo, hi)
+        spin.setSingleStep(step)
+        spin.setSuffix(suffix)
+        spin.setValue(value)
+        spin.setAccessibleName(text)
+        grid.addWidget(caption(text, spin), row, 0)
+        grid.addWidget(spin, row, 1)
+        return spin
+
+    def apply(self, *_):
+        """The polar with the values entered, or the reason why they do not fit the files."""
+        altitude, chord = (0.0, self.other.value()) if self.reynolds else (self.other.value(), None)
+        try:
+            self.polar = plane_polar.with_references(self.read, self.area.value(), altitude, chord)
+        except ValueError as exc:
+            self.polar = None
+            self.state.setText(str(exc))
+        else:
+            self.state.setText(self.polar.mass_text())
+        self.buttons.button(QDialogButtonBox.Ok).setEnabled(self.polar is not None)
+
+
 class EnduranceCard(QWidget):
     """The chain for the wing study's wing: its own inputs, the chart, the chain at one airspeed and the CSV."""
 
@@ -252,6 +321,8 @@ class EnduranceCard(QWidget):
         super().__init__(parent)
         self.wing = _flight_independent(wing)
         self.section_polar = None  # the wing study's imported polar when its Section data chooses it
+        self.aircraft_polar = None  # an aircraft_polar.AircraftPolar in place of the wing study's drag
+        self.wing_parasite_m2 = None  # the parasite drag area that loading it replaced, which clearing it restores
         self.result = self.chain = None
         self.propellers = [None]  # one per propeller_choice item; None is the assumed generic propeller
         self.unlocked_diameter = None
@@ -270,11 +341,30 @@ class EnduranceCard(QWidget):
         self.export.clicked.connect(self.export_csv)
         top.addWidget(self.export)
         intro = label("Level flight of the wing above, from its altitude, chord, area, mass and span efficiency, "
-                      "through the propeller, motor and controller to a pack of the cells under Cell profile. Each step is "
+                      "or of a whole aircraft from its computed drag polar, through the propeller, motor and controller to a pack of the cells under Cell profile. Each step is "
                       "labelled measured, model or assumed. Speeds outside the data or over a limit are refused, "
                       "not extrapolated. The endurance guide gives every equation, assumption and limit.", "muted")
         intro.setWordWrap(True)
         layout.addWidget(intro)
+        polar_row = QHBoxLayout()  # roadmap 6.3: the drag of the whole aircraft in place of the wing study's
+        layout.addLayout(polar_row)
+        self.load_aircraft_polar = QPushButton("Load whole-aircraft polar…")
+        self.load_aircraft_polar.setToolTip(
+            "Use the drag of a whole aircraft computed in XFLR5, flow5 or VSPAERO: one to eight files of one aircraft.")
+        self.load_aircraft_polar.clicked.connect(self.open_aircraft_polar)
+        self.clear_aircraft_polar = QPushButton("Clear whole-aircraft polar")
+        self.clear_aircraft_polar.setToolTip("Return to the wing study's drag and the earlier parasite drag area.")
+        self.clear_aircraft_polar.setEnabled(False)
+        self.clear_aircraft_polar.clicked.connect(self.remove_aircraft_polar)
+        polar_row.addWidget(self.load_aircraft_polar)
+        polar_row.addWidget(self.clear_aircraft_polar)
+        polar_row.addStretch(1)
+        self.aircraft_note = label("", "muted")
+        self.aircraft_note.setTextFormat(Qt.PlainText)  # it names the files and the plane
+        self.aircraft_note.setWordWrap(True)
+        self.aircraft_note.setMinimumWidth(1)  # a long file name must not widen the page
+        self.aircraft_note.setVisible(False)
+        layout.addWidget(self.aircraft_note)
         grid = QGridLayout()
         layout.addLayout(grid)
         self.propeller_choice = QComboBox()
@@ -384,6 +474,7 @@ class EnduranceCard(QWidget):
         self.status = label()
         self.status.setTextFormat(Qt.PlainText)  # it can quote a line of a damaged propeller file
         self.status.setWordWrap(True)
+        self.status.setMinimumWidth(1)  # nor must one in a refusal
         layout.addWidget(self.status)
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(COLUMNS)
@@ -429,6 +520,7 @@ class EnduranceCard(QWidget):
         return endurance.EnduranceCase(wing=self.wing, section_polar=self.section_polar, motor_fit=self.motor_fit,
                                        propeller=self.propellers[self.propeller_choice.currentIndex()],
                                        cell_profile=self.battery_profiles[self.battery_choice.currentIndex()],
+                                       aircraft_polar=self.aircraft_polar,
                                        **{name: spin.value() for name, spin in self.inputs.items()})
 
     def set_wing(self, wing, section_polar=None):
@@ -446,6 +538,9 @@ class EnduranceCard(QWidget):
     def update_sweep(self, *_):
         profile = self.battery_profiles[self.battery_choice.currentIndex()]
         self.battery_note.setText(cell_note(profile) if profile else REFERENCE_CELL_NOTE)
+        plane = self.aircraft_polar
+        if plane is not None:
+            self.aircraft_note.setText(f"{plane.note(self.wing.mass_kg, self.wing.altitude_m)}\n{POLAR_REPLACES}")
         try:
             self.result = endurance.sweep(self.case())
         except (OSError, ValueError) as exc:  # the wing or battery data could not be read, or inputs it refuses
@@ -456,7 +551,10 @@ class EnduranceCard(QWidget):
         self.chart.result = self.result
         self.export.setEnabled(self.result is not None)
         self.best.setEnabled(bool(self.result and self.result.best_endurance_speed_m_s is not None))
-        self.summary.setText(summary(self.result) if self.result else "")
+        text = summary(self.result) if self.result else ""
+        if text and plane is not None and self.result.best_endurance_speed_m_s is not None:
+            text = f"{text} {plane.narrow}".rstrip()
+        self.summary.setText(text)
         propeller = self.propellers[self.propeller_choice.currentIndex()] or endurance.GENERIC_PROPELLER
         self.propeller_note.setText(propeller.label + (
             ". Its shape stays assumed: only the static point was measured." if getattr(propeller, "static_point", "")
@@ -497,6 +595,53 @@ class EnduranceCard(QWidget):
                 elif column == len(COLUMNS) - 1:
                     item.setToolTip(text)
                 self.table.setItem(row, column, item)
+
+    def open_aircraft_polar(self):
+        """Read one to eight polars of one aircraft, ask for their reference values and use them."""
+        unchanged = "The drag of the chain is unchanged."
+        filenames, _ = QFileDialog.getOpenFileNames(self, "Load whole-aircraft polar", "", AIRCRAFT_POLAR_FILES)
+        if not filenames:
+            return
+        files = []
+        try:
+            for path in map(Path, filenames):
+                with path.open("rb") as handle:
+                    files.append((handle.read(plane_polar.MAX_BYTES + 1), path.name))  # longer files are refused
+            read = plane_polar.read_files(files)
+        except OSError as exc:
+            self.status.setText(f"{path.name} could not be read: {exc.strerror or exc}. {unchanged}")
+            return
+        except ValueError as exc:
+            self.status.setText(f"{exc} {unchanged}")
+            return
+        dialog = AircraftPolarDialog(read, self.wing, self)
+        if dialog.exec() == QDialog.Accepted and dialog.polar is not None:
+            self.apply_aircraft_polar(dialog.polar)
+
+    def apply_aircraft_polar(self, polar):
+        """The polar's drag in place of the wing study's, with no parasite drag until some is entered."""
+        parasite = self.inputs["parasite_drag_area_m2"]
+        if self.aircraft_polar is None:
+            self.wing_parasite_m2 = parasite.value()
+        self._set_aircraft_polar(polar, 0.0)
+        if self.chain is None:
+            self.show_best()
+
+    def remove_aircraft_polar(self):
+        """Back to the wing study's drag and the parasite drag area that loading the polar replaced."""
+        if self.aircraft_polar is not None:
+            self._set_aircraft_polar(None, self.wing_parasite_m2)
+
+    def _set_aircraft_polar(self, polar, parasite_drag_area_m2):
+        self.aircraft_polar = polar
+        parasite = self.inputs["parasite_drag_area_m2"]
+        with QSignalBlocker(parasite):
+            parasite.setValue(parasite_drag_area_m2)
+        parasite.setToolTip(PARASITE_TIP if polar is None else POLAR_PARASITE_TIP)
+        self.clear_aircraft_polar.setEnabled(polar is not None)
+        self.aircraft_note.clear()
+        self.aircraft_note.setVisible(polar is not None)
+        self.update_sweep()
 
     def open_propeller(self):
         filename, _ = QFileDialog.getOpenFileName(self, "Load UIUC propeller file", "", PROPELLER_FILES)

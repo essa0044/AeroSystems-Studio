@@ -12,6 +12,8 @@ The card's own inputs are the parasite drag area, the propeller, its diameter, t
 
 The card follows the wing study's **Section data**. When an imported XFOIL or XFLR5 polar is chosen there, the chain's profile drag comes from that polar instead of the tunnel runs ([E387 wing study guide](aerodynamics-data.md#imported-polar-as-the-section-data)).
 
+**Load whole-aircraft polar…** replaces the wing study's drag with the computed drag of a complete aircraft from XFLR5, flow5 or VSPAERO. Of the wing study, only the altitude and the mass are then used, and the parasite drag area means the drag that the polar leaves out ([whole-aircraft polars](aircraft-polars.md)).
+
 **Fit to thrust-stand file…** fits the motor and the propeller's static point to a thrust-stand CSV ([Thrust-stand fit](#thrust-stand-fit)). The fitted Kv, no-load current and resistance replace the assumed ones: their boxes show the fitted values and are disabled. The controller efficiency box shows 1 and is disabled too, because the fitted R_m and I_0 already hold the controller's losses ([What the stand must record](#thrust-stand-fit)). **Clear fit** restores the assumed motor and removes the fitted propeller. The note under the buttons gives the fit, its residuals and the currents and speeds it covers.
 
 **Cell profile** starts with the NASA RW3 reference. It also offers a fit to the public DMEGC R1 recordings, and **Fit cell discharge recordings…** fits your own cell and reports the error at each withheld load ([your own battery](cell-profile.md)).
@@ -245,13 +247,14 @@ In the default case the propeller works near its best advance ratio, and both sp
 - The generic propeller's static coefficients and zero-thrust advance ratio, `propeller_static_thrust_coefficient`, `propeller_static_power_coefficient` and `propeller_zero_thrust_advance_ratio`, blank for a table. For the scaled propeller, `propeller_sha256` is the thrust-stand file's.
 - The motor's basis and its fit: `motor_basis` (assumed or measured), `motor_fit_file` and `motor_fit_sha256`, blank without a fit.
 - The section data: `section_data` (the tunnel data or the imported polar), `airfoil_data_file`, `airfoil_data_sha256` of the data used, and `section_polar_reynolds`, blank for the tunnel data.
+- The whole-aircraft polar, in the `aircraft_polar_` columns at the end: tool, version, plane, kind, files, SHA-256 and reference values. They are empty without one. With one, the columns of the chord, area, span efficiency and section data are empty.
 - Provenance: the battery run, the SHA-256 of its data (`battery_data_sha256`; of each recording with a fitted cell) and the Studio version.
 - Only with a fitted cell, the columns starting `battery_`: the fit version, `battery_fit_fingerprint` (it identifies the fit and is not a file's hash), the lowest recorded current (`max_cell_current_a` is the highest), the source files and their SHA-256, the basis of `cell_resistance_ohm` (the median from 10 % to 90 % of the discharge), the resistance held for heat after 95 % and its basis, and the withheld results `battery_withheld_current_a`, `battery_withheld_cutoff_error_s` and `battery_withheld_voltage_rmse_mv`. Several values are joined by " | ", and the withheld columns are empty when no load could be withheld.
 
 ## Validity limits
 
 - **Steady, level, unaccelerated flight in still air.** There is no climb, glide, turn, wind or reserve. The range is airspeed times endurance.
-- **The wing.** It covers only what the E387 wing study supports: Reynolds numbers 59,885 to 458,992, the root section inside the lift data, Mach below 0.3 and aspect ratio 4 to 25. The study's own limits apply: a rectangular, untwisted wing with one span efficiency, and no trim or tail drag beyond the parasite area.
+- **The wing.** Without a [whole-aircraft polar](aircraft-polars.md), it covers only what the E387 wing study supports: Reynolds numbers 59,885 to 458,992, the root section inside the lift data, Mach below 0.3 and aspect ratio 4 to 25. The study's own limits apply: a rectangular, untwisted wing with one span efficiency, and no trim or tail drag beyond the parasite area.
 - **An imported polar.** One Reynolds number, used within 10 % of it and inside its angles, never extrapolated. It is computed, so the result carries the tool's transition model and Ncrit.
 - **A thrust-stand fit.** It is static and first order, and is trusted only inside its currents and rpm; see [Thrust-stand fit](#thrust-stand-fit).
 - **The propeller.** It is used only inside its advance-ratio range and below the momentum-theory limit. The generic propeller is a shape, not a propeller. Tables are interpolated linearly in J. The bundled APC option also interpolates within its two measured shaft speeds. There are no separate Reynolds-number or tip-Mach corrections.

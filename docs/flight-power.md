@@ -2,6 +2,8 @@
 
 The **Flight power check** card sits under the [electric endurance chain](endurance.md) in the Aerodynamics workspace. The chain predicts the battery power an aircraft needs at each airspeed. This card compares that prediction with a flight: it finds the steady, level stretches of a flight log, averages the battery's measured voltage × current at each airspeed and shows the difference. It then fits the parasite drag area, the one aerodynamic input that the chain only assumes.
 
+With a [whole-aircraft polar](aircraft-polars.md) loaded in the chain, the prediction, the fit and the curves use its drag, and the fitted area is the drag that the polar leaves out.
+
 The calculation is in `aerostudio/flight_power.py` and the card in `aerostudio/flight_power_panel.py`. The sample log is synthetic. No public flight has been checked yet, so nothing here says how well the chain predicts a real aircraft.
 
 ## What the log needs

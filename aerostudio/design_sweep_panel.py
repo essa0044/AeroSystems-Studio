@@ -26,6 +26,10 @@ BEST_FILL = QColor("#e4f3ef")
 REFUSED_INK = QColor("#62767e")
 VALUES_TIP = (f"One to {design_sweep.MAX_VALUES} different values, separated by commas. Write decimals with a point, "
               "such as 0.36, 0.4.")
+WING_MASS_TIP = ("Assumed: each square metre of wing more or less than above changes the design's mass by this. Zero "
+                 "keeps the mass.")
+POLAR_WING_MASS_TIP = ("No effect while a whole-aircraft polar is loaded: the wing area cannot vary then, so no design has "
+                       "more or less wing.")
 READY = "Run the design sweep to evaluate every combination of the values."
 STALE = "An input has changed, so the result was cleared. Run the design sweep again."
 
@@ -87,9 +91,7 @@ class DesignSweepCard(QWidget):
             "Assumed: each cell more or fewer than in the chain above changes the design's mass by this. Enter the "
             "mass of your own cell with its share of the pack. Zero keeps the mass.")
         self.wing_mass = self._mass_field(
-            "Wing mass", design_sweep.WING_MASS_KG_PER_M2, 50, 2, .1, " kg/m²",
-            "Assumed: each square metre of wing more or less than above changes the design's mass by this. Zero keeps "
-            "the mass.")
+            "Wing mass", design_sweep.WING_MASS_KG_PER_M2, 50, 2, .1, " kg/m²", WING_MASS_TIP)
         for column, (text, widget) in enumerate((("Design airspeed", self.airspeed),
                                                  ("Cell mass, assumed", self.cell_mass),
                                                  ("Wing mass, assumed", self.wing_mass))):
@@ -198,6 +200,7 @@ class DesignSweepCard(QWidget):
         self.grid_view.hide()
         self.table.setRowCount(0)
         self.detail.clear()
+        self.wing_mass.setToolTip(WING_MASS_TIP if self.endurance.aircraft_polar is None else POLAR_WING_MASS_TIP)
         message = STALE if self.stale else READY
         try:
             design_sweep.check_inputs(self.endurance.case(), *self.chosen)

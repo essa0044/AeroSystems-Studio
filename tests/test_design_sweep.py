@@ -17,6 +17,7 @@ from aerostudio import aero_lab_panel, cell_profile, design_sweep, endurance, en
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.design_sweep import INPUTS, design_csv, detail, parse_values, suggested_values, summary, sweep
 from aerostudio.endurance import EnduranceCase
+from tests.aircraft_polar_files import without_polar_columns
 from tests.test_cell_profile import sample_profile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -360,11 +361,12 @@ class DesignCsvTests(unittest.TestCase):
         }
         for name, case in cases.items():
             with self.subTest(case=name):
-                header, outside, flown = csv.reader(
-                    endurance.sweep_csv(case, endurance.sweep(case, [8.0, 15.0])).splitlines())
+                text = without_polar_columns(endurance.sweep_csv(case, endurance.sweep(case, [8.0, 15.0])))
+                header, outside, flown = csv.reader(text.splitlines())
                 self.assertEqual((len(header), hashlib.sha256(",".join(header).encode()).hexdigest()),
                                  EXPORT_HEADERS[name])
-                conditions = endurance.case_columns(case)
+                conditions = {name: value for name, value in endurance.case_columns(case).items()
+                              if not name.startswith("aircraft_polar_")}
                 self.assertEqual(header[-len(conditions):], list(conditions))
                 for row in (outside, flown):
                     self.assertEqual(row[-len(conditions):], [str(value) for value in conditions.values()])

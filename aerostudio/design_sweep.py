@@ -174,6 +174,10 @@ def check_inputs(case, first, second):
         if name == "motor_kv_rpm_per_v" and case.motor_fit is not None:
             raise ValueError("The motor Kv cannot vary while a thrust-stand fit is loaded, because the chain takes Kv "
                              "from the fit. Press Clear fit to return to the assumed motor, or vary another input.")
+        if name in ("area_m2", "chord_m") and case.aircraft_polar is not None:
+            raise ValueError(f"The {INPUTS[name].phrase} cannot vary while a whole-aircraft polar is loaded, because "
+                             f"the polar holds the drag of one aircraft. Press Clear whole-aircraft polar to return to "
+                             f"the wing study, load the polar of another wing instead, or vary another input.")
 
 
 def _mass_allowed(mass_kg):
@@ -328,7 +332,9 @@ def detail(result, design):
         return f"{name}: refused. {design.refusal}" + (
             f" The mass is {design.mass_kg:.2f} kg: {mass}." if _mass_allowed(design.mass_kg) else "")
     return " ".join(filter(None, (
-        f"{name}: {_performance(design)} and an aspect ratio of {design.aspect_ratio:.1f}. The mass is {mass}.",
+        f"{name}: {_performance(design)}" + (
+            f" and an aspect ratio of {design.aspect_ratio:.1f}" if design.case.aircraft_polar is None else "")
+        + f". The mass is {mass}.",
         design.speed_note, *design.chain.warnings)))
 
 

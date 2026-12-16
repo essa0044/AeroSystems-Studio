@@ -6,6 +6,8 @@ A computed polar is a model result, not a measurement. The overlay shows how far
 
 Once a polar is imported, **Section data** appears beside **Import polar…**. Choosing **Imported polar (computed)** makes the wing study and the endurance chain use the polar instead of the tunnel data, within 10 % of its Reynolds number and inside its angles; the chain then labels the profile drag **model**, "Computed by XFOIL 6.99 at Re 200,000…". The [E387 wing study guide](aerodynamics-data.md#imported-polar-as-the-section-data) gives the rules and the reason for the tolerance, and the [endurance guide](endurance.md#worked-example-an-imported-polar) a worked example.
 
+This guide is about airfoil section polars. For the drag polar of a complete aircraft, see [whole-aircraft polars](aircraft-polars.md).
+
 ## Formats and sources
 
 Each layout was derived from the tool's own source code, not from sample files alone.

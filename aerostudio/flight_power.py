@@ -396,7 +396,7 @@ def _point(windows):
 
 @dataclass(frozen=True)
 class _Condition:
-    """One flight condition with the wing solved. Nothing here depends on the parasite drag area."""
+    """One flight condition with the wing or the aircraft polar solved. Nothing here depends on the parasite drag area."""
     airspeed_m_s: float
     climb_m_s: float
     voltage_v: float
@@ -410,9 +410,8 @@ def _condition(case, airspeed_m_s, altitude_m, climb_m_s, voltage_v):
         raise endurance.Refused(f"The logged altitude, {altitude_m:,.0f} m, is above the {ATMOSPHERE_TOP_M:,} m that "
                                 f"the standard atmosphere model covers.", outside=True)
     wing = replace(case.wing, altitude_m=max(0.0, altitude_m))
-    solved = endurance.drag(wing, airspeed_m_s, 0.0, case.section_polar)
-    return _Condition(airspeed_m_s, climb_m_s, voltage_v, solved.total_drag_n, solved.wing.q_pa,
-                      solved.density_kg_m3)
+    solved = endurance.drag(wing, airspeed_m_s, 0.0, case.section_polar, case.aircraft_polar)
+    return _Condition(airspeed_m_s, climb_m_s, voltage_v, solved.total_drag_n, solved.q_pa, solved.density_kg_m3)
 
 
 def _power(case, at, drag_area_m2, avionics_power_w):
@@ -629,6 +628,7 @@ def check_csv(result: PowerCheck) -> str:
         "controller_efficiency_fraction": endurance.controller_efficiency(case),
         "check_version": CHECK_VERSION, "studio_version": __version__,
     }
+    conditions = endurance.with_aircraft_polar(conditions, case.aircraft_polar)
     rows = [{
         "airspeed_m_s": point.airspeed_m_s, "windows_count": len(point.windows),
         "window_starts_s": ";".join(str(window.start_s) for window in point.windows), "altitude_m": point.altitude_m,
