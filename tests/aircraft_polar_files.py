@@ -66,8 +66,9 @@ def flow5_names(speed_unit="m/s", mass_unit="kg", force_unit="N"):
 
 
 def flow5(rows, *, kind="speed", separator="  ", plane="Test plane", polar="T1-15.0 m/s", speed=15.0, area=.4,
-          density=1.225, mass=3.5, **units):
-    """A flow5 plane polar; separator is two spaces for text, or the user's CSV separator and a space."""
+          density=1.225, mass=3.5, controls=None, masses=None, **units):
+    """A flow5 plane polar; separator is two spaces for text, or the user's CSV separator and a space. controls and
+    masses give each row's own value, which only control (type 6) and stability (type 7) polars have."""
     text = f"{plane}\n{polar}\n"
     text += {"speed": f"Freestream speed = {speed:.3f} m/s\n\n\n", "angle": f"Alpha = {4:.3f}°\n", "lift": "\n\n"}[kind]
     names = flow5_names(**units)
@@ -75,10 +76,11 @@ def flow5(rows, *, kind="speed", separator="  ", plane="Test plane", polar="T1-1
         name = " " * (index == 0) + name
         text += name + " " * (11 - len(name.encode())) + separator
     text += "\n"
-    for alpha, cl, induced, viscous, v, *sideslip in rows:
+    for i, (alpha, cl, induced, viscous, v, *sideslip) in enumerate(rows):
         lift = density * v * v / 2 * area * cl
         known = {"α (°)": alpha, "β (°)": (sideslip or [0])[0], "CL": cl, "CD": induced + viscous,
-                 "CD_viscous": viscous, "CD_induced": induced, names[19]: lift, names[32]: v, names[54]: mass,
+                 "CD_viscous": viscous, "CD_induced": induced, names[19]: lift, names[32]: v,
+                 names[0]: controls[i] if controls else 0.0, names[54]: masses[i] if masses else mass,
                  "Cf_Fuse": float("nan")}  # a column that is not used
         text += "".join(f"{known.get(name, 0.0):11.5g}{separator}" for name in names) + "\n"
     return text.encode()

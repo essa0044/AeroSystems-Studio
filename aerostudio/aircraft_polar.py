@@ -8,7 +8,8 @@ by name:
   dc0c97faf6ea7d156758dce10274146cee455c1f, the same with "Wing name" and no Beta column;
 * flow5 7.59: PlanePolar::exportToString in planepolar.cpp and the separators of xplane.cpp,
   github.com/techwinder/flow5 at 66031cf. It writes no tool or version line. Its angles have Greek names, so they are
-  taken by position: the first columns are always the control, alpha, beta and the bank angle;
+  taken by position: the first columns are always the control, alpha, beta and the bank angle. The control is 0 in
+  every row except in control and stability polars (PlaneTask in planetask.cpp);
 * VSPAERO of OpenVSP 3.35.0 to 3.41.1 (one header line, with CL) and VSPAERO 7.2.2 of OpenVSP 3.57.1 at
   db456f703b28991c9fe269a393a297ef12c030aa (two banner lines, with CLo, CLi and CLtot).
 
@@ -50,6 +51,8 @@ ROUNDING = 1e-9               # a value that passes its limit only by floating-p
 FIXED_SPEED, FIXED_LIFT, FIXED_REYNOLDS = "fixed-speed", "fixed-lift", "fixed-Reynolds-number"
 EXPORTS = "Export a plane polar from XFLR5 or flow5 as text or CSV, or take the .polar file that VSPAERO writes."
 MORE_ANGLES = "for example −2° to 10° in steps of 0.5°"
+OTHER_KIND = "Compute a fixed-lift (type 2) or a fixed-speed (type 1) polar."
+FLOW5_FIXED = ("Ctrl", "Mass (kg)")  # one value each, except in polar types 6 and 7
 DRAG_COLUMNS = {"XFLR5": ("CL", "CD", "CDi", "CDv"), "flow5": ("CL", "CD", "CD_induced", "CD_viscous")}
 
 
@@ -240,13 +243,20 @@ def _read_plane_polar(tool, lines, header, names, source_name, sha256):
                                  f"N and kg as the units, and export the polar again.")
         speed_name, angles = "V (m/s)", [1, 2, 3]
     table = _table(lines, header, names,
-                   (*DRAG_COLUMNS[tool], speed_name, *(["Lift (N)"] if flow else ["CL"]), *angles))
+                   (*DRAG_COLUMNS[tool], speed_name, *(["Lift (N)"] if flow else ["CL"]), *angles,
+                    *(FLOW5_FIXED if flow else [])))
     level, sideslip = _level(table, range(7, 6 + len(angles)))
     _check_drag([(line, row[:4]) for line, row in level], DRAG_COLUMNS[tool][3],
                 f"In {tool} switch the viscous analysis on, run the polar again and export it.")
     for line, row in level:
         if not 0 < row[4] < 1000:
             raise ValueError(f"line {line}: the airspeed {row[4]:g} m/s is not possible. Export the polar again.")
+    for name, column in zip(FLOW5_FIXED if flow else (), (-2, -1)):
+        values = [row[column] for _, row in level]
+        if min(values) != max(values):
+            raise ValueError(f"{name} runs from {min(values):g} to {max(values):g}, as in a control (type 6) or "
+                             f"stability (type 7) polar, so the rows do not share one control setting and mass. "
+                             f"{OTHER_KIND}")
     rows = [Row(alpha, cl, cd, induced, speed) for _, (cl, cd, induced, _, speed, _, alpha, *_) in level]
     if len(rows) < MIN_ROWS:
         raise _too_few(len(rows))
@@ -276,17 +286,16 @@ def _read_plane_polar(tool, lines, header, names, source_name, sha256):
 def _kind(rows):
     """Fixed speed or fixed lift, from the rows alone: the header can name a speed on a fixed-lift polar."""
     angles, speeds = [row.alpha_deg for row in rows], [row.motion for row in rows]
-    remedy = "Compute a fixed-lift (type 2) or a fixed-speed (type 1) polar."
     if max(angles) - min(angles) < LEVEL_DEG:
         raise ValueError(f"every row has the same angle of attack, {angles[0]:g}°, so this fixed-angle polar does not "
-                         f"say how the drag depends on the lift. {remedy}")
+                         f"say how the drag depends on the lift. {OTHER_KIND}")
     if max(speeds) <= min(speeds) * (1 + SPEED_SPREAD):
         return FIXED_SPEED
     lift = [row.cl * row.motion * row.motion for row in rows]
     if min(lift) > 0 and max(lift) <= min(lift) * (1 + LIFT_SPREAD):
         return FIXED_LIFT
     raise ValueError(f"the airspeed runs from {min(speeds):.1f} to {max(speeds):.1f} m/s and CL V² is not constant, so "
-                     f"this is neither a fixed-speed nor a fixed-lift polar. {remedy}")
+                     f"this is neither a fixed-speed nor a fixed-lift polar. {OTHER_KIND}")
 
 
 def _read_vspaero(tool, lines, header, names, source_name, sha256):
@@ -508,7 +517,8 @@ class AircraftPolar:
     def _mass_text(self, miss, mass_kg, speed_m_s, air):
         ratio = miss.reynolds / miss.nearest
         low, high = _accepted_masses(mass_kg, ratio)
-        return (f"the Reynolds number is {abs(ratio - 1):.0%} {'above' if ratio > 1 else 'below'} that of the "
+        off = ceil(abs(ratio - 1) * 1000) / 1000  # rounded up, so that it never reads as the 10.0% that is accepted
+        return (f"the Reynolds number is {off:.1%} {'above' if ratio > 1 else 'below'} that of the "
                 f"fixed-lift polar, which stands for {miss.mass_kg:.2f} kg and covers {low:.2f} to {high:.2f} kg, not "
                 f"{mass_kg:.2f} kg. Compute a fixed-lift polar for {mass_kg:.2f} kg, or enter a mass in this range. "
                 f"The polar's mass follows from its reference area and altitude, so check these too.")
@@ -547,7 +557,8 @@ class AircraftPolar:
         return (f"and a reference chord of {self.chord_m:g} m the Reynolds number is {miss.reynolds:,.0f}, but VSPAERO "
                 f"computed this polar at {_span(computed, ',.0f')}{', which is its default' if default else ''}. Enter "
                 f"ReCref from {low:,.0f} to {high:,.0f} in {count} evenly spaced values, which covers the chain's "
-                f"{CHAIN_SPEEDS_M_S[0]:g} to {CHAIN_SPEEDS_M_S[1]:g} m/s, compute the polar again and load it.")
+                f"Reynolds numbers from {CHAIN_SPEEDS_M_S[0]:g} to {CHAIN_SPEEDS_M_S[1]:g} m/s, compute the "
+                f"polar again and load it.")
 
     def covered_speeds(self, mass_kg, altitude_m):
         """The airspeeds at which this mass in level flight finds its drag in the polar, in words."""
@@ -559,7 +570,7 @@ class AircraftPolar:
                     runs[-1][1] = tenth
                 else:
                     runs.append([tenth, tenth])
-        return (" and ".join(f"{a / 10:.1f} to {b / 10:.1f} m/s" for a, b in runs)
+        return (" and ".join(f"{_span((a / 10, b / 10), '.1f')} m/s" for a, b in runs)
                 or f"no airspeed from {low:g} to {high:g} m/s")
 
     def mass_text(self):

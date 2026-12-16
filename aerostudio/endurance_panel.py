@@ -46,8 +46,8 @@ COLUMNS = ("Step", "Value", "Unit", "Basis", "Source")
 PROPELLER_FILES = "Propeller tables (*.txt *.dat);;All files (*)"
 AIRCRAFT_POLAR_FILES = "Whole-aircraft polars (*.polar *.txt *.csv);;All files (*)"
 POLAR_REPLACES = ("While it is loaded, the wing's section data, chord, area and span efficiency are not used; its "
-                  "altitude and mass are. Loading set Parasite drag area to 0: enter there only the drag that the polar "
-                  "leaves out, such as landing gear, a fuselage or an antenna.")
+                  "altitude and mass are. {}Enter as Parasite drag area only the drag that the polar leaves out, such as "
+                  "landing gear, a fuselage or an antenna.")
 STAND_FILES = "Thrust-stand CSV (*.csv *.txt);;All files (*)"
 CELL_FILES = "Cell discharge CSV (*.csv *.txt);;All files (*)"
 REFERENCE_CELL_NOTE = (f"NASA RW3, recorded at {endurance.REFERENCE_CURRENT_A:.2f} A to the {endurance.CUTOFF_V:.2f} V "
@@ -322,7 +322,8 @@ class EnduranceCard(QWidget):
         self.wing = _flight_independent(wing)
         self.section_polar = None  # the wing study's imported polar when its Section data chooses it
         self.aircraft_polar = None  # an aircraft_polar.AircraftPolar in place of the wing study's drag
-        self.wing_parasite_m2 = None  # the parasite drag area that loading it replaced, which clearing it restores
+        self.wing_parasite_m2 = None  # the parasite drag area before the first polar, which clearing it restores
+        self.replaced_parasite = ""   # the entry that the last load set to 0, in words for the note
         self.result = self.chain = None
         self.propellers = [None]  # one per propeller_choice item; None is the assumed generic propeller
         self.unlocked_diameter = None
@@ -540,7 +541,8 @@ class EnduranceCard(QWidget):
         self.battery_note.setText(cell_note(profile) if profile else REFERENCE_CELL_NOTE)
         plane = self.aircraft_polar
         if plane is not None:
-            self.aircraft_note.setText(f"{plane.note(self.wing.mass_kg, self.wing.altitude_m)}\n{POLAR_REPLACES}")
+            self.aircraft_note.setText(f"{plane.note(self.wing.mass_kg, self.wing.altitude_m)}\n"
+                                       f"{POLAR_REPLACES.format(self.replaced_parasite)}")
         try:
             self.result = endurance.sweep(self.case())
         except (OSError, ValueError) as exc:  # the wing or battery data could not be read, or inputs it refuses
@@ -623,6 +625,8 @@ class EnduranceCard(QWidget):
         parasite = self.inputs["parasite_drag_area_m2"]
         if self.aircraft_polar is None:
             self.wing_parasite_m2 = parasite.value()
+        self.replaced_parasite = (f"Loading set Parasite drag area from {parasite.text()} to 0. "
+                                  if parasite.value() else "")
         self._set_aircraft_polar(polar, 0.0)
         if self.chain is None:
             self.show_best()

@@ -141,7 +141,7 @@ class PublishedFileTests(unittest.TestCase):
             found.coefficients(MASS, 15, SEA_LEVEL)
         message = str(caught.exception)
         for text in ("205,378", "10,000,000, which is its default", "ReCref from 82,200 to 493,000",
-                     "6 evenly spaced values", "6 to 36 m/s", "chord of 0.2 m"):
+                     "6 evenly spaced values", "the chain's Reynolds numbers from 6 to 36 m/s", "chord of 0.2 m"):
             self.assertIn(text, message)
         self.assertEqual(caught.exception.end, "polar low ReCref")
         # The advice holds: such a file covers the whole sweep.
@@ -237,6 +237,14 @@ class ReynoldsRuleTests(unittest.TestCase):
                     found.coefficients(mass, speed, SEA_LEVEL)
                 self.assertEqual(caught.exception.end, "polar mass")
         self.assertEqual(found.covered_speeds(MASS, 0), "11.3 to 37.4 m/s")
+        # A refused deviation is never shown as the 10 % that the rule accepts: 10.02 % and −10.08 % round up.
+        for mass, expected in ((4.2365, "10.1% above"), (2.83, "10.1% below")):
+            with self.assertRaisesRegex(Outside, f"the Reynolds number is {expected}"):
+                found.coefficients(mass, 15, SEA_LEVEL)
+
+    def test_one_covered_airspeed_is_given_once(self):
+        found = fixed_speeds(10.3, 25.0)
+        self.assertEqual(found.covered_speeds(MASS, 0), "11.3 m/s and 22.5 to 27.5 m/s")
 
     def test_two_fixed_lifts_cover_the_masses_between_them(self):
         found = polar(*(xflr5(simple_rows(lift_constant=LIFT_CONSTANT * scale), kind="lift") for scale in (1, 2)))
@@ -276,6 +284,9 @@ class RefusalTests(unittest.TestCase):
             "another type": (xflr5(steps), "neither a fixed-speed nor a fixed-lift.*type 2"),
             "ft/s in flow5": (flow5(rows, speed_unit="ft/s"), r"V \(ft/s\) is not in m/s.*preferences"),
             "lbf in flow5": (flow5(rows, force_unit="lbf"), r"Lift \(lbf\) is not in N"),
+            "control polar of flow5": (flow5(rows, controls=[i / 10 for i in range(6)]),
+                                       "Ctrl runs from 0 to 0.5.*control.*stability.*fixed-lift .type 2."),
+            "mass range of flow5": (flow5(rows, masses=[3, 3, 3.2, 3.4, 3.6, 4]), "Mass .kg. runs from 3 to 4.*type 1"),
             "lb in flow5": (flow5(rows, mass_unit="lb"), r"Mass \(lb\) is not in kg"),
             "not a number": (xflr5(rows).replace(b" 0.500000", b"      nan"), "line 11: CL is 'nan', not a finite"),
             "cut row": (xflr5(rows)[:-40], "line 14 has 10 values under 13 column headings.*export it again"),
@@ -288,6 +299,10 @@ class RefusalTests(unittest.TestCase):
         for what, (raw, expected) in cases.items():
             with self.subTest(what), self.assertRaisesRegex(ValueError, f"(?s)^file.txt: .*{expected}"):
                 read(raw, "file.txt")
+
+    def test_a_constant_control_position_is_read(self):
+        found = read(flow5(simple_rows(), controls=[.5] * 6))
+        self.assertEqual((found.kind, len(found.curves[0].rows)), (FIXED_SPEED, 6))
 
     def test_total_drag_below_its_induced_part(self):
         raw = xflr5(simple_rows()).replace(b" 0.030000", b" 0.009000")
@@ -534,7 +549,8 @@ class CardTests(unittest.TestCase):
         self.assertIn("leaves out", parasite.toolTip())
         self.assertFalse(card.aircraft_note.isHidden())
         for text in ("XFLR5 6.62 fixed-lift polar", "polar-1.txt", "0.4 m²", "it covers 11.5 to 33.5 m/s",
-                     "section data, chord, area and span efficiency are not used", "set Parasite drag area to 0"):
+                     "section data, chord, area and span efficiency are not used",
+                     "Loading set Parasite drag area from 0.0050 m² to 0"):
             self.assertIn(text, card.aircraft_note.text())
         self.assertEqual(card.aircraft_note.textFormat(), Qt.PlainText)
         self.assertEqual(card.result.best_endurance_speed_m_s, 11.5)
@@ -542,6 +558,10 @@ class CardTests(unittest.TestCase):
         self.assertEqual(card.case().parasite_drag_area_m2, .002)
         self.load(xflr5(simple_rows()))  # a second polar in place of the first
         self.assertEqual(parasite.value(), 0)
+        self.assertIn("set Parasite drag area from 0.0020 m² to 0", card.aircraft_note.text())  # the entry it replaced
+        self.load(xflr5(simple_rows()))
+        self.assertNotIn("Loading set", card.aircraft_note.text())
+        self.assertIn("Enter as Parasite drag area only the drag that the polar leaves out", card.aircraft_note.text())
         card.clear_aircraft_polar.click()
         self.assertEqual(card.case(), before)
         self.assertEqual(parasite.value(), .005)
