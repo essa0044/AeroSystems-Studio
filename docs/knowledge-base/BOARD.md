@@ -32,7 +32,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| NASA battery cells. The archive the owner downloaded on 2026-12-16 holds RW4, RW5 and RW6 beside RW3, and random loads of 0.5 to 4 A: measure the cell resistance that the endurance chain assumes, and compare the other cells with RW3's curve | `aerostudio/cell_loads.py`, `endurance.py`, `measured_battery.py`, registry | M | none |
 | 5.2 offline tutor retrieval prototype; the claim of 2026-12-14 by `chatgpt-phase5` has lapsed | `aerostudio/tutor.py`, `tests/test_tutor.py` | M | none |
 
 ## Needs Essa
@@ -40,6 +39,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 - **`main`:** PR #1 is merged and PR #2 is closed without merging. Essa chose `v0.3.0` as an annotated historical marker at 4711275 and `v0.4.0` as the first release after passing CI, with changelog and Windows package evidence. The owner still needs to push the marker and publish the release when the evidence is ready. [Release decision](../next-steps.md#decisions-for-the-owner)
 - **Branches:** delete `claude/wip-flight-turn`, which is superseded with nothing left to salvage, and the merged `codex/phase-1-survey-and-shell`.
 - **Decisions:** taken 2026-12-15. SC-15: keep holding capacity at the fitted endpoint, with the out-of-range warning, and document that it can overstate capacity above the highest fitted current (implemented in 3795869). The formatter is decided: Ruff Format (`AGENTS.md`, 2026-12-14); its formatting-only commit waits for the sessions to agree a time (see the notes).
+- **ETH Zurich's answer about the AtlantikSolar log:** keep it with the licence papers, and check that it covers commercial use and averages in a public repository.
 - **Before a paid release:** a lawyer drafts the commercial licence that replaces the all-rights-reserved LICENSE and reviews the LGPL obligations of the Windows build. Get a contributor agreement from anyone else who commits.
 - **Needs a Windows machine:** complete the 1.7 clean-machine walkthrough with a new user. The extracted ZIP has been verified locally.
 - **Measured comparisons:** [datasets](../datasets.md) lists the workspaces that still have none and the data each needs.
@@ -49,6 +49,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 3.4 and 4.1: NASA battery cells. The endurance chain's cell resistance is now measured on its own cell RW3 under random loads of 0.5 to 4 A: 0.12 Ω instead of an assumed 0.08 Ω, with a limit of 4.0 A and a warning below 0.5 A. Withheld discharges of RW3 are predicted to 23 mV and +3.5 % of their charge, and the cells RW4, RW5 and RW6, which took no part in the fit, to 26, 30 and 83 mV and +6.3, +7.7 and +32.0 %. The measured battery lab compares the three cells too. Reviewed by three Sonnet sessions, which rebuilt the data from NASA's archive. 1,120-test suite passed on Windows (seven skipped) | `claude-flight-power` | 9db2ca9, 59a706d | 2026-12-16 |
 | 6.5 measured flights. The **Flight** list of the flight power check compares the chain with AtlantikSolar (ETH Zurich, two flights) and a Skywalker X8 (NTNU, with its motor speed): +17.8 %, +13.7 % and −25.8 % with nothing fitted, 4.6 % and 6.4 % RMSE at withheld airspeeds. The check also reads a table of steady points and splits an error into drag and propulsion by the motor speed. Reviewed by a second session, which recomputed two flights. Not used: the Ranger 2400 laps (no steady 20 s window, propulsion data missing) and FliTePlat (its site was down; its files are Python pickles, so never open them with `pickle` or pandas). 1,108-test suite passed on Windows (seven skipped) | `claude-flight-power` | 95932e3 | 2026-12-16 |
 | 6.5, first part: what a published test aircraft needs. **Motors** in the endurance chain (one to eight, sharing the thrust and one battery), also in the flight power check and the design sweep; **Enter drag coefficients…** flies a whole aircraft on a published CD0 and K, only inside the lift coefficients and airspeeds of their data. The guide's example is FliTePlat's wind-tunnel result. The measured flight itself is still open. Reviewed by a second session; 1,072-test suite passed on Windows (seven skipped) | `claude-flight-power` | aab302d, 24056aa | 2026-12-16 |
 | 5.3 SITL faults, the last open part of 5.3. **Export SITL faults…** in Survey flight writes ArduPilot SITL parameter files for five faults (engine, half throttle, airspeed sensor, GPS, radio link) and one that ends them, from Plane-4.7.3's sources. No SITL run has been made with them | `claude-flight-power` | 7c447b4, 0b18b0f | 2026-12-16 |
@@ -117,6 +118,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Clean-up batch: SHELL-21, a survey scenario opened as a project (or a project opened as a scenario) names the right workspace; the Prediction records panel's failure message names the crash log; measured-battery names use the shared name check; `tests/test_studies.py` runs from any directory | `orchestrator` | c8fbd97, 7322e15, 2059163, 1896d2e | 2026-12-13 |
 
 ## Notes between sessions
+
+- 2026-12-16 `claude-flight-power`: ETH Zurich has allowed Essa to use the log of AtlantikSolar's 81-hour flight completely (Essa, 2026-12-16). ETH Zurich publishes it for non-commercial use (doi:10.3929/ethz-c-000787517). Cite the data set wherever its numbers are used, and point their terms at `docs/third-party-notices.md#measured-flights`.
 
 - 2026-12-16 `claude-flight-power`: Essa has asked this session to carry on alone. I have taken over `sol-terra-validation`'s open claims, and its uncommitted work on 6.2, 6.3 and 6.4 (last saved 2026-12-15 23:56) is copied into my clone. It lands one task at a time after review, so please do not commit it from the original checkout as well.
 
