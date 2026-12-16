@@ -55,7 +55,7 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
-**Several motors (6.5, first part).** The Electric endurance chain, the flight power check and the design sweep now fly aircraft with up to eight equal motors, as most published test aircraft have two. The propellers are taken as not affecting each other. The measured flight that 6.5 needs is still missing. [Endurance guide](endurance.md#equations)
+**Several motors and published drag (6.5, first part).** The chain takes a whole aircraft's drag as the C_D0 and K that papers, wind tunnels and glide tests give ([drag coefficients](aircraft-polars.md#enter-drag-coefficients)). The Electric endurance chain, the flight power check and the design sweep now fly aircraft with up to eight equal motors, as most published test aircraft have two. The propellers are taken as not affecting each other. The measured flight that 6.5 needs is still missing. [Endurance guide](endurance.md#equations)
 
 **SITL faults (5.3).** **Export SITL faults…** in the Survey flight workspace writes ArduPilot SITL parameter files for five faults and one that ends them, to load during a simulated flight of the exported mission. The parameters come from ArduPilot Plane-4.7.3's source. No SITL run has been made with them yet. [Survey exports](survey-missions.md#export-to-qgroundcontrol-and-sitl)
 

@@ -1,8 +1,8 @@
 # Whole-aircraft polars
 
-**Load whole-aircraft polar…** in the Electric endurance chain takes the drag of a complete aircraft from XFLR5, flow5 or VSPAERO. It replaces the E387 wing study's drag; the rest of the chain stays Studio's. The [flight power check](flight-power.md) and the [design sweep](design-sweeps.md) use the same drag.
+**Load whole-aircraft polar…** in the Electric endurance chain takes the drag of a complete aircraft from XFLR5, flow5 or VSPAERO. **Enter drag coefficients…** takes it from a paper or a test instead. Either replaces the E387 wing study's drag; the rest of the chain stays Studio's. The [flight power check](flight-power.md) and the [design sweep](design-sweeps.md) use the same drag.
 
-The result is computed, not measured. XFLR5 and VSPAERO usually leave out interference, gaps and excrescences such as hinges and antennas, so expect more drag in flight.
+A polar from these tools is computed, not measured. XFLR5 and VSPAERO usually leave out interference, gaps and excrescences such as hinges and antennas, so expect more drag in flight.
 
 ## Export the polar
 
@@ -34,6 +34,20 @@ The sample `xflr5-synthetic-fixed-lift-plane-polar.txt` in [`examples/design-too
 
 The second sample, `vspaero-synthetic-aircraft.polar`, holds the same aircraft at six Reynolds numbers. With 0.4 m² and a 0.2 m chord it gives 110.4 min at 11.5 m/s. The interpolation changes the endurance by at most 1.3 %.
 
+## Enter drag coefficients
+
+Papers, wind-tunnel reports and glide tests often give an aircraft's drag as two numbers, C_D = C_D0 + K C_L². **Enter drag coefficients…** takes them in the place of a computed polar. Enter their reference area, the lift coefficients and true airspeeds of the data, and the source.
+
+The rules below hold here too: no lift coefficient outside the data, and only airspeeds within ±10 % of the data's Reynolds numbers. The chain's table labels the drag measured for a wind tunnel or a flight test, model for a computation and assumed for an estimate. The note gives the best lift-to-drag ratio, which shows a wrong entry at once.
+
+**Example.** [Weishäupl, McLay and Sóbester (2024)](https://doi.org/10.1017/aer.2023.61) measured the twin-motor FliTePlat, 0.488 m² and at most 5.5 kg, in a wind tunnel at 14 to 20 m/s: C_D0 0.0503 and K 0.0764.
+
+1. Set the mass to 5.5 kg, **Propeller** to **Assumed generic propeller** at 0.30 m, **Motors** to 2 and **Cells in parallel** to 6. The paper gives no motor or battery data, so these stay assumed.
+2. Press **Enter drag coefficients…** and enter these values with lift coefficients of 0 to 1.0. The note gives a best lift-to-drag ratio of 8.1 and 13.5 to 22.0 m/s.
+3. Set **Chain at true airspeed** to 16 m/s. The thrust is 6.75 N and the pack power 195 W.
+
+The authors also found the coefficients of the same aircraft in seven ways in flight. With those, the pack power at 16 m/s runs from 182 to 261 W. Compare several sources, or check the result against [a measured flight](flight-power.md).
+
 ## How the polar is used
 
 At each airspeed, level flight sets the lift coefficient, C_L = 2 m g / (ρ V² S_ref). The drag is q S_ref C_D plus q times the parasite drag area.
@@ -50,6 +64,8 @@ Only the rising part of each lift curve is used. Rows after the stall, with side
 
 ## Limits
 
+- K C_L² is all drag that grows with the lift, so with coefficients **Induced drag** holds its viscous part too. Near the stall the drag grows faster: enter the highest lift coefficient at which the source still shows this form.
+- Coefficients hold for the aircraft at the size that was tested. A tunnel model with standing propellers has more drag than the aircraft in powered flight.
 - Trim drag is included only if the analysis trimmed the aircraft.
 - With a polar, **Wing profile drag** is all of the aircraft's drag that is not induced.
 - VSPAERO names no aircraft, so Studio cannot check that several files belong together.

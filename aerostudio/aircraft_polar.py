@@ -432,6 +432,9 @@ class AircraftPolar:
     altitude_m: float | None       # of an XFLR5 or flow5 analysis
     chord_m: float | None          # VSPAERO's reference chord
 
+    basis = "model"                                          # of the chain's drag steps
+    terms = "(CD − CDi)", "CDi from the same polar"          # the drag that is not induced, and the induced drag
+
     @property
     def title(self):
         """Tool, version and kind: "XFLR5 6.62 fixed-lift polar"."""
@@ -603,6 +606,24 @@ class AircraftPolar:
                 f"own, so these are the best of a narrow band. A fixed-lift polar, or polars at more airspeeds loaded "
                 f"together, cover more.")
 
+    def export_values(self):
+        """The values of EXPORT_COLUMNS that this polar has."""
+        def joined(items, form=""):
+            return " | ".join(format(item, form) for item in items)
+        values = {"tool": self.tool, "version": self.version, "plane": self.plane, "kind": self.kind,
+                  "names": joined(item.polar for item in self.files),
+                  "files": joined(item.source_name for item in self.files),
+                  "sha256": joined(item.sha256 for item in self.files), "reference_area_m2": self.area_m2,
+                  "basis": self.basis}
+        if self.kind == FIXED_REYNOLDS:
+            return values | {"reference_chord_m": self.chord_m,
+                             "reynolds": joined(sorted({curve.reynolds for curve in self.curves}), ".9g"),
+                             "mach": joined(sorted({curve.mach for curve in self.curves}), "g")}
+        values["altitude_m"] = self.altitude_m
+        return values | ({"masses_kg": joined((curve.mass_kg for curve in self.curves), ".6g")}
+                         if self.kind == FIXED_LIFT else
+                         {"speeds_m_s": joined((item.speed_m_s for item in self.files), "g")})
+
 
 def _lift_miss(cl, flight, curves):
     """The miss at the end of the lift curves that the flight needs to go beyond; none of the curves holds cl."""
@@ -661,26 +682,11 @@ def with_references(read, reference_area_m2, altitude_m=0.0, reference_chord_m=N
 
 
 EXPORT_COLUMNS = ("tool", "version", "plane", "kind", "names", "files", "sha256", "reference_area_m2",
-                  "reference_chord_m", "altitude_m", "speeds_m_s", "masses_kg", "reynolds", "mach")
+                  "reference_chord_m", "altitude_m", "speeds_m_s", "masses_kg", "reynolds", "mach", "basis", "cd0", "k",
+                  "lift_coefficients")
 
 
-def export_columns(polar: AircraftPolar | None) -> dict:
+def export_columns(polar) -> dict:
     """The columns that name the polar in the exports of the cards, empty without one."""
-    values = {}
-    if polar is not None:
-        def joined(items, form=""):
-            return " | ".join(format(item, form) for item in items)
-        values = {"tool": polar.tool, "version": polar.version, "plane": polar.plane, "kind": polar.kind,
-                  "names": joined(item.polar for item in polar.files),
-                  "files": joined(item.source_name for item in polar.files),
-                  "sha256": joined(item.sha256 for item in polar.files), "reference_area_m2": polar.area_m2}
-        if polar.kind == FIXED_REYNOLDS:
-            values |= {"reference_chord_m": polar.chord_m,
-                       "reynolds": joined(sorted({curve.reynolds for curve in polar.curves}), ".9g"),
-                       "mach": joined(sorted({curve.mach for curve in polar.curves}), "g")}
-        else:
-            values["altitude_m"] = polar.altitude_m
-            values |= ({"masses_kg": joined((curve.mass_kg for curve in polar.curves), ".6g")}
-                       if polar.kind == FIXED_LIFT else
-                       {"speeds_m_s": joined((item.speed_m_s for item in polar.files), "g")})
+    values = {} if polar is None else polar.export_values()
     return {f"aircraft_polar_{name}": values.get(name, "") for name in EXPORT_COLUMNS}

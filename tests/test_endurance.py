@@ -560,8 +560,13 @@ class SeveralMotorsTests(unittest.TestCase):
             with self.subTest(motors=motors), self.assertRaisesRegex(ValueError, "whole number from 1 to 8") as caught:
                 chain(EnduranceCase(motors=motors), 15.0)
             self.assertNotIsInstance(caught.exception, Refused)
-        with self.assertRaisesRegex(Refused, r"This thrust is the share of one of 8 propellers\.$"):
+        with self.assertRaisesRegex(Refused, r"^[^.]+\.0 m/s, 0\.29 N .*, for each of 8 propellers\. The data are not ex"):
             chain(EnduranceCase(motors=8), 15.0)
+        apc = EnduranceCase(motors=4, propeller=endurance.apc_reference_propeller(), propeller_diameter_m=.3048,
+                            parallel_cells=8)
+        self.assertIn("shaft-speed range, for each of 4 propellers.", endurance_panel.summary(sweep(apc)))
+        with self.assertRaisesRegex(Refused, r"requires its 0\.3048 m diameter\.$"):
+            chain(replace(apc, propeller_diameter_m=.25), 15.0)
         case = EnduranceCase(motors=2)
         rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [15.0])).splitlines()))
         self.assertEqual((rows[0]["motors_count"], list(rows[0])[-1]), ("2", "motors_count"))

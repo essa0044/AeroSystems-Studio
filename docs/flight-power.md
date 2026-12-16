@@ -77,6 +77,10 @@ The bias is −12.75 W (−11.1 %) and the RMSE 14.47 W (12.6 %), n = 4. The fit
 
 **Chart.** The solid line is the chain in level flight with the entered drag area, and the dashed line with the fitted one; when both areas agree to four decimals, one line stands for both. They use the log's mean altitude and battery voltage, not the study's altitude, and include the avionics power. Each amber point is the measured power less the climb's share. Its bar, the ± in the table, is one standard deviation, over the point's windows, of measured minus predicted, so it moves a little with the chain's inputs. A hollow point is the power measured at an airspeed that the chain refuses.
 
+## Published flights
+
+Studio has not been compared with a real flight yet. The [FliTePlat flights](https://doi.org/10.5258/soton/d3042) (University of Southampton, CC BY 4.0) log the battery voltage, current and airspeed of a twin whose drag was [also measured in a wind tunnel](aircraft-polars.md#enter-drag-coefficients). Their paper alone is not enough for the check, because it gives no flown mass, motor or battery data.
+
 ## Exported CSV
 
 **Export comparison CSV…** writes one row per airspeed: the windows and their start times, altitude, climb, voltage, measured, predicted, fitted and withheld power in W, errors, and the reason for a refused airspeed. Every row repeats the entered and fitted drag area, bias, each RMSE with its n, the settings, the log's SHA-256 and signals, the aircraft's inputs and the versions. `flight_power.check_csv()` names every column with its unit.

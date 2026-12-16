@@ -20,6 +20,7 @@ import numpy as np
 
 from . import __version__, aero_lab as aero, aircraft_polar as plane_polar, measured_battery
 from .aircraft_polar import AircraftPolar
+from .drag_coefficients import DragCoefficients
 from .cell_profile import FIT_VERSION, HEAT_HOLD_PROGRESS, CellProfile
 
 BASES = ("measured", "model", "assumed")
@@ -169,7 +170,7 @@ def check_wing(wing: aero.WingCase):
 
 
 def drag(wing: aero.WingCase, speed_m_s: float, parasite_drag_area_m2: float, polar=None,
-         aircraft_polar: AircraftPolar | None = None) -> Drag | AircraftDrag:
+         aircraft_polar: AircraftPolar | DragCoefficients | None = None) -> Drag | AircraftDrag:
     """Level-flight drag: the wing study in level-lift mode at speed_m_s, plus q times the parasite drag area.
 
     polar, an imported polar_import.ImportedPolar, is the section data in place of the tunnel runs (aero.solve).
@@ -473,12 +474,15 @@ def propeller_point(propeller, thrust_n, speed_m_s, diameter_m, density_kg_m3) -
 def propeller_share(case, thrust_n, speed_m_s, density_kg_m3) -> PropellerPoint:
     """The operating point of one of the case's propellers: its motors are alike and share the thrust equally."""
     propeller = GENERIC_PROPELLER if case.propeller is None else case.propeller
+    thrust = thrust_n / case.motors
     try:
-        return propeller_point(propeller, thrust_n / case.motors, speed_m_s, case.propeller_diameter_m, density_kg_m3)
+        return propeller_point(propeller, thrust, speed_m_s, case.propeller_diameter_m, density_kg_m3)
     except Refused as exc:
-        if case.motors == 1:
+        text = str(exc)
+        if case.motors == 1 or f"{thrust:.2f} N" not in text:
             raise
-        raise Refused(f"{exc} This thrust is the share of one of {case.motors} propellers.", exc.outside,
+        first = first_sentence(text)  # the card shows only this one, so it says whose thrust it names
+        raise Refused(f"{first[:-1]}, for each of {case.motors} propellers.{text[len(first):]}", exc.outside,
                       exc.wing) from None
 
 
@@ -861,7 +865,7 @@ class EnduranceCase:
     motor_fit: ThrustStandFit | None = None  # a thrust-stand fit replaces the assumed Kv, I0 and Rm
     cell_profile: CellProfile | None = None  # a cell fitted to its recordings; None: the NASA RW3 curve
     motors: int = 1  # alike, each with its own propeller and controller: they share the thrust and the battery
-    aircraft_polar: AircraftPolar | None = None  # a whole-aircraft polar in place of the wing study's drag
+    aircraft_polar: AircraftPolar | DragCoefficients | None = None  # a whole-aircraft polar in place of the wing study's drag
 
 
 @dataclass(frozen=True)
@@ -905,9 +909,10 @@ def _check(case):
 def _drag_steps(case, d):
     """(basis, source) of the chain's lift coefficient, profile, induced, parasite and total drag."""
     if plane := case.aircraft_polar:
+        profile, induced = plane.terms
         return (("model", f"Level flight: CL = m g / (q Sref), Sref {plane.area_m2:g} m²"),
-                ("model", f"Whole aircraft, not the wing alone: q Sref (CD − CDi), {d.used}; {plane.source}"),
-                ("model", "Whole aircraft: q Sref CDi from the same polar"),
+                (plane.basis, f"Whole aircraft, not the wing alone: q Sref {profile}, {d.used}; {plane.source}"),
+                (plane.basis, f"Whole aircraft: q Sref {induced}"),
                 ("assumed", f"Drag that the polar leaves out: drag area {case.parasite_drag_area_m2:.4f} m², times q"),
                 ("model", "Level flight: T = D, q Sref CD of the polar + parasite"))
     result = d.wing
@@ -1202,7 +1207,7 @@ REPLACED_COLUMNS = ("chord_m", "area_m2", "span_efficiency_fraction", "section_d
                     "airfoil_data_sha256", "section_polar_reynolds")
 
 
-def with_aircraft_polar(columns: dict, polar: AircraftPolar | None) -> dict:
+def with_aircraft_polar(columns: dict, polar: AircraftPolar | DragCoefficients | None) -> dict:
     """Export columns with those that name the aircraft polar at the end; the inputs that it replaces are empty then."""
     replaced = {} if polar is None else {name: "" for name in REPLACED_COLUMNS if name in columns}
     return columns | replaced | plane_polar.export_columns(polar)

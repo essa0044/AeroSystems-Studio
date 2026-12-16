@@ -12,7 +12,7 @@ The card's own inputs are the parasite drag area, the propeller, its diameter, t
 
 The card follows the wing study's **Section data**. When an imported XFOIL or XFLR5 polar is chosen there, the chain's profile drag comes from that polar instead of the tunnel runs ([E387 wing study guide](aerodynamics-data.md#imported-polar-as-the-section-data)).
 
-**Load whole-aircraft polar…** replaces the wing study's drag with the computed drag of a complete aircraft from XFLR5, flow5 or VSPAERO. Of the wing study, only the altitude and the mass are then used, and the parasite drag area means the drag that the polar leaves out ([whole-aircraft polars](aircraft-polars.md)).
+**Load whole-aircraft polar…** replaces the wing study's drag with the computed drag of a complete aircraft from XFLR5, flow5 or VSPAERO. Of the wing study, only the altitude and the mass are then used, and the parasite drag area means the drag that the polar leaves out ([whole-aircraft polars](aircraft-polars.md)). **Enter drag coefficients…** does the same with the C_D0 and K of a paper or a test ([drag coefficients](aircraft-polars.md#enter-drag-coefficients)).
 
 **Fit to thrust-stand file…** fits the motor and the propeller's static point to a thrust-stand CSV ([Thrust-stand fit](#thrust-stand-fit)). The fitted Kv, no-load current and resistance replace the assumed ones: their boxes show the fitted values and are disabled. The controller efficiency box shows 1 and is disabled too, because the fitted R_m and I_0 already hold the controller's losses ([What the stand must record](#thrust-stand-fit)). **Clear fit** restores the assumed motor and removes the fitted propeller. The note under the buttons gives the fit, its residuals and the currents and speeds it covers.
 

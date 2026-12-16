@@ -12,10 +12,11 @@ from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout,
-    QHeaderView, QInputDialog, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QHeaderView, QInputDialog, QLineEdit, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from . import aero_lab as aero, aircraft_polar as plane_polar, cell_profile, charts, endurance, measured_import
+from .drag_coefficients import MAX_REFERENCE, ORIGINS, DragCoefficients
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
 CONTROLLER_TIP = "Assumed: the pack supplies the motor's input power divided by this."
@@ -315,6 +316,81 @@ class AircraftPolarDialog(QDialog):
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(self.polar is not None)
 
 
+class DragCoefficientsDialog(QDialog):
+    """A whole aircraft's drag as CD = CD0 + K CL², with the range and the source of its data."""
+
+    FIELDS = (  # caption, lowest, highest, decimals, step, suffix, start (None: the wing study's area)
+        ("Zero-lift drag coefficient (CD0)", .0001, 1, 4, .001, "", .03),
+        ("Lift factor (K)", .0001, 1, 4, .001, "", .05),
+        ("Reference area (Sref)", .0001, 1000, 4, .01, " m²", None),
+        ("Lowest lift coefficient", -2, 3, 2, .05, "", .1),
+        ("Highest lift coefficient", -2, 3, 2, .05, "", 1.0),
+        ("Lowest airspeed of the data", .1, 100, 1, .5, " m/s", 10.0),
+        ("Highest airspeed of the data", .1, 100, 1, .5, " m/s", 25.0),
+        ("Altitude of the data", 0, 11_000, 0, 100, " m", 0.0),
+    )
+
+    def __init__(self, wing, known=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Whole-aircraft drag coefficients")
+        self.wing, self.polar = wing, None
+        layout = QVBoxLayout(self)
+        intro = label("CD = CD0 + K CL², the drag of a whole aircraft as papers, wind-tunnel reports and glide tests give "
+                      "it. The chain uses it only inside the lift coefficients and airspeeds of the data.", "muted")
+        intro.setWordWrap(True)
+        intro.setMinimumWidth(440)
+        layout.addWidget(intro)
+        grid = QGridLayout()
+        layout.addLayout(grid)
+        known = known if isinstance(known, DragCoefficients) else None
+        values = ([wing.area_m2 if start is None else start for *_, start in self.FIELDS] if known is None else
+                  [known.zero_lift_cd, known.lift_factor, known.area_m2, *known.lift_range, *known.speeds_m_s,
+                   known.altitude_m])
+        self.spins = [AircraftPolarDialog._field(grid, row, text, value, *limits)
+                      for row, ((text, *limits, _), value) in enumerate(zip(self.FIELDS, values))]
+        self.origin = QComboBox()
+        self.origin.addItems(ORIGINS)
+        self.origin.setAccessibleName("Basis of the coefficients")
+        self.reference = QLineEdit()
+        self.reference.setMaxLength(MAX_REFERENCE)
+        self.reference.setPlaceholderText("The paper and its table, or the test and its date")
+        self.reference.setAccessibleName("Source of the coefficients")
+        if known is not None:
+            self.origin.setCurrentText(known.origin)
+            self.reference.setText(known.reference)
+        for text, widget in (("Basis", self.origin), ("Source", self.reference)):
+            row = grid.rowCount()
+            grid.addWidget(caption(text, widget), row, 0)
+            grid.addWidget(widget, row, 1)
+        self.state = label("", "muted")
+        self.state.setTextFormat(Qt.PlainText)
+        self.state.setWordWrap(True)
+        self.state.setMinimumWidth(440)
+        layout.addWidget(self.state)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+        for spin in self.spins:
+            spin.valueChanged.connect(self.apply)
+        self.origin.currentIndexChanged.connect(self.apply)
+        self.reference.textChanged.connect(self.apply)
+        self.apply()
+
+    def apply(self, *_):
+        """The coefficients as entered, or the reason why they cannot be used."""
+        cd0, k, area, lowest, highest, slowest, fastest, altitude = (spin.value() for spin in self.spins)
+        try:
+            self.polar = DragCoefficients(cd0, k, area, (lowest, highest), (slowest, fastest), altitude,
+                                          self.origin.currentText(), self.reference.text().strip())
+        except ValueError as exc:
+            self.polar = None
+            self.state.setText(str(exc))
+        else:
+            self.state.setText(self.polar.coverage(self.wing.mass_kg, self.wing.altitude_m))
+        self.buttons.button(QDialogButtonBox.Ok).setEnabled(self.polar is not None)
+
+
 class EnduranceCard(QWidget):
     """The chain for the wing study's wing: its own inputs, the chart, the chain at one airspeed and the CSV."""
 
@@ -356,11 +432,16 @@ class EnduranceCard(QWidget):
         self.load_aircraft_polar.setToolTip(
             "Use the drag of a whole aircraft computed in XFLR5, flow5 or VSPAERO: one to eight files of one aircraft.")
         self.load_aircraft_polar.clicked.connect(self.open_aircraft_polar)
+        self.enter_coefficients = QPushButton("Enter drag coefficients…")
+        self.enter_coefficients.setToolTip(
+            "Use the drag of a whole aircraft as CD0 and K, from a paper, a wind tunnel, a glide test or an estimate.")
+        self.enter_coefficients.clicked.connect(self.open_drag_coefficients)
         self.clear_aircraft_polar = QPushButton("Clear whole-aircraft polar")
         self.clear_aircraft_polar.setToolTip("Return to the wing study's drag and the earlier parasite drag area.")
         self.clear_aircraft_polar.setEnabled(False)
         self.clear_aircraft_polar.clicked.connect(self.remove_aircraft_polar)
         polar_row.addWidget(self.load_aircraft_polar)
+        polar_row.addWidget(self.enter_coefficients)
         polar_row.addWidget(self.clear_aircraft_polar)
         polar_row.addStretch(1)
         self.aircraft_note = label("", "muted")
@@ -620,6 +701,12 @@ class EnduranceCard(QWidget):
             self.status.setText(f"{exc} {unchanged}")
             return
         dialog = AircraftPolarDialog(read, self.wing, self)
+        if dialog.exec() == QDialog.Accepted and dialog.polar is not None:
+            self.apply_aircraft_polar(dialog.polar)
+
+    def open_drag_coefficients(self):
+        """Ask for the aircraft's drag as two coefficients, starting from those in use, and use it."""
+        dialog = DragCoefficientsDialog(self.wing, self.aircraft_polar, self)
         if dialog.exec() == QDialog.Accepted and dialog.polar is not None:
             self.apply_aircraft_polar(dialog.polar)
 
