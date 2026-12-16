@@ -40,6 +40,10 @@ class SweptInput:
     def title(self):
         return f"{self.text} ({self.unit})" if self.unit else self.text
 
+    def heading(self, value):
+        """A value as a row or column heading: "0.4 m²" or "3 cells"."""
+        return f"{value} cell{'s' * (value != 1)}" if self.whole else f"{value:g} {self.unit}"
+
     def describe(self, value):
         """A value in words: "wing planform area 0.4 m²" or "1 cell in parallel"."""
         if self.whole:
@@ -101,9 +105,9 @@ class DesignSweep:
         return max((d for d in self.designs if d.chain), key=lambda d: d.chain.range_km, default=None)
 
     def edges(self, design):
-        """The inputs whose value in this design is the lowest or highest entered."""
+        """The inputs whose value in this design is the lowest or highest of several entered."""
         return tuple(item for item, value, values in zip(self.inputs, design.values, self.values)
-                     if value in (values[0], values[-1]))
+                     if len(values) > 1 and value in (values[0], values[-1]))
 
 
 def value_of(case, name):
@@ -128,6 +132,8 @@ def parse_values(name, text):
     item, values = INPUTS[name], []
     for part in (part.strip() for part in text.split(",")):
         try:
+            if "_" in part or not part.isascii():  # float() also reads 1_0 and the digits of other scripts
+                raise ValueError
             value = float(part)
         except ValueError:
             example = "2, 3, 4" if item.whole else "0.36, 0.4, 0.44"
@@ -140,13 +146,14 @@ def parse_values(name, text):
 
 def _checked(item, values):
     """The values in ascending order, or a ValueError that names the input and the value."""
-    values = tuple(values)
+    values = tuple(value + 0 for value in values)  # adding 0 turns -0.0 into 0.0
     if not 1 <= len(values) <= MAX_VALUES:
         raise ValueError(f"{item.text}: {len(values)} values were entered. Enter one to {MAX_VALUES}.")
     unit = f" {item.unit}" if item.unit else ""
     for value in values:
         if item.whole and not isinstance(value, int):
-            raise ValueError(f"{item.text}: {value:g} is not a whole number.")
+            raise ValueError(f"{item.text}: {value:g} is not a whole number. Enter whole numbers separated by commas, "
+                             f"such as 2, 3, 4.")
         if not item.lowest <= value <= item.highest:  # also refuses a value that is not a number
             raise ValueError(f"{item.text}: {value:g}{unit} is outside the {item.lowest:g} to {item.highest:g}{unit} "
                              f"that the chain accepts. Write decimals with a point, not a comma.")
@@ -167,6 +174,12 @@ def check_inputs(case, first, second):
         if name == "motor_kv_rpm_per_v" and case.motor_fit is not None:
             raise ValueError("The motor Kv cannot vary while a thrust-stand fit is loaded, because the chain takes Kv "
                              "from the fit. Press Clear fit to return to the assumed motor, or vary another input.")
+
+
+def _mass_allowed(mass_kg):
+    """Whether the chain's card could hold a design's mass; the mass rule leaves rounding error in it."""
+    item = INPUTS["mass_kg"]
+    return item.lowest <= round(mass_kg, 9) <= item.highest
 
 
 def _cells(case):
@@ -195,7 +208,7 @@ def _speed_note(result, speed_m_s, goal):
         if any(point.chain for point in side):
             continue
         nearest = side and (side[-1] if word == "slowest" else side[0])
-        reason = (endurance.first_sentence(nearest.refusal) if nearest
+        reason = (endurance.refusal_at(nearest) if nearest
                   else f"The chain's sweep {'starts' if word == 'slowest' else 'ends'} there.")
         return (f"{speed_m_s:.1f} m/s is the {word} airspeed that the chain evaluates for this design, so its "
                 f"true best-{goal} airspeed may be {'slower' if word == 'slowest' else 'faster'}. {reason}")
@@ -207,9 +220,9 @@ def sweep(case, first, first_values, second, second_values, *, cell_mass_kg=CELL
     """Every combination of two inputs' values, each run through the chain as its own case.
 
     A design's mass is the entered mass (its own value when the mass varies), plus cell_mass_kg for each cell and
-    wing_mass_kg_per_m2 for each square metre of wing that it has more than the case. airspeed is a key of AIRSPEEDS;
-    "chain" flies every design at speed_m_s. A design the chain refuses keeps the reason and does not stop the sweep. A
-    request that cannot be swept at all raises ValueError.
+    wing_mass_kg_per_m2 for each square metre of wing that it has more than the case; a mass that the card could not
+    hold refuses the design. airspeed is a key of AIRSPEEDS; "chain" flies every design at speed_m_s. A refused design
+    keeps the reason and does not stop the sweep. A request that cannot be swept at all raises ValueError.
     """
     check_inputs(case, first, second)
     if airspeed not in AIRSPEEDS:
@@ -231,11 +244,13 @@ def sweep(case, first, first_values, second, second_values, *, cell_mass_kg=CELL
                 + (wing.area_m2 - case.wing.area_m2) * wing_mass_kg_per_m2)
         text = _mass_text(case, design, wing.mass_kg, cell_mass_kg, wing_mass_kg_per_m2)
         design = replace(design, wing=replace(wing, mass_kg=mass))
-        if mass <= 0:
-            shown = f"{mass:.2f}".replace("-", "−")
+        if not _mass_allowed(mass):
+            item, shown = INPUTS["mass_kg"], f"{round(mass, 9) + 0:.7g}".replace("-", "−")
+            remedy = ("a smaller cell mass or wing mass, or a larger supported mass" if mass < item.lowest else
+                      "a smaller supported mass, cell mass or wing mass")
             designs.append(Design(pair, design, None, None,
-                                  f"The mass would be {shown} kg: {text}. Enter a smaller cell mass or wing mass, or "
-                                  f"a larger supported mass."))
+                                  f"The mass would be {shown} kg, outside the {item.lowest:g} to {item.highest:g} kg "
+                                  f"that the chain accepts: {text}. Enter {remedy}."))
             continue
         designs.append(_evaluate(pair, design, airspeed, speed_m_s))
     return DesignSweep(case, inputs, values, tuple(designs), cell_mass_kg, wing_mass_kg_per_m2, airspeed)
@@ -265,17 +280,25 @@ def _performance(design):
             f"with a mass of {design.mass_kg:.2f} kg")
 
 
+def _best(result):
+    """The best designs under their headings, the sweep's own goal first. The other quantity is compared at the same
+    airspeeds, so its heading says which: a design's farthest flight may be at another speed than its longest."""
+    goals = ("range", "endurance") if result.airspeed == "range" else ("endurance", "range")
+    at = "the chain's airspeed" if result.airspeed == "chain" else f"each design's best-{goals[0]} airspeed"
+    first, second = (result.best_range if goal == "range" else result.best_endurance for goal in goals)
+    if first is second:
+        return ((f"Best {goals[0]}, and best {goals[1]} at {at}", first),)
+    return (f"Best {goals[0]}", first), (f"Best {goals[1]} at {at}", second)
+
+
 def summary(result):
     """The best designs, whether they are at the edge of the values entered, and how many designs were refused."""
     total, refused = len(result.designs), sum(design.chain is None for design in result.designs)
-    longest, farthest = result.best_endurance, result.best_range
-    if longest is None:
-        return ("The only design was refused." if total == 1 else f"All {total} designs were refused."
-                ) + " Select one to read the reason."
-    same = longest is farthest
+    if refused == total:
+        return ("The only design was refused. Select it to read the reason." if total == 1 else
+                f"All {total} designs were refused. Select one to read the reason.")
     lines = []
-    for title, design in ((("Best endurance and best range", longest),) if same else
-                          (("Best endurance", longest), ("Best range", farthest))):
+    for title, design in _best(result):
         line = f"{title}: {_described(result, design)}. {_performance(design)}."
         edges = result.edges(design)
         if edges:
@@ -284,6 +307,9 @@ def summary(result):
                      f"values entered, so the optimum may lie beyond.")
         lines.append(line)
     warned = sum(bool(design.chain and design.chain.warnings) for design in result.designs)
+    if total == 1:
+        return "\n".join((*lines, f"The design was not refused.{' It carries a warning.' * warned}"
+                                   " Select it to read about it."))
     lines.append((f"{refused} of {total} designs {'was' if refused == 1 else 'were'} refused." if refused
                   else f"None of the {total} designs was refused.")
                  + (f" {warned} {'carries a warning' if warned == 1 else 'carry warnings'}." if warned else "")
@@ -298,9 +324,9 @@ def detail(result, design):
     varied = dict(zip((item.name for item in result.inputs), design.values))
     entered = varied.get("mass_kg", result.base.wing.mass_kg)
     mass = _mass_text(result.base, design.case, entered, result.cell_mass_kg, result.wing_mass_kg_per_m2)
-    if design.chain is None:  # without a positive mass, the refusal itself gives the mass
+    if design.chain is None:  # a refusal of the mass itself gives it
         return f"{name}: refused. {design.refusal}" + (
-            f" The mass is {design.mass_kg:.2f} kg: {mass}." if design.mass_kg > 0 else "")
+            f" The mass is {design.mass_kg:.2f} kg: {mass}." if _mass_allowed(design.mass_kg) else "")
     return " ".join(filter(None, (
         f"{name}: {_performance(design)} and an aspect ratio of {design.aspect_ratio:.1f}. The mass is {mass}.",
         design.speed_note, *design.chain.warnings)))

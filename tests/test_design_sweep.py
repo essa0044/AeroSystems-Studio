@@ -17,6 +17,7 @@ from aerostudio import aero_lab_panel, cell_profile, design_sweep, endurance, en
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.design_sweep import INPUTS, design_csv, detail, parse_values, suggested_values, summary, sweep
 from aerostudio.endurance import EnduranceCase
+from tests.test_cell_profile import sample_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 STAND_SWEEP = ROOT / "examples" / "measured" / "thrust-stand-sweep.csv"
@@ -62,6 +63,8 @@ class DesignSweepTests(unittest.TestCase):
             if area == .8:
                 cells[2] += " longest"
             self.assertIn(f"| {area:g} m² | {' | '.join(cells)} |", guide)
+        self.assertIn("| Endurance (min) | 3 cells | 6 cells | 12 cells |", guide)  # as the card heads its columns
+        self.assertEqual([result.inputs[1].heading(count) for count in (1, 3, 12)], ["1 cell", "3 cells", "12 cells"])
         self.assertIn("flies 514.9 min and 308.9 km at 10.0 m/s with a mass of 5.56 kg", guide)
         self.assertIn("514.9 min and 308.9 km at 10.0 m/s, with a mass of 5.56 kg", summary(result))
 
@@ -125,10 +128,25 @@ class DesignSweepTests(unittest.TestCase):
         result = sweep(EnduranceCase(), "area_m2", (.4,), "parallel_cells", (1, 3), cell_mass_kg=.5)
         light, kept = result.designs
         self.assertIsNone(light.chain)
-        for text in ("−0.50 kg", "3.50 kg entered", "minus 4.00 kg for 8 fewer cells", "smaller cell mass"):
+        for text in ("−0.5 kg", "0.01 to 100 kg", "3.50 kg entered", "minus 4.00 kg for 8 fewer cells", "smaller cell mass"):
             self.assertIn(text, light.refusal)
         self.assertIsNotNone(kept.chain)
         self.assertNotIn("The mass is", detail(result, light))
+
+    def test_a_mass_that_the_chains_card_cannot_hold_refuses_only_that_design(self):
+        base = EnduranceCase()
+        light, *kept = sweep(base, "mass_kg", (.01, 3.5), "parallel_cells", (1, 3), cell_mass_kg=.0012).designs
+        self.assertIsNone(light.chain)
+        for text in ("0.0004 kg", "0.01 to 100 kg", "minus 0.01 kg for 8 fewer cells", "larger supported mass"):
+            self.assertIn(text, light.refusal)
+        self.assertTrue(all(design.chain for design in kept))  # 0.01 kg itself is allowed
+        edge, heavy = sweep(base, "mass_kg", (100,), "parallel_cells", (3, 4), cell_mass_kg=.1).designs
+        self.assertIn("outside the wing data", edge.refusal)
+        for text in ("The mass would be 100.4 kg", "0.01 to 100 kg", "Enter a smaller supported mass"):
+            self.assertIn(text, heavy.refusal)
+        # The rule leaves rounding error: 0.056 kg less one cell of 0.046 kg is 0.01 kg.
+        one_more = replace(base, series_cells=2, parallel_cells=1)
+        self.assertIsNotNone(sweep(one_more, "mass_kg", (.056,), "series_cells", (1,)).designs[0].airspeed_m_s)
 
     def test_refusals_name_the_limit(self):
         base = EnduranceCase()
@@ -140,7 +158,15 @@ class DesignSweepTests(unittest.TestCase):
             # Outside the propeller data wherever the wing data reach, so the wing data are not the limit.
             (("propeller_diameter_m", (2,), "parallel_cells", (3,)), ("No airspeed", "advance ratio above", "J 0.80")),
             (("mass_kg", (40,), "parallel_cells", (3,)),
-             ("No airspeed", "outside the wing data", "Level lift needs CL")),
+             ("No airspeed", "33.5 m/s is outside the wing data. Level lift needs CL 1.427.", "cl 1.586",
+              "highest lift coefficient in the data at Re 458,678, 1.273", "at most 32.12 kg",
+              "A smaller mass or a larger wing")),
+            (("area_m2", (20,), "chord_m", (2,)),
+             ("6.0 m/s is outside", "Reynolds number 821,513.48", "59,885 to 458,992", "A smaller wing chord")),
+            (("area_m2", (.01,), "chord_m", (.02,)),
+             ("36.0 m/s is outside", "Reynolds number 49,290.81", "59,885 to 458,992", "A larger wing chord")),
+            # Too low a Reynolds number when slow, too much lift when fast: a longer chord alone would not help.
+            (("area_m2", (.02,), "chord_m", (.05,)), ("36.0 m/s is outside", "CL 1.927", "A smaller mass")),
         )
         for request, texts in cases:
             with self.subTest(request=request):
@@ -206,10 +232,13 @@ class DesignSweepTests(unittest.TestCase):
         self.assertTrue(all(type(count) is int for count in cells))
         for name, text, message in (
                 ("area_m2", "0.4; 0.5", "not a number"), ("area_m2", "0.4,", "value is missing"),
-                ("area_m2", "0,4", "decimals with a point"), ("parallel_cells", "2.5", "whole number"),
+                ("area_m2", "0,4", "decimals with a point"),
+                ("parallel_cells", "2.5", "whole numbers separated by commas, such as 2, 3, 4"),
+                ("area_m2", "1_0", "'1_0' is not a number"), ("area_m2", "\u0660.\u0664", "not a number"),
                 ("parallel_cells", "nan", "whole number"), ("area_m2", "inf", "outside")):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, message):
                 parse_values(name, text)
+        self.assertEqual(str(parse_values("parasite_drag_area_m2", "-0.0")[0]), "0.0")  # not "-0 m²" on the card
 
     def test_suggested_values_are_allowed_and_hold_the_chains_own(self):
         edges = EnduranceCase(parallel_cells=1, series_cells=24, parasite_drag_area_m2=0, propeller_diameter_m=.3048)
@@ -238,7 +267,8 @@ class DesignSweepTests(unittest.TestCase):
         text = summary(result)
         self.assertIn("Best endurance: 6 cells in series with 18 cells in parallel. 312.2 min", text)
         self.assertIn("The cells in series are at the edge of the values entered, so the optimum may lie beyond.", text)
-        self.assertIn("Best range: 6 cells in series with 24 cells in parallel. 310.9 min and 354.4 km at 19.0 m/s",
+        self.assertIn("Best range at each design's best-endurance airspeed: 6 cells in series with 24 cells in "
+                      "parallel. 310.9 min and 354.4 km at 19.0 m/s",
                       text)
         self.assertIn("The cells in series and cells in parallel are at the edge", text)
         self.assertIn("None of the 9 designs was refused.", text)
@@ -247,6 +277,35 @@ class DesignSweepTests(unittest.TestCase):
         self.assertIs(inside.best_endurance, inside.best_range)
         self.assertNotIn("edge", summary(inside))
         self.assertRegex(summary(inside), r"[1-8] of 9 designs w(as|ere) refused\.")
+
+    def test_the_summary_says_at_which_airspeeds_the_two_best_designs_are_compared(self):
+        request = EnduranceCase(), "area_m2", (.4, .8), "parallel_cells", (3, 12)
+        for airspeed, heading, flight in (
+                ("endurance", "Best endurance, and best range at each design's best-endurance airspeed: ",
+                 "514.9 min and 308.9 km at 10.0 m/s"),
+                ("range", "Best range, and best endurance at each design's best-range airspeed: ",
+                 "494.3 min and 311.4 km at 10.5 m/s"),
+                ("chain", "Best endurance, and best range at the chain's airspeed: ", "at 14.0 m/s")):
+            with self.subTest(airspeed=airspeed):
+                text = summary(sweep(*request, airspeed=airspeed, speed_m_s=14.0))
+                self.assertTrue(text.startswith(heading), text)
+                self.assertIn(flight, text)
+
+    def test_one_value_is_no_edge_and_one_design_is_not_counted(self):
+        base = EnduranceCase()
+        for cells, ending in ((3, "The design was not refused. Select it to read about it."),
+                              (12, "The design was not refused. It carries a warning. Select it to read about it.")):
+            text = summary(sweep(base, "area_m2", (.4,), "parallel_cells", (cells,)))
+            self.assertTrue(text.endswith(ending), text)
+            self.assertNotIn("edge", text)
+        text = summary(sweep(base, "area_m2", (.4,), "parallel_cells", (3, 12)))
+        self.assertIn("The cells in parallel are at the edge", text)
+
+    def test_the_reason_for_a_refused_neighbour_names_its_airspeed(self):
+        fitted = EnduranceCase(cell_profile=sample_profile())
+        design = sweep(fitted, "area_m2", (.4,), "parallel_cells", (3,)).designs[0]
+        self.assertEqual(design.airspeed_m_s, 12.0)
+        self.assertIn("may be slower. At 11.5 m/s: The cells would draw 0.98–1.34 A", design.speed_note)
 
     def test_detail_gives_the_mass_the_aspect_ratio_and_every_warning(self):
         result = sweep(EnduranceCase(), "area_m2", (.4, .6), "parallel_cells", (3, 12))
@@ -355,7 +414,7 @@ class DesignSweepCardTests(unittest.TestCase):
         self.assertFalse(card.grid_view.isHidden())
         table = card.table
         self.assertEqual([table.verticalHeaderItem(row).text() for row in range(3)], ["0.1 m²", "0.4 m²", "0.6 m²"])
-        self.assertEqual([table.horizontalHeaderItem(column).text() for column in range(2)], ["3", "12"])
+        self.assertEqual([table.horizontalHeaderItem(column).text() for column in range(2)], ["3 cells", "12 cells"])
         self.assertEqual(self.grid(), [["refused", "refused"], ["110.7", "257.7"], ["165.2", "399.2 longest"]])
         self.assertIn("2 of 6 designs were refused", card.status.text())
         for text in ("399.2 min", "275.4 km", "11.5 m/s", "5.36 kg"):
@@ -428,6 +487,18 @@ class DesignSweepCardTests(unittest.TestCase):
         self.assertEqual(card.result.airspeed, "range")
         card.show_box.setCurrentIndex(2)
         self.assertIn("farthest", self.grid()[1][1])
+
+    def test_the_best_design_of_the_sweeps_own_goal_is_selected(self):
+        self.choose(0, "series_cells")
+        for airspeed, start in (("endurance", "6 cells in series with 18 cells in parallel: 312.2 min"),
+                                ("range", "8 cells in series with 24 cells in parallel: ")):
+            with self.subTest(airspeed=airspeed):
+                self.card.airspeed.setCurrentIndex(self.card.airspeed.findData(airspeed))
+                self.run_values("6, 8", "18, 24")
+                result = self.card.result
+                self.assertIsNot(result.best_endurance, result.best_range)
+                self.assertTrue(self.card.detail.text().startswith(start), self.card.detail.text())
+                self.assertTrue(self.card.status.text().startswith(f"Best {airspeed}: "), self.card.status.text())
 
     def test_choosing_inputs_fills_their_values_and_never_repeats_one(self):
         card = self.card

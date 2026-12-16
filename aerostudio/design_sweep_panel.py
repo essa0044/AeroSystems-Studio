@@ -228,7 +228,7 @@ class DesignSweepCard(QWidget):
         self.table.setColumnCount(len(result.values[1]))
         for item, values, set_labels in ((first, result.values[0], self.table.setVerticalHeaderLabels),
                                          (second, result.values[1], self.table.setHorizontalHeaderLabels)):
-            set_labels([f"{value:g} {item.unit}".strip() for value in values])
+            set_labels([item.heading(value) for value in values])
         self.fill_grid()
         best = result.best_range if result.airspeed == "range" else result.best_endurance
         index = result.designs.index(best) if best else 0

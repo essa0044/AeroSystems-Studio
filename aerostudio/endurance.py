@@ -72,9 +72,9 @@ class Step:
 
 class Refused(ValueError):
     """A speed the chain does not evaluate: outside the wing or propeller data (outside=True), or over a limit. wing
-    says that it is the wing data that do not reach the speed."""
+    says which end of the wing data the speed is beyond, as a key of WING_ENDS; "" when they reach it."""
 
-    def __init__(self, message, outside=False, wing=False):
+    def __init__(self, message, outside=False, wing=""):
         super().__init__(message)
         self.outside, self.wing = outside, wing
 
@@ -140,7 +140,11 @@ def drag(wing: aero.WingCase, speed_m_s: float, parasite_drag_area_m2: float, po
     try:
         result = aero.solve(replace(wing, speed_m_s=speed_m_s, balance_lift=True), polar)
     except ValueError as exc:  # with the inputs checked: the Reynolds number, the root's lift or Mach at this speed
-        raise Refused(f"{speed_m_s:.1f} m/s is outside the wing data. {exc}", outside=True, wing=True) from None
+        if isinstance(exc, aero.OutsideData):  # in level lift, only a Reynolds number
+            end = "low Reynolds number" if exc.reynolds < exc.reynolds_range[0] else "high Reynolds number"
+        else:
+            end = "lift" if str(exc).startswith("Level lift needs") else "other"
+        raise Refused(f"{speed_m_s:.1f} m/s is outside the wing data. {exc}", outside=True, wing=end) from None
     return Drag(speed_m_s, result, result.q_pa * parasite_drag_area_m2)
 
 
@@ -949,7 +953,7 @@ class SweepPoint:
     chain: Chain | None
     refusal: str = ""
     outside: bool = False
-    wing: bool = False  # refused because the wing data do not reach this speed
+    wing: str = ""  # the end of the wing data that this speed is beyond, as in Refused
 
 
 @dataclass(frozen=True)
@@ -980,17 +984,33 @@ def first_sentence(text):
     return text.split(". ")[0].rstrip(".") + "."
 
 
+def refusal_at(point: SweepPoint) -> str:
+    """The first sentence of a refused point's reason, with the airspeed that it is about."""
+    reason, speed = first_sentence(point.refusal), f"{point.speed_m_s:.1f} m/s"
+    return reason if reason.removeprefix("At ").startswith(speed) else f"At {speed}: {reason}"
+
+
+# What brings a wing back inside its data, by the end of the data that refuses it.
+WING_ENDS = {
+    "lift": " A smaller mass or a larger wing lowers the lift coefficient that level flight needs.",
+    "low Reynolds number": " A larger wing chord raises the Reynolds number.",
+    "high Reynolds number": " A smaller wing chord lowers the Reynolds number.",
+    "other": "",  # the refusal itself says it
+}
+
+
 def no_flight_reason(result: Sweep) -> str:
     """Why a sweep evaluates no airspeed, with the limit: one that applies inside the data when there is one, else the
-    end of the propeller data, else the end of the wing data."""
+    end of the propeller data, else the end of the wing data at the speed nearest to them, and what to change."""
     points = result.points
     point = (next((point for point in points if not point.outside), None)
-             or next((point for point in points if not point.wing), points[0]))
-    if point.wing:  # its first sentence names only the speed, its second what the data do not reach
-        reason = first_sentence(point.refusal) + " " + first_sentence(point.refusal.partition(". ")[2])
-    else:
-        reason, speed = first_sentence(point.refusal), f"At {point.speed_m_s:.1f} m/s"
-        reason = reason if reason.startswith(speed) else f"{speed}: {reason}"
+             or next((point for point in points if not point.wing), None))
+    if point:
+        reason = refusal_at(point)
+    else:  # the lift that is needed falls with speed, so the fastest speed that it refuses is the nearest to the data
+        point = next((point for end in ("lift", "other") for point in reversed(points) if point.wing == end),
+                     points[-1] if points[-1].wing == "low Reynolds number" else points[0])
+        reason = point.refusal + WING_ENDS[point.wing]
     return f"No airspeed from {points[0].speed_m_s:.1f} to {points[-1].speed_m_s:.1f} m/s can be evaluated. {reason}"
 
 

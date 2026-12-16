@@ -31,13 +31,13 @@ The rule decides the answer. At 0.4 m², going from 3 to 12 cells in parallel ad
 
 Any two of these can vary, with one to eight values each: wing planform area, wing chord, supported mass, parasite drag area, propeller diameter, motor Kv, cells in series and cells in parallel. Everything else stays as entered. When the area varies the chord stays, so the span changes.
 
-Each design flies at its own best-endurance airspeed, at its own best-range airspeed, or at the airspeed of the chain's table.
+Each design flies at its own best-endurance airspeed, at its own best-range airspeed, or at the airspeed of the chain's table. Its endurance and its range are both those of that one airspeed, so choose **Its best range** to find the design that can fly farthest.
 
 A measured propeller or motor fixes an input. The APC reference was measured at 0.3048 m, so its diameter cannot vary, and a thrust-stand fit gives the Kv.
 
 ## What refuses a design
 
-- The aspect ratio is outside 4 to 25, or the mass is not positive.
+- The aspect ratio is outside 4 to 25, or the mass is outside 0.01 to 100 kg.
 - No airspeed from 6 to 36 m/s lies inside the wing data and the propeller data.
 - The motor needs more voltage than the pack holds at its cutoff.
 - The cells would carry more than 4.0 A each, or leave the recorded currents of a [fitted cell](cell-profile.md).
