@@ -65,7 +65,9 @@ class RegistryTests(unittest.TestCase):
         # The Aerodynamics inspector's hold-out text (ENG-TEST-1), to two decimals.
         self.assertEqual(errors["uiuc-e387"], [-0.67, 10.91])
         self.assertEqual(errors["uiuc-sa7035"], [-1.21, 4.06])
-        self.assertEqual(errors["dmegc-discharge"], [33.67, 23.03, 26.33, 16.90, 25.33, 16.94, 46.67, 29.02])
+        self.assertEqual(errors["dmegc-discharge"],
+                         [33.67, 23.03, 26.33, 16.90, 25.33, 16.94, 46.67, 29.02,
+                          32.31, 22.08, 26.29, 16.83, 24.95, 16.63, 46.90, 29.13])
         self.assertEqual(errors["poplar-cantilever"], [-48.20])
         self.assertEqual(errors["uiuc-apc-12x8"], [0.000030, -0.000209, -0.000310, -0.000249])
         self.assertEqual(errors["external-lifepo4-bench"], [-0.105, 2.107])

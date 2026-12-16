@@ -12,10 +12,10 @@ from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout,
-    QHeaderView, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QHeaderView, QInputDialog, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import aero_lab as aero, charts, endurance, measured_import
+from . import aero_lab as aero, cell_profile, charts, endurance, measured_import
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
 CONTROLLER_TIP = "Assumed: the pack supplies the motor's input power divided by this."
@@ -33,15 +33,19 @@ FIELDS = (
     ("motor_resistance_ohm", "Motor resistance", 0, 5, 3, .005, " Ω", "Assumed winding resistance Rm."),
     ("controller_efficiency", "Controller efficiency", .5, 1, 2, .01, "", CONTROLLER_TIP),
     ("series_cells", "Cells in series", 1, 24, None, 1, "",
-     "The motor voltage must not exceed the series cells at their 3.20 V cutoff."),
+     "The motor voltage must not exceed the series cells at the cutoff of the cell profile."),
     ("parallel_cells", "Cells in parallel", 1, 24, None, 1, "",
-     f"Each cell carries the pack current over this, at most {endurance.MAX_CELL_CURRENT_A:.1f} A."),
+     f"Each cell carries the pack current over this: at most {endurance.MAX_CELL_CURRENT_A:.1f} A with NASA RW3, and "
+     "within the recorded currents of a fitted cell."),
     ("bay_conductance_w_per_k", "Bay conductance", .01, 20, 2, .05, " W/K",
      "Assumed heat conductance from the battery bay to the outside air."),
 )
 COLUMNS = ("Step", "Value", "Unit", "Basis", "Source")
 PROPELLER_FILES = "Propeller tables (*.txt *.dat);;All files (*)"
 STAND_FILES = "Thrust-stand CSV (*.csv *.txt);;All files (*)"
+CELL_FILES = "Cell discharge CSV (*.csv *.txt);;All files (*)"
+REFERENCE_CELL_NOTE = (f"NASA RW3, recorded at {endurance.REFERENCE_CURRENT_A:.2f} A to the {endurance.CUTOFF_V:.2f} V "
+                       f"cutoff and moved to other currents by an assumed {endurance.CELL_RESISTANCE_OHM:.3f} Ω.")
 MOTOR_FIELDS = ("motor_kv_rpm_per_v", "motor_no_load_current_a", "motor_resistance_ohm")  # replaced by a fit
 FIT_FIELDS = (*MOTOR_FIELDS, "controller_efficiency")  # set from a fit and disabled while it is loaded
 NO_RESULT = "The endurance chain could not run."
@@ -58,6 +62,14 @@ def _flight_independent(wing):
 
 def _number(value):
     return f"{value:,.0f}" if abs(value) >= 1000 else f"{value:.4g}"
+
+
+def cell_note(profile):
+    """The profile's label, its files, the error at each withheld load and any warnings, for the card."""
+    lines = [f"{profile.label}; recordings: {', '.join(run.source for run in profile.runs)}.", profile.check_text]
+    if profile.warnings:
+        lines.append("Warning: " + " ".join(profile.warnings))
+    return "\n".join(lines)
 
 
 def _first_sentence(text):
@@ -266,7 +278,7 @@ class EnduranceCard(QWidget):
         self.export.clicked.connect(self.export_csv)
         top.addWidget(self.export)
         intro = label("Level flight of the wing above, from its altitude, chord, area, mass and span efficiency, "
-                      "through the propeller, motor and controller to a pack of NASA RW3 18650 cells. Each step is "
+                      "through the propeller, motor and controller to a pack of the cells under Cell profile. Each step is "
                       "labelled measured, model or assumed. Speeds outside the data or over a limit are refused, "
                       "not extrapolated. The endurance guide gives every equation, assumption and limit.", "muted")
         intro.setWordWrap(True)
@@ -330,6 +342,32 @@ class EnduranceCard(QWidget):
         self.fit_note.setWordWrap(True)
         self.fit_note.setVisible(False)
         grid.addWidget(self.fit_note, after + 1, 0, 1, 4)
+        self.battery_profiles = [None]  # one per battery_choice item; None is the NASA RW3 reference curve
+        self.battery_choice = QComboBox()
+        self.battery_choice.setAccessibleName("Cell profile")
+        self.battery_choice.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.battery_choice.setMinimumContentsLength(14)
+        self.battery_choice.addItem("NASA RW3 reference")
+        self.battery_choice.setItemData(0, REFERENCE_CELL_NOTE, Qt.ToolTipRole)
+        try:
+            recorded_cell = cell_profile.dmegc_profile()
+        except (OSError, ValueError):
+            recorded_cell = None
+        if recorded_cell is not None:
+            self.add_cell(recorded_cell, "DMEGC R1 measured fit")
+        self.load_cell = QPushButton("Fit cell discharge recordings…")
+        self.load_cell.setToolTip("Fit a cell's loaded voltage, resistance and capacity to two to eight CSV recordings "
+                                  "of one cell, each a discharge at its own constant current to a common cutoff.")
+        self.load_cell.clicked.connect(self.fit_cell)
+        grid.addWidget(caption("Cell profile", self.battery_choice), after + 2, 0, 1, 4)
+        battery_row = QHBoxLayout()
+        battery_row.addWidget(self.battery_choice, 1)
+        battery_row.addWidget(self.load_cell)
+        grid.addLayout(battery_row, after + 3, 0, 1, 4)
+        self.battery_note = label("", "muted")
+        self.battery_note.setTextFormat(Qt.PlainText)  # it names the files
+        self.battery_note.setWordWrap(True)
+        grid.addWidget(self.battery_note, after + 4, 0, 1, 4)
         self.chart = EnduranceChart()
         layout.addWidget(self.chart)
         self.summary = label("", "muted")
@@ -372,6 +410,7 @@ class EnduranceCard(QWidget):
         for spin in self.inputs.values():
             spin.valueChanged.connect(self.update_sweep)
         self.propeller_choice.currentIndexChanged.connect(self.change_propeller)
+        self.battery_choice.currentIndexChanged.connect(self.update_sweep)
         self.chain_speed.valueChanged.connect(self.update_chain)
         if measured is None:
             self.update_sweep()
@@ -397,6 +436,7 @@ class EnduranceCard(QWidget):
     def case(self):
         return endurance.EnduranceCase(wing=self.wing, section_polar=self.section_polar, motor_fit=self.motor_fit,
                                        propeller=self.propellers[self.propeller_choice.currentIndex()],
+                                       cell_profile=self.battery_profiles[self.battery_choice.currentIndex()],
                                        **{name: spin.value() for name, spin in self.inputs.items()})
 
     def set_wing(self, wing, section_polar=None):
@@ -412,6 +452,8 @@ class EnduranceCard(QWidget):
             self.chain_speed.setValue(self.result.best_endurance_speed_m_s)
 
     def update_sweep(self, *_):
+        profile = self.battery_profiles[self.battery_choice.currentIndex()]
+        self.battery_note.setText(cell_note(profile) if profile else REFERENCE_CELL_NOTE)
         try:
             self.result = endurance.sweep(self.case())
         except (OSError, ValueError) as exc:  # the wing or battery data could not be read, or inputs it refuses
@@ -511,6 +553,56 @@ class EnduranceCard(QWidget):
             self.status.setText(f"{exc} The motor is unchanged.")
             return
         self.apply_fit(fit)
+
+    def add_cell(self, profile, name):
+        """Offer a fitted cell under Cell profile and return its index; the earlier choices stay."""
+        self.battery_profiles.append(profile)
+        self.battery_choice.addItem(name)
+        index = len(self.battery_profiles) - 1
+        self.battery_choice.setItemData(index, profile.label, Qt.ToolTipRole)
+        return index
+
+    def fit_cell(self):
+        """Read discharge recordings through measured_import.read_csv, ask for their common cutoff, and fit."""
+        unchanged = "The cell profile is unchanged."
+        filenames, _ = QFileDialog.getOpenFileNames(self, "Fit cell discharge recordings", "", CELL_FILES)
+        if not filenames:
+            self.status.setText(f"No recordings were chosen. {unchanged}")
+            return
+        datasets = []
+        for path in map(Path, filenames):
+            try:
+                with path.open("rb") as handle:
+                    raw = handle.read(cell_profile.MAX_FILE_BYTES + 1)
+                if len(raw) > cell_profile.MAX_FILE_BYTES:
+                    raise ValueError(f"{path.name} is larger than {cell_profile.MAX_FILE_BYTES / 1e6:.0f} MB. Export "
+                                     f"the discharge alone, or record fewer samples.")
+                datasets.append(measured_import.read_csv(raw, path.name))
+            except OSError as exc:
+                self.status.setText(f"{path.name} could not be read: {exc.strerror or exc}. {unchanged}")
+                return
+            except ValueError as exc:
+                self.status.setText(f"{exc} {unchanged}")
+                return
+        cutoff, confirmed = QInputDialog.getDouble(
+            self, "Cell cutoff", "Cutoff voltage under load, common to all recordings (V)", endurance.CUTOFF_V, 1, 5, 2)
+        if not confirmed:
+            self.status.setText(f"No cutoff was entered. {unchanged}")
+            return
+        try:
+            profile = cell_profile.fit_datasets(datasets, cutoff)
+        except ValueError as exc:
+            self.status.setText(f"{exc} {unchanged}")
+            return
+        index = next((i for i, known in enumerate(self.battery_profiles) if known and known.sha256 == profile.sha256),
+                     None)
+        if index is None:
+            taken = [self.battery_choice.itemText(i) for i in range(self.battery_choice.count())]
+            same = sum(text.split(" (")[0] == profile.name for text in taken)
+            index = self.add_cell(profile, f"{profile.name} ({same + 1})" if same else profile.name)
+        with QSignalBlocker(self.battery_choice):
+            self.battery_choice.setCurrentIndex(index)
+        self.update_sweep()  # also when the same recordings are chosen again, to replace an earlier refusal
 
     def _scaled_index(self):
         """The propeller_choice item of a fit's scaled generic propeller, or None."""

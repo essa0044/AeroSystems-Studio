@@ -39,6 +39,8 @@ STATISTICS = {
     "voltage_rmse_mv": "time-weighted RMS of predicted minus measured voltage over the shared loaded time",
     "cell_cutoff_error_s": "predicted minus recorded time to the 2.5 V cutoff",
     "cell_voltage_rmse_mv": "time-weighted RMS voltage error over the shared discharge interval",
+    "fitted_cell_cutoff_error_s": "fitted profile minus withheld loaded time to cutoff",
+    "fitted_cell_voltage_rmse_mv": "fitted profile time-weighted RMS voltage error",
     "tip_error_percent": "100 × (predicted tip deflection ÷ measured tip deflection − 1)",
     "propeller_ct_error": "interpolated C_T minus withheld C_T",
     "propeller_cp_error": "interpolated C_P minus withheld C_P",
@@ -118,6 +120,12 @@ def _withheld_load(all_checks, inputs):
     return {"cell_cutoff_error_s": result.cutoff_error_s, "cell_voltage_rmse_mv": 1000 * result.rmse_v}
 
 
+def _fitted_cell_load(checks, inputs):
+    result = next(result for result in checks() if result.cell == inputs["cell"])
+    return {"fitted_cell_cutoff_error_s": result.cutoff_error_s,
+            "fitted_cell_voltage_rmse_mv": 1000 * result.rmse_v}
+
+
 def _cantilever_tip(held_out_check, inputs):
     return {"tip_error_percent": held_out_check().error_percent}
 
@@ -137,6 +145,9 @@ def _controlled_bench(report, inputs):
 
 # The only code a withheld check may name, with its inputs and the statistics it gives.
 METHODS = {
+    "aerostudio.cell_profile.dmegc_checks": Method(
+        ("cell",), ("fitted_cell_cutoff_error_s", "fitted_cell_voltage_rmse_mv"), _fitted_cell_load,
+    ),
     "aerostudio.controlled_bench.report": Method(
         (), ("bench_switch_time_error_s", "bench_voltage_rmse_mv"), _controlled_bench,
     ),

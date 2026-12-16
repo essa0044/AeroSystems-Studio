@@ -147,6 +147,8 @@ Direction set by the owner on 15 December 2026. Aerodynamics tools stop at the p
 
 **Flight power check (6.1) is implemented.** The last card of the Aerodynamics workspace reads a flight log, averages the battery's measured voltage × current over its steady, level windows and compares each airspeed with the endurance chain. The synthetic sample was made with a parasite drag area of 0.0085 m² and 5 W of avionics. At the entered 0.0060 m² the chain's bias is −12.75 W (−11.1 %), n = 4 airspeeds. The fit gives 0.0086 m² and leaves an RMSE of 0.32 W, and each airspeed predicted from a fit without it gives 0.49 W. With the 5 W left out, that withheld RMSE is 2.91 W. A real flight is still to be checked (6.5). [Flight power guide](flight-power.md)
 
+**Your own battery in the chain (6.2) is implemented.** The endurance chain fits a cell's loaded voltage, effective resistance and capacity to two or more discharge recordings and predicts each load that lies between two others from a fit without it. On four measured DMEGC cells the withheld 1C recording is predicted with errors of +24.95 to +46.90 s in the time to cutoff and 16.63 to 29.13 mV RMSE in voltage, and the registry recomputes them. On the synthetic sample the withheld 2 A load gives −24.3 s and 13.3 mV. The fit has no temperature or ageing model. [Your own battery](cell-profile.md)
+
 | Work | What it adds beyond existing tools | How to check it |
 | --- | --- | --- |
 | **6.1 Flight power check.** Find the steady, level stretches of a flight log and compare the battery's measured power at each airspeed with the power the endurance chain (4.1) predicts. Fit the assumed parasite drag area to the flight, and predict each airspeed from a fit that leaves it out. | eCalc predicts but never sees the flight. XFLR5, flow5 and OpenVSP end at the aerodynamic result. | A synthetic flight made with a known drag area gives that area back. With no climb the prediction equals the chain's own pack power. |
@@ -155,7 +157,7 @@ Direction set by the owner on 15 December 2026. Aerodynamics tools stop at the p
 | **6.4 Design sweeps.** Vary two of the chain's inputs, such as cells in parallel and wing area, and show endurance, range and the limit that refuses each case. | AeroSandbox and Aviary offer trade studies to people who write Python. | Every case equals the chain run on its own. |
 | **6.5 A measured flight for 6.1.** Register a public flight of a documented aircraft and report the error at a withheld airspeed. | Shows the method on a real aircraft, not only on synthetic data. | The registry recomputes the error. |
 
-6.2 to 6.5 are unclaimed on the [board](knowledge-base/BOARD.md).
+6.3 to 6.5 remain open. Claims are on the [board](knowledge-base/BOARD.md).
 
 ## Decisions for the owner
 

@@ -8,21 +8,23 @@ Every step is labelled **measured**, **model** or **assumed**, so you can see wh
 
 The card reads the wing study's **Geopotential altitude**, **Wing chord**, **Wing planform area**, **Supported mass** and **Span efficiency**. The study's own airspeed, angle and mode do not affect the card, because the chain sets its own airspeed and solves for level lift. Changing the card does not change the wing study's results.
 
-The card's own inputs are the parasite drag area, the propeller, its diameter, the motor's Kv, no-load current and resistance, the controller efficiency, the cells in series and in parallel, and the bay conductance. **Propeller** starts with the measured UIUC APC Thin Electric 12×8 and offers the assumed generic propeller and every table loaded with **Load UIUC propeller file…**. The note under it shows the propeller's formula, or the file name, the start of its SHA-256 and its advance-ratio range.
+The card's own inputs are the parasite drag area, the propeller, its diameter, the motor's Kv, no-load current and resistance, the controller efficiency, the cells in series and in parallel, the cell profile and the bay conductance. **Propeller** starts with the measured UIUC APC Thin Electric 12×8 and offers the assumed generic propeller and every table loaded with **Load UIUC propeller file…**. The note under it shows the propeller's formula, or the file name, the start of its SHA-256 and its advance-ratio range.
 
 The card follows the wing study's **Section data**. When an imported XFOIL or XFLR5 polar is chosen there, the chain's profile drag comes from that polar instead of the tunnel runs ([E387 wing study guide](aerodynamics-data.md#imported-polar-as-the-section-data)).
 
 **Fit to thrust-stand file…** fits the motor and the propeller's static point to a thrust-stand CSV ([Thrust-stand fit](#thrust-stand-fit)). The fitted Kv, no-load current and resistance replace the assumed ones: their boxes show the fitted values and are disabled. The controller efficiency box shows 1 and is disabled too, because the fitted R_m and I_0 already hold the controller's losses ([What the stand must record](#thrust-stand-fit)). **Clear fit** restores the assumed motor and removes the fitted propeller. The note under the buttons gives the fit, its residuals and the currents and speeds it covers.
 
+**Cell profile** starts with the NASA RW3 reference. It also offers a fit to the public DMEGC R1 recordings, and **Fit cell discharge recordings…** fits your own cell and reports the error at each withheld load ([your own battery](cell-profile.md)).
+
 The chart shows endurance above range on one airspeed axis. Circles mark the best speeds. The dashed line marks the airspeed of the chain table, and shading covers the refused speeds. The text under the chart gives the best speeds and the evaluated range, with the reason for refusing the speeds next to it. **Chain at true airspeed** chooses the airspeed of the table, and **Best endurance speed** returns it to the best-endurance speed. The table gives every step with its value, unit, **Basis** and source. **Export endurance CSV…** writes the whole sweep.
 
 ## Basis rules
 
-- **measured**: the value is interpolated in measurements and is never extrapolated. These steps are the E387 profile drag from the tunnel data, the advance ratio and coefficients from a loaded propeller table, the motor current and voltage of a motor fitted to a thrust-stand file, and the battery steps (the cell currents and the endurance), which come from the NASA RW3 discharge at 1.00 A.
+- **measured**: the value is interpolated in measurements and is never extrapolated. These steps are the E387 profile drag from the tunnel data, the advance ratio and coefficients from a loaded propeller table, the motor current and voltage of a motor fitted to a thrust-stand file, and the battery steps (the cell currents and the endurance), which come from the NASA RW3 discharge at 1.00 A or from the recordings of a fitted cell.
 - **model**: an equation applied to earlier steps, with no new parameter. Examples are the air density, the lift coefficient, the induced drag, thrust, power, rpm, torque, the motor's input power and efficiency, the duty, the controller loss, the range and the ambient temperature. The profile drag is a model step when the section data is an imported polar: its source reads "Computed by <tool> <version> at Re …".
 - **assumed**: the step brings in an assumed parameter. These steps are the parasite drag, every step of the generic propeller (also when it is scaled to a measured static point), the motor current and voltage unless the motor is fitted, the pack power, the bay heat and the peak bay temperature.
 
-A basis grades the step's own contribution, not its inputs. The endurance is labelled measured because the energy comes from a measured discharge, but the pack power it is integrated at rests on the assumed motor and controller. Read the table from the top: everything below the first assumed step depends on that assumption. The battery steps also carry an assumed cell resistance, which moves the measured 1.00 A voltage to another current. Their source says "measured at 1.00 A, corrected by an assumed resistance", and the correction vanishes at 1.00 A per cell.
+A basis grades the step's own contribution, not its inputs. The endurance is labelled measured because the energy comes from a measured discharge, but the pack power it is integrated at rests on the assumed motor and controller. Read the table from the top: everything below the first assumed step depends on that assumption. The battery steps also carry an assumed cell resistance, which moves the measured 1.00 A voltage to another current. Their source says "measured at 1.00 A, corrected by an assumed resistance", and the correction vanishes at 1.00 A per cell. With a fitted cell there is no such correction: voltage, resistance and capacity are interpolated between the recorded currents.
 
 ## Equations
 
@@ -56,8 +58,10 @@ Symbols: V true airspeed (m/s), ρ air density (kg/m³), q dynamic pressure (Pa)
    - Time follows dt = dq / I, so at constant power t(q) = ∫ v dq / p (s), the cell's energy so far over its power.
    - The discharge ends when v reaches the 3.20 V cutoff. The endurance is t / 60 (min) and the range is V t / 1000 (km), in still air.
    - The speed is refused if the cell current exceeds the maximum anywhere in the discharge, or if p R_c ≥ (3.20 V)², when no stable voltage reaches the cutoff.
+   - With a fitted cell, v = b − I R, where b and R depend on the fraction of the charge delivered, the capacity depends on I, and the recordings' own cutoff replaces 3.20 V here and in the duty. A cell current outside the recorded ones is refused ([equations](cell-profile.md#the-fit-model-from-measured-recordings)).
 6. **Bay temperature.** A lumped bay starts at the ambient temperature of the standard atmosphere, T_a (°C).
    - The heat is H = N_s N_p I² R_c plus the controller loss (W). With a thrust-stand fit the controller loss is 0 W: the controller's heat is counted in the motor's fitted losses, which the chain puts in the airflow at the nose, so the bay heat holds the cells' I² R only. A controller inside the bay warms it more than the card shows: in the fitted example at 15 m/s, a 0.95 controller would add 3.9 W to the cells' 3.5 W at cutoff.
+   - With a fitted cell, R_c is the fitted resistance, held from 95 % of the discharge on at its value there, because the fitted value falls to zero at the cutoff by construction ([why](cell-profile.md#heat-near-the-cutoff)).
    - C dT/dt = H − G (T − T_a), where G is the bay conductance (W/K) and C = N_s N_p × 45 J/K is the heat capacity of the cells.
    - Each interval between battery samples holds its mean heat and is advanced exactly. A constant heat gives T = T_a + H/G (1 − e^(−G t / C)).
    - The card warns when the peak exceeds the assumed 60 °C cell limit.
@@ -240,6 +244,7 @@ In the default case the propeller works near its best advance ratio, and both sp
 - The motor's basis and its fit: `motor_basis` (assumed or measured), `motor_fit_file` and `motor_fit_sha256`, blank without a fit.
 - The section data: `section_data` (the tunnel data or the imported polar), `airfoil_data_file`, `airfoil_data_sha256` of the data used, and `section_polar_reynolds`, blank for the tunnel data.
 - Provenance: the battery run and its SHA-256 and the Studio version.
+- Only with a fitted cell, the columns starting `battery_`: the fit version, the lowest recorded current (`max_cell_current_a` is the highest), the source files and their SHA-256, the basis of `cell_resistance_ohm` (the median from 10 % to 90 % of the discharge), the resistance held for heat after 95 % and its basis, and the withheld results `battery_withheld_current_a`, `battery_withheld_cutoff_error_s` and `battery_withheld_voltage_rmse_mv`. Several values are joined by " | ", and the withheld columns are empty when no load could be withheld.
 
 ## Validity limits
 
@@ -250,7 +255,7 @@ In the default case the propeller works near its best advance ratio, and both sp
 - **The propeller.** It is used only inside its advance-ratio range and below the momentum-theory limit. The generic propeller is a shape, not a propeller. Tables are interpolated linearly in J. The bundled APC option also interpolates within its two measured shaft speeds. There are no separate Reynolds-number or tip-Mach corrections.
 - **The motor and controller.** The motor is first order: constant K_v, I_0 and R_m, with no iron losses that grow with speed and no heating of the windings. The controller has a constant efficiency, 1 with a thrust-stand fit, and its duty is checked against the pack at its cutoff.
 - **The battery.**
-  - It is one cell, one run, at room temperature, measured at 1.00 A.
+  - The reference is one cell, one run, at room temperature, measured at 1.00 A. A fitted cell has [its own limits](cell-profile.md#limits).
   - Away from 1.00 A, the result leans on the assumed resistance. At the 4.0 A limit the correction is 0.24 V, about 7 % of the cell voltage.
   - Below 1.00 A per cell, the corrected voltage can stay above 3.20 V to the end of the measured curve. The endurance then stops where the data end and may be longer, and the card warns.
   - The model does not include temperature, ageing, cell imbalance or wiring resistance.

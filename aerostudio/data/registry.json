@@ -472,6 +472,94 @@
           "error": 29.02,
           "unit": "mV",
           "precision": 0.01
+        },
+        {
+          "condition": "Exp25_R1 1C withheld. Fit elapsed loaded capacity and effective resistance from the 0.5C and 2C discharges, then predict the withheld current through cutoff.",
+          "function": "aerostudio.cell_profile.dmegc_checks",
+          "inputs": {
+            "cell": "Exp25_R1"
+          },
+          "statistic": "fitted_cell_cutoff_error_s",
+          "error": 32.31,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Exp25_R1 1C withheld. Fit elapsed loaded capacity and effective resistance from the 0.5C and 2C discharges, then predict the withheld current through cutoff.",
+          "function": "aerostudio.cell_profile.dmegc_checks",
+          "inputs": {
+            "cell": "Exp25_R1"
+          },
+          "statistic": "fitted_cell_voltage_rmse_mv",
+          "error": 22.08,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "Exp25_R2 1C withheld. Fit elapsed loaded capacity and effective resistance from the 0.5C and 2C discharges, then predict the withheld current through cutoff.",
+          "function": "aerostudio.cell_profile.dmegc_checks",
+          "inputs": {
+            "cell": "Exp25_R2"
+          },
+          "statistic": "fitted_cell_cutoff_error_s",
+          "error": 26.29,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Exp25_R2 1C withheld. Fit elapsed loaded capacity and effective resistance from the 0.5C and 2C discharges, then predict the withheld current through cutoff.",
+          "function": "aerostudio.cell_profile.dmegc_checks",
+          "inputs": {
+            "cell": "Exp25_R2"
+          },
+          "statistic": "fitted_cell_voltage_rmse_mv",
+          "error": 16.83,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "Exp25_R3 1C withheld. Fit elapsed loaded capacity and effective resistance from the 0.5C and 2C discharges, then predict the withheld current through cutoff.",
+          "function": "aerostudio.cell_profile.dmegc_checks",
+          "inputs": {
+            "cell": "Exp25_R3"
+          },
+          "statistic": "fitted_cell_cutoff_error_s",
+          "error": 24.95,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Exp25_R3 1C withheld. Fit elapsed loaded capacity and effective resistance from the 0.5C and 2C discharges, then predict the withheld current through cutoff.",
+          "function": "aerostudio.cell_profile.dmegc_checks",
+          "inputs": {
+            "cell": "Exp25_R3"
+          },
+          "statistic": "fitted_cell_voltage_rmse_mv",
+          "error": 16.63,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "Exp25_R4 1C withheld. Fit elapsed loaded capacity and effective resistance from the 0.5C and 2C discharges, then predict the withheld current through cutoff.",
+          "function": "aerostudio.cell_profile.dmegc_checks",
+          "inputs": {
+            "cell": "Exp25_R4"
+          },
+          "statistic": "fitted_cell_cutoff_error_s",
+          "error": 46.9,
+          "unit": "s",
+          "precision": 0.01
+        },
+        {
+          "condition": "Exp25_R4 1C withheld. Fit elapsed loaded capacity and effective resistance from the 0.5C and 2C discharges, then predict the withheld current through cutoff.",
+          "function": "aerostudio.cell_profile.dmegc_checks",
+          "inputs": {
+            "cell": "Exp25_R4"
+          },
+          "statistic": "fitted_cell_voltage_rmse_mv",
+          "error": 29.13,
+          "unit": "mV",
+          "precision": 0.01
         }
       ]
     },
