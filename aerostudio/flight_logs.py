@@ -113,6 +113,7 @@ DATAFLASH_SCALARS = {
         ("DesYaw", "yaw_setpoint_deg", "deg", "commanded", "The attitude controller's desired yaw."),
     ),
     "ARSP": (("Airspeed", "airspeed_m_s", "m/s", "measured", "Airspeed from the differential-pressure sensor."),),
+    "ESC": (("RPM", "motor_speed_rpm", "rpm", "measured", "Motor speed, as the speed controller reported it."),),
     "CTUN": (
         ("As", "airspeed_estimate_m_s", "m/s", "estimated",
          "The airspeed ArduPlane's controllers used: the sensor's when it is healthy and in use, otherwise a "

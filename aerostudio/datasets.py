@@ -46,6 +46,11 @@ STATISTICS = {
     "propeller_cp_error": "interpolated C_P minus withheld C_P",
     "bench_switch_time_error_s": "mean reference shutoff midpoint minus withheld shutoff midpoint",
     "bench_voltage_rmse_mv": "time-weighted RMS voltage error over shared loaded time",
+    "flight_power_bias_percent": "100 × mean predicted minus measured battery power ÷ mean measured battery power",
+    "flight_power_withheld_rmse_w": "RMS of predicted minus measured battery power, each airspeed predicted with the "
+                                    "drag area fitted to the other airspeeds",
+    "motor_speed_power_bias_percent": "100 × mean battery power computed from the measured motor speed minus measured "
+                                      "battery power ÷ mean measured battery power",
     "runtime_relative_error_percent": "100 × (estimated runtime at the withheld rating's current ÷ its published "
                                       "duration − 1)",
 }
@@ -143,6 +148,10 @@ def _controlled_bench(report, inputs):
     }
 
 
+def _measured_flight(errors, inputs):
+    return errors(inputs["flight"], inputs["drag_from"])
+
+
 # The only code a withheld check may name, with its inputs and the statistics it gives.
 METHODS = {
     "aerostudio.cell_profile.dmegc_checks": Method(
@@ -167,6 +176,11 @@ METHODS = {
     ),
     "aerostudio.measured_battery.compare": Method(
         ("baseline_run", "measured_run"), ("cutoff_error_s", "voltage_rmse_mv"), _held_out_discharge,
+    ),
+    "aerostudio.measured_flights.errors": Method(
+        ("flight", "drag_from"),
+        ("flight_power_bias_percent", "flight_power_withheld_rmse_w", "motor_speed_power_bias_percent"),
+        _measured_flight,
     ),
     "aerostudio.battery.evaluate_battery": Method(
         ("profile", "duration_h"), ("runtime_relative_error_percent",), _withheld_rating,

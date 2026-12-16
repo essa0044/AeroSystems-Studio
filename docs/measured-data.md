@@ -240,16 +240,16 @@ Where the log has FMTU, UNIT and MULT messages (ArduPilot 3.6 and later), Studio
 | `roll_setpoint_deg`, `pitch_setpoint_deg`, `yaw_setpoint_deg` | deg | commanded | `ATT.DesRoll`, `DesPitch` and `DesYaw` |
 | `airspeed_m_s` | m/s | measured | `ARSP.Airspeed` |
 | `airspeed_estimate_m_s` | m/s | estimated | `CTUN.As`, the airspeed that ArduPlane's controllers used, from the sensor or synthetic |
+| `motor_speed_rpm` | rpm | measured | `ESC.RPM`, as the speed controller reported it. For many of them ArduPilot calculates it from the electrical speed and the number of motor poles in its parameters (`SERVO_BLH_POLES`), so check that number |
 | `throttle_out_pct` | % | commanded | `CTUN.ThO`. ArduPlane logs it in %, and ArduCopter as a fraction, which is multiplied by 100 |
 | `output_1_us`, `output_2_us`… | µs | commanded | `RCOU.C1`, `C2`… |
 | `rc_input_1_us`, `rc_input_2_us`… | µs | commanded | `RCIN.C1`, `C2`… |
 
-The instance of `GPS`, `BAT` and `ARSP` comes from their `I`, `Inst` or `Instance` field, and the `GPS2`, `BAT2` and `ASP2` messages of older logs are instance 1. `CTUN.ThO` needs the vehicle. The reader takes `firmware` and `vehicle_type` from the first text message (MSG) that names ArduPlane, ArduCopter, ArduRover, ArduSub, AntennaTracker or Blimp, such as `ArduCopter V4.5.7 (2a3dc4b7)`, and skips the throttle if there is none. `start_time_utc` comes from the first 3D fix's GPS week (`GWk`) and milliseconds (`GMS`), less the 18 leap seconds by which GPS time has been ahead of UTC since 2017.
+The instance of `GPS`, `BAT`, `ARSP` and `ESC` comes from their `I`, `Inst` or `Instance` field, and the `GPS2`, `BAT2` and `ASP2` messages of older logs are instance 1. `CTUN.ThO` needs the vehicle. The reader takes `firmware` and `vehicle_type` from the first text message (MSG) that names ArduPlane, ArduCopter, ArduRover, ArduSub, AntennaTracker or Blimp, such as `ArduCopter V4.5.7 (2a3dc4b7)`, and skips the throttle if there is none. `start_time_utc` comes from the first 3D fix's GPS week (`GWk`) and milliseconds (`GMS`), less the 18 leap seconds by which GPS time has been ahead of UTC since 2017.
 
 ### Not read from flight logs
 
-- **Charge and energy drawn** (`battery_status.discharged_mah`, `BAT.CurrTot` and `BAT.EnrgTot`): the unit table has no unit of charge or energy yet.
-- **Other topics and messages**, such as estimated positions, IMU, magnetometer and barometer data, ESC telemetry, parameter values and events. They are listed in `other_topics` or `other_messages`, and `ulog_records` or `dataflash_records` decode them.
+- **Other topics and messages**, such as estimated positions, IMU, magnetometer and barometer data, PX4's ESC telemetry (`esc_status`), the voltage, current and temperature of ArduPilot's `ESC` messages, parameter values and events. They are listed in `other_topics` or `other_messages`, and `ulog_records` or `dataflash_records` decode them.
 - **Other log formats**: MAVLink telemetry logs (`.tlog`) and PX4's older `.px4log` format.
 
 ### Refusals
@@ -333,5 +333,5 @@ The nine files in [`examples/measured/`](../examples/measured/) are synthetic. T
 ## Not supported yet
 
 - **Other vendor layouts:** QUARC MAT v5 and later, unlabelled QUARC CSV, and VDAS proprietary `.dat`, HTML and other instrument workbooks are not supported. The generic CSV reader can read vendor CSV files with unit-annotated headers.
-- **Imported data in other workspaces.** Four places read these files so far: the Measured Battery Lab (bench recordings), Survey flight (**Compare with flight log…** takes the position signals of a GPX, ULog or DataFlash file), the endurance chain in Aerodynamics (**Fit to thrust-stand file…** and **Fit cell discharge recordings…**) and the flight power check below it (**Compare with flight log…**). Only the flight power check aligns signals with different sample times, by averaging them into one-second cells.
+- **Imported data in other workspaces.** Four places read these files so far: the Measured Battery Lab (bench recordings), Survey flight (**Compare with flight log…** takes the position signals of a GPX, ULog or DataFlash file), the endurance chain in Aerodynamics (**Fit to thrust-stand file…** and **Fit cell discharge recordings…**) and the flight power check below it (**Compare with flight log…**, which also reads a [table of steady points](flight-power.md#a-table-of-steady-points) without a time column). Only the flight power check aligns signals with different sample times, by averaging them into one-second cells.
 - **Dates in CSV time columns.** A CSV time column must hold numbers. A column of dates or clock times is refused.

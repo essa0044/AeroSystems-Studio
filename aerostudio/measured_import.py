@@ -57,6 +57,10 @@ class HeaderError(ValueError):
     """The header row has no time column with a unit of time, or no other column with a known unit."""
 
 
+class NoTimeColumn(HeaderError):
+    """A CSV file without a time column: not a recording, but perhaps a table of averages."""
+
+
 def _file_name(name):
     return re.split(r"[\\/]", str(name))[-1]
 
@@ -133,6 +137,11 @@ def _provenance(name, unit, voltage, current):
     return "measured", ""
 
 
+def column_kind(name):
+    """The kind that a column's name alone gives it: "measured", "estimated" or "commanded"."""
+    return _provenance(name, None, None, None)[0]
+
+
 def _reading(row, index, header, unit, line, name, decimal_comma, marks):
     cell = row[index].strip() if index < len(row) else ""
     if not cell:
@@ -162,7 +171,7 @@ def read_csv(raw: bytes, name: str) -> Dataset:
     reader, delimiter, header = csv_import.read_header(text, _has_time_column)
     if reader is None:
         found = ", ".join(cell or "(blank)" for cell in header) or "no column names"
-        raise HeaderError(f"{name} needs a time column named time, t, timestamp or elapsed, with its unit, such "
+        raise NoTimeColumn(f"{name} needs a time column named time, t, timestamp or elapsed, with its unit, such "
                           f"as 'Time (s)' or 'time_s'; its header row has {found}.")
     header_line = reader.line_num
     parsed = [column_unit(cell) for cell in header]

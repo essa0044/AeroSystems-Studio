@@ -92,6 +92,7 @@ FORMATS = {
     14: ("CTUN", "Qffff", "TimeUS,ThI,ABst,ThO,ThH"),
     15: ("RCOU", "QHHH", "TimeUS,C1,C2,C3"),
     16: ("IMU", "Qfff", "TimeUS,GyrX,GyrY,GyrZ"),
+    17: ("ESC", "QBffffcfcf", "TimeUS,Instance,RPM,RawRPM,Volt,Curr,Temp,CTot,MotTemp,Err"),
 }
 
 
@@ -417,7 +418,7 @@ class DataFlashTests(unittest.TestCase):
              f"x.bin, byte {len(early)}: BAT message (type 11) has the time 1000000 µs, before the previous BAT "
              "message's 2000000 µs."),
             (dataflash(16) + df(16, "Qfff", 1, 0, 0, 0), "x.bin: this ArduPilot DataFlash log gives no signal Studio "
-                                                         "reads. Studio reads GPS, BAT, ATT, ARSP, CTUN, RCOU, RCIN"),
+                                                         "reads. Studio reads GPS, BAT, ATT, ARSP, ESC, CTUN, RCOU, RCIN"),
         )
         for raw, expected in cases:
             with self.subTest(expected), self.assertRaisesRegex(ValueError, re.escape(expected)):

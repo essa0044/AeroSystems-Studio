@@ -799,6 +799,209 @@
           "precision": 0.001
         }
       ]
+    },
+    {
+      "id": "atlantiksolar-flights",
+      "title": "AtlantikSolar level-flight battery power",
+      "subject": "ETH Zurich's solar-powered AtlantikSolar AS-2 in level flight at stepped airspeeds, in two flights",
+      "evidence": "measured",
+      "files": [
+        {"path": "aerostudio/data/measured_flights/atlantiksolar-power-curve.csv", "sha256": "5aeaf2d04a0f3a36c8bf7afc92dd4cc91b1c09acbc4f03b31634a6700683b5ed", "role": "data"},
+        {"path": "aerostudio/data/measured_flights/atlantiksolar-dawn.csv", "sha256": "0b4e775642fd59a81054c579e26fb08a8d0de60dfe8e1a41cea4e778b2f7f346", "role": "data"}
+      ],
+      "source": {
+        "urls": [
+          "https://doi.org/10.1002/rob.21717",
+          "https://doi.org/10.3929/ethz-c-000787517"
+        ],
+        "citation": "P. Oettershagen et al., Design of small hand-launched solar-powered UAVs: From concept study to a multi-day world endurance record flight, Journal of Field Robotics 34(7), 2017: the 20 points of Figure 13, read from the figure. P. Oettershagen et al., AtlantikSolar 81-hour solar-powered flight dataset, ETH Zurich, 2015: seven averages of the dawn of 15 July 2015, made by tools/measured_flights.py."
+      },
+      "terms": {
+        "summary": "Numbers with citation: points read from a published figure and averages of a log that ETH Zurich offers for non-commercial use. Neither the figure nor the log is included",
+        "notice": "docs/third-party-notices.md#measured-flights"
+      },
+      "quantities": [
+        {"name": "true airspeed", "unit": "m/s"},
+        {"name": "altitude", "unit": "m"},
+        {"name": "climb rate", "unit": "m/s"},
+        {"name": "battery voltage", "unit": "V"},
+        {"name": "battery power", "unit": "W"},
+        {"name": "standard deviation of the battery power", "unit": "W"}
+      ],
+      "workspaces": [
+        "Aerodynamics"
+      ],
+      "range": "One aircraft of 5.69 m span and 6.93 kg in level flight: 20 airspeeds of 7.41 to 13.50 m/s, each averaged over 200 s at an unpublished altitude taken as 578 m, and 7 of 7.91 to 9.66 m/s at 578 m, each averaged over 6 to 28 min. The four slowest of the 20 need more lift than the E387 data hold and are refused. The aircraft's own propeller and wing section have no published data, so the stand-ins' errors are in every result.",
+      "withheld": [
+        {
+          "condition": "Figure 13, 16 airspeeds of 7.8 to 13.5 m/s predicted from the aircraft's data and the stand-ins, nothing fitted",
+          "function": "aerostudio.measured_flights.errors",
+          "inputs": {
+            "flight": "atlantiksolar-curve",
+            "drag_from": "published"
+          },
+          "statistic": "flight_power_bias_percent",
+          "error": 17.8,
+          "unit": "%",
+          "precision": 0.1
+        },
+        {
+          "condition": "Figure 13, each of the 16 airspeeds withheld in turn",
+          "function": "aerostudio.measured_flights.errors",
+          "inputs": {
+            "flight": "atlantiksolar-curve",
+            "drag_from": "published"
+          },
+          "statistic": "flight_power_withheld_rmse_w",
+          "error": 2.61,
+          "unit": "W",
+          "precision": 0.01
+        },
+        {
+          "condition": "Dawn of the 81-hour flight, 7 airspeeds of 7.9 to 9.7 m/s predicted from the aircraft's data and the stand-ins, nothing fitted",
+          "function": "aerostudio.measured_flights.errors",
+          "inputs": {
+            "flight": "atlantiksolar-dawn",
+            "drag_from": "published"
+          },
+          "statistic": "flight_power_bias_percent",
+          "error": 13.7,
+          "unit": "%",
+          "precision": 0.1
+        },
+        {
+          "condition": "Dawn of the 81-hour flight, each of the 7 airspeeds withheld in turn",
+          "function": "aerostudio.measured_flights.errors",
+          "inputs": {
+            "flight": "atlantiksolar-dawn",
+            "drag_from": "published"
+          },
+          "statistic": "flight_power_withheld_rmse_w",
+          "error": 2.83,
+          "unit": "W",
+          "precision": 0.01
+        },
+        {
+          "condition": "Dawn of the 81-hour flight withheld entirely: predicted with the drag area fitted to Figure 13",
+          "function": "aerostudio.measured_flights.errors",
+          "inputs": {
+            "flight": "atlantiksolar-dawn",
+            "drag_from": "atlantiksolar-curve"
+          },
+          "statistic": "flight_power_bias_percent",
+          "error": 2.6,
+          "unit": "%",
+          "precision": 0.1
+        },
+        {
+          "condition": "Figure 13 withheld entirely: predicted with the drag area fitted to the dawn flight",
+          "function": "aerostudio.measured_flights.errors",
+          "inputs": {
+            "flight": "atlantiksolar-curve",
+            "drag_from": "atlantiksolar-dawn"
+          },
+          "statistic": "flight_power_bias_percent",
+          "error": -3.5,
+          "unit": "%",
+          "precision": 0.1
+        }
+      ]
+    },
+    {
+      "id": "uiuc-cam-11x10",
+      "title": "UIUC Aero-Naut CAM folding 11×10 propeller sweep",
+      "subject": "Aero-Naut CAM carbon folding 11×10 propeller, Volume 3 wind-tunnel run at 5,019 rpm",
+      "evidence": "measured",
+      "files": [
+        {"path": "aerostudio/data/measured_flights/ancf_11x10_0843od_5019.txt", "sha256": "cd13bedafc71209ebb0edb348c956123f79cffc1833b6b14212fdf1aa8bbe5c4", "role": "data"}
+      ],
+      "source": {
+        "urls": [
+          "https://m-selig.ae.illinois.edu/props/volume-3/propDB-volume-3.html",
+          "https://doi.org/10.2514/6.2020-2762"
+        ],
+        "citation": "UIUC Propeller Database, Vol. 3, wind-tunnel sweep at 5019 rpm; O.D. Dantsker, M. Caccamo, R.W. Deters and M.S. Selig, Performance Testing of Aero-Naut CAM Folding Propellers, AIAA Paper 2020-2762."
+      },
+      "terms": {
+        "summary": "Permission from the authors to distribute with UIUC Propeller Database citation",
+        "notice": "docs/third-party-notices.md#propeller-performance-data"
+      },
+      "quantities": [
+        {"name": "advance ratio J", "unit": "1"},
+        {"name": "thrust coefficient C_T", "unit": "1"},
+        {"name": "power coefficient C_P", "unit": "1"},
+        {"name": "efficiency eta", "unit": "1"}
+      ],
+      "workspaces": [
+        "Aerodynamics"
+      ],
+      "range": "J 0.440725–1.033763 at 5,019 rpm. Studio uses the coefficients at the 0.66 m diameter of AtlantikSolar's propeller and refuses an advance ratio outside the run. No extrapolation.",
+      "withheld": null,
+      "withheld_reason": "An input, not a model: it stands in for AtlantikSolar's unpublished propeller, and its error is part of the errors of atlantiksolar-flights."
+    },
+    {
+      "id": "skywalker-x8-flight",
+      "title": "Skywalker X8 flight with motor speed",
+      "subject": "NTNU's Skywalker X8 flying wing on 19 November 2024, 53 manoeuvres without ice, and the thrust and torque polynomials of its propeller",
+      "evidence": "measured",
+      "files": [
+        {"path": "aerostudio/data/measured_flights/skywalker-x8.csv", "sha256": "f32656cc11a2c31b2dbb468b86609b14390290aae8f5f5a41faf99207e0bd53e", "role": "data"},
+        {"path": "aerostudio/data/measured_flights/ntnu-cam-14x8.txt", "sha256": "35922be85bcaa34bf1c094d71781970ca6dd5998b8fab65957c0223182d71f97", "role": "data"}
+      ],
+      "source": {
+        "urls": [
+          "https://doi.org/10.18710/NNHVBP",
+          "https://doi.org/10.1007/s13272-025-00816-3",
+          "https://torarnj.folk.ntnu.no/sysid_paper_icuas.pdf"
+        ],
+        "citation": "B. Løw-Hansen, R. Hann and M. J. Lindner, Flight-Test System Identification of Leading-Edge Rime-Ice Effects on a Small Fixed-Wing UAV, DataverseNO, 2026, averaged over one second by tools/measured_flights.py. Motor: B. Løw-Hansen et al., CEAS Aeronautical Journal, 2025, Table 7. Drag: D. Reinhardt, K. Gryte and T. A. Johansen, ICUAS 2022, Table I."
+      },
+      "terms": {
+        "summary": "CC BY 4.0 in the data set's README, CC0 1.0 on its repository page; credited, with the changes stated",
+        "notice": "docs/third-party-notices.md#measured-flights"
+      },
+      "quantities": [
+        {"name": "elapsed time", "unit": "s"},
+        {"name": "true airspeed", "unit": "m/s"},
+        {"name": "altitude", "unit": "m"},
+        {"name": "roll angle", "unit": "deg"},
+        {"name": "battery voltage", "unit": "V"},
+        {"name": "battery current", "unit": "A"},
+        {"name": "motor speed", "unit": "rpm"},
+        {"name": "advance ratio J", "unit": "1"},
+        {"name": "thrust coefficient C T", "unit": "1"},
+        {"name": "power coefficient C P", "unit": "1"}
+      ],
+      "workspaces": [
+        "Aerodynamics"
+      ],
+      "range": "One aircraft of 2.1 m span and 3.73 kg near one airspeed: 1,134 one-second averages, with 65 steady, level windows of 10 s at 17.5 to 19.0 m/s, 116 to 121 m and 4,585 to 5,192 rpm. No airspeed can be withheld. The avionics power and the motor's no-load current are not published, so they are assumed. The propeller polynomials hold from J 0.41 to 0.83.",
+      "withheld": [
+        {
+          "condition": "17.9 m/s, 65 windows of 10 s: battery power from the drag measured in the wind tunnel, nothing fitted",
+          "function": "aerostudio.measured_flights.errors",
+          "inputs": {
+            "flight": "skywalker-x8",
+            "drag_from": "published"
+          },
+          "statistic": "flight_power_bias_percent",
+          "error": -25.8,
+          "unit": "%",
+          "precision": 0.1
+        },
+        {
+          "condition": "17.9 m/s, the same windows: battery power from the measured motor speed, without any drag",
+          "function": "aerostudio.measured_flights.errors",
+          "inputs": {
+            "flight": "skywalker-x8",
+            "drag_from": "published"
+          },
+          "statistic": "motor_speed_power_bias_percent",
+          "error": 6.6,
+          "unit": "%",
+          "precision": 0.1
+        }
+      ]
     }
   ]
 }

@@ -3,19 +3,24 @@
 The check finds the steady, level stretches of a flight log, averages the battery's measured voltage x current at each
 airspeed and compares it with the power that endurance.py predicts for the aircraft entered. It then fits the one
 aerodynamic input that the chain only assumes, the parasite drag area, and predicts each airspeed from a fit that
-leaves that airspeed out. Everything here is pure and deterministic.
+leaves that airspeed out. A table of steady points, averaged before Studio reads it, can take the log's place. Where the
+propeller's speed was measured too, the power that this speed asks for is predicted without the drag model, which tells
+an error of the drag from one of the propeller, motor and controller (roadmap item 6.5). Everything here is pure and
+deterministic.
 """
 
 import csv
+import hashlib
 import io
 import re
 from dataclasses import dataclass, fields, replace
-from math import isfinite, sqrt
+from math import inf, isfinite, pi, sqrt
 from numbers import Integral, Real
 
 import numpy as np
 
-from . import __version__, aero_lab as aero, endurance
+from . import __version__, aero_lab as aero, csv_import, endurance, measured_import
+from .measured_data import UNITS, convert
 
 CHECK_VERSION = 1          # increase when the results change for the same inputs
 MAX_GAP_S = 3.0            # samples further apart than this are not joined by interpolation
@@ -26,6 +31,8 @@ FIT_SLOPE_STEP_M2 = 1e-7   # the forward difference of the fit's slope
 FIT_TOLERANCE_M2 = 1e-9    # the fit has converged when its next step is shorter
 FIT_STEPS = 100
 CURVE_MARGIN_M_S, CURVE_STEP_M_S = 2.0, 0.25
+POINTS_VERSION = 1         # of read_points(): increase when it reads the same table differently
+MOST_POINTS = 40           # a longer table is more likely a log without its time column
 
 
 @dataclass(frozen=True)
@@ -85,6 +92,7 @@ class FlightLog:
     voltage_v: np.ndarray
     power_w: np.ndarray
     warnings: tuple[str, ...] = ()
+    speed_rpm: np.ndarray | None = None  # of the propeller; None: the log has no motor speed
 
     @property
     def duration_s(self):
@@ -93,13 +101,31 @@ class FlightLog:
 
 @dataclass(frozen=True)
 class Window:
-    """One steady window's means. The climb rate is that of the energy height, so it counts a change of speed."""
-    start_s: int
+    """One steady window's means, or one row of a table. The climb rate is that of the energy height, so it counts a
+    change of speed."""
+    start_s: int | None         # None: a row of a table
     airspeed_m_s: float
-    altitude_m: float
+    altitude_m: float | None    # None, in a table only: the altitude of the aircraft's inputs
     climb_m_s: float
-    voltage_v: float
+    voltage_v: float | None     # None, in a table only: no voltage limits the motor
     power_w: float
+    speed_rpm: float | None = None  # of the propeller; None: not measured throughout
+    count: int = 1                  # the windows that a table's row averages
+
+
+@dataclass(frozen=True)
+class PointTable:
+    """Steady points that were averaged before Studio reads them, one row each: a test report's table, or the points of
+    a published figure. It takes the place of a FlightLog."""
+    source_name: str
+    source_sha256: str
+    airspeed_choice: AirspeedChoice
+    signals: tuple[tuple[str, str, str], ...]  # (quantity, column name, kind) of each column used
+    windows: tuple[Window, ...]                # in order of airspeed
+    scatter_w: tuple[float | None, ...]        # the standard deviation that each row gives
+    warnings: tuple[str, ...] = ()
+    importer = "points"
+    importer_version = POINTS_VERSION
 
 
 @dataclass(frozen=True)
@@ -119,9 +145,18 @@ class SpeedPoint:
     withheld_drag_area_m2: float | None = None  # fitted without this point
     withheld_power_w: float | None = None       # predicted here from that fit
     withheld_refusal: str = ""                  # why there is no withheld prediction
+    speed_rpm: float | None = None              # the propeller's measured speed
+    speed_power_w: float | None = None          # battery power predicted from that speed, without the drag model
+    speed_thrust_n: float | None = None         # the propellers' thrust at that speed
+    needed_thrust_n: float | None = None        # the thrust that the drag model asks for, at the drag area entered
+    speed_refusal: str = ""                     # why the measured speed gives no power
 
     def _error(self, power_w):
         return None if power_w is None else power_w - self.measured_power_w
+
+    @property
+    def count(self):
+        return sum(window.count for window in self.windows)
 
     @property
     def error_w(self):
@@ -140,6 +175,10 @@ class SpeedPoint:
         return self._error(self.withheld_power_w)
 
     @property
+    def speed_error_w(self):
+        return self._error(self.speed_power_w)
+
+    @property
     def level_power_w(self):
         """The measured power minus the climb allowance, to set beside a level-flight curve."""
         return None if self.climb_allowance_w is None else self.measured_power_w - self.climb_allowance_w
@@ -148,7 +187,7 @@ class SpeedPoint:
 @dataclass(frozen=True)
 class PowerCheck:
     """The comparison. Each statistic is None when its count of speed points is 0."""
-    log: FlightLog
+    log: FlightLog | PointTable
     case: endurance.EnduranceCase
     settings: Settings
     points: tuple[SpeedPoint, ...]  # in order of airspeed
@@ -162,6 +201,9 @@ class PowerCheck:
     withheld_rmse_w: float | None
     withheld_count: int
     warnings: tuple[str, ...]
+    speed_bias_w: float | None = None  # mean of predicted from the measured propeller speed minus measured
+    speed_rmse_w: float | None = None
+    speed_count: int = 0
 
 
 # Reading the log
@@ -175,13 +217,15 @@ def _contains(name, *words):
     return any(word in name.casefold() for word in words)
 
 
+def _says_true(name):
+    words = re.findall(r"[a-z]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).casefold())
+    return "true" in words or "tas" in words
+
+
 def airspeed_choices(dataset) -> tuple[AirspeedChoice, ...]:
     """The log's airspeeds, the default first: measured before estimated, then true before indicated."""
-    choices = []
-    for signal in dataset.signals:
-        if signal.unit == "m/s" and signal.kind != "commanded" and _contains(signal.name, "airspeed"):
-            words = re.findall(r"[a-z]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", signal.name).casefold())
-            choices.append(AirspeedChoice(signal.name, signal.kind, "true" in words or "tas" in words))
+    choices = [AirspeedChoice(signal.name, signal.kind, _says_true(signal.name)) for signal in dataset.signals
+               if signal.unit == "m/s" and signal.kind != "commanded" and _contains(signal.name, "airspeed")]
     return tuple(sorted(choices, key=lambda choice: (choice.kind != "measured", not choice.true)))
 
 
@@ -200,6 +244,22 @@ def _find(dataset, quantity, unit, name, header, preferred, named=""):
         raise ValueError(f"{dataset.source_name} has {len(found)} signals that could be the {quantity}: "
                          f"{', '.join(signal.name for signal in found)}. Name only one of them like {header!r}.")
     return best[0]
+
+
+def _motor_speed(dataset):
+    """(the signal of the propeller's speed or None, a warning when the log has several). The speed is optional, so a
+    log without one is not warned about. A speed that stays at zero is that of a motor that never ran."""
+    found = [signal for signal in dataset.signals
+             if signal.unit == "rpm" and signal.kind == "measured" and any(signal.values)]
+    best = [signal for signal in found if signal.name == "motor_speed_rpm"] or (
+        found if len(found) < 2 else [signal for signal in found if _contains(signal.name, "motor", "propeller")])
+    names = ", ".join(signal.name for signal in found)
+    if len(found) < 2:
+        return found[0] if found else None, ""
+    if len(best) == 1:
+        return best[0], f"The log has {len(found)} motor speeds ({names}). The check uses {best[0].name} for every motor."
+    return None, (f"The log has {len(found)} signals that could be the propeller's speed ({names}), so none is used. "
+                  f"Name only one of them like 'Motor speed (rpm)'.")
 
 
 def _samples(signal):
@@ -292,6 +352,10 @@ def read_log(dataset, airspeed=None) -> FlightLog:
         found = f"more than one roll signal ({', '.join(s.name for s in rolls)})" if rolls else "no roll signal"
         warnings.append(f"The log has {found}, so turns are not excluded. A turn needs more power than level flight.")
 
+    motor, ambiguous = _motor_speed(dataset)
+    if ambiguous:
+        warnings.append(ambiguous)
+
     first = max(signal.times_s[0] for signal in used.values())
     last = min(signal.times_s[-1] for signal in used.values())
     start_s = int(np.ceil(first))
@@ -311,9 +375,158 @@ def read_log(dataset, airspeed=None) -> FlightLog:
         warnings.append(f"The logged altitude is above {ATMOSPHERE_TOP_M:,} m for {high:,} s of {count:,} s. The "
                         f"standard atmosphere model ends there, so the indicated airspeed has no true airspeed and "
                         f"those seconds are left out. Check that the altitude is in metres.")
+    turning = None
+    if motor is not None:  # not in `used`: a shorter recording of it leaves the windows searched as they were
+        used["motor speed"], turning = motor, one_second_cells(*_samples(motor), start_s, count)
     return FlightLog(dataset.source_name, dataset.source_sha256, dataset.importer, dataset.importer_version, choice,
                      tuple((what, signal.name, signal.kind) for what, signal in used.items()), start_s, speed,
-                     cells["altitude"], cells.get("roll"), cells["battery voltage"], power, tuple(warnings))
+                     cells["altitude"], cells.get("roll"), cells["battery voltage"], power, tuple(warnings), turning)
+
+
+# Reading a table of steady points
+
+# quantity: its unit, the words of which a column's name must hold one, and those of which it must hold another to name
+# the quantity whatever its unit. The battery's columns must say that they are the battery's, because a test report may
+# also give the power, voltage or current of the motor.
+POINT_COLUMNS = {
+    "airspeed": ("m/s", ("airspeed", "tas"), ()),
+    "battery power": ("W", ("battery", "pack"), ("power",)),
+    "battery voltage": ("V", ("battery", "pack"), ("voltage",)),
+    "battery current": ("A", ("battery", "pack"), ("current",)),
+    "altitude": ("m", ("altitude",), ()),
+    "climb": ("m/s", ("climb",), ()),
+    "motor speed": ("rpm", ("motor", "propeller"), ("speed", "rpm")),
+    "standard deviation": ("W", ("deviation",), ("power",)),
+}
+SIGNED = ("altitude", "climb")  # the other quantities are positive, and a standard deviation can be zero
+CLOCK_WORDS = ("time", "clock", "epoch", "second")
+
+
+def _point_columns(header, name):
+    """{quantity: (column index, signal name, unit)} of a table's header, or a ValueError that says what it lacks. A
+    column whose name says that it was commanded, estimated or calculated is not read."""
+    named = [(index, *measured_import.column_unit(cell)) for index, cell in enumerate(header)
+             if measured_import.column_unit(cell)]
+    columns = {}
+
+    def speaks_of(quantity, column):
+        return (_contains(column, *POINT_COLUMNS[quantity][1])
+                and _contains(column, "deviation") == (quantity == "standard deviation")
+                and measured_import.column_kind(column) == "measured")
+
+    for quantity, (canonical, _, _) in POINT_COLUMNS.items():
+        found = [column for column in named if UNITS[column[2]][0] == canonical and speaks_of(quantity, column[1])]
+        if quantity == "airspeed":  # an indicated airspeed beside the true one is no second choice
+            found = [column for column in found if _says_true(column[1])] or found
+        if len(found) > 1:
+            raise ValueError(f"{name} has {len(found)} columns that could be the {quantity}: "
+                             f"{', '.join(repr(header[index]) for index, *_ in found)}. Keep only one of them.")
+        if found:
+            columns[quantity] = found[0]
+    if "airspeed" not in columns or not ("battery power" in columns or
+                                         {"battery voltage", "battery current"} <= columns.keys()):
+        raise ValueError(f"{name} is neither a log nor a table of steady points. A log needs a time column such as "
+                         f"'Time (s)'. A table has no time column: each row is one airspeed, with 'True airspeed (m/s)' "
+                         f"and either 'Battery power (W)' or both 'Battery voltage (V)' and 'Battery current (A)'.")
+    if not _says_true(columns["airspeed"][1]):
+        raise ValueError(f"{name} does not say that {columns['airspeed'][1]!r} is the true airspeed. Convert an "
+                         f"indicated airspeed with the air density of the test, then name the column "
+                         f"'True airspeed (m/s)'.")
+    # Passed over without a word, a climb in ft/min would leave the thrust wrong.
+    for quantity, (canonical, _, others) in POINT_COLUMNS.items():
+        for cell in header if quantity not in columns else ():
+            if speaks_of(quantity, cell) and (not others or _contains(cell, *others)):
+                raise ValueError(f"{name}: {cell!r} gives the {quantity} without a unit that Studio can convert to "
+                                 f"{canonical}. Write it as '{quantity.capitalize()} ({canonical})', or leave the "
+                                 f"column out.")
+    return columns
+
+
+def read_points(raw: bytes, name: str) -> PointTable:
+    """A table of steady points: no time column, one row per airspeed, and a unit in every header that is used.
+
+    It needs the true airspeed and the battery's power, or its voltage and current. The altitude, climb rate, voltage,
+    motor speed, standard deviation of the power and number of windows behind a row are optional, and so is each of
+    their cells. A log whose time column read_csv() does not know is refused: its rows are no averages.
+    """
+    text = csv_import.decode(raw, name)
+
+    def accepts(names):  # with the wrong delimiter the whole row is one cell
+        return sum(measured_import.column_unit(cell) is not None for cell in names) > 1
+
+    reader, delimiter, header = csv_import.read_header(text, accepts)
+    columns = _point_columns(header, name)  # refuses a header without two columns that have a unit
+    counted = next((i for i, cell in enumerate(header) if cell.strip().casefold() == "windows"), None)
+    decimal_comma = csv_import.uses_decimal_comma(
+        delimiter, csv_import.read_header(text, accepts)[0], [(header[i], i) for i, *_ in columns.values()], name)
+
+    def finite(cell, unit=None):
+        """The cell's number in the canonical unit, or None."""
+        try:
+            number = csv_import.reading(cell, decimal_comma) if csv_import.NUMBER.fullmatch(cell) else None
+            number = convert(number, unit) if unit and number is not None else number
+        except (ValueError, OverflowError):  # such as 1,000 in a file with decimal points
+            return None
+        return number if number is not None and isfinite(number) else None
+
+    def value(row, index, unit, line):
+        cell = row[index].strip() if index < len(row) else ""
+        number = finite(cell, unit)
+        if cell and number is None:
+            raise ValueError(f"{name}, CSV line {line}: {header[index]!r} is {cell!r}, which is not a finite number.")
+        return number
+
+    clocks = [index for index, cell in enumerate(header) if _contains(cell, *CLOCK_WORDS) or
+              (unit := measured_import.column_unit(cell)) and UNITS[unit[1]][0] == "s"]
+    found, stamps = [], []
+    try:
+        for row in reader:
+            if not any(cell.strip() for cell in row):
+                continue
+            line = reader.line_num
+            if len(found) == MOST_POINTS:
+                raise ValueError(f"{name} has more than {MOST_POINTS} rows, the most that a table of steady points can "
+                                 f"have, one for each airspeed. If this is a log, give it a time column such as "
+                                 f"'Time (s)'.")
+            if any(cell.strip() for cell in row[len(header):]):
+                raise ValueError(f"{name}, CSV line {line} has more fields than its header row.")
+            stamps.append([finite(row[index].strip()) if index < len(row) else None for index in clocks])
+            at = {quantity: value(row, index, unit, line) for quantity, (index, _, unit) in columns.items()}
+            for quantity, number in at.items():
+                if number is None or quantity in SIGNED or number > 0 or number == 0 and quantity == "standard deviation":
+                    continue
+                raise ValueError(f"{name}, CSV line {line}: the {quantity} must be positive, not {number:g} "
+                                 f"{POINT_COLUMNS[quantity][0]}.")
+            power = at.get("battery power")
+            if power is None and None not in (volts := at.get("battery voltage"), amps := at.get("battery current")):
+                power = volts * amps
+            for quantity, needed in (("airspeed", at["airspeed"]), ("battery power", power)):
+                if needed is None:
+                    raise ValueError(f"{name}, CSV line {line} has no {quantity}.")
+            windows = None if counted is None else value(row, counted, None, line)
+            if windows is not None and (windows < 1 or windows != int(windows)):
+                raise ValueError(f"{name}, CSV line {line}: the number of windows must be a whole number from 1, not "
+                                 f"{windows:g}.")
+            found.append((Window(None, at["airspeed"], at.get("altitude"), at.get("climb") or 0.0,
+                                 at.get("battery voltage"), power, at.get("motor speed"), int(windows or 1)),
+                          at.get("standard deviation")))
+    except csv.Error as error:
+        raise ValueError(f"{name}, CSV line {reader.line_num} could not be read: {error}.") from None
+    if not found:
+        raise ValueError(f"{name} has no row below its header.")
+    for index, times in zip(clocks, zip(*stamps)):
+        if len(times) > 3 and None not in times and all(a < b for a, b in zip(times, times[1:])):
+            raise ValueError(f"{name}: {header[index]!r} rises from row to row, as the clock of a log does. If this is "
+                             f"a log, name that column 'Time (s)'. If each row is the average of one airspeed, leave "
+                             f"the column out.")
+    found.sort(key=lambda row: row[0].airspeed_m_s)
+    windows, scatter = zip(*found)
+    warnings = ["The table holds averages, so Studio cannot check that each row was steady, level flight."]
+    if any(window.voltage_v is None for window in windows):
+        warnings.append("The table does not give every battery voltage, so no voltage limits the motor there.")
+    return PointTable(name, hashlib.sha256(raw).hexdigest(), AirspeedChoice(columns["airspeed"][1], "measured", True),
+                      tuple((quantity, text, "measured") for quantity, (_, text, _) in columns.items()), windows,
+                      scatter, tuple(warnings))
 
 
 # Steady windows and speed points
@@ -359,8 +572,9 @@ def _scan(log, settings):
     while at < len(steady):
         k = int(steady[at])
         climb = rise[k] + mean_speed[k] * (speed[k] @ weights) / aero.G
+        turning = np.nan if log.speed_rpm is None else float(log.speed_rpm[k:k + n].mean())
         found.append(Window(log.start_s + k, float(mean_speed[k]), float(altitude[k].mean()), float(climb),
-                            float(voltage[k].mean()), float(mean_power[k])))
+                            float(voltage[k].mean()), float(mean_power[k]), turning if turning > 0 else None))
         at = int(np.searchsorted(steady, k + n))
     return tuple(found), excluded
 
@@ -389,7 +603,18 @@ def speed_groups(windows, band_m_s) -> list[tuple[Window, ...]]:
 def _point(windows):
     means = (float(np.mean([getattr(window, name) for window in windows]))
              for name in ("airspeed_m_s", "altitude_m", "climb_m_s", "voltage_v", "power_w"))
-    return SpeedPoint(windows, *means)
+    turning = [window.speed_rpm for window in windows]
+    return SpeedPoint(windows, *means, speed_rpm=None if None in turning else float(np.mean(turning)))
+
+
+def _table_points(table, case):
+    """A table's rows as speed points, each on its own however near the next airspeed is."""
+    points = []
+    for window, scatter in zip(table.windows, table.scatter_w):
+        window = replace(window, altitude_m=case.wing.altitude_m if window.altitude_m is None else window.altitude_m,
+                         voltage_v=inf if window.voltage_v is None else window.voltage_v)
+        points.append(replace(_point((window,)), scatter_w=scatter))
+    return points
 
 
 # Predicted power
@@ -405,32 +630,72 @@ class _Condition:
     density_kg_m3: float
 
 
-def _condition(case, airspeed_m_s, altitude_m, climb_m_s, voltage_v):
+def _model_altitude(altitude_m):
+    """The altitude (m) for the standard atmosphere: one below 0 m counts as 0 m, and one above its top is refused."""
     if altitude_m > ATMOSPHERE_TOP_M:
         raise endurance.Refused(f"The logged altitude, {altitude_m:,.0f} m, is above the {ATMOSPHERE_TOP_M:,} m that "
                                 f"the standard atmosphere model covers.", outside=True)
-    wing = replace(case.wing, altitude_m=max(0.0, altitude_m))
+    return max(0.0, altitude_m)
+
+
+def _condition(case, airspeed_m_s, altitude_m, climb_m_s, voltage_v):
+    wing = replace(case.wing, altitude_m=_model_altitude(altitude_m))
     solved = endurance.drag(wing, airspeed_m_s, 0.0, case.section_polar, case.aircraft_polar)
     return _Condition(airspeed_m_s, climb_m_s, voltage_v, solved.total_drag_n, solved.q_pa, solved.density_kg_m3)
 
 
+def _thrust(case, at, drag_area_m2):
+    """The thrust (N) that the drag and the climb ask for."""
+    return (at.wing_drag_n + at.q_pa * drag_area_m2
+            + case.wing.mass_kg * aero.G * at.climb_m_s / at.airspeed_m_s)
+
+
 def _power(case, at, drag_area_m2, avionics_power_w):
     """Battery power (W) at a solved condition: the chain's propeller, motor and controller, then the avionics."""
-    drag_n = at.wing_drag_n + at.q_pa * drag_area_m2
-    thrust_n = drag_n + case.wing.mass_kg * aero.G * at.climb_m_s / at.airspeed_m_s
+    thrust_n = _thrust(case, at, drag_area_m2)
     if thrust_n <= 0:
+        drag_n = at.wing_drag_n + at.q_pa * drag_area_m2
         raise endurance.Refused(f"At {at.airspeed_m_s:.1f} m/s a sink of {-at.climb_m_s:.2f} m/s balances more than "
                                 f"the {drag_n:.2f} N of drag, so the propeller gives no thrust ({thrust_n:.2f} N). "
                                 f"The chain has no windmilling propeller.")
     point = endurance.propeller_share(case, thrust_n, at.airspeed_m_s, at.density_kg_m3)
-    motor = endurance.motor_point(point.torque_n_m, point.speed_rpm, *endurance.motor_constants(case))
-    if motor.voltage_v > at.voltage_v:
-        raise endurance.Refused(f"At {at.airspeed_m_s:.1f} m/s the motor needs {motor.voltage_v:.2f} V, more than the "
-                                f"{at.voltage_v:.2f} V that the flight's battery held on average. Check the propeller "
+    return _electrical(case, at.airspeed_m_s, at.voltage_v, point.torque_n_m, point.speed_rpm, avionics_power_w)
+
+
+def _electrical(case, airspeed_m_s, voltage_v, torque_n_m, speed_rpm, avionics_power_w):
+    """Battery power (W) of the case's motors, each with this torque and speed, through their controllers."""
+    motor = endurance.motor_point(torque_n_m, speed_rpm, *endurance.motor_constants(case))
+    if motor.voltage_v > voltage_v:
+        raise endurance.Refused(f"At {airspeed_m_s:.1f} m/s the motor needs {motor.voltage_v:.2f} V, more than the "
+                                f"{voltage_v:.2f} V that the flight's battery held on average. Check the propeller "
                                 f"and the motor's Kv.")
     controller = endurance.controller_point(motor.voltage_v, motor.input_power_w,
-                                            endurance.controller_efficiency(case), at.voltage_v)
+                                            endurance.controller_efficiency(case), voltage_v)
     return case.motors * controller.input_power_w + avionics_power_w
+
+
+def power_from_speed(case, airspeed_m_s, altitude_m, voltage_v, speed_rpm, avionics_power_w=0.0):
+    """(battery power W, thrust N of all the propellers) at a measured propeller speed, or endurance.Refused.
+
+    The advance ratio J = V / (n D) gives C_T and C_P inside the propeller's data, and the torque goes through the
+    chain's motor and controller. No drag takes part, so an error here is one of the propeller, motor or controller.
+    """
+    propeller = endurance.GENERIC_PROPELLER if case.propeller is None else case.propeller
+    diameter, n = case.propeller_diameter_m, speed_rpm / 60
+    density = aero.atmosphere(_model_altitude(altitude_m)).density_kg_m3
+    if isinstance(propeller, endurance.ApcPropeller):
+        knots, coefficients = propeller.bracket(airspeed_m_s, diameter)
+    else:
+        knots, coefficients = sorted(propeller.knots()), propeller.coefficients
+    ratio = airspeed_m_s / (n * diameter)
+    if not knots[0] <= ratio <= knots[-1]:
+        raise endurance.Refused(f"At {airspeed_m_s:.1f} m/s the measured {speed_rpm:,.0f} rpm gives the propeller an "
+                                f"advance ratio of J {ratio:.2f}, outside its data's {knots[0]:.2f} to "
+                                f"{knots[-1]:.2f}. The data are not extrapolated.", outside=True)
+    thrust, power = coefficients(ratio)
+    torque = density * n**2 * diameter**5 * power / (2 * pi)
+    return (_electrical(case, airspeed_m_s, voltage_v, torque, speed_rpm, avionics_power_w),
+            case.motors * density * n**2 * diameter**4 * thrust)
 
 
 def battery_power_w(case, airspeed_m_s, altitude_m, climb_m_s, voltage_v, drag_area_m2, avionics_power_w=0.0) -> float:
@@ -460,14 +725,21 @@ def _predict(case, point, avionics_power_w):
                                         window.climb_m_s, window.voltage_v, area, avionics_power_w))
               for window in point.windows]
     differences = [measured - predicted for measured, predicted in powers if predicted is not None]
-    scatter = float(np.std(differences, ddof=1)) if len(differences) > 1 else None
+    scatter = float(np.std(differences, ddof=1)) if len(differences) > 1 else point.scatter_w
+    if point.speed_rpm is not None:
+        try:
+            power, thrust = power_from_speed(case, point.airspeed_m_s, point.altitude_m, point.voltage_v,
+                                             point.speed_rpm, avionics_power_w)
+            point = replace(point, speed_power_w=power, speed_thrust_n=thrust)
+        except endurance.Refused as exc:
+            point = replace(point, speed_refusal=str(exc))
     try:
         at = _condition(case, point.airspeed_m_s, point.altitude_m, point.climb_m_s, point.voltage_v)
         power = _power(case, at, area, avionics_power_w)
     except endurance.Refused as exc:
         return replace(point, refusal=str(exc), scatter_w=scatter), None
     level = _or_none(_power, case, replace(at, climb_m_s=0.0), area, avionics_power_w)
-    return replace(point, predicted_power_w=power, scatter_w=scatter,
+    return replace(point, predicted_power_w=power, scatter_w=scatter, needed_thrust_n=_thrust(case, at, area),
                    climb_allowance_w=None if level is None else power - level), at
 
 
@@ -539,12 +811,8 @@ def _withhold(case, points, conditions, avionics_power_w):
     return results
 
 
-def check(log: FlightLog, case: endurance.EnduranceCase, settings: Settings = Settings()) -> PowerCheck:
-    """Measured against predicted battery power at each airspeed flown, the fitted drag area and its withheld errors.
-
-    Errors are predicted minus measured. A point that endurance.py refuses keeps the reason and is left out of the
-    statistics and the fit. A log without a steady window, or an invalid input of the case, is a ValueError.
-    """
+def _log_points(log, settings):
+    """The speed points of a log's steady windows, or a ValueError that says why it has none."""
     windows, excluded = _scan(log, settings)
     if not windows:
         limit, count = max(excluded.items(), key=lambda item: item[1])
@@ -553,8 +821,19 @@ def check(log: FlightLog, case: endurance.EnduranceCase, settings: Settings = Se
                   "Choose a shorter window or another limit, or fly longer level stretches at a constant airspeed.")
         raise ValueError(f"No steady window of {settings.window_s} s was found in the {log.duration_s:,} s searched. "
                          f"Most windows were excluded by {limit}: {count:,} of {total:,}. {advice}")
+    return [_point(group) for group in speed_groups(windows, settings.airspeed_band_m_s)]
+
+
+def check(log: FlightLog | PointTable, case: endurance.EnduranceCase, settings: Settings = Settings()) -> PowerCheck:
+    """Measured against predicted battery power at each airspeed flown, the fitted drag area and its withheld errors.
+
+    Errors are predicted minus measured. A point that endurance.py refuses keeps the reason and is left out of the
+    statistics and the fit. A log without a steady window, or an invalid input of the case, is a ValueError. Of the
+    settings, a table of points uses only the avionics power: its rows were averaged before Studio read them.
+    """
     avionics = settings.avionics_power_w
-    results = [_predict(case, _point(group), avionics) for group in speed_groups(windows, settings.airspeed_band_m_s)]
+    flown = _table_points(log, case) if isinstance(log, PointTable) else _log_points(log, settings)
+    results = [_predict(case, point, avionics) for point in flown]
     points = [point for point, at in results if at is not None]
     conditions = [at for _, at in results if at is not None]
     refused = [point for point, at in results if at is None]
@@ -566,6 +845,9 @@ def check(log: FlightLog, case: endurance.EnduranceCase, settings: Settings = Se
         points = [replace(point, fitted_power_w=_power(case, at, area, avionics))
                   for point, at in zip(points, conditions)]
     warnings = list(log.warnings)
+    if isinstance(log, PointTable) and any(window.altitude_m is None for window in log.windows):
+        warnings.append(f"The table does not give every altitude. The check uses {case.wing.altitude_m:,.0f} m there, the "
+                        f"altitude of the aircraft's inputs.")
     if len(points) > 1:
         points = _withhold(case, points, conditions, avionics)
     elif points:
@@ -575,9 +857,11 @@ def check(log: FlightLog, case: endurance.EnduranceCase, settings: Settings = Se
         warnings.append("The avionics power is 0 W, so the power of the autopilot and the payload counts as drag.")
     fitted = [point.fitted_error_w for point in points if point.fitted_power_w is not None]
     withheld = [point.withheld_error_w for point in points if point.withheld_power_w is not None]
+    turned = [point.speed_error_w for point in points + refused if point.speed_power_w is not None]
     return PowerCheck(log, case, settings, tuple(sorted(points + refused, key=lambda point: point.airspeed_m_s)),
                       sum(errors) / len(errors) if errors else None, _rmse(errors), len(errors), area, fit_refusal,
-                      _rmse(fitted), len(fitted), _rmse(withheld), len(withheld), tuple(warnings))
+                      _rmse(fitted), len(fitted), _rmse(withheld), len(withheld), tuple(warnings),
+                      sum(turned) / len(turned) if turned else None, _rmse(turned), len(turned))
 
 
 def power_curve(result: PowerCheck, drag_area_m2: float) -> tuple[tuple[float, float | None], ...]:
@@ -598,18 +882,23 @@ def check_csv(result: PowerCheck) -> str:
     wing, polar, fit = case.wing, case.section_polar, case.motor_fit
     propeller = endurance.GENERIC_PROPELLER if case.propeller is None else case.propeller
     kv, no_load, resistance = endurance.motor_constants(case)
+    settings = {field.name: getattr(result.settings, field.name) for field in fields(Settings)}
+    if isinstance(log, PointTable):  # no window was searched for
+        settings = {name: value if name == "avionics_power_w" else None for name, value in settings.items()}
     conditions = {
         "entered_drag_area_m2": case.parasite_drag_area_m2, "fitted_drag_area_m2": result.fitted_drag_area_m2,
         "fit_refusal": result.fit_refusal, "bias_w": result.bias_w, "rmse_w": result.rmse_w,
         "rmse_count": result.count, "fitted_rmse_w": result.fitted_rmse_w, "fitted_rmse_count": result.fitted_count,
         "withheld_rmse_w": result.withheld_rmse_w, "withheld_rmse_count": result.withheld_count,
-        **{field.name: getattr(result.settings, field.name) for field in fields(Settings)},
+        "power_from_speed_bias_w": result.speed_bias_w, "power_from_speed_rmse_w": result.speed_rmse_w,
+        "power_from_speed_rmse_count": result.speed_count,
+        **settings,
         "log_file": log.source_name, "log_sha256": log.source_sha256, "log_importer": log.importer,
         "log_importer_version": log.importer_version,
         "airspeed_reference": "true" if log.airspeed_choice.true else "indicated",
     }
     used = {what: (name, kind) for what, name, kind in log.signals}
-    for what in ("airspeed", "altitude", "battery voltage", "battery current", "roll"):
+    for what in ("airspeed", "altitude", "battery voltage", "battery current", "roll", "motor speed"):
         column = what.replace(" ", "_") + "_signal"
         conditions[column], conditions[column + "_kind"] = used.get(what, ("", ""))
     conditions |= {
@@ -628,14 +917,19 @@ def check_csv(result: PowerCheck) -> str:
     }
     conditions = {**endurance.with_aircraft_polar(conditions, case.aircraft_polar), "motors_count": case.motors}
     rows = [{
-        "airspeed_m_s": point.airspeed_m_s, "windows_count": len(point.windows),
-        "window_starts_s": ";".join(str(window.start_s) for window in point.windows), "altitude_m": point.altitude_m,
-        "climb_m_s": point.climb_m_s, "battery_voltage_v": point.voltage_v, "measured_power_w": point.measured_power_w,
+        "airspeed_m_s": point.airspeed_m_s, "windows_count": point.count,
+        "window_starts_s": ";".join(str(window.start_s) for window in point.windows if window.start_s is not None),
+        "altitude_m": point.altitude_m, "climb_m_s": point.climb_m_s,
+        "battery_voltage_v": point.voltage_v if isfinite(point.voltage_v) else None,
+        "measured_power_w": point.measured_power_w,
         "scatter_w": point.scatter_w, "climb_allowance_w": point.climb_allowance_w,
         "predicted_power_w": point.predicted_power_w, "error_w": point.error_w, "error_pct": point.error_pct,
         "refusal": point.refusal, "fitted_power_w": point.fitted_power_w,
         "withheld_drag_area_m2": point.withheld_drag_area_m2, "withheld_power_w": point.withheld_power_w,
-        "withheld_error_w": point.withheld_error_w, "withheld_refusal": point.withheld_refusal, **conditions,
+        "withheld_error_w": point.withheld_error_w, "withheld_refusal": point.withheld_refusal,
+        "motor_speed_rpm": point.speed_rpm, "power_from_speed_w": point.speed_power_w,
+        "power_from_speed_error_w": point.speed_error_w, "thrust_from_speed_n": point.speed_thrust_n,
+        "thrust_needed_n": point.needed_thrust_n, "motor_speed_refusal": point.speed_refusal, **conditions,
     } for point in result.points]
     buffer = io.StringIO(newline="")
     writer = csv.DictWriter(buffer, list(rows[0]))

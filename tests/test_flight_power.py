@@ -291,10 +291,13 @@ class SignalTests(unittest.TestCase):
         speeds = [14.0 + 0.5 * (t % 2) for t in seconds]
         volts, amps = [16.0 - t / 64 for t in seconds], [5.0 + t / 32 for t in seconds]  # exact in single precision
         factor = sqrt(atmosphere(0).density_kg_m3 / atmosphere(102.5).density_kg_m3)
-        dataflash_log = dataflash(10, 11, 12, 13) + b"".join(
+        dataflash_log = dataflash(10, 11, 12, 13, 17) + b"".join(
             gps(t * 1_000_000, 0, 3, 45.0, 10.0) + bat(t * 1_000_000, u, i, 50)
             + df(12, "QccccCC", t * 1_000_000, 0, 400, 0, 0, 9000, 9000)
-            + df(13, "QBff", t * 1_000_000, 0, v, 120.0) for t, v, u, i in zip(seconds, speeds, volts, amps))
+            + df(13, "QBff", t * 1_000_000, 0, v, 120.0)
+            + df(17, "QBffffcfcf", t * 1_000_000, 0, 5000.0 + t, 0, 0, 0, 0, 0, 0, 0)
+            + df(17, "QBffffcfcf", t * 1_000_000, 1, 0, 0, 0, 0, 0, 0, 0, 0)  # a second motor that never runs
+            for t, v, u, i in zip(seconds, speeds, volts, amps))
         ulog_log = ulog(
             flags(),
             fmt("vehicle_gps_position:uint64_t timestamp;int32_t lat;int32_t lon;int32_t alt;uint8_t fix_type;"),
@@ -322,6 +325,8 @@ class SignalTests(unittest.TestCase):
             np.testing.assert_allclose(log.power_w, np.multiply(volts, amps)[:41], rtol=1e-12)
             np.testing.assert_allclose(log.roll_deg, 4.0, atol=1e-5)
             self.assertEqual(len(steady_windows(log)), 2)
+        self.assertEqual(read_log(logs[0]).speed_rpm.tolist(), [5000.0 + t for t in range(1, 42)])
+        self.assertIsNone(read_log(logs[1]).speed_rpm)  # the PX4 reader takes no motor speed
         estimated = read_log(logs[1], "true_airspeed_estimate_m_s")
         np.testing.assert_allclose(estimated.airspeed_m_s, np.array(speeds[:41]) + 1, rtol=1e-12)
         self.assertEqual(len(estimated.warnings), 1)
@@ -644,6 +649,236 @@ class CheckTests(unittest.TestCase):
         self.assertIsNone(fp.power_curve(check(flown_at((9.0,)), CASE), 0.006)[0][1])
 
 
+def table(text, case=CASE, settings=Settings(), name="points.csv"):
+    """The table's points compared with the case."""
+    return check(fp.read_points(text.encode("utf-8"), name), case, settings)
+
+
+class PointTableTests(unittest.TestCase):
+    def refusal(self, *lines):
+        with self.assertRaises(ValueError) as caught:
+            fp.read_points("\n".join(lines).encode("utf-8"), "points.csv")
+        return str(caught.exception)
+
+    def test_each_row_is_a_point_of_its_own_with_the_power_the_chain_gives(self):
+        speeds = (18.0, 15.0, 15.1)  # two nearer than any airspeed band, and not in order
+        rows = [f"{v},{true_power_w(v, 120.0):.6f},120,0,{n}" for v, n in zip(speeds, (4, 1, 7))]
+        result = table("\n".join(["True airspeed (m/s),Battery power (W),Altitude (m),Climb (m/s),Windows", *rows]),
+                       replace(CASE, parasite_drag_area_m2=TRUE_AREA_M2), Settings(avionics_power_w=TRUE_AVIONICS_W))
+        self.assertEqual([(p.airspeed_m_s, p.count) for p in result.points], [(15.0, 1), (15.1, 7), (18.0, 4)])
+        for point in result.points:
+            self.assertAlmostEqual(point.error_w, 0.0, places=5)
+            self.assertIsNone(point.scatter_w)
+        self.assertLess(result.withheld_rmse_w, 1e-5)
+        self.assertEqual(result.warnings, (
+            "The table holds averages, so Studio cannot check that each row was steady, level flight.",
+            "The table does not give every battery voltage, so no voltage limits the motor there."))
+
+    def test_units_separators_and_decimal_commas_are_read_as_in_a_log(self):
+        plain = fp.read_points(b"True airspeed (m/s),Battery power (W)\n15,100\n20,150.5\n", "a.csv")
+        for text in ("Battery power (kW);TAS (km/h)\n0,1505;72\n0,1;54\n",
+                     "\ufeffNotes\tBattery power (W)\tTrue airspeed (m/s)\nlow\t100\t15\n\n\t150,5\t20\n"):
+            with self.subTest(text):
+                found = fp.read_points(text.encode("utf-8"), "b.csv")
+                self.assertEqual([(w.airspeed_m_s, w.power_w) for w in found.windows],
+                                 [(w.airspeed_m_s, w.power_w) for w in plain.windows])
+        self.assertEqual(plain.signals, (("airspeed", "True airspeed", "measured"),
+                                         ("battery power", "Battery power", "measured")))
+        self.assertEqual((plain.importer, plain.importer_version, len(plain.source_sha256)), ("points", 1, 64))
+
+    def test_voltage_times_current_stands_in_for_the_power_and_limits_the_motor(self):
+        text = ("True airspeed (m/s),Battery voltage (V),Battery current (A),Altitude (m),Standard deviation (W)\n"
+                "15,16,6,120,2.5\n18,5,20,120,0\n")
+        result = table(text)
+        low, high = result.points
+        self.assertEqual((low.measured_power_w, low.scatter_w, high.scatter_w), (96.0, 2.5, 0.0))
+        self.assertAlmostEqual(low.predicted_power_w, fp.battery_power_w(CASE, 15.0, 120.0, 0.0, 16.0, 0.006))
+        self.assertRegex(high.refusal, r"the motor needs \d+\.\d+ V, more than the 5\.00 V")
+        self.assertNotIn("voltage", " ".join(result.warnings))
+
+    def test_a_missing_altitude_is_the_aircrafts_and_the_check_says_so(self):
+        text = "True airspeed (m/s),Battery power (W),Altitude (m)\n15,100,\n18,120,900\n"
+        result = table(text, replace(CASE, wing=WingCase(altitude_m=1500.0)))
+        self.assertEqual([point.altitude_m for point in result.points], [1500.0, 900.0])
+        self.assertIn("The table does not give every altitude. The check uses 1,500 m there, the altitude of the "
+                      "aircraft's inputs.", result.warnings)
+        self.assertNotIn("altitude", " ".join(table(text.replace("100,", "100,0")).warnings))
+
+    def test_columns_are_chosen_by_name_and_ambiguous_ones_are_refused(self):
+        found = fp.read_points(b"Commanded airspeed (m/s),Indicated airspeed (m/s),True airspeed (m/s),Motor power (W),"
+                               b"Battery power (W),Battery power standard deviation (W),Estimated battery current (A),"
+                               b"Propeller speed (rpm)\n1,2,15,4,100,6,7,5000\n", "many.csv")
+        window, = found.windows
+        self.assertEqual((window.airspeed_m_s, window.power_w, window.speed_rpm, window.voltage_v, found.scatter_w),
+                         (15.0, 100.0, 5000.0, None, (6.0,)))
+        self.assertIn("2 columns that could be the battery power: 'Battery power (W)', 'Pack power (W)'. Keep only one",
+                      self.refusal("True airspeed (m/s),Battery power (W),Pack power (W)", "15,100,100"))
+        self.assertIn("does not say that 'Airspeed' is the true airspeed",
+                      self.refusal("Airspeed (m/s),Battery power (W)", "15,100"))
+        for header in ("True airspeed (m/s),Motor power (W)", "Battery power (W),Altitude (m)", "True airspeed,Battery power",
+                       "True airspeed (m/s),Battery voltage (V)"):
+            self.assertIn("is neither a log nor a table of steady points", self.refusal(header, "15,100"), header)
+
+    def test_a_cell_that_cannot_be_used_names_its_line(self):
+        header = "True airspeed (m/s),Battery power (W),Motor speed (rpm),Windows"
+        for row, message in (
+                ("15,fast,5000,1", "points.csv, CSV line 3: 'Battery power (W)' is 'fast', which is not a finite number."),
+                ("15,1e999,5000,1", "which is not a finite number."),
+                (",100,5000,1", "CSV line 3 has no airspeed."), ("15,,5000,1", "CSV line 3 has no battery power."),
+                ("0,100,5000,1", "the airspeed must be positive, not 0 m/s."),
+                ("15,-3,5000,1", "the battery power must be positive, not -3 W."),
+                ("15,100,0,1", "the motor speed must be positive, not 0 rpm."),
+                ("15,100,5000,0", "the number of windows must be a whole number from 1, not 0."),
+                ("15,100,5000,2.5", "the number of windows must be a whole number from 1, not 2.5."),
+                ('15,"100,5000,1', "points.csv, CSV line 3 could not be read: ")):
+            with self.subTest(row):
+                self.assertIn(message, self.refusal(header, "14,90,,", row))
+        self.assertIn("the standard deviation must be positive, not -1 W.", self.refusal(
+            "True airspeed (m/s),Battery power (W),Standard deviation (W)", "15,100,-1"))
+        self.assertIn("has no row below its header", self.refusal(header))
+        self.assertIn("points.csv, CSV line 2: 'True airspeed (m/s)' is '1,000', which is not a finite number.",
+                      self.refusal("True airspeed (m/s),Battery power (W)", '"1,000",50'))
+        self.assertIn("CSV line 2 has more fields than its header row.",
+                      self.refusal("True airspeed (m/s),Battery power (W)", "15,100,7"))
+        # The rows after the 40th are not read, so a long log is refused at once.
+        self.assertIn("has more than 40 rows, the most that a table of steady points can have",
+                      self.refusal(header, *(f"{10 + i / 10},100,,1" for i in range(41)), "not a number,,,"))
+
+    def test_a_quantity_in_a_unit_that_cannot_be_used_is_refused_by_name(self):
+        for cell, quantity, example in (
+                ("Climb (ft/min)", "climb", "Climb (m/s)"), ("Climb angle (deg)", "climb", "Climb (m/s)"),
+                ("Climb", "climb", "Climb (m/s)"), ("Motor speed (rad/s)", "motor speed", "Motor speed (rpm)"),
+                ("Propeller speed (krpm)", "motor speed", "Motor speed (rpm)"),
+                ("Altitude (FL)", "altitude", "Altitude (m)"), ("Pack voltage", "battery voltage", "Battery voltage (V)"),
+                ("Battery power standard deviation (%)", "standard deviation", "Standard deviation (W)")):
+            with self.subTest(cell):
+                message = self.refusal(f"True airspeed (m/s),Battery power (W),{cell}", "15,100,1")
+                self.assertIn(f"points.csv: {cell!r} gives the {quantity} without a unit that Studio can convert", message)
+                self.assertIn(f"Write it as {example!r}, or leave the column out.", message)
+        # The motor's other quantities, an estimate and a second column for what is already there are passed over.
+        fp.read_points(b"True airspeed (m/s),Battery power (W),Motor current (A),Motor efficiency (%),Climb (m/s),"
+                       b"Climb angle (deg),Estimated altitude (FL),Battery temperature (C)\n15,100,9,80,1,4,3,30\n", "a.csv")
+
+    def test_a_log_whose_time_column_is_not_recognised_is_no_table(self):
+        flown = [(v, 100 + v) for v in (15.0, 15.1, 14.9, 15.0)]
+        for clock, step in (("Flight time (s)", 1.0), ("Sample (s)", 0.5), ("ts_ms", 40.0), ("TimeUS", 1e5), ("Epoch", 1.0),
+                            ("Seconds", 1.0), ("Duration (min)", 0.1)):
+            with self.subTest(clock):
+                rows = [f"{1000 + i * step:g},{v},{p}" for i, (v, p) in enumerate(flown)]
+                message = self.refusal(f"{clock},True airspeed (m/s),Battery power (W)", *rows)
+                self.assertIn(f"points.csv: {clock!r} rises from row to row, as the clock of a log does.", message)
+                self.assertIn("name that column 'Time (s)'", message)
+        # The averaging times of a real table are no clock, even when they differ.
+        for times in ((200, 200, 200, 200), (60, 120, 90, 180)):
+            rows = "\n".join(f"{t},{v},{p}" for t, (v, p) in zip(times, flown))
+            found = fp.read_points(f"Averaging time (s),True airspeed (m/s),Battery power (W)\n{rows}\n".encode(), "a.csv")
+            self.assertEqual(len(found.windows), 4)
+
+    def test_the_export_leaves_the_window_settings_blank(self):
+        result = table("True airspeed (m/s),Battery power (W)\n15,100\n18,120\n", settings=Settings(avionics_power_w=5.0))
+        rows = list(csv.DictReader(check_csv(result).splitlines()))
+        self.assertEqual([row["battery_voltage_v"] for row in rows], ["", ""])
+        self.assertEqual([row["windows_count"] for row in rows], ["1", "1"])
+        for field in fields(Settings):
+            self.assertEqual(rows[0][field.name], "5.0" if field.name == "avionics_power_w" else "", field.name)
+        self.assertEqual((rows[0]["window_starts_s"], rows[0]["log_importer"], rows[0]["altitude_signal"]), ("", "points", ""))
+
+
+class MotorSpeedTests(unittest.TestCase):
+    """The power and the thrust that a measured propeller speed gives, without the drag model."""
+    def speed_at(self, case, airspeed, altitude=120.0, climb=0.0, area=0.006):
+        """The propeller speed (rpm) at which the chain flies this condition."""
+        at = fp._condition(case, airspeed, altitude, climb, 16.0)
+        return endurance.propeller_share(case, fp._thrust(case, at, area), airspeed, at.density_kg_m3).speed_rpm
+
+    def test_the_chains_own_speed_gives_the_chains_own_power_and_thrust(self):
+        table_propeller = endurance.read_uiuc_propeller(
+            (ROOT / "aerostudio/data/measured_flights/ntnu-cam-14x8.txt").read_bytes(), "ntnu-cam-14x8.txt")
+        for case, airspeed in ((CASE, 15.0), (replace(CASE, motors=2), 17.0),
+                               (replace(CASE, propeller=endurance.apc_reference_propeller(),
+                                        propeller_diameter_m=0.3048), 16.0),
+                               (replace(CASE, propeller=table_propeller, propeller_diameter_m=0.3556,
+                                        motor_kv_rpm_per_v=500.0), 17.0)):
+            with self.subTest(case.propeller and case.propeller.name, motors=case.motors):
+                power, thrust = fp.power_from_speed(case, airspeed, 120.0, 16.0, self.speed_at(case, airspeed), 5.0)
+                at = fp._condition(case, airspeed, 120.0, 0.0, 16.0)
+                self.assertAlmostEqual(power, fp.battery_power_w(case, airspeed, 120.0, 0.0, 16.0, 0.006, 5.0), places=6)
+                self.assertAlmostEqual(thrust, fp._thrust(case, at, 0.006), places=6)
+
+    def test_a_speed_outside_the_data_the_voltage_or_the_atmosphere_is_refused(self):
+        for arguments, message in (((15.0, 120.0, 16.0, 3000.0), r"3,000 rpm gives the propeller an advance ratio of J "
+                                                                 r"1\.00, outside its data's 0\.10 to 0\.80"),
+                                   ((15.0, 120.0, 4.0, 5000.0), "more than the 4.00 V"),
+                                   ((15.0, 12_000.0, 16.0, 5000.0), "above the 11,000 m that the standard atmosphere")):
+            with self.subTest(message), self.assertRaisesRegex(Refused, message):
+                fp.power_from_speed(CASE, *arguments)
+
+    def test_the_split_tells_an_error_of_the_drag_from_one_of_the_motor(self):
+        speeds = (15.0, 18.0)
+        seconds, columns = 40, {name: [] for name in ("speed", "power", "rpm")}
+        for v in speeds:  # flown with more drag than entered, and otherwise as the chain says
+            columns["speed"] += [v] * seconds
+            columns["power"] += [true_power_w(v, 120.0, avionics=0.0)] * seconds
+            columns["rpm"] += [self.speed_at(CASE, v, area=TRUE_AREA_M2)] * seconds
+        log = read_log(dataset(np.arange(80), ("True airspeed", "m/s", columns["speed"]), ("Altitude", "m", 120.0),
+                               ("Battery voltage", "V", 16.0), ("Roll", "deg", 0.0),
+                               ("Battery current", "A", np.array(columns["power"]) / 16),
+                               ("Motor speed", "rpm", columns["rpm"])))
+        self.assertIn(("motor speed", "Motor speed", "measured"), log.signals)
+        result = check(log, CASE)
+        self.assertLess(result.bias_w, -5)
+        self.assertEqual(result.speed_count, 2)
+        self.assertAlmostEqual(result.speed_bias_w, 0.0, places=6)
+        self.assertAlmostEqual(result.speed_rmse_w, 0.0, places=6)
+        for point in result.points:
+            extra = atmosphere(120).density_kg_m3 * point.airspeed_m_s**2 / 2 * (TRUE_AREA_M2 - 0.006)
+            self.assertAlmostEqual(point.speed_thrust_n - point.needed_thrust_n, extra, places=6)
+        wrong = check(log, replace(CASE, controller_efficiency=0.90))  # an error of the controller shows in both
+        self.assertAlmostEqual(wrong.speed_bias_w, (0.95 / 0.90 - 1) * np.mean([p.measured_power_w for p in result.points]))
+        row = next(csv.DictReader(check_csv(result).splitlines()))
+        self.assertEqual([float(row[name]) for name in (
+            "motor_speed_rpm", "power_from_speed_w", "thrust_from_speed_n", "thrust_needed_n", "power_from_speed_bias_w")],
+            [result.points[0].speed_rpm, result.points[0].speed_power_w, result.points[0].speed_thrust_n,
+             result.points[0].needed_thrust_n, result.speed_bias_w])
+        self.assertEqual((row["motor_speed_signal"], row["power_from_speed_rmse_count"]), ("Motor speed", "2"))
+
+    def test_a_refused_speed_keeps_its_reason_and_the_rest_of_the_comparison(self):
+        result = table("True airspeed (m/s),Battery power (W),Altitude (m),Motor speed (rpm)\n"
+                       "15,100,120,9000\n18,120,120,2000\n20,150,120,\n21,160,12000,6000\n")
+        self.assertEqual([point.speed_power_w is None for point in result.points], [False, True, True, True])
+        self.assertIn("advance ratio", result.points[1].speed_refusal)
+        self.assertEqual((result.points[2].speed_refusal, result.points[2].speed_rpm), ("", None))
+        self.assertIn("standard atmosphere", result.points[3].speed_refusal)  # and the other airspeeds stay
+        self.assertEqual((result.count, result.speed_count), (3, 1))
+
+    def test_the_speed_is_optional_and_never_changes_the_windows(self):
+        seconds = np.arange(61)
+        steady = [("True airspeed", "m/s", 15.0), ("Altitude", "m", 120.0), ("Battery voltage", "V", 16.0),
+                  ("Battery current", "A", 6.0), ("Roll", "deg", 0.0)]
+
+        def read(*speeds):
+            return read_log(dataset(seconds, *steady, *speeds))
+
+        without = read()
+        self.assertIsNone(without.speed_rpm)
+        self.assertEqual(without.warnings, ())
+        late = read(("Motor speed", "rpm", 5000.0, "measured", np.arange(30, 61)))  # it starts half a minute later
+        self.assertEqual(steady_windows(late)[0].speed_rpm, None)
+        self.assertEqual(steady_windows(late)[-1].speed_rpm, 5000.0)
+        self.assertEqual([replace(window, speed_rpm=None) for window in steady_windows(late)], list(steady_windows(without)))
+        self.assertIsNone(check(late, CASE).points[0].speed_rpm)  # not measured in every window of the group
+        self.assertIsNone(read(("Motor speed", "rpm", 0.0)).speed_rpm)  # no telemetry, or a motor that never runs
+        self.assertEqual(read(("Motor speed", "rpm", 5000.0), ("Fan", "rpm", 0.0)).warnings, ())
+        two = read(("Motor speed", "rpm", 5000.0), ("Fan", "rpm", 900.0))
+        self.assertEqual(two.speed_rpm[0], 5000.0)
+        self.assertEqual(two.warnings, ("The log has 2 motor speeds (Motor speed, Fan). The check uses Motor speed for "
+                                        "every motor.",))
+        unclear = read(("Left motor", "rpm", 5000.0), ("Right motor", "rpm", 5100.0))
+        self.assertIsNone(unclear.speed_rpm)
+        self.assertIn("2 signals that could be the propeller's speed (Left motor, Right motor), so none is used",
+                      unclear.warnings[0])
+
+
 class SampleTests(unittest.TestCase):
     def test_the_sample_is_the_synthetic_flight_and_says_so(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -682,7 +917,7 @@ class SampleTests(unittest.TestCase):
             "measured_power_w", "scatter_w", "climb_allowance_w", "predicted_power_w", "error_w", "error_pct",
             "refusal", "fitted_power_w", "withheld_drag_area_m2", "withheld_power_w", "withheld_error_w"])
         units = ("_m_s", "_count", "_s", "_m", "_v", "_w", "_pct", "_m2", "_deg", "_kg", "_fraction",
-                 "_rpm_per_v", "_a", "_ohm", "_version")
+                 "_rpm_per_v", "_a", "_ohm", "_version", "_rpm", "_n")
         for row, point in zip(rows, result.points):
             self.assertEqual(row["window_starts_s"], ";".join(str(window.start_s) for window in point.windows))
             self.assertEqual(float(row["withheld_error_w"]), point.withheld_error_w)

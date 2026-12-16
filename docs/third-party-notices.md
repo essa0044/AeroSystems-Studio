@@ -32,9 +32,17 @@ The two transcribed P-orientation load cases and dimensions are from Tables 1–
 
 ## Propeller performance data
 
-The bundled 3026 and 6024 rpm APC Thin Electric 12×8 sweeps and the additional APC 12×6 and 12×8 tables in the repository’s [source intake](https://github.com/essa0044/AeroSystems-Studio/blob/main/validation-source-intake/README.md#uiuc-apc-thin-electric-12x6-and-12x8-propeller-tables) are from the UIUC Propeller Database. The authors granted Essa Ahmad permission in December 2026 on condition that the database is cited.
+The bundled 3026 and 6024 rpm APC Thin Electric 12×8 sweeps, the 5019 rpm sweep of the Aero-Naut CAM folding 11×10 and the additional APC 12×6 and 12×8 tables in the repository’s [source intake](https://github.com/essa0044/AeroSystems-Studio/blob/main/validation-source-intake/README.md#uiuc-apc-thin-electric-12x6-and-12x8-propeller-tables) are from the UIUC Propeller Database. The authors granted Essa Ahmad permission in December 2026 to bundle the database's tables, on condition that the database is cited.
 
 J.B. Brandt, R.W. Deters, G.K. Ananda, O.D. Dantsker and M.S. Selig, *UIUC Propeller Database*, Vols 1–4, University of Illinois at Urbana-Champaign, Department of Aerospace Engineering, retrieved December 2026 from https://m-selig.ae.illinois.edu/props/propDB.html.
+
+## Measured flights
+
+The [flight power check](flight-power.md#measured-flights) shows three measured flights. `tools/measured_flights.py` makes their tables in `aerostudio/data/measured_flights/` from the published files.
+
+**AtlantikSolar.** Philipp Oettershagen and colleagues of ETH Zurich published both flights. `atlantiksolar-power-curve.csv` holds the 20 points of Figure 13 of *Design of small hand-launched solar-powered UAVs: From concept study to a multi-day world endurance record flight*, Journal of Field Robotics 34(7), 2017, read from the figure. `atlantiksolar-dawn.csv` holds seven averages that Studio calculated from the log of the 81-hour flight, the *AtlantikSolar 81-hour solar-powered flight dataset*, ETH Zurich, 2015. ETH Zurich publishes that log as *In Copyright – Non-Commercial Use Permitted*, so Studio includes neither the log nor the figure, only these numbers with their source. Before a commercial release, ask the authors about the seven averages or leave that flight out. [Paper](https://doi.org/10.1002/rob.21717) · [Log](https://doi.org/10.3929/ethz-c-000787517) · [Terms of the log](http://rightsstatements.org/page/InC-NC/1.0/)
+
+**Skywalker X8.** `skywalker-x8.csv` and `ntnu-cam-14x8.txt` come from *Flight-Test System Identification of Leading-Edge Rime-Ice Effects on a Small Fixed-Wing UAV* by Bogdan Løw-Hansen, Richard Hann and Markus Jürgen Lindner, NTNU, DataverseNO, 2026. The data set's README gives CC BY 4.0 and its repository page CC0 1.0; Studio follows CC BY 4.0. The measurements were changed: the 53 manoeuvres without ice were put one after another, averaged over one second and converted to degrees and rpm, and the two polynomials of the propeller were written out as a table. [Data set](https://doi.org/10.18710/NNHVBP) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 ## PX4 flight-log sample
 

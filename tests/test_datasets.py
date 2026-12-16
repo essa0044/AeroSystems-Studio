@@ -32,7 +32,8 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(
             [entry["id"] for entry in self.entries],
             ["uiuc-e387", "nasa-rw3", "agm-battery-ratings", "equipment-catalogue", "px4-ulog-sample",
-             "uiuc-sa7035", "dmegc-discharge", "poplar-cantilever", "uiuc-apc-12x8", "external-lifepo4-bench"],
+             "uiuc-sa7035", "dmegc-discharge", "poplar-cantilever", "uiuc-apc-12x8", "external-lifepo4-bench",
+             "atlantiksolar-flights", "uiuc-cam-11x10", "skywalker-x8-flight"],
         )
 
     def test_every_hash_matches(self):
@@ -71,6 +72,10 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(errors["poplar-cantilever"], [-48.20])
         self.assertEqual(errors["uiuc-apc-12x8"], [0.000030, -0.000209, -0.000310, -0.000249])
         self.assertEqual(errors["external-lifepo4-bench"], [-0.105, 2.107])
+        # docs/flight-power.md, "Measured flights".
+        self.assertEqual(errors["atlantiksolar-flights"], [17.8, 2.61, 13.7, 2.83, 2.6, -3.5])
+        self.assertEqual(errors["uiuc-cam-11x10"], [])
+        self.assertEqual(errors["skywalker-x8-flight"], [-25.8, 6.6])
         # docs/measured-battery-lab.md instructor values: steps 945 and 5 against step 3.
         self.assertEqual(errors["nasa-rw3"], [235.99, 31.8, 21.51, 4.4])
         # docs/battery-data.md, "Rate model and held-out comparisons".
