@@ -101,7 +101,7 @@ def _dawn():
         "atlantiksolar-dawn", "AtlantikSolar, dawn of the 81-hour flight",
         "In the calm dawn of 15 July 2015, the crew of the 81-hour flight stepped the airspeed from 7.9 to 9.7 m/s at "
         "a constant altitude. Each point averages 6 to 28 steady minutes.",
-        ("Studio holds these averages only. The log is ETH Zurich's, for non-commercial use.",
+        ("Studio holds averages of the log, with ETH Zurich's permission, and not the log itself.",
          "Single minutes scatter by 3.3 to 6.5 W, so an average is known to about 1 to 3 W.",
          "The propeller data and the wing section stand in for the aircraft's own, which are not published."),
         "P. Oettershagen et al., AtlantikSolar 81-hour solar-powered flight data set, ETH Zurich, "

@@ -5,8 +5,8 @@
     python tools/measured_flights.py atlantiksolar FILE   sysvector.mat of doi:10.3929/ethz-c-000787517; needs h5py
     python tools/measured_flights.py curve                the points of Figure 13 of doi:10.1002/rob.21717
 
-Add --out FOLDER to write somewhere else. docs/flight-power.md says what each table holds and why the AtlantikSolar log
-itself is not in Studio. Nothing is downloaded: get the files from the links above first.
+Add --out FOLDER to write somewhere else. docs/flight-power.md says what each table holds. Nothing is downloaded: get
+the files from the links above first.
 """
 
 import argparse

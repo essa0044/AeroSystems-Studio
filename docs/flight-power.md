@@ -129,7 +129,7 @@ What these flights say about the chain:
 ETH Zurich's [AtlantikSolar](https://doi.org/10.1002/rob.21717) is a hand-launched solar aircraft of 5.69 m span and 6.93 kg. In July 2015 it stayed in the air for 81 hours.
 
 - **Speeds of 7.4 to 13.5 m/s.** The 20 points of Figure 13 of the paper, read from the figure, where one pixel is 0.003 m/s and 0.04 W. Each is an average over 200 s, flown in circles at a constant altitude shortly after sunrise. The four slowest, up to 7.6 m/s, need more lift than the E387 data hold, so the chain refuses them.
-- **Dawn of the 81-hour flight.** Seven averages from the [flight's log](https://doi.org/10.3929/ethz-c-000787517), between about 03:53 and 06:30 on 15 July 2015. The tool kept the minutes in which the autopilot flew at one commanded airspeed, the motor ran and the airspeed, climb and bank stayed within the check's limits, and averaged the 6 to 28 such minutes at each commanded airspeed. Single minutes scatter by 3.3 to 6.5 W. ETH Zurich offers the log for non-commercial use, so Studio holds these averages and not the log.
+- **Dawn of the 81-hour flight.** Seven averages from the [flight's log](https://doi.org/10.3929/ethz-c-000787517), between about 03:53 and 06:30 on 15 July 2015. The tool kept the minutes in which the autopilot flew at one commanded airspeed, the motor ran and the airspeed, climb and bank stayed within the check's limits, and averaged the 6 to 28 such minutes at each commanded airspeed. Single minutes scatter by 3.3 to 6.5 W. Studio uses the log with [ETH Zurich's permission](third-party-notices.md#measured-flights) and holds averages of it, not the log itself.
 
 Two parts of this aircraft have no published data, so others stand in:
 

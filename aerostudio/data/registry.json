@@ -817,7 +817,7 @@
         "citation": "P. Oettershagen et al., Design of small hand-launched solar-powered UAVs: From concept study to a multi-day world endurance record flight, Journal of Field Robotics 34(7), 2017: the 20 points of Figure 13, read from the figure. P. Oettershagen et al., AtlantikSolar 81-hour solar-powered flight dataset, ETH Zurich, 2015: seven averages of the dawn of 15 July 2015, made by tools/measured_flights.py."
       },
       "terms": {
-        "summary": "Numbers with citation: points read from a published figure and averages of a log that ETH Zurich offers for non-commercial use. Neither the figure nor the log is included",
+        "summary": "Numbers with citation: points read from a published figure, and averages of a log that ETH Zurich publishes for non-commercial use and has allowed Studio to use. Neither the figure nor the log is included",
         "notice": "docs/third-party-notices.md#measured-flights"
       },
       "quantities": [
