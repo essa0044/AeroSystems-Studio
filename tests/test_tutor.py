@@ -544,7 +544,9 @@ class AnswerTests(unittest.TestCase):
                     copied = [line for line in text.split("\n") if line != tutor.CUT]
                     self.assertLessEqual(set(copied), lines | {""})
                     rows = [line for line in copied if line.startswith("|")]
-                    if rows:  # a table keeps its header
+                    if len(rows) == 1:  # a long row leaves no room for its header
+                        self.assertGreater(len(body._slice(number, number)), tutor.EXCERPT_LIMIT)
+                    elif rows:  # a table keeps its header
                         self.assertRegex(rows[1], r"^[|\s:-]+$")
 
     def test_an_excerpt_is_cut_around_its_match(self):
