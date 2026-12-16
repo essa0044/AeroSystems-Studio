@@ -14,10 +14,11 @@ from math import sqrt
 
 import numpy as np
 
-BATTERY_VERSION = 1      # increase when the results change for the same inputs
+BATTERY_VERSION = 2      # increase when the results change for the same inputs
 SMOOTH_S = 10            # the current is averaged over this much to find where the flight begins and ends
 STRONG = 0.9             # the quantile of that average that counts as a strong current
 IDLE_SHARE = 0.1         # of a strong current: the flight runs from the first to the last average above it
+LEFT_OUT_SHARE = 0.05    # of the flight's charge: more than this, left out as idle time, is named
 LEAST_FLIGHT_S = 120     # a shorter discharge has too few pieces of the curve
 LONGEST_GAP_S = 10       # without the battery's current: after a longer one, the charge drawn is not known
 LEAST_PIECE_S = 30       # each straight piece of the curve covers this much of the flight on average
@@ -63,6 +64,7 @@ class PackTrace:
     time_s: np.ndarray
     voltage_v: np.ndarray
     current_a: np.ndarray
+    left_out_ah: float = 0.0  # the charge that the log has before and after these times
 
     def __post_init__(self):
         if len(self.time_s) < 2 or self.duration_s < LEAST_FLIGHT_S:
@@ -96,12 +98,13 @@ class PackTrace:
 def trace_of(log) -> PackTrace:
     """The battery's trace in a flight_power.FlightLog, or a ValueError that says why the log gives none.
 
-    It leaves out the idle time before and after the flight, when the voltage recovers slowly at no charge drawn: the fit
-    would take that for resistance.
+    It leaves out the idle time before and after the flight, when the voltage recovers slowly at almost no charge drawn:
+    the fit would take that for resistance. A long cruise at a small current can count as idle too, so the trace keeps
+    the charge left out.
     """
     with np.errstate(divide="ignore", invalid="ignore"):
         current = log.power_w / log.voltage_v
-    known = np.flatnonzero(np.isfinite(current))
+    logged = known = np.flatnonzero(np.isfinite(current))
     if known.size:
         average = np.convolve(current[known], np.ones(SMOOTH_S) / SMOOTH_S, "same")
         flying = np.flatnonzero(average > IDLE_SHARE * abs(np.quantile(average, STRONG)))
@@ -111,8 +114,9 @@ def trace_of(log) -> PackTrace:
         at = int(np.argmax(missing))
         raise ValueError(f"The battery's voltage or current is missing for {missing[at]:,} s after "
                          f"{log.start_s + known[at] + 1:,} s, so the charge drawn is not known.")
+    left_out_ah = float(current[logged].sum() - current[known].sum()) / 3600
     return PackTrace(log.source_name, log.source_sha256, log.start_s + known + 0.5, log.voltage_v[known],
-                     current[known])
+                     current[known], left_out_ah)
 
 
 def _pieces(charge_ah, duration_s):
@@ -184,6 +188,7 @@ class FlightBattery:
     resistance_ohm: float                   # with the cell's share of the wiring
     current_range_a: tuple[float, float]
     rmse_v: float
+    left_out_ah: float = 0.0                # that the log has before and after the flight
 
     @property
     def pack(self):
@@ -207,10 +212,13 @@ class FlightBattery:
 
     @property
     def measured_text(self):
-        """What the flight measured, in a sentence."""
+        """What the flight measured, and the charge that it leaves out when that is more than a little."""
+        more = (f" Before or after that time each gave another {self.left_out_ah:.2f} Ah at less than a tenth of the strong "
+                f"current. That counts as idle time and is left out."
+                if self.left_out_ah > LEFT_OUT_SHARE * self.charge_ah[-1] else "")
         return (f"In {spoken_time(self.duration_s)} each cell of the {self.pack} pack gave {self.charge_ah[-1]:.2f} Ah, "
                 f"from {self.voltage_v[0]:.2f} to {self.voltage_v[-1]:.2f} V at its mean {self.current_a:.2f} A, with a "
-                f"resistance of {1000 * self.resistance_ohm:.0f} mΩ.")
+                f"resistance of {1000 * self.resistance_ohm:.0f} mΩ.{more}")
 
     @property
     def note(self):
@@ -263,7 +271,7 @@ def measure(trace: PackTrace, series_cells: int, parallel_cells: int) -> FlightB
     low, high = np.quantile(trace.current_a, CURRENTS) / parallel_cells
     return FlightBattery(trace.name, trace.sha256, (series_cells, parallel_cells), trace.duration_s, charge, voltage,
                          fit.current_a / parallel_cells, fit.resistance_ohm * parallel_cells / series_cells,
-                         (max(0.0, float(low)), float(high)), fit.rmse_v / series_cells)
+                         (max(0.0, float(low)), float(high)), fit.rmse_v / series_cells, trace.left_out_ah / parallel_cells)
 
 
 @dataclass(frozen=True)
@@ -290,17 +298,20 @@ class DurationCheck:
 
 
 def _states(voltage_v):
-    """The highest and the lowest voltage that count as states of charge: at the middle of the first piece of the
-    curve and of the lowest one. The ends of a least-squares curve are its least certain points."""
+    """The highest and the lowest voltage that count as states of charge: at the middle of the first falling piece of
+    the curve and of the lowest one after it. The ends of a least-squares curve are its least certain points. Before its
+    peak the voltage rises, as a cold battery's does while it warms up, and does not show the charge."""
     middles = (voltage_v[1:] + voltage_v[:-1]) / 2
+    middles = middles[min(int(np.argmax(voltage_v)), len(middles) - 1):]
     return float(middles[0]), float(middles.min())
 
 
 def _charge_at(charge_ah, voltage_v, target_v):
-    """The first charge at which the straight pieces fall to a voltage that they reach."""
-    k = int(np.argmax(voltage_v <= target_v))
-    if k == 0:
-        return float(charge_ah[0])
+    """The first charge from the curve's peak on at which its straight pieces fall to a voltage that they reach."""
+    peak = int(np.argmax(voltage_v))
+    k = peak + int(np.argmax(voltage_v[peak:] <= target_v))
+    if k == peak:
+        return float(charge_ah[peak])
     share = (voltage_v[k - 1] - target_v) / (voltage_v[k - 1] - voltage_v[k])
     return float(charge_ah[k - 1] + share * (charge_ah[k] - charge_ah[k - 1]))
 

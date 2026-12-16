@@ -196,6 +196,22 @@ class TraceTests(unittest.TestCase):
         self.assertLessEqual(long.duration_s - short.duration_s, 2 * fb.SMOOTH_S)
         self.assertAlmostEqual(fb.measure(long, *CELLS).resistance_ohm, fb.measure(short, *CELLS).resistance_ohm, delta=0.001)
 
+    def test_charge_that_counts_as_idle_is_named_when_it_is_more_than_a_little(self):
+        # After the flight the battery gives 6 W, less than a tenth of a strong load: for 10 minutes, or for an hour.
+        flight = log(FIRST)
+        alone = fb.measure(fb.trace_of(flight), *CELLS)
+        for seconds, named in ((600, False), (3600, True)):
+            volts = np.linspace(flight.voltage_v[-1], flight.voltage_v[-1] - 0.1, seconds)
+            longer = replace(flight, power_w=np.concatenate((flight.power_w, np.full(seconds, 6.0))),
+                             voltage_v=np.concatenate((flight.voltage_v, volts)))
+            battery = fb.measure(fb.trace_of(longer), *CELLS)
+            with self.subTest(seconds=seconds):
+                self.assertAlmostEqual(battery.duration_s, alone.duration_s, delta=fb.SMOOTH_S)
+                more = (f"Before or after that time each gave another {(6 / volts).sum() / 3600 / CELLS[1]:.2f} Ah at less "
+                        f"than a tenth of the strong current. That counts as idle time and is left out.")
+                self.assertEqual(more in battery.measured_text, named, battery.measured_text)
+                self.assertIn(battery.measured_text, battery.note)
+
     def test_a_short_gap_is_bridged_and_a_long_one_is_refused(self):
         flight = log(FIRST)
         whole = fb.trace_of(flight).charge_ah[-1]
@@ -331,6 +347,21 @@ class DurationTests(unittest.TestCase):
         long, short = line_pack(1200, **steady), line_pack(1080, **steady)
         self.assertAlmostEqual(fb.check_duration(long, fb.measure(short, 4, 3), 4, 3).error_pct, -10, delta=0.5)
         self.assertAlmostEqual(fb.check_duration(short, fb.measure(long, 4, 3), 4, 3).error_pct, 100 / 9, delta=0.5)
+
+    def test_a_voltage_that_first_rises_counts_from_its_peak(self):
+        # A cold battery's voltage rises while it warms up. The second flight takes off when the first had drawn a tenth.
+        t = np.arange(3601.0)
+        amps = 6 + 0.5 * np.sin(t / 40)
+        drawn = fb._running(amps, t) / fb._running(amps, t)[-1]
+        for rise_v in (0.1, 0.6):
+            volts = 16 - 2 * drawn - rise_v * np.exp(-drawn / 0.03) - (amps - 6) * 0.1
+            later = drawn >= 0.1
+            first, second = trace(t, volts, amps, "first.csv"), trace(t[later], volts[later], amps[later], "second.csv")
+            for flight, by in ((second, first), (first, second), (first, first)):
+                with self.subTest(rise_v=rise_v, flight=flight.name, by=by.name):
+                    check = fb.check_duration(flight, fb.measure(by, 4, 3), 4, 3)
+                    self.assertLess(abs(check.error_pct), 1)
+                    self.assertGreater(check.measured_s, 0.8 * 3240)
 
     def test_a_landing_between_the_states_changes_nothing(self):
         # The same flight with the motor off for 15 minutes in the middle. At the mean power, the time would be wrong.

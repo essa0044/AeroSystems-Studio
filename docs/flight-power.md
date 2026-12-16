@@ -112,6 +112,8 @@ A log also measures the battery that flew. The voltage against the charge drawn 
 
 First set **Cells in series** and **Cells in parallel** to the pack that flew. The log must hold one discharge of at least two minutes without charging, in which the current changes. Idle time before and after the flight is left out.
 
+Then check the voltages per cell that the card gives. Studio refuses a pack only when its median voltage is outside 2.8 to 4.4 V per cell, so a wrong number of cells can pass: four lithium-polymer cells entered as five look like five lithium iron phosphate cells.
+
 ### Worked example: one flight tests another
 
 `examples/measured/flight-battery-first.csv` and `flight-battery-second.csv` are two synthetic flights of 54 and 29 min on the same 4S3P pack. They are made from the chain with a parasite drag area of 0.0085 m², 5 W of avionics, cells like NASA RW3 with 0.12 Ω each, and seeded noise.
@@ -126,13 +128,13 @@ So the battery was right, and the 12.3 % came from the drag area.
 
 ### How the battery is measured and tested
 
-1. **Flight.** It runs from the first to the last moment at which the current, averaged over 10 s, is more than a tenth of a strong one (the 90th percentile of these averages). Before and after it the voltage recovers slowly while almost no charge is drawn, and the fit would take that for resistance.
+1. **Flight.** It runs from the first to the last moment at which the current, averaged over 10 s, is more than a tenth of a strong one (the 90th percentile of these averages). Before and after it the voltage recovers slowly while almost no charge is drawn, and the fit would take that for resistance. A long cruise at a small current after a strong climb can fall outside too. When the log holds more than 5 % of the flight's charge outside it, the card says how much.
 2. **Charge.** The current is integrated over the flight. A gap of up to 10 s is bridged. After a longer one the charge drawn is unknown, so the battery is not measured.
 3. **Curve and resistance.** Least squares fits V = u(q) − (I − I₀) R, where V (V) and I (A) are the pack's voltage and current, q (Ah) is the charge drawn and I₀ the mean current. The curve u(q) has up to 23 straight pieces of equal charge. R (Ω) includes the wiring up to the sensor. A flight is refused when the standard error of R is more than a quarter of R.
 4. **Noise.** Noise in the current sensor would make R too small. The fit therefore takes the current 6 s later as its instrument: that still follows the battery's current, but has other noise. The one-minute averages of the [nights](#three-nights-on-one-battery) hold little noise, and there the fit uses the current itself.
 5. **One cell** has the pack's voltage over the cells in series, and its charge and current over those in parallel.
 6. **In the chain** the cell gives a constant power, as in the [chain's equations](endurance.md#equations). The endurance is the time from the charge at which the flight began to the charge at which it ended. An airspeed at which the cells would leave the currents of the flight, from the 1st to the 99th percentile, is refused.
-7. **The test.** A state of charge is the voltage that a cell would have at the first flight's mean current. The first flight's resistance moves the second flight's voltages to that current. The card takes the highest and the lowest state that both flights had, each at the middle of a straight piece, where the fit is surest. Between them, the first flight's battery gives the second flight's power at every moment. The predicted time is the measured time × the charge that the battery holds between the two states ÷ the charge that this power takes from it.
+7. **The test.** A state of charge is the voltage that a cell would have at the first flight's mean current. The first flight's resistance moves the second flight's voltages to that current. The card takes the highest and the lowest state that both flights had, each at the middle of a straight piece, where the fit is surest. The highest counts from the peak of the voltage on, because a cold battery's voltage can rise at first. Between them, the first flight's battery gives the second flight's power at every moment. The predicted time is the measured time × the charge that the battery holds between the two states ÷ the charge that this power takes from it.
 8. **Two powers.** The first time uses the second flight's own power, so it tests the battery alone. The second one multiplies that power by predicted ÷ measured over the steady windows, so it tests the whole chain. A time is refused when more than half of the charge would be drawn at currents that the first flight did not have.
 
 With the noise of the two samples drawn again 40 times, the first error is −0.2 % on average, with a standard deviation of 0.5 %. Without noise it is −0.3 %, because the straight pieces cut the bends of the battery's curve.

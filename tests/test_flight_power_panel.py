@@ -378,6 +378,13 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertEqual(self.note(), f"{measured}\nThe chain above flies on the battery of this flight. Compare another "
                                       f"flight of the same cells to test how long it lasts.")
         self.assertFalse(card.use_battery.isEnabled())
+        self.chain.inputs["parallel_cells"].setValue(4)  # the chain keeps the battery that it was given
+        other = flight_battery.measure(flight_battery.trace_of(card.log), 4, 4)
+        self.assertEqual(self.note(), f"The battery in this flight: {other.measured_text}\nThe chain above flies on the "
+                                      f"battery of this flight, measured as a 4S3P pack. Compare another flight of the "
+                                      f"same cells to test how long it lasts.")
+        self.assertTrue(card.use_battery.isEnabled())
+        self.chain.inputs["parallel_cells"].setValue(3)
         cells.setCurrentIndex(0)
         self.assertEqual(self.note(), measured)
         card.use_battery.click()  # chosen again, not added again

@@ -668,8 +668,9 @@ class FlightPowerCard(QWidget):
             lines.append(f"The battery in this flight: {self.battery.measured_text}" if self.battery else
                          f"This log does not measure the battery. {refusal}")
             if in_use and in_use.sha256 == self.log.source_sha256:
-                lines.append("The chain above flies on the battery of this flight. Compare another flight of the same "
-                             "cells to test how long it lasts.")
+                pack = "" if in_use.pack_cells == cells else f", measured as a {in_use.pack} pack"
+                lines.append(f"The chain above flies on the battery of this flight{pack}. Compare another flight of the "
+                             f"same cells to test how long it lasts.")
             elif in_use and trace:
                 ratio = flight_power.chain_ratio(self.result.points) if self.result else None
                 try:
