@@ -491,6 +491,15 @@ class AnswerTests(unittest.TestCase):
         found = {item.id for item in tutor.ask("Are assumed data measured?").excerpts}
         self.assertFalse(found.isdisjoint(COVERED[2][1]))
 
+    def test_the_ranking_stays_above_its_floors(self):
+        # docs/tutor.md has the measured shares. The guides change, so these floors lie well below them.
+        for half, floors in ((TUNING, (0.55, 0.8, 0.75)), (HELD_OUT, (0.45, 0.7, 0.65))):
+            for name, share, floor in zip(
+                ("first", "in the five", "refused"), measure(tutor.corpus(), half), floors
+            ):
+                with self.subTest(half=half, share=name):
+                    self.assertGreaterEqual(share, floor)
+
     def test_an_uncovered_question_gets_no_source(self):
         response = tutor.ask("What is the capital of France?")
         self.assertEqual((response.status, response.excerpts), ("not_covered", ()))
