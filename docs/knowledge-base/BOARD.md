@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 6.2 your own battery in the endurance chain: review, correct and finish the recorded cell curve and measured-load check that `sol-terra-validation` left uncommitted | `claude-flight-power` | `main` | `cell_profile.py`, `endurance.py`, `endurance_panel.py`, `datasets.py`, registry, their guides and tests | in progress | 2026-12-16 |
+| 6.4 two-input sweeps of the endurance chain: rebuild the first version that `sol-terra-validation` left uncommitted, so that a design carries the mass of its cells and flies at its own best airspeed | `claude-flight-power` | `main` | `design_sweep.py`, `design_sweep_panel.py`, `aero_lab_panel.py`, `endurance.py` (one shared function), their guide and tests | in progress | 2026-12-16 |
 
 ## Up next (unclaimed)
 
@@ -32,8 +32,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| 6.4 two-input sweeps of the endurance chain. A first version by `sol-terra-validation` is written but not reviewed or committed | `design_sweep.py`, `design_sweep_panel.py`, `aero_lab_panel.py` | M | 6.2 |
-| 6.3 whole-aircraft drag polars as the chain's drag. A first version by `sol-terra-validation` is written but not reviewed or committed | `aircraft_polar.py`, `endurance.py`, `endurance_panel.py` | M | 6.2 |
+| 6.3 whole-aircraft drag polars as the chain's drag. The first version by `sol-terra-validation` (uncommitted, copied into my clone) refuses real XFLR5 and VSPAERO files: XFLR5 6.10 and 6.62 write `Freestream speed :`, not `=`, and VSPAERO 7.2.2 names the column `CSwtot`, not `CStot` | `aircraft_polar.py`, `endurance.py`, `endurance_panel.py`, `flight_power.py` | M | 6.4 |
 | 6.5 a measured flight for the flight power check. Essa has supplied the FliTePlat paper; its dataset still needs a download by hand | registry, `docs/flight-power.md` | M | none |
 | 5.3 SITL fault parameters, the last open part of 5.3 | `mission_export.py`, `survey_panel.py` | S | none |
 | 5.2 offline tutor retrieval prototype; the claim of 2026-12-14 by `chatgpt-phase5` has lapsed | `aerostudio/tutor.py`, `tests/test_tutor.py` | M | none |
@@ -47,12 +46,13 @@ These are the review findings and gaps that do not overlap the active claims, in
 - **Needs a Windows machine:** complete the 1.7 clean-machine walkthrough with a new user. The extracted ZIP has been verified locally.
 - **Measured comparisons:** [datasets](../datasets.md) lists the workspaces that still have none and the data each needs.
 - **Data that needs you:** a controlled bench repeat remains open. Broader vendor import support needs public examples beyond the verified QUARC MAT v4 and VDAS AF300 XLSX layouts. AGM pack validation still needs recordings with matched chemistry, load, cutoff and temperature. A real flight log with reviewed terms and enough aircraft, loading and weather metadata is still needed for a scored survey comparison. The runtime registry already includes SA7035, four multi-load DMEGC cells and a poplar cantilever holdout. The separate source intake includes external bench and cantilever measurements, a flight track and the permitted UIUC APC tables. [Dataset guide](../datasets.md) · [Source intake](../../validation-source-intake/README.md)
-- **A flight for 6.5:** Weishäupl, McLay and Sóbester (2024) logged battery voltage, current and pitot airspeed in level flight on their FliTePlat aircraft, and measured the same aircraft's drag in a wind tunnel: [paper](https://doi.org/10.1017/aer.2023.61), [dataset](https://eprints.soton.ac.uk/489303/). The dataset page refuses automated requests, so it needs a download by hand. Its contents and licence still have to be confirmed.
+- **A flight for 6.5:** Weishäupl, McLay and Sóbester (2024) logged battery voltage, current and pitot airspeed in level flight on their FliTePlat aircraft, and measured the same aircraft's drag in a wind tunnel: [paper](https://doi.org/10.1017/aer.2023.61), [dataset](https://eprints.soton.ac.uk/489303/) (DOI 10.5258/soton/d3042). Its public catalogue record confirms three flights and the CC BY 4.0 licence. The site refuses automated requests, so the files need a download by hand. They are Python pickle files, which can run code when they are opened: do not load them with `pickle` or pandas. They will be converted to CSV with a reader that accepts only plain arrays, and Studio itself must never open a `.pkl` file.
 
 ## Done
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 6.2 your own battery in the endurance chain. **Fit cell discharge recordings…** fits voltage, resistance and capacity to two to eight constant-current CSV recordings, withholds each load between two others and reports its error. On the four registered DMEGC cells the withheld 1C run gives +25 to +47 s and 17 to 29 mV. Started by `sol-terra-validation`. 967-test suite passed on Windows (seven skipped) | `claude-flight-power` | c92e7c5, a4cbfda, 75fbfeb | 2026-12-16 |
 | Saved prediction histories, nominal overlay and measured CSV errors. Legacy six-file checkout preserved. | `sol-terra-validation` | 4ea9397 | 2026-12-15 |
 | 3.4 External PHET LiFePO₄ check (2.107 mV RMSE on run 3), NASA verifier and anonymized kit reports. All three source ZIPs and checksum file matched GitHub digests in an unpublished draft. No matched RW3 lab repeat or survey validation claimed. | `sol-terra-validation` | 61ad0a2 | 2026-12-15 |
 | 4.1 UIUC APC Thin Electric 12×8 desktop preset, range checks and held-out comparisons, integrated with flight power (6.1) | `sol-terra-validation` | 3d27ec1, d69cdb6 | 2026-12-15 |
