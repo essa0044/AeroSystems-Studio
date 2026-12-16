@@ -57,7 +57,7 @@ def markdown(response: tutor.Response) -> str:
         guide, section = PurePosixPath(item.path).name, item.id.partition("#")[2]
         parts += [
             f"### {literal(f'{item.title}: {item.heading}')}",
-            f"{SOURCE} [{literal(item.id)}](<{guide}#{section}>)",
+            f"{SOURCE} [{literal(item.id)}]({guide}#{section})",
             item.text.replace("](#", f"]({guide}#"),  # a link inside the guide that it comes from
         ]
     return "\n\n".join([*parts, "---", *(literal(text) for text in response.limitations)])
@@ -84,7 +84,8 @@ class _Explain(QRunnable):
             reason = unexpected_error_message("An unexpected error occurred.")
             answer = tutor.Explanation(self.provider.model, reason=reason)
             response = replace(self.response, explanation=answer)
-        self.signals.done.emit(self.serial, response)
+        if not self.cancelled.is_set():  # nobody waits then, and Qt may be gone because the program ends
+            self.signals.done.emit(self.serial, response)
 
 
 class AskGuides(QDialog):
@@ -169,6 +170,8 @@ class AskGuides(QDialog):
 
     def ask(self):
         self.stop()
+        allow_remote = self.allow_remote.isChecked()
+        self.allow_remote.setChecked(False)  # the permission holds for one question
         try:
             response = tutor.ask(self.question.text())
         except tutor.TutorError as error:
@@ -185,9 +188,8 @@ class AskGuides(QDialog):
             self.interface.currentData(),
             self.address.text(),
             self.key_variable.text(),
-            self.allow_remote.isChecked(),
+            allow_remote,
         )
-        self.allow_remote.setChecked(False)  # the permission holds for one question
         self._say("Waiting for the model. You can read the excerpts or ask another question.")
         self.job = _Explain(self._serial, response, provider)
         self.job.signals.done.connect(self._finish)

@@ -31,12 +31,15 @@ Studio sends the model's name, the question, the excerpts and a fixed instructio
 The model's text appears above the excerpts, under the heading **Written by a model and not verified**, only if it passes this check:
 
 - Every sentence cites at least one of the excerpts by its ID in square brackets, and no other ID occurs.
-- Every number in a sentence, in digits or as a word from "two" up, occurs in the excerpts that the sentence cites.
-- The text is complete, has at most 2,000 characters and holds no web address.
+- Every number in a sentence, in digits or as a word from "two" up, occurs in the excerpts that the sentence cites. A number in several parts, such as 1/4, 10³ or ninety-five, must be written as it is there. A minus sign may be missing, as in "falls by 1 °C".
+- Every name with a dot in it, such as `drag-polar.md`, occurs in the excerpts that the sentence cites. So does a bare web address such as `example.com`.
+- The text is complete, has at most 2,000 characters and holds no `://` or `www.`.
 
 Otherwise Studio gives the reason and shows the excerpts alone. It does the same when the server cannot be reached, refuses the key or sends something else.
 
 **The check cannot tell whether a sentence is true.** On 16 December 2026 a small local model, `qwen3:1.7b` in Ollama 0.40.22, got ten of the questions described below. Studio found one of them not covered and asked the model the other nine. All nine replies passed the check. Read against their excerpts, four of the nine held a wrong or misleading statement. One explained the unit kgf as kilo-newtons, although kgf is kilogram-force. Another said that the pack power determines the battery energy. A fifth cited a section that does not say what it was cited for. In a repeat of the first question, the model misspelled an ID and its text was withheld. Use an explanation to find your way in the excerpts, and quote the excerpts.
+
+The same model then got all 54 questions below that a guide answers. Studio found five of them not covered. Of the other 49 replies, 37 passed the check and 12 were withheld: seven cited an ID that no excerpt has, four held a number that is not in the excerpts they cite, and one had a sentence without a source.
 
 Anthropic's service, other online services and servers other than Ollama have not been tried. Their rules were tested against stand-ins.
 
@@ -60,7 +63,7 @@ python -m aerostudio.tutor "What does RMSE mean?" --model NAME --provider anthro
 | 2 | The question, an option, a guide or the manifest cannot be used. |
 | 3 | Excerpts were found, but no explanation is shown. The output gives the reason. |
 
-`--json` prints one object:
+`--json` prints one object, in ASCII, so that no console changes a character of an excerpt:
 
 | Field | Content |
 | --- | --- |
@@ -89,7 +92,7 @@ Questions, guides and replies are data. Nothing in them is run or followed, and 
 
 ## How it chooses excerpts
 
-Each section is split into paragraphs, list items, table rows and code blocks, and an excerpt is a run of these with at most 1,200 characters. The BM25 formula scores the excerpts: a word of the question counts for more the rarer it is in the guides, and for more in a heading than in the text. Words that stay side by side count for a little more. If a question asks what something is, a heading, list item or table row with that name counts for much more. Each section enters with its best excerpt, equal scores are ordered by ID, and the same question always gives the same answer.
+Each section is split into paragraphs, list items, table rows and code blocks, and an excerpt is a run of these with at most 1,200 characters. A single paragraph or table row that is longer is cut around the sentence that shares most words with the question, and a row keeps its table's header. […] marks every place where text is left out. The BM25 formula scores the excerpts: a word of the question counts for more the rarer it is in the guides, and for more in a heading than in the text. Words that stay side by side count for a little more. If a question asks what something is, a heading, list item or table row with that name counts for much more. Each section enters with its best excerpt, equal scores are ordered by ID, and the same question always gives the same answer.
 
 Studio answers only if one of the best five excerpts, with its heading and its guide's title, holds at least 45 % of the question's words, weighted by rarity. Further excerpts need at least 40 % of the best score.
 

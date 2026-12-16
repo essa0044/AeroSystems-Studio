@@ -26,7 +26,7 @@ from PySide6.QtWidgets import QApplication
 
 from aerostudio import resources, tutor
 from aerostudio.guides import Guides
-from aerostudio.tutor_panel import AskGuides, markdown
+from aerostudio.tutor_panel import AskGuides, _Explain, markdown
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -532,35 +532,37 @@ class AnswerTests(unittest.TestCase):
     def test_every_excerpt_is_short_and_copied_from_its_section(self):
         corpus = tutor.corpus()
         for section, body in zip(corpus.sections, corpus.bodies):
-            lines = set(section.text.split("\n"))
+            whole = " ".join(section.text.split())
             for number in range(len(body.units)):
                 text = body.excerpt(number, set())
                 with self.subTest(section=section.id, unit=number):
                     self.assertLessEqual(len(text), tutor.EXCERPT_LIMIT + 20)
-                    copied = [line for line in text.split("\n") if line != tutor.CUT]
-                    rows = [line for line in copied if line.startswith("|")]
+                    rows = [line for line in text.split("\n") if line.startswith("|")]
                     if rows:  # a table keeps its header
                         self.assertRegex(rows[1], r"^[|\s:-]+$")
-                    if f" {tutor.CUT}" in text or f"{tutor.CUT} " in text:
-                        # cut inside a paragraph, or inside the cells of the only row
-                        self.assertLessEqual(set(rows[:2]), lines)
-                        for part in rows[2].strip("| ").split(" | ") if rows else [text]:
-                            part = part.replace(tutor.CUT, "").strip()
-                            self.assertIn(part, " ".join(section.text.split("\n")))
-                        continue
-                    self.assertLessEqual(set(copied), lines | {""})
+                    # The text between two marks is one copy, and a mark stands at an end only where text is left out
+                    pieces = text.replace(f"| {tutor.CUT} |", tutor.CUT).split(tutor.CUT)
+                    pieces = [" ".join(piece.split()) for piece in pieces if piece.strip()]
+                    for piece in pieces:
+                        self.assertIn(piece, whole)
+                    self.assertNotEqual(text.startswith(tutor.CUT), whole.startswith(pieces[0]))
+                    self.assertNotEqual(text.endswith(tutor.CUT), whole.endswith(pieces[-1]))
 
     def test_an_excerpt_is_cut_around_its_match(self):
         rows = "".join(f"| part {n} | value {n} {'x' * 60} |\n" for n in range(60))
         text = f"# Parts\n\nIntro.\n\n| Part | Value |\n| --- | --- |\n{rows}\nEnd.\n"
         corpus = tutor.Corpus(tutor.sections("docs/parts.md", text))
         answer = corpus.ask("part 40").excerpts[0].text
-        self.assertTrue(
-            answer.startswith(f"{tutor.CUT}\n\n| Part | Value |\n| --- | --- |\n| part")
-        )
+        head = "| Part | Value |\n| --- | --- |\n"
+        self.assertTrue(answer.startswith(f"{tutor.CUT}\n\n{head}| {tutor.CUT} |\n| part"))
         self.assertIn("| part 40 |", answer)
         self.assertNotIn("| part 0 |", answer)
         self.assertTrue(answer.endswith(f"\n\n{tutor.CUT}"))
+        # Nothing is left out above a table that starts its section, or between its header and its first row
+        corpus = tutor.Corpus(tutor.sections("docs/parts.md", f"# Parts\n\n{head}{rows}"))
+        answer = corpus.ask("part 40").excerpts[0].text
+        self.assertTrue(answer.startswith(f"{head}| {tutor.CUT} |\n| part"))
+        self.assertTrue(corpus.ask("part 0").excerpts[0].text.startswith(f"{head}| part 0 |"))
 
     def test_a_long_table_row_is_cut_inside_its_longest_cells(self):
         notes = " ".join(f"Note {n} says {'very ' * 12}little." for n in range(40))
@@ -582,7 +584,7 @@ class AnswerTests(unittest.TestCase):
             tutor.sections("docs/parts.md", f"# Parts\n\n{head}\n| Pump | {'It is red. ' * 20}|\n")
         )
         answer = corpus.ask("Which part is red?").excerpts[0].text
-        self.assertIn("| Pump | It is red.", answer)
+        self.assertTrue(answer.startswith(f"{tutor.CUT}\n\n| Pump | It is red."), answer[:60])
         self.assertLessEqual(len(answer), tutor.EXCERPT_LIMIT + 20)
 
     def test_a_long_paragraph_is_cut_at_its_sentences(self):
@@ -652,6 +654,8 @@ class CommandLineTests(unittest.TestCase):
             ["format", "question", "status", "excerpts", "explanation", "left_out", "limitations"],
         )
         self.assertEqual((data["format"], data["status"]), ("aerostudio.tutor.v1", "found"))
+        self.assertTrue(out.isascii())  # so that no console replaces a character such as √
+        self.assertEqual(data, tutor.ask("What does RMSE mean?").to_dict())
         for item in data["excerpts"]:
             self.assertEqual(list(item), ["id", "title", "heading", "path", "sha256", "text"])
         manifest = tutor.read_manifest()
@@ -664,7 +668,18 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("do not cover this question", out)
         code, out, _ = run("What is the capital of France?", "--json")
         self.assertEqual((code, json.loads(out)["status"]), (1, "not_covered"))
-        for arguments in ((), ("",), ("x" * 501,), ("question", "--check-manifest"), ("--what",)):
+        model = ("What does RMSE mean?", "--model", "any")
+        for arguments in (
+            (),
+            ("",),
+            ("x" * 501,),
+            ("question", "--check-manifest"),
+            ("--what",),
+            ("What does RMSE mean?", "--model", " "),
+            (*model, "--server", "ftp://127.0.0.1"),
+            (*model, "--key-variable", "not a name"),
+            (*model, "--key-variable", "TUTOR_TEST_NOT_SET"),
+        ):
             with self.subTest(arguments):
                 code, out, err = run(*arguments)
                 self.assertEqual((code, out), (2, ""))
@@ -701,6 +716,11 @@ class ExplanationCheckTests(unittest.TestCase):
         excerpt(
             "bench#bands", "The band holds the middle 90 % of the values, from the 5th percentile."
         ),
+        excerpt(
+            "bench#tail",
+            "The tail has 0.25 m², 1/4 of the wing's area, at a Reynolds number of 10⁵ and a load of 9.81 m/s². "
+            "Twenty-one ribs, 3¾ mm thick, hold it. See [the tail](drag-polar.md).",
+        ),
     )
 
     def test_a_text_with_its_sources_passes(self):
@@ -709,9 +729,25 @@ class ExplanationCheckTests(unittest.TestCase):
             "The RMSE is 1.520 min for three runs. [bench#errors] The band holds 90% [bench#bands].",
             "The correction is −1 °C, e.g. at 11000 m [bench#errors].\nIt falls by 1 °C [bench#errors].",
             "Both give 3 runs and the 5th percentile [bench#errors, bench#bands].",
+            "Studio calls it the \"RMSE.\" [bench#errors] **It is 1.52 min [bench#errors].** It covers 3 runs [bench#errors].",
+            "The predicted vs. the measured time, etc. are in Fig. 3 (approx. 1.52 min) [bench#errors].",
+            "Select **Save prediction…** or open(...) to keep the RMSE [bench#errors].",
+            "It has 0.25 m² [bench#tail]. It has 0.25 m2, or 0.25 m^2 [bench#tail]. It bears 9.81 m/s2 [bench#tail].",
+            "It is 1/4 of the wing at 10^5, with twenty-one ribs of 3 ¾ mm, says drag-polar.md [bench#tail].",
+            "Its drag grows with C_L^2 or V² [bench#tail].",  # the power of a symbol is no number
         ):
             with self.subTest(text):
                 self.assertEqual(tutor.rejection(text, self.EXCERPTS), "")
+
+    def test_every_sentence_of_the_guides_passes_when_it_is_copied_with_its_source(self):
+        with mock.patch.object(tutor, "EXPLANATION_LIMIT", 10**6):
+            for section in tutor.corpus().sections:
+                if "://" in (words := re.sub(r"\]\([^)]*\)", ")", section.text).replace("[", "(")):
+                    continue  # an address outside a link
+                copies = [f"{part.rstrip('.')} [{section.id}]." for part in tutor._split_sentences(words)]
+                with self.subTest(section.id):
+                    found = [excerpt(section.id, section.text)]
+                    self.assertEqual(tutor.rejection(" ".join(copies), found), "")
 
     def test_a_text_that_cannot_be_traced_is_rejected(self):
         for text, problem in (
@@ -729,7 +765,30 @@ class ExplanationCheckTests(unittest.TestCase):
             ("The RMSE is 1.52 min [bench#bands].", "number 1.52 "),
             ("There are seven runs [bench#errors].", "number 7 "),
             ("The correction is −3 °C [bench#errors].", "number -3 "),
+            ("The RMSE is 1.52 min [bench#errors].It is small.", 'excerpt, "It is small."'),
+            ("**The RMSE is 1.52 min [bench#errors].** It is small.", 'excerpt, "It is small."'),
+            ("The RMSE is 1.52 min [bench#errors]… It is small.", 'excerpt, "It is small."'),
+            ("The RMSE is 1.52 min [bench#errors]。It is small.", 'excerpt, "It is small."'),
+            ("It is small。The RMSE is 1.52 min [bench#errors].", 'excerpt, "It is small。"'),
+            ("The RMSE is 1.52 min [bench#errors]\u2028It is small.", 'excerpt, "It is small."'),
+            # A number in several parts is read as a whole, and an exponent is no number of its own
+            ("The band holds ninety-five percent [bench#bands].", '"ninety-five" is not'),
+            ("The RMSE is 3,1 min [bench#errors].", '"3,1" is not'),
+            ("It covers 1/3 of the runs [bench#errors].", '"1/3" is not'),
+            ("It covers ⅓ of the runs [bench#errors].", '"1/3" is not'),
+            ("It covers 3e1 runs [bench#errors].", '"3e1" is not'),
+            ("It covers 3³ runs [bench#errors].", '"3^3" is not'),
+            ("The Reynolds number is 105 [bench#tail].", "number 105 "),
+            ("The tail has 0.25 m³ [bench#tail].", '"m^3" is not'),
+            ("There are two tails [bench#tail].", "number 2 "),
             ("Read https://example.com [bench#errors].", "web address"),
+            ("Read HTTP://EXAMPLE.COM or WWW.EXAMPLE.ORG [bench#errors].", "web address"),
+            ("Read Www.example.org [bench#errors].", "web address"),
+            ("Read ｗｗｗ．example．org [bench#errors].", "web address"),
+            ("Read example.com/path [bench#errors].", '"example.com" is not'),
+            ("Read docs.Example.org [bench#errors].", '"docs.example.org" is not'),
+            ("Write to user@example.com [bench#errors].", '"example.com" is not'),
+            ("Read wing-polar.md [bench#tail].", '"wing-polar.md" is not'),
             ("The RMSE is small\x1b[31m [bench#errors].", "control characters"),
             ("", "empty"),
             ("x " * 1001 + "[bench#errors].", "longer than 2000"),
@@ -852,6 +911,13 @@ class ModelServerTests(unittest.TestCase):
             f"<question> {self.QUESTION} </question>",
         )
 
+    def test_line_ends_tabs_and_marks_that_show_nothing_are_cleaned(self):
+        second = self.good.replace("RMSE", "It")
+        self.reply(f"\ufeff{self.good}\r\n\r\n\t{second.replace('squared', 'squa\u00adred')}\u200b\r")
+        self.assertEqual(self.explain().text, f"{self.good}\n\n {second}")
+        self.reply(f"\u202e{self.good}")  # this one would turn the text around
+        self.assertIn("control characters", self.explain().reason)
+
     def test_the_messages_interface(self):
         blocks = [{"type": "thinking", "thinking": ""}, {"type": "text", "text": self.good}]
         self.send({"content": blocks, "stop_reason": "end_turn"})
@@ -880,6 +946,7 @@ class ModelServerTests(unittest.TestCase):
             (None, "content_filter", "declined"),
             (None, "stop", "empty"),
             (self.KEY, "stop", "sent the key back"),
+            (f"{self.KEY[:5]}\u00ad{self.KEY[5:]}", "stop", "sent the key back"),
         ):
             with self.subTest(text):
                 self.reply(text, ending)
@@ -1101,6 +1168,12 @@ class WindowTests(unittest.TestCase):
         shown = markdown(tutor.Corpus(found).ask("What is the bench?"))
         self.assertIn("See [the limits](bench.md#limits) and [A](a.md#b).", shown)
 
+    def test_a_subscript_in_an_excerpt_shows_as_one(self):
+        found = tutor.sections("docs/bench.md", "# Bench\n\nThe moment is I<sub>y</sub> = 3.\n")
+        with mock.patch.object(tutor, "ask", tutor.Corpus(found).ask):
+            text = self.ask("What is the moment?")
+        self.assertIn("Open in the guide: bench#bench\nThe moment is Iy = 3.\n", text)
+
     def test_a_question_that_is_not_covered_or_hostile_is_only_text(self):
         text = self.ask("What is the capital of France?")
         self.assertIn("Not covered\nStudio's guides do not cover this question", text)
@@ -1182,6 +1255,12 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(
             providers, [tutor.Provider(*options, True), tutor.Provider(*options, False)]
         )
+        # A question that no model gets uses it up too
+        for question, use_model in (("", True), ("x" * 501, True), (self.QUESTION, False)):
+            self.dialog.use_model.setChecked(use_model)
+            self.dialog.allow_remote.setChecked(True)
+            self.ask(question)
+            self.assertFalse(self.dialog.allow_remote.isChecked(), question[:20])
 
     def test_a_request_is_given_up_by_a_new_question_and_by_closing(self):
         asked, _ = self.serve("Late [x#y].")  # never released before the end of the test
@@ -1200,6 +1279,18 @@ class WindowTests(unittest.TestCase):
         self.assertTrue(QThreadPool.globalInstance().waitForDone(5000))
         self.app.processEvents()
         self.assertEqual(self.dialog.answer.toPlainText(), before)
+
+    def test_a_request_that_was_given_up_sends_no_answer(self):
+        # Its window can be gone: Qt deletes it when the program ends
+        answers = []
+        with mock.patch.object(tutor, "explain"):
+            for cancelled in (False, True):
+                job = _Explain(1, None, None)
+                job.signals.done.connect(lambda *_: answers.append(cancelled))
+                if cancelled:
+                    job.cancelled.set()
+                job.run()
+        self.assertEqual(answers, [False])
 
     def test_an_unexpected_error_in_a_request_is_reported(self):
         self.dialog.use_model.click()
