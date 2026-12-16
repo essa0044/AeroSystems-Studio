@@ -44,9 +44,10 @@ class RegistryTests(unittest.TestCase):
         self.assertNotIn("aerostudio/data/registry.json", registered)
         for folder in ("aerostudio/data", "tests/data"):
             for path in (ROOT / folder).rglob("*"):
-                if path.is_file() and path != datasets.REGISTRY and "__pycache__" not in path.parts:
+                name = path.relative_to(ROOT).as_posix()
+                if path.is_file() and name not in datasets.INDEXES and "__pycache__" not in path.parts:
                     with self.subTest(path=path):
-                        self.assertIn(path.relative_to(ROOT).as_posix(), registered)
+                        self.assertIn(name, registered)
         self.assertEqual(datasets.unregistered(), [])
 
     def test_withheld_errors_recompute_to_their_stated_precision(self):

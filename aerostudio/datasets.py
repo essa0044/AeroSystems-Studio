@@ -22,6 +22,8 @@ from .workspaces import START_WORKSPACE, WORKSPACES
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path(__file__).with_name("data") / "registry.json"
+# Files in the data folders that index other files and hold no data of their own
+INDEXES = ("aerostudio/data/registry.json", "aerostudio/data/tutor-manifest.json")
 FORMAT = "aerostudio.dataset-registry.v1"
 NOTICES = "docs/third-party-notices.md"
 DATA_FOLDERS = ("aerostudio/data", "tests/data")  # every file under these must be registered
@@ -378,10 +380,10 @@ def verify(entries=None, root: Path | None = None) -> list[Mismatch]:
 
 
 def unregistered(entries=None, root: Path | None = None) -> list[str]:
-    """Files under aerostudio/data and tests/data that no entry registers, apart from the registry itself."""
+    """Files under aerostudio/data and tests/data that no entry registers, apart from INDEXES."""
     registered = {file["path"] for item in (registry() if entries is None else entries)
                   for file in item["files"] if "path" in file}
-    registered.add(REGISTRY.relative_to(ROOT).as_posix())
+    registered.update(INDEXES)
     found = []
     for folder in DATA_FOLDERS:
         if root is None:
