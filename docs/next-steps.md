@@ -55,6 +55,8 @@ On a clean Windows x64 machine, follow the download guide for a successful **Pac
 
 ## Recently completed
 
+**Several motors (6.5, first part).** The Electric endurance chain, the flight power check and the design sweep now fly aircraft with up to eight equal motors, as most published test aircraft have two. The propellers are taken as not affecting each other. The measured flight that 6.5 needs is still missing. [Endurance guide](endurance.md#equations)
+
 **SITL faults (5.3).** **Export SITL faults…** in the Survey flight workspace writes ArduPilot SITL parameter files for five faults and one that ends them, to load during a simulated flight of the exported mission. The parameters come from ArduPilot Plane-4.7.3's source. No SITL run has been made with them yet. [Survey exports](survey-missions.md#export-to-qgroundcontrol-and-sitl)
 
 **Whole-aircraft drag polars (6.3).** **Load whole-aircraft polar…** in the Electric endurance chain takes the computed drag of a complete aircraft from XFLR5, flow5 or VSPAERO in place of the E387 wing study. The chain, the flight power check and the design sweep then use it, with the parasite drag area for what the polar leaves out. One fixed-lift polar covers 0.81 to 1.21 times its mass over all of level flight; a fixed-speed polar covers 10 % around its airspeed, and several are interpolated. The layouts come from the tools' source code, and the reader was run over 36 published XFLR5 and VSPAERO files. On the synthetic fixed-lift sample the chain's endurance is reproduced within 0.1 % at each airspeed. No flow5 file from its users and no flight has been checked. [Whole-aircraft polars](aircraft-polars.md)

@@ -443,7 +443,7 @@ class ChainTests(unittest.TestCase):
         for case in (EnduranceCase(), EnduranceCase(propeller=endurance.apc_reference_propeller(),
                                                     propeller_diameter_m=.3048)):
             columns = endurance.case_columns(case)
-            self.assertEqual(list(columns)[-len(names):], names)
+            self.assertEqual(list(columns)[-len(names) - 1:], [*names, "motors_count"])
             self.assertEqual({columns[name] for name in names}, {""})
             self.assertEqual(columns["area_m2"], .4)
 

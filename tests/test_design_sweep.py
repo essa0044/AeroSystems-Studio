@@ -366,7 +366,7 @@ class DesignCsvTests(unittest.TestCase):
                 self.assertEqual((len(header), hashlib.sha256(",".join(header).encode()).hexdigest()),
                                  EXPORT_HEADERS[name])
                 conditions = {name: value for name, value in endurance.case_columns(case).items()
-                              if not name.startswith("aircraft_polar_")}
+                              if not name.startswith(("aircraft_polar_", "motors_"))}
                 self.assertEqual(header[-len(conditions):], list(conditions))
                 for row in (outside, flown):
                     self.assertEqual(row[-len(conditions):], [str(value) for value in conditions.values()])

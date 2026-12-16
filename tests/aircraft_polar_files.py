@@ -179,9 +179,12 @@ def vspaero_sample():
 
 
 def without_polar_columns(text):
-    """A sweep's CSV without the aircraft polar's columns, which must come last and be empty (no polar loaded)."""
+    """A sweep's CSV without the columns added since its pinned form: the aircraft polar's, which must be empty (no
+    polar loaded), and last the number of motors, which must be 1."""
     names = [f"aircraft_polar_{name}" for name in aircraft_polar.EXPORT_COLUMNS]
     header, *rows = csv_text.reader(io.StringIO(text))
+    if header.pop() != "motors_count" or any(row.pop() != "1" for row in rows):
+        raise AssertionError("the number of motors is not last, or not 1")
     if header[-len(names):] != names or any(any(row[-len(names):]) for row in rows):
         raise AssertionError("the aircraft polar's columns are not last, or not empty without a polar")
     out = io.StringIO()

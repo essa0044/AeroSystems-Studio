@@ -60,7 +60,7 @@ The bias is −12.75 W (−11.1 %) and the RMSE 14.47 W (12.6 %), n = 4. The fit
 2. **True airspeed.** V = V_ind √(ρ₀ / ρ(h)), with the 1976 standard atmosphere's density at the logged altitude.
 3. **Windows.** A window is kept when it passes every limit below. Windows never overlap. Those within one airspeed band form one speed point, the mean of its windows.
 4. **Thrust.** T = D + m g w / V (N), where D is the chain's drag at the point's airspeed V and altitude. The climb rate w is dh/dt + (V/g) dV/dt (m/s), so a gain of speed counts as a gain of height.
-5. **Power.** The chain's propeller, motor and controller turn T into battery power, and the avionics power is added. With no climb and no avionics power this is exactly the chain's pack power.
+5. **Power.** The chain's propellers, motors and controllers turn T into battery power, each of several motors at an equal share of it, and the avionics power is added. With no climb and no avionics power this is exactly the chain's pack power.
 6. **Errors** are predicted minus measured. Bias is their mean, and RMSE the root of their mean square.
 7. **Fit.** The fitted area has the least sum of squared errors over the speed points.
 
@@ -88,6 +88,7 @@ The bias is −12.75 W (−11.1 %) and the RMSE 14.47 W (12.6 %), n = 4. The fit
 - Rising or sinking air changes the power without changing the altitude, and the check cannot see it.
 - GPS altitude wanders by metres. The standard atmosphere stands in for the day's density.
 - A window can begin in the last seconds of a speed change. In a noise-free copy of the sample this puts the fitted area 1.1 % too high, and 0.6 % with an **Airspeed band** of 0.5 m/s. A noisy airspeed may leave few windows in so narrow a band.
+- Several motors are taken as equal, so the check cannot show a weak one.
 - Only one battery is read. The card warns when the log has a second one, whose power it does not add.
 - The chain's 4 A limit for its NASA cells is not applied, because the check stops at the power and does not use the battery model.
 - An airspeed outside the wing or propeller data is refused, not extrapolated, and left out of the fit.

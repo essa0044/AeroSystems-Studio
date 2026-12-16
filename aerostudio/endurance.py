@@ -30,6 +30,7 @@ PROPELLER_DIAMETER_M = 0.30        # 12 in
 MOTOR_KV_RPM_PER_V = 700.0
 MOTOR_NO_LOAD_CURRENT_A = 0.6
 MOTOR_RESISTANCE_OHM = 0.10
+MAX_MOTORS = 8
 CONTROLLER_EFFICIENCY = 0.95
 SERIES_CELLS = 4
 PARALLEL_CELLS = 3
@@ -469,6 +470,18 @@ def propeller_point(propeller, thrust_n, speed_m_s, diameter_m, density_kg_m3) -
     return PropellerPoint(j, ct, cp, 60 * n, power, power / (2 * pi * n), efficiency)
 
 
+def propeller_share(case, thrust_n, speed_m_s, density_kg_m3) -> PropellerPoint:
+    """The operating point of one of the case's propellers: its motors are alike and share the thrust equally."""
+    propeller = GENERIC_PROPELLER if case.propeller is None else case.propeller
+    try:
+        return propeller_point(propeller, thrust_n / case.motors, speed_m_s, case.propeller_diameter_m, density_kg_m3)
+    except Refused as exc:
+        if case.motors == 1:
+            raise
+        raise Refused(f"{exc} This thrust is the share of one of {case.motors} propellers.", exc.outside,
+                      exc.wing) from None
+
+
 def ideal_efficiency(thrust_coefficient, advance_ratio):
     """The momentum-theory limit: the efficiency of an actuator disk of the same diameter giving the same thrust at the
     same speed, 2 / (1 + sqrt(1 + Tc)), with the thrust loading Tc = T / (q π D²/4) = 8 CT / (π J²).
@@ -847,6 +860,7 @@ class EnduranceCase:
     bay_conductance_w_per_k: float = BAY_CONDUCTANCE_W_PER_K
     motor_fit: ThrustStandFit | None = None  # a thrust-stand fit replaces the assumed Kv, I0 and Rm
     cell_profile: CellProfile | None = None  # a cell fitted to its recordings; None: the NASA RW3 curve
+    motors: int = 1  # alike, each with its own propeller and controller: they share the thrust and the battery
     aircraft_polar: AircraftPolar | None = None  # a whole-aircraft polar in place of the wing study's drag
 
 
@@ -882,6 +896,8 @@ def _check(case):
     (check_wing if case.aircraft_polar is None else check_flight)(case.wing)
     if not all(isinstance(n, int) and n >= 1 for n in (case.series_cells, case.parallel_cells)):
         raise ValueError("The cells in series and in parallel must be whole numbers, at least one.")
+    if not (isinstance(case.motors, int) and 1 <= case.motors <= MAX_MOTORS):
+        raise ValueError(f"The number of motors must be a whole number from 1 to {MAX_MOTORS}.")
     if not all(isfinite(x) and x > 0 for x in (case.propeller_diameter_m, case.bay_conductance_w_per_k)):
         raise ValueError("The propeller diameter and bay conductance must be positive finite values.")
 
@@ -930,7 +946,12 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
     d = drag(wing, speed_m_s, case.parasite_drag_area_m2, case.section_polar, case.aircraft_polar)
     atm = d.atmosphere
     lift, profile, induced, parasite, total = _drag_steps(case, d)
-    prop = propeller_point(propeller, d.total_drag_n, speed_m_s, case.propeller_diameter_m, atm.density_kg_m3)
+    motors = case.motors  # the texts stay as they are for one motor
+    times, share, one, shared = (("", "T", "", "") if motors == 1 else
+                                 (f"{motors} × ", f"T / {motors}", f", for one of {motors} motors",
+                                  f", shared by {motors} propellers"))
+    motor_power = f"{times}motor input power" if times else "Motor input power"
+    prop = propeller_share(case, d.total_drag_n, speed_m_s, atm.density_kg_m3)
     kv, no_load, resistance = motor_constants(case)
     motor = motor_point(prop.torque_n_m, prop.speed_rpm, kv, no_load, resistance)
     fit = case.motor_fit
@@ -938,7 +959,7 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         motor_steps = (("assumed", f"I = Q / Kt + I0; Kv {kv:,.0f} rpm/V (Kt {motor.torque_constant_n_m_per_a:.5f} "
                                    f"N·m/A) and I0 {no_load:.2f} A assumed"),
                        ("assumed", f"V = ω Kt + I Rm; Rm {resistance:.3f} Ω assumed"))
-        pack_source = f"Motor input power / controller efficiency {case.controller_efficiency:.2f} assumed"
+        pack_source = f"{motor_power} / controller efficiency {case.controller_efficiency:.2f} assumed"
         heat_source = f"Cells' I² R with R {cell_resistance_label}, plus the controller loss"
     else:
         fitted = (f"fitted to {fit.label} over {fit.current_range_a[0]:.2f}–{fit.current_range_a[1]:.2f} A and "
@@ -946,23 +967,24 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         motor_steps = (("measured", f"I = Q / Kt + I0; Kv {kv:,.1f} rpm/V (Kt {motor.torque_constant_n_m_per_a:.5f} "
                                     f"N·m/A) and I0 {no_load:.3f} A {fitted}"),
                        ("measured", f"V = ω Kt + I Rm; Rm {resistance:.4f} Ω {fitted}"))
-        pack_source = ("Motor input power, controller efficiency 1: the controller losses are inside the fitted Rm "
+        pack_source = (f"{motor_power}, controller efficiency 1: the controller losses are inside the fitted Rm "
                        "and I0, as the stand recorded the supply at full throttle; part-throttle switching losses "
                        "assumed small")
         heat_source = (f"Cells' I² R with R {cell_resistance_label}; the controller's heat is in the "
                        f"motor's fitted losses, outside the bay")
     controller = controller_point(motor.voltage_v, motor.input_power_w, controller_efficiency(case),
                                   case.series_cells * cutoff)
+    pack_power_w = motors * controller.input_power_w
     if cell_profile is None:
-        discharge = constant_power_discharge(controller.input_power_w, case.series_cells, case.parallel_cells, curve)
+        discharge = constant_power_discharge(pack_power_w, case.series_cells, case.parallel_cells, curve)
         cell_resistance = CELL_RESISTANCE_OHM
         battery_label = f"{curve.name}, {CORRECTION} of {CELL_RESISTANCE_OHM:.3f} Ω"
     else:
-        discharge = profile_discharge(controller.input_power_w, case.series_cells, case.parallel_cells, cell_profile)
+        discharge = profile_discharge(pack_power_w, case.series_cells, case.parallel_cells, cell_profile)
         cell_resistance = discharge.heat_resistance_ohm
         battery_label = cell_profile.label
     cells = case.series_cells * case.parallel_cells
-    heat_w = cells * discharge.cell_current_a**2 * cell_resistance + controller.loss_w
+    heat_w = cells * discharge.cell_current_a**2 * cell_resistance + motors * controller.loss_w
     ambient_c = atm.temperature_k - 273.15
     heat_capacity = cells * CELL_HEAT_CAPACITY_J_PER_K
     temperature = bay_temperature_c(discharge.time_s, heat_w, ambient_c, case.bay_conductance_w_per_k, heat_capacity)
@@ -975,24 +997,24 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         (d.profile_drag_n, *profile),
         (d.induced_drag_n, *induced),
         (d.parasite_drag_n, *parasite),
-        (d.total_drag_n, *total),
+        (d.total_drag_n, total[0], total[1] + shared),
         (d.total_drag_n * speed_m_s, "model", "D × V"),
-        (prop.advance_ratio, propeller.basis, f"Root of T = ρ n² D⁴ CT(J), J = V/(n D), within {within}; "
+        (prop.advance_ratio, propeller.basis, f"Root of {share} = ρ n² D⁴ CT(J), J = V/(n D), within {within}; "
                                               f"{propeller.label}"),
         (prop.thrust_coefficient, propeller.basis, propeller.label),
         (prop.power_coefficient, propeller.basis, propeller.label),
         (prop.speed_rpm, "model", f"n = V / (J D), D {case.propeller_diameter_m:.3f} m"),
         (prop.efficiency, propeller.basis, "J × CT / CP"),
-        (prop.shaft_power_w, "model", "P = ρ n³ D⁵ CP"),
-        (prop.torque_n_m, "model", "Q = P / (2π n)"),
+        (prop.shaft_power_w, "model", f"P = ρ n³ D⁵ CP{one}"),
+        (prop.torque_n_m, "model", f"Q = P / (2π n){one}"),
         (motor.current_a, *motor_steps[0]),
         (motor.voltage_v, *motor_steps[1]),
-        (motor.input_power_w, "model", "V × I"),
+        (motor.input_power_w, "model", f"V × I{one}"),
         (motor.efficiency, "model", "Shaft power / motor input power"),
         (controller.duty, "model", f"Motor voltage / ({case.series_cells} × {cutoff:.2f} V), the pack at its "
                                    f"cutoff; at most 1"),
-        (controller.input_power_w, "assumed", pack_source),
-        (controller.loss_w, "model", "Pack power − motor input power"),
+        (pack_power_w, "assumed", pack_source),
+        (motors * controller.loss_w, "model", f"Pack power − {times}motor input power"),
         (float(discharge.cell_current_a[0]), "measured", f"I = P / (nS mP v); {measured_cell}"),
         (float(discharge.cell_current_a[-1]), "measured", f"I = P / (nS mP v); {measured_cell}"),
         (discharge.endurance_s / 60, "measured", f"Constant power to the {cutoff:.2f} V cutoff; {measured_cell}"),
@@ -1172,7 +1194,7 @@ def case_columns(case: EnduranceCase) -> dict:
             propeller_min_j_fraction=apc.advance_ratio_range[0],
             propeller_max_j_fraction=apc.advance_ratio_range[1],
         )
-    return with_aircraft_polar(conditions, case.aircraft_polar)
+    return {**with_aircraft_polar(conditions, case.aircraft_polar), "motors_count": case.motors}
 
 
 # The export columns of the wing study's inputs, which an aircraft polar replaces.

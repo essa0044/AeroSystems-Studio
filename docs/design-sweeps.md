@@ -29,7 +29,7 @@ The rule decides the answer. At 0.4 m², going from 3 to 12 cells in parallel ad
 
 ## Inputs and airspeed
 
-Any two of these can vary, with one to eight values each: wing planform area, wing chord, supported mass, parasite drag area, propeller diameter, motor Kv, cells in series and cells in parallel. Everything else stays as entered. When the area varies the chord stays, so the span changes.
+Any two of these can vary, with one to eight values each: wing planform area, wing chord, supported mass, parasite drag area, propeller diameter, motor Kv, cells in series and cells in parallel. The number of motors stays as the endurance chain has it. Everything else stays as entered. When the area varies the chord stays, so the span changes.
 
 Each design flies at its own best-endurance airspeed, at its own best-range airspeed, or at the airspeed of the chain's table. Its endurance and its range are both those of that one airspeed, so choose **Its best range** to find the design that can fly farthest.
 

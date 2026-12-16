@@ -516,6 +516,57 @@ class ChainTests(unittest.TestCase):
         self.assertEqual(flown["endurance_min_basis"], "measured")
 
 
+class SeveralMotorsTests(unittest.TestCase):
+    def test_two_motors_share_the_thrust_and_the_battery_by_hand(self):
+        case, speed = EnduranceCase(motors=2, propeller_diameter_m=.25), 15.0
+        v = chain(case, speed).value
+        one = chain(replace(case, motors=1), speed).value
+        self.assertEqual(v("Thrust"), one("Thrust"))
+        rho, thrust = atmosphere(0).density_kg_m3, v("Thrust") / 2
+        n, kt = v("Propeller speed") / 60, 60 / (2 * pi * 700)
+        self.assertAlmostEqual(rho * n**2 * .25**4 * .11 * (1 - (speed / (n * .25) / .85)**2), thrust, places=9)
+        shaft = rho * n**3 * .25**5 * .06 * (1 - .5 * (speed / (n * .25) / .85)**2)
+        current = shaft / (2 * pi * n) / kt + .6
+        electric = (2 * pi * n * kt + current * .1) * current
+        for step, expected in (("Shaft power", shaft), ("Motor current", current), ("Motor input power", electric),
+                               ("Pack power", 2 * electric / .95), ("Controller loss", 2 * electric * (1 / .95 - 1)),
+                               ("Cell current at cutoff", 2 * electric / .95 / (12 * 3.2))):
+            self.assertAlmostEqual(v(step), expected, places=9, msg=step)
+        self.assertAlmostEqual(v("Bay heat at cutoff"), 12 * v("Cell current at cutoff")**2 * .08
+                               + v("Controller loss"), places=9)
+
+    def test_motors_on_the_same_total_disk_area_differ_only_by_their_scale(self):
+        """Two propellers of D/√2 have the disk area of one of D: the same J·CT/CP, so the same shaft power in all."""
+        one = chain(EnduranceCase(), 15.0).value
+        two = chain(EnduranceCase(motors=2, propeller_diameter_m=.3 / sqrt(2)), 15.0).value
+        self.assertAlmostEqual(two("Advance ratio"), one("Advance ratio"), places=12)
+        self.assertAlmostEqual(2 * two("Shaft power"), one("Shaft power"), places=9)
+
+    def test_the_sources_say_which_steps_are_for_one_motor(self):
+        source = {step.name: step.source for step in chain(EnduranceCase(motors=2), 15.0).steps}
+        self.assertEqual(source["Thrust"], "Level flight: T = D, profile + induced + parasite, shared by 2 propellers")
+        self.assertIn("Root of T / 2 = ", source["Advance ratio"])
+        for step in ("Shaft power", "Shaft torque", "Motor input power"):
+            self.assertTrue(source[step].endswith(", for one of 2 motors"), step)
+        self.assertEqual(source["Pack power"], "2 × motor input power / controller efficiency 0.95 assumed")
+        self.assertEqual(source["Controller loss"], "Pack power − 2 × motor input power")
+        fitted = chain(EnduranceCase(motors=2, motor_fit=stand_fit()), 15.0)
+        self.assertTrue(fitted.step("Pack power").source.startswith("2 × motor input power, controller efficiency 1"))
+        self.assertFalse([step.name for step in chain(EnduranceCase(), 15.0).steps if " motors" in step.source
+                          or " × motor" in step.source or "propellers" in step.source])
+
+    def test_the_number_of_motors_is_checked_and_exported(self):
+        for motors in (0, -1, 1.5, 2.0, endurance.MAX_MOTORS + 1, float("nan"), "2", None):
+            with self.subTest(motors=motors), self.assertRaisesRegex(ValueError, "whole number from 1 to 8") as caught:
+                chain(EnduranceCase(motors=motors), 15.0)
+            self.assertNotIsInstance(caught.exception, Refused)
+        with self.assertRaisesRegex(Refused, r"This thrust is the share of one of 8 propellers\.$"):
+            chain(EnduranceCase(motors=8), 15.0)
+        case = EnduranceCase(motors=2)
+        rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [15.0])).splitlines()))
+        self.assertEqual((rows[0]["motors_count"], list(rows[0])[-1]), ("2", "motors_count"))
+
+
 class EnduranceCardTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -556,6 +607,10 @@ class EnduranceCardTests(unittest.TestCase):
         self.assertEqual(card.chain.speed_m_s, 15.0)
         card.inputs["parallel_cells"].setValue(4)
         self.assertGreater(card.chain.endurance_min, heavy)
+        card.inputs["motors"].setValue(2)
+        self.assertEqual(card.case().motors, 2)
+        self.assertIn("2 × motor input power / controller efficiency 0.95 assumed", self.column("Source"))
+        card.inputs["motors"].setValue(1)
         card.chain_speed.setValue(40.0)
         self.assertIsNone(card.chain)
         self.assertIn("outside", card.status.text())

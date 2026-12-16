@@ -422,9 +422,7 @@ def _power(case, at, drag_area_m2, avionics_power_w):
         raise endurance.Refused(f"At {at.airspeed_m_s:.1f} m/s a sink of {-at.climb_m_s:.2f} m/s balances more than "
                                 f"the {drag_n:.2f} N of drag, so the propeller gives no thrust ({thrust_n:.2f} N). "
                                 f"The chain has no windmilling propeller.")
-    propeller = endurance.GENERIC_PROPELLER if case.propeller is None else case.propeller
-    point = endurance.propeller_point(propeller, thrust_n, at.airspeed_m_s, case.propeller_diameter_m,
-                                      at.density_kg_m3)
+    point = endurance.propeller_share(case, thrust_n, at.airspeed_m_s, at.density_kg_m3)
     motor = endurance.motor_point(point.torque_n_m, point.speed_rpm, *endurance.motor_constants(case))
     if motor.voltage_v > at.voltage_v:
         raise endurance.Refused(f"At {at.airspeed_m_s:.1f} m/s the motor needs {motor.voltage_v:.2f} V, more than the "
@@ -432,7 +430,7 @@ def _power(case, at, drag_area_m2, avionics_power_w):
                                 f"and the motor's Kv.")
     controller = endurance.controller_point(motor.voltage_v, motor.input_power_w,
                                             endurance.controller_efficiency(case), at.voltage_v)
-    return controller.input_power_w + avionics_power_w
+    return case.motors * controller.input_power_w + avionics_power_w
 
 
 def battery_power_w(case, airspeed_m_s, altitude_m, climb_m_s, voltage_v, drag_area_m2, avionics_power_w=0.0) -> float:
@@ -628,7 +626,7 @@ def check_csv(result: PowerCheck) -> str:
         "controller_efficiency_fraction": endurance.controller_efficiency(case),
         "check_version": CHECK_VERSION, "studio_version": __version__,
     }
-    conditions = endurance.with_aircraft_polar(conditions, case.aircraft_polar)
+    conditions = {**endurance.with_aircraft_polar(conditions, case.aircraft_polar), "motors_count": case.motors}
     rows = [{
         "airspeed_m_s": point.airspeed_m_s, "windows_count": len(point.windows),
         "window_starts_s": ";".join(str(window.start_s) for window in point.windows), "altitude_m": point.altitude_m,

@@ -449,7 +449,8 @@ class PredictionTests(unittest.TestCase):
         polar = replace(CASE, section_polar=polar_import.load_polar(XFOIL_SAMPLE))
         for name, case, speeds in (("default", CASE, (12.0, 13.0, 16.5, 21.0)), ("at 500 m", high, (12.0, 18.0)),
                                    ("thrust-stand fit", replace(CASE, motor_fit=stand_fit()), (12.0, 16.0, 20.0)),
-                                   ("imported polar", polar, (14.0, 15.0))):
+                                   ("imported polar", polar, (14.0, 15.0)),
+                                   ("two motors", replace(CASE, motors=2), (12.0, 15.0, 18.0))):
             for speed in speeds:
                 with self.subTest(name, speed=speed):
                     level = (case, speed, case.wing.altitude_m, 0.0, 15.0, case.parasite_drag_area_m2)
@@ -472,6 +473,15 @@ class PredictionTests(unittest.TestCase):
         power = fp.battery_power_w(CASE, speed, 120.0, climb, 15.0, area)
         self.assertAlmostEqual(power, motor.input_power_w / 0.95, places=9)
         self.assertGreater(power - fp.battery_power_w(CASE, speed, 120.0, 0.0, 15.0, area), 3.5 * 9.80665 * climb)
+
+    def test_two_motors_share_the_thrust_of_a_climb(self):
+        speed, climb, area = 16.0, 0.25, 0.006
+        d = endurance.drag(WingCase(altitude_m=120.0), speed, area)
+        thrust = (d.total_drag_n + 3.5 * 9.80665 * climb / speed) / 2
+        prop = endurance.propeller_point(endurance.GENERIC_PROPELLER, thrust, speed, 0.30, d.density_kg_m3)
+        motor = endurance.motor_point(prop.torque_n_m, prop.speed_rpm, 700.0, 0.6, 0.10)
+        self.assertAlmostEqual(fp.battery_power_w(replace(CASE, motors=2), speed, 120.0, climb, 15.0, area, 5.0),
+                               2 * motor.input_power_w / 0.95 + 5.0, places=9)
 
     def test_refusals_give_their_reason(self):
         for words, *arguments in (("propeller gives no thrust", 15.0, 120.0, -2.0, 15.0),

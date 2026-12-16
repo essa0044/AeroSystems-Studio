@@ -29,6 +29,9 @@ FIELDS = (
     ("parasite_drag_area_m2", "Parasite drag area", 0, .1, 4, .001, " m²", PARASITE_TIP),
     ("propeller_diameter_m", "Propeller diameter", .05, 2, 4, .01, " m",
      "Propeller diameter D: thrust is ρ n² D⁴ CT and shaft power ρ n³ D⁵ CP."),
+    ("motors", "Motors", 1, endurance.MAX_MOTORS, None, 1, "",
+     "Motors that are alike, each with its own propeller and controller. They share the thrust equally and draw from "
+     "one battery. The motor and propeller steps below are for one of them."),
     ("motor_kv_rpm_per_v", "Motor Kv", 10, 5000, 0, 10, " rpm/V", "Assumed motor speed constant."),
     ("motor_no_load_current_a", "Motor no-load current", 0, 20, 2, .05, " A",
      "Assumed current I0 that the motor draws at any load."),
