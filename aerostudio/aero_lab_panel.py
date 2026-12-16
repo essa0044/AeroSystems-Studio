@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__, aero_lab as aero, charts, polar_import
+from .design_sweep_panel import DesignSweepCard
 from .endurance_panel import EnduranceCard
 from .flight_power_panel import FlightPowerCard
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
@@ -344,6 +345,8 @@ class AeroLabPanel(QWidget):
         layout.addWidget(self.endurance)
         self.flight_power = FlightPowerCard(self.endurance)  # roadmap 6.1; it follows the chain's inputs
         layout.addWidget(self.flight_power)
+        self.design_sweep = DesignSweepCard(self.endurance)  # roadmap 6.4; it varies the chain's inputs
+        layout.addWidget(self.design_sweep)
         for spin in self.inputs.values():
             spin.valueChanged.connect(self.update_case)
         self.mode.currentIndexChanged.connect(self.update_case)

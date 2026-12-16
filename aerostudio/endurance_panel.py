@@ -72,20 +72,12 @@ def cell_note(profile):
     return "\n".join(lines)
 
 
-def _first_sentence(text):
-    return text.split(". ")[0].rstrip(".") + "."
-
-
 def summary(result):
     """The best speeds of a sweep, the speeds it evaluates and why the speeds beyond them are refused."""
     points = result.points
     flown = [point for point in points if point.chain]
-    if not flown:  # name a limit if one applies: a speed inside the data refused by the duty or the cell current
-        limited = next((point for point in points if not point.outside), None)
-        reason = (f"At {limited.speed_m_s:.1f} m/s: {_first_sentence(limited.refusal)}" if limited
-                  else _first_sentence(points[0].refusal))
-        return (f"No airspeed from {points[0].speed_m_s:.1f} to {points[-1].speed_m_s:.1f} m/s can be evaluated. "
-                + reason)
+    if not flown:
+        return endurance.no_flight_reason(result)
     chains = {point.speed_m_s: point.chain for point in flown}
     slowest, fastest = flown[0].speed_m_s, flown[-1].speed_m_s
     endurance_speed, range_speed = result.best_endurance_speed_m_s, result.best_range_speed_m_s
@@ -95,9 +87,9 @@ def summary(result):
     slower = [point for point in points if point.speed_m_s < slowest]
     faster = [point for point in points if point.speed_m_s > fastest]
     if slower:
-        text += f" Slower: {_first_sentence(slower[-1].refusal)}"
+        text += f" Slower: {endurance.first_sentence(slower[-1].refusal)}"
     if faster:
-        text += f" Faster: {_first_sentence(faster[0].refusal)}"
+        text += f" Faster: {endurance.first_sentence(faster[0].refusal)}"
     if len(flown) < len(points) - len(slower) - len(faster):
         text += " Some speeds in between are refused too; the CSV gives each reason."
     if slower and endurance_speed == slowest:

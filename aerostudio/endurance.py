@@ -71,11 +71,12 @@ class Step:
 
 
 class Refused(ValueError):
-    """A speed the chain does not evaluate: outside the wing or propeller data (outside=True), or over a limit."""
+    """A speed the chain does not evaluate: outside the wing or propeller data (outside=True), or over a limit. wing
+    says that it is the wing data that do not reach the speed."""
 
-    def __init__(self, message, outside=False):
+    def __init__(self, message, outside=False, wing=False):
         super().__init__(message)
-        self.outside = outside
+        self.outside, self.wing = outside, wing
 
 
 @dataclass(frozen=True)
@@ -139,7 +140,7 @@ def drag(wing: aero.WingCase, speed_m_s: float, parasite_drag_area_m2: float, po
     try:
         result = aero.solve(replace(wing, speed_m_s=speed_m_s, balance_lift=True), polar)
     except ValueError as exc:  # with the inputs checked: the Reynolds number, the root's lift or Mach at this speed
-        raise Refused(f"{speed_m_s:.1f} m/s is outside the wing data. {exc}", outside=True) from None
+        raise Refused(f"{speed_m_s:.1f} m/s is outside the wing data. {exc}", outside=True, wing=True) from None
     return Drag(speed_m_s, result, result.q_pa * parasite_drag_area_m2)
 
 
@@ -948,6 +949,7 @@ class SweepPoint:
     chain: Chain | None
     refusal: str = ""
     outside: bool = False
+    wing: bool = False  # refused because the wing data do not reach this speed
 
 
 @dataclass(frozen=True)
@@ -966,12 +968,30 @@ def sweep(case: EnduranceCase, speeds_m_s=SWEEP_SPEEDS_M_S, curve: CellCurve | N
         try:
             points.append(SweepPoint(float(speed), chain(case, float(speed), curve)))
         except Refused as exc:
-            points.append(SweepPoint(float(speed), None, str(exc), exc.outside))
+            points.append(SweepPoint(float(speed), None, str(exc), exc.outside, exc.wing))
     flown = [point for point in points if point.chain is not None]
     endurance = max(flown, key=lambda point: point.chain.endurance_min, default=None)
     distance = max(flown, key=lambda point: point.chain.range_km, default=None)
     return Sweep(tuple(points), None if endurance is None else endurance.speed_m_s,
                  None if distance is None else distance.speed_m_s)
+
+
+def first_sentence(text):
+    return text.split(". ")[0].rstrip(".") + "."
+
+
+def no_flight_reason(result: Sweep) -> str:
+    """Why a sweep evaluates no airspeed, with the limit: one that applies inside the data when there is one, else the
+    end of the propeller data, else the end of the wing data."""
+    points = result.points
+    point = (next((point for point in points if not point.outside), None)
+             or next((point for point in points if not point.wing), points[0]))
+    if point.wing:  # its first sentence names only the speed, its second what the data do not reach
+        reason = first_sentence(point.refusal) + " " + first_sentence(point.refusal.partition(". ")[2])
+    else:
+        reason, speed = first_sentence(point.refusal), f"At {point.speed_m_s:.1f} m/s"
+        reason = reason if reason.startswith(speed) else f"{speed}: {reason}"
+    return f"No airspeed from {points[0].speed_m_s:.1f} to {points[-1].speed_m_s:.1f} m/s can be evaluated. {reason}"
 
 
 def column(name):
@@ -983,8 +1003,8 @@ def _joined(values):
     return " | ".join(map(str, values))
 
 
-def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
-    """One row per swept speed: every step's value and basis, then the case and the data behind it."""
+def case_columns(case: EnduranceCase) -> dict:
+    """The export columns of a case, the same for every row of it: each input, then the data behind it."""
     propeller = GENERIC_PROPELLER if case.propeller is None else case.propeller
     wing, polar, fit = case.wing, case.section_polar, case.motor_fit
     kv, no_load, resistance = motor_constants(case)
@@ -1041,6 +1061,12 @@ def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
             propeller_min_j_fraction=apc.advance_ratio_range[0],
             propeller_max_j_fraction=apc.advance_ratio_range[1],
         )
+    return conditions
+
+
+def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
+    """One row per swept speed: every step's value and basis, then the case and the data behind it."""
+    conditions = case_columns(case)
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer)
     writer.writerow(["airspeed_m_s", "status", "refusal", *map(column, UNITS),

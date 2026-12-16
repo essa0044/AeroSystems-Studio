@@ -1,6 +1,6 @@
 # Electric endurance chain
 
-The **Electric endurance chain** card sits at the foot of the Aerodynamics workspace, below the E387 wing study. It flies the study's wing in level flight and follows the power from the propeller to the battery. At each airspeed it reports the drag, the propeller operating point, the motor and controller losses, how long a pack of measured 18650 cells lasts, and how warm the battery bay gets. It sweeps airspeeds from 6 to 36 m/s in 0.5 m/s steps and gives the best-endurance and best-range speeds.
+The **Electric endurance chain** card sits in the Aerodynamics workspace, below the E387 wing study. It flies the study's wing in level flight and follows the power from the propeller to the battery. At each airspeed it reports the drag, the propeller operating point, the motor and controller losses, how long a pack of measured 18650 cells lasts, and how warm the battery bay gets. It sweeps airspeeds from 6 to 36 m/s in 0.5 m/s steps and gives the best-endurance and best-range speeds.
 
 Every step is labelled **measured**, **model** or **assumed**, so you can see where the result rests on data and where it rests on judgement. A speed outside the data, or over a limit, is refused and the reason is given. Nothing is extrapolated. The calculation is in `aerostudio/endurance.py` and the card in `aerostudio/endurance_panel.py`.
 
@@ -17,6 +17,8 @@ The card follows the wing study's **Section data**. When an imported XFOIL or XF
 **Cell profile** starts with the NASA RW3 reference. It also offers a fit to the public DMEGC R1 recordings, and **Fit cell discharge recordings…** fits your own cell and reports the error at each withheld load ([your own battery](cell-profile.md)).
 
 The chart shows endurance above range on one airspeed axis. Circles mark the best speeds. The dashed line marks the airspeed of the chain table, and shading covers the refused speeds. The text under the chart gives the best speeds and the evaluated range, with the reason for refusing the speeds next to it. **Chain at true airspeed** chooses the airspeed of the table, and **Best endurance speed** returns it to the best-endurance speed. The table gives every step with its value, unit, **Basis** and source. **Export endurance CSV…** writes the whole sweep.
+
+To compare many designs at once, vary two of these inputs in the **Endurance design sweep** card at the foot of the workspace ([design sweeps](design-sweeps.md)).
 
 ## Basis rules
 
