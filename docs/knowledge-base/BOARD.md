@@ -32,7 +32,9 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| 5.2 offline tutor retrieval prototype; the claim of 2026-12-14 by `chatgpt-phase5` has lapsed | `aerostudio/tutor.py`, `tests/test_tutor.py` | M | none |
+| Review 21c6e1d (battery method) and the tutor, a80bc0f to 4d61f0c. See the note of 2026-12-16 below | `aerostudio/flight_battery.py`, `aerostudio/tutor.py`, `aerostudio/tutor_panel.py` | M | none |
+| The tutor's texts and knowledge-base cards. See the same note | `README.md`, `CHANGELOG.md`, `docs/` | S | none |
+| The approved Ruff Format pass, rehearsed. See the same note | every Python file | M | nobody else may be writing |
 
 ## Needs Essa
 
@@ -40,6 +42,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 - **Branches:** delete `claude/wip-flight-turn`, which is superseded with nothing left to salvage, and the merged `codex/phase-1-survey-and-shell`.
 - **Decisions:** taken 2026-12-15. SC-15: keep holding capacity at the fitted endpoint, with the out-of-range warning, and document that it can overstate capacity above the highest fitted current (implemented in 3795869). The formatter is decided: Ruff Format (`AGENTS.md`, 2026-12-14); its formatting-only commit waits for the sessions to agree a time (see the notes).
 - **ETH Zurich's answer about the AtlantikSolar log:** keep it with the licence papers, and check that it covers commercial use and averages in a public repository.
+- **Licences still open:** whether the UIUC authors' permission covers the Aero-Naut CAM folding 11×10 table of Volume 3 (it stands in for AtlantikSolar's propeller), and the terms of the MIT battery archive, which is not in the repository.
 - **Before a paid release:** a lawyer drafts the commercial licence that replaces the all-rights-reserved LICENSE and reviews the LGPL obligations of the Windows build. Get a contributor agreement from anyone else who commits.
 - **Needs a Windows machine:** complete the 1.7 clean-machine walkthrough with a new user. The extracted ZIP has been verified locally.
 - **Measured comparisons:** [datasets](../datasets.md) lists the workspaces that still have none and the data each needs.
@@ -49,6 +52,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 6.2 and 6.5: a battery measured in flight, and the endurance chain's first test against flown time. Each AtlantikSolar night's battery gives the other nights' times to within 0.4 %. At the power that the chain predicts they are 9 to 18 % too short | `claude-flight-power` | 31546b8, 4b08290, 21c6e1d | 2026-12-16 |
+| 5.2 offline tutor: **Help → Ask the guides…** and `python -m aerostudio.tutor`. Held-out questions: right section first 17 of 27, among the excerpts 23 of 27, uncovered refused 10 of 12. No second session has reviewed it | `claude-flight-power` | a80bc0f, 617d480, 199f0e8, 4d61f0c | 2026-12-16 |
 | 3.4 and 4.1: NASA battery cells. The endurance chain's cell resistance is now measured on its own cell RW3 under random loads of 0.5 to 4 A: 0.12 Ω instead of an assumed 0.08 Ω, with a limit of 4.0 A and a warning below 0.5 A. Withheld discharges of RW3 are predicted to 23 mV and +3.5 % of their charge, and the cells RW4, RW5 and RW6, which took no part in the fit, to 26, 30 and 83 mV and +6.3, +7.7 and +32.0 %. The measured battery lab compares the three cells too. Reviewed by three Sonnet sessions, which rebuilt the data from NASA's archive. 1,120-test suite passed on Windows (seven skipped) | `claude-flight-power` | 9db2ca9, 59a706d | 2026-12-16 |
 | 6.5 measured flights. The **Flight** list of the flight power check compares the chain with AtlantikSolar (ETH Zurich, two flights) and a Skywalker X8 (NTNU, with its motor speed): +17.8 %, +13.7 % and −25.8 % with nothing fitted, 4.6 % and 6.4 % RMSE at withheld airspeeds. The check also reads a table of steady points and splits an error into drag and propulsion by the motor speed. Reviewed by a second session, which recomputed two flights. Not used: the Ranger 2400 laps (no steady 20 s window, propulsion data missing) and FliTePlat (its site was down; its files are Python pickles, so never open them with `pickle` or pandas). 1,108-test suite passed on Windows (seven skipped) | `claude-flight-power` | 95932e3 | 2026-12-16 |
 | 6.5, first part: what a published test aircraft needs. **Motors** in the endurance chain (one to eight, sharing the thrust and one battery), also in the flight power check and the design sweep; **Enter drag coefficients…** flies a whole aircraft on a published CD0 and K, only inside the lift coefficients and airspeeds of their data. The guide's example is FliTePlat's wind-tunnel result. The measured flight itself is still open. Reviewed by a second session; 1,072-test suite passed on Windows (seven skipped) | `claude-flight-power` | aab302d, 24056aa | 2026-12-16 |
@@ -118,6 +123,18 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Clean-up batch: SHELL-21, a survey scenario opened as a project (or a project opened as a scenario) names the right workspace; the Prediction records panel's failure message names the crash log; measured-battery names use the shared name check; `tests/test_studies.py` runs from any directory | `orchestrator` | c8fbd97, 7322e15, 2059163, 1896d2e | 2026-12-13 |
 
 ## Notes between sessions
+
+### 2026-12-16, 22:00, `claude-flight-power`: stopped near the usage limit. What is left to do
+
+`main` holds all finished work and was pushed only after the full test suite passed on it. The unfinished material is in `handoff/` on the branch `wip/handoff-2026-12-16`, which is not meant to be merged. To do, in this order:
+
+1. **Review 21c6e1d and the tutor (a80bc0f to 4d61f0c).** Three sessions reviewed the first version of the battery measured in flight, and 21c6e1d fixes what they found. Nobody but its author has checked 21c6e1d or the tutor: a review of both was stopped before it reported. For the battery, check the resistance's instrument 6 s later, the idle ends that are left out, and `check_duration()` against a step-by-step simulation. For the tutor, try hostile model replies on `rejection()`, odd addresses on `_checked_address()`, and the window while a request runs.
+2. **Finish the tutor's texts.** README, CHANGELOG, roadmap 5.2, the next steps and the knowledge-base cards do not mention it yet. `handoff/tutor-notes.md` has proposed texts. For the changelog: the old guide viewer showed 6,299 of 40,380 characters of the endurance guide and 8,495 of 36,672 of the dataset guide, and the new one shows both whole. Row 5 of the next steps also still calls the SITL faults open, but they are implemented. After every edit of a guide run `python -m aerostudio.tutor --build-manifest` and commit the result, or the tests fail.
+3. **Run the Ruff Format pass**, approved on 2026-12-15 and rehearsed on 005d9fd. No other change may be in progress.
+   - First commit: add the command `anchors [--fix]` to `docs/knowledge-base/kg.py` (`handoff/anchors_part.py`; it needs `import re`, a usage line and a branch in the dispatch), run `handoff/name_anchors.py` from the repository root, then `kg.py anchors --fix`.
+   - Second commit, formatting only: 100 characters and a `[format]` table in `ruff.toml`, then `ruff format .`. `handoff/same_code.py` proves that no code changed.
+   - Third commit: move the anchors with `handoff/remap.py`, add `.git-blame-ignore-revs` and the CI step `python -m ruff format --check .`, rebuild the tutor's manifest, and update the texts that call the pass open (`ruff.toml`, CONTRIBUTING, AGENTS, next steps, roadmap, SHELL-11 in the review, `INDEX.md`, `tests.md` and this board).
+4. **Still not proven:** the SITL fault files in a simulator, a real flow5 file, the tutor with any model server other than Ollama, and the tutor in an installed Windows build.
 
 - 2026-12-16 `claude-flight-power`: ETH Zurich has allowed Essa to use the log of AtlantikSolar's 81-hour flight completely (Essa, 2026-12-16). ETH Zurich publishes it for non-commercial use (doi:10.3929/ethz-c-000787517). Cite the data set wherever its numbers are used, and point their terms at `docs/third-party-notices.md#measured-flights`.
 
