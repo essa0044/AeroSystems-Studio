@@ -75,6 +75,7 @@ GUIDES = (
 QUESTION_LIMIT = 500  # characters
 EXCERPTS = 5
 EXCERPT_LIMIT = 1200  # characters of a guide in one excerpt, with a table's header
+LEAST_CELL = 60  # characters that a long table row needs for each cell under its header, or the header is left out
 CUT = "[…]"  # marks where an excerpt leaves out text of its section
 
 # The ranking's constants, chosen on the tuning half of the questions in tests/test_tutor.py
@@ -472,13 +473,28 @@ class _Body:
         text = self._slice(first, last)
         if len(text) > EXCERPT_LIMIT:  # one long unit
             unit = self.units[first]
-            text = _sentences("\n".join(self.lines[unit.start : unit.end]), wanted)
+            text = "\n".join(self.lines[unit.start : unit.end])
+            header = [] if unit.header is None else self.lines[unit.header : unit.header + 2]
+            text = (header and _row(header, text, wanted)) or _sentences(text, wanted)
         before = [CUT] if first > 0 else []
         after = [CUT] if last + 1 < len(self.units) else []
         return "\n\n".join([*before, text, *after])
 
 
-def _sentences(text: str, wanted: set[str]) -> str:
+def _row(header: list[str], row: str, wanted: set[str]) -> str:
+    """A long table row under its header, with its longest cells cut. Empty when the header leaves them no room."""
+    row = re.sub(r"(?<!\\)\|$", "", row.strip().removeprefix("|"))
+    cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", row)]
+    room = EXCERPT_LIMIT - len("\n".join([*header, "|"])) - 3 * len(cells)  # each cell stands in " … |"
+    if room < LEAST_CELL * len(cells):
+        return ""
+    limit = max(size for size in range(room) if sum(min(len(cell), size) for cell in cells) <= room)
+    marks = 2 * len(f"{CUT} ")
+    cells = [cell if len(cell) <= limit else _sentences(cell, wanted, limit - marks) for cell in cells]
+    return "\n".join([*header, f"| {' | '.join(cells)} |"])
+
+
+def _sentences(text: str, wanted: set[str], limit: int = EXCERPT_LIMIT) -> str:
     """Whole sentences of a long unit, from the one that holds most of the wanted words outwards."""
     parts = re.split(r"(?<=[.!?;|])\s+|\n", text)
     best = max(
@@ -488,13 +504,11 @@ def _sentences(text: str, wanted: set[str]) -> str:
     first, last = best, best + 1
     after = before = True
     while after or before:
-        after = (
-            after and last < len(parts) and len(" ".join(parts[first : last + 1])) <= EXCERPT_LIMIT
-        )
+        after = after and last < len(parts) and len(" ".join(parts[first : last + 1])) <= limit
         last += after
-        before = before and first > 0 and len(" ".join(parts[first - 1 : last])) <= EXCERPT_LIMIT
+        before = before and first > 0 and len(" ".join(parts[first - 1 : last])) <= limit
         first -= before
-    kept = " ".join(parts[first:last])[:EXCERPT_LIMIT]
+    kept = " ".join(parts[first:last])[:limit]
     return (f"{CUT} " if first else "") + kept + (f" {CUT}" if last < len(parts) else "")
 
 
@@ -816,11 +830,12 @@ def _checked_address(address: str, allow_remote: bool) -> tuple[str, bool]:
     try:
         parts = urllib.parse.urlsplit(address)
         host, _ = parts.hostname, parts.port
+        (host or "").encode("idna")  # as the request will, which fails for a name such as models..example
     except ValueError:
         raise TutorError("The server address is not a web address.") from None
     if parts.scheme not in ("http", "https") or not host:
         raise TutorError("The server address must start with http:// or https://.")
-    if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
+    if parts.username is not None or "?" in address or "#" in address:
         raise TutorError("The server address may not hold a user name, a password, ? or #.")
     try:
         local = host == "localhost" or ipaddress.ip_address(host).is_loopback

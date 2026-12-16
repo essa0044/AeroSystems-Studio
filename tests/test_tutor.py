@@ -537,17 +537,18 @@ class AnswerTests(unittest.TestCase):
                 text = body.excerpt(number, set())
                 with self.subTest(section=section.id, unit=number):
                     self.assertLessEqual(len(text), tutor.EXCERPT_LIMIT + 20)
-                    if f" {tutor.CUT}" in text or f"{tutor.CUT} " in text:  # cut inside a paragraph
-                        text = text.replace(tutor.CUT, "").strip()
-                        self.assertIn(text, " ".join(section.text.split("\n")))
-                        continue
                     copied = [line for line in text.split("\n") if line != tutor.CUT]
-                    self.assertLessEqual(set(copied), lines | {""})
                     rows = [line for line in copied if line.startswith("|")]
-                    if len(rows) == 1:  # a long row leaves no room for its header
-                        self.assertGreater(len(body._slice(number, number)), tutor.EXCERPT_LIMIT)
-                    elif rows:  # a table keeps its header
+                    if rows:  # a table keeps its header
                         self.assertRegex(rows[1], r"^[|\s:-]+$")
+                    if f" {tutor.CUT}" in text or f"{tutor.CUT} " in text:
+                        # cut inside a paragraph, or inside the cells of the only row
+                        self.assertLessEqual(set(rows[:2]), lines)
+                        for part in rows[2].strip("| ").split(" | ") if rows else [text]:
+                            part = part.replace(tutor.CUT, "").strip()
+                            self.assertIn(part, " ".join(section.text.split("\n")))
+                        continue
+                    self.assertLessEqual(set(copied), lines | {""})
 
     def test_an_excerpt_is_cut_around_its_match(self):
         rows = "".join(f"| part {n} | value {n} {'x' * 60} |\n" for n in range(60))
@@ -560,6 +561,29 @@ class AnswerTests(unittest.TestCase):
         self.assertIn("| part 40 |", answer)
         self.assertNotIn("| part 0 |", answer)
         self.assertTrue(answer.endswith(f"\n\n{tutor.CUT}"))
+
+    def test_a_long_table_row_is_cut_inside_its_longest_cells(self):
+        notes = " ".join(f"Note {n} says {'very ' * 12}little." for n in range(40))
+        header = "| Part | Notes | Source |\n| --- | --- | --- |"
+        for row in (f"| Pump | {notes} | a \\| b |", f"| Pump | {notes} | a \\| b"):
+            text = f"# Parts\n\nIntro.\n\n{header}\n{row}\n| Fan | Short. | c |\n"
+            corpus = tutor.Corpus(tutor.sections("docs/parts.md", text))
+            answer = corpus.ask("What does note 30 say?").excerpts[0].text
+            with self.subTest(row[-4:]):
+                self.assertLessEqual(len(answer), tutor.EXCERPT_LIMIT + 20)
+                start, end = f"{tutor.CUT}\n\n{header}\n| Pump | {tutor.CUT} Note ", f"\n\n{tutor.CUT}"
+                self.assertTrue(answer.startswith(start), answer[:120])
+                self.assertTrue(answer.endswith(f"little. {tutor.CUT} | a \\| b |{end}"), answer[-60:])
+                self.assertIn(f"Note 30 says {'very ' * 12}little.", answer)
+
+    def test_a_header_that_leaves_no_room_gives_way_to_its_row(self):
+        head = f"| Part | {'Wide ' * 230}|\n| --- | --- |"
+        corpus = tutor.Corpus(
+            tutor.sections("docs/parts.md", f"# Parts\n\n{head}\n| Pump | {'It is red. ' * 20}|\n")
+        )
+        answer = corpus.ask("Which part is red?").excerpts[0].text
+        self.assertIn("| Pump | It is red.", answer)
+        self.assertLessEqual(len(answer), tutor.EXCERPT_LIMIT + 20)
 
     def test_a_long_paragraph_is_cut_at_its_sentences(self):
         sentences = [f"Sentence {n} says {'very ' * 12}little." for n in range(60)]
@@ -913,7 +937,12 @@ class ModelServerTests(unittest.TestCase):
                 (f"https://models.example/v1?key={self.KEY}", True, "may not hold"),
                 ("file:///C:/secret", True, "must start with"),
                 ("models.example", True, "must start with"),
+                ("http://127.0.0.1:11434/v1?", True, "may not hold"),
+                ("http://127.0.0.1:11434/v1#", True, "may not hold"),
                 ("http://[", True, "not a web address"),
+                ("https://models..example/v1", True, "not a web address"),
+                ("https://.example/v1", True, "not a web address"),
+                (f"https://{'a' * 64}.example/v1", True, "not a web address"),
                 ("http://127.0.0.1:11434/v1 é", True, "cannot carry"),
                 ("http://127.0.0.1\n.example/v1", True, "cannot carry"),
             ):
