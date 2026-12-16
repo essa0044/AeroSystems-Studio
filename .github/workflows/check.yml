@@ -156,3 +156,8 @@ jobs:
           QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
           app.shutdown()
           EOF
+      - name: Ask the guides from the installed wheel
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m aerostudio.tutor --check-manifest
+          "$RUNNER_TEMP/venv/bin/python" -m aerostudio.tutor "What does RMSE mean?"

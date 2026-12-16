@@ -6,6 +6,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Added
 
+- **Ask the guides (5.2).** **Help → Ask the guides…** answers a typed question with up to five excerpts copied from 28 of Studio's guides, each with a link to its section, and says when the guides do not cover it. It works offline. On 39 held-out questions, a right section came first for 17 of the 27 that the guides answer and was among the excerpts for 23, and 10 of the 12 that they do not answer were refused. `python -m aerostudio.tutor` does the same from the command line, with JSON and exit codes. A local model, or an online one with your own key and your permission for each question, can explain the excerpts. Its text is shown only if its citations and numbers match them, under the label "Written by a model and not verified". [Ask the guides](docs/tutor.md)
 - **A battery measured in flight, and a test of the endurance (6.2 and 6.5).** The flight power check now also reads the battery from a flight log: its voltage against the charge drawn, and its resistance. **Use this flight's battery** flies the Electric endurance chain on it, up to the charge where that flight ended, and another flight of the same cells then tests how long it lasts. The **Flight** list adds three nights that AtlantikSolar flew on its battery alone. The battery measured in one night gives the time that another night took between two states of charge to within 0.4 %. At the power that the chain predicts, that time is 9 to 18 % too short. [The battery in the flight](docs/flight-power.md#the-battery-in-the-flight)
 - **Measured cell resistance in the endurance chain.** The Electric endurance chain moves its 1.00 A discharge to other currents with 0.12 Ω, measured on the same NASA cell at 0.5 to 4 A. Before, it assumed 0.08 Ω. The default case at 15 m/s now lasts 79.0 min instead of 79.7 min. It predicts 3.5 % too much charge for withheld discharges of that cell, and 6.3, 7.7 and 32.0 % too much for three other cells. Below 0.5 A per cell, the lowest load measured, the chain warns. [The cell away from 1.00 A](docs/endurance.md#the-cell-away-from-100-a)
 - **Three more NASA cells in the measured battery lab.** **NASA run** now also compares the RW3 prediction with the first discharge of cells RW4, RW5 and RW6, which reach the cutoff 110, 141 and 287 s sooner than predicted. [Measured battery lab](docs/measured-battery-lab.md)
@@ -28,6 +29,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Fixed
 
+- **Guides with HTML-like tags.** The guide viewer lost most of the text after a tag such as `<tool>` or `<br>`. It showed 6,299 of the 38,020 characters of the endurance guide and 8,495 of the 33,781 of the dataset guide. It now shows every guide whole. A link to a section opens with the heading at the top of the window instead of on its last line, and links to a repeated heading work.
 - **Stability imports (4.3).** Identify incomplete XFLR5 and flow5 3D operating-point exports and explain why they cannot replace the project's neutral point. [Design-tool imports](docs/design-tool-imports.md)
 
 ## 0.4.0 (candidate)

@@ -48,6 +48,7 @@ def _check(window, bundle, report):
     guide.follow(QUrl("../aerostudio/data/uiuc_e387/E387C.DRG"))
     assert guide.current.name == "E387C.DRG"
     assert "E387C.DRG" in guide.reader.toPlainText()
+    _check_tutor(window)
     assert QFile.exists("aerostudio:check.svg"), QDir.searchPaths("aerostudio")
     assert CATALOG and len(tunnel_runs()) == 5
     assert isclose(solve(WingCase()).lift_n, 42.15, abs_tol=0.1)
@@ -76,6 +77,57 @@ def _check(window, bundle, report):
     pdf = report.with_suffix(".pdf")
     write_report(pdf, reopened)
     assert pdf.read_bytes().startswith(b"%PDF-")
+
+
+def _check_tutor(window):
+    """The tutor quotes the build's own guides, and shows a model's text that passes its check."""
+    import json
+    import socket
+    import threading
+    import time
+    import urllib.request
+
+    from PySide6.QtWidgets import QApplication
+
+    from aerostudio import tutor
+    from aerostudio.tutor_panel import AskGuides
+
+    question = "What does RMSE mean?"
+    response = tutor.ask(question)
+    assert response.excerpts and not response.left_out, response.left_out
+    best = response.excerpts[0]
+
+    server = socket.create_server(("127.0.0.1", 0))  # stands in for a model server on this computer
+
+    def answer():
+        connection, _ = server.accept()
+        with connection, connection.makefile("rb") as request:
+            size = 0
+            while line := request.readline().strip():
+                name, _, value = line.partition(b":")
+                size = int(value) if name.lower() == b"content-length" else size
+            request.read(size)
+            message = {"content": f"RMSE is the root mean square error [{best.id}]."}
+            body = json.dumps({"choices": [{"message": message, "finish_reason": "stop"}]}).encode()
+            head = f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+            connection.sendall(head.encode() + body)
+
+    threading.Thread(target=answer, daemon=True).start()
+    ask = AskGuides(window)
+    ask.question.setText(question)
+    ask.use_model.setChecked(True)
+    ask.address.setText(f"http://127.0.0.1:{server.getsockname()[1]}/v1")
+    ask.model.setText("stand-in")
+    ask.ask_button.click()
+    assert best.heading in ask.answer.toPlainText(), ask.status.text()
+    deadline = time.monotonic() + 20
+    while not ask.status.isHidden() and time.monotonic() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    assert tutor.EXPLANATION_LABEL in ask.answer.toPlainText(), ask.answer.toPlainText()[:300]
+    ask.close()
+    server.close()
+    urllib.request.HTTPSHandler()  # an online service needs the build's TLS libraries
 
 
 def run():
