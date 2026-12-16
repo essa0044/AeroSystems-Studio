@@ -56,7 +56,7 @@ The same function scores the 1C recordings of the four measured DMEGC cells, pre
 ## Refusals and warnings
 
 - **Refused:** the recording at the higher current holds the same or a higher voltage, so the median R from s = 0.1 to 0.9 is not positive.
-- **Warning:** a gap between samples is longer than five median steps. If it holds the cutoff, the capacity may be wrong.
+- **Warning:** a gap between samples is longer than five median steps and 1 % of the discharge. If it holds the cutoff, the capacity may be wrong.
 - **Warning:** R is negative at some s between 0.1 and 0.9. It is set to zero there.
 - **Warning:** a higher current delivered more charge than a lower one. The temperature or starting charge may differ.
 

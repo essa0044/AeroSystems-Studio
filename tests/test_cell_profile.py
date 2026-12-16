@@ -197,6 +197,10 @@ class FitTests(unittest.TestCase):
             fitted = cell_profile.fit_datasets([one, two, dataset(4, keep, step_s=30)], cutoff)
             self.assertEqual(fitted.warnings, ())
         # Short steps keep their decimals.
+        # A 6 s pause in an hour recorded every second is no gap; a 60 s one is.
+        for pause, count in ((6, 0), (60, 1)):
+            times = np.r_[np.arange(1800), np.arange(1800 + pause, 3600)]
+            self.assertEqual(len(cell_profile._gap_warnings("hour.csv", times)), count, pause)
         (warning,) = cell_profile._gap_warnings("fast.csv", np.r_[np.arange(0, 2, 0.5), 10, 10.5])
         self.assertIn("from 1.50 to 10.00 s, a gap of 8.50 s where the median step is 0.50 s", warning)
 

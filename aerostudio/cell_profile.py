@@ -22,7 +22,8 @@ DMEGC_CUTOFF_V = 2.5
 CENTRAL = 0.1, 0.9  # progress over which the fitted resistance is summarised and checked
 HEAT_HOLD_PROGRESS = 0.95  # from here on, heat uses the resistance fitted here
 RESISTANCE_TOLERANCE_OHM = 1e-9  # rounding, far below any cell's resistance
-MAX_STEP_RATIO = 5  # a longer step between samples, in median steps of the recording, is a gap
+MAX_STEP_RATIO = 5  # a step between samples is a gap when it is longer than this many median steps
+MIN_GAP_SHARE = 0.01  # and than this share of the discharge: a short pause changes nothing that matters
 
 
 @dataclass(frozen=True, eq=False)
@@ -142,7 +143,8 @@ def _gap_warnings(source, times_s):
     """
     steps = np.diff(times_s)
     median = np.median(steps)
-    gaps = np.flatnonzero(steps > MAX_STEP_RATIO * median)
+    shortest = max(MAX_STEP_RATIO * median, MIN_GAP_SHARE * (times_s[-1] - times_s[0]))
+    gaps = np.flatnonzero(steps > shortest)
     if not gaps.size:
         return ()
     at_cutoff = gaps[-1] == len(steps) - 1
