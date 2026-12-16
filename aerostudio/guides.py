@@ -48,11 +48,12 @@ def show_markdown(browser, text):
     """Show a guide's Markdown in a QTextBrowser, from its start.
 
     Qt loses the text that follows an HTML tag which it does not know, such as <tool>, or a <br> in a table. So a line
-    break becomes a space, and a text with any tag but <sub> is read without HTML, which shows its tags as written.
+    break becomes a space, and a text with any tag but <sub> is read without HTML, which shows its tags as written. A <
+    that a backslash makes plain text starts no tag.
     """
     text = re.sub(r"<br ?/?>", " ", text)
     features = QTextDocument.MarkdownDialectGitHub
-    if re.search(r"<(?!/?sub>)[/!?a-zA-Z]", text):
+    if re.search(r"(?<!\\)(?:\\\\)*<(?!/?sub>)[/!?a-zA-Z]", text):
         features |= QTextDocument.MarkdownNoHTML
     browser.document().setMarkdown(text, features)
     browser.setTextCursor(QTextCursor(browser.document()))  # Qt scrolls to the cursor when the window first shows

@@ -31,15 +31,16 @@ Studio sends the model's name, the question, the excerpts and a fixed instructio
 The model's text appears above the excerpts, under the heading **Written by a model and not verified**, only if it passes this check:
 
 - Every sentence cites at least one of the excerpts by its ID in square brackets, and no other ID occurs.
-- Every number in a sentence, in digits or as a word from "two" up, occurs in the excerpts that the sentence cites. A number in several parts, such as 1/4, 10³ or ninety-five, must be written as it is there. A minus sign may be missing, as in "falls by 1 °C".
+- Every number in a sentence occurs in the excerpts that the sentence cites. This holds for digits and for words such as three, eightfold, doubled or four million, but not for "one". A number in several parts, such as 1/4, 10³ or ninety-five, must be written as it is there. A minus sign may be missing, as in "falls by 1 °C".
+- Every power of a unit or a symbol, such as mm² or V², occurs in the excerpts that the sentence cites.
 - Every name with a dot in it, such as `drag-polar.md`, occurs in the excerpts that the sentence cites. So does a bare web address such as `example.com`.
 - The text is complete, has at most 2,000 characters and holds no `://` or `www.`.
 
 Otherwise Studio gives the reason and shows the excerpts alone. It does the same when the server cannot be reached, refuses the key or sends something else.
 
-**The check cannot tell whether a sentence is true.** On 16 December 2026 a small local model, `qwen3:1.7b` in Ollama 0.40.22, got ten of the questions described below. Studio found one of them not covered and asked the model the other nine. All nine replies passed the check. Read against their excerpts, four of the nine held a wrong or misleading statement. One explained the unit kgf as kilo-newtons, although kgf is kilogram-force. Another said that the pack power determines the battery energy. A fifth cited a section that does not say what it was cited for. In a repeat of the first question, the model misspelled an ID and its text was withheld. Use an explanation to find your way in the excerpts, and quote the excerpts.
+**The check cannot tell whether a sentence is true.** On 16 December 2026 a small local model, `qwen3:1.7b` in Ollama 0.40.22, got ten of the questions described below. Studio found one of them not covered and asked the model the other nine. All nine replies passed the check as it was then. Read against their excerpts, four of the nine held a wrong or misleading statement. One explained the unit kgf as kilo-newtons, although kgf is kilogram-force. Another said that the pack power determines the battery energy. A fifth cited a section that does not say what it was cited for. In a repeat of the first question, the model misspelled an ID and its text was withheld. Use an explanation to find your way in the excerpts, and quote the excerpts.
 
-The same model then got all 54 questions below that a guide answers. Studio found five of them not covered. Of the other 49 replies, 37 passed the check and 12 were withheld: seven cited an ID that no excerpt has, four held a number that is not in the excerpts they cite, and one had a sentence without a source.
+The same model then got all 54 questions below that a guide answers. Studio found five of them not covered. Of the other 49 replies, 36 passed the check and 13 were withheld: seven cited an ID that no excerpt has, four held a number that is not in the excerpts they cite, one held a formula with V² that the section it cites does not have, and one had a sentence without a source.
 
 Anthropic's service, other online services and servers other than Ollama have not been tried. Their rules were tested against stand-ins.
 

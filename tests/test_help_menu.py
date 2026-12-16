@@ -104,8 +104,9 @@ class HelpMenuTests(unittest.TestCase):
         show_markdown(browser, "## One\n\nMade by <tool> <version>.\n\n| A | B |\n|---|---|\n| x<br>y | z |\n\n## Two\n\nEnd.")
         self.assertEqual(browser.toPlainText().split("\n"),
                          ["One", "Made by <tool> <version>.", "A", "B", "x y", "z", "", "Two", "End."])
-        show_markdown(browser, "I<sub>y</sub> = hb³/12")
-        self.assertEqual(browser.toPlainText(), "Iy = hb³/12")
+        # A tag's bracket that a backslash makes plain text is no tag
+        show_markdown(browser, r"Is a\<b\>? I<sub>y</sub> = hb³/12")
+        self.assertEqual(browser.toPlainText(), "Is a<b>? Iy = hb³/12")
 
     def test_a_repeated_heading_is_found_by_its_number(self):
         guides = Guides("First experiments")

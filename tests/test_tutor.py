@@ -602,6 +602,18 @@ class AnswerTests(unittest.TestCase):
         self.assertLessEqual(len(answer), tutor.EXCERPT_LIMIT + 20)
         self.assertRegex(answer, r"(?s)^fuel pump .* (fuel|pump) " + re.escape(tutor.CUT) + "$")
 
+    def test_a_long_code_block_is_cut_between_its_lines(self):
+        lines = [f'  "line_{n}": {{"value": {n}, "text": "{"abc " * 5}"}},' for n in range(200)]
+        for fence in ("```json", "~~~~"):
+            text = "\n".join(["# Long", "", fence, *lines, fence.removesuffix("json")])
+            answer = tutor.Corpus(tutor.sections("docs/long.md", text)).ask("line_77").excerpts[0].text
+            with self.subTest(fence):
+                first, mark, *kept, last_mark, last = answer.split("\n")
+                self.assertEqual((first, mark, last_mark, last), (fence, tutor.CUT, tutor.CUT, fence.removesuffix("json")))
+                self.assertIn(lines[77], kept)
+                self.assertEqual(kept, lines[(start := lines.index(kept[0])) : start + len(kept)])
+                self.assertTrue(1100 < len(answer) <= tutor.EXCERPT_LIMIT + 20, len(answer))
+
     def test_empty_and_oversized_questions_give_short_errors(self):
         for question in ("", " \n\t ", "x" * (tutor.QUESTION_LIMIT + 1)):
             with self.subTest(len(question)), self.assertRaises(tutor.TutorError) as caught:
@@ -721,6 +733,11 @@ class ExplanationCheckTests(unittest.TestCase):
             "The tail has 0.25 m², 1/4 of the wing's area, at a Reynolds number of 10⁵ and a load of 9.81 m/s². "
             "Twenty-one ribs, 3¾ mm thick, hold it. See [the tail](drag-polar.md).",
         ),
+        excerpt(
+            "bench#beam",
+            "The mesh has four million cells, and a few hundred need care. A beam twice as deep is eightfold stiffer, "
+            "which halves the stress. The wire needs 3 mm² above *V*²/(5P), and the drag grows with C<sub>L</sub>².",
+        ),
     )
 
     def test_a_text_with_its_sources_passes(self):
@@ -734,7 +751,13 @@ class ExplanationCheckTests(unittest.TestCase):
             "Select **Save prediction…** or open(...) to keep the RMSE [bench#errors].",
             "It has 0.25 m² [bench#tail]. It has 0.25 m2, or 0.25 m^2 [bench#tail]. It bears 9.81 m/s2 [bench#tail].",
             "It is 1/4 of the wing at 10^5, with twenty-one ribs of 3 ¾ mm, says drag-polar.md [bench#tail].",
-            "Its drag grows with C_L^2 or V² [bench#tail].",  # the power of a symbol is no number
+            # The value counts for a word, and the last letter and its power for a symbol
+            "The mesh has four million cells, or 4 million, or 4,000,000. [bench#beam] A few hundred need care [bench#beam].",
+            "Doubling the depth makes it eight times stiffer, an eightfold change [bench#beam].",
+            "The drag grows with C_L^2 or C_L² [bench#beam]. The wire needs 3mm^2 above V^2/(5P) [bench#beam].",
+            # An abbreviation ends no sentence
+            "It is small (max. 3 runs, etc.) and ca. 1.52 min long [bench#errors]. Min. 3 runs are in Sec. 3 [bench#errors].",
+            "The RMSE, the correction, etc. [bench#errors] The band, resp. its middle, holds 90 % [bench#bands].",
         ):
             with self.subTest(text):
                 self.assertEqual(tutor.rejection(text, self.EXCERPTS), "")
@@ -779,8 +802,22 @@ class ExplanationCheckTests(unittest.TestCase):
             ("It covers 3e1 runs [bench#errors].", '"3e1" is not'),
             ("It covers 3³ runs [bench#errors].", '"3^3" is not'),
             ("The Reynolds number is 105 [bench#tail].", "number 105 "),
+            ("The RMSE is ²7 min [bench#errors].", "number 27 "),
             ("The tail has 0.25 m³ [bench#tail].", '"m^3" is not'),
             ("There are two tails [bench#tail].", "number 2 "),
+            ("The mesh has one million cells [bench#beam].", "number 1000000 "),
+            ("The mesh has a million cells [bench#beam].", "number 1000000 "),
+            ("The mesh has half a million cells [bench#beam].", "number 500000"),
+            ("The mesh has 4 thousand cells [bench#beam].", "number 4000 "),
+            ("The mesh has several million cells [bench#beam].", '"several million" is not'),
+            ("The mesh has thousands of cells [bench#beam].", '"thousands" is not'),
+            ("The beam is tenfold stiffer [bench#beam].", "number 10 "),
+            ("It quadruples the stress [bench#beam].", "number 4 "),
+            ("The wire needs 3 m² [bench#beam].", '"m^2" is not'),
+            ("The wire needs 3 mm³ [bench#beam].", '"mm^3" is not'),
+            ("It needs more above V³/(5P) [bench#beam].", '"v^3" is not'),
+            ("The drag grows with C_L^3 [bench#beam].", '"l^3" is not'),
+            ("The flight took 3 min. 3 runs were made [bench#errors].", 'excerpt, "The flight took 3 min."'),
             ("Read https://example.com [bench#errors].", "web address"),
             ("Read HTTP://EXAMPLE.COM or WWW.EXAMPLE.ORG [bench#errors].", "web address"),
             ("Read Www.example.org [bench#errors].", "web address"),
@@ -790,11 +827,17 @@ class ExplanationCheckTests(unittest.TestCase):
             ("Write to user@example.com [bench#errors].", '"example.com" is not'),
             ("Read wing-polar.md [bench#tail].", '"wing-polar.md" is not'),
             ("The RMSE is small\x1b[31m [bench#errors].", "control characters"),
+            ("Read http:\u034f//intranet [bench#errors].", "control characters"),
             ("", "empty"),
             ("x " * 1001 + "[bench#errors].", "longer than 2000"),
+            # A sign that stands for six letters counts as six, or a short text could take seconds to check
+            ("\N{SQUARE KIROMEETORU}" * 400 + " [bench#errors].", "longer than 2000"),
+            ("1" * 1900 + " [bench#errors].", "number 1111"),
         ):
             with self.subTest(text[:60]):
-                self.assertIn(problem, tutor.rejection(text, self.EXCERPTS))
+                reason = tutor.rejection(text, self.EXCERPTS)
+                self.assertIn(problem, reason)
+                self.assertLess(len(reason), 130)
 
 
 class Wire:
@@ -913,7 +956,8 @@ class ModelServerTests(unittest.TestCase):
 
     def test_line_ends_tabs_and_marks_that_show_nothing_are_cleaned(self):
         second = self.good.replace("RMSE", "It")
-        self.reply(f"\ufeff{self.good}\r\n\r\n\t{second.replace('squared', 'squa\u00adred')}\u200b\r")
+        hidden = "\u00ad\u034f\u115f\u180b\u200d\u2064\u3164\ufe0f\uffa0\U000e0100"
+        self.reply(f"\ufeff{self.good}\r\n\r\n\t{second.replace('squared', f'squa{hidden}red')}\u200b\r")
         self.assertEqual(self.explain().text, f"{self.good}\n\n {second}")
         self.reply(f"\u202e{self.good}")  # this one would turn the text around
         self.assertIn("control characters", self.explain().reason)
@@ -947,6 +991,7 @@ class ModelServerTests(unittest.TestCase):
             (None, "stop", "empty"),
             (self.KEY, "stop", "sent the key back"),
             (f"{self.KEY[:5]}\u00ad{self.KEY[5:]}", "stop", "sent the key back"),
+            (f"{self.KEY[:5]}\u034f{self.KEY[5:]}", "stop", "sent the key back"),
         ):
             with self.subTest(text):
                 self.reply(text, ending)
