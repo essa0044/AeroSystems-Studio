@@ -243,8 +243,8 @@ In the default case the propeller works near its best advance ratio, and both sp
 - The generic propeller's static coefficients and zero-thrust advance ratio, `propeller_static_thrust_coefficient`, `propeller_static_power_coefficient` and `propeller_zero_thrust_advance_ratio`, blank for a table. For the scaled propeller, `propeller_sha256` is the thrust-stand file's.
 - The motor's basis and its fit: `motor_basis` (assumed or measured), `motor_fit_file` and `motor_fit_sha256`, blank without a fit.
 - The section data: `section_data` (the tunnel data or the imported polar), `airfoil_data_file`, `airfoil_data_sha256` of the data used, and `section_polar_reynolds`, blank for the tunnel data.
-- Provenance: the battery run and its SHA-256 and the Studio version.
-- Only with a fitted cell, the columns starting `battery_`: the fit version, the lowest recorded current (`max_cell_current_a` is the highest), the source files and their SHA-256, the basis of `cell_resistance_ohm` (the median from 10 % to 90 % of the discharge), the resistance held for heat after 95 % and its basis, and the withheld results `battery_withheld_current_a`, `battery_withheld_cutoff_error_s` and `battery_withheld_voltage_rmse_mv`. Several values are joined by " | ", and the withheld columns are empty when no load could be withheld.
+- Provenance: the battery run, the SHA-256 of its data (`battery_data_sha256`; of each recording with a fitted cell) and the Studio version.
+- Only with a fitted cell, the columns starting `battery_`: the fit version, `battery_fit_fingerprint` (it identifies the fit and is not a file's hash), the lowest recorded current (`max_cell_current_a` is the highest), the source files and their SHA-256, the basis of `cell_resistance_ohm` (the median from 10 % to 90 % of the discharge), the resistance held for heat after 95 % and its basis, and the withheld results `battery_withheld_current_a`, `battery_withheld_cutoff_error_s` and `battery_withheld_voltage_rmse_mv`. Several values are joined by " | ", and the withheld columns are empty when no load could be withheld.
 
 ## Validity limits
 

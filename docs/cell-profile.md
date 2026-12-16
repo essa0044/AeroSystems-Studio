@@ -20,9 +20,9 @@ Three files in [`examples/measured/`](../examples/measured/) are **synthetic, no
 
 1. In **Aerodynamics → Electric endurance chain**, choose **Fit cell discharge recordings…** and select `cell-discharge-1a.csv`, `cell-discharge-2a.csv` and `cell-discharge-4a.csv`.
 2. Enter a cutoff of **3.00** V. The box shows **Your cell, 3 recordings**. The note gives 1.00–4.00 A and a median fitted resistance of 60.0 mΩ, the value the files were made with.
-3. Read the withheld load: at 2.00 A the predicted time to cutoff is −24.3 s from the recorded one (−0.66 % of 3,708 s), and the voltage RMSE is 13.3 mV. The prediction uses only the 1 A and 4 A files. It is short because the true 2 A capacity lies 0.013 Ah above the line between the other two.
-4. Set **Chain at true airspeed** to 15.0 m/s. With the default wing, APC propeller and 4S3P pack, the chain gives 94.5 min, 85.1 km and a bay peak of 23.9 °C. The sweep covers 12.5 to 20.5 m/s. At 12.0 m/s the cells would start at 0.98 A, below the lowest recording, so that speed is refused.
-5. **Export endurance CSV…** saves the sweep with the fit. Choose **NASA RW3 reference** to return to the default.
+3. Read the withheld load: at 2.00 A the predicted time to cutoff is −24.3 s from the recorded one (−0.66 % of 3,708 s), and the voltage RMSE is 13.3 mV. It is short because the true 2 A capacity lies 0.013 Ah above the line between the other two.
+4. Set **Chain at true airspeed** to 15.0 m/s. With the default wing, APC propeller and 4S3P pack, the chain gives 94.5 min, 85.1 km and a bay peak of 23.9 °C. The sweep covers 12.5 to 20.5 m/s. At 12.0 m/s the cells would start at 0.98 A, below the lowest recording, so the status line refuses that speed and points to **Best endurance speed**.
+5. **Export endurance CSV…** saves the sweep with the fit. `battery_source_sha256` holds each file's SHA-256. The *fit fingerprint* in the note and in `battery_fit_fingerprint` identifies the files and cutoff together and is no file's hash. Choose **NASA RW3 reference** to return to the default.
 
 A cancelled choice or a refused file leaves the profile unchanged, and the status line says why. Earlier fits stay in the box.
 
@@ -32,13 +32,11 @@ Each recording ends where its voltage first crosses the cutoff. Its charge is th
 
 V = b(s) − I R(s)
 
-with V and b in volts, I in amperes and R in ohms. Capacity (Ah) is interpolated linearly between the recorded currents. At constant power P per cell (W), the chain solves P = I (b − I R) for the higher voltage and integrates to the cutoff. A speed at which a cell would leave the recorded currents is refused.
-
-R is an effective resistance that includes polarisation.
+with V and b in volts, I in amperes and R, an effective resistance that includes polarisation, in ohms. Capacity (Ah) is interpolated linearly between the recorded currents. At constant power P per cell (W), the chain solves P = I (b − I R) for the higher voltage and integrates to the cutoff. A speed at which a cell would leave the recorded currents is refused.
 
 ### Heat near the cutoff
 
-Every recording is at the cutoff voltage at s = 1 by construction, so there the fitted R falls to zero. For DMEGC R1 it is 48.7 mΩ at s = 0.95 and 0 at s = 1. The cell does not stop heating. For the heat I² R only, Studio therefore holds R from s = 0.95 at its value there, which is an assumption. With the generic 0.30 m propeller and a 4S3P pack of R1, the bay heat at cutoff at 15 m/s is 6.16 W, where the falling R would give 3.31 W. The voltage fit keeps the fall.
+Every recording is at the cutoff voltage at s = 1 by construction, so there the fitted R falls to zero. For DMEGC R1 it is 48.7 mΩ at s = 0.95 and 0 at s = 1. The cell still heats, so for the heat I² R only, Studio holds R from s = 0.95 at its value there, which is an assumption. With the generic 0.30 m propeller and a 4S3P pack of R1, the bay heat at cutoff at 15 m/s is 6.16 W, where the falling R would give 3.31 W. The voltage fit keeps the fall.
 
 ## The check
 
@@ -57,7 +55,8 @@ The same function scores the 1C recordings of the four measured DMEGC cells, pre
 
 ## Refusals and warnings
 
-- **Refused:** the recording at the higher current holds the higher voltage, so the median R from s = 0.1 to 0.9 is not positive. Check that each file is of one cell and at the current it states.
+- **Refused:** the recording at the higher current holds the same or a higher voltage, so the median R from s = 0.1 to 0.9 is not positive.
+- **Warning:** a gap between samples is longer than five median steps. If it holds the cutoff, the capacity may be wrong.
 - **Warning:** R is negative at some s between 0.1 and 0.9. It is set to zero there.
 - **Warning:** a higher current delivered more charge than a lower one. The temperature or starting charge may differ.
 

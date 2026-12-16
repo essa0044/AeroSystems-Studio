@@ -8,6 +8,7 @@ import hashlib
 import json
 from dataclasses import dataclass, replace
 from functools import lru_cache
+from math import floor, log10
 
 import numpy as np
 
@@ -21,6 +22,7 @@ DMEGC_CUTOFF_V = 2.5
 CENTRAL = 0.1, 0.9  # progress over which the fitted resistance is summarised and checked
 HEAT_HOLD_PROGRESS = 0.95  # from here on, heat uses the resistance fitted here
 RESISTANCE_TOLERANCE_OHM = 1e-9  # rounding, far below any cell's resistance
+MAX_STEP_RATIO = 5  # a longer step between samples, in median steps of the recording, is a gap
 
 
 @dataclass(frozen=True, eq=False)
@@ -31,6 +33,7 @@ class Run:
     time_s: np.ndarray
     charge_ah: np.ndarray
     voltage_v: np.ndarray
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -61,7 +64,7 @@ class CellProfile:
     progress: np.ndarray
     intercept_v: np.ndarray
     resistance_ohm: np.ndarray
-    sha256: str
+    fingerprint: str  # of the fit's inputs (files' hashes and names, cutoff); no file has this hash
     withheld: tuple[Withheld, ...] = ()
     warnings: tuple[str, ...] = ()
 
@@ -103,7 +106,7 @@ class CellProfile:
         return (
             f"{self.name}, {lo:.2f}–{hi:.2f} A, cutoff {self.cutoff_v:.2f} V, "
             f"median fitted resistance {1000 * self.mid_resistance_ohm:.1f} mΩ, "
-            f"SHA-256 {self.sha256[:12]}…"
+            f"fit fingerprint {self.fingerprint[:12]}…"
         )
 
     def capacity(self, current_a):
@@ -132,6 +135,38 @@ def _readonly(value):
     return value
 
 
+def _gap_warnings(source, times_s):
+    """A warning about the gap that matters most in the samples up to the first one at the cutoff.
+
+    A gap that holds the cutoff comes first, because the capacity depends on it; otherwise the longest.
+    """
+    steps = np.diff(times_s)
+    median = np.median(steps)
+    gaps = np.flatnonzero(steps > MAX_STEP_RATIO * median)
+    if not gaps.size:
+        return ()
+    at_cutoff = gaps[-1] == len(steps) - 1
+    k = gaps[-1] if at_cutoff else gaps[np.argmax(steps[gaps])]
+    digits = max(0, 1 - floor(log10(median)))  # whole seconds for steps of 10 s and more
+    first, last, gap, median = (
+        f"{value:,.{digits}f}" for value in (times_s[k], times_s[k + 1], steps[k], median)
+    )
+    if at_cutoff:
+        effect = (
+            f"The cutoff falls inside the gap, so its time is uncertain by up to {gap} s, "
+            f"which carries into the fitted capacity."
+        )
+    else:
+        effect = (
+            "The voltage and the current are interpolated across the gap, so the fit is uncertain "
+            "there."
+        )
+    return (
+        f"{source} has no samples from {first} to {last} s, a gap of {gap} s where the median "
+        f"step is {median} s. {effect}",
+    )
+
+
 def _readings(source, sha256, readings, cutoff_v):
     data = np.asarray(readings, float)
     if (
@@ -157,7 +192,8 @@ def _readings(source, sha256, readings, cutoff_v):
             f"{source}: expected one contiguous positive discharge of at least three samples."
         )
     start, stop = loaded[[0, -1]]
-    times = times[start : stop + 1] - times[start]
+    recorded = times[start : stop + 1]
+    times = recorded - recorded[0]
     volts, amps = volts[start : stop + 1], amps[start : stop + 1]
     cutoff = np.flatnonzero(volts <= cutoff_v)
     if not cutoff.size:
@@ -183,7 +219,13 @@ def _readings(source, sha256, readings, cutoff_v):
             f"discharge at a constant current."
         )
     charge = np.r_[0.0, np.cumsum(np.diff(times) * (amps[:-1] + amps[1:]) / 7200)]
-    return Run(source, sha256, current, *map(_readonly, (times, charge, voltage)))
+    return Run(
+        source,
+        sha256,
+        current,
+        *map(_readonly, (times, charge, voltage)),
+        _gap_warnings(source, recorded[: k + 1]),
+    )
 
 
 def _solve(runs, cutoff_v, name):
@@ -242,18 +284,25 @@ def _fit(runs, cutoff_v, name):
             )
     profile, fitted = _solve(runs, cutoff_v, name)
     central = fitted[_central(profile.progress)]
-    if np.median(central) <= RESISTANCE_TOLERANCE_OHM:
+    median = np.median(central)
+    if median <= RESISTANCE_TOLERANCE_OHM:
+        if 1000 * median > -0.05:
+            problem = "The recordings hold the same voltage at every current"
+            value = "zero to within 0.05 mΩ"
+        else:
+            problem = "The recording at the higher current holds the higher voltage"
+            value = f"−{-1000 * median:.1f} mΩ"
         raise ValueError(
-            f"The recording at the higher current holds the higher voltage: the fitted resistance "
-            f"is {1000 * np.median(central):.1f} mΩ, the median from 10 % to 90 % of the "
+            f"{problem}: the fitted resistance is {value}, the median from 10 % to 90 % of the "
             f"discharge, and must be positive. Check that the recordings are of one cell, from the "
             f"same starting charge and temperature, and that each current belongs to its file."
         )
-    warnings = []
+    warnings = [warning for run in runs for warning in run.warnings]
     clipped = np.mean(central < -RESISTANCE_TOLERANCE_OHM)
     if clipped:
+        share = "less than 1 %" if clipped < 0.01 else f"{100 * clipped:.0f} %"
         warnings.append(
-            f"The fitted resistance is negative over {100 * clipped:.0f} % of the range from 10 % "
+            f"The fitted resistance is negative over {share} of the range from 10 % "
             f"to 90 % of the discharge and is set to zero there: the temperature or the starting "
             f"charge may differ between the recordings."
         )

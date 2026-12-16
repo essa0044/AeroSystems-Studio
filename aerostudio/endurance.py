@@ -1011,7 +1011,7 @@ def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
         "bay_conductance_w_per_k": case.bay_conductance_w_per_k,
         "cell_heat_capacity_j_per_k": CELL_HEAT_CAPACITY_J_PER_K,
         "cell_temperature_limit_c": CELL_TEMPERATURE_LIMIT_C, "battery_run": battery.name,
-        "battery_data_sha256": battery.sha256,
+        "battery_data_sha256": battery.sha256 if profile is None else _joined(run.sha256 for run in profile.runs),
         "section_data": aero.TUNNEL_SECTION if polar is None else aero.IMPORTED_SECTION,
         "airfoil_data_file": aero.DATA_FILE.name if polar is None else polar.source_name,
         "airfoil_data_sha256": aero.data_sha256() if polar is None else polar.sha256,
@@ -1020,7 +1020,8 @@ def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
     }
     if profile is not None:
         conditions.update(
-            battery_fit_version=FIT_VERSION, battery_min_current_a=profile.current_range_a[0],
+            battery_fit_version=FIT_VERSION, battery_fit_fingerprint=profile.fingerprint,
+            battery_min_current_a=profile.current_range_a[0],
             battery_resistance_basis="median effective resistance from 10 % to 90 % of the discharge",
             battery_heat_resistance_basis=f"fitted resistance, held from {100 * HEAT_HOLD_PROGRESS:.0f} % of the "
                                           f"discharge to the cutoff",

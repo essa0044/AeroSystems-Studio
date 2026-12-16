@@ -488,7 +488,9 @@ class EnduranceCard(QWidget):
         try:
             self.chain = endurance.chain(self.case(), speed)
         except (OSError, ValueError) as exc:  # endurance.Refused among them
-            self.status.setText(str(exc))
+            hint = (f" Press {self.best.text()} for {self.result.best_endurance_speed_m_s:.1f} m/s."
+                    if self.best.isEnabled() else "")
+            self.status.setText(f"{exc}{hint}")
             return
         chain = self.chain
         self.status.setText(" ".join((
@@ -594,8 +596,8 @@ class EnduranceCard(QWidget):
         except ValueError as exc:
             self.status.setText(f"{exc} {unchanged}")
             return
-        index = next((i for i, known in enumerate(self.battery_profiles) if known and known.sha256 == profile.sha256),
-                     None)
+        index = next((i for i, known in enumerate(self.battery_profiles) if known
+                      and known.fingerprint == profile.fingerprint), None)
         if index is None:
             taken = [self.battery_choice.itemText(i) for i in range(self.battery_choice.count())]
             same = sum(text.split(" (")[0] == profile.name for text in taken)
