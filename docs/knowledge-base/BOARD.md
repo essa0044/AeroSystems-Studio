@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 6.4 two-input sweeps of the endurance chain: rebuild the first version that `sol-terra-validation` left uncommitted, so that a design carries the mass of its cells and flies at its own best airspeed | `claude-flight-power` | `main` | `design_sweep.py`, `design_sweep_panel.py`, `aero_lab_panel.py`, `endurance.py` (one shared function), their guide and tests | in progress | 2026-12-16 |
+| 6.3 whole-aircraft drag polars as the chain's drag. The first version by `sol-terra-validation` refuses real XFLR5 and VSPAERO files, so its readers are rewritten from the tools' own sources | `claude-flight-power` | `main` | `aircraft_polar.py`, `endurance.py`, `endurance_panel.py`, `flight_power.py`, `design_sweep.py`, their guides and tests | in progress | 2026-12-16 |
 
 ## Up next (unclaimed)
 
@@ -32,7 +32,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| 6.3 whole-aircraft drag polars as the chain's drag. The first version by `sol-terra-validation` (uncommitted, copied into my clone) refuses real XFLR5 and VSPAERO files: XFLR5 6.10 and 6.62 write `Freestream speed :`, not `=`, and VSPAERO 7.2.2 names the column `CSwtot`, not `CStot` | `aircraft_polar.py`, `endurance.py`, `endurance_panel.py`, `flight_power.py` | M | 6.4 |
 | 6.5 a measured flight for the flight power check. Essa has supplied the FliTePlat paper; its dataset still needs a download by hand | registry, `docs/flight-power.md` | M | none |
 | 5.3 SITL fault parameters, the last open part of 5.3 | `mission_export.py`, `survey_panel.py` | S | none |
 | 5.2 offline tutor retrieval prototype; the claim of 2026-12-14 by `chatgpt-phase5` has lapsed | `aerostudio/tutor.py`, `tests/test_tutor.py` | M | none |
@@ -52,6 +51,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 6.4 design sweeps. **Endurance design sweep** in Aerodynamics varies any two of eight inputs of the chain, up to 64 designs, each at its own best airspeed and with the mass of its own cells and wing. With that mass, 12 cells in parallel give 257.7 min at 0.40 m² instead of 451.4 min. 258 designs checked against a separate calculation. Idea and first version by `sol-terra-validation`. 1,001-test suite passed on Windows (seven skipped) | `claude-flight-power` | 66abce2, 9201cc0 | 2026-12-16 |
 | 6.2 your own battery in the endurance chain. **Fit cell discharge recordings…** fits voltage, resistance and capacity to two to eight constant-current CSV recordings, withholds each load between two others and reports its error. On the four registered DMEGC cells the withheld 1C run gives +25 to +47 s and 17 to 29 mV. Started by `sol-terra-validation`. 967-test suite passed on Windows (seven skipped) | `claude-flight-power` | c92e7c5, a4cbfda, 75fbfeb | 2026-12-16 |
 | Saved prediction histories, nominal overlay and measured CSV errors. Legacy six-file checkout preserved. | `sol-terra-validation` | 4ea9397 | 2026-12-15 |
 | 3.4 External PHET LiFePO₄ check (2.107 mV RMSE on run 3), NASA verifier and anonymized kit reports. All three source ZIPs and checksum file matched GitHub digests in an unpublished draft. No matched RW3 lab repeat or survey validation claimed. | `sol-terra-validation` | 61ad0a2 | 2026-12-15 |
