@@ -1,4 +1,4 @@
-"""A planned survey mission as a QGroundControl plan and its wind as ArduPilot SITL parameters (roadmap 5.3).
+"""A planned survey mission as a QGroundControl plan, and its wind and faults as ArduPilot SITL parameters (5.3).
 
 A planning aid, not a flight-ready mission. plan_json() writes the planned lines of a
 survey_mission.MissionPlan as a QGroundControl .plan file for an ArduPilot fixed-wing aircraft, and
@@ -44,6 +44,19 @@ default). A wind that changes with time (Variable wind) or with position (Sheare
 SITL's parameters give one speed and direction, varied only with height and by random turbulence. The file
 is read as parameter defaults: its path must hold no comma, and a value SITL has stored wins unless the
 stored parameters are wiped (sim_vehicle.py -w).
+
+SITL faults. sitl_fault_files() writes one small parameter file per fault, to load in flight, and one that
+ends them all. Studio's own survey model has no faults: the files let a person try the exported mission with
+one in the simulator. SIM_ENGINE_FAIL is a mask of servo outputs whose pulse above 1000 us is multiplied by
+SIM_ENGINE_MUL; 4 is output 3, ArduPlane's default throttle and the one SITL's plane turns into thrust. The
+multiplier is written before the mask, so the fault starts at its own size. A positive SIM_ARSPD_FAIL
+replaces the equivalent airspeed that the sensor sees, in m/s: its description says 0 or 1, but the code uses
+the value as the airspeed, and so do ArduPilot's tests. SIM_GPS1_ENABLE 0 leaves the first receiver
+without a fix, and SIM_RC_FAIL 1 stops the radio control pulses. ArduPilot's own flight tests start and end
+the last three in the same way. MAVProxy's "param load" reads a name and a value per line, drops what
+follows a #, and skips a parameter that the vehicle does not have, so the files do nothing on a real
+autopilot, which has no SIM_ parameters. A value set in flight is stored: the fault is still there after a
+restart until the clearing file is loaded or the parameters are wiped.
 
 Sources, each at the release named, with line numbers at that release:
 - QGroundControl v5.1.5 (commit 3a67d31f), github.com/mavlink/qgroundcontrol, the latest stable release on
@@ -97,6 +110,17 @@ Sources, each at the release named, with line numbers at that release:
   the aircraft's position unless home is locked); Tools/autotest/sim_vehicle.py lines 1250-1253 and
   1567-1569 with libraries/AP_HAL/SITL/SITL_cmdline.cpp lines 696-747 and libraries/AP_Common/Location.cpp
   lines 128-145 (--custom-location LAT,LON,ALT,HEADING: degrees, metres above sea level, degrees).
+  Faults: libraries/SITL/SITL.cpp lines 78-82 (SIM_ENGINE_MUL), 141-146 (SIM_RC_FAIL), 251-255
+  (SIM_ENGINE_FAIL), 618 and 725 (the prefixes ARSPD_ and GPS1_); libraries/AP_HAL_SITL/SITL_State.cpp lines
+  304-317 (the mask and the multiplier); libraries/SITL/SIM_Plane.cpp line 450 and ArduPlane/Parameters.cpp
+  line 1349 (the throttle is output 3); libraries/SITL/SITL_Airspeed.cpp lines 20-25 with
+  libraries/AP_HAL_SITL/sitl_airspeed.cpp lines 33-45 (the reading that replaces the airspeed);
+  libraries/SITL/SIM_GPS.cpp lines 42, 177-179 and 508 (no fix without ENABLE, which is 1 by default);
+  libraries/AP_RCProtocol/AP_RCProtocol_UDP.cpp lines 89-91 (no pulses); libraries/GCS_MAVLink/GCS_Param.cpp
+  line 318 (a value set by MAVLink is stored); Tools/autotest/arduplane.py lines 190-206, 1232-1250 and
+  3676-3688 (ArduPilot's own tests of lost GPS, radio control and airspeed).
+- MAVProxy v1.8.75, github.com/ArduPilot/MAVProxy, MAVProxy/modules/mavproxy_param.py lines 770-778, and
+  pymavlink v2.4.50, github.com/ArduPilot/pymavlink, mavparm.py lines 93-141 (param load).
 """
 
 import json
@@ -123,6 +147,9 @@ MAV_CMD_NAV_WAYPOINT = 16  # common.xml line 1134
 # ArduPilot Plane-4.7.3 SITL (sources in the module docstring).
 SITL_SUFFIX = "-sitl-wind.parm"  # written beside the plan; .parm as sim_vehicle.py's own parameter files
 SITL_WIND_PROFILE_NONE = 1  # SIM_WIND_T: 0 square law, 1 none, 2 linear (SITL.cpp line 301)
+SITL_FAULT_PREFIX = "sitl-fault-"
+SITL_CLEAR_FAULTS = SITL_FAULT_PREFIX + "clear.parm"
+SITL_THROTTLE_MASK = 1 << 2  # SIM_ENGINE_FAIL counts servo outputs from bit 0: output 3 is the throttle
 STEADY_WINDS = ("Calm", "Steady crosswind")  # survey.py's winds that are the same at every time and place
 _CHANGES = {"Variable wind": "changes with time", "Sheared crosswind": "changes with east position across the area"}
 
@@ -245,3 +272,38 @@ def sitl_file_name(plan_path):
     """The SITL wind file beside a plan file: the plan's name with SITL_SUFFIX for its extension."""
     path = Path(plan_path)
     return path.with_name(path.stem + SITL_SUFFIX)
+
+
+def sitl_faults(case):
+    """ArduPilot SITL faults to load in flight: (name, what happens, parameters in the order to set them) each.
+
+    The last entry, "clear", ends them all."""
+    engine = "SIM_ENGINE_MUL", "SIM_ENGINE_FAIL"
+    return (
+        ("engine-stopped", "The engine gives no thrust.", tuple(zip(engine, (0, SITL_THROTTLE_MASK)))),
+        ("half-throttle", "The engine gets half of the throttle that the autopilot commands.",
+         tuple(zip(engine, (.5, SITL_THROTTLE_MASK)))),
+        ("airspeed-stuck", f"The airspeed sensor reads {_number(case.airspeed_mps)} m/s, the plan's airspeed, at any speed.",
+         (("SIM_ARSPD_FAIL", case.airspeed_mps),)),
+        ("gps-lost", "The satellite receiver has no position fix.", (("SIM_GPS1_ENABLE", 0),)),
+        ("rc-lost", "The radio control receiver gets no signal.", (("SIM_RC_FAIL", 1),)),
+        ("clear", "Every fault of these files ends.",
+         (("SIM_ENGINE_FAIL", 0), ("SIM_ENGINE_MUL", 0), ("SIM_ARSPD_FAIL", 0), ("SIM_GPS1_ENABLE", 1),
+          ("SIM_RC_FAIL", 0))),
+    )
+
+
+def sitl_fault_files(case) -> dict[str, str]:
+    """The text of each fault's ArduPilot SITL parameter file, by file name."""
+    files = {}
+    for name, what, parameters in sitl_faults(case):
+        lines = ["# ArduPilot SITL fault for a survey mission, written by AeroSystems Studio.", f"# {what}",
+                 "# For the simulator only. Load it in flight at MAVProxy's prompt: param load FILE"]
+        if SITL_FAULT_PREFIX + name + ".parm" != SITL_CLEAR_FAULTS:
+            lines += ["# Do not load it at the start, because SITL would then take off with the fault.",
+                      f"# SITL stores the fault, also for its next start: {SITL_CLEAR_FAULTS} ends it."]
+        if any(parameter == "SIM_ENGINE_FAIL" and value for parameter, value in parameters):
+            lines.append("# SIM_ENGINE_FAIL 4 is servo output 3, the throttle of SITL's plane with one engine.")
+        files[f"{SITL_FAULT_PREFIX}{name}.parm"] = "\n".join(
+            lines + [f"{parameter} {_number(value)}" for parameter, value in parameters]) + "\n"
+    return files

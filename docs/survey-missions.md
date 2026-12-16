@@ -221,10 +221,24 @@ Load the file with `sim_vehicle.py -v ArduPlane --add-param-file=survey-mission-
 
 **Winds SITL cannot represent.** SITL's wind parameters give one speed and direction, the same everywhere, varied only with height and by random turbulence. The **Variable wind** changes with time and the **Sheared crosswind** changes with east position, so for them the plan is written and the SITL file is not. The line under the buttons says why: "Exported survey-mission.plan. No SITL wind file was written. The Variable wind changes with time, which ArduPilot SITL cannot represent: …".
 
+**SITL faults.** **Export SITL faults…**, beside the plan export, writes six small parameter files into a folder you choose, replacing files of these names. It needs a plan, but no anchor and no flight. Studio's own survey model has no faults: the files let you see in the simulator what the autopilot does when one happens during the mission.
+
+| File | What happens | Parameters |
+| --- | --- | --- |
+| `sitl-fault-engine-stopped.parm` | the engine gives no thrust | `SIM_ENGINE_MUL` 0, then `SIM_ENGINE_FAIL` 4 |
+| `sitl-fault-half-throttle.parm` | the engine gets half of the commanded throttle | `SIM_ENGINE_MUL` 0.5, then `SIM_ENGINE_FAIL` 4 |
+| `sitl-fault-airspeed-stuck.parm` | the airspeed sensor reads the plan's airspeed at any speed | `SIM_ARSPD_FAIL`, in m/s |
+| `sitl-fault-gps-lost.parm` | the satellite receiver has no position fix | `SIM_GPS1_ENABLE` 0 |
+| `sitl-fault-rc-lost.parm` | the radio control receiver gets no signal | `SIM_RC_FAIL` 1 |
+| `sitl-fault-clear.parm` | every fault above ends | the values without a fault |
+
+Start SITL with the wind file as above, upload the plan with a takeoff and a landing, and let the mission begin. Then type `param load sitl-fault-engine-stopped.parm` at MAVProxy's prompt, which `sim_vehicle.py` opens, with the file's full path if it lies elsewhere. `param load sitl-fault-clear.parm` ends the fault. SITL stores the values, so a fault that is not cleared is still there at the next start, unless you start with `-w`. Do not load a fault at the start: SITL would take off with it. `SIM_ENGINE_FAIL` 4 stands for servo output 3, the throttle of SITL's standard plane; a simulated aircraft with more engines needs their outputs added. What the autopilot does next depends on its own settings, such as `THR_FAILSAFE`, `FS_SHORT_ACTN` and `FS_LONG_ACTN`. The files are for the simulator only: a real autopilot has no `SIM_` parameters, and MAVProxy skips a parameter that the vehicle does not have.
+
 **Sources.** Every key, enumeration value and convention comes from these releases. `mission_export.py`'s docstring cites each file and line.
 - [QGroundControl](https://github.com/mavlink/qgroundcontrol) v5.1.5, the latest stable release: the Plan File Format guide (`docs/en/qgc-dev-guide/file_formats/plan.md`) and the loader (`src/MissionManager/PlanMasterController.cc`, `MissionController.cc`, `MissionItem.cc`, `SimpleMissionItem.cc`, `GeoFenceController.cc`, `RallyPointController.cc`). Where the two differ, the file follows the loader: it requires `geoFence` and `rallyPoints`, which the guide marks optional, so both are written; and it reads `hoverSpeed`, a multirotor speed that the guide lists as required, as optional and keeps it as the user's own setting, so a fixed-wing plan leaves it out.
 - [MAVLink](https://github.com/mavlink/mavlink) at commit c409cf69, the one QGroundControl v5.1.5 builds with: `message_definitions/v1.0/minimal.xml` and `common.xml`. ArduPilot Plane-4.7.3's own MAVLink has the same values.
-- [ArduPilot](https://github.com/ArduPilot/ardupilot) Plane-4.7.3, the ArduPlane stable release: the SITL parameters (`libraries/SITL/SITL.cpp`), the wind model (`libraries/AP_HAL/SIMState.cpp`, `libraries/SITL/SIM_Aircraft.cpp`), the parameter-file reader (`libraries/AP_Param/AP_Param.cpp`), `Tools/autotest/sim_vehicle.py`, and ArduPlane's waypoints and airspeeds (`ArduPlane/commands_logic.cpp`, `ArduPlane/Parameters.cpp`, `libraries/AP_Mission/AP_Mission.cpp`).
+- [ArduPilot](https://github.com/ArduPilot/ardupilot) Plane-4.7.3, the ArduPlane stable release: the SITL parameters (`libraries/SITL/SITL.cpp`), the wind model (`libraries/AP_HAL/SIMState.cpp`, `libraries/SITL/SIM_Aircraft.cpp`), the parameter-file reader (`libraries/AP_Param/AP_Param.cpp`), `Tools/autotest/sim_vehicle.py`, the faults (`libraries/AP_HAL_SITL/SITL_State.cpp`, `libraries/AP_HAL_SITL/sitl_airspeed.cpp`, `libraries/SITL/SIM_GPS.cpp`, `libraries/AP_RCProtocol/AP_RCProtocol_UDP.cpp`), and ArduPlane's waypoints and airspeeds (`ArduPlane/commands_logic.cpp`, `ArduPlane/Parameters.cpp`, `libraries/AP_Mission/AP_Mission.cpp`).
+- [MAVProxy](https://github.com/ArduPilot/MAVProxy) v1.8.75 (`mavproxy_param.py`) with [pymavlink](https://github.com/ArduPilot/pymavlink) v2.4.50 (`mavparm.py`): how `param load` reads a file.
 
 ## Assumptions and limits
 

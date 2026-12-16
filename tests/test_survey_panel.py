@@ -932,6 +932,43 @@ class MissionPanelTests(unittest.TestCase):
             m.export_plan()
         dialog.assert_not_called()
 
+    def test_export_sitl_faults_writes_one_file_per_fault_and_one_that_ends_them(self):
+        m, names = self.mission, sorted(f"sitl-fault-{name}.parm" for name in (
+            "engine-stopped", "half-throttle", "airspeed-stuck", "gps-lost", "rc-lost", "clear"))
+
+        def export(folder):
+            with patch.object(QFileDialog, "getExistingDirectory", return_value=str(folder)) as dialog:
+                m.export_faults_button.click()
+            return dialog
+
+        self.assertEqual(m.export_faults_button.text(), "Export SITL faults…")
+        content = self.panel.findChild(QScrollArea).widget()
+        self.app.processEvents()
+        with_button = content.minimumSizeHint().width()
+        m.export_faults_button.hide()
+        self.app.processEvents()
+        self.assertLessEqual(with_button, content.minimumSizeHint().width())
+        m.export_faults_button.show()
+        m.inputs["airspeed_mps"].setValue(19.0)
+        with TemporaryDirectory() as folder:
+            export("").assert_called_once()  # cancelled
+            self.assertEqual(list(Path(folder).iterdir()), [])
+            export(folder)  # neither an anchor nor a flight is needed
+            self.assertEqual(sorted(path.name for path in Path(folder).iterdir()), names)
+            stuck = (Path(folder) / "sitl-fault-airspeed-stuck.parm").read_text(encoding="utf-8")
+            self.assertTrue(stuck.endswith("\nSIM_ARSPD_FAIL 19\n"), stuck)
+            status = m.file_status.text()
+            self.assertTrue(status.startswith(f"Exported 6 SITL fault files to {Path(folder).name}. "), status)
+            self.assertIn("sitl-fault-clear.parm to end it", status)
+            export(Path(folder) / "missing")
+            self.assertTrue(m.file_status.text().startswith("Could not export sitl-fault-engine-stopped.parm"))
+        # A plan the model refuses has no airspeed to take.
+        m.inputs["height_above_ground_m"].setValue(20.0)
+        m.inputs["area_width_m"].setValue(2000.0)
+        m.inputs["sidelap_percent"].setValue(80.0)
+        self.assertIsNone(m.plan)
+        self.assertFalse(m.export_faults_button.isEnabled())
+
     def test_export_plan_asks_for_the_anchor_and_keeps_state_on_a_write_error(self):
         m = self.mission
         content = self.panel.findChild(QScrollArea).widget()

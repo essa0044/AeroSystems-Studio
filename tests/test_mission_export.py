@@ -1,4 +1,4 @@
-"""QGroundControl plan and ArduPilot SITL wind export of a planned survey mission (roadmap 5.3).
+"""QGroundControl plan and ArduPilot SITL wind and fault export of a planned survey mission (roadmap 5.3).
 
 The expected keys, versions and enumeration values are written out here with their source, not taken
 from the exporter's own constants, so a wrong constant fails the test:
@@ -12,7 +12,10 @@ from the exporter's own constants, so a wrong constant fails the test:
 - ArduPilot Plane-4.7.3: libraries/SITL/SIM_Aircraft.cpp lines 888-917 (the wind vector),
   libraries/SITL/SITL.cpp lines 83-108 and 292-314 (the SIM_WIND_* parameters) and
   libraries/AP_Param/AP_Param.cpp lines 2270-2312 and 2358-2359 and libraries/AP_Filesystem/AP_Filesystem.cpp
-  lines 345-380 (the parameter-file lines).
+  lines 345-380 (the parameter-file lines). Faults: libraries/AP_HAL_SITL/SITL_State.cpp lines 304-317,
+  sitl_airspeed.cpp lines 33-45, libraries/SITL/SIM_GPS.cpp line 508 and
+  libraries/AP_RCProtocol/AP_RCProtocol_UDP.cpp lines 89-91.
+- pymavlink v2.4.50: mavparm.py lines 102-141 (the lines that MAVProxy's param load reads).
 """
 
 import json
@@ -26,6 +29,7 @@ from aerostudio.mission_export import (
     _number,
     plan_json,
     qgc_plan,
+    sitl_fault_files,
     sitl_file_name,
     sitl_wind,
     sitl_wind_parameters,
@@ -178,6 +182,72 @@ class PlanStructureTests(unittest.TestCase):
         for case in (CASE, replace(CASE, area_width_m=300.0), MissionCase()):
             commands = {item["command"] for item in qgc_plan(plan_mission(case), ANCHOR)["mission"]["items"]}
             self.assertEqual(commands, {16})
+
+
+class SitlFaultTests(unittest.TestCase):
+    """One parameter file per fault, as MAVProxy's param load reads it, and one that ends them all."""
+
+    def setUp(self):
+        self.files = sitl_fault_files(CASE)
+        self.values = {name: self.read(text) for name, text in self.files.items()}
+
+    def read(self, text):
+        """A file's parameters in their order, read as pymavlink's MAVParmDict.load() does (mavparm.py lines 102-121)."""
+        pairs = []
+        for line in text.splitlines():
+            line = line.split("#")[0].strip()
+            if line:
+                name, value = line.replace(",", " ").split()
+                pairs.append((name, float(value)))
+        return pairs
+
+    def test_each_file_sets_its_own_fault(self):
+        # Written out here: SIM_ENGINE_FAIL bit 2 is servo output 3 (SITL.cpp line 254), the throttle
+        # (ArduPlane/Parameters.cpp line 1349), and SIM_RC_FAIL 1 is no pulses (SITL.h line 161).
+        self.assertEqual(self.values, {
+            "sitl-fault-engine-stopped.parm": [("SIM_ENGINE_MUL", 0), ("SIM_ENGINE_FAIL", 4)],
+            "sitl-fault-half-throttle.parm": [("SIM_ENGINE_MUL", .5), ("SIM_ENGINE_FAIL", 4)],
+            "sitl-fault-airspeed-stuck.parm": [("SIM_ARSPD_FAIL", 22)],  # CASE's airspeed in m/s
+            "sitl-fault-gps-lost.parm": [("SIM_GPS1_ENABLE", 0)],
+            "sitl-fault-rc-lost.parm": [("SIM_RC_FAIL", 1)],
+            "sitl-fault-clear.parm": [("SIM_ENGINE_FAIL", 0), ("SIM_ENGINE_MUL", 0), ("SIM_ARSPD_FAIL", 0),
+                                      ("SIM_GPS1_ENABLE", 1), ("SIM_RC_FAIL", 0)]})
+
+    def test_the_engine_faults_act_on_the_throttle_pulse_alone(self):
+        def pulses(parameters, commanded):  # SITL_State.cpp lines 304-317, for a vehicle that is not a rover
+            mask, factor = int(parameters.get("SIM_ENGINE_FAIL", 0)), parameters.get("SIM_ENGINE_MUL", 0)
+            return [(pulse - 1000) * factor + 1000 if mask & 1 << i else pulse for i, pulse in enumerate(commanded)]
+        commanded = [1500, 1480, 1700, 1520]
+        for name, throttle in (("engine-stopped", 1000), ("half-throttle", 1350), ("gps-lost", 1700), ("clear", 1700)):
+            with self.subTest(name=name):
+                self.assertEqual(pulses(dict(self.values[f"sitl-fault-{name}.parm"]), commanded),
+                                 [1500, 1480, throttle, 1520])
+
+    def test_the_clearing_file_ends_every_fault(self):
+        healthy = {"SIM_ENGINE_FAIL": 0, "SIM_ARSPD_FAIL": 0, "SIM_GPS1_ENABLE": 1, "SIM_RC_FAIL": 0}
+        clear = dict(self.values["sitl-fault-clear.parm"])
+        for name, pairs in self.values.items():
+            with self.subTest(name=name):
+                after = {**healthy, **dict(pairs)}
+                self.assertEqual(any(after[key] != value for key, value in healthy.items()), name != "sitl-fault-clear.parm")
+                after.update(clear)
+                self.assertEqual({key: after[key] for key in healthy}, healthy)
+
+    def test_the_files_say_what_they_do_and_how_to_load_them(self):
+        for name, text in self.files.items():
+            with self.subTest(name=name):
+                self.assertTrue(text.isascii())
+                self.assertTrue(text.endswith("\n"))
+                for line in text.splitlines():  # SITL itself can read the file too: see SitlWindTests
+                    self.assertLessEqual(len(line), 98, line)
+                    self.assertTrue(line.startswith("#") or "#" not in line)
+                self.assertTrue(all(len(key) <= 16 for key, _ in self.values[name]))
+                self.assertIn("For the simulator only.", text)
+                self.assertIn("param load FILE", text)
+                self.assertEqual("sitl-fault-clear.parm ends it." in text, name != "sitl-fault-clear.parm")
+        self.assertIn("reads 22 m/s, the plan's airspeed", self.files["sitl-fault-airspeed-stuck.parm"])
+        slower = sitl_fault_files(replace(CASE, airspeed_mps=17.25))["sitl-fault-airspeed-stuck.parm"]
+        self.assertEqual(self.read(slower), [("SIM_ARSPD_FAIL", 17.25)])
 
 
 class SitlWindTests(unittest.TestCase):

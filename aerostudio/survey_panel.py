@@ -67,7 +67,7 @@ from .survey import (
     settling_dwell_s,
 )
 from .measured_import import import_file
-from .mission_export import plan_json, sitl_file_name, sitl_wind_parameters
+from .mission_export import SITL_CLEAR_FAULTS, plan_json, sitl_fault_files, sitl_file_name, sitl_wind_parameters
 from .survey_mission import (
     INPUT_RANGES,
     MissionCase,
@@ -963,6 +963,12 @@ class _MissionSection(QWidget):
         box.addLayout(actions)
         interchange = QHBoxLayout()  # its own row: the plain name is long and must not widen the page
         interchange.addWidget(self.export_plan_button)
+        self.export_faults_button = button("Export SITL faults…", self.export_faults)
+        self.export_faults_button.setToolTip(
+            "Write ArduPilot SITL parameter files that stop the engine, halve its throttle, or take away the "
+            "airspeed sensor, the satellite fix or the radio link, and one that ends them all. Load one in flight in "
+            "the simulator to see what the autopilot does with the mission.")
+        interchange.addWidget(self.export_faults_button)
         interchange.addStretch(1)
         box.addLayout(interchange)
         self.summary = label()
@@ -1097,6 +1103,7 @@ class _MissionSection(QWidget):
             self.plan = None
             self.log_button.setEnabled(False)
             self.export_plan_button.setEnabled(False)
+            self.export_faults_button.setEnabled(False)
             self.plan_text.setText(f"This mission cannot be planned. {exc}")
             self.fly_button.setEnabled(False)
             self.summary.setText("")
@@ -1106,6 +1113,7 @@ class _MissionSection(QWidget):
         self.fly_button.setEnabled(True)
         self.log_button.setEnabled(True)
         self.export_plan_button.setEnabled(True)
+        self.export_faults_button.setEnabled(True)
         self.summary.setText("Fly mission to see the coverage, gaps, achieved sidelap and energy.")
         self.map.set_mission(self.plan)
 
@@ -1314,6 +1322,22 @@ class _MissionSection(QWidget):
             message = (f"Exported {Path(name).name}. Could not export the SITL wind file. {error}" if error is not None
                        else f"Exported {Path(name).name} and {wind_name.name}.")
         self._file_message(message)
+
+    def export_faults(self):
+        """Export SITL faults…: a parameter file for each fault and one that ends them all, in one folder."""
+        if self.plan is None:
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Choose a folder for the SITL fault files")
+        if not folder:
+            return
+        files = sitl_fault_files(self.plan.case)
+        for name, text in files.items():
+            error = self._write_file(str(Path(folder) / name), text)
+            if error is not None:
+                self._file_message(f"Could not export {name}, so the set is incomplete. {error}")
+                return
+        self._file_message(f"Exported {len(files)} SITL fault files to {Path(folder).name or folder}. In the simulator, load "
+                           f"one in flight with MAVProxy's param load, and {SITL_CLEAR_FAULTS} to end it.")
 
     def _ask_for_anchor(self):
         """No anchor yet: say how to set one under the anchor's fields, scroll them into view and focus the latitude."""
