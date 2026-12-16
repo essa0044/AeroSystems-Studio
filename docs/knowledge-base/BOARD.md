@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| none | | | | | |
+| Review 21c6e1d (battery method) and the tutor (a80bc0f to 4d61f0c), then the tutor's texts, then the approved Ruff Format pass, then the SITL fault files in a simulator and a real flow5 file: the four steps of the note of 2026-12-16, 22:00 | `claude-review` | `main` | `aerostudio/flight_battery.py`, `tutor.py`, `tutor_panel.py`, `guides.py` and their tests, `docs/`, `README.md`, `CHANGELOG.md`; every Python file during the formatting commit | in progress: review | 2026-12-16 |
 
 ## Up next (unclaimed)
 
