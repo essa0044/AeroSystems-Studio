@@ -4,15 +4,17 @@ import os
 import re
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QApplication
 
-from aerostudio import measured_battery as lab
+from aerostudio import measured_battery as lab, measured_battery_panel
 from aerostudio.measured_battery_panel import MeasuredBatteryPanel
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,7 +66,14 @@ class MeasuredBatteryTests(unittest.TestCase):
                        f"{result.cutoff_error_s:+.1f} s | {result.rmse_v * 1000:.1f} mV | {result.bias_v * 1000:+.1f} mV | "
                        f"{result.max_error_v * 1000:.1f} mV |")
                 self.assertTrue(row in guide, row)
-        self.assertFalse(lab.of_another_cell(lab.compare(traces["3"], traces["5"])))
+        other = {"method": lab.OTHER_CELL_METHOD, "bounds": lab.OTHER_CELL_BOUNDS}
+        same = {"method": lab.METHOD, "bounds": lab.BOUNDS}
+        imported = replace(traces["3"], source="")
+        for baseline, measured, expected in ((traces["3"], traces["RW6-6"], other), (traces["3"], traces["5"], same),
+                                             (traces["3"], traces["945"], same), (traces["RW4-3"], traces["5"], other),
+                                             (imported, replace(traces["5"], source=""), same), (imported, traces["RW4-3"], same)):
+            run = json.loads(lab.recipe(lab.compare(baseline, measured)))
+            self.assertEqual({key: run[key] for key in expected}, expected, (baseline.name, measured.name))
 
     def test_instructor_values_in_the_lab_guide(self):
         # docs/measured-battery-lab.md, "Instructor values" table and the paragraph below it.
@@ -428,6 +437,25 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
                 self.assertIs(panel.plot.result, prior)
                 self.assertEqual(panel.runs.currentIndex(), -1)
                 self.assertIn("valid UTF-8", panel.feedback.text())
+
+    def test_the_report_names_the_cell_compared(self):
+        drawn = []
+
+        class Spy(QPainter):
+            def drawText(self, *arguments):
+                drawn.append(arguments[-1])
+                return super().drawText(*arguments)
+
+        traces = lab.reference_traces()
+        for key, texts in (
+            ("RW4-3", (f"{lab.OTHER_CELL_METHOD} {lab.OTHER_CELL_BOUNDS}", measured_battery_panel.OTHER_CELL_PROMPT)),
+            ("945", (f"{lab.METHOD} {lab.BOUNDS}", measured_battery_panel.NASA_PROMPT)),
+        ):
+            drawn.clear()
+            with tempfile.TemporaryDirectory() as work, patch.object(measured_battery_panel, "QPainter", Spy):
+                measured_battery_panel.write_report(str(Path(work) / "lab.pdf"), lab.compare(traces["3"], traces[key]))
+            for text in texts:
+                self.assertIn(text, drawn, key)
 
     def test_import_offers_text_files_such_as_excel_unicode_text(self):
         # Excel saves Unicode Text as .txt (review finding SC-16).

@@ -247,7 +247,7 @@ The Predictions panel obtains a nominal history with `model.simulate(plan.projec
 ### measured_battery — `aerostudio/measured_battery.py` (376)
 - **Purpose:** compare an earlier NASA RW3 discharge (prediction) with a held-out discharge of the same cell, or with the first one of RW4, RW5 or RW6: residual bias/RMSE and cutoff error.
 - **Key:** `:16 LAB_VERSION=1`, `:17 RUN_FORMAT`, `:18 CUTOFF_V=3.2`, `:19 NOMINAL_A=1.0`, `:21 DATA`, `:22 OTHER_CELLS`, `:25 CREDIT`, `:28 NASA_RUNS` ('3', '5', '945' of RW3, 'RW4-3', 'RW5-3', 'RW6-6'), `:36 BASELINE_RUN`, `:57 Sample`, `:65 Trace` (`cutoff_s`; `provenance` is shown, not saved or compared), `:90 Comparison`, `:106 of_another_cell()`, `:111 method()` and `:115 bounds()` (the texts for one cell or two), `:150 _annotated_trace()` (a file without the lab header goes through `measured_import.read_csv`: one V, one A and at most one °C column, voltage measured, a reading on every row; 3.2), `:183 load_csv()`, `:217 reference_traces()`, `:232 compare()` (exact piecewise-linear integration), `:271 recipe()` (JSON export; `:300 _saved()` drops provenance, so runs are unchanged), `:346 load_run()` (trace names through `model.check_name`).
-- **Used by:** measured_battery_panel, endurance (`reference_traces()`, `CUTOFF_V`, `NOMINAL_A`), package_smoke. **Tests:** test_measured_battery (19). Worked case: +236 s cutoff error, 31.8 mV RMSE.
+- **Used by:** measured_battery_panel, endurance (`reference_traces()`, `CUTOFF_V`, `NOMINAL_A`), package_smoke. **Tests:** test_measured_battery (20). Worked case: +236 s cutoff error, 31.8 mV RMSE.
 
 ### measured_data — `aerostudio/measured_data.py` (200)
 - **Purpose:** imported signals with provenance in canonical units (3.2); guide `docs/measured-data.md`.

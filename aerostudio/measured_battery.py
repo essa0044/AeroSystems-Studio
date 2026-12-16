@@ -104,8 +104,9 @@ class Comparison:
 
 
 def of_another_cell(result: Comparison) -> bool:
-    """Whether a bundled run of another cell was compared. Two imported files are one cell's, as the CSV format asks."""
-    return bool(result.measured.source) and not result.measured.name.startswith("NASA RW3 ")
+    """Whether bundled runs of two cells were compared. Two imported files are one cell's, as the CSV format asks."""
+    cells = [trace.name.split()[1] if trace.source else None for trace in (result.baseline, result.measured)]
+    return None not in cells and cells[0] != cells[1]
 
 
 def method(result: Comparison) -> str:
