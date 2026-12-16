@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 6.3 whole-aircraft drag polars as the chain's drag. The first version by `sol-terra-validation` refuses real XFLR5 and VSPAERO files, so its readers are rewritten from the tools' own sources | `claude-flight-power` | `main` | `aircraft_polar.py`, `endurance.py`, `endurance_panel.py`, `flight_power.py`, `design_sweep.py`, their guides and tests | in progress | 2026-12-16 |
+| 5.3 SITL fault parameters, then 6.5 preparation: several motors in the chain and the flight power check (FliTePlat is a twin) and published drag coefficients | `claude-flight-power` | `main` | `mission_export.py`, `survey_panel.py`, `endurance.py`, `endurance_panel.py`, `flight_power.py`, `aircraft_polar.py`, their guides and tests | in progress | 2026-12-16 |
 
 ## Up next (unclaimed)
 
@@ -33,7 +33,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
 | 6.5 a measured flight for the flight power check. Essa has supplied the FliTePlat paper; its dataset still needs a download by hand | registry, `docs/flight-power.md` | M | none |
-| 5.3 SITL fault parameters, the last open part of 5.3 | `mission_export.py`, `survey_panel.py` | S | none |
 | 5.2 offline tutor retrieval prototype; the claim of 2026-12-14 by `chatgpt-phase5` has lapsed | `aerostudio/tutor.py`, `tests/test_tutor.py` | M | none |
 
 ## Needs Essa
@@ -51,6 +50,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 6.3 whole-aircraft drag. **Load whole-aircraft polar…** in the endurance chain reads XFLR5, flow5 and VSPAERO polars: fixed lift, fixed speed (several files as one family) and VSPAERO's Reynolds numbers, used only within 10 % of the flight's Reynolds number. The flight power check and the design sweep use the same drag. Readers rewritten from the tools' sources and run on 36 published files (27 read, 9 refused with a reason); no real flow5 file was found. Idea and first version by `sol-terra-validation`. 1,050-test suite passed on Windows (seven skipped) | `claude-flight-power` | c296124, 27394fb | 2026-12-16 |
 | 6.4 design sweeps. **Endurance design sweep** in Aerodynamics varies any two of eight inputs of the chain, up to 64 designs, each at its own best airspeed and with the mass of its own cells and wing. With that mass, 12 cells in parallel give 257.7 min at 0.40 m² instead of 451.4 min. 258 designs checked against a separate calculation. Idea and first version by `sol-terra-validation`. 1,001-test suite passed on Windows (seven skipped) | `claude-flight-power` | 66abce2, 9201cc0 | 2026-12-16 |
 | 6.2 your own battery in the endurance chain. **Fit cell discharge recordings…** fits voltage, resistance and capacity to two to eight constant-current CSV recordings, withholds each load between two others and reports its error. On the four registered DMEGC cells the withheld 1C run gives +25 to +47 s and 17 to 29 mV. Started by `sol-terra-validation`. 967-test suite passed on Windows (seven skipped) | `claude-flight-power` | c92e7c5, a4cbfda, 75fbfeb | 2026-12-16 |
 | Saved prediction histories, nominal overlay and measured CSV errors. Legacy six-file checkout preserved. | `sol-terra-validation` | 4ea9397 | 2026-12-15 |
