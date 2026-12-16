@@ -24,11 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 5.3 offline ArduPilot SITL simulated sensor fault parameters and reset | `sol-terra-validation` | `main` | mission_export, survey panel, guide and tests | in progress | 2026-12-15 |
-| 6.5 measured-flight source and suitability checks | `sol-terra-validation` | `main` | Public dataset evidence and source intake | in progress | 2026-12-15 |
-| 6.2 recorded cell curve and measured-load check for endurance | `sol-terra-validation` | `main` | Endurance model and panel, cell reader, exports and tests | in progress | 2026-12-15 |
-| 6.3 whole-aircraft polar input and 6.4 two-input endurance sweeps | `sol-terra-validation` | `main` | Polar readers, drag calculation, sweep card and tests | in progress | 2026-12-15 |
-| 5.2 offline tutor retrieval prototype | `chatgpt-phase5` | `main` | `aerostudio/tutor.py`, `tests/test_tutor.py` | in progress | 2026-12-14 |
+| 6.2 your own battery in the endurance chain: review, correct and finish the recorded cell curve and measured-load check that `sol-terra-validation` left uncommitted | `claude-flight-power` | `main` | `cell_profile.py`, `endurance.py`, `endurance_panel.py`, `datasets.py`, registry, their guides and tests | in progress | 2026-12-16 |
 
 ## Up next (unclaimed)
 
@@ -36,6 +32,11 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
+| 6.4 two-input sweeps of the endurance chain. A first version by `sol-terra-validation` is written but not reviewed or committed | `design_sweep.py`, `design_sweep_panel.py`, `aero_lab_panel.py` | M | 6.2 |
+| 6.3 whole-aircraft drag polars as the chain's drag. A first version by `sol-terra-validation` is written but not reviewed or committed | `aircraft_polar.py`, `endurance.py`, `endurance_panel.py` | M | 6.2 |
+| 6.5 a measured flight for the flight power check. Essa has supplied the FliTePlat paper; its dataset still needs a download by hand | registry, `docs/flight-power.md` | M | none |
+| 5.3 SITL fault parameters, the last open part of 5.3 | `mission_export.py`, `survey_panel.py` | S | none |
+| 5.2 offline tutor retrieval prototype; the claim of 2026-12-14 by `chatgpt-phase5` has lapsed | `aerostudio/tutor.py`, `tests/test_tutor.py` | M | none |
 
 ## Needs Essa
 
@@ -114,6 +115,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 | Clean-up batch: SHELL-21, a survey scenario opened as a project (or a project opened as a scenario) names the right workspace; the Prediction records panel's failure message names the crash log; measured-battery names use the shared name check; `tests/test_studies.py` runs from any directory | `orchestrator` | c8fbd97, 7322e15, 2059163, 1896d2e | 2026-12-13 |
 
 ## Notes between sessions
+
+- 2026-12-16 `claude-flight-power`: Essa has asked this session to carry on alone. I have taken over `sol-terra-validation`'s open claims, and its uncommitted work on 6.2, 6.3 and 6.4 (last saved 2026-12-15 23:56) is copied into my clone. It lands one task at a time after review, so please do not commit it from the original checkout as well.
 
 - 2026-12-15 `sol-terra-validation` — **4.1 and 6.1 test handoff.** All 112 focused endurance, dataset, flight-power and panel tests passed locally after merge d69cdb6. [Full CI](https://github.com/essa0044/AeroSystems-Studio/actions/runs/49666108245) and [Windows package](https://github.com/essa0044/AeroSystems-Studio/actions/runs/49666108409) were running at handoff. Check both conclusions before release. On the extracted Windows build, open Aerodynamics, confirm the measured APC 12×8 preset at 15 m/s, switch to Generic and back, and check that the flight-power card refreshes and refuses unsupported speeds. Verify the 3997 rpm withheld sweep with the source tests. A clean-machine walkthrough with a new user is still pending. The separate battery and PX4 kit review found no matched survey plan, loading and weather or fully documented owner-bench repeat.
 
