@@ -1088,8 +1088,8 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
                         f"measured from {LEAST_CELL_CURRENT_A:.1f} A up, and the chain goes on with it below that. At "
                         f"0.04 A the real cell held more voltage than this gives, so the endurance is probably longer.")
     if flown:
-        warnings.append(f"The endurance ends where the flight in {cell_profile.source_name} ended, here at {cutoff:.2f} V "
-                        f"per cell under load. The battery may hold more.")
+        warnings.append(f"The endurance is the time from where the flight in {cell_profile.source_name} began to where it "
+                        f"ended, here at {cutoff:.2f} V per cell under load. A full battery may last longer.")
     elif not discharge.cutoff_reached:
         warnings.append(f"The corrected cell voltage stays above {cutoff:.2f} V to the end of the measured "
                         f"discharge, so the endurance stops where the data end and may be longer.")

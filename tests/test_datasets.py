@@ -74,7 +74,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(errors["external-lifepo4-bench"], [-0.105, 2.107])
         # docs/flight-power.md, "Measured flights".
         self.assertEqual(errors["atlantiksolar-flights"], [17.8, 2.61, 13.7, 2.83, 2.6, -3.5,
-                                                          -0.1, -18.3, -9.6, 0.2, -9.3, 0.0, 0.2, -16.5, -8.2])
+                                                          -0.3, -18.5, -9.8, 0.2, -9.3, -0.1, 0.2, -16.6, -8.2])
         self.assertEqual(errors["uiuc-cam-11x10"], [])
         self.assertEqual(errors["skywalker-x8-flight"], [-25.8, 6.6])
         # docs/measured-battery-lab.md instructor values: steps 945 and 5 against step 3.

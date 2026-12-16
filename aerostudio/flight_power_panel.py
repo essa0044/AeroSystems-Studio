@@ -120,11 +120,11 @@ def duration_text(check, flight="this flight"):
     text = (f"Between {start:.2f} and {end:.2f} V per cell at {check.battery.current_a:.2f} A, states of charge that both "
             f"had, {flight} took {flight_battery.spoken_time(check.measured_s)}. The battery measured in "
             f"{check.battery.source_name} gives {flight_battery.spoken_time(check.predicted_s)} "
-            f"({_signed(check.error_pct, 1)} %) at the {check.power_w:.1f} W drawn on average")
+            f"({_signed(check.error_pct, 1)} %) at the flight's own power, {check.power_w:.1f} W on average")
     if check.chain_s is not None:
         return (f"{text}, and {flight_battery.spoken_time(check.chain_s)} ({_signed(check.chain_error_pct, 1)} %) at the "
-                f"{check.chain_power_w:.1f} W that the chain predicts.")
-    return f"{text}." + (f" It has no time at the {check.chain_power_w:.1f} W that the chain predicts. "
+                f"power that the chain predicts, {check.chain_power_w:.1f} W on average.")
+    return f"{text}." + (f" It has no time at the power that the chain predicts, {check.chain_power_w:.1f} W on average. "
                          f"{check.chain_refusal}" if check.chain_refusal else "")
 
 

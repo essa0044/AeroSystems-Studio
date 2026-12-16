@@ -387,15 +387,15 @@ class FlightPowerCardTests(unittest.TestCase):
         check, = card.durations
         self.assertEqual(check.battery.fingerprint, battery.fingerprint)
         self.assertEqual(self.note(), f"The battery in this flight: {card.battery.measured_text}\n{duration_text(check)}")
-        self.assertIn(f"The battery measured in {FIRST} gives 27.1 min (−0.1 %) at the 101.3 W drawn on average, and 30.6 "
-                      f"min (+12.8 %) at the 90.4 W that the chain predicts.", self.note())
+        self.assertIn(f"The battery measured in {FIRST} gives 26.9 min (−0.7 %) at the flight's own power, 101.3 W on "
+                      f"average, and 30.5 min (+12.3 %) at the power that the chain predicts, 90.4 W on average.", self.note())
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "check.csv"
             with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
                 card.export.click()
             self.assertEqual(target.read_bytes().decode("utf-8"), flight_power.check_csv(card.result, (check,)))
         card.use_fit.click()  # the fitted drag area corrects the chain's time, not the battery's
-        self.assertIn("gives 27.1 min (−0.1 %) at the 101.3 W drawn on average, and 27.1 min (", self.note())
+        self.assertIn("gives 26.9 min (−0.7 %) at the flight's own power, 101.3 W on average, and 26.9 min (", self.note())
 
     def test_a_log_that_does_not_show_its_battery_says_why(self):
         self.open_sample()  # its voltage falls in a straight line, whatever the current does
@@ -409,12 +409,38 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertIsNone(self.card.battery)
         self.chain.inputs["series_cells"].setValue(4)
         self.card.use_battery.click()
+        self.open(EXAMPLES / SECOND)
+        self.assertEqual(len(self.card.durations), 1)
         self.open_sample()
         first, second = self.note().split("\n")
         self.assertTrue(first.startswith(reason), first)
         self.assertTrue(second.startswith(f"This flight does not test the battery of {FIRST}. The two flights have too "
-                                          f"little of the battery's charge in common."), second)
+                                          f"little of the battery's charge in common,"), second)
         self.assertEqual(self.card.durations, ())
+
+    def test_the_flight_tested_has_the_chains_cells(self):
+        self.open(EXAMPLES / FIRST)
+        self.card.use_battery.click()
+        self.open(EXAMPLES / SECOND)
+        battery, errors = self.chain.case().cell_profile, []
+        for parallel in (3, 4):  # whatever pack measured the battery
+            self.chain.inputs["parallel_cells"].setValue(parallel)
+            check, = self.card.durations
+            expected = flight_battery.check_duration(flight_battery.trace_of(self.card.log), battery, 4, parallel)
+            self.assertEqual((check.pack_cells, check.error_pct), ((4, parallel), expected.error_pct))
+            errors.append(check.error_pct)
+        self.assertGreater(errors[1] - errors[0], 20)
+
+    def test_batteries_of_files_with_one_name_can_be_told_apart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for k, name in enumerate((FIRST, SECOND)):
+                path = Path(folder) / str(k) / "flight.csv"
+                path.parent.mkdir()
+                path.write_bytes((EXAMPLES / name).read_bytes())
+                self.open(path)
+                self.card.use_battery.click()
+        cells = self.chain.battery_choice
+        self.assertEqual([cells.itemText(cells.count() - k) for k in (2, 1)], ["flight.csv (4S3P)", "flight.csv (4S3P) (2)"])
 
     def test_the_nights_test_each_others_battery(self):
         self.choose("atlantiksolar-nights")
@@ -424,7 +450,8 @@ class FlightPowerCardTests(unittest.TestCase):
         lines = self.note().split("\n")
         self.assertEqual([line.split("both had, ")[1].split(" took")[0] for line in lines],
                          ["night 1 (8.57 m/s)", "night 2 (8.40 m/s)", "night 3 (8.32 m/s)"])
-        self.assertIn("The battery measured in night 1 gives 7.26 h (+0.2 %) at the 43.9 W drawn on average", lines[1])
+        self.assertIn("The battery measured in night 1 gives 7.25 h (+0.2 %) at the flight's own power, 43.9 W on average",
+                      lines[1])
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "check.csv"
             with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
@@ -435,7 +462,7 @@ class FlightPowerCardTests(unittest.TestCase):
         card.settings["avionics_power_w"].setValue(0)  # the chain's time follows the prediction, the battery's does not
         again = self.note().split("\n")
         for old, new in zip(lines, again, strict=True):
-            self.assertEqual(old.split(" drawn on average")[0], new.split(" drawn on average")[0])
+            self.assertEqual(old.split(" on average")[0], new.split(" on average")[0])
             self.assertNotEqual(old, new)
 
     def test_the_airspeed_signal_can_be_changed(self):

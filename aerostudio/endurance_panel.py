@@ -40,7 +40,8 @@ FIELDS = (
     ("motor_resistance_ohm", "Motor resistance", 0, 5, 3, .005, " Ω", "Assumed winding resistance Rm."),
     ("controller_efficiency", "Controller efficiency", .5, 1, 2, .01, "", CONTROLLER_TIP),
     ("series_cells", "Cells in series", 1, 24, None, 1, "",
-     "The motor voltage must not exceed the series cells at the cutoff of the cell profile."),
+     "The motor voltage must not exceed the series cells at the cutoff of the cell profile, or at the lowest voltage of "
+     "a battery measured in flight."),
     ("parallel_cells", "Cells in parallel", 1, 24, None, 1, "",
      f"Each cell carries the pack current over this: at most {endurance.MAX_CELL_CURRENT_A:.1f} A with NASA RW3, and "
      "within the recorded currents of a fitted cell or of a battery measured in flight."),
@@ -805,9 +806,14 @@ class EnduranceCard(QWidget):
                      and known.fingerprint == profile.fingerprint), None)
 
     def add_cell(self, profile, name):
-        """Offer a cell under Cell profile and return its index; the earlier choices stay."""
+        """Offer a cell under Cell profile and return its index. The earlier choices stay, and a name that one of them
+        has gets a number."""
+        text, number = name, 1
+        while self.battery_choice.findText(text) >= 0:
+            number += 1
+            text = f"{name} ({number})"
         self.battery_profiles.append(profile)
-        self.battery_choice.addItem(name)
+        self.battery_choice.addItem(text)
         index = len(self.battery_profiles) - 1
         self.battery_choice.setItemData(index, profile.label, Qt.ToolTipRole)
         return index
@@ -846,9 +852,7 @@ class EnduranceCard(QWidget):
             return
         index = self.cell_index(profile)
         if index is None:
-            taken = [self.battery_choice.itemText(i) for i in range(self.battery_choice.count())]
-            same = sum(text.split(" (")[0] == profile.name for text in taken)
-            index = self.add_cell(profile, f"{profile.name} ({same + 1})" if same else profile.name)
+            index = self.add_cell(profile, profile.name)
         with QSignalBlocker(self.battery_choice):
             self.battery_choice.setCurrentIndex(index)
         self.update_sweep()  # also when the same recordings are chosen again, to replace an earlier refusal

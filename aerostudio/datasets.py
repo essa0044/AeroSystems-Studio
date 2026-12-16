@@ -54,7 +54,7 @@ STATISTICS = {
                                     "drag area fitted to the other airspeeds",
     "motor_speed_power_bias_percent": "100 × mean battery power computed from the measured motor speed minus measured "
                                       "battery power ÷ mean measured battery power",
-    "battery_duration_error_percent": "100 × (time that another night's battery gives at the night's own mean power ÷ "
+    "battery_duration_error_percent": "100 × (time that another night's battery gives at the night's own power ÷ "
                                       "measured time − 1)",
     "chain_duration_error_percent": "100 × (time that another night's battery gives at the power the endurance chain "
                                     "predicts ÷ measured time − 1)",

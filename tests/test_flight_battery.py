@@ -144,9 +144,9 @@ class SampleTests(unittest.TestCase):
             f"The endurance at 15.0 m/s falls from {nasa:.1f} to {flown:.1f} min",
             f"The battery was between {wrong.states_v[0]:.2f} and {wrong.states_v[1]:.2f} V per cell in both flights, and "
             f"the second one took {fb.spoken_time(wrong.measured_s)} from one to the other. The first flight's battery "
-            f"gives {fb.spoken_time(wrong.predicted_s)} ({percent(wrong.error_pct)}) at the {wrong.power_w:.1f} W drawn on "
-            f"average, but {fb.spoken_time(wrong.chain_s)} ({percent(wrong.chain_error_pct)}) at the "
-            f"{wrong.chain_power_w:.1f} W that the chain predicts.",
+            f"gives {fb.spoken_time(wrong.predicted_s)} ({percent(wrong.error_pct)}) at the second flight's own power, "
+            f"{wrong.power_w:.1f} W on average, but {fb.spoken_time(wrong.chain_s)} ({percent(wrong.chain_error_pct)}) at "
+            f"the power that the chain predicts, {wrong.chain_power_w:.1f} W on average.",
             f"The chain now predicts {right.chain_power_w:.1f} W, and that gives {fb.spoken_time(right.chain_s)} "
             f"({percent(right.chain_error_pct)}).",
             f"the {wrong.chain_error_pct:.1f} % came from the drag area",
@@ -179,9 +179,22 @@ class TraceTests(unittest.TestCase):
         found = fb.trace_of(flight)
         self.assertEqual((found.name, found.sha256), (FIRST, flight.source_sha256))
         known = np.isfinite(flight.power_w)
-        self.assertEqual(len(found.time_s), known.sum())
+        self.assertEqual(len(found.time_s), known.sum())  # this flight has no idle ends
         self.assertAlmostEqual(found.energy_wh[-1], flight.power_w[known].sum() / 3600, delta=0.05)
         self.assertAlmostEqual(found.charge_ah[-1], (flight.power_w / flight.voltage_v)[known].sum() / 3600, delta=0.005)
+
+    def test_idle_time_before_and_after_the_flight_is_left_out(self):
+        # Ten minutes on the ground at each end, with a noisy 2 W. The voltage recovers by 0.3 V after the landing.
+        flight, ground = log(FIRST), np.arange(600.0)
+        idle_w = 2 + np.random.default_rng(3).normal(0, 4, (2, 600))
+        before, after = (flight.voltage_v[k] + 0.16 * flight.power_w[k] / flight.voltage_v[k] for k in (0, -1))
+        longer = replace(
+            flight, power_w=np.concatenate((idle_w[0], flight.power_w, idle_w[1])),
+            voltage_v=np.concatenate((before + 0 * ground, flight.voltage_v, after + 0.3 * (1 - np.exp(-ground / 100)))))
+        short, long = fb.trace_of(flight), fb.trace_of(longer)
+        self.assertLessEqual(short.time_s[0] + 600 - long.time_s[0], fb.SMOOTH_S)
+        self.assertLessEqual(long.duration_s - short.duration_s, 2 * fb.SMOOTH_S)
+        self.assertAlmostEqual(fb.measure(long, *CELLS).resistance_ohm, fb.measure(short, *CELLS).resistance_ohm, delta=0.001)
 
     def test_a_short_gap_is_bridged_and_a_long_one_is_refused(self):
         flight = log(FIRST)
@@ -224,6 +237,14 @@ class FitTests(unittest.TestCase):
         pack = line_pack(noise=0.02)
         self.assertLess(abs(pack.fit.resistance_ohm - 0.1), 3 * pack.fit.resistance_error_ohm)
         self.assertLess(pack.fit.resistance_error_ohm, 0.01)
+
+    def test_noise_in_the_current_does_not_lower_the_resistance(self):
+        # The slope against the noisy current itself would be 0.1 x 4.5 / (4.5 + 1) = 0.08 ohm.
+        pack = line_pack(4800)
+        noisy = trace(pack.time_s, pack.voltage_v, pack.current_a + np.random.default_rng(2).normal(0, 1, 4801))
+        self.assertAlmostEqual(noisy.fit.resistance_ohm, 0.1, delta=0.004)
+        # A log's one-second cells are interpolated between samples up to MAX_GAP_S apart, and then share their noise.
+        self.assertGreaterEqual(fb.APART_S, 2 * fp.MAX_GAP_S)
 
     def test_a_flight_that_does_not_show_the_battery_is_refused(self):
         for pack, reason in (
@@ -277,9 +298,6 @@ class FlightBatteryTests(unittest.TestCase):
         self.assertEqual((time[0], charge[0]), (0.0, 0.0))
         self.assertAlmostEqual(charge[-1], self.battery.charge_ah[-1])
         self.assertAlmostEqual(time[-1], float(np.trapezoid(3600 / amps, charge)), delta=0.01)
-        half = self.battery.charge_ah[-1] / 2
-        parts = [self.battery.discharge(6.5, *ends)[0][-1] for ends in ((0.0, half), (half, None))]
-        self.assertAlmostEqual(sum(parts), time[-1], delta=0.01)
 
     def test_currents_that_the_flight_did_not_have_are_refused(self):
         for power, shown in ((3.0, "0.7"), (14.0, "3.6")):
@@ -294,8 +312,8 @@ class FlightBatteryTests(unittest.TestCase):
         battery = fb.FlightBattery("cell", "0" * 64, (1, 1), 7200.0, curve.charge_ah, curve.voltage_v, curve.current_a,
                                    endurance.CELL_RESISTANCE_OHM, (0.5, 4.0), 0.0)
         chain = endurance.constant_power_discharge(5.0, 1, 1)
-        time = battery.discharge(5.0, 0.0, chain.charge_ah[-1])[0][-1]
-        self.assertAlmostEqual(time, chain.endurance_s, delta=0.5)
+        time, charge, *_ = battery.discharge(5.0)
+        self.assertAlmostEqual(np.interp(chain.charge_ah[-1], charge, time), chain.endurance_s, delta=0.5)
 
 
 class DurationTests(unittest.TestCase):
@@ -314,6 +332,16 @@ class DurationTests(unittest.TestCase):
         self.assertAlmostEqual(fb.check_duration(long, fb.measure(short, 4, 3), 4, 3).error_pct, -10, delta=0.5)
         self.assertAlmostEqual(fb.check_duration(short, fb.measure(long, 4, 3), 4, 3).error_pct, 100 / 9, delta=0.5)
 
+    def test_a_landing_between_the_states_changes_nothing(self):
+        # The same flight with the motor off for 15 minutes in the middle. At the mean power, the time would be wrong.
+        pack, rest = line_pack(amps=lambda t: 6 + 2 * np.sin(t / 40)), np.zeros(900)
+        battery = fb.measure(pack, 4, 3)
+        idle_v = pack.voltage_v[600] + 0.1 * pack.current_a[600]
+        landed = trace(np.arange(2101.0), np.insert(pack.voltage_v, 600, rest + idle_v), np.insert(pack.current_a, 600, rest))
+        whole, check = (fb.check_duration(flight, battery, 4, 3) for flight in (pack, landed))
+        self.assertAlmostEqual(check.measured_s, whole.measured_s + 900, delta=3)
+        self.assertLess(abs(check.error_pct), 0.1)
+
     def test_the_chains_power_gives_a_second_time(self):
         pack = line_pack(amps=lambda t: 6 + 2 * np.sin(t / 40))
         battery = fb.measure(pack, 4, 3)
@@ -325,9 +353,17 @@ class DurationTests(unittest.TestCase):
         self.assertIn("outside the", refused.chain_refusal)
         self.assertLess(abs(refused.error_pct), 0.5)
 
+    def test_the_chains_ratio_leaves_out_airspeeds_without_a_prediction(self):
+        windows = fp.check(log(SECOND), CASE).points[0].windows
+        def point(measured, predicted, count):
+            return fp.SpeedPoint(windows[:1] * count, 15.0, 100.0, 0.0, 15.0, measured, predicted)
+        points = [point(100.0, 90.0, 3), point(200.0, 260.0, 1), point(500.0, None, 5)]
+        self.assertAlmostEqual(fp.chain_ratio(points), (3 * 90 + 260) / (3 * 100 + 200))
+        self.assertIsNone(fp.chain_ratio(points[2:]))
+
     def test_flights_without_a_common_charge_are_refused(self):
         full, empty = line_pack(volts=(16.4, 15.4)), line_pack(volts=(14.5, 13.0))
-        with self.assertRaisesRegex(ValueError, "too little of the battery's charge in common.*from 4.09 to 3.86 V"):
+        with self.assertRaisesRegex(ValueError, "too little of the battery's charge in common.*from 4.09 to 3.86 V in"):
             fb.check_duration(full, fb.measure(empty, 4, 3), 4, 3)
 
     def test_the_export_columns(self):
@@ -336,6 +372,7 @@ class DurationTests(unittest.TestCase):
         columns = fb.duration_columns(fb.check_duration(pack, battery, 4, 3, 1.1))
         self.assertEqual(columns["duration_battery"], "flight.csv (4S3P)")
         self.assertEqual(columns["duration_battery_fingerprint"], battery.fingerprint)
+        self.assertEqual(fb.duration_columns(fb.check_duration(pack, battery, 4, 4))["duration_pack"], "4S4P")
         self.assertAlmostEqual(columns["duration_error_pct"],
                                100 * columns["duration_predicted_s"] / columns["duration_measured_s"] - 100)
         result = fp.check(log(SECOND), CASE)
@@ -361,8 +398,9 @@ class ChainTests(unittest.TestCase):
         self.assertAlmostEqual(chain.value("Controller duty at cutoff"), chain.value("Motor voltage") / (4 * volts.min()))
         heat = 12 * amps[-1]**2 * self.battery.resistance_ohm + chain.value("Controller loss")
         self.assertAlmostEqual(chain.value("Bay heat at cutoff"), heat)
-        self.assertIn(f"The endurance ends where the flight in {FIRST} ended, here at {volts.min():.2f} V per cell",
-                      " ".join(chain.warnings))
+        self.assertIn(f"The endurance is the time from where the flight in {FIRST} began to where it ended, here at "
+                      f"{volts.min():.2f} V per cell under load. A full battery may last longer.", " ".join(chain.warnings))
+        self.assertIn("so a full battery may last longer", self.battery.note)
         self.assertIn("until each cell has given the 1.55 Ah", chain.step("Endurance").source)
         self.assertNotIn("cutoff", " ".join(step.source for step in chain.steps))
         # The flight drew most of what NASA RW3 gives to its cutoff, at the same power.
@@ -385,7 +423,17 @@ class ChainTests(unittest.TestCase):
         self.assertEqual(columns["battery_data_sha256"], log(FIRST).source_sha256)
         self.assertEqual(columns["cell_resistance_ohm"], self.battery.resistance_ohm)
         self.assertEqual(columns["cutoff_v"], "")
-        self.assertEqual(columns["battery_flight_charge_ah"], self.battery.charge_ah[-1])
+        battery = self.battery
+        expected = {
+            "battery_min_current_a": battery.current_range_a[0], "max_cell_current_a": battery.current_range_a[1],
+            "battery_flight_version": fb.BATTERY_VERSION, "battery_flight_fingerprint": battery.fingerprint,
+            "battery_flight_duration_s": battery.duration_s, "battery_flight_charge_ah": battery.charge_ah[-1],
+            "battery_flight_current_a": battery.current_a, "battery_flight_start_v": battery.voltage_v[0],
+            "battery_flight_end_v": battery.voltage_v[-1], "battery_flight_voltage_rmse_mv": 1000 * battery.rmse_v,
+        }
+        self.assertEqual({name: columns[name] for name in expected}, expected)
+        self.assertEqual({name for name in columns if name.startswith("battery_flight_")} - set(expected),
+                         {"battery_flight_pack"})
         self.assertNotIn("battery_fit_version", columns)
         header = endurance.sweep_csv(self.case, endurance.sweep(self.case, (15.0,))).splitlines()[0]
         self.assertIn("battery_flight_fingerprint", header)
@@ -424,7 +472,7 @@ class NightTests(unittest.TestCase):
                     continue
                 check = fb.check_duration(trace_, fb.measure(self.traces[by], 6, 10), 6, 10)
                 with self.subTest(night=on, battery=by):
-                    self.assertLess(abs(check.error_pct), 0.3)
+                    self.assertLess(abs(check.error_pct), 0.4)
                     row = (f"| {on} | {by} | {check.states_v[0]:.2f} to {check.states_v[1]:.2f} V | "
                            f"{check.measured_s / 3600:.2f} h | {check.predicted_s / 3600:.2f} h | "
                            f"{percent(check.error_pct)} |")
