@@ -54,6 +54,10 @@ STATISTICS = {
                                     "drag area fitted to the other airspeeds",
     "motor_speed_power_bias_percent": "100 × mean battery power computed from the measured motor speed minus measured "
                                       "battery power ÷ mean measured battery power",
+    "battery_duration_error_percent": "100 × (time that another night's battery gives at the night's own mean power ÷ "
+                                      "measured time − 1)",
+    "chain_duration_error_percent": "100 × (time that another night's battery gives at the power the endurance chain "
+                                    "predicts ÷ measured time − 1)",
     "runtime_relative_error_percent": "100 × (estimated runtime at the withheld rating's current ÷ its published "
                                       "duration − 1)",
 }
@@ -159,6 +163,10 @@ def _measured_flight(errors, inputs):
     return errors(inputs["flight"], inputs["drag_from"])
 
 
+def _measured_night(duration_errors, inputs):
+    return duration_errors(inputs["night"], inputs["drag_from"])
+
+
 # The only code a withheld check may name, with its inputs and the statistics it gives.
 METHODS = {
     "aerostudio.cell_profile.dmegc_checks": Method(
@@ -191,6 +199,9 @@ METHODS = {
         ("flight", "drag_from"),
         ("flight_power_bias_percent", "flight_power_withheld_rmse_w", "motor_speed_power_bias_percent"),
         _measured_flight,
+    ),
+    "aerostudio.measured_flights.duration_errors": Method(
+        ("night", "drag_from"), ("battery_duration_error_percent", "chain_duration_error_percent"), _measured_night,
     ),
     "aerostudio.battery.evaluate_battery": Method(
         ("profile", "duration_h"), ("runtime_relative_error_percent",), _withheld_rating,

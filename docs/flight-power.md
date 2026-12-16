@@ -1,12 +1,12 @@
 # Flight power check
 
-The **Flight power check** card sits under the [electric endurance chain](endurance.md) in the Aerodynamics workspace. The chain predicts the battery power an aircraft needs at each airspeed. This card compares that prediction with a flight: it finds the steady, level stretches of a flight log, averages the battery's measured voltage × current at each airspeed and shows the difference. It then fits the parasite drag area, the one aerodynamic input that the chain only assumes.
+The **Flight power check** card sits under the [electric endurance chain](endurance.md) in the Aerodynamics workspace. The chain predicts the battery power an aircraft needs at each airspeed. This card compares that prediction with a flight: it finds the steady, level stretches of a flight log, averages the battery's measured voltage × current at each airspeed and shows the difference. It then fits the parasite drag area, the one aerodynamic input that the chain only assumes. The same log also [measures the battery](#the-battery-in-the-flight), and another flight tests how long that battery lasts.
 
 With a [whole-aircraft polar](aircraft-polars.md) loaded in the chain, the prediction, the fit and the curves use its drag, and the fitted area is the drag that the polar leaves out.
 
-The **Flight** list at the top of the card starts with **Your own flight** and also holds three [measured flights](#measured-flights) of two documented aircraft, which show how well the chain predicts a real one.
+The **Flight** list at the top of the card starts with **Your own flight** and also holds four [measured flights](#measured-flights) of two documented aircraft, which show how well the chain predicts a real one.
 
-The calculation is in `aerostudio/flight_power.py` and the card in `aerostudio/flight_power_panel.py`. The sample log of the worked example is synthetic.
+The calculation is in `aerostudio/flight_power.py`, the battery's in `aerostudio/flight_battery.py` and the card in `aerostudio/flight_power_panel.py`. The sample logs of the worked examples are synthetic.
 
 ## What the log needs
 
@@ -48,6 +48,7 @@ Every row stays an airspeed of its own, and a table has at most 40. Studio canno
 2. With the motor stopped and everything else running, measure the battery's voltage and current. Their product is the avionics power.
 3. In calm air, fly straight, level runs of 30 s or more at four or more airspeeds, from slow to fast.
 4. Fly each airspeed in both directions, so that a slow drift in the air or in the battery does not fall on one airspeed only.
+5. To [measure the battery](#the-battery-in-the-flight) too, start with it full, climb or add throttle a few times, and land with little charge left.
 
 ## Worked example
 
@@ -105,6 +106,35 @@ The card gives both in the text under the chart, shows the power at each airspee
 
 **Chart.** The solid line is the chain in level flight with the entered drag area, and the dashed line with the fitted one; when both areas agree to four decimals, one line stands for both. They use the log's mean altitude and battery voltage, not the study's altitude, and include the avionics power. Each amber point is the measured power less the climb's share. Its bar, the ± in the table, is one standard deviation, over the point's windows, of measured minus predicted, so it moves a little with the chain's inputs. A hollow point is the power measured at an airspeed that the chain refuses, and a diamond the power that the measured motor speed asks for.
 
+## The battery in the flight
+
+A log also measures the battery that flew. The voltage against the charge drawn gives its discharge curve, and the voltage's fall when the current rises gives its resistance. The card shows both under the summary. **Use this flight's battery** adds that battery to **Cell profile** in the chain above and flies on it. Another flight of the same cells then tests how long it lasts.
+
+First set **Cells in series** and **Cells in parallel** to the pack that flew. The log must hold one discharge of at least two minutes without charging, in which the current changes.
+
+### Worked example: one flight tests another
+
+`examples/measured/flight-battery-first.csv` and `flight-battery-second.csv` are two synthetic flights of 54 and 29 min on the same 4S3P pack. They are made from the chain with a parasite drag area of 0.0085 m², 5 W of avionics, cells like NASA RW3 with 0.12 Ω each, and seeded noise.
+
+1. Set the chain and the avionics power as in the [worked example](#worked-example) above.
+2. Press **Compare with flight log…** and open the first flight. In 54.0 min each cell gave 1.55 Ah, from 4.00 to 3.51 V, with a resistance of 119 mΩ.
+3. Press **Use this flight's battery**. The endurance at 15.0 m/s falls from 79.0 to 62.5 min, because it now ends where that flight ended and not at NASA's 3.20 V cutoff.
+4. Open the second flight. The battery was between 3.96 and 3.59 V per cell in both flights, and the second one took 27.1 min from one to the other. The first flight's battery gives 27.1 min (−0.1 %) at the 101.3 W drawn on average, but 30.6 min (+12.8 %) at the 90.4 W that the chain predicts.
+5. Press **Use fitted drag area**. The chain now predicts 101.4 W, and that gives 27.1 min (−0.2 %).
+
+So the battery was right, and the 12.8 % came from the drag area.
+
+### How the battery is measured and tested
+
+1. **Charge.** The current is integrated over the flight. A gap of up to 10 s is bridged. After a longer one the charge drawn is unknown, so the battery is not measured.
+2. **Curve and resistance.** Least squares fits V = u(q) − (I − I₀) R, where V (V) and I (A) are the pack's voltage and current, q (Ah) is the charge drawn and I₀ the mean current. The curve u(q) has up to 23 straight pieces of equal charge. R (Ω) includes the wiring up to the sensor. A flight is refused when the standard error of R is more than a quarter of R.
+3. **One cell** has the pack's voltage over the cells in series, and its charge and current over those in parallel.
+4. **In the chain** the cell gives a constant power, as in the [chain's equations](endurance.md#equations). The endurance ends at the charge where the flight ended. An airspeed at which the cells would leave the currents of the flight, from the 1st to the 99th percentile, is refused.
+5. **The test.** A state of charge is the voltage that a cell would have at the first flight's mean current. The first flight's resistance moves the second flight's voltages to that current. The card takes the highest and the lowest state that both flights had, each at the middle of a straight piece, where the fit is surest. It compares the time that the second flight took between them with the time that the first flight's battery gives.
+6. **Two powers.** The first time uses the second flight's own mean power between the two states, so it tests the battery alone. The second one multiplies that power by predicted ÷ measured over the steady windows, so it tests the whole chain.
+
+With the noise of the two samples drawn again 40 times, the first error is +0.4 % on average, with a standard deviation of 0.5 %. Without noise it is +0.3 %, because the test draws a constant power and the flight did not.
+
 ## Measured flights
 
 Choose one in the **Flight** list. The prediction then uses that aircraft, and your own inputs in the chain stay as they are. The inputs are what the builders published or measured. Where they published nothing, a stand-in or an assumption fills the gap. The card lists every input under the table with its source, and marks it as measured, published or assumed.
@@ -113,13 +143,15 @@ Choose one in the **Flight** list. The prediction then uses that aircraft, and y
 |---|---|---|---|---|---|
 | AtlantikSolar, speeds of 7.4 to 13.5 m/s | 16 of 20 | +10.10 W (+17.8 %) | 10.57 W (18.7 %) | 0.0034 m², published 0.0116 m² | 2.61 W (4.6 %) |
 | AtlantikSolar, dawn of the 81-hour flight | 7 | +6.04 W (+13.7 %) | 6.97 W (15.8 %) | 0.0009 m², published 0.0116 m² | 2.83 W (6.4 %) |
+| AtlantikSolar, three nights on its battery | 3 | +7.10 W (+17.2 %) | 7.34 W (17.8 %) | None fits, because rising air helped the flight | None |
 | Skywalker X8 with its motor speed, 18 m/s | 1 | −46.15 W (−25.8 %) | 46.15 W (25.8 %) | 0.0096 m² on top of the measured drag coefficients | None, as only one airspeed was flown |
 
 What these flights say about the chain:
 
 - **Before any fit it was 14 to 26 % off.** An endurance planned without a flight can be wrong by as much.
 - **After a fit it predicts airspeeds it has not seen to about 3 W**, 5 to 6 % of these flights' power.
-- **The fit carries over to another flight of the same aircraft.** With the area fitted to the first AtlantikSolar flight, the dawn flight has a bias of +1.13 W (+2.6 %) and an RMSE of 2.89 W (6.5 %). The other way round it is −2.01 W (−3.5 %) and 3.97 W (7.0 %).
+- **The fit carries over to another flight of the same aircraft.** With the area fitted to the first AtlantikSolar flight, the dawn flight has a bias of +1.13 W (+2.6 %) and an RMSE of 2.89 W (6.5 %). The other way round it is −2.01 W (−3.5 %) and 3.97 W (7.0 %). On the three nights, which had rising air, the area of the first flight leaves a bias of +2.64 W (+6.4 %).
+- **The battery is right to 0.3 % and the endurance as wrong as the power.** The battery measured in one night gives the time that another night took between two states of charge to 0.3 %. At the power that the chain predicts, that time is 9 to 18 % too short, or 0 to 10 % with the drag area of the first AtlantikSolar flight.
 - **The fitted area is not a drag measurement.** 0.0009 m² is far too little for the fuselage and tail of a 5.7 m aircraft. Here the fit mostly makes up for the propeller, which the next section explains.
 
 `python -m aerostudio.datasets` recomputes these errors, and `tests/test_measured_flights.py` checks the numbers of this section against the code.
@@ -138,6 +170,39 @@ Two parts of this aircraft have no published data, so others stand in:
 
 The motor's losses are assumed too, chosen to give the 80.6 % efficiency that the paper reports for level flight. They can be divided between the no-load current and the resistance in other ways. With 0.15 to 0.45 A instead of 0.30 A at the same efficiency, the bias is +9.52 to +10.76 W and the withheld RMSE 2.43 to 2.78 W. The paper does not give the altitude of the first flight, and the check uses the 578 m of the second. At 800 m the bias is +10.09 W.
 
+#### Three nights on one battery
+
+From 21:15 to 05:45 local time the solar panels gave nothing, and AtlantikSolar flew on its 6S10P battery alone. It did so on three nights in a row, and Studio holds one-minute averages of them, 510 for each night. Each night measures the battery:
+
+| Night | Charge | A cell's voltage | A cell's resistance | RMSE of the fit |
+|---|---|---|---|---|
+| 1 | 14.90 Ah | 4.07 to 3.62 V at 0.176 A | 227 mΩ | 1.1 mV |
+| 2 | 16.23 Ah | 4.06 to 3.58 V at 0.191 A | 223 mΩ | 1.0 mV |
+| 3 | 14.49 Ah | 4.08 to 3.64 V at 0.171 A | 224 mΩ | 0.9 mV |
+
+The battery of each night predicts how long the other two took between the states of charge that both had, at their own mean power:
+
+| Night predicted | Battery from night | States of charge | Measured | Predicted | Error |
+|---|---|---|---|---|---|
+| 1 | 2 | 4.05 to 3.62 V | 8.07 h | 8.06 h | −0.1 % |
+| 1 | 3 | 4.06 to 3.65 V | 7.86 h | 7.85 h | −0.1 % |
+| 2 | 1 | 4.05 to 3.63 V | 7.24 h | 7.26 h | +0.2 % |
+| 2 | 3 | 4.05 to 3.65 V | 6.87 h | 6.86 h | −0.1 % |
+| 3 | 1 | 4.06 to 3.65 V | 7.46 h | 7.48 h | +0.2 % |
+| 3 | 2 | 4.05 to 3.64 V | 7.18 h | 7.20 h | +0.2 % |
+
+The card shows nights 2 and 3 with the battery of the night before, and night 1 with that of night 2. At the power that the chain predicts, the same three times are off by:
+
+| Night | Airspeed | Measured | Predicted | Time, published drag area | Time, drag area fitted to Figure 13 |
+|---|---|---|---|---|---|
+| 1 | 8.57 m/s | 40.5 W | 49.4 W, +22.0 % | −18.3 % | −9.6 % |
+| 2 | 8.40 m/s | 43.7 W | 48.2 W, +10.4 % | −9.3 % | 0.0 % |
+| 3 | 8.32 m/s | 39.5 W | 47.3 W, +19.8 % | −16.5 % | −8.2 % |
+
+The chain flies in still air, and these nights had rising air. In night 1 the battery gave less than 8 W for 49 minutes, with the motor stopped, while the aircraft sank by only 0.01 m/s on average. Night 3 had 9 such minutes. Night 2 had none, and the chain predicts it best.
+
+The nights do not test a cold battery, an old one or another type. It was one battery, at about 25 to 30 °C, over three days.
+
 ### Skywalker X8
 
 NTNU flew this flying wing of 2.1 m span and 3.73 kg on 19 November 2024 to study ice on its wing. The [data set](https://doi.org/10.18710/NNHVBP) gives the mass, the wing and the propeller's wind-tunnel fit, and it logs the motor speed. Studio holds one-second averages of the 53 manoeuvres without ice. Between them lie 65 steady windows of 10 s, all near 17.9 m/s, with a mean of 179.23 W at 4,878 rpm.
@@ -149,7 +214,7 @@ The motor's no-load current is not published. The check assumes 1.6 A, and 0.5 A
 
 ### Rebuild the tables
 
-`python tools/measured_flights.py` rebuilds each table from the published files, which you download first. Its help lists the four tables and what each one needs. The [dataset registry](datasets.md#registered-datasets) has the checksums and the [notices](third-party-notices.md#measured-flights) the terms.
+`python tools/measured_flights.py` rebuilds each table from the published files, which you download first. Its help lists the five tables and what each one needs. The [dataset registry](datasets.md#registered-datasets) has the checksums and the [notices](third-party-notices.md#measured-flights) the terms.
 
 ### Looked for and not used
 
@@ -158,7 +223,7 @@ The motor's no-load current is not published. The check assumes 1.6 A, and 0.5 A
 
 ## Exported CSV
 
-**Export comparison CSV…** writes one row per airspeed: the windows and their start times, altitude, climb, voltage, measured, predicted, fitted and withheld power in W, errors, and the reason for a refused airspeed. With a motor speed it adds that speed, the power and thrust it gives and the thrust the drag model asks for. Every row repeats the entered and fitted drag area, bias, each RMSE with its n, the settings, the log's SHA-256 and signals, the aircraft's inputs and the versions. `flight_power.check_csv()` names every column with its unit.
+**Export comparison CSV…** writes one row per airspeed: the windows and their start times, altitude, climb, voltage, measured, predicted, fitted and withheld power in W, errors, and the reason for a refused airspeed. With a motor speed it adds that speed, the power and thrust it gives and the thrust the drag model asks for. When the flight tests a battery, the columns that start with `duration_` give that battery, the two states of charge, the measured and predicted times and the power behind each. Every row repeats the entered and fitted drag area, bias, each RMSE with its n, the settings, the log's SHA-256 and signals, the aircraft's inputs and the versions. `flight_power.check_csv()` names every column with its unit.
 
 ## Limitations
 
@@ -172,3 +237,5 @@ The motor's no-load current is not published. The check assumes 1.6 A, and 0.5 A
 - Only one battery is read. The card warns when the log has a second one, whose power it does not add.
 - The chain's 4 A limit for its NASA cells is not applied, because the check stops at the power and does not use the battery model.
 - An airspeed outside the wing or propeller data is refused, not extrapolated, and left out of the fit.
+- A battery measured in flight is that battery at its age and temperature in that flight. The resistance holds what the voltage does within one straight piece of the curve, about 2 min in the samples and 22 min in the nights. What it does more slowly goes into the curve.
+- A current sensor that reads 5 % too much changes the charge and the power alike, so the battery's own time does not show the error. The time at the chain's power does.

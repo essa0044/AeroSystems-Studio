@@ -3,6 +3,7 @@
     python tools/measured_flights.py x8 FOLDER            the 53 clean manoeuvres of doi:10.18710/NNHVBP
     python tools/measured_flights.py propeller            NTNU's fit of the X8's propeller, from the same data set
     python tools/measured_flights.py atlantiksolar FILE   sysvector.mat of doi:10.3929/ethz-c-000787517; needs h5py
+    python tools/measured_flights.py nights FILE          the three nights in the same file
     python tools/measured_flights.py curve                the points of Figure 13 of doi:10.1002/rob.21717
 
 Add --out FOLDER to write somewhere else. docs/flight-power.md says what each table holds. Nothing is downloaded: get
@@ -45,6 +46,11 @@ DAWN_COLUMNS = ("Commanded airspeed (m/s)", "True airspeed (m/s)", "Altitude (m)
                 "Battery voltage (V)", "Battery power (W)", "Standard deviation (W)", "Windows")
 AUTO_MODE = 5
 GLIDE_S, GLIDE_EDGE_S = 30, 10  # a glide with the motor stopped: its least length, and what each end leaves out
+# The nights, from 21:15 to 05:45 local time. The bus gives more than the battery until about 21:10 and again from about
+# 05:45, so the sun still helps then.
+NIGHT_S, NIGHTS, NIGHT_MINUTES, DAY_S = 44_580, 3, 510, 86_400
+NIGHT_COLUMNS = ("Night", "Time (s)", "Battery voltage (V)", "Battery current (A)", "True airspeed (m/s)",
+                 "Altitude (m)")
 
 # Figure 13's squares in pixels of the paper's own 2663 x 2105 image, centre by centre, slowest first. The second and
 # third are partly hidden behind their neighbours, so their centres come from the edges that show.
@@ -109,13 +115,34 @@ def matlab_columns(path, names):
                                              for name in names}
 
 
+def ordered_columns(path, names):
+    """matlab_columns() in order of time. The log repeats some times: the last row of each is kept."""
+    time, signals = matlab_columns(path, names)
+    order = np.argsort(time, kind="stable")
+    kept = order[np.append(np.diff(time[order]) > 0, True)]
+    return time[kept], {name: values[kept] for name, values in signals.items()}
+
+
+def nights_table(path):
+    """One-minute means of the three nights that the aircraft flew on its battery."""
+    time, signals = ordered_columns(path, ("POWS_Main_Volt", "POWS_Main_Cur", "AIRS_TrueSpeed", "ASLD_h"))
+    rows = []
+    for night in range(NIGHTS):
+        start = NIGHT_S + night * DAY_S
+        minute = np.floor((time - start) / 60).astype(int)
+        inside = (minute >= 0) & (minute < NIGHT_MINUTES)
+        count = np.bincount(minute[inside], minlength=NIGHT_MINUTES)
+        means = [np.bincount(minute[inside], weights=values[inside], minlength=NIGHT_MINUTES) / count
+                 for values in signals.values()]
+        rows += [(night + 1, start + 60 * i + 30, f"{volts:.3f}", f"{amps:.3f}", f"{speed:.2f}", f"{altitude:.1f}")
+                 for i, (volts, amps, speed, altitude) in enumerate(zip(*means, strict=True))]
+    return table(NIGHT_COLUMNS, rows)
+
+
 def atlantiksolar_table(path):
     """(the dawn's mean at each commanded airspeed, the power drawn with the motor stopped as a sentence)."""
-    time, signals = matlab_columns(path, ("AIRS_TrueSpeed", "ASLD_h", "ASLD_R", "ASLD_TAS_R", "ASLD_uT", "ASLD_mode",
-                                          "POWS_Main_Volt", "POWS_Main_Cur"))
-    order = np.argsort(time, kind="stable")  # the log repeats some times: the last row of each is kept
-    kept = order[np.append(np.diff(time[order]) > 0, True)]
-    time, signals = time[kept], {name: values[kept] for name, values in signals.items()}
+    time, signals = ordered_columns(path, ("AIRS_TrueSpeed", "ASLD_h", "ASLD_R", "ASLD_TAS_R", "ASLD_uT", "ASLD_mode",
+                                           "POWS_Main_Volt", "POWS_Main_Cur"))
     signals["power"] = signals["POWS_Main_Volt"] * signals["POWS_Main_Cur"]
     start, count = DAWN_S[0], DAWN_S[1] - DAWN_S[0]
     cells = {name: flight_power.one_second_cells(time, values, start, count) for name, values in signals.items()}
@@ -157,11 +184,11 @@ def curve_table():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=re.split(r"\n\n", __doc__)[0])
-    parser.add_argument("what", choices=("x8", "propeller", "atlantiksolar", "curve"))
+    parser.add_argument("what", choices=("x8", "propeller", "atlantiksolar", "nights", "curve"))
     parser.add_argument("source", nargs="?")
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args(argv)
-    if args.what in ("x8", "atlantiksolar") and not args.source:
+    if args.what in ("x8", "atlantiksolar", "nights") and not args.source:
         parser.error(f"{args.what} needs the path of the downloaded data")
     note = ""
     if args.what == "x8":
@@ -170,6 +197,8 @@ def main(argv=None):
         name, text = "ntnu-cam-14x8.txt", propeller_table()
     elif args.what == "atlantiksolar":
         (text, note), name = atlantiksolar_table(args.source), "atlantiksolar-dawn.csv"
+    elif args.what == "nights":
+        name, text = "atlantiksolar-nights.csv", nights_table(args.source)
     else:
         name, text = "atlantiksolar-power-curve.csv", curve_table()
     args.out.mkdir(parents=True, exist_ok=True)

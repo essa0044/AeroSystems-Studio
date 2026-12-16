@@ -2,9 +2,10 @@
 
 The card reads a flight log or a table of steady points, compares the battery power it measured with the power that the
 endurance chain above predicts through flight_power.check(), and exports the comparison as CSV. It compares again
-whenever an input of the chain or a setting changes, without reading the file again. It also shows the measured flights
-of measured_flights.py, each with its own published aircraft in place of the one entered above. docs/flight-power.md
-gives the method and its limits.
+whenever an input of the chain or a setting changes, without reading the file again. A log also measures the battery
+through flight_battery.py: the chain can fly on it, and another flight tests how long it lasts. The card shows the
+measured flights of measured_flights.py too, each with its own published aircraft in place of the one entered above.
+docs/flight-power.md gives the method and its limits.
 """
 
 import re
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import (
     QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import charts, flight_power, measured_flights, measured_import
+from . import charts, flight_battery, flight_power, measured_flights, measured_import
 from .theme import CHART, CHART_AMBER, CHART_TEAL, caption, card, label, signed
 
 LOG_FILES = "Flight logs (*.csv *.ulg *.bin);;All files (*)"
@@ -57,6 +58,8 @@ MEASURED_TIP = ("The mean over the windows ± 1 standard deviation of measured m
 CHART_TIP = ("The chain's lines are level flight at the log's mean altitude and battery voltage, with the avionics "
              "power added.")
 USE_TIP = "Set Parasite drag area, in the endurance chain above, to the fitted value."
+BATTERY_TIP = ("<p>Add the battery that this log measured to the Cell profile list of the endurance chain above, and "
+               "fly the chain on it. Set Cells in series and Cells in parallel to the pack that flew first.</p>")
 
 
 def _signed(value, digits=2):
@@ -109,6 +112,20 @@ def inputs_html(flight):
     return (f"<table cellpadding='3'><tr><th align='left'>Input</th><th align='left'>Value</th>"
             f"<th align='left'>Basis</th><th align='left'>Source</th></tr>{rows}</table>"
             f"<p>Limits of this comparison:</p><ul>{limits}</ul><p>Data: {escape(flight.credit)}</p>")
+
+
+def duration_text(check, flight="this flight"):
+    """How long a flight took between two states of charge, and how long the battery of another flight gives there."""
+    start, end = check.states_v
+    text = (f"Between {start:.2f} and {end:.2f} V per cell at {check.battery.current_a:.2f} A, states of charge that both "
+            f"had, {flight} took {flight_battery.spoken_time(check.measured_s)}. The battery measured in "
+            f"{check.battery.source_name} gives {flight_battery.spoken_time(check.predicted_s)} "
+            f"({_signed(check.error_pct, 1)} %) at the {check.power_w:.1f} W drawn on average")
+    if check.chain_s is not None:
+        return (f"{text}, and {flight_battery.spoken_time(check.chain_s)} ({_signed(check.chain_error_pct, 1)} %) at the "
+                f"{check.chain_power_w:.1f} W that the chain predicts.")
+    return f"{text}." + (f" It has no time at the {check.chain_power_w:.1f} W that the chain predicts. "
+                         f"{check.chain_refusal}" if check.chain_refusal else "")
 
 
 def refusals(result):
@@ -310,6 +327,9 @@ class FlightPowerCard(QWidget):
         self.result = None
         self.description = ""  # the status without a problem reported since
         self.compared = None  # what the last comparison used: (log, case, settings)
+        self.traced = None, None, ""  # a log, its battery's trace or None, and why it has none
+        self.battery = None  # the battery that the user's log measured
+        self.durations = ()  # flight_battery.DurationCheck, for the export
         self.settings = {}
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -327,7 +347,9 @@ class FlightPowerCard(QWidget):
                       "beside the power the chain predicts. The aircraft is the one entered above: its mass, wing, "
                       "propeller and motor. The altitude is the log's, not the wing study's, and the avionics power "
                       "entered below is added. The Flight list also has measured flights of two documented aircraft, each "
-                      "predicted from its own inputs. The flight power guide gives the method and its limits.",
+                      "predicted from its own inputs. A log also measures the battery: the chain can fly on it, and "
+                      "another flight then tests how long it lasts. The flight power guide gives the method and its "
+                      "limits.",
                       "muted")
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -398,12 +420,20 @@ class FlightPowerCard(QWidget):
         self.summary.setTextFormat(Qt.PlainText)
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
+        self.battery_note = label("", "muted")
+        self.battery_note.setTextFormat(Qt.PlainText)  # it names the file
+        self.battery_note.setWordWrap(True)
+        layout.addWidget(self.battery_note)
         use_row = QHBoxLayout()
         layout.addLayout(use_row)
         self.use_fit = QPushButton("Use fitted drag area")
         self.use_fit.setToolTip(USE_TIP)
         self.use_fit.clicked.connect(self.use_fitted_area)
         use_row.addWidget(self.use_fit)
+        self.use_battery = QPushButton("Use this flight's battery")
+        self.use_battery.setToolTip(BATTERY_TIP)
+        self.use_battery.clicked.connect(self.use_flight_battery)
+        use_row.addWidget(self.use_battery)
         use_row.addStretch(1)
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(COLUMNS)
@@ -431,7 +461,7 @@ class FlightPowerCard(QWidget):
 
     def _hide_all(self):
         for widget in (self.status, self.settings_box, self.airspeed, self.airspeed_caption, self.chart, self.summary,
-                       self.use_fit, self.table, self.about, self.sources):
+                       self.battery_note, self.use_fit, self.use_battery, self.table, self.about, self.sources):
             widget.hide()
 
     def check_settings(self):
@@ -595,6 +625,7 @@ class FlightPowerCard(QWidget):
         for widget in (self.summary, self.table):
             widget.setVisible(result is not None)
         self.use_fit.setVisible(result is not None and self.measured is None)  # it sets the aircraft entered above
+        self._show_battery()
 
     def _fitted_input(self):
         """The fitted drag area as the chain's input shows it, or None when it is outside its range or no change."""
@@ -609,6 +640,59 @@ class FlightPowerCard(QWidget):
         area = self._fitted_input()
         if area is not None:
             self.endurance.inputs["parasite_drag_area_m2"].setValue(area)  # the chain's changed signal compares again
+
+    def _trace(self):
+        """(the trace of the loaded log's battery or None, why there is none), read once for each log."""
+        if self.traced[0] is not self.log:
+            try:
+                self.traced = self.log, flight_battery.trace_of(self.log), ""
+            except ValueError as exc:
+                self.traced = self.log, None, str(exc)
+        return self.traced[1:]
+
+    def _show_battery(self):
+        """What the flight says about its battery, and how long another flight's battery lasts in it."""
+        self.battery, self.durations, lines = None, (), []
+        own_log = self.measured is None and isinstance(self.log, flight_power.FlightLog)
+        in_use = None
+        if own_log:
+            case = self.endurance.case()
+            cells, in_use = (case.series_cells, case.parallel_cells), case.cell_profile
+            in_use = in_use if isinstance(in_use, flight_battery.FlightBattery) else None
+            trace, refusal = self._trace()
+            if trace:
+                try:
+                    self.battery = flight_battery.measure(trace, *cells)
+                except ValueError as exc:
+                    refusal = str(exc)
+            lines.append(f"The battery in this flight: {self.battery.measured_text}" if self.battery else
+                         f"This log does not measure the battery. {refusal}")
+            if in_use and in_use.sha256 == self.log.source_sha256:
+                lines.append("The chain above flies on the battery of this flight. Compare another flight of the same "
+                             "cells to test how long it lasts.")
+            elif in_use and trace:
+                ratio = flight_power.chain_ratio(self.result.points) if self.result else None
+                try:
+                    check = flight_battery.check_duration(trace, in_use, *cells, ratio)
+                except ValueError as exc:
+                    lines.append(f"This flight does not test the battery of {in_use.source_name}. {exc}")
+                else:
+                    self.durations = check,
+                    lines.append(duration_text(check))
+        elif self.measured and self.measured.nights and self.result:
+            self.durations = measured_flights.durations(self.measured, self.result)
+            nights = sorted(zip(self.measured.nights, self.durations), key=lambda pair: pair[0].number)
+            lines += [duration_text(check, f"night {night.number} ({night.window.airspeed_m_s:.2f} m/s)")
+                      for night, check in nights]
+        self.battery_note.setText(_breakable("\n".join(lines)))
+        self.battery_note.setVisible(bool(lines))
+        self.use_battery.setVisible(own_log)
+        self.use_battery.setEnabled(self.battery is not None
+                                    and not (in_use and in_use.fingerprint == self.battery.fingerprint))
+
+    def use_flight_battery(self):
+        if self.battery:
+            self.endurance.use_battery(self.battery)  # the chain's changed signal compares again
 
     def _fill_table(self, points):
         table = self.table
@@ -641,7 +725,7 @@ class FlightPowerCard(QWidget):
                                                   "CSV (*.csv)")
         if not filename:
             return
-        payload = flight_power.check_csv(self.result).encode("utf-8")
+        payload = flight_power.check_csv(self.result, self.durations).encode("utf-8")
         output = QSaveFile(filename)
         if not output.open(QIODevice.WriteOnly) or output.write(payload) != len(payload) or not output.commit():
             self._report(f"Export failed. {output.errorString()}")

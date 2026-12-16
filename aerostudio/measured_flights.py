@@ -6,15 +6,20 @@ assumed. tools/measured_flights.py rebuilds the tables from the published files;
 and their limits.
 """
 
+import csv
+import hashlib
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
-from . import aero_lab as aero, endurance, flight_power, measured_import
+import numpy as np
+
+from . import aero_lab as aero, endurance, flight_battery, flight_power, measured_import
 from .drag_coefficients import DragCoefficients
 
 DATA = Path(__file__).with_name("data") / "measured_flights"
 PAPER = "Oettershagen et al., J. Field Robotics 2017"
+ASL_LOG = "P. Oettershagen et al., AtlantikSolar 81-hour solar-powered flight data set, ETH Zurich, doi:10.3929/ethz-c-000787517."
 X8_DATA = "NTNU's data set, doi:10.18710/NNHVBP"
 X8_PAPER = "Løw-Hansen et al., CEAS Aeronautical Journal 2025"
 
@@ -29,6 +34,15 @@ class Input:
 
 
 @dataclass(frozen=True)
+class Night:
+    """One night of a flight on its battery alone: a row of the flight's table, and the battery's trace."""
+    number: int
+    window: flight_power.Window
+    trace: flight_battery.PackTrace
+    battery_from: int  # the number of the night whose battery is tested on this one
+
+
+@dataclass(frozen=True)
 class MeasuredFlight:
     key: str
     title: str
@@ -39,6 +53,7 @@ class MeasuredFlight:
     settings: flight_power.Settings
     log: flight_power.FlightLog | flight_power.PointTable
     inputs: tuple[Input, ...]
+    nights: tuple[Night, ...] = ()  # in the order of the log's rows
 
 
 def _propeller(name, label):
@@ -104,10 +119,48 @@ def _dawn():
         ("Studio holds averages of the log, with ETH Zurich's permission, and not the log itself.",
          "Single minutes scatter by 3.3 to 6.5 W, so an average is known to about 1 to 3 W.",
          "The propeller data and the wing section stand in for the aircraft's own, which are not published."),
-        "P. Oettershagen et al., AtlantikSolar 81-hour solar-powered flight data set, ETH Zurich, "
-        "doi:10.3929/ethz-c-000787517.",
-        case, settings, flight_power.read_points((DATA / name).read_bytes(), name),
+        ASL_LOG, case, settings, flight_power.read_points((DATA / name).read_bytes(), name),
         (*inputs, Input("Altitude and battery voltage", "in the table", "measured", "The same log")))
+
+
+NIGHT_SIGNALS = (("airspeed", "True airspeed", "measured"), ("altitude", "Altitude", "measured"),
+                 ("battery voltage", "Battery voltage", "measured"), ("battery current", "Battery current", "measured"))
+BATTERY_FROM = {1: 2, 2: 1, 3: 2}  # the night before, and for the first night the one after
+
+
+def _nights():
+    case, settings, inputs = _atlantiksolar()
+    name = "atlantiksolar-nights.csv"
+    raw = (DATA / name).read_bytes()
+    sha256 = hashlib.sha256(raw).hexdigest()
+    rows = np.array([list(map(float, row)) for row in list(csv.reader(raw.decode("ascii").splitlines()))[1:]])
+    nights, scatter = [], []
+    for number, battery_from in BATTERY_FROM.items():
+        time, volts, amps, speed, altitude = rows[rows[:, 0] == number, 1:].T
+        power = volts * amps
+        climb = (altitude[-1] - altitude[0]) / (time[-1] - time[0])
+        nights.append(Night(number, flight_power.Window(
+            int(time[0]), float(speed.mean()), float(altitude.mean()), float(climb), float(volts.mean()),
+            float(power.mean())), flight_battery.PackTrace(f"night {number}", sha256, time, volts, amps), battery_from))
+        scatter.append(float(power.std(ddof=1)))
+    order = sorted(range(len(nights)), key=lambda i: nights[i].window.airspeed_m_s)
+    table = flight_power.PointTable(
+        name, sha256, flight_power.AirspeedChoice("True airspeed", "measured", True), NIGHT_SIGNALS,
+        tuple(nights[i].window for i in order), tuple(scatter[i] for i in order))
+    return MeasuredFlight(
+        "atlantiksolar-nights", "AtlantikSolar, three nights on its battery",
+        "In July 2015 the crew of the 81-hour flight kept AtlantikSolar in the air through three nights on its battery "
+        "alone. Each point averages one night from 21:15 to 05:45 local time, and each night also tests how long the "
+        "battery lasts.",
+        ("The chain flies in still air. Night 1 had rising air, and the battery gave less than 8 W for 49 minutes of "
+         "it, with the motor stopped. Night 3 had 9 such minutes and night 2 none.",
+         "The three nights used one battery at about the same temperature, 25 to 30 °C on average, so they do not test "
+         "another battery or a cold one.",
+         "Studio holds one-minute averages of the log, with ETH Zurich's permission, and not the log itself.",
+         "The propeller data and the wing section stand in for the aircraft's own, which are not published."),
+        ASL_LOG, case, settings, table,
+        (*inputs, Input("Altitude and battery voltage", "in the table", "measured", "The same log")),
+        tuple(nights[i] for i in order))
 
 
 def _skywalker():
@@ -148,7 +201,8 @@ def _skywalker():
         ))
 
 
-BUILDERS = {"atlantiksolar-curve": _curve, "atlantiksolar-dawn": _dawn, "skywalker-x8": _skywalker}
+BUILDERS = {"atlantiksolar-curve": _curve, "atlantiksolar-dawn": _dawn, "atlantiksolar-nights": _nights,
+            "skywalker-x8": _skywalker}
 
 
 @lru_cache(maxsize=None)
@@ -188,3 +242,29 @@ def errors(key, drag_from="published") -> dict[str, float | None]:
         "flight_power_withheld_rmse_w": checked.withheld_rmse_w,
         "motor_speed_power_bias_percent": percent(checked.speed_bias_w, "speed_power_w"),
     }
+
+
+def batteries(measured) -> dict[int, flight_battery.FlightBattery]:
+    """The battery that each night of a flight measured, by the night's number."""
+    cells = measured.case.series_cells, measured.case.parallel_cells
+    return {night.number: flight_battery.measure(night.trace, *cells) for night in measured.nights}
+
+
+def durations(measured, checked) -> tuple[flight_battery.DurationCheck, ...]:
+    """How long each night took between two states of charge, against the battery of another night at the night's own
+    power and at the power that a comparison of the flight predicts. One for each night, in the order of the points."""
+    cells = measured.case.series_cells, measured.case.parallel_cells
+    measured_by = batteries(measured)
+    return tuple(flight_battery.check_duration(night.trace, measured_by[night.battery_from], *cells,
+                                               flight_power.chain_ratio((point,)))
+                 for night, point in zip(measured.nights, checked.points, strict=True))
+
+
+def duration_errors(night, drag_from="published") -> dict[str, float]:
+    """The duration errors of one AtlantikSolar night that the dataset registry pins: of the battery alone, at the
+    night's own power, and of the chain, with the drag area that errors() describes."""
+    key = "atlantiksolar-nights"
+    measured = flight(key)
+    checked = result(key) if drag_from == "published" else transfer(key, drag_from)
+    check = next(check for found, check in zip(measured.nights, durations(measured, checked)) if found.number == night)
+    return {"battery_duration_error_percent": check.error_pct, "chain_duration_error_percent": check.chain_error_pct}

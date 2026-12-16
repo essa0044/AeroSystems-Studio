@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PINNED = {
     "atlantiksolar-curve": (10.096, 10.575, 16, 0.003419, 2.478, 2.608, 16),
     "atlantiksolar-dawn": (6.045, 6.969, 7, 0.000911, 2.470, 2.831, 7),
+    "atlantiksolar-nights": (7.096, 7.337, 3, None, None, None, 0),
     "skywalker-x8": (-46.153, 46.153, 1, 0.009631, 0.0, None, 0),
 }
 
@@ -150,15 +151,18 @@ class GuideTests(unittest.TestCase):
             found = mf.result(flight.key)
             flown = f"{found.count} of {len(found.points)}" if found.count < len(found.points) else f"{found.count}"
             bias, rmse = self.errors(found)
-            withheld = ("None, as only one airspeed was flown" if found.withheld_rmse_w is None else
+            withheld = ("None, as only one airspeed was flown" if found.count == 1 else
+                        "None" if found.withheld_rmse_w is None else
                         f"{found.withheld_rmse_w:.2f} W ({self.percent(found, found.withheld_rmse_w):.1f} %)")
+            fitted = ("None fits, because rising air helped the flight" if found.fitted_drag_area_m2 is None else
+                      f"{found.fitted_drag_area_m2:.4f} m²")
             row, = (line for line in self.guide.splitlines() if line.startswith(f"| {flight.title} |"))
             with self.subTest(flight.key):
-                self.assertTrue(row.startswith(f"| {flight.title} | {flown} | {bias} | {rmse} | "
-                                               f"{found.fitted_drag_area_m2:.4f} m²"), row)
+                self.assertTrue(row.startswith(f"| {flight.title} | {flown} | {bias} | {rmse} | {fitted}"), row)
                 self.assertTrue(row.endswith(f" | {withheld} |"), row)
         for keys in (("atlantiksolar-dawn", "atlantiksolar-curve"), ("atlantiksolar-curve", "atlantiksolar-dawn")):
             self.quoted(*self.errors(mf.transfer(*keys)))
+        self.quoted(f"leaves a bias of {self.errors(mf.transfer('atlantiksolar-nights', 'atlantiksolar-curve'))[0]}.")
         x8, = mf.result("skywalker-x8").points
         self.quoted(f"{x8.count} steady windows of 10 s", f"a mean of {x8.measured_power_w:.2f} W at {x8.speed_rpm:,.0f} rpm",
                     f"asks for {x8.speed_power_w:.2f} W, {x8.speed_error_w:.2f} W ("

@@ -14,11 +14,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea
 
-from aerostudio import endurance, flight_power, measured_flights
+from aerostudio import endurance, flight_battery, flight_power, measured_flights
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.endurance import EnduranceCase
 from aerostudio.flight_power import Settings
-from aerostudio.flight_power_panel import OWN_AIRCRAFT, refusals, summary
+from aerostudio.flight_power_panel import OWN_AIRCRAFT, duration_text, refusals, summary
+from tests.test_flight_battery import EXAMPLES, FIRST, SECOND
 from tests.test_flight_power import (
     FLIGHT_SAMPLE, PINNED_AREA_M2, PINNED_POINTS, PINNED_STATISTICS, dataset, flown_at, true_power_w,
 )
@@ -269,8 +270,9 @@ class FlightPowerCardTests(unittest.TestCase):
                 self.assertTrue(self.legend()[0].startswith("Chain, published drag "), self.legend()[0])
                 for widget in (card.about, card.sources, card.chart, card.table, card.settings_box):
                     self.assertTrue(widget.isVisible(), widget)
-                for widget in (card.airspeed, card.airspeed_caption, card.use_fit):  # nothing of the user's to choose or set
-                    self.assertTrue(widget.isHidden(), widget)
+                for widget in (card.airspeed, card.airspeed_caption, card.use_fit, card.use_battery):
+                    self.assertTrue(widget.isHidden(), widget)  # nothing of the user's to choose or set
+                self.assertEqual(card.battery_note.isVisible(), bool(flight.nights))
                 searched = isinstance(flight.log, flight_power.FlightLog)
                 self.assertEqual([card.settings[name].isEnabled() for name in ("window_s", "avionics_power_w")],
                                  [searched, True])
@@ -296,8 +298,8 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertIsNone(card.result)
         self.assertFalse(card.export.isEnabled())
         self.assertEqual(card.check_settings(), Settings())
-        for widget in (card.status, card.settings_box, card.chart, card.summary, card.use_fit, card.table, card.about,
-                       card.sources, card.airspeed):
+        for widget in (card.status, card.settings_box, card.chart, card.summary, card.use_fit, card.battery_note,
+                       card.use_battery, card.table, card.about, card.sources, card.airspeed):
             self.assertTrue(widget.isHidden(), widget)
         self.chain.inputs["motor_kv_rpm_per_v"].setValue(720)
         self.assertIsNone(card.result)
@@ -356,6 +358,85 @@ class FlightPowerCardTests(unittest.TestCase):
                           "not -5 W. The comparison with report.csv is unchanged.", card.status.text())
         self.open_sample()
         self.assertTrue(card.airspeed.isVisible() and card.settings["window_s"].isEnabled())
+
+    def note(self):
+        return self.card.battery_note.text().replace("\u200b", "")
+
+    def test_a_log_measures_its_battery_and_the_next_one_tests_it(self):
+        card, cells = self.card, self.chain.battery_choice
+        card.settings["avionics_power_w"].setValue(5.0)
+        self.open(EXAMPLES / FIRST)
+        battery = flight_battery.measure(flight_battery.trace_of(card.log), 4, 3)
+        measured = f"The battery in this flight: {battery.measured_text}"
+        self.assertEqual((self.note(), card.durations), (measured, ()))
+        self.assertTrue(card.use_battery.isVisible() and card.use_battery.isEnabled())
+        before = cells.count()
+        card.use_battery.click()
+        self.assertEqual(self.chain.case().cell_profile.fingerprint, battery.fingerprint)
+        self.assertEqual((cells.count(), cells.currentText()), (before + 1, f"{FIRST} (4S3P)"))
+        self.assertEqual(self.chain.battery_note.text().replace("\u200b", ""), battery.note)
+        self.assertEqual(self.note(), f"{measured}\nThe chain above flies on the battery of this flight. Compare another "
+                                      f"flight of the same cells to test how long it lasts.")
+        self.assertFalse(card.use_battery.isEnabled())
+        cells.setCurrentIndex(0)
+        self.assertEqual(self.note(), measured)
+        card.use_battery.click()  # chosen again, not added again
+        self.assertEqual((cells.count(), cells.currentIndex()), (before + 1, before))
+
+        self.open(EXAMPLES / SECOND)
+        check, = card.durations
+        self.assertEqual(check.battery.fingerprint, battery.fingerprint)
+        self.assertEqual(self.note(), f"The battery in this flight: {card.battery.measured_text}\n{duration_text(check)}")
+        self.assertIn(f"The battery measured in {FIRST} gives 27.1 min (−0.1 %) at the 101.3 W drawn on average, and 30.6 "
+                      f"min (+12.8 %) at the 90.4 W that the chain predicts.", self.note())
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "check.csv"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+                card.export.click()
+            self.assertEqual(target.read_bytes().decode("utf-8"), flight_power.check_csv(card.result, (check,)))
+        card.use_fit.click()  # the fitted drag area corrects the chain's time, not the battery's
+        self.assertIn("gives 27.1 min (−0.1 %) at the 101.3 W drawn on average, and 27.1 min (", self.note())
+
+    def test_a_log_that_does_not_show_its_battery_says_why(self):
+        self.open_sample()  # its voltage falls in a straight line, whatever the current does
+        reason = "This log does not measure the battery. The current changed too little"
+        self.assertTrue(self.note().startswith(reason), self.note())
+        self.assertTrue(self.card.use_battery.isVisible())
+        self.assertFalse(self.card.use_battery.isEnabled())
+        self.open(EXAMPLES / FIRST)
+        self.chain.inputs["series_cells"].setValue(6)
+        self.assertIn("Set Cells in series", self.note())
+        self.assertIsNone(self.card.battery)
+        self.chain.inputs["series_cells"].setValue(4)
+        self.card.use_battery.click()
+        self.open_sample()
+        first, second = self.note().split("\n")
+        self.assertTrue(first.startswith(reason), first)
+        self.assertTrue(second.startswith(f"This flight does not test the battery of {FIRST}. The two flights have too "
+                                          f"little of the battery's charge in common."), second)
+        self.assertEqual(self.card.durations, ())
+
+    def test_the_nights_test_each_others_battery(self):
+        self.choose("atlantiksolar-nights")
+        flight, card = measured_flights.flight("atlantiksolar-nights"), self.card
+        self.assertEqual(*([flight_battery.duration_columns(check) for check in checks]
+                           for checks in (card.durations, measured_flights.durations(flight, card.result))))
+        lines = self.note().split("\n")
+        self.assertEqual([line.split("both had, ")[1].split(" took")[0] for line in lines],
+                         ["night 1 (8.57 m/s)", "night 2 (8.40 m/s)", "night 3 (8.32 m/s)"])
+        self.assertIn("The battery measured in night 1 gives 7.26 h (+0.2 %) at the 43.9 W drawn on average", lines[1])
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "check.csv"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+                card.export.click()
+            with open(target, encoding="utf-8", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+        self.assertEqual([row["duration_battery"] for row in rows], [f"night {n} (6S10P)" for n in (2, 1, 2)])
+        card.settings["avionics_power_w"].setValue(0)  # the chain's time follows the prediction, the battery's does not
+        again = self.note().split("\n")
+        for old, new in zip(lines, again, strict=True):
+            self.assertEqual(old.split(" drawn on average")[0], new.split(" drawn on average")[0])
+            self.assertNotEqual(old, new)
 
     def test_the_airspeed_signal_can_be_changed(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -554,6 +635,12 @@ class FlightPowerCardTests(unittest.TestCase):
             self.open(Path(folder) / name)
         self.assertIsNotNone(self.card.result)
         self.assertIn(name, self.card.status.text().replace("\u200b", ""))
+        self.assertLessEqual(narrowest(), without_card)
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copy(EXAMPLES / FIRST, Path(folder) / name)
+            self.open(Path(folder) / name)
+        self.card.use_battery.click()  # the chain names the file too
+        self.assertIn(name, self.chain.battery_choice.currentText())
         self.assertLessEqual(narrowest(), without_card)
         for key in measured_flights.BUILDERS:
             self.choose(key)

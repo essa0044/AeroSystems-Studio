@@ -1,10 +1,11 @@
 """Electric endurance chain (roadmap item 4.1): drag, propeller, motor, controller, battery and bay temperature.
 
 Each step carries its basis. "measured": interpolated in measurements and never extrapolated (the E387 tunnel
-runs, a loaded UIUC-format propeller table, the NASA RW3 cell or a cell fitted to its recordings, a motor fitted to a
-thrust-stand file), except that the NASA cell keeps its resistance below LEAST_CELL_CURRENT_A, with a warning. "model":
-an equation applied to earlier steps, with no new parameter. "assumed": the step brings in an assumed parameter. A basis
-grades the step's own contribution, not its inputs. docs/endurance.md gives every equation, assumption, reason and limit.
+runs, a loaded UIUC-format propeller table, the NASA RW3 cell, a cell fitted to its recordings or a battery measured in
+flight, a motor fitted to a thrust-stand file), except that the NASA cell keeps its resistance below
+LEAST_CELL_CURRENT_A, with a warning. "model": an equation applied to earlier steps, with no new parameter. "assumed":
+the step brings in an assumed parameter. A basis grades the step's own contribution, not its inputs. docs/endurance.md
+gives every equation, assumption, reason and limit.
 """
 
 import csv
@@ -14,7 +15,7 @@ import re
 from pathlib import Path
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
-from math import isfinite, pi, sqrt
+from math import inf, isfinite, pi, sqrt
 
 import numpy as np
 
@@ -22,6 +23,7 @@ from . import __version__, aero_lab as aero, aircraft_polar as plane_polar, meas
 from .aircraft_polar import AircraftPolar
 from .drag_coefficients import DragCoefficients
 from .cell_profile import FIT_VERSION, HEAT_HOLD_PROGRESS, CellProfile
+from .flight_battery import BATTERY_VERSION, FlightBattery
 
 BASES = ("measured", "model", "assumed")
 
@@ -704,14 +706,15 @@ class ControllerPoint:
     loss_w: float
 
 
-def controller_point(motor_voltage_v, motor_input_power_w, efficiency, pack_voltage_v) -> ControllerPoint:
+def controller_point(motor_voltage_v, motor_input_power_w, efficiency, pack_voltage_v,
+                     when="at its cutoff") -> ControllerPoint:
     """Duty = motor voltage / pack voltage, at most 1; the pack supplies the motor's input over the efficiency."""
     if not 0 < efficiency <= 1:
         raise ValueError("The controller efficiency must be greater than zero and at most one.")
     duty = motor_voltage_v / pack_voltage_v
     if duty > 1:
         raise Refused(f"The motor needs {motor_voltage_v:.2f} V, more than the {pack_voltage_v:.2f} V the pack "
-                      f"holds at its cutoff (duty {duty:.2f}). Add cells in series or choose a lower Kv.")
+                      f"holds {when} (duty {duty:.2f}). Add cells in series or choose a lower Kv.")
     power = motor_input_power_w / efficiency
     return ControllerPoint(duty, power, power - motor_input_power_w)
 
@@ -751,7 +754,7 @@ class Discharge:
     cell_current_a: np.ndarray
     cutoff_reached: bool
     pack_energy_wh: float
-    heat_resistance_ohm: np.ndarray | None = None  # a fitted cell's, at each point; None: CELL_RESISTANCE_OHM
+    heat_resistance_ohm: np.ndarray | None = None  # at each point; None: CELL_RESISTANCE_OHM
 
     @property
     def endurance_s(self):
@@ -837,6 +840,20 @@ def profile_discharge(pack_power_w, series_cells, parallel_cells, profile: CellP
                      profile.heat_resistance(progress))
 
 
+def flight_discharge(pack_power_w, series_cells, parallel_cells, battery: FlightBattery) -> Discharge:
+    """A constant-power discharge on a battery measured in flight, over the charge that the flight drew."""
+    cells = series_cells * parallel_cells
+    power = pack_power_w / cells
+    if not (isfinite(power) and power > 0):
+        raise ValueError("The pack power must be a positive finite value.")
+    try:
+        time, charge, voltage, current = battery.discharge(power)
+    except ValueError as exc:
+        raise Refused(str(exc)) from None
+    return Discharge(time, charge, voltage, current, False, float(pack_power_w * time[-1] / 3600),
+                     np.full(len(time), battery.resistance_ohm))
+
+
 def bay_temperature_c(time_s, heat_w, ambient_c, conductance_w_per_k, heat_capacity_j_per_k):
     """Lumped bay from the ambient at take-off: C dT/dt = Q - G (T - T_ambient).
 
@@ -870,7 +887,8 @@ class EnduranceCase:
     parallel_cells: int = PARALLEL_CELLS
     bay_conductance_w_per_k: float = BAY_CONDUCTANCE_W_PER_K
     motor_fit: ThrustStandFit | None = None  # a thrust-stand fit replaces the assumed Kv, I0 and Rm
-    cell_profile: CellProfile | None = None  # a cell fitted to its recordings; None: the NASA RW3 curve
+    # A cell fitted to its recordings, or a battery measured in flight; None: the NASA RW3 curve.
+    cell_profile: CellProfile | FlightBattery | None = None
     motors: int = 1  # alike, each with its own propeller and controller: they share the thrust and the battery
     aircraft_polar: AircraftPolar | DragCoefficients | None = None  # a whole-aircraft polar in place of the wing study's drag
 
@@ -946,10 +964,15 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
     cell_profile = case.cell_profile
     if curve is None and cell_profile is None:
         curve = reference_cell_curve()
-    cutoff = CUTOFF_V if cell_profile is None else cell_profile.cutoff_v
+    flown = isinstance(cell_profile, FlightBattery)
+    when = "at the end of the discharge" if flown else "at its cutoff"
     if cell_profile is None:
+        cutoff = CUTOFF_V
         cell_resistance_label = f"{CELL_RESISTANCE_OHM:.3f} Ω measured"
+    elif flown:  # it has no cutoff: the discharge gives the lowest voltage below
+        cell_resistance_label = f"{cell_profile.resistance_ohm:.3f} Ω measured in flight, the wiring's share included"
     else:
+        cutoff = cell_profile.cutoff_v
         cell_resistance_label = (
             f"from the cell fit, assumed to hold its {1000 * cell_profile.heat_resistance(1.0):.1f} mΩ at "
             f"{100 * HEAT_HOLD_PROGRESS:.0f} % of the discharge from there to the cutoff")
@@ -984,17 +1007,24 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
                        "assumed small")
         heat_source = (f"Cells' I² R with R {cell_resistance_label}; the controller's heat is in the "
                        f"motor's fitted losses, outside the bay")
-    controller = controller_point(motor.voltage_v, motor.input_power_w, controller_efficiency(case),
-                                  case.series_cells * cutoff)
+    motor_input = motor.voltage_v, motor.input_power_w, controller_efficiency(case)
+    controller = controller_point(*motor_input, inf if flown else case.series_cells * cutoff)
     pack_power_w = motors * controller.input_power_w
     if cell_profile is None:
         discharge = constant_power_discharge(pack_power_w, case.series_cells, case.parallel_cells, curve)
         cell_resistance = CELL_RESISTANCE_OHM
         battery_label = f"{curve.name}, {CORRECTION} of {CELL_RESISTANCE_OHM:.3f} Ω"
     else:
-        discharge = profile_discharge(pack_power_w, case.series_cells, case.parallel_cells, cell_profile)
+        discharge = (flight_discharge if flown else profile_discharge)(
+            pack_power_w, case.series_cells, case.parallel_cells, cell_profile)
         cell_resistance = discharge.heat_resistance_ohm
         battery_label = cell_profile.label
+    if flown:
+        cutoff = float(discharge.cell_voltage_v.min())
+        controller = controller_point(*motor_input, case.series_cells * cutoff, when)
+        until = f"until each cell has given the {cell_profile.charge_ah[-1]:.2f} Ah that it gave in that flight"
+    else:
+        until = f"to the {cutoff:.2f} V cutoff"
     cells = case.series_cells * case.parallel_cells
     heat_w = cells * discharge.cell_current_a**2 * cell_resistance + motors * controller.loss_w
     ambient_c = atm.temperature_k - 273.15
@@ -1023,13 +1053,13 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         (motor.voltage_v, *motor_steps[1]),
         (motor.input_power_w, "model", f"V × I{one}"),
         (motor.efficiency, "model", "Shaft power / motor input power"),
-        (controller.duty, "model", f"Motor voltage / ({case.series_cells} × {cutoff:.2f} V), the pack at its "
-                                   f"cutoff; at most 1"),
+        (controller.duty, "model", f"Motor voltage / ({case.series_cells} × {cutoff:.2f} V), the pack {when}; "
+                                   f"at most 1"),
         (pack_power_w, "assumed", pack_source),
         (motors * controller.loss_w, "model", f"Pack power − {times}motor input power"),
         (float(discharge.cell_current_a[0]), "measured", f"I = P / (nS mP v); {measured_cell}"),
         (float(discharge.cell_current_a[-1]), "measured", f"I = P / (nS mP v); {measured_cell}"),
-        (discharge.endurance_s / 60, "measured", f"Constant power to the {cutoff:.2f} V cutoff; {measured_cell}"),
+        (discharge.endurance_s / 60, "measured", f"Constant power {until}; {measured_cell}"),
         (speed_m_s * discharge.endurance_s / 1000, "model", "V × endurance"),
         (ambient_c, "model", f"1976 U.S. Standard Atmosphere at {wing.altitude_m:,.0f} m"),
         (float(heat_w[-1]), "assumed", heat_source),
@@ -1057,7 +1087,10 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         warnings.append(f"The cells draw {least:.2f} to {discharge.cell_current_a.max():.2f} A each. Their resistance was "
                         f"measured from {LEAST_CELL_CURRENT_A:.1f} A up, and the chain goes on with it below that. At "
                         f"0.04 A the real cell held more voltage than this gives, so the endurance is probably longer.")
-    if not discharge.cutoff_reached:
+    if flown:
+        warnings.append(f"The endurance ends where the flight in {cell_profile.source_name} ended, here at {cutoff:.2f} V "
+                        f"per cell under load. The battery may hold more.")
+    elif not discharge.cutoff_reached:
         warnings.append(f"The corrected cell voltage stays above {cutoff:.2f} V to the end of the measured "
                         f"discharge, so the endurance stops where the data end and may be longer.")
     return Chain(speed_m_s, steps, tuple(warnings))
@@ -1161,6 +1194,7 @@ def case_columns(case: EnduranceCase) -> dict:
     static = isinstance(propeller, GenericPropeller)
     apc = propeller if isinstance(propeller, ApcPropeller) else None
     profile = case.cell_profile
+    flown = isinstance(profile, FlightBattery)
     battery = reference_cell_curve() if profile is None else profile
     conditions = {
         "altitude_m": wing.altitude_m, "chord_m": wing.chord_m, "area_m2": wing.area_m2, "mass_kg": wing.mass_kg,
@@ -1175,20 +1209,30 @@ def case_columns(case: EnduranceCase) -> dict:
         "motor_fit_sha256": "" if fit is None else fit.sha256,
         "controller_efficiency_fraction": controller_efficiency(case), "series_cells": case.series_cells,
         "parallel_cells": case.parallel_cells,
-        "cell_resistance_ohm": CELL_RESISTANCE_OHM if profile is None else profile.mid_resistance_ohm,
+        "cell_resistance_ohm": (CELL_RESISTANCE_OHM if profile is None else profile.resistance_ohm if flown else
+                                profile.mid_resistance_ohm),
         "max_cell_current_a": MAX_CELL_CURRENT_A if profile is None else profile.current_range_a[1],
-        "cutoff_v": CUTOFF_V if profile is None else profile.cutoff_v,
+        "cutoff_v": CUTOFF_V if profile is None else "" if flown else profile.cutoff_v,
         "bay_conductance_w_per_k": case.bay_conductance_w_per_k,
         "cell_heat_capacity_j_per_k": CELL_HEAT_CAPACITY_J_PER_K,
         "cell_temperature_limit_c": CELL_TEMPERATURE_LIMIT_C, "battery_run": battery.name,
-        "battery_data_sha256": battery.sha256 if profile is None else _joined(run.sha256 for run in profile.runs),
+        "battery_data_sha256": (battery.sha256 if profile is None or flown else
+                                _joined(run.sha256 for run in profile.runs)),
         "section_data": aero.TUNNEL_SECTION if polar is None else aero.IMPORTED_SECTION,
         "airfoil_data_file": aero.DATA_FILE.name if polar is None else polar.source_name,
         "airfoil_data_sha256": aero.data_sha256() if polar is None else polar.sha256,
         "section_polar_reynolds": "" if polar is None else polar.reynolds,
         "studio_version": __version__,
     }
-    if profile is not None:
+    if flown:
+        conditions.update(
+            battery_flight_version=BATTERY_VERSION, battery_flight_fingerprint=profile.fingerprint,
+            battery_min_current_a=profile.current_range_a[0], battery_flight_pack=profile.pack,
+            battery_flight_duration_s=profile.duration_s, battery_flight_charge_ah=float(profile.charge_ah[-1]),
+            battery_flight_current_a=profile.current_a, battery_flight_start_v=float(profile.voltage_v[0]),
+            battery_flight_end_v=float(profile.voltage_v[-1]), battery_flight_voltage_rmse_mv=1000 * profile.rmse_v,
+        )
+    elif profile is not None:
         conditions.update(
             battery_fit_version=FIT_VERSION, battery_fit_fingerprint=profile.fingerprint,
             battery_min_current_a=profile.current_range_a[0],

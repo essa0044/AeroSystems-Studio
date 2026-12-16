@@ -4,7 +4,8 @@ The **Electric endurance chain** can fly on a cell fitted to its own discharge r
 
 - **NASA RW3 reference**, the default: one measured 1.00 A discharge, moved to other currents by [a resistance measured on the same cell](endurance.md#the-cell-away-from-100-a);
 - **DMEGC R1 measured fit**: the public 0.5C and 2C recordings of one cell, to 2.50 V ([data and terms](battery-load-check.md));
-- your own cell, with **Fit cell discharge recordings…**.
+- your own cell, with **Fit cell discharge recordings…**;
+- the battery that a flight log measured, with **Use this flight's battery** in the [flight power check](flight-power.md#the-battery-in-the-flight).
 
 The note under the box gives the fit, its error at each withheld load and any warnings.
 

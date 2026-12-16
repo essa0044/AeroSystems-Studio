@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from . import aero_lab as aero, aircraft_polar as plane_polar, cell_profile, charts, endurance, measured_import
 from .drag_coefficients import MAX_REFERENCE, ORIGINS, DragCoefficients
+from .flight_battery import FlightBattery
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
 CONTROLLER_TIP = "Assumed: the pack supplies the motor's input power divided by this."
@@ -42,7 +43,7 @@ FIELDS = (
      "The motor voltage must not exceed the series cells at the cutoff of the cell profile."),
     ("parallel_cells", "Cells in parallel", 1, 24, None, 1, "",
      f"Each cell carries the pack current over this: at most {endurance.MAX_CELL_CURRENT_A:.1f} A with NASA RW3, and "
-     "within the recorded currents of a fitted cell."),
+     "within the recorded currents of a fitted cell or of a battery measured in flight."),
     ("bay_conductance_w_per_k", "Bay conductance", .01, 20, 2, .05, " W/K",
      "Assumed heat conductance from the battery bay to the outside air."),
 )
@@ -76,7 +77,10 @@ def _number(value):
 
 
 def cell_note(profile):
-    """The profile's label, its files, the error at each withheld load and any warnings, for the card."""
+    """The profile's label, its files, the error at each withheld load and any warnings, for the card. A battery
+    measured in flight says what that flight showed."""
+    if isinstance(profile, FlightBattery):
+        return profile.note
     lines = [f"{profile.label}; recordings: {', '.join(run.source for run in profile.runs)}.", profile.check_text]
     if profile.warnings:
         lines.append("Warning: " + " ".join(profile.warnings))
@@ -508,6 +512,7 @@ class EnduranceCard(QWidget):
         self.fit_note = label("", "muted")
         self.fit_note.setTextFormat(Qt.PlainText)  # it names the file
         self.fit_note.setWordWrap(True)
+        self.fit_note.setMinimumWidth(1)  # a long file name must not widen the page
         self.fit_note.setVisible(False)
         grid.addWidget(self.fit_note, after + 1, 0, 1, 4)
         self.battery_profiles = [None]  # one per battery_choice item; None is the NASA RW3 reference curve
@@ -535,6 +540,7 @@ class EnduranceCard(QWidget):
         self.battery_note = label("", "muted")
         self.battery_note.setTextFormat(Qt.PlainText)  # it names the files
         self.battery_note.setWordWrap(True)
+        self.battery_note.setMinimumWidth(1)  # nor must one here
         grid.addWidget(self.battery_note, after + 4, 0, 1, 4)
         self.chart = EnduranceChart()
         layout.addWidget(self.chart)
@@ -560,7 +566,7 @@ class EnduranceCard(QWidget):
         self.status = label()
         self.status.setTextFormat(Qt.PlainText)  # it can quote a line of a damaged propeller file
         self.status.setWordWrap(True)
-        self.status.setMinimumWidth(1)  # nor must one in a refusal
+        self.status.setMinimumWidth(1)  # nor in a refusal
         layout.addWidget(self.status)
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(COLUMNS)
@@ -616,6 +622,11 @@ class EnduranceCard(QWidget):
         if wing != self.wing or section_polar is not self.section_polar:
             self.wing, self.section_polar = wing, section_polar
             self.update_sweep()
+
+    def use_battery(self, battery):
+        """Fly the chain on a battery measured in flight."""
+        index = self.cell_index(battery)
+        self.battery_choice.setCurrentIndex(self.add_cell(battery, battery.name) if index is None else index)
 
     def show_best(self):
         if self.result and self.result.best_endurance_speed_m_s is not None:
@@ -788,8 +799,13 @@ class EnduranceCard(QWidget):
             return
         self.apply_fit(fit)
 
+    def cell_index(self, profile):
+        """The Cell profile entry that gives the same results as a profile, or None."""
+        return next((i for i, known in enumerate(self.battery_profiles) if known
+                     and known.fingerprint == profile.fingerprint), None)
+
     def add_cell(self, profile, name):
-        """Offer a fitted cell under Cell profile and return its index; the earlier choices stay."""
+        """Offer a cell under Cell profile and return its index; the earlier choices stay."""
         self.battery_profiles.append(profile)
         self.battery_choice.addItem(name)
         index = len(self.battery_profiles) - 1
@@ -828,8 +844,7 @@ class EnduranceCard(QWidget):
         except ValueError as exc:
             self.status.setText(f"{exc} {unchanged}")
             return
-        index = next((i for i, known in enumerate(self.battery_profiles) if known
-                      and known.fingerprint == profile.fingerprint), None)
+        index = self.cell_index(profile)
         if index is None:
             taken = [self.battery_choice.itemText(i) for i in range(self.battery_choice.count())]
             same = sum(text.split(" (")[0] == profile.name for text in taken)

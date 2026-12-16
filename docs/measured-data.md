@@ -318,7 +318,7 @@ print(dict(stand.metadata)["skipped_columns"])
 
 ## Sample files
 
-The nine files in [`examples/measured/`](../examples/measured/) are synthetic. They were written for Studio and are not recordings of real equipment or of anyone's location.
+The eleven files in [`examples/measured/`](../examples/measured/) are synthetic. They were written for Studio and are not recordings of real equipment or of anyone's location.
 
 | File | Contents |
 |---|---|
@@ -329,6 +329,7 @@ The nine files in [`examples/measured/`](../examples/measured/) are synthetic. T
 | `thrust-stand-sweep.csv` | A full-throttle sweep with the supply stepped from 3.0 to 12.0 V, made from known motor and propeller constants with seeded noise, for **Fit to thrust-stand file…** in the endurance chain ([endurance](endurance.md)) |
 | `cell-discharge-1a.csv`, `cell-discharge-2a.csv`, `cell-discharge-4a.csv` | Discharges of one cell at 1, 2 and 4 A to just below 3.00 V, made from a 60 mΩ resistance and known capacities with seeded noise, for **Fit cell discharge recordings…** in the endurance chain ([your own battery](cell-profile.md)) |
 | `flight-power.csv` | A flight of four airspeeds with level runs and turns, made from the endurance chain with a known drag area, 5 W of avionics and seeded noise, for **Compare with flight log…** in the flight power check ([flight power](flight-power.md)) |
+| `flight-battery-first.csv`, `flight-battery-second.csv` | Two flights of 54 and 29 min on the same 4S3P battery, made from the endurance chain with seeded noise. The first measures the battery and the second tests it, in the flight power check ([the battery in the flight](flight-power.md#the-battery-in-the-flight)) |
 
 ## Not supported yet
 

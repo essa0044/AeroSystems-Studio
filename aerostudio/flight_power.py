@@ -19,7 +19,7 @@ from numbers import Integral, Real
 
 import numpy as np
 
-from . import __version__, aero_lab as aero, csv_import, endurance, measured_import
+from . import __version__, aero_lab as aero, csv_import, endurance, flight_battery, measured_import
 from .measured_data import UNITS, convert
 
 CHECK_VERSION = 1          # increase when the results change for the same inputs
@@ -773,8 +773,8 @@ def _fit(case, conditions, measured_w, avionics_power_w):
             return area, ""
         if area == 0 and step < 0:
             return None, ("No drag area fits: the flight used less power than the chain needs without any parasite "
-                          "drag, so another input is wrong. Check the mass, the propeller, the motor and the avionics "
-                          "power.")
+                          "drag, so another input is wrong or rising air carried the aircraft. Check the mass, the "
+                          "propeller, the motor and the avionics power.")
         step = max(step, -area)
         whole = area + step
         while True:
@@ -864,6 +864,16 @@ def check(log: FlightLog | PointTable, case: endurance.EnduranceCase, settings: 
                       sum(turned) / len(turned) if turned else None, _rmse(turned), len(turned))
 
 
+def chain_ratio(points) -> float | None:
+    """The power that the chain predicts over the power measured, over the windows of the points that have a
+    prediction, or None without one."""
+    found = [point for point in points if point.predicted_power_w is not None]
+    if not found:
+        return None
+    return (sum(point.count * point.predicted_power_w for point in found)
+            / sum(point.count * point.measured_power_w for point in found))
+
+
 def power_curve(result: PowerCheck, drag_area_m2: float) -> tuple[tuple[float, float | None], ...]:
     """(airspeed m/s, battery power W or None where it is refused) in level flight at the points' mean altitude and
     voltage, from 2 m/s below the slowest point to 2 m/s above the fastest."""
@@ -876,8 +886,12 @@ def power_curve(result: PowerCheck, drag_area_m2: float) -> tuple[tuple[float, f
                                   result.settings.avionics_power_w)) for speed in speeds if speed > 0)
 
 
-def check_csv(result: PowerCheck) -> str:
-    """One row per speed point, then on every row the statistics, settings, log and inputs behind it."""
+def check_csv(result: PowerCheck, durations=()) -> str:
+    """One row per speed point, then on every row the statistics, settings, log and inputs behind it. durations holds
+    the flight_battery.DurationCheck of each point, or one for all of them."""
+    lasted = [flight_battery.duration_columns(check) for check in durations] or [{}]
+    if len(lasted) == 1:
+        lasted *= len(result.points)
     log, case = result.log, result.case
     wing, polar, fit = case.wing, case.section_polar, case.motor_fit
     propeller = endurance.GENERIC_PROPELLER if case.propeller is None else case.propeller
@@ -929,8 +943,8 @@ def check_csv(result: PowerCheck) -> str:
         "withheld_error_w": point.withheld_error_w, "withheld_refusal": point.withheld_refusal,
         "motor_speed_rpm": point.speed_rpm, "power_from_speed_w": point.speed_power_w,
         "power_from_speed_error_w": point.speed_error_w, "thrust_from_speed_n": point.speed_thrust_n,
-        "thrust_needed_n": point.needed_thrust_n, "motor_speed_refusal": point.speed_refusal, **conditions,
-    } for point in result.points]
+        "thrust_needed_n": point.needed_thrust_n, "motor_speed_refusal": point.speed_refusal, **conditions, **duration,
+    } for point, duration in zip(result.points, lasted, strict=True)]
     buffer = io.StringIO(newline="")
     writer = csv.DictWriter(buffer, list(rows[0]))
     writer.writeheader()
