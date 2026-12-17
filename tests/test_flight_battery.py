@@ -320,6 +320,15 @@ class TraceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing for 11 s after 1,000 s"):
                     fb.trace_of(broken)
 
+    def test_a_simulators_battery_is_not_measured(self):
+        flown = log("flight-battery-first.csv")
+        self.assertGreater(fb.trace_of(flown).duration_s, 600)
+        with self.assertRaisesRegex(
+            ValueError,
+            r"^It comes from PX4's simulator \(hardware PX4_SITL\), whose battery is a model\.$",
+        ):
+            fb.trace_of(replace(flown, simulator="PX4's simulator (hardware PX4_SITL)"))
+
     def test_what_is_not_a_discharge_is_refused(self):
         t = np.arange(300.0)
         for volts, amps, reason in (

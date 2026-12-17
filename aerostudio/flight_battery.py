@@ -117,6 +117,8 @@ def trace_of(log) -> PackTrace:
     the fit would take that for resistance. A long cruise at a small current can count as idle too, so the trace keeps
     the charge that the battery gave then. What a charger put back afterwards does not make that less.
     """
+    if log.simulator:
+        raise ValueError(f"It comes from {log.simulator}, whose battery is a model.")
     with np.errstate(divide="ignore", invalid="ignore"):
         current = log.power_w / log.voltage_v
     known = np.flatnonzero(np.isfinite(current))

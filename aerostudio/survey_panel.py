@@ -681,9 +681,15 @@ def _coverage_text(c):
 
 
 def _log_provenance(c):
+    basis = (
+        f"The logged positions come from {c.simulator}, so they are not measured; the plan and the simulated flight "
+        "are a model too."
+        if c.simulator
+        else "The logged positions are measured GPS fixes; the plan and the simulated flight are a model."
+    )
     return (
-        f"Flight log {c.source_name}, SHA-256 {c.source_sha256}\nThe logged positions are measured GPS fixes; the "
-        f"plan and the simulated flight are a model. {c.fixes:,} fixes, {c.on_lines:,} on the planned lines, "
+        f"Flight log {c.source_name}, SHA-256 {c.source_sha256}\n{basis} "
+        f"{c.fixes:,} fixes, {c.on_lines:,} on the planned lines, "
         f"{c.dropouts} dropout{'s' * (c.dropouts != 1)}. Anchor {c.anchor[0]:.7f}°, {c.anchor[1]:.7f}°."
     )
 

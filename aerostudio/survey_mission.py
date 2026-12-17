@@ -938,6 +938,7 @@ class LogComparison:
     coverage: Coverage  # of the logged track
     simulated: Coverage  # of the simulated flight
     pieces: tuple  # the logged track as (across m, along m) points, split at dropouts
+    simulator: str | None = None  # what wrote the log when no aircraft flew, as Dataset.simulator
 
 
 def log_positions(dataset):
@@ -1245,6 +1246,7 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
         coverage,
         result.coverage,
         pieces,
+        dataset.simulator,
     )
 
 

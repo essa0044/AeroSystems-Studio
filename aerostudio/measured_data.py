@@ -211,6 +211,12 @@ class Dataset:
         object.__setattr__(self, "signals", signals)
         object.__setattr__(self, "metadata", metadata)
 
+    @property
+    def simulator(self):
+        """The simulator that wrote the file, as its reader recognised it, or None. Nothing in such a file was measured,
+        whatever its signals are labelled."""
+        return dict(self.metadata).get("simulator")
+
     def signal(self, name) -> Signal:
         """The signal with this name; KeyError if there is none."""
         for signal in self.signals:

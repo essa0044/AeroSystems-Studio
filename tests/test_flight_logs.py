@@ -132,6 +132,7 @@ FORMATS = {
     15: ("RCOU", "QHHH", "TimeUS,C1,C2,C3"),
     16: ("IMU", "Qfff", "TimeUS,GyrX,GyrY,GyrZ"),
     17: ("ESC", "QBffffcfcf", "TimeUS,Instance,RPM,RawRPM,Volt,Curr,Temp,CTot,MotTemp,Err"),
+    18: ("SIM", "QccCfLLffff", "TimeUS,Roll,Pitch,Yaw,Alt,Lat,Lng,Q1,Q2,Q3,Q4"),
 }
 
 
@@ -274,6 +275,27 @@ class UlogTests(unittest.TestCase):
             [(0, {"timestamp": 5_150_000, "rpm[0]": 1000, "rpm[1]": 1200})],
         )
         self.assertEqual(dataset_from_json(log.to_json()), log)
+
+    def test_a_log_that_a_simulator_wrote_says_so(self):
+        def simulator(*messages):
+            samples = (battery(0, time_us, 12.5, 1.0, 0.8) for time_us in (5_100_000, 5_200_000))
+            raw = ulog(flags(), *messages, CELL, BATTERY, add(0, 0, "battery_status"), *samples)
+            return fl.read_ulog(raw, "flight.ulg").simulator
+
+        def hitl(value):
+            return keyed("P", "int32_t SYS_HITL", struct.pack("<i", value))
+
+        self.assertIsNone(simulator())
+        self.assertIsNone(simulator(keyed("I", "char[10] ver_hw", b"PX4_FMU_V6"), hitl(0)))
+        self.assertEqual(
+            simulator(keyed("I", "char[8] ver_hw", b"PX4_SITL")),
+            "PX4's simulator (hardware PX4_SITL)",
+        )
+        for value in (1, 2):  # PX4's own "HITL enabled" and "SIH enabled"
+            self.assertEqual(
+                simulator(hitl(value)), f"PX4 with simulated sensors (SYS_HITL {value})"
+            )
+        self.assertIsNone(simulator(hitl(-1)))  # "as if it were a real vehicle"
 
     def test_appended_data_dropouts_logged_strings_and_timestamps(self):
         def build(offset):
@@ -676,6 +698,17 @@ class DataFlashTests(unittest.TestCase):
         )
         self.assertEqual(dataset_from_json(log.to_json()), log)
 
+    def test_a_log_that_a_simulator_wrote_says_so(self):
+        flight = (
+            dataflash(*FORMATS) + bat(2_000_000, 12.5, 1.5, 80) + bat(3_000_000, 12.25, 1.75, 79)
+        )
+        # An aircraft's log defines the message too, but holds none.
+        self.assertIsNone(fl.read_dataflash(flight, "00000001.BIN").simulator)
+        state = df(18, "QccCfLLffff", 3_000_000, 0, 0, 0, 584.0, 450000000, -300000000, 1, 0, 0, 0)
+        log = fl.read_dataflash(flight + state, "00000001.BIN")
+        self.assertEqual(log.simulator, "ArduPilot's simulator (SIM messages in the log)")
+        self.assertEqual(dataset_from_json(log.to_json()), log)
+
     def test_units_the_log_contradicts_and_logs_without_units(self):
         raw = b"".join(
             (
@@ -907,6 +940,7 @@ class Px4SampleTests(unittest.TestCase):
                 "dropouts": "0",
             },
         )
+        self.assertEqual(self.log.simulator, "PX4's simulator (hardware PX4_SITL)")
         self.assertEqual(len(meta["logged_messages"]), 18)
         self.assertEqual(
             meta["logged_messages"][0], "0.000 s INFO: [px4] Startup script returned successfully"

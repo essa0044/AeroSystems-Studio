@@ -5,9 +5,10 @@ library's struct module only. A curated table per format maps the topics or mess
 understands (GPS, battery, attitude, airspeed, outputs and setpoints) to signals in canonical units,
 each labelled measured, estimated or commanded. Every other topic is listed in the metadata, with
 the firmware, the vehicle type and the start time where the log has them. GPS fixes are projected
-about the first fix, as measured_import.read_gpx projects a GPX track. ulog_records and
-dataflash_records decode any one topic or message. Both readers make one pass over the file and
-keep every sample. The tables, what is skipped and the size limit are in docs/measured-data.md.
+about the first fix, as measured_import.read_gpx projects a GPX track. A log that a simulator wrote
+says so in the metadata. ulog_records and dataflash_records decode any one topic or message. Both
+readers make one pass over the file and keep every sample. The tables, what is skipped and the size
+limit are in docs/measured-data.md.
 """
 
 import hashlib
@@ -490,6 +491,16 @@ def _px4_version(release):
         else " dev"
     )
     return f"{release >> 24}.{release >> 16 & 255}.{release >> 8 & 255}{suffix}"
+
+
+def _px4_simulator(hardware, hitl):
+    """What simulated a PX4 log's flight, from its hardware name (ver_hw) and its parameter SYS_HITL, or None.
+
+    PX4's simulator on a computer names its board PX4_SITL. On an autopilot, SYS_HITL 1 and 2 simulate the sensors (PX4
+    v1.15.4: src/modules/logger/logger.cpp:2052, src/lib/systemlib/system_params.c:65-84)."""
+    if isinstance(hardware, str) and "SITL" in hardware.upper():
+        return f"PX4's simulator (hardware {hardware})"
+    return f"PX4 with simulated sensors (SYS_HITL {hitl})" if hitl in (1, 2) else None
 
 
 class _Series:
@@ -1020,6 +1031,9 @@ class _Ulog(_Log):
         ):
             if isinstance(value, str) and value:
                 metadata.append((key, value))
+        simulator = _px4_simulator(self.info.get("ver_hw"), self.parameters.get("SYS_HITL"))
+        if simulator:
+            metadata.append(("simulator", simulator))
         mav_type = self.parameters.get("MAV_TYPE")
         if isinstance(mav_type, int):
             metadata.append(
@@ -1372,6 +1386,10 @@ class _DataFlash(_Log):
         if firmware:
             self.vehicle = _AP_FIRMWARE.match(firmware)[1]
             metadata += [("firmware", firmware), ("vehicle_type", self.vehicle)]
+        if self.counts.get("SIM"):
+            # The state of the simulated aircraft, which only a simulator's build writes (ArduPilot Plane-4.7.3:
+            # libraries/AP_AHRS/AP_AHRS.cpp:3521, libraries/SITL/SITL.cpp:1647). Every log defines the message.
+            metadata.append(("simulator", "ArduPilot's simulator (SIM messages in the log)"))
         series, skipped = self.gps.finish(metadata), []
         for item in self.series.values():
             conversion = self._conversion(item)

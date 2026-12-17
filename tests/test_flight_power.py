@@ -357,6 +357,22 @@ class SignalTests(unittest.TestCase):
         self.assertIn("measured power is battery_voltage_v x battery_current_a only", warning)
         self.assertEqual(warnings(0.0, 0.0), ())  # a monitor with nothing connected
 
+    def test_a_simulators_log_is_not_called_measured(self):
+        plain = dataset(
+            self.T, self.SPEED, self.ALTITUDE, ("Roll", "deg", 0.0), self.VOLTS, self.AMPS
+        )
+        self.assertEqual((read_log(plain).simulator, read_log(plain).warnings), (None, ()))
+        name = "ArduPilot's simulator (SIM messages in the log)"
+        log = read_log(replace(plain, metadata=(("simulator", name),)))
+        self.assertEqual(log.simulator, name)
+        self.assertEqual(
+            log.warnings,
+            (
+                f"The log comes from {name}. Its airspeed and battery power are the simulator's, not "
+                "measured in flight.",
+            ),
+        )
+
     def test_roll_is_optional_and_a_commanded_roll_is_not_used(self):
         base = (self.SPEED, self.ALTITUDE, self.VOLTS, self.AMPS)
         log = read_log(dataset(self.T, *base, ("Bank angle", "deg", 3.0)))
@@ -1630,6 +1646,12 @@ class SampleTests(unittest.TestCase):
         )
         for field in fields(Settings):
             self.assertEqual(float(first[field.name]), getattr(result.settings, field.name))
+        self.assertEqual(first["log_simulator"], "")
+        simulated = replace(result, log=replace(result.log, simulator="ArduPilot's simulator"))
+        self.assertEqual(
+            {row["log_simulator"] for row in csv.DictReader(check_csv(simulated).splitlines())},
+            {"ArduPilot's simulator"},
+        )
         self.assertEqual(
             [
                 first[name]

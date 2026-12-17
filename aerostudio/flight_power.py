@@ -103,6 +103,7 @@ class FlightLog:
     power_w: np.ndarray
     warnings: tuple[str, ...] = ()
     speed_rpm: np.ndarray | None = None  # of the propeller; None: the log has no motor speed
+    simulator: str | None = None  # what wrote the log when no aircraft flew, as Dataset.simulator
 
     @property
     def duration_s(self):
@@ -138,6 +139,7 @@ class PointTable:
     warnings: tuple[str, ...] = ()
     importer = "points"
     importer_version = POINTS_VERSION
+    simulator = None
 
 
 @dataclass(frozen=True)
@@ -402,6 +404,11 @@ def read_log(dataset, airspeed=None) -> FlightLog:
         ),
     }
     warnings = []
+    if dataset.simulator:
+        warnings.append(
+            f"The log comes from {dataset.simulator}. Its airspeed and battery power are the simulator's, not "
+            f"measured in flight."
+        )
     if choice.kind == "estimated":
         warnings.append(
             f"The airspeed {choice.name} is an autopilot estimate, not a sensor's measurement."
@@ -500,6 +507,7 @@ def read_log(dataset, airspeed=None) -> FlightLog:
         power,
         tuple(warnings),
         turning,
+        dataset.simulator,
     )
 
 
@@ -1273,6 +1281,7 @@ def check_csv(result: PowerCheck, durations=()) -> str:
         "log_sha256": log.source_sha256,
         "log_importer": log.importer,
         "log_importer_version": log.importer_version,
+        "log_simulator": log.simulator,
         "airspeed_reference": "true" if log.airspeed_choice.true else "indicated",
     }
     used = {what: (name, kind) for what, name, kind in log.signals}

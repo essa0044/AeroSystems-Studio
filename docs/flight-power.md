@@ -26,6 +26,8 @@ The airspeed column's name must contain "airspeed", so rename one called `TAS (m
 | Roll | `roll_deg`, the autopilot's estimate |
 | Motor speed, optional | `motor_speed_rpm`, from the `ESC` messages of an ArduPilot log. Studio does not read a PX4 log's motor speed |
 
+The card warns when ArduPilot's or PX4's simulator wrote the log. Its power and airspeed are then the simulator's, not measured, and the card takes no battery from it.
+
 In a CSV, name the motor speed `Motor speed (rpm)`. With it, the card also [separates the propulsion from the drag](#where-the-error-is). The check takes it as the propeller's speed. Behind a gearbox, divide it by the reduction, and enter the motor's Kv divided by the same number.
 
 ### A table of steady points
@@ -227,7 +229,7 @@ The motor's no-load current is not published. The check assumes 1.6 A, and 0.5 A
 
 ## Exported CSV
 
-**Export comparison CSV…** writes one row per airspeed: the windows and their start times, altitude, climb, voltage, measured, predicted, fitted and withheld power in W, errors, and the reason for a refused airspeed. With a motor speed it adds that speed, the power and thrust it gives and the thrust the drag model asks for. When the flight tests a battery, the columns that start with `duration_` give that battery, the pack of the flight tested, the two states of charge, the measured and predicted times and the mean power behind each. Every row repeats the entered and fitted drag area, bias, each RMSE with its n, the settings, the log's SHA-256 and signals, the aircraft's inputs and the versions. `flight_power.check_csv()` names every column with its unit.
+**Export comparison CSV…** writes one row per airspeed: the windows and their start times, altitude, climb, voltage, measured, predicted, fitted and withheld power in W, errors, and the reason for a refused airspeed. With a motor speed it adds that speed, the power and thrust it gives and the thrust the drag model asks for. When the flight tests a battery, the columns that start with `duration_` give that battery, the pack of the flight tested, the two states of charge, the measured and predicted times and the mean power behind each. Every row repeats the entered and fitted drag area, bias, each RMSE with its n, the settings, the log's SHA-256 and signals, the simulator if one wrote the log, the aircraft's inputs and the versions. `flight_power.check_csv()` names every column with its unit.
 
 ## Limitations
 

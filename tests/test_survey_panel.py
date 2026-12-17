@@ -5,6 +5,7 @@ import math
 import os
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -18,6 +19,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
 from aerostudio import __version__
+from aerostudio.measured_import import import_file
 from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES, model_parameters
 from aerostudio.survey_mission import (
     INPUT_RANGES,
@@ -923,6 +925,21 @@ class MissionPanelTests(unittest.TestCase):
         m.fly_button.click()
         self.assertEqual(m.comparison.anchor, (45.0, -30.0))
         self.assertTrue(m.export_log_button.isEnabled())
+
+    def test_a_simulators_log_is_not_called_measured(self):
+        m = self.mission
+        m.set_inputs(MissionCase(), (45.0, -30.0))
+        sample, name = import_file(SAMPLE), "ArduPilot's simulator (SIM messages in the log)"
+        simulated = replace(sample, metadata=(*sample.metadata, ("simulator", name)))
+        with patch("aerostudio.survey_panel.import_file", return_value=simulated):
+            self.compare()
+        self.assertEqual(m.comparison.simulator, name)
+        self.assertIn(
+            f"The logged positions come from {name}, so they are not measured; the plan and the "
+            "simulated flight are a model too.",
+            m.log_status.text(),
+        )
+        self.assertNotIn("measured GPS fixes", m.log_status.text())
 
     def test_flight_log_refusals_explain_themselves(self):
         m = self.mission
