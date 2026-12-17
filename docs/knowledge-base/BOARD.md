@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Compute the E387 in flow5 from UIUC's coordinates and compare it with the tunnel polar (Essa approved the download of `e387.dat` on 2026-12-17) | `claude-review` | `main` | `tools/`, `examples/design-tools/`, `docs/polar-imports.md`, `aerostudio/polar_import.py`, `tests/test_polar_import.py` | in progress | 2026-12-17 |
+| none | | | | | |
 
 ## Up next (unclaimed)
 
@@ -50,6 +50,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 4.3: flow5 against the wind tunnel. flow5 7.58 computed the E387 from UIUC's coordinates at the five tunnel Reynolds numbers (`tools/flow5_e387.py`). With Ncrit 9 the drag at the same lift is 7 to 15 % too low from CL 0.3 to 1.0 at Re 200,000 and above, and up to 55 % too low at 60,000; no Ncrit from 8 to 12 fits all five runs. The comparison in the Aerodynamics workspace now shows the CD at the same CL. Four faults that the real polars showed are corrected: level lift refused polars that dip, false solutions of XFOIL were used, a polar at the highest run was not compared, and one sentence named the wrong section data. Two reviews, the second with its own parser. 1,240-test suite passed on Windows (seven skipped) | `claude-review` | 8d4a946 | 2026-12-17 |
 | 5.3 and 6.3: two proofs that were open. The default mission was flown in ArduPlane 4.7.3's simulator with each SITL fault file: each did what its name says, and Studio's log comparison read the simulator's log. flow5 7.58 itself computed polars of two airfoils and two aircraft (`tools/flow5_polars.py`). That and the sources of the other releases showed five faults, now corrected: every released flow5's airfoil polars were refused, script files got the wrong aircraft name, one wrong row refused a whole fixed-lift polar, and the layouts of 7.53 and 7.57 were not read. 1,230-test suite passed on Windows (seven skipped) | `claude-review` | 3da33ae, f0d5660 | 2026-12-17 |
 | SHELL-11: Ruff Format applied to every Python file in 8045d7d, which `git blame` skips. The syntax trees of all files are unchanged. CI now checks the format, and `kg.py anchors --fix` corrects the line numbers of the knowledge base. 1,222-test suite passed on Windows (seven skipped) | `claude-review` | 3faa067, 8045d7d, 00e7b83 | 2026-12-17 |
 | Review of the battery measured in flight (21c6e1d) and of the tutor, with the fixes. Battery: states of charge count from the voltage's peak on, because a cold battery made another flight's time 21 to 45 % wrong in a simulation; charge left out as idle time is named. Tutor: a sentence without a source, a number in several parts or a file name could pass the check, and excerpts did not mark every cut. Each was reproduced first, and the fixes were reviewed again. The tutor's texts and cards are written, and the checks of the wheel and the Windows package now ask it a question | `claude-review` | 2d4b49b, 96d4354, ffc1fed, 68259ae, b10d7ab, 7263beb, d2d3f77 | 2026-12-16 |
