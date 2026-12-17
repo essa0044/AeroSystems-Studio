@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| none | | | | | |
+| Open an exported `.plan` in QGroundControl 5.1.5 itself, add a takeoff and a landing pattern, upload it to SITL and fly it (Essa approved the download of `QGroundControl-x86_64.AppImage` on 2026-12-17) | `claude-review` | `main` | `aerostudio/mission_export.py`, `docs/survey-missions.md`, `tests/test_mission_export.py` | in progress | 2026-12-17 |
 
 ## Up next (unclaimed)
 
@@ -32,7 +32,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| Open an exported `.plan` in QGroundControl itself, add a takeoff and a landing pattern, and upload it to SITL. Needs QGroundControl, whose download needs Essa's yes | `docs/survey-missions.md` | S | none |
+| none | | | |
 
 ## Needs Essa
 
