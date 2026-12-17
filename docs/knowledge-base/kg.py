@@ -5,8 +5,8 @@
   python kg.py query <text>     nodes whose id (else summary) contains <text>, with in/out edges;
                                 rebuilds graph.json first when it is missing or stale
   python kg.py stats            node and edge counts by type / rel
-  python kg.py anchors [--fix]  line anchors here that no longer match the symbol they name, exits 1 if any;
-                                --fix corrects them. Run it after moving code
+  python kg.py anchors [--fix]  line anchors here that no longer match the symbol they name, and module lengths that
+                                have changed, exits 1 if any; --fix corrects them. Run it after moving code
 
 Structural part (from ast): mod/cls/fn/const/test nodes; defines, imports, tests, calls, reads edges.
 "calls"/"reads" = module-level use of another aerostudio module's function/class (calls) or constant (reads).
@@ -273,7 +273,9 @@ ANCHOR = re.compile(
     r"(?:(?P<file>\w+)\.py)?(?<=[`y]):(?P<line>\d+)(?:-\d+)? (?P<name>[A-Za-z_][\w.]*)"
     r"|(?P<alone>\w+)\.py(?!:)"
 )
-OWNER = re.compile(r"### \w+ — `aerostudio/(\w+)\.py`|\| `(\w+)` \(\d+")
+OWNER = re.compile(
+    r"(?:### \w+ — `aerostudio/(\w+)\.py`|\| `(\w+)`(?= \(\d))(?: \((?P<length>\d+))?"
+)
 
 
 def _lines(module):
@@ -304,6 +306,10 @@ def _lines(module):
 def anchors(fix=False):
     """Compare each line anchor with the symbol it names; where a name occurs more than once, with the nearest."""
     modules = {path.stem: _lines(path.stem) for path in (ROOT / "aerostudio").glob("*.py")}
+    lengths = {
+        name: (ROOT / "aerostudio" / f"{name}.py").read_text(encoding="utf-8").count("\n")
+        for name in modules
+    }
     total, stale, unknown = 0, [], []
     for path in sorted(KB.glob("*.md")):
         if path.name == "BOARD.md":  # its notes keep the lines of their day
@@ -313,6 +319,13 @@ def anchors(fix=False):
         for number, line in enumerate(text.split("\n"), 1):
             if line.startswith(("#", "|")):
                 owner = (found := OWNER.match(line)) and (found[1] or found[2])
+                if owner in modules and found["length"]:
+                    total += 1
+                    if int(found["length"]) != lengths[owner]:
+                        stale.append(
+                            f"{path.name}:{number}: {owner}.py has {lengths[owner]} lines, not {found['length']}"
+                        )
+                        line = f"{line[: found.start('length')]}{lengths[owner]}{line[found.end('length') :]}"
             module = owner
 
             def correct(match):
@@ -337,7 +350,8 @@ def anchors(fix=False):
             path.write_text("\n".join(new), encoding="utf-8", newline="\n")
     print("\n".join([*unknown, *([] if fix else stale)]))
     print(
-        f"{total} anchors, {len(stale)} {'corrected' if fix else 'stale'}, {len(unknown)} without a symbol"
+        f"{total} anchors and lengths, {len(stale)} {'corrected' if fix else 'stale'}, "
+        f"{len(unknown)} without a symbol"
     )
     return 1 if unknown or (stale and not fix) else 0
 

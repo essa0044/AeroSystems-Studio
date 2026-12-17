@@ -13,7 +13,7 @@ This is a token-efficient map of the code for people and their Codex/Claude agen
 | Branches | On `main`, which every session works from since 13 December 2026 and which holds all earlier branches' work. Read the live board with `git show origin/main:docs/knowledge-base/BOARD.md` |
 
 ## Rules for agents
-- **Read INDEX.md before exploring the repo.** Then open only the anchored lines you need. Anchors are `path:line symbol()`; `python docs/knowledge-base/kg.py anchors` lists those that have drifted and `--fix` corrects them. To find a symbol, run `python docs/knowledge-base/kg.py query <symbol>`.
+- **Read INDEX.md before exploring the repo.** Then open only the anchored lines you need. Anchors are `path:line symbol()`; `python docs/knowledge-base/kg.py anchors` lists those that have drifted, and the module lengths that have changed, and `--fix` corrects them. To find a symbol, run `python docs/knowledge-base/kg.py query <symbol>`.
 - **Before starting, check [BOARD.md](BOARD.md) and claim your task there.**
 - Follow [AGENTS.md](../../AGENTS.md) and the [next-steps workflow](../next-steps.md#how-to-pick-up-a-task).
 - **When a change makes a KB card wrong, update the card in the same commit.**
