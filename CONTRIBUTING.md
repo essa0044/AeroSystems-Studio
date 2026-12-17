@@ -54,14 +54,19 @@ A separate workflow, Check Studio on macOS (`.github/workflows/macos.yml`), runs
 
 The two README images, `docs/airfoil-lab.png` and `docs/cessna-replay.png`, are rendered from the real Studio window on Qt's offscreen platform, not captured by hand. From the repository root with the project environment active, run `python tools/screenshots.py`. It writes both files to `docs/`, 1440 pixels wide (the replay is taller, so its altitude chart fits), and prints the UI font it used. `--out DIR` changes the folder, `--only NAME` renders one image, and `--font-dir DIR` sets `QT_QPA_FONTDIR`, the font folder that Qt's offscreen platform reads on Windows (by default the Windows fonts; Linux finds fonts through fontconfig). A local run uses your machine's fonts, and the script refuses to render if no font is available. The Windows job of the Check Studio workflow also renders the images and uploads them as the `readme-screenshots-windows` artifact (kept for 14 days), which shows Segoe UI, the font Windows users see. Download that artifact, copy the PNGs into `docs/` and commit them. Check that the alt text in `README.md` still describes each image.
 
-### Lint
+### Lint and format
 
-CI checks the code with [ruff](https://docs.astral.sh/ruff/) in a separate Ubuntu job. `ruff.toml` selects ruff's long-standing default rules, pycodestyle errors E4, E7 and E9 and Pyflakes F. They catch syntax errors, undefined names, unused imports and variables, and similar slips. Ruff does not check or change formatting yet. Essa has chosen Ruff Format (`AGENTS.md`), which applies after one formatting-only commit agreed with the active sessions; until then, keep each file's current style. Run it from the repository root before you push:
+CI checks the code with [ruff](https://docs.astral.sh/ruff/) in a separate Ubuntu job. `ruff.toml` selects ruff's long-standing default rules, pycodestyle errors E4, E7 and E9 and Pyflakes F. They catch syntax errors, undefined names, unused imports and variables, and similar slips. The same job checks the layout of the code with Ruff Format: lines of up to 100 characters and double quotes, as Essa decided (`AGENTS.md`). Run both from the repository root before you push:
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m ruff check .
+python -m ruff format .
 ```
+
+The last command rewrites files that differ from the format; CI runs it with `--check`, which only reports them. If you moved code, also run `python docs/knowledge-base/kg.py anchors --fix`, which corrects the line numbers in the knowledge base.
+
+One commit on 17 December 2026 reformatted every file. GitHub's blame view skips it because it is listed in `.git-blame-ignore-revs`. For `git blame` on your computer, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
 `requirements-dev.txt` pins the ruff version that CI uses. You get the same result as CI, and a new ruff release, which can add or change checks, cannot fail a build until someone updates the pin. Studio and its Windows package do not use ruff, so it stays out of `requirements.txt`.
 

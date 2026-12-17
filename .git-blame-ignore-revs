@@ -1,0 +1,5 @@
+# Commits that `git blame` should skip: they change the layout of the code and nothing else.
+# GitHub reads this file. Locally, run once: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Ruff Format applied to every Python file, 17 December 2026 (SHELL-11)
+8045d7d8707cb71841a71a6ef8a89baaf8723f20

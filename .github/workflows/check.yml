@@ -73,7 +73,11 @@ jobs:
         run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - name: Lint with ruff
         run: python -m ruff check --output-format=github .
-      # Runs after a lint failure too. .coveragerc sets the measurement and the floor.
+      # This step and the next run after a lint failure too.
+      - name: Check the format with ruff
+        if: ${{ !cancelled() && steps.install.conclusion == 'success' }}
+        run: python -m ruff format --check --output-format=github .
+      # .coveragerc sets the measurement and the floor.
       - name: Check line coverage
         if: ${{ !cancelled() && steps.install.conclusion == 'success' }}
         timeout-minutes: 15

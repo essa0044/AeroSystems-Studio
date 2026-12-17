@@ -13,7 +13,7 @@ This is a token-efficient map of the code for people and their Codex/Claude agen
 | Branches | On `main`, which every session works from since 13 December 2026 and which holds all earlier branches' work. Read the live board with `git show origin/main:docs/knowledge-base/BOARD.md` |
 
 ## Rules for agents
-- **Read INDEX.md before exploring the repo.** Then open only the anchored lines you need. Anchors are `path:line symbol()`; if a line has drifted, search for the symbol or run `python docs/knowledge-base/kg.py query <symbol>`.
+- **Read INDEX.md before exploring the repo.** Then open only the anchored lines you need. Anchors are `path:line symbol()`; `python docs/knowledge-base/kg.py anchors` lists those that have drifted and `--fix` corrects them. To find a symbol, run `python docs/knowledge-base/kg.py query <symbol>`.
 - **Before starting, check [BOARD.md](BOARD.md) and claim your task there.**
 - Follow [AGENTS.md](../../AGENTS.md) and the [next-steps workflow](../next-steps.md#how-to-pick-up-a-task).
 - **When a change makes a KB card wrong, update the card in the same commit.**
@@ -34,17 +34,17 @@ Setup is in [README → run from source](../../README.md#download-or-run-from-so
 | One test module | `python -m unittest tests.test_model -v` |
 | Start-up smoke | `python tests/startup_smoke.py` |
 | README screenshots | `python tools/screenshots.py [--out DIR] [--only NAME ...] [--font-dir DIR]` (default `--out docs/`; CI artifact `readme-screenshots-windows`) |
-| Lint (E4, E7, E9, F) | `python -m ruff check .` |
+| Lint (E4, E7, E9, F) and format | `python -m ruff check .` and `python -m ruff format .` (CI: `--check`) |
 | Coverage (floor 94%) | `python -X faulthandler -m coverage run tests/run_desktop_suite.py` then `python -m coverage report` |
 | Repeat an exported study | `python -m aerostudio.studies aircraft.json study.json out.zip` |
-| Knowledge graph | `python docs/knowledge-base/kg.py query <text>` (builds graph.json if missing or stale) / `build` / `stats` |
+| Knowledge graph | `python docs/knowledge-base/kg.py query <text>` (builds graph.json if missing or stale) / `build` / `stats` / `anchors --fix` (corrects the line numbers here) |
 Headless runs (agents, CI, servers) set `QT_QPA_PLATFORM=offscreen`. The `test_studies` CLI-rerun test starts the study CLI in the repo root, so it no longer depends on the working directory (tests.md §1). Pins: PySide6-Essentials 6.12.1, jsbsim 1.3.3, numpy 2.5.5 (`requirements.txt`); ruff 0.17.7 and coverage 7.18.0 (`requirements-dev.txt`).
 
 ## Project rules in brief (sources: AGENTS.md, CONTRIBUTING.md, docs/next-steps.md)
 - **Placement:** configuration, systems calculations and project serialization live in `aerostudio/model.py`. Reference-aircraft integration lives in `aerostudio/flight.py`. Qt views consume the shared model.
 - **Units:** every physical quantity carries a unit, including export column names (`_w`, `_wh`, `_min`, `_c`, `_m`, `_fraction`, `_mm2`…). Cite a source and state the assumptions for parameter changes.
 - **Evidence:** every installed rating keeps its catalogue evidence (`manufacturer|derived|assumed|synthetic`). Update `docs/model-evidence.md` when a source or validity range changes. Keep `aerostudio/data/uiuc_e387/` with its upstream terms unchanged.
-- **Version constants:** bump `aerostudio/model.py:76 SOLVER_VERSION` when `simulate()` results change, and `aerostudio/uncertainty.py:18 ENSEMBLE_VERSION` when `run_uncertainty()` results change for the same inputs and seed. Also `aerostudio/survey.py:68 WIND_LAW_VERSION` for survey wind laws and `aerostudio/measured_battery.py:16 LAB_VERSION` for the measured lab.
+- **Version constants:** bump `aerostudio/model.py:84 SOLVER_VERSION` when `simulate()` results change, and `aerostudio/uncertainty.py:18 ENSEMBLE_VERSION` when `run_uncertainty()` results change for the same inputs and seed. Also `aerostudio/survey.py:72 WIND_LAW_VERSION` for survey wind laws and `aerostudio/measured_battery.py:16 LAB_VERSION` for the measured lab.
 - **Compatibility:** supported files must keep loading (formats and versions: domain.md §7). Add regression cases when changing results, schema loading or fault timing (`tests/test_regression_values.py`).
 - **Tests and workflow:** test first and see it fail; run the whole suite; for UI changes, exercise the control. Bookkeeping per commit (changelog, review-log status) and the branch to push to are in the [next-steps workflow](../next-steps.md#how-to-pick-up-a-task) and [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
