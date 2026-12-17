@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| none | | | | | |
+| Compute the E387 in flow5 from UIUC's coordinates and compare it with the tunnel polar (Essa approved the download of `e387.dat` on 2026-12-17) | `claude-review` | `main` | `tools/`, `examples/design-tools/`, `docs/polar-imports.md`, `aerostudio/polar_import.py`, `tests/test_polar_import.py` | in progress | 2026-12-17 |
 
 ## Up next (unclaimed)
 
@@ -32,7 +32,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| Compute the E387 in flow5 from UIUC's coordinates, with `tools/flow5_polars.py` as the pattern, and compare it with the tunnel polar. That tests flow5, not only the reader. The coordinate file must be downloaded, which needs Essa's yes | `examples/design-tools/`, `docs/polar-imports.md` | S | none |
 | Open an exported `.plan` in QGroundControl itself, add a takeoff and a landing pattern, and upload it to SITL. Needs QGroundControl, whose download needs Essa's yes | `docs/survey-missions.md` | S | none |
 
 ## Needs Essa
