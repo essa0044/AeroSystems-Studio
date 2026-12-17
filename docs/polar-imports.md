@@ -1,6 +1,6 @@
 # Polar imports (roadmap 4.3, part 2)
 
-**Import polar…** in the Aerodynamics toolbar reads XFOIL, XFLR5 and flow5 7.59 text polar files or a Studio NeuralFoil bridge and draws them on the measured E387 chart as a violet dashed line, with its own legend entry. **Clear polar** removes it. The reader is `read_polar(raw, name)` in `aerostudio/polar_import.py`, and the comparison is `compare_with_tunnel()` in the same file.
+**Import polar…** in the Aerodynamics toolbar reads XFOIL, XFLR5 and flow5 text polar files or a Studio NeuralFoil bridge and draws them on the measured E387 chart as a violet dashed line, with its own legend entry. **Clear polar** removes it. The reader is `read_polar(raw, name)` in `aerostudio/polar_import.py`, and the comparison is `compare_with_tunnel()` in the same file.
 
 A computed polar is a model result, not a measurement. The overlay shows how far the model lies from the wind-tunnel polar; it does not say which of the two is right.
 
@@ -16,6 +16,7 @@ Each layout was derived from the tool's own source code, not from sample files a
 | --- | --- | --- | --- |
 | XFOIL polar save file (OPER, PACC) | first line `XFOIL Version x.y` | 6.97: `alpha CL CD CDp CM Top_Xtr Bot_Xtr`. 6.99 adds `Top_Itr Bot_Itr` and a second Ncrit | `iopol.f` `POLWRIT`, with the default columns of `xfoil.f` (`IPOL`, `JPOL`) and `PINDEX.INC` |
 | XFLR5 polar text export | first line `xflr5 vx.y.z` | `alpha CL CD CDp Cm Top Xtr Bot Xtr Cpmin Chinge XCp`; a row has only 8 values when the transition columns were not computed | `Polar::ExportPolar` in XFLR5 6.10.04 |
+| flow5 polar text export | first line `flow5 vx.yz` | as for XFLR5 | `Polar::exportPolar` in flow5 7.53, `Polar::exportToString` in 7.54 to 7.59 |
 
 Where each layout was confirmed (checked on 14 December 2026; every routine was found and writes the layout the module reads):
 
@@ -25,7 +26,7 @@ Where each layout was confirmed (checked on 14 December 2026; every routine was 
 | XFOIL 6.99 | [nolankucd/Xfoil-for-Mac](https://github.com/nolankucd/Xfoil-for-Mac), a macOS fork of Drela's source | `bcf654079f0ad746be5d195fd417509068b5d57d` | the same three files: `VERSION = 6.99`, `POLWRIT` writes `ACRIT(1)` and `ACRIT(2)` in its `Ncrit =` line, `JPOL(2) = JTI` and `Itr` in `PINDEX.INC` add `Top_Itr` and `Bot_Itr` |
 | XFLR5 6.10.04 | [subprotocol/xflr5](https://github.com/subprotocol/xflr5), a GitHub copy of the XFLR5 6.10 source (upstream is on SourceForge) | `dc0c97faf6ea7d156758dce10274146cee455c1f` | `xflr5-6.10/src/objects/Polar.cpp` `Polar::ExportPolar` (header text, the `xtrf` and `Ncrit` lines, and the transition columns written only when `m_XTr1[j] < 990`), `src/params.h` (`VERSIONNAME "xflr5 v6.10.04"`) |
 
-All three are forks or copies, not the authors' own distributions: Drela publishes XFOIL as downloads at web.mit.edu/drela/Public/web/xfoil/ and XFLR5 is developed on SourceForge. If a fork's source ever differs from the release, the original release wins.
+All three are forks or copies, not the authors' own distributions: Drela publishes XFOIL as downloads at web.mit.edu/drela/Public/web/xfoil/ and XFLR5 is developed on SourceForge. If a fork's source ever differs from the release, the original release wins. flow5's layout was confirmed in its own repository and with the program itself ([below](#flow5-airfoil-polar-text)).
 
 Fields kept: tool, tool version, airfoil name, Reynolds number, Mach number, Ncrit (one per side for XFOIL 6.99), forced transition locations (xtrf), and every point (alpha, CL, CD, CDp, CM, Top_Xtr, Bot_Xtr). The alpha range of the points is the validity range. The file name and SHA-256 are kept. Rows out of order are sorted, with a warning.
 
@@ -48,9 +49,11 @@ Studio warns when the Reynolds number is outside the tunnel runs, when the compu
 
 Both were computed by running `compare_with_tunnel()` on the sample files.
 
+`naca2412-flow5-polar.txt` is real output: flow5 7.58 computed it for the airfoil NACA 2412 at Re 200,000 and Ncrit 9. Over 28 angles from −3.5° to 10° its CL differs from the measured E387 polar by a mean of −0.0876 (largest −0.2225 at −3.5°) and its CD by a mean of −0.00162 (largest −0.00626 at 10°). Two airfoils are compared here, so this says nothing about flow5's accuracy, and Studio warns that the file does not mention E387.
+
 ## Not supported
 
-- **flow5 stability files and other versions.** The 7.59 source-grounded 2D text polar is supported; 3D operating-point exports and other versions are not.
+- **CSV polars from flow5, and its 3D operating-point exports**, such as stability results ([why](#flow5-airfoil-polar-text)). Export the airfoil polar as text.
 - Blending two imported polars at different Reynolds numbers. One polar is used at a time, near its own Reynolds number.
 
 ## Studio NeuralFoil bridge
@@ -65,9 +68,12 @@ The script's deliberately fixed demo conditions are Reynolds 200,000, Ncrit 9, t
 
 `examples/design-tools/e387-neuralfoil-studio.json` is actual output from NeuralFoil 0.3.3 and AeroSandbox 4.2.10, generated with the script from [UIUC E387 coordinates](https://m-selig.ae.illinois.edu/ads/coord/e387.dat) (input bytes SHA-256 `98aa8a4076edbfd1c52e3a2d0cf17b1ef1cbc51ae5da3ab8e5361047b89ee523`). The JSON SHA-256 is `9519ebcfb1c80fe5a0fd38a06d5d4965c7c781f404c4c3a460b62f662f0d978f`. These are computed results; coordinate and wind-tunnel model geometry are not established as identical. The file is an example, not independent validation of NeuralFoil. Select it with **Import polar…** like other supported polars.
 
-flow5 documents a binary `.xfl` exchange with XFLR5 but no sufficiently verified standalone text layout was found. Studio does not claim to read flow5 output; an XFLR5 text export separately produced after an appropriate exchange can be imported under the existing XFLR5 rules.
-## flow5 7.59 airfoil polar text
+## flow5 airfoil polar text
 
-Studio also reads the fixed-Reynolds-number text export from flow5 source version 7.59. The implementation is grounded in the upstream [Polar::exportToString](https://github.com/techwinder/flow5/blob/66031cf70c57454f56dd2be7add6d682f87eedd1/flow5-lib/objects2d/foilobjects/polar.cpp) and [versionName](https://github.com/techwinder/flow5/blob/66031cf70c57454f56dd2be7add6d682f87eedd1/flow5-lib/utils/fl5core.cpp) at commit `66031cf70c57454f56dd2be7add6d682f87eedd1`, whose `fl5core.h` declares 7.59. The first line is `flow5 v7.59`; its full text header, fixed-Re columns and optional transition values match the XFLR5 text layout already handled by Studio. Files with missing transitions are accepted, retaining them as unknown. CSV, data-only exports, variable-Re or fixed-angle sweeps, and other flow5 versions are refused; no native binary `.xfl` project is read. Tests reconstruct this layout from the upstream formatting code with synthetic values; they are not claimed as generated output from a running flow5 executable. Source version 7.59 is a source snapshot, not a claim about a released binary.
+Studio reads the text export of an airfoil polar with a fixed Reynolds number (type 1). Its first line is `flow5 v` and the version, and the rest is XFLR5's layout. [Polar::exportToString](https://github.com/techwinder/flow5/blob/66031cf70c57454f56dd2be7add6d682f87eedd1/flow5-lib/objects2d/foilobjects/polar.cpp), named `exportPolar` in 7.53, writes it with the same formats in the six releases from 7.53 (November 2025) to 7.58 (October 2026) and in the 7.59 source at commit `66031cf70c57454f56dd2be7add6d682f87eedd1`, which has not been released. Missing transitions are accepted and stay unknown.
+
+On 17 December 2026 flow5 7.58 itself computed 30 polars, for two NACA airfoils at 15 Reynolds numbers, and Studio read each of them. `python tools/flow5_polars.py` repeats this with your flow5. A later release is read as long as it keeps the layout; other headings are refused with the line.
+
+CSV and data-only exports, polars with a varying Reynolds number or a fixed angle, and the binary project files (`.fl5` and `.xfl`) are refused.
 
 The 7.59 `PlaneOpp::exportMainDataToString` writes an `NP.x(unit)` value and stability derivatives, but the inspected operating-point export does not supply all the reference area, span, chord and Mach that the existing neutral-point record needs. XFLR5 6.10.04 `Miarex.cpp` similarly writes XNP in its operating-point export without a complete explicit reference geometry. Neither format is accepted as a stability input; a plotted derivative or zero/default NP must not be treated as a verified neutral point. The separate 2D airfoil polar support does not imply 3D stability support.

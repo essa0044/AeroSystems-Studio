@@ -25,6 +25,7 @@ FIXED_LIFT_SAMPLE = (
     ROOT / "examples" / "design-tools" / "xflr5-synthetic-fixed-lift-plane-polar.txt"
 )
 VSPAERO_SAMPLE = ROOT / "examples" / "design-tools" / "vspaero-synthetic-aircraft.polar"
+FLOW5_SAMPLE = ROOT / "examples" / "design-tools" / "flow5-fixed-lift-plane-polar.txt"
 
 
 def xflr5(
@@ -83,6 +84,34 @@ def xflr5(
         ]
         text += " " + (",  " if csv else "  ").join(cells) + "\n"
     return (text + "\n\n").replace("\n", ends).encode()
+
+
+FLOW5_PROPERTIES = """Type 2: Fixed lift
+Triangles/Uniform doublet densities
+Wings as thin surfaces
+B.C.: Dirichlet
+Lift & drag: in the far field plane
+Viscous drag: interpolated from Cl
+Viscous loop: disabled
+Ref. dimensions = Planform
+   Area  =    0.400 m²
+   Span  =    2.000 m
+   Chord =    0.200 m
+Fluid properties:
+   ρ =     1.225 kg/m³
+   ν = 1.4607e-05 m²/s
+Inertia:
+   Mass =  3.500 kg
+   CoG = (0.060, 0.000, 0.000)m
+Flat panel wake:
+   Nb. of wake panels = 5
+   Length             = 30 x MAC
+   Progression factor =    1.10
+
+XNP = d(XCp.Cl)/dCl =     0.10 m
+Static margin       = 22.198
+Nbr. of data points = 24
+"""  # written by flow5 7.58 itself, above the plane's name in the files of a script run
 
 
 def flow5_names(speed_unit="m/s", mass_unit="kg", force_unit="N"):
@@ -160,11 +189,15 @@ def flow5(
     mass=3.5,
     controls=None,
     masses=None,
+    version="7.58",
+    properties="",
     **units,
 ):
     """A flow5 plane polar; separator is two spaces for text, or the user's CSV separator and a space. controls and
-    masses give each row's own value, which only control (type 6) and stability (type 7) polars have."""
-    text = f"{plane}\n{polar}\n"
+    masses give each row's own value, which only control (type 6) and stability (type 7) polars have. properties go
+    above the names, as in the files of a script run. Version 7.53 has underscores in its headings, and 7.57 no line
+    break after them."""
+    text = f"{properties}{plane}\n{polar}\n"
     text += {
         "speed": f"Freestream speed = {speed:.3f} m/s\n\n\n",
         "angle": f"Alpha = {4:.3f}°\n",
@@ -172,9 +205,9 @@ def flow5(
     }[kind]
     names = flow5_names(**units)
     for index, name in enumerate(names):
-        name = " " * (index == 0) + name
+        name = " " * (index == 0) + (name.replace(" ", "_") if version == "7.53" else name)
         text += name + " " * (11 - len(name.encode())) + separator
-    text += "\n"
+    text += "\n" * (version != "7.57")
     for i, (alpha, cl, induced, viscous, v, *sideslip) in enumerate(rows):
         lift = density * v * v / 2 * area * cl
         known = {

@@ -352,7 +352,7 @@ class AeroLabPanel(QWidget):
             f"computed, not measured, and is used within ±{aero.POLAR_REYNOLDS_TOLERANCE:.0%} of "
             "its Reynolds number."
         )
-        self.section.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.section.setSizeAdjustPolicy(QComboBox.AdjustToContents)  # whole where there is room
         self.section.setMinimumContentsLength(12)  # the choice must not widen the page
         self.section_caption = caption_for("Section data", self.section)
         for widget in (self.section_caption, self.section):
@@ -361,7 +361,7 @@ class AeroLabPanel(QWidget):
         actions.addStretch(1)
         self.import_polar = QPushButton("Import polar…")  # roadmap 4.3; docs/polar-imports.md
         self.import_polar.setToolTip(
-            "Overlay an XFOIL, XFLR5, flow5 7.59 or Studio NeuralFoil bridge polar, computed, "
+            "Overlay an XFOIL, XFLR5, flow5 or Studio NeuralFoil bridge polar, computed, "
             "on the measured polar and compare them."
         )
         self.import_polar.clicked.connect(self.import_computed_polar)

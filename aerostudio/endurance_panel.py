@@ -420,7 +420,7 @@ class ThrustStandDialog(QDialog):
 
 
 class AircraftPolarDialog(QDialog):
-    """What was read from whole-aircraft polars, and the reference values that the files do not state."""
+    """What was read from whole-aircraft polars, and their reference values, which most files do not state."""
 
     def __init__(self, read, wing, parent=None):
         super().__init__(parent)
@@ -434,8 +434,8 @@ class AircraftPolarDialog(QDialog):
         found.setMinimumWidth(440)  # a long file name must not widen the dialog
         layout.addWidget(found)
         note = label(
-            "The files do not state their reference values. Enter those of the analysis, not those of the wing "
-            "study, where they differ.",
+            "Enter the reference values of the analysis, not those of the wing study, where they differ. Most files "
+            "do not state them.",
             "muted",
         )
         note.setWordWrap(True)

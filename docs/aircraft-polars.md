@@ -9,7 +9,7 @@ A polar from these tools is computed, not measured. XFLR5 and VSPAERO usually le
 | Tool | What to compute | File |
 | --- | --- | --- |
 | XFLR5 | **Best: a fixed-lift (type 2) polar** with the aircraft's mass. Or several fixed-speed (type 1) polars of the same plane. Keep the viscous box ticked. | The plane polar, exported as text or CSV |
-| flow5 | The same kinds of polar, with m/s, N and kg as the units | As for XFLR5 |
+| flow5 | The same kinds of polar, with its default units of m/s, N and kg | As for XFLR5, or the files of a script run (`flow5 -s`) |
 | VSPAERO | A sweep of angles of attack at several Reynolds numbers (ReCref) that cover the flight, Mach 0.3 or less and zero sideslip | The `.polar` file |
 
 VSPAERO's default ReCref is 10,000,000, which is 20 to 50 times too high for a small aircraft. At sea level enter about 68,500 × airspeed in m/s × reference chord in m. For the chain's 6 to 36 m/s and a 0.20 m chord, enter 82,200 to 493,000 in six evenly spaced values.
@@ -17,7 +17,7 @@ VSPAERO's default ReCref is 10,000,000, which is 20 to 50 times too high for a s
 ## Load it
 
 1. In the [Electric endurance chain](endurance.md), press **Load whole-aircraft polar…** and choose one to eight files of one aircraft, tool and kind.
-2. Enter the reference area of the analysis, which no file states, and its altitude or, for VSPAERO, its reference chord.
+2. Enter the reference area of the analysis and its altitude or, for VSPAERO, its reference chord. Only the files of a flow5 script state the area.
 3. For a fixed-lift polar, check the mass shown. If it is not that of your analysis, the area or altitude is wrong.
 4. Set **Parasite drag area** to what the polar leaves out, such as landing gear or a fuselage. Each load sets it to 0, and the note gives the value that it replaced.
 
@@ -33,6 +33,8 @@ The sample `xflr5-synthetic-fixed-lift-plane-polar.txt` in [`examples/design-too
 4. Set it back to 0 and the mass to 4.5 kg. The card refuses every airspeed and gives the masses that fit.
 
 The second sample, `vspaero-synthetic-aircraft.polar`, holds the same aircraft at six Reynolds numbers. With 0.4 m² and a 0.2 m chord it gives 110.1 min at 11.5 m/s. The interpolation changes the endurance by at most 1.3 %.
+
+The third sample, `flow5-fixed-lift-plane-polar.txt`, is real output of flow5 7.58, for another aircraft of the same mass, area and chord: an NACA 2412 wing, a tailplane and a fin, without a fuselage. With 0.4 m² and 0 m it gives 135.0 min at 12.5 m/s. With the wing study's 0.0060 m² as the parasite drag area it gives 107.3 min at 12.0 m/s.
 
 ## Enter drag coefficients
 
@@ -58,7 +60,7 @@ At each airspeed, level flight sets the lift coefficient, C_L = 2 m g / (ρ V² 
 - **Fixed lift.** The Reynolds number is off by the same factor, √(flight mass / polar mass), at every airspeed. One file covers 0.81 to 1.21 times its mass at its own altitude.
 - **VSPAERO.** The Reynolds numbers in the file are interpolated in the same way, at the nearest Mach number.
 
-Only the rising part of each lift curve is used. Rows after the stall, with sideslip or above Mach 0.3 are left out and counted in the note. Nothing is extrapolated.
+Only the rising part of each lift curve is used. Rows after the stall, with sideslip or above Mach 0.3 are left out and counted in the note. So are rows of a fixed-lift polar whose lift is more than 1 % off the others, as long as they are at most a quarter of the polar: flow5 7.58's lifting-line method wrote such a row at −2° when the flow was tripped at the nose. Nothing is extrapolated.
 
 **Not used while a polar is loaded:** the wing study's section data, chord, area and span efficiency. Their export columns are empty, and the `aircraft_polar_` columns name the polar. The altitude and mass still apply. The design sweep cannot vary the wing, and its wing mass has no effect.
 
@@ -75,4 +77,6 @@ Only the rising part of each lift curve is used. Rows after the stall, with side
 
 ## Sources
 
-Layouts: [XFLR5](https://sourceforge.net/p/xflr5/code/) trunk at r1503 (6.62) and [6.10](https://github.com/subprotocol/xflr5), [flow5](https://github.com/techwinder/flow5) 7.59, and [VSPAERO](https://github.com/OpenVSP/OpenVSP) in OpenVSP 3.35.0 to 3.41.1 and 3.57.1. `aerostudio/aircraft_polar.py` gives the revisions. The reader was also run over 36 published XFLR5 and VSPAERO files; no published flow5 file was found.
+Layouts: [XFLR5](https://sourceforge.net/p/xflr5/code/) trunk at r1503 (6.62) and [6.10](https://github.com/subprotocol/xflr5), [flow5](https://github.com/techwinder/flow5) 7.53 to 7.59, and [VSPAERO](https://github.com/OpenVSP/OpenVSP) in OpenVSP 3.35.0 to 3.41.1 and 3.57.1. `aerostudio/aircraft_polar.py` gives the revisions. The reader was also run over 36 published XFLR5 and VSPAERO files.
+
+No published flow5 file was found, so flow5 7.58 itself computed 12 polars of each of two aircraft for this check, on 17 December 2026. Studio reads the eight with a fixed speed or a fixed lift. It refuses the other four: one without viscous drag, and the sideslip, control and stability polars. Between five fixed-speed polars it interpolates the drag to within 0.8 % of flow5's own fixed-lift polar. `python tools/flow5_polars.py` repeats the check with your flow5.

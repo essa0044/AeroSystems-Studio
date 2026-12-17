@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea
+from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QStyle, QStyleOptionComboBox
 
 from aerostudio import polar_import
 from aerostudio.aero_lab import PolarPoint, TunnelRun
@@ -303,6 +303,19 @@ class AeroLabOverlayTest(unittest.TestCase):
                 self.panel.plot.imported.source_name, "naca.pol"
             )  # the earlier polar stays
 
+    def test_the_section_data_box_shows_its_whole_text(self):
+        # "(measured)" and "(computed)" end its two entries, and the box cut them off at every window size.
+        self.import_file(XFOIL_SAMPLE)
+        box, option = self.panel.section, QStyleOptionComboBox()
+        box.initStyleOption(option)
+        field = box.style().subControlRect(
+            QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, box
+        )
+        entries = [box.itemText(i) for i in range(box.count())]
+        self.assertGreaterEqual(
+            field.width(), max(map(box.fontMetrics().horizontalAdvance, entries))
+        )
+
     def test_polar_import_stays_within_the_page(self):
         # Relative to the page's other cards, as for the endurance card: styles change every control's width.
         content = self.panel.findChild(QScrollArea).widget()
@@ -379,22 +392,43 @@ class NeuralFoilBridgeTests(unittest.TestCase):
         self.assertEqual(len(p.points), len(sample["rows"]))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Flow5PolarTests(unittest.TestCase):
-    def test_source_layout_fixed_re(self):
-        raw = XFLR5_SAMPLE.read_bytes().replace(b"xflr5 v6.10.04", b"flow5 v7.59", 1)
-        result = read_polar(raw, "flow5.txt")
-        self.assertEqual((result.tool, result.tool_version), ("flow5", "7.59"))
-        self.assertEqual(result.reynolds, 300000)
-        self.assertGreater(len(result.points), 3)
+    def test_the_file_that_flow5_7_58_wrote(self):
+        """tools/flow5_polars.py makes the file."""
+        path = EXAMPLES / "naca2412-flow5-polar.txt"
+        result = read_polar(path.read_bytes(), path.name)
+        self.assertEqual(
+            (result.tool, result.tool_version, result.airfoil), ("flow5", "7.58", "NACA 2412")
+        )
+        self.assertEqual((result.reynolds, result.mach, result.ncrit), (200_000, 0, 9))
+        self.assertEqual((result.points[0].alpha_deg, result.points[-1].alpha_deg), (-8, 15))
+        point = next(point for point in result.points if point.alpha_deg == 0)
+        self.assertEqual((point.cl, point.cd), (0.2817, 0.01017))
+        self.assertEqual(result.warnings, ())
 
-    def test_unverified_version_rejected(self):
-        raw = XFLR5_SAMPLE.read_bytes().replace(b"xflr5 v6.10.04", b"flow5 v7.50", 1)
-        with self.assertRaisesRegex(ValueError, "7.59"):
-            read_polar(raw, "flow5.txt")
+    def test_every_release_with_the_known_layout_is_read(self):
+        for version in (
+            "7.53",
+            "7.54",
+            "7.58",
+            "7.59",
+            "8.00",
+        ):  # 7.58 is the release of October 2026
+            raw = XFLR5_SAMPLE.read_bytes().replace(
+                b"xflr5 v6.10.04", b"flow5 v" + version.encode(), 1
+            )
+            with self.subTest(version):
+                result = read_polar(raw, "flow5.txt")
+                self.assertEqual((result.tool, result.tool_version), ("flow5", version))
+                self.assertEqual(result.reynolds, 300000)
+                self.assertGreater(len(result.points), 3)
+
+    def test_a_changed_layout_is_refused(self):
+        raw = XFLR5_SAMPLE.read_bytes().replace(b"xflr5 v6.10.04", b"flow5 v8.00", 1)
+        changed = raw.replace(b"Chinge", b"Cflap ", 1)
+        self.assertNotEqual(changed, raw)
+        with self.assertRaisesRegex(ValueError, "unexpected columns .*flow5's text export"):
+            read_polar(changed, "flow5.txt")
 
     def test_reject_csv_and_variable_re(self):
         raw = XFLR5_SAMPLE.read_bytes().replace(b"xflr5 v6.10.04", b"flow5 v7.59", 1)
@@ -405,3 +439,7 @@ class Flow5PolarTests(unittest.TestCase):
         self.assertNotEqual(variable, raw)
         with self.assertRaisesRegex(ValueError, "varies with CL"):
             read_polar(variable, "flow5.txt")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -17,3 +17,4 @@ aerostudio/data/uiuc_apc/* binary
 aerostudio/data/measured_flights/* -text
 aerostudio/data/controlled_bench/*.csv binary
 validation-source-intake/uiuc-sd7037d/* binary
+examples/design-tools/*flow5* -text

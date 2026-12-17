@@ -1,11 +1,13 @@
-"""Computed airfoil polars from XFOIL and XFLR5, compared with the measured E387 polar (roadmap 4.3, part 2).
+"""Computed airfoil polars from XFOIL, XFLR5 and flow5, compared with the measured E387 polar (roadmap 4.3, part 2).
 
 Two layouts are read, each derived from the tool's own source code (docs/polar-imports.md cites the files):
 
 * the XFOIL polar save file that OPER's PACC command writes (iopol.f POLWRIT, with the default columns of
   xfoil.f and PINDEX.INC), in its 6.97 layout and its 6.99 layout, which adds a second Ncrit and the
   Top_Itr and Bot_Itr columns;
-* the XFLR5 polar text export (Polar::ExportPolar in XFLR5 6.10.04).
+* the XFLR5 polar text export (Polar::ExportPolar in XFLR5 6.10.04), which flow5 7.53 to 7.59 writes too, with its
+  own name in the first line (Polar::exportToString in polar.cpp, Polar::exportPolar in 7.53;
+  github.com/techwinder/flow5 at its tags).
 
 Sources, read on 2026-12-14 (src/iopol.f POLWRIT, src/xfoil.f and src/PINDEX.INC for XFOIL):
 
@@ -58,7 +60,7 @@ class ComputedPoint:
 
 @dataclass(frozen=True)
 class ImportedPolar:
-    tool: str  # "XFOIL" or "XFLR5"
+    tool: str  # "XFOIL", "XFLR5", "flow5" or "NeuralFoil"
     tool_version: str  # as the file states it, e.g. "6.99" or "6.10.04"
     airfoil: str  # the "Calculated polar for:" name
     reynolds: float  # chord Reynolds number, fixed for the whole polar (type 1)
@@ -102,7 +104,7 @@ def _number(name, line, label, text):
 
 
 def read_polar(raw: bytes, name: str) -> ImportedPolar:
-    """An XFOIL polar save file or an XFLR5 polar text export. Every refusal names the file and the line."""
+    """An XFOIL polar save file or an XFLR5 or flow5 polar text export. Every refusal names the file and the line."""
     if len(raw) > MAX_BYTES:
         raise ValueError(
             f"{name} is larger than the {MAX_BYTES // 1_000_000} MB limit for a polar file."
@@ -120,10 +122,6 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
         tool = "XFLR5"
     elif match := re.fullmatch(r"flow5 v(\S+)", head):
         tool = "flow5"
-        if match.group(1) != "7.59":
-            _fail(
-                name, first + 1, "unverified flow5 version; Studio supports the 7.59 text export."
-            )
     elif match := re.fullmatch(r"XFOIL\s+Version\s+(\S+)", head):
         tool = "XFOIL"
     else:
@@ -132,7 +130,7 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
             first + 1,
             "unknown format. Studio reads an XFOIL polar save file, which starts with "
             "'XFOIL Version', an XFLR5 polar text export, which starts with 'xflr5 v', "
-            "or a flow5 7.59 polar text export.",
+            "or a flow5 polar text export, which starts with 'flow5 v'.",
         )
     version, warnings, found = match.group(1), [], {}
     for i in range(first + 1, len(lines)):

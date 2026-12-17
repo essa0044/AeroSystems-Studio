@@ -6,17 +6,21 @@ by name:
 * XFLR5 6.62: Miarex::exportToTextStream in miarex.cpp, SourceForge SVN trunk at r1503 (2024-11-28), text and CSV;
 * XFLR5 6.10: WPolar::Export in WPolar.cpp, github.com/subprotocol/xflr5 at
   dc0c97faf6ea7d156758dce10274146cee455c1f, the same with "Wing name" and no Beta column;
-* flow5 7.59: PlanePolar::exportToString in planepolar.cpp and the separators of xplane.cpp,
-  github.com/techwinder/flow5 at 66031cf. It writes no tool or version line. Its angles have Greek names, so they are
-  taken by position: the first columns are always the control, alpha, beta and the bank angle. The control is 0 in
-  every row except in control and stability polars (PlaneTask in planetask.cpp);
+* flow5 7.53 to 7.59: PlanePolar::exportToString in planepolar.cpp (WPolar::getWPolarData in 7.53) and the separators
+  of xplane.cpp, github.com/techwinder/flow5 at its tags and at 66031cf (7.59, not released). It writes no tool or
+  version line. Its angles have Greek names, so they are taken by position: the first columns are always the control, alpha, beta and
+  the bank angle. The control is 0 in every row except in control and stability polars (PlaneTask in planetask.cpp).
+  7.53 has underscores for the spaces in its headings, and 7.57 leaves out the line break after them. A script run
+  (flow5 -s, io::exportAllWPolars in flow5-io.cpp) writes the properties of the analysis above the same text; they
+  end with the number of data points. Files that flow5 7.58 itself wrote were read on 2026-12-17
+  (tools/flow5_polars.py);
 * VSPAERO of OpenVSP 3.35.0 to 3.41.1 (one header line, with CL) and VSPAERO 7.2.2 of OpenVSP 3.57.1 at
   db456f703b28991c9fe269a393a297ef12c030aa (two banner lines, with CLo, CLi and CLtot).
 
 Files that people published show what the sources do not: XFLR5 writes "Freestream speed" on a fixed-lift CSV too, so
 the kind of a polar is decided from its rows. XFLR5's QInf is always in m/s, whatever unit its header names. The
-VSPAERO versions that print exponents end each row with one value more than the headings name. No file states its
-reference area; the user enters it.
+VSPAERO versions that print exponents end each row with one value more than the headings name. Only the files of a
+flow5 script state their reference area; the user enters it.
 
 One rule holds for every kind: at the flight's lift coefficient the polar must hold a drag coefficient that was
 computed within aero.POLAR_REYNOLDS_TOLERANCE of the flight's Reynolds number. Between two polars of one aircraft that
@@ -39,7 +43,8 @@ MIN_ROWS = 3  # usable rows of one lift curve
 MAX_MACH = 0.3  # the low-speed limit of the wing study
 MAX_REYNOLDS_STEP = 2.0  # no interpolation between polars further apart than this ratio
 SPEED_SPREAD = 1e-3  # a fixed speed, or two equal ones, agree within this fraction
-LIFT_SPREAD = 1e-2  # a fixed lift keeps CL V² within this fraction
+LIFT_SPREAD = 1e-2  # a fixed lift keeps CL V² within this fraction of its median
+LIFT_MISSES = 1 / 4  # of the rows of a fixed-lift polar, at most
 AREA_TOLERANCE = 0.02  # flow5's own reference area against the one entered
 LIFT_ROUNDING = (
     1e-4  # a lift coefficient this close to the end of a curve, as printed, is at the end
@@ -58,6 +63,7 @@ EXPORTS = "Export a plane polar from XFLR5 or flow5 as text or CSV, or take the 
 MORE_ANGLES = "for example −2° to 10° in steps of 0.5°"
 OTHER_KIND = "Compute a fixed-lift (type 2) or a fixed-speed (type 1) polar."
 FLOW5_FIXED = ("Ctrl", "Mass (kg)")  # one value each, except in polar types 6 and 7
+NUMBER = re.compile(r"[-+]?\d[-+.\de]*")  # a cell of a row, not a heading such as 1/sqrt(CL)
 DRAG_COLUMNS = {
     "XFLR5": ("CL", "CD", "CDi", "CDv"),
     "flow5": ("CL", "CD", "CD_induced", "CD_viscous"),
@@ -176,6 +182,8 @@ def read_file(raw: bytes, name: str) -> PolarFile:
 def _fields(line):
     """The cells of a line. flow5's names hold single spaces, so its headings are parted by two or more."""
     line = line.strip()
+    if line.startswith("Ctrl"):
+        line = line.replace("_(", " (")  # flow5 7.53 writes V_(m/s)
     for separator in ",;|":
         if separator in line:
             cells = [cell.strip() for cell in line.split(separator)]
@@ -183,15 +191,19 @@ def _fields(line):
     return re.split(r"\s{2,}|\t", line) if line.startswith("Ctrl") else line.split()
 
 
-def _table(lines, header, names, wanted, unnamed=0):
+def _table(lines, header, names, wanted, unnamed=0, first=()):
     """(line number, the wanted cells as numbers) of each row. Cells that are not used are not read: VSPAERO writes
-    nan as the efficiency where the induced drag is zero. A row can end with up to unnamed values without a heading."""
+    nan as the efficiency where the induced drag is zero. A row can end with up to unnamed values without a heading.
+    first holds the cells of a row that follows the headings on their own line."""
     columns = [names.index(column) if isinstance(column, str) else column for column in wanted]
+    rows = [(header + 1, first)] if first else []
+    rows += [
+        (number, _fields(line))
+        for number, line in enumerate(lines[header + 1 :], header + 2)
+        if line.strip()
+    ]
     table = []
-    for number, line in enumerate(lines[header + 1 :], header + 2):
-        if not line.strip():
-            continue
-        cells = _fields(line)
+    for number, cells in rows:
         if not len(names) <= len(cells) <= len(names) + unnamed:
             raise ValueError(
                 f"line {number} has {len(cells)} values under {len(names)} column headings. The file may "
@@ -277,9 +289,11 @@ def _too_few(count):
 
 def _read_plane_polar(tool, lines, header, names, source_name, sha256):
     """An XFLR5 or flow5 plane polar: every row has its airspeed."""
-    flow = tool == "flow5"
+    flow, first = tool == "flow5", []
     speed_name, angles = "QInf", ["alpha", *(["Beta"] if "Beta" in names else [])]
     if flow:
+        count = next((i for i, name in enumerate(names) if NUMBER.fullmatch(name)), len(names))
+        names, first = names[:count], names[count:]  # flow5 7.57 has no line break between them
         for quantity, unit in (("V", "m/s"), ("Lift", "N"), ("Mass", "kg")):
             found = next((column for column in names if column.startswith(f"{quantity} (")), None)
             if found != f"{quantity} ({unit})":
@@ -299,6 +313,7 @@ def _read_plane_polar(tool, lines, header, names, source_name, sha256):
             *angles,
             *(FLOW5_FIXED if flow else []),
         ),
+        first=first,
     )
     level, sideslip = _level(table, range(7, 6 + len(angles)))
     _check_drag(
@@ -324,14 +339,16 @@ def _read_plane_polar(tool, lines, header, names, source_name, sha256):
     ]
     if len(rows) < MIN_ROWS:
         raise _too_few(len(rows))
-    kind, curve = _kind(rows), _rising(rows)
+    kind, steady = _kind(rows)
+    curve = _rising(steady)
     if len(curve) < MIN_ROWS:
         raise _too_few(len(curve))
     left_out = [
         _rows_text(count, what)
         for count, what in (
             (sideslip, "with sideslip or bank"),
-            (len(rows) - len(curve), "outside the rising part of the lift curve"),
+            (len(rows) - len(steady), "whose lift is not that of the others"),
+            (len(steady) - len(curve), "outside the rising part of the lift curve"),
         )
         if count
     ]
@@ -343,7 +360,10 @@ def _read_plane_polar(tool, lines, header, names, source_name, sha256):
             if abs(cl) > 0.05 and lift
         ]
         density_area = median(ratios) if ratios else None
-        plane, polar, *_ = (*(line.strip() for line in lines[:header]), "", "")
+        start = next(  # in a script's file this line, with Nb. in flow5 7.53, comes before the two names
+            (i for i in range(header) if re.match(r"Nbr?\. of data points =", lines[i])), -1
+        )
+        plane, polar, *_ = (*(line.strip() for line in lines[start + 1 : header]), "", "")
         version = ""
     else:
         head = "\n".join(lines[:header])
@@ -368,7 +388,9 @@ def _read_plane_polar(tool, lines, header, names, source_name, sha256):
 
 
 def _kind(rows):
-    """Fixed speed or fixed lift, from the rows alone: the header can name a speed on a fixed-lift polar."""
+    """Fixed speed or fixed lift, from the rows alone, as the header can name a speed on a fixed-lift polar; and the
+    rows of that kind. The lifting-line method can end a row before its airspeed fits the fixed lift, above all at
+    little lift: LLTTask::iterate in flow5 only waits for the induced angles."""
     angles, speeds = [row.alpha_deg for row in rows], [row.motion for row in rows]
     if max(angles) - min(angles) < LEVEL_DEG:
         raise ValueError(
@@ -376,10 +398,12 @@ def _kind(rows):
             f"say how the drag depends on the lift. {OTHER_KIND}"
         )
     if max(speeds) <= min(speeds) * (1 + SPEED_SPREAD):
-        return FIXED_SPEED
+        return FIXED_SPEED, rows
     lift = [row.cl * row.motion * row.motion for row in rows]
-    if min(lift) > 0 and max(lift) <= min(lift) * (1 + LIFT_SPREAD):
-        return FIXED_LIFT
+    middle = median(lift)
+    steady = [row for row, value in zip(rows, lift) if abs(value - middle) <= LIFT_SPREAD * middle]
+    if middle > 0 and len(rows) - len(steady) <= LIFT_MISSES * len(rows):
+        return FIXED_LIFT, steady
     raise ValueError(
         f"the airspeed runs from {min(speeds):.1f} to {max(speeds):.1f} m/s and CL V² is not constant, so "
         f"this is neither a fixed-speed nor a fixed-lift polar. {OTHER_KIND}"

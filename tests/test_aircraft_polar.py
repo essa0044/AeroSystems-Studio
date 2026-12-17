@@ -1,12 +1,14 @@
 """Whole-aircraft polars (roadmap 6.3): the layouts, the Reynolds number rule, the chain, the flight check and the card."""
 
 import csv
+import importlib.util
 import io
 import os
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from dataclasses import replace
-from math import log
+from math import log, sqrt
 from pathlib import Path
 from unittest.mock import patch
 
@@ -117,6 +119,90 @@ class LayoutTests(unittest.TestCase):
         lift = read(flow5(simple_rows(lift_constant=LIFT_CONSTANT), kind="lift"))
         self.assertEqual((lift.kind, lift.plane), (FIXED_LIFT, "Test plane"))
 
+    def test_a_row_that_missed_the_fixed_lift_is_left_out(self):
+        # flow5 7.58's lifting-line method gave 63.2 m/s at -2 degrees, where its fixed lift needs 61.1 m/s.
+        rows = simple_rows(lift_constant=LIFT_CONSTANT, cls=[0.0376, 0.1, 0.3, 0.5, 0.7, 0.9])
+        alpha, cl, induced, viscous, speed = rows[0]
+        off = [(alpha, cl, induced, viscous, speed * 63.191 / 61.073), *rows[1:]]
+        for raw in xflr5(off, kind="lift"), flow5(off, kind="lift"):
+            found = read(raw)
+            with self.subTest(found.tool):
+                self.assertEqual(found.kind, FIXED_LIFT)
+                self.check_rows(found, rows[1:])
+                self.assertIn(
+                    "Left out: 1 row whose lift is not that of the others.", found.describe()
+                )
+
+    def test_how_far_and_how_many_rows_may_miss_the_fixed_lift(self):
+        rows = simple_rows(lift_constant=LIFT_CONSTANT, cls=[i / 12 for i in range(1, 13)])
+
+        def missed(*ratios):  # CL V² of the first rows, as a ratio to the fixed lift
+            return xflr5(
+                [
+                    (alpha, cl, induced, viscous, speed * sqrt(ratio))
+                    for (alpha, cl, induced, viscous, speed), ratio in zip(
+                        rows, (*ratios, *[1] * (len(rows) - len(ratios)))
+                    )
+                ],
+                kind="lift",
+            )
+
+        for ratios, kept in (
+            ((1.009,), 12),
+            ((0.991,), 12),
+            ((1.011,), 11),
+            ((0.989,), 11),
+            ((0.9, 0.8, 0.7), 9),
+            ((0.9, 1.1, 1.2), 9),
+        ):
+            with self.subTest(ratios):
+                found = read(missed(*ratios))
+                self.assertEqual((found.kind, len(found.curves[0].rows)), (FIXED_LIFT, kept))
+        with self.assertRaisesRegex(ValueError, "neither a fixed-speed nor a fixed-lift"):
+            read(missed(0.9, 1.1, 1.2, 1.3))
+
+    def test_flow5_releases_and_script_files(self):
+        fixed_speed, fixed_lift = simple_rows(), simple_rows(lift_constant=LIFT_CONSTANT)
+        for options in (
+            {"properties": files.FLOW5_PROPERTIES},  # flow5 -s writes the analysis above the names
+            {"version": "7.53"},
+            {"version": "7.57"},
+            {"version": "7.57", "properties": files.FLOW5_PROPERTIES},
+        ):
+            for separator in ("  ", ", "):
+                for kind, rows in ("speed", fixed_speed), ("lift", fixed_lift):
+                    with self.subTest(options=list(options), separator=separator, kind=kind):
+                        found = read(flow5(rows, kind=kind, separator=separator, **options))
+                        self.assertEqual((found.plane, found.polar), ("Test plane", "T1-15.0 m/s"))
+                        self.check_rows(found, rows)
+                        self.assertAlmostEqual(found.density_area_kg_m, 1.225 * 0.4, delta=1e-4)
+
+    def test_flow5_names_are_found_by_their_place(self):
+        rows = {"speed": simple_rows(), "lift": simple_rows(lift_constant=LIFT_CONSTANT)}
+        for plane, name in (
+            ("Test plane", ""),
+            ("", "T2"),
+            ("Test plane", "Alpha = 3"),
+            ("Alpha = 3", "Freestream speed = 5 m/s"),
+        ):
+            for properties in (
+                "",
+                files.FLOW5_PROPERTIES,
+                files.FLOW5_PROPERTIES.replace("Nbr.", "Nb."),  # flow5 7.53
+            ):
+                for kind in rows:
+                    with self.subTest(plane=plane, polar=name, kind=kind, script=properties[-28:]):
+                        found = read(
+                            flow5(
+                                rows[kind],
+                                kind=kind,
+                                plane=plane,
+                                polar=name,
+                                properties=properties,
+                            )
+                        )
+                        self.assertEqual((found.plane, found.polar), (plane, name))
+
     def test_vspaero_layouts(self):
         for layout in ("7.2.2", "3.41", "old", "exponents"):
             with self.subTest(layout=layout):
@@ -147,7 +233,21 @@ class LayoutTests(unittest.TestCase):
 
 
 class PublishedFileTests(unittest.TestCase):
-    """What published files show and the sources do not, rebuilt small."""
+    """What published files show and the sources do not, rebuilt small, and a file that flow5 itself wrote."""
+
+    def test_the_file_that_flow5_7_58_wrote(self):
+        """The numbers of docs/aircraft-polars.md. tools/flow5_polars.py makes the file."""
+        path = files.FLOW5_SAMPLE
+        found = read_polars([(path.read_bytes(), path.name)], AREA)
+        (file,) = found.files
+        self.assertEqual((file.plane, file.polar, file.kind), ("Sample aircraft", "T2", FIXED_LIFT))
+        self.assertEqual((len(file.curves[0].rows), file.left_out), (24, ()))
+        self.assertAlmostEqual(file.density_area_kg_m, 1.225 * 0.4, delta=1e-4)
+        self.assertIn("carries 3.50 kg at 0 m", found.mass_text())
+        for parasite, speed, minutes in ((0, 12.5, 135.0), (0.006, 12, 107.3)):
+            case = EnduranceCase(aircraft_polar=found, parasite_drag_area_m2=parasite)
+            self.assertEqual(endurance.sweep(case).best_endurance_speed_m_s, speed)
+            self.assertEqual(round(endurance.chain(case, speed).endurance_min, 1), minutes)
 
     def test_a_fixed_lift_csv_that_names_a_freestream_speed(self):
         rows = simple_rows(lift_constant=98.23)
@@ -200,6 +300,35 @@ class PublishedFileTests(unittest.TestCase):
         rows = [(2e5, 0, alpha, 0.1 * alpha, 0.01, 0.0004 * alpha**2) for alpha in range(6)]
         self.assertIn(b"nan", vspaero(rows))
         self.assertEqual(len(read(vspaero(rows)).curves[0].rows), 6)
+
+
+class Flow5ToolTests(unittest.TestCase):
+    """tools/flow5_polars.py, which asks the user's own flow5 for polars."""
+
+    def test_the_inputs_hold_the_aircraft_that_the_guide_describes(self):
+        path = files.ROOT / "tools" / "flow5_polars.py"
+        spec = importlib.util.spec_from_file_location("flow5_polars", path)
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        points = tool.airfoil(0.02, 0.4, 0.12)
+        upper, lower = points[:61][::-1], points[60:]
+        thickness = max(a[1] - b[1] for a, b in zip(upper, lower))
+        self.assertAlmostEqual(thickness, 0.12, delta=0.001)
+        self.assertAlmostEqual(max((a[1] + b[1]) / 2 for a, b in zip(upper, lower)), 0.02, places=3)
+        with tempfile.TemporaryDirectory() as folder:
+            script = tool.write_inputs(Path(folder), "csv")
+            read = {path.stem: ET.parse(path).getroot() for path in Path(folder).rglob("*.xml")}
+        self.assertEqual(script.name, "script.xml")
+        self.assertEqual(set(read), {"script", *tool.PLANES, *tool.ANALYSES})
+        self.assertEqual(read["script"].findtext(".//polar_text_output_format"), "csv")
+        for name in tool.PLANES:
+            wing = read[name].find(".//wing/Sections")
+            half_span = float(wing.findall("Section")[1].findtext("y_position"))
+            chord = float(wing.find("Section").findtext("Chord"))
+            self.assertAlmostEqual(2 * half_span * chord, AREA)
+            self.assertEqual(float(read[name].findtext(".//Point_Mass/Mass")), MASS)
+        self.assertEqual(read["T2"].findtext(".//Type"), "FIXEDLIFTPOLAR")
+        self.assertEqual(float(read["T1-16"].findtext(".//Fixed_Velocity")), 16)
 
 
 class CurveTests(unittest.TestCase):
@@ -404,6 +533,10 @@ class RefusalTests(unittest.TestCase):
                 xflr5(rows)[:-40],
                 "line 14 has 10 values under 13 column headings.*export it again",
             ),
+            "cut first row of flow5 7.57": (
+                flow5(rows, version="7.57").replace(b"        0.1  ", b"", 1),  # its CL
+                "line 6 has 56 values under 57 column headings.*export it again",
+            ),
             "fast VSPAERO": (
                 vspaero(grid(2e5, mach=0.78)),
                 "Mach 0.78, above the 0.3.*Mach number of the flight",
@@ -447,6 +580,11 @@ class RefusalTests(unittest.TestCase):
         ):
             with self.subTest(expected), self.assertRaisesRegex(ValueError, expected):
                 polar(xflr5(rows), other)
+        with self.assertRaisesRegex(ValueError, "differ in the plane, Test plane and Other"):
+            polar(
+                flow5(rows, properties=files.FLOW5_PROPERTIES),
+                flow5(simple_rows(20), plane="Other", properties=files.FLOW5_PROPERTIES),
+            )
         for count in (0, 9):
             with self.assertRaisesRegex(ValueError, f"{count} files were chosen. Load one to 8"):
                 read_files([(xflr5(rows), "a.txt")] * count)

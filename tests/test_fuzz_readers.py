@@ -823,7 +823,11 @@ class FuzzReaders(unittest.TestCase):
     def test_read_polar(self):
         samples = [
             (EXAMPLES / "design-tools" / name).read_bytes()
-            for name in ("e387-xfoil-polar-sample.txt", "e387-xflr5-polar-sample.txt")
+            for name in (
+                "e387-xfoil-polar-sample.txt",
+                "e387-xflr5-polar-sample.txt",
+                "naca2412-flow5-polar.txt",
+            )
         ]
         self.fuzz(lambda data: polar_import.read_polar(data, "fuzz.txt"), Fuzz(samples, TEXT), 30)
 
@@ -833,9 +837,11 @@ class FuzzReaders(unittest.TestCase):
             aircraft_polar_files.xflr5(rows, csv=True),
             aircraft_polar_files.flow5(rows),
             aircraft_polar_files.flow5(rows, separator="; "),
+            aircraft_polar_files.flow5(rows, version="7.57"),
             *(
                 path.read_bytes()
                 for path in (
+                    aircraft_polar_files.FLOW5_SAMPLE,
                     aircraft_polar_files.FIXED_LIFT_SAMPLE,
                     aircraft_polar_files.VSPAERO_SAMPLE,
                 )
