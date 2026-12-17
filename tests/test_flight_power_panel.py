@@ -4,6 +4,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from dataclasses import replace
 from html import escape
 from pathlib import Path
 from unittest.mock import patch
@@ -14,7 +15,13 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea
 
-from aerostudio import endurance, flight_battery, flight_power, measured_flights
+from aerostudio import (
+    endurance,
+    flight_battery,
+    flight_power,
+    measured_flights,
+    measured_import,
+)
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.endurance import EnduranceCase
 from aerostudio.flight_power import Settings
@@ -746,6 +753,34 @@ class FlightPowerCardTests(unittest.TestCase):
         )
         self.assertIn("no roll signal", self.card.status.text())
 
+    def test_a_simulators_values_are_not_called_measured(self):
+        self.open_sample()
+        measured = [self.card.status.text(), self.card.summary.text(), *self.legend()]
+        self.assertTrue(all("simulated" not in text.lower() for text in measured), measured)
+        self.assertEqual(len(self.column("Measured (W)")), 4)
+        name = "ArduPilot's simulator (SIM messages in the log)"
+        log = measured_import.import_file(FLIGHT_SAMPLE)
+        log = replace(log, metadata=(*log.metadata, ("simulator", name)))
+        with patch("aerostudio.measured_import.import_file", return_value=log):
+            self.open_sample()
+        said, *warnings = self.card.status.text().splitlines()
+        self.assertIn("Simulated signals: True airspeed, Altitude, Battery voltage, ", said)
+        self.assertNotIn("easured", said)
+        self.assertIn(f"The log comes from {name}. ", warnings[0])
+        self.assertEqual(self.card.airspeed.currentText(), "True airspeed (simulated, true)")
+        first = self.card.summary.text().splitlines()[0]
+        self.assertTrue(
+            first.startswith("Predicted minus simulated at the entered drag area"), first
+        )
+        self.assertIn("% of the mean simulated power", first)
+        self.assertIn("Simulated, less the climb allowance, ± 1 standard deviation", self.legend())
+        self.assertEqual(len(self.column("Simulated (W)")), 4)
+        self.open_sample()  # a measured log again
+        self.assertEqual(
+            [self.card.status.text(), self.card.summary.text(), *self.legend()], measured
+        )
+        self.assertEqual(len(self.column("Measured (W)")), 4)
+
     def test_the_export_writes_the_csv_and_reports_a_failure(self):
         self.open_sample()
         card = self.card
@@ -868,7 +903,7 @@ class FlightPowerCardTests(unittest.TestCase):
             EnduranceCase(propeller=None, propeller_diameter_m=0.30),
         )
         self.assertIn(
-            "The measured motor speed gives no power. At 15.0 m/s the measured 2,000 rpm gives the propeller",
+            "The measured motor speed gives no power. At 15.0 m/s, 2,000 rpm gives the propeller",
             summary(refused),
         )
         outside = flight_power.check(

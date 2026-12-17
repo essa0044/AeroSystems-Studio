@@ -429,9 +429,9 @@ def read_log(dataset, airspeed=None) -> FlightLog:
     ]
     if others:
         warnings.append(
-            f"The log has a second battery or battery sensor ({', '.join(others)}). The measured power is "
+            f"The log has a second battery or battery sensor ({', '.join(others)}). The battery power is "
             f"{used['battery voltage'].name} x {used['battery current'].name} only. If the motor also drew "
-            f"from another battery, the measured power is too low."
+            f"from another battery, that power is too low."
         )
     rolls = [s for s in _plain(dataset) if s.name == "roll_deg"] or [
         s
@@ -947,7 +947,7 @@ def power_from_speed(case, airspeed_m_s, altitude_m, voltage_v, speed_rpm, avion
     ratio = airspeed_m_s / (n * diameter)
     if not knots[0] <= ratio <= knots[-1]:
         raise endurance.Refused(
-            f"At {airspeed_m_s:.1f} m/s the measured {speed_rpm:,.0f} rpm gives the propeller an "
+            f"At {airspeed_m_s:.1f} m/s, {speed_rpm:,.0f} rpm gives the propeller an "
             f"advance ratio of J {ratio:.2f}, outside its data's {knots[0]:.2f} to "
             f"{knots[-1]:.2f}. The data are not extrapolated.",
             outside=True,
@@ -1055,13 +1055,13 @@ def _fit(case, conditions, measured_w, avionics_power_w):
             ""
             if wanted is None
             else (
-                f" The measured power asks for about {wanted:.4f} m², where the chain has no "
+                f" The logged power asks for about {wanted:.4f} m², where the chain has no "
                 f"prediction."
             )
         )
         return None, (
             f"The fit stops at a drag area of {area:.4f} m² before it reaches its best value.{asked} "
-            f"{refusal} Check the measured voltage and current too."
+            f"{refusal} Check the log's voltage and current too."
         )
 
     area, measured = case.parasite_drag_area_m2, np.array(measured_w)

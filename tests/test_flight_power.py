@@ -354,7 +354,8 @@ class SignalTests(unittest.TestCase):
             "second battery or battery sensor (battery_voltage_v_instance_1, battery_current_a_instance_1)",
             warning,
         )
-        self.assertIn("measured power is battery_voltage_v x battery_current_a only", warning)
+        self.assertIn("battery power is battery_voltage_v x battery_current_a only", warning)
+        self.assertNotIn("measured", warning)  # a simulator's log has such a battery too
         self.assertEqual(warnings(0.0, 0.0), ())  # a monitor with nothing connected
 
     def test_a_simulators_log_is_not_called_measured(self):
@@ -1075,7 +1076,7 @@ class CheckTests(unittest.TestCase):
         )
         self.assertGreater(asked, 0.035)
         self.assertGreater(needed, held + 0.1)
-        self.assertIn("Check the measured voltage and current too.", stopped.fit_refusal)
+        self.assertIn("Check the log's voltage and current too.", stopped.fit_refusal)
 
     def power(self, case, speed, volts, area):
         try:

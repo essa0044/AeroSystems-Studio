@@ -1,6 +1,7 @@
 import csv
 import io
 import re
+import itertools
 import unittest
 from dataclasses import replace
 from math import cos, degrees, hypot, radians, sin, tan
@@ -575,13 +576,17 @@ class LogComparisonTests(unittest.TestCase):
         )
         self.assertEqual(rows[-1][LOG_COLUMNS.index("excluded_turn_count")], "51")
 
-    def compare_sample(self, before=(), after=(), line_3_across=397.0):
+    def compare_sample(self, before=(), after=(), moved=0.0, astray=None):
         """The sample compared with its plan, with more fixes before and after its own, one a second.
 
-        The added fixes are (across, along) points in m. The sample flies line 3 at 397 m across, 3 m right of it."""
+        The added fixes are (across, along) points in m. moved shifts the sample's own fixes across, in m, and astray
+        those of single lines: {where the sample flies the line, in m across: the shift}. It flies line 1 at 79.66 m,
+        line 3 at 397 m and line 4, the last, at 564.66 m, each 3 m right of its centre."""
         times, east, north, origin = log_positions(import_file(SAMPLE))
         across, along = plan_frame(MissionCase(), ANCHOR, origin, east, north)
-        across = np.where(np.abs(across - 397.0) < 1, line_3_across, across)
+        for place, shift in (astray or {}).items():
+            across = np.where(np.abs(across - place) < 1, across + shift, across)
+        across = across + moved
         points = [*before, *zip(across.tolist(), along.tolist()), *after]
         end = len(before) + times[-1] + 1
         seconds = [
@@ -627,7 +632,12 @@ class LogComparisonTests(unittest.TestCase):
         for name, before, after in (
             ("home beside line 3", [], legs(up, (474.0, 1700.0), (450.0, 40.0), (0.0, 0.0))),
             ("home across line 2", [], legs(up, (564.0, 1750.0), (0.0, 0.0))),
-            ("home all along line 3", [], legs(up, (462.0, 1700.0), (462.0, -900.0))),
+            ("home all along line 3", [], legs(up, (462.0, 1700.0), (462.0, -4000.0))),
+            (
+                "home touching line 3",
+                [],
+                legs(up, (749.0, 1100.0), (403.0, 500.0), (749.0, -100.0)),
+            ),
             ("out beside line 4", legs((640.0, -600.0), (640.0, 0.0), (200.0, -700.0), down), []),
             ("parked at the anchor", [*parked(0.0, 0.0), *legs((0.0, -700.0), down)], []),
             ("parked by line 1", [*parked(60.0, 100.0), *legs((60.0, -700.0), down)], []),
@@ -637,6 +647,339 @@ class LogComparisonTests(unittest.TestCase):
                 comparison = self.compare_sample(before, after)
                 self.assert_same_lines(comparison, plain)
                 self.assertTrue(np.array_equal(comparison.coverage.covered, plain.coverage.covered))
+                if name.startswith("parked"):  # its 600 fixes are in no pass, so not beside a line
+                    self.assertLess(comparison.total.excluded_unmatched, 60)
+
+    def test_a_long_way_straight_into_or_out_of_a_line_takes_nothing_from_it(self):
+        # 3 km straight from the take-off site into line 1, and home straight on from line 4. Each makes one straight
+        # run with its line and is longer than it, but only the part on the line tells which line was flown.
+        self.default_result = fly_mission(MissionCase())
+        plain = self.compare_sample()
+        for angle in (0, 20, 40, -20, -40):
+            with self.subTest(angle=angle):
+                away, back = 3000 * sin(radians(angle)), 3000 * cos(radians(angle))
+                out = legs((79.66 + away, -640.0 - back), (79.66, -640.0))
+                home = legs((564.66, 1630.0), (564.66 + away, 1630.0 + back))
+                self.assert_same_lines(self.compare_sample(out, home), plain)
+        # 3 km in the extension of line 5, farther than line 1 is long, and then over to line 1 before it starts.
+        out = legs((723.3, -4700.0), (723.3, -1700.0), (79.66, -640.0))
+        self.assert_same_lines(self.compare_sample(out), plain)
+
+    def compare_survey(self, detour=None, after=(), turned=0.0):
+        """The default plan flown 20 m right of every line's centre from 60 m before it to 60 m past it, compared
+        with the plan. detour(number, start, end) gives the points between a line's start and its end, after those
+        that follow the last line. turned turns the survey by that many degrees about the area's centre."""
+        plan = self.default_result.plan
+        low = -plan.capture_margin_m - plan.run_in_m - 60.0
+        high = low + plan.line_length_m + 120.0
+        points = []
+        for number, line in enumerate(plan.lines):
+            side = 1 if line.outbound else -1
+            start, end = ((line.across_m + 20.0 * side, along) for along in (low, high)[::side])
+            points += [start, *(detour(number, start, end) if detour else ()), end]
+        middle = np.array([plan.case.area_width_m, plan.case.area_length_m]) / 2
+        c, s = cos(radians(turned)), sin(radians(turned))
+        path = (np.array(legs(*points)) - middle) @ np.array([[c, -s], [s, c]]) + middle
+        path = np.vstack([path, *([legs(path[-1], *after)[1:]] if len(after) else [])])
+        log = position_log(range(len(path)), *path.T.tolist())
+        return compare_log(self.default_result, log, ANCHOR)
+
+    def test_a_way_home_across_the_line_before_does_not_make_the_way_back_part_of_the_survey(self):
+        # Each line is flown off its centre by its own share of the spacing. A battery change in the middle of one line
+        # flies straight home, across the plan's line before, and straight back to where it broke off: the way back
+        # belongs to no line.
+        result = fly_mission(MissionCase())
+        plan, middle = result.plan, result.plan.case.area_length_m / 2
+        reach = plan.run_in_m + 20.0
+
+        def line(index, low=-reach, high=plan.case.area_length_m + reach):
+            across = plan.lines[index].across_m + offsets[index] * plan.spacing_m
+            ends = [(across, low), (across, high)]
+            return ends if plan.lines[index].outbound else ends[::-1]
+
+        offsets = (0.05, 0.3, -0.2, 0.1, 0.35)
+        for home, broken in itertools.product(
+            ((-50.0, -300.0), (-300.0, -700.0)), range(len(plan.lines))
+        ):
+            with self.subTest(home=home, broken=broken + 1):
+                outbound = plan.lines[broken].outbound
+                points = [point for index in range(broken) for point in line(index)]
+                points += line(broken, high=middle) if outbound else line(broken, low=middle)
+                points.append(home)  # south of the area
+                points += (
+                    line(broken, low=middle - 50) if outbound else line(broken, high=middle + 50)
+                )
+                points += [
+                    point for index in range(broken + 1, len(plan.lines)) for point in line(index)
+                ]
+                fixes = legs(*points)
+                east, north = zip(*fixes)
+                comparison = compare_log(
+                    result, position_log(range(len(fixes)), east, north), ANCHOR
+                )
+                for index, line_plan in enumerate(plan.lines):
+                    item = next(i for i in comparison.lines if i.line_number == line_plan.number)
+                    self.assertAlmostEqual(
+                        item.logged_max_m, abs(offsets[index]) * plan.spacing_m, delta=0.5
+                    )
+
+    def test_a_survey_broken_off_within_a_line_and_taken_up_again_counts_as_flown(self):
+        # A battery change 500 m into the area. The way home leads straight on from the line, and the way out straight
+        # into it. Each makes one straight run with the part of the line that was flown, and only that part counts.
+        self.default_result = fly_mission(MissionCase())
+        whole = self.compare_survey()
+        self.assertEqual([item.logged_fixes for item in whole.lines], [92] * 5)
+        away = -2000.0  # beside no line
+        for broken in range(5):
+            for angle in (10, 40, -40):
+
+                def straight(start, end, length):
+                    """The point that far past the break, at the angle to the line."""
+                    way = 1 if end[1] > start[1] else -1
+                    along = 500.0 + way * length * cos(radians(angle))
+                    return start[0] + length * sin(radians(angle)), along
+
+                def flown_again(number, start, end):
+                    if number != broken:
+                        return ()
+                    home = straight(start, end, 2500)
+                    before = start[1] - (end[1] - start[1]) / 10
+                    return (
+                        (start[0], 500.0),
+                        home,
+                        (away, home[1]),
+                        (away, before),
+                        (start[0], before),
+                    )
+
+                def taken_up(number, start, end):
+                    if number != broken:
+                        return ()
+                    out = straight(start, end, -2500)
+                    return (start[0], 500.0), (away, 500.0), (away, out[1]), out, (start[0], 500.0)
+
+                number = self.default_result.plan.lines[broken].number
+                for name, detour, more in (
+                    ("flown again from its start", flown_again, 46),
+                    ("taken up where it was left", taken_up, 0),
+                ):
+                    with self.subTest(name, line=number, angle=angle):
+                        comparison = self.compare_survey(detour)
+                        self.assertEqual(comparison.coverage.coverage_percent, 100.0)
+                        for item in comparison.lines:
+                            count = 92 + (more if item.line_number == number else 0)
+                            self.assertAlmostEqual(item.logged_fixes, count, delta=1)
+                            self.assertAlmostEqual(item.logged_max_m, 20.0, places=6)
+                            self.assertAlmostEqual(item.logged_mean_m, 20.0, places=6)
+
+    def test_where_the_survey_is_broken_off_between_lines_only_a_way_into_the_run_in_stays(self):
+        # A battery change between two lines. The way home leaves one line in its run-out, and the way out meets the
+        # next one in its run-in. The first is no part of a line. The second stays: a run-in is there to reach the line.
+        self.default_result = fly_mission(MissionCase())
+        lines = self.default_result.plan.lines
+        for number in range(1, 5):
+
+            def detour(flown, start, end):
+                way = 1 if end[1] > start[1] else -1
+                if flown == number - 1:  # 340 m before the run-out's end
+                    bend = end[1] - way * 400
+                    home = (start[0] + 1250, bend + way * 2165)  # at 30°
+                    return (start[0], bend), home, (-2000.0, home[1])
+                if flown == number:
+                    meets = start[1] + way * 360
+                    out = (start[0] - 1250, meets - way * 2165)
+                    return (-2000.0, start[1]), (-2000.0, out[1]), out, (start[0], meets)
+                return ()
+
+            with self.subTest(line=lines[number].number):
+                comparison = self.compare_survey(detour)
+                for flown, line in enumerate(lines):
+                    item = comparison.lines[line.number - 1]
+                    # The way in crosses the last 300 m before the bend at 30°, so it is 46 m longer.
+                    more = {number - 1: -340, number: 46}.get(flown, 0) / 24.27
+                    self.assertAlmostEqual(item.logged_fixes, 92 + more, delta=1.5)
+                    if flown == number:
+                        self.assertGreater(item.logged_max_m, 100)
+                    else:
+                        self.assertAlmostEqual(item.logged_max_m, 20.0, places=6)
+
+    def test_an_early_turn_between_two_lines_counts_on_the_line(self):
+        # Each turn to the next line starts in the run-out, 240 m before its end. That is how the line was flown.
+        self.default_result = fly_mission(MissionCase())
+
+        def detour(number, start, end):
+            way = 1 if end[1] > start[1] else -1
+            return ((start[0], end[1] - way * 300), (start[0] + 170, end[1])) if number < 4 else ()
+
+        comparison = self.compare_survey(detour)
+        for line in self.default_result.plan.lines[:4]:
+            item = comparison.lines[line.number - 1]
+            self.assertAlmostEqual(item.logged_fixes, 92, delta=2)
+            self.assertGreater(item.logged_max_m, 100)
+
+    def test_an_attempt_broken_off_in_the_run_in_is_no_pass(self):
+        # The aircraft turns off 200 m before the area and flies the line again from its start.
+        self.default_result = fly_mission(MissionCase())
+        whole = self.compare_survey()
+
+        def detour(number, start, end):
+            off = start[1] + (360 if end[1] > start[1] else -360)
+            return (
+                ((start[0], off), (-2000.0, off), (-2000.0, start[1]), start) if number == 2 else ()
+            )
+
+        self.assert_same_lines(self.compare_survey(detour), whole)
+
+    def test_a_survey_at_an_angle_to_the_plan_keeps_its_errors(self):
+        # The line heading was typed in 3° wrong, so each line leads straight across the planned one. That is the
+        # survey's error, and a battery change or the way home must not hide it.
+        self.default_result = fly_mission(MissionCase())
+        whole = self.compare_survey(turned=3.0)
+        for item in whole.lines:
+            self.assertAlmostEqual(item.logged_fixes, 92, delta=1)
+            self.assertGreater(item.logged_max_m, 55)
+        for before in range(1, 5):
+            with self.subTest("battery change", before=before):
+
+                def detour(number, start, end):
+                    far = start[1] + (end[1] - start[1]) * 0.4
+                    away = ((-2000.0, start[1]), (-2000.0, far), (-2000.0, start[1]), start)
+                    return away if number == before else ()
+
+                self.assert_same_lines(self.compare_survey(detour, turned=3.0), whole)
+        beside = ((474.0, 1700.0), (450.0, 40.0), (0.0, 0.0))  # 74 m beside line 3
+        self.assert_same_lines(self.compare_survey(after=beside, turned=3.0), whole)
+        along = ((410.0, 1700.0), (410.0, -900.0))  # this near to line 3 it counts as another pass
+        both = self.compare_survey(after=along, turned=3.0)
+        self.assert_same_lines(both, whole, (1, 2, 4, 5))
+        self.assertAlmostEqual(both.lines[2].logged_fixes, 184, delta=1)
+        self.assertEqual(both.lines[2].logged_max_m, whole.lines[2].logged_max_m)
+
+    def test_a_perfect_log_of_weaving_lines_keeps_every_fix(self):
+        # In a wind that changes, a line weaves about its centre, here by up to 4 line spacings after a turn. No part of
+        # it is a way out or home.
+        case = MissionCase(
+            area_width_m=300.0,
+            area_length_m=600.0,
+            height_above_ground_m=100.0,
+            sidelap_percent=60.0,
+            airspeed_mps=20.0,
+            wind="Variable wind",
+        )
+        result = fly_mission(case)
+        comparison = compare_log(result, flown_log(result), ANCHOR)
+        for item in comparison.lines:
+            self.assertAlmostEqual(item.logged_max_m, item.simulated_max_m, places=6)
+            self.assertAlmostEqual(item.logged_time_s, item.simulated_time_s, places=6)
+
+    def test_a_way_out_that_leads_across_the_line_before_takes_nothing_from_it(self):
+        # After a battery change between two lines the way out leads to the next line's start. It runs the length of
+        # the line before, from one side of it to the other, and comes directly before the next line as that one did.
+        self.default_result = fly_mission(MissionCase())
+        whole = self.compare_survey()
+        lines, spacing = self.default_result.plan.lines, self.default_result.plan.spacing_m
+        for after in range(4):
+            for came, left in ((-0.7, 0.7), (0.6, -0.6), (0.0, 1.0)):
+                with self.subTest(line=lines[after].number, came=came, left=left):
+
+                    def detour(number, start, end):
+                        if number != after + 1:
+                            return ()
+                        across = lines[after].across_m
+                        out = (
+                            (across + came * spacing, end[1] * 1.4 - start[1] * 0.4),
+                            (across + left * spacing, start[1]),
+                        )
+                        return (
+                            (start[0] + 400, start[1]),
+                            (-2000.0, start[1]),
+                            (-2000.0, out[0][1]),
+                            *out,
+                            start,
+                        )
+
+                    self.assert_same_lines(self.compare_survey(detour), whole)
+
+    def test_the_survey_counts_where_a_way_out_or_home_runs_as_near_to_the_line(self):
+        # The whole survey lies 42 to 48 m beside its lines, over a quarter of the 161.7 m spacing, as after a wrong
+        # anchor. The way home must not take the place of a line's own pass: that would hide the survey's error.
+        self.default_result = fly_mission(MissionCase())
+        plain = self.compare_sample(moved=45.0)
+        self.assertEqual([item.logged_fixes for item in plain.lines], [92, 92, 87, 92, 92])
+        self.assertAlmostEqual(plain.lines[2].logged_max_m, 42.0, delta=0.01)
+        up, down = (609.66, 1700.0), (124.66, -700.0)
+
+        def out(across):  # northward, then back beside no line
+            back = ((1000.0, 1700.0), (1000.0, -700.0), down)
+            return legs((across, -900.0), (across, 1700.0), *back, step=10.0)
+
+        def home(across):  # northward too, after a way back beside no line
+            back = ((-1000.0, 1700.0), (-1000.0, -900.0))
+            return legs(up, *back, (across, -900.0), (across, 1700.0), step=10.0)
+
+        back = ((-1000.0, 600.0), (-1000.0, -700.0), down)
+        short = legs((122.0, 200.0), (122.0, 600.0), *back, step=10.0)
+        for name, before, after in (
+            ("home beside line 3", [], legs(up, (441.0, 1700.0), (441.0, -900.0), step=10.0)),
+            ("out beside line 4", out(606.0), []),
+            ("out beside line 1, which comes first", out(32.0), []),
+            ("a short run beside line 1, as far off as the survey", short, []),
+            ("home beside line 4, which comes last", [], home(517.0)),
+        ):
+            with self.subTest(name):
+                self.assert_same_lines(self.compare_sample(before, after, moved=45.0), plain)
+        # The same where only the first or the last line was flown that far off, and the way out or home beside it lies
+        # nearer to it. They come before and after the survey's own pass.
+        for name, place, shift, before, after in (
+            ("out beside line 1, flown 68 m off", 79.66, 65.0, out(125.0), []),
+            ("home beside line 4, flown 62 m off", 564.66, -65.0, [], home(517.0)),
+        ):
+            with self.subTest(name):
+                alone = self.compare_sample(astray={place: shift})
+                number = 1 if place < 100 else 4
+                self.assertGreater(alone.lines[number - 1].logged_max_m, 60)
+                self.assert_same_lines(
+                    self.compare_sample(before, after, astray={place: shift}), alone
+                )
+        # Within that quarter the way home counts as another pass, beside the survey's own and not instead of it.
+        nearer = legs(up, (420.0, 1700.0), (420.0, -900.0))
+        both = self.compare_sample(after=nearer, moved=45.0)
+        self.assert_same_lines(both, plain, (1, 2, 4, 5))
+        self.assertAlmostEqual(both.lines[2].logged_fixes, 87 + 92, delta=1)
+        self.assertAlmostEqual(both.lines[2].logged_max_m, plain.lines[2].logged_max_m, places=6)
+
+    def test_a_fast_log_counts_like_a_slow_one_whatever_its_noise(self):
+        # 1.5 m between fixes, 15 m/s at 10 Hz. Noise of 1 m, or coordinates rounded to 1.1 m, the fifth decimal of a
+        # degree, set single fixes back along the line. That is no turn, so every fix on a line still counts.
+        result = fly_mission(MissionCase())
+        plan = result.plan
+        low = -plan.capture_margin_m - plan.run_in_m
+        high = low + plan.line_length_m
+        one, two = plan.lines[:2]  # flown northward, then southward
+        path = legs(
+            (one.across_m, low - 50),
+            (one.across_m, high + 50),
+            (two.across_m, high + 50),
+            (two.across_m, low - 50),
+            step=1.5,
+        )
+        exact = np.array(path)
+        noisy = exact + np.random.default_rng(1).normal(0.0, 1.0, exact.shape)
+        for name, points, error in (
+            ("exact", exact, 0.0),
+            ("noise", noisy, 5.0),
+            ("rounded", np.round(exact / 1.113) * 1.113, 0.6),
+        ):
+            with self.subTest(name):
+                log = position_log(
+                    [0.1 * k for k in range(len(points))], *(points[:, i].tolist() for i in (0, 1))
+                )
+                comparison = compare_log(result, log, ANCHOR)
+                for line in (one, two):
+                    item = comparison.lines[line.number - 1]
+                    self.assertAlmostEqual(item.logged_fixes * 1.5, plan.line_length_m, delta=6)
+                    self.assertAlmostEqual(item.logged_time_s * 15, plan.line_length_m, delta=6)
+                    self.assertLessEqual(item.logged_max_m, error + 1e-6)
 
     def test_short_pieces_of_a_line_between_dropouts_count(self):
         # A fix every 0.2 s, with 2 s lost after every third: each piece is 9.7 m long, half of the shortest straight
@@ -676,24 +1019,83 @@ class LogComparisonTests(unittest.TestCase):
         def line_3_again(across):
             return legs((564.66, 1700.0), (across, 1700.0), (across, -700.0))
 
-        again = self.compare_sample(after=line_3_again(405.0))
-        self.assert_same_lines(again, plain, (1, 2, 4, 5))
-        self.assertAlmostEqual(again.lines[2].logged_fixes, 87 + 92, delta=1)
-        self.assertAlmostEqual(again.lines[2].logged_max_m, 5.0, places=6)
-        self.assertEqual(again.coverage.coverage_percent, 100.0)
-        # 60 m off, more than a quarter of the 161.7 m spacing, it does not: the nearer pass counts alone...
+        # Joined late, 700 m into the area from its start, it counts from there on.
+        late = legs((564.66, 1700.0), (564.66, 900.0), (405.0, 700.0), (405.0, -700.0))
+        for name, after, fixes, error in (
+            ("5 m off", line_3_again(405.0), 92, 5.0),
+            ("38 m off", line_3_again(438.0), 92, 38.0),
+            ("joined late", late, (700 + 615.47) / 24.27, 5.0),
+        ):
+            with self.subTest(name):
+                again = self.compare_sample(after=after)
+                self.assert_same_lines(again, plain, (1, 2, 4, 5))
+                self.assertAlmostEqual(again.lines[2].logged_fixes, 87 + fixes, delta=1)
+                self.assertAlmostEqual(again.lines[2].logged_max_m, error, places=6)
+                self.assertEqual(again.coverage.coverage_percent, 100.0)
+        # 60 m off, more than a quarter of the 161.7 m spacing, it does not: the survey's own pass counts alone.
         self.assert_same_lines(self.compare_sample(after=line_3_again(460.0)), plain)
-        # ... and so it does when the first pass was the one 60 m off.
-        astray = self.compare_sample(line_3_across=460.0)
+        # The survey's own pass counts wherever it was flown. A better one later does not hide its error.
+        astray = self.compare_sample(astray={397.0: 63.0})
         self.assertAlmostEqual(astray.lines[2].logged_max_m, 60.0, delta=0.01)
-        replaced = self.compare_sample(after=line_3_again(405.0), line_3_across=460.0)
-        self.assertAlmostEqual(replaced.lines[2].logged_fixes, 92, delta=1)
-        self.assertAlmostEqual(replaced.lines[2].logged_max_m, 5.0, places=6)
+        both = self.compare_sample(after=line_3_again(405.0), astray={397.0: 63.0})
+        self.assertAlmostEqual(both.lines[2].logged_fixes, 87 + 92, delta=1)
+        self.assertAlmostEqual(both.lines[2].logged_max_m, 60.0, delta=0.01)
         # The dropout cuts line 3 in two. Both pieces count, however far off, and a way home nearer to the line's
         # centre takes neither away: it runs beside a part of the line only.
         self.assertEqual(astray.lines[2].logged_fixes, 87)
         home = legs((564.66, 1700.0), (350.0, 1700.0), (350.0, 40.0), (0.0, 0.0))
-        self.assert_same_lines(self.compare_sample(after=home, line_3_across=460.0), astray)
+        self.assert_same_lines(self.compare_sample(after=home, astray={397.0: 63.0}), astray)
+
+    def test_a_pass_far_off_counts_where_its_line_was_not_flown_otherwise(self):
+        result = fly_mission(MissionCase())
+        low, high = -600.0, 1600.0
+        one, two, three = (line.across_m for line in result.plan.lines[:3])  # north, south, north
+        away = one - 400.0  # back here, beside no line
+
+        def compare(*points):
+            path = legs(*points)
+            log = position_log(range(len(path)), *([float(p[i]) for p in path] for i in (0, 1)))
+            return compare_log(result, log, ANCHOR)
+
+        def line_1(comparison):
+            return comparison.lines[0].logged_fixes * 24.27, comparison.lines[0].logged_max_m
+
+        # Two halves of line 1, both 60 m off, with a way back between them and 200 m flown twice.
+        half = ((one + 60, low), (one + 60, 500.0), (away, 500.0), (away, 300.0))
+        length, error = line_1(compare(*half, (one + 60, 300.0), (one + 60, high)))
+        self.assertAlmostEqual(length, 1100 + 1300, delta=60)
+        self.assertAlmostEqual(error, 60.0, places=6)
+        # The second run covers 900 m of the first again, most of its own 1,000 m, so it does not count.
+        half = (*half[:3], (away, -400.0))
+        length, _ = line_1(compare(*half, (one + 60, -400.0), (one + 60, 600.0)))
+        self.assertAlmostEqual(length, 1100, delta=40)
+        # An attempt 60 m off that is flown again at once, 5 m off, does not count either.
+        number = result.plan.lines[1].number - 1
+        twice = (
+            (one, low), (one, high), (two + 60, high), (two + 60, low), (away, low), (away, high),
+            (two + 5, high), (two + 5, low),
+        )  # fmt: skip
+        again = compare(*twice, (three, low), (three, high))
+        self.assertAlmostEqual(again.lines[number].logged_fixes * 24.27, high - low, delta=40)
+        self.assertAlmostEqual(again.lines[number].logged_max_m, 5.0, places=6)
+        # Where no line follows, the second pass may as well be the way home. Both count, so no error is hidden.
+        again = compare(*twice)
+        self.assertAlmostEqual(again.lines[number].logged_fixes * 24.27, 2 * (high - low), delta=80)
+        self.assertAlmostEqual(again.lines[number].logged_max_m, 60.0, places=6)
+        # Nor does it when most of the line is flown before line 1, against the plan's order.
+        again = compare(
+            (two + 60, high), (two + 60, 100.0), (away, 100.0), (away, high), (two + 5, high),
+            (two + 5, 100.0), (away, 100.0), (away, low), (one, low), (one, high),
+        )  # fmt: skip
+        self.assertAlmostEqual(again.lines[number].logged_fixes * 24.27, high - 100.0, delta=40)
+        self.assertAlmostEqual(again.lines[number].logged_max_m, 5.0, places=6)
+        # A way home 97 m beside a line that was never flown is no pass of it, though it comes within 81 m, half of the
+        # line spacing, for 200 m.
+        once = compare(
+            (one, low), (one, high), (3000.0, high), (3000.0, low), (three + 97, low), (three + 97, 300.0),
+            (three + 70, 350.0), (three + 70, 500.0), (three + 97, 550.0), (three + 97, high),
+        )  # fmt: skip
+        self.assertEqual(once.lines[result.plan.lines[2].number - 1].logged_fixes, 0)
 
     def test_refusals(self):
         result = fly_mission(CASE)
@@ -717,7 +1119,11 @@ class LogComparisonTests(unittest.TestCase):
         self.assertEqual(compare_log(result, on_line, ANCHOR).on_lines, 40)
         # Flown against its planned direction, the same run matches no line: no line flown that way lies within s/2.
         against = position_log(times, [line.across_m] * 40, along_line[::-1])
-        with self.assertRaisesRegex(ValueError, "too short to assess: 0 of its 40 fixes"):
+        with self.assertRaisesRegex(
+            ValueError,
+            r"too short to assess: 0 of its 40 fixes lie on the planned lines \(on a straight run of at least "
+            "20 m flown the line's way",
+        ):
             compare_log(result, against, ANCHOR)
         far = offset_point(ANCHOR, -5000.0, 0.0)
         with self.assertRaisesRegex(

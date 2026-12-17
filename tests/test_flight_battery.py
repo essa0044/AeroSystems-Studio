@@ -325,7 +325,7 @@ class TraceTests(unittest.TestCase):
         self.assertGreater(fb.trace_of(flown).duration_s, 600)
         with self.assertRaisesRegex(
             ValueError,
-            r"^It comes from PX4's simulator \(hardware PX4_SITL\), whose battery is a model\.$",
+            r"^It comes from PX4's simulator \(hardware PX4_SITL\), so no battery was measured in flight\.$",
         ):
             fb.trace_of(replace(flown, simulator="PX4's simulator (hardware PX4_SITL)"))
 

@@ -496,11 +496,12 @@ def _px4_version(release):
 def _px4_simulator(hardware, hitl):
     """What simulated a PX4 log's flight, from its hardware name (ver_hw) and its parameter SYS_HITL, or None.
 
-    PX4's simulator on a computer names its board PX4_SITL. On an autopilot, SYS_HITL 1 and 2 simulate the sensors (PX4
-    v1.15.4: src/modules/logger/logger.cpp:2052, src/lib/systemlib/system_params.c:65-84)."""
+    PX4's simulator on a computer names its board PX4_SITL. On an autopilot, any SYS_HITL but 0 is a simulation. With -1,
+    external HITL, the value is the only sign of it: PX4 keeps it "for log analysis" (PX4 v1.15.4:
+    src/modules/logger/logger.cpp:2052, src/lib/systemlib/system_params.c:65-84)."""
     if isinstance(hardware, str) and "SITL" in hardware.upper():
         return f"PX4's simulator (hardware {hardware})"
-    return f"PX4 with simulated sensors (SYS_HITL {hitl})" if hitl in (1, 2) else None
+    return f"PX4 in a simulation (SYS_HITL {hitl})" if hitl else None
 
 
 class _Series:
@@ -796,7 +797,10 @@ class _Ulog(_Log):
             self.layouts.clear()
         elif letter in ("I", "P"):
             type_text, key, value = self._key(pos, letter, payload, 0)
-            (self.info if letter == "I" else self.parameters)[key] = _ulog_value(type_text, value)
+            if letter == "I":
+                self.info[key] = _ulog_value(type_text, value)
+            else:  # the value at the log's start: those read here, such as SYS_HITL, change at the next start only
+                self.parameters.setdefault(key, _ulog_value(type_text, value))
         elif letter in ("M", "Q"):
             self._key(pos, letter, payload, 1)
             if letter == "M":

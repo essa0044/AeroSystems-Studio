@@ -48,9 +48,9 @@ Flight logs. compare_log() sets a log's measured position fixes beside the plan 
 flight. The anchor is the latitude and longitude of the plan's origin: the area's start-left corner
 (across 0, along 0), which is the south-west corner for lines heading 000 deg true. Each fix's east
 and north from the log's origin are moved by measured_import.east_north() from the anchor to that
-origin, then turned by the line heading into across and along. The log's straight runs go to the
-nearest planned lines flown their way, and a line keeps its runs' fixes between its run-in start and
-run-out end. A way out or home beside a line that was flown belongs to none (_match_lines). Per line
+origin, then turned by the line heading into across and along. Each straight run of the log goes to the
+planned line flown its way that it lies beside, and a line keeps its runs' fixes between its run-in
+start and run-out end. A way out or home belongs to no line that was flown (_match_lines). Per line
 the logged maximum, RMS and mean cross-track error (right of the planned direction positive) and the
 time between consecutive fixes on the line stand beside the simulated line's. Coverage sweeps the
 plan's footprint along the fixes on each line, between the capture margins, square to the logged
@@ -861,6 +861,9 @@ LOG_MIN_FIXES = 10  # fixes on the planned lines needed to assess a log
 LOG_DROPOUT_FACTOR = (
     3.0  # an interval over 3 x the median between fixes is a dropout: no swath across it
 )
+LOG_COURSE_S = (
+    0.9  # a fix's course is taken over this long either way: one fix at 1 Hz, about ten at 10 Hz
+)
 LOG_STRAIGHT_DEG = (
     45.0  # a course within this of the line axis is straight; a run matches lines flown its way
 )
@@ -870,6 +873,8 @@ LOG_MIN_RUN_M = (
 LOG_REPEAT_SPACINGS = (
     0.25  # every pass this near a line's centre, in line spacings, counts on it: see _match_lines
 )
+LOG_BEND_SPACINGS = 0.1  # a way joins or leaves a line at a bend this far out, in line spacings,
+LOG_WAY_SLOPE = 0.1  # and at over this slope, about 6°: see _before_way
 LOG_EDGE_TOLERANCE_M = (
     0.1  # this close past a line's run-in start or run-out end still counts: see _within_line
 )
@@ -1017,21 +1022,22 @@ def _within_line(plan, along):
     return (along >= -reach) & (along <= plan.case.area_length_m + reach)
 
 
-def _straight_runs(across, along, dropout):
+def _straight_runs(times, across, along, dropout):
     """A log's straight runs as (first, end, way): fixes first to end - 1, flown along the line heading (way 1) or
     against it (way -1).
 
-    A fix's course runs from the fix before it to the fix after it, never across a dropout. Consecutive fixes that
-    move the same way along the lines, with no dropout between them, make one stretch: a turn of 90° or more reverses
-    the course's along part and so ends it. A stretch's run goes from its first to its last fix whose course lies
-    within LOG_STRAIGHT_DEG of the line axis, so a steep intercept inside it stays on it. Fixes outside every run are
-    in a turn."""
+    A fix's course runs from the last fix at least LOG_COURSE_S before it to the first one as long after it, never
+    across a dropout. So noise or rounding that sets single fixes of a fast log back does not turn it. Consecutive
+    fixes that move the same way along the lines, with no dropout between them, make one stretch: a turn of 90° or more
+    reverses the course's along part and so ends it. A stretch's run goes from its first to its last fix whose course
+    lies within LOG_STRAIGHT_DEG of the line axis, so a steep intercept inside it stays on it. Fixes outside every run
+    are in a turn."""
     count = len(across)
-    index = np.arange(count)
     piece = np.concatenate([[0], np.cumsum(dropout)])
-    before, after = np.maximum(index - 1, 0), np.minimum(index + 1, count - 1)
-    before = np.where(piece[before] == piece, before, index)
-    after = np.where(piece[after] == piece, after, index)
+    before = np.searchsorted(times, times - LOG_COURSE_S, "right") - 1
+    after = np.searchsorted(times, times + LOG_COURSE_S)
+    before = np.maximum(before, np.searchsorted(piece, piece))  # the first fix after a dropout
+    after = np.minimum(after, np.searchsorted(piece, piece, "right") - 1)  # the last one before
     dc, du = across[after] - across[before], along[after] - along[before]
     way = np.sign(du).astype(
         int
@@ -1047,50 +1053,226 @@ def _straight_runs(across, along, dropout):
     return runs
 
 
-def _match_lines(plan, across, along, dropout):
-    """The line each fix of a log belongs to, as its index in the flight order: NO_LINE on a straight run beside no
-    line, IN_TURN in a turn or parked.
+def _survey_passes(lines, weights, count):
+    """Which passes of a log are the survey itself, given the line and the weight of each pass as flown.
 
-    A run goes to the line flown its way whose centre is nearest the run's median across, within half the line
-    spacing. Runs on one line with only a dropout between them are one pass of it. A pass that moves less than
-    LOG_MIN_RUN_M along the lines is none: a parked aircraft's fixes wander to and fro. One whose median distance from
-    its line is within LOG_REPEAT_SPACINGS counts, every time the line is flown. One farther off counts, the longest
-    first, unless more than half of its fixes lie beside another pass of the line: then it is the way out or home, or
-    a worse attempt, beside a line that was flown."""
-    centres = np.array([line.across_m for line in plan.lines])
-    ways = np.array([1 if line.outbound else -1 for line in plan.lines])
+    They are the series that takes the most of the plan's count lines, each once and in the plan's order, with the
+    fewest breaks, where other passes lie between two of them. The survey's own passes follow each other directly. A
+    way out beside the first line or a way home beside the last has the survey's pass of that line in between, so it
+    takes no line's place, however near to the line it runs. Of series that are equal in both, the heaviest is taken."""
+    nothing = (0, 0, 0.0), ()  # the lines taken, minus the breaks, the weight; the passes
+    best = [nothing] * (count + 1)  # for each line, the best series on the lines before it
+    ended = nothing  # the best series that ends with the pass before
+    for number, (line, weight) in enumerate(zip(lines, weights)):
+        ways = []
+        for (taken, breaks, total), series in (best[line], ended):
+            if not series or lines[series[-1]] < line:
+                breaks -= bool(series) and series[-1] != number - 1
+                ways.append(((taken + 1, breaks, total + weight), (*series, number)))
+        ended = max(ways)
+        best[line + 1 :] = [max(item, ended) for item in best[line + 1 :]]
+    return best[-1][1]
+
+
+def _before_way(path):
+    """How many fixes of a path flown on a line come before a straight way leads off from it: all where none does.
+
+    path holds each fix's offset from the line's centre and its along, both in line spacings. The way starts at the
+    last bend: the fix over LOG_BEND_SPACINGS from the straight line between the bend before it and the path's end.
+    It leaves the line at a slope over LOG_WAY_SLOPE, so a slow drift, or a survey beside a wrong anchor, is no way."""
+    bend = 0
+    while True:
+        across, along = (path[bend:] - path[bend]).T
+        chord = max(hypot(across[-1], along[-1]), 1e-9)
+        away = np.abs(across * along[-1] - along * across[-1]) / chord
+        if away.max() <= LOG_BEND_SPACINGS:
+            break
+        bend += int(away.argmax())
+    off = abs(path[-1, 0]) - abs(path[bend, 0])
+    steep = off > LOG_WAY_SLOPE * abs(path[-1, 1] - path[bend, 1])
+    return bend + 1 if bend and steep and off > LOG_BEND_SPACINGS else len(path)
+
+
+def _flown_on_line(path, begun, goes_on, area):
+    """Which fixes of a pass were flown on its line, as a slice: a straight way out of the line or into it is left out.
+
+    path is as for _before_way(), with along on the line's way, and area holds the along of the area's two edges on
+    that way. Nothing is left out at the start of a pass that has begun as planned, after the line before, because its
+    turn may end late, nor at the end of one that goes_on as planned. A way into the line that ends before the area
+    stays too, like the run-in of any other line."""
+    near = np.flatnonzero(np.abs(path[:, 0]) <= 0.5)
+    came, left = int(near[0]), int(near[-1])
+    start, stop = 0, len(path)
+    if not goes_on:
+        ahead = path[came : left + 2]
+        count = _before_way(ahead)
+        if count < len(ahead) and (left + 1 < len(path) or path[came + count - 1, 1] < area[1]):
+            stop = came + count
+    if not begun:
+        back = path[max(came - 1, 0) : stop][::-1]
+        count = _before_way(back)
+        if count < len(back) and path[stop - count, 1] > area[0]:
+            start = stop - count
+    return slice(start, stop)
+
+
+def _leads_across(offset):
+    """Whether a run, by its fixes' offset from a line's centre in line spacings, leads straight across the line
+    instead of along it: from the first fifth of its fixes to the last the median offset changes steadily, by over
+    half a spacing."""
+    if len(offset) < 5:
+        return False
+    medians = [np.median(fifth) for fifth in np.array_split(offset, 5)]
+    steady = np.linspace(medians[0], medians[-1], 5)
+    return abs(medians[-1] - medians[0]) > 0.5 and (
+        np.abs(medians - steady).max() <= LOG_BEND_SPACINGS
+    )
+
+
+def _line_passes(plan, times, across, along, dropout):
+    """Every fix's owner as its own straight run tells it, and the passes of lines, each as its line and its fixes.
+
+    A run goes to the line flown its way that has the most of its fixes beside it: within half a spacing of its
+    centre, and between the lines' ends, because the ways out and home are straight too. Runs on one line with only a
+    dropout between them are one pass of it. A pass that moves less than LOG_MIN_RUN_M along the lines is none: the
+    fixes of a parked aircraft wander."""
     owner = np.full(len(along), IN_TURN)
-    passes = []  # [line, first fix, end]
-    for first, end, way in _straight_runs(across, along, dropout):
-        distance = np.where(ways == way, np.abs(centres - np.median(across[first:end])), np.inf)
-        line = int(distance.argmin()) if distance.min() <= plan.spacing_m / 2 else NO_LINE
+    inside = _within_line(plan, along)
+    runs = []  # [line, first fix, end]
+    for first, end, way in _straight_runs(times, across, along, dropout):
+        within = across[first:end][inside[first:end]]
+        beside = [
+            np.count_nonzero(np.abs(within - line.across_m) <= plan.spacing_m / 2)
+            if line.outbound == (way > 0)
+            else 0
+            for line in plan.lines
+        ]
+        line = int(np.argmax(beside)) if any(beside) else NO_LINE
         owner[first:end] = line
-        if passes and passes[-1][0] == line and dropout[passes[-1][2] - 1 : first].any():
-            passes[-1][2] = end
+        if runs and runs[-1][0] == line and dropout[runs[-1][2] - 1 : first].any():
+            runs[-1][2] = end
         else:
-            passes.append([line, first, end])
-    flown = [[] for _ in plan.lines]  # the stretches of each line that its passes cover
-    far = []  # the passes far from their line: its index, their fixes and those fixes' along on it
-    for line, first, end in passes:
+            runs.append([line, first, end])
+    passes = []
+    for line, first, end in runs:
         fixes = first + np.flatnonzero(owner[first:end] == line)
         if np.ptp(along[fixes]) < LOG_MIN_RUN_M:
             owner[fixes] = IN_TURN
-            continue
-        beside = along[fixes][_within_line(plan, along[fixes])]
-        if line == NO_LINE or not len(beside):
-            continue
-        away = np.median(np.abs(across[fixes] - centres[line]))
-        if away <= LOG_REPEAT_SPACINGS * plan.spacing_m:
-            flown[line].append((beside.min(), beside.max()))
-        else:
-            far.append((line, fixes, beside))
-    for line, fixes, beside in sorted(far, key=lambda item: -np.ptp(item[2])):
-        again = np.any([(low <= beside) & (beside <= high) for low, high in flown[line]], axis=0)
-        if 2 * np.count_nonzero(again) > len(beside):
+        elif line != NO_LINE:
+            passes.append((line, fixes))
+    return owner, passes
+
+
+def _follows_plan(plan, times, passes):
+    """Whether each pass, and one after the last, comes after the pass before it as planned: on the plan's next line,
+    and within the time that two circles at the plan's radius and twice the way across to that line take."""
+    follows = [False] * (len(passes) + 1)
+    for number in range(1, len(passes)):
+        (line, fixes), (next_line, next_fixes) = passes[number - 1 : number + 1]
+        if next_line == line + 1:
+            turn = plan.turns[line]
+            pause_m = plan.case.airspeed_mps * (times[next_fixes[0]] - times[fixes[-1]])
+            follows[number] = pause_m <= 2 * (2 * pi * turn.radius_m + turn.span_m)
+    return follows
+
+
+def _match_lines(plan, times, across, along, dropout):
+    """The line each fix of a log belongs to, as its index in the flight order: NO_LINE on a straight run beside no
+    line, IN_TURN in a turn or parked.
+
+    The passes of lines (_line_passes) are judged (_judge_passes) until each follows only passes of their lines. A
+    way home that crosses the plan's line before is no pass of it, so the way back after it was not flown as planned.
+    A worse attempt at a line that does not count is still a pass of it."""
+    owner, passes = _line_passes(plan, times, across, along, dropout)
+    while True:
+        judged, refused = _judge_passes(plan, times, owner.copy(), passes, across, along)
+        if not refused:
+            return judged
+        for number in refused:
+            owner[passes[number][1]] = NO_LINE
+        passes = [item for number, item in enumerate(passes) if number not in refused]
+
+
+def _judge_passes(plan, times, owner, passes, across, along):
+    """Which fixes of the passes count on their lines, marked in owner as for _match_lines(), and which passes are none
+    of their lines: the numbers of those that are too short, lie off the line or lead across it.
+
+    A pass that follows the plan's line before, and is followed by the next one, was flown as planned.
+    It counts as it is: a turn may end late, and wind may carry the aircraft off its line. Elsewhere the survey was
+    broken off or taken up again, or the pass is a way out or home. There a straight way into or out of the line is
+    left out (_flown_on_line). And a pass that leads straight across its line (_leads_across) does not count, unless
+    it lies beside the line all over the area and its capture margins, and no other pass flies along that line: then
+    the survey itself may lie at an angle to the plan. The median offset of every pass must lie within half a spacing, and it must move LOG_MIN_RUN_M along
+    the line within the area: one that circles near a line's end flies no line.
+
+    The survey's own pass of each line counts, however far off it was flown: hiding it would hide the error. So does
+    every other pass with three quarters of its fixes within LOG_REPEAT_SPACINGS of its line, because lines are flown
+    again. One farther off counts only if at most half of its fixes lie beside a pass of the line that counts already.
+    Otherwise it is the way out or home, or a worse attempt."""
+    follows = _follows_plan(plan, times, passes)
+    inside = _within_line(plan, along)
+    edges = np.array([-plan.capture_margin_m, plan.case.area_length_m + plan.capture_margin_m])
+    found = []  # each pass: its line and fixes, the along and the offset of those flown on it,
+    crosses = []  # whether it leads straight across the line,
+    numbers = []  # and its number
+    refused = []
+    for number, (line, fixes) in enumerate(passes):
+        within = fixes[inside[fixes]]
+        way = 1 if plan.lines[line].outbound else -1
+        offset = (across[within] - plan.lines[line].across_m) / plan.spacing_m
+        path = np.column_stack((offset, way * along[within] / plan.spacing_m))
+        area = np.sort(way * edges) / plan.spacing_m
+        begun, goes_on = follows[number : number + 2]
+        part = _flown_on_line(path, begun, goes_on, area)
+        as_planned = (begun or number == line == 0) and (
+            goes_on or (number == len(passes) - 1 and line == len(plan.lines) - 1)
+        )
+        leads = not as_planned and _leads_across(offset)
+        beside = path[np.abs(offset) <= 0.5, 1]
+        covered = along[within[part]]
+        over = covered[(covered >= edges[0]) & (covered <= edges[1])]
+        if (
+            len(over) == 0
+            or np.ptp(over) < LOG_MIN_RUN_M
+            or abs(np.median(offset[part])) > 0.5
+            or (leads and (beside[0] > area[0] or beside[-1] < area[1]))
+        ):
             owner[fixes] = NO_LINE
-        else:
-            flown[line].append((beside.min(), beside.max()))
-    return owner
+            refused.append(number)
+            continue
+        if part.start:
+            owner[fixes[fixes < within[part.start]]] = NO_LINE
+        if part.stop < len(within):
+            owner[fixes[fixes >= within[part.stop]]] = NO_LINE
+        found.append((line, fixes, covered, offset[part]))
+        crosses.append(leads)
+        numbers.append(number)
+    flown = {line for (line, *_), leads in zip(found, crosses) if not leads}
+    for (line, fixes, *_), leads, number in zip(found, crosses, numbers):
+        if leads and line in flown:
+            owner[fixes] = NO_LINE
+            refused.append(number)
+    found = [item for item, leads in zip(found, crosses) if not (leads and item[0] in flown)]
+    # Of two passes of a line that fit as well, the longer one and the one that lies beside its line as most passes do
+    # weighs more: a wrong anchor moves the whole survey alike.
+    offsets = np.array([np.median(offset) for *_, offset in found])
+    lengths = np.array([np.ptp(covered) for _, _, covered, _ in found])
+    weights = lengths * (1 - np.abs(offsets - np.median(offsets))) if found else ()
+    survey = _survey_passes([line for line, *_ in found], weights, len(plan.lines))
+    far = [np.percentile(np.abs(offset), 75) > LOG_REPEAT_SPACINGS for *_, offset in found]
+    flown = [[] for _ in plan.lines]  # the stretches of each line that its passes cover
+    # The survey's own passes first, then the near ones, then those far off.
+    for number in sorted(range(len(found)), key=lambda k: (k not in survey, far[k])):
+        line, fixes, covered, _ = found[number]
+        if far[number]:
+            again = np.any(
+                [(low <= covered) & (covered <= high) for low, high in flown[line]], axis=0
+            )
+            if 2 * np.count_nonzero(again) > len(covered):
+                owner[fixes] = NO_LINE
+                continue
+        flown[line].append((covered.min(), covered.max()))
+    return owner, refused
 
 
 def _log_swaths(plan, across, along, line_of, sweep):
@@ -1148,10 +1330,10 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
     """Compare a flight log's measured position fixes with the planned lines and the simulated flight.
 
     Fixes go to lines by flight sequence, not by position alone. The log splits into straight runs at its turns
-    (_straight_runs), and each run goes to the nearest line flown its way or to none (_match_lines). A line keeps its
-    runs' fixes between its run-in start and run-out end, and its simulated columns use the same window
-    (_within_line), so a perfect log of the simulated flight gives the simulated numbers. Each line counts the fixes
-    it left out, and why.
+    (_straight_runs), and each run goes to the line flown its way that has most of its fixes beside it, or to none
+    (_match_lines). A line keeps its runs' fixes between its run-in start and run-out end, and its simulated columns
+    use the same window (_within_line). So a perfect log of the simulated flight gives the simulated numbers of every
+    line that was flown within about half a spacing of its centre. Each line counts the fixes it left out, and why.
 
     anchor: the plan's origin as (latitude, longitude) in degrees; None takes the log's origin."""
     plan, case = result.plan, result.plan.case
@@ -1175,14 +1357,15 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
     dropout = dt > LOG_DROPOUT_FACTOR * (float(np.median(positive)) if len(positive) else 0.0)
     centres = np.array([line.across_m for line in plan.lines])
     ways = np.array([1 if line.outbound else -1 for line in plan.lines])
-    owner = _match_lines(plan, across, along, dropout)
+    owner = _match_lines(plan, times, across, along, dropout)
     inside = _within_line(plan, along)
     line_of = np.where(inside, owner, NO_LINE)
     count = int((line_of >= 0).sum())
     if count < LOG_MIN_FIXES:
         raise ValueError(
             f"{name} is too short to assess: {count} of its {len(times)} fixes lie on the planned "
-            "lines (on a straight run flown the line's way, between its run-in start and run-out end), "
+            f"lines (on a straight run of at least {LOG_MIN_RUN_M:.0f} m flown the line's way, between its "
+            "run-in start and run-out end), "
             f"and Studio needs at least {LOG_MIN_FIXES}."
         )
     # A turn's fixes count against the line it leads to, as in the legs; fixes after the last line, against it.

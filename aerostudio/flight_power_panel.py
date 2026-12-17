@@ -156,11 +156,16 @@ def _breakable(text):
     return re.sub(r"\S{40}(?=\S)", "\\g<0>\u200b", text)
 
 
+def _origin(log):
+    """What the log's power is, in a word: simulated when a simulator wrote the log, otherwise measured."""
+    return "simulated" if log.simulator else "measured"
+
+
 def provenance(log):
-    """The log, the start of its SHA-256 and the signals used, by kind."""
+    """The log, the start of its SHA-256 and the signals used, by kind. All of a simulator's signals are simulated."""
     kinds = {}
     for _, name, kind in log.signals:
-        kinds.setdefault(kind, []).append(name)
+        kinds.setdefault("simulated" if log.simulator else kind, []).append(name)
     signals = " ".join(
         f"{kind.capitalize()} signals: {', '.join(names)}." for kind, names in kinds.items()
     )
@@ -168,16 +173,17 @@ def provenance(log):
 
 
 def speed_summary(result):
-    """What the measured motor speed says, in a list of one line, or no line without one."""
+    """What the logged motor speed says, in a list of one line, or no line without one."""
+    origin = _origin(result.log)
     points = [point for point in result.points if point.speed_power_w is not None]
     if not points:
         refusal = next((point.speed_refusal for point in result.points if point.speed_refusal), "")
-        return [f"The measured motor speed gives no power. {refusal}"] if refusal else []
+        return [f"The {origin} motor speed gives no power. {refusal}"] if refusal else []
     percent = (
         100 * result.speed_bias_w / (sum(point.measured_power_w for point in points) / len(points))
     )
     line = (
-        f"From the measured motor speed, without the drag model: bias {_signed(result.speed_bias_w)} W "
+        f"From the {origin} motor speed, without the drag model: bias {_signed(result.speed_bias_w)} W "
         f"({_signed(percent, 1)} %) and RMSE {result.speed_rmse_w:.2f} W, n = {len(points)} "
         f"airspeed{'s' * (len(points) != 1)}."
     )
@@ -246,7 +252,7 @@ def summary(result, published=False):
     """The errors, the fitted drag area and the withheld errors of a comparison, one line each. published says that
     the aircraft is a measured flight's own, not the one entered in the chain above."""
     entered = result.case.parasite_drag_area_m2
-    which = "published" if published else "entered"
+    which, origin = "published" if published else "entered", _origin(result.log)
     against = (
         f", in addition to the {which} drag coefficients"
         if result.case.aircraft_polar and not entered
@@ -264,8 +270,8 @@ def summary(result, published=False):
     ]
     percent = 100 / (sum(predicted) / len(predicted))
     lines = [
-        f"Predicted minus measured at the {which} drag area: bias {_signed(result.bias_w)} W "
-        f"({_signed(result.bias_w * percent, 1)} % of the mean measured power) and RMSE {result.rmse_w:.2f} W "
+        f"Predicted minus {origin} at the {which} drag area: bias {_signed(result.bias_w)} W "
+        f"({_signed(result.bias_w * percent, 1)} % of the mean {origin} power) and RMSE {result.rmse_w:.2f} W "
         f"({result.rmse_w * percent:.1f} %), n = {result.count} airspeed{'s' * (result.count != 1)}.",
         *speed_summary(result),
     ]
@@ -309,7 +315,7 @@ class PowerChart(QWidget):
         self.setMinimumSize(250, 280)
         self.setToolTip(CHART_TIP)
         self.setAccessibleName(
-            "Battery power against true airspeed, measured in flight and predicted by the chain"
+            "Battery power against true airspeed, in the flight and as the chain predicts it"
         )
 
     def sizeHint(self):
@@ -368,18 +374,19 @@ class PowerChart(QWidget):
                 ("dash", f"Chain, fitted drag area {self.result.fitted_drag_area_m2:.4f} m²")
             )
         refusals = {refused for *_, refused in self.marks()}
+        origin = _origin(self.result.log)
         if False in refusals:
             entries.append(
                 (
                     "point",
-                    "Measured, less the climb allowance"
+                    f"{origin.capitalize()}, less the climb allowance"
                     + ", ± 1 standard deviation" * self._bars(),
                 )
             )
         if True in refusals:
-            entries.append(("hollow", "Measured, refused by the chain"))
+            entries.append(("hollow", f"{origin.capitalize()}, refused by the chain"))
         if self.speed_marks():
-            entries.append(("diamond", "Chain, from the measured motor speed"))
+            entries.append(("diamond", f"Chain, from the {origin} motor speed"))
         rows, left = [[]], 0
         for kind, text in entries:
             needed = 30 + metrics.horizontalAdvance(text) + 4
@@ -617,7 +624,9 @@ class FlightPowerCard(QWidget):
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setWordWrap(False)
-        self.table.setAccessibleName("Measured and predicted battery power at each airspeed")
+        self.table.setAccessibleName(
+            "Battery power at each airspeed, in the flight and as the chain predicts it"
+        )
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Stretch)
         for column in range(
@@ -753,7 +762,7 @@ class FlightPowerCard(QWidget):
             with QSignalBlocker(self.airspeed):
                 self.airspeed.clear()
                 for choice in flight_power.airspeed_choices(dataset) if dataset else ():
-                    kind = "autopilot estimate" if choice.kind == "estimated" else choice.kind
+                    kind = "autopilot estimate" if choice.kind == "estimated" else _origin(log)
                     self.airspeed.addItem(
                         f"{choice.name} ({kind}, {'true' if choice.true else 'indicated'})",
                         choice.name,
@@ -841,6 +850,10 @@ class FlightPowerCard(QWidget):
             _breakable(summary(result, self.measured is not None)) if result else ""
         )
         self.use_fit.setEnabled(self._fitted_input() is not None)
+        if result:
+            self.table.horizontalHeaderItem(3).setText(
+                COLUMNS[3].replace("Measured", _origin(result.log).capitalize())
+            )
         self._fill_table(result.points if result else ())
         for widget in (self.summary, self.table):
             widget.setVisible(result is not None)

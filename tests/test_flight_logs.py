@@ -277,10 +277,12 @@ class UlogTests(unittest.TestCase):
         self.assertEqual(dataset_from_json(log.to_json()), log)
 
     def test_a_log_that_a_simulator_wrote_says_so(self):
-        def simulator(*messages):
+        def simulator(*messages, later=()):
             samples = (battery(0, time_us, 12.5, 1.0, 0.8) for time_us in (5_100_000, 5_200_000))
-            raw = ulog(flags(), *messages, CELL, BATTERY, add(0, 0, "battery_status"), *samples)
-            return fl.read_ulog(raw, "flight.ulg").simulator
+            data = (add(0, 0, "battery_status"), *samples, *later)
+            return fl.read_ulog(
+                ulog(flags(), *messages, CELL, BATTERY, *data), "flight.ulg"
+            ).simulator
 
         def hitl(value):
             return keyed("P", "int32_t SYS_HITL", struct.pack("<i", value))
@@ -291,11 +293,12 @@ class UlogTests(unittest.TestCase):
             simulator(keyed("I", "char[8] ver_hw", b"PX4_SITL")),
             "PX4's simulator (hardware PX4_SITL)",
         )
-        for value in (1, 2):  # PX4's own "HITL enabled" and "SIH enabled"
-            self.assertEqual(
-                simulator(hitl(value)), f"PX4 with simulated sensors (SYS_HITL {value})"
-            )
-        self.assertIsNone(simulator(hitl(-1)))  # "as if it were a real vehicle"
+        # PX4's "external HITL", "HITL enabled" and "SIH enabled". Only this value tells the first from a real flight.
+        for value in (-1, 1, 2):
+            self.assertEqual(simulator(hitl(value)), f"PX4 in a simulation (SYS_HITL {value})")
+        # PX4 reads the parameter when it starts, so a change during the log says nothing about the log.
+        self.assertEqual(simulator(hitl(1), later=[hitl(0)]), "PX4 in a simulation (SYS_HITL 1)")
+        self.assertIsNone(simulator(hitl(0), later=[hitl(1)]))
 
     def test_appended_data_dropouts_logged_strings_and_timestamps(self):
         def build(offset):

@@ -26,7 +26,7 @@ The airspeed column's name must contain "airspeed", so rename one called `TAS (m
 | Roll | `roll_deg`, the autopilot's estimate |
 | Motor speed, optional | `motor_speed_rpm`, from the `ESC` messages of an ArduPilot log. Studio does not read a PX4 log's motor speed |
 
-The card warns when ArduPilot's or PX4's simulator wrote the log. Its power and airspeed are then the simulator's, not measured, and the card takes no battery from it.
+The card warns when ArduPilot's or PX4's simulator wrote the log. It then calls the log's values simulated instead of measured, and takes no battery from it.
 
 In a CSV, name the motor speed `Motor speed (rpm)`. With it, the card also [separates the propulsion from the drag](#where-the-error-is). The check takes it as the propeller's speed. Behind a gearbox, divide it by the reduction, and enter the motor's Kv divided by the same number.
 
