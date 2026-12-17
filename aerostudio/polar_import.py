@@ -28,7 +28,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from math import isfinite
+from math import isfinite, sqrt
 from pathlib import Path
 
 from . import aero_lab as aero
@@ -44,6 +44,13 @@ XFLR5_HEADER = "alpha CL CD CDp Cm Top Xtr Bot Xtr Cpmin Chinge XCp"
 XFLR5_ROW = ("alpha", "CL", "CD", "CDp", "Cm", "Top Xtr", "Bot Xtr", "Cpmin", "Chinge", "XCp")
 XFLR5_ROW_NO_TRANSITION = ("alpha", "CL", "CD", "CDp", "Cm", "Cpmin", "Chinge", "XCp")
 NUMBER = r"[^\s]+"
+# XFOIL, which XFLR5 and flow5 contain, can converge to a false solution with almost no drag: flow5 7.58 gave the
+# E387 a CD of 0.0034 at Re 60,000 and -3.75 degrees. An airfoil has more drag than laminar flow along both sides of
+# a flat plate, 2 x 1.328 / sqrt(Re) (Blasius). Of 12,382 rows that flow5 computed for this, the 77 below it were all
+# false, and every other row had at least 1.34 times as much.
+PLATE_FRICTION = 2.656
+LIFTS = (0.2, 0.4, 0.6, 0.8, 1.0)  # where the drag is compared at the same lift
+REYNOLDS_ROUNDING = 500  # the three tools write Re in millions with three decimals
 
 
 @dataclass(frozen=True)
@@ -281,6 +288,21 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
     ordered = sorted(points, key=lambda p: p.alpha_deg)
     if ordered != points:
         warnings.append("The rows are not in increasing angle, so Studio sorted them.")
+    plate = PLATE_FRICTION / sqrt(reynolds)
+    if false := [point for point in ordered if point.cd < plate]:
+        ordered = [point for point in ordered if point.cd >= plate]
+        less = (
+            f"less than the {plate:.5f} of laminar flow along a flat plate at Re {reynolds:,.0f}."
+        )
+        if not ordered:
+            raise ValueError(f"{name}: every row's CD is {less} Compute the polar again.")
+        first, last = _deg(false[0].alpha_deg), _deg(false[-1].alpha_deg)
+        rows = (
+            f"1 row at {first} is left out as a false solution: its CD, "
+            if len(false) == 1
+            else f"{len(false)} rows between {first} and {last} are left out as false solutions: their CD, as low as "
+        )
+        warnings.append(f"{rows}{min(point.cd for point in false):.5f}, is {less}")
     return ImportedPolar(
         tool,
         version,
@@ -434,6 +456,11 @@ class TunnelComparison:
     cl: Difference | None
     cd: Difference | None
     warnings: tuple[str, ...]
+    cd_at_lift: tuple[tuple[float, float], ...] = ()  # (CL, computed over measured CD minus 1)
+
+
+def percent(ratio):
+    return f"{round(100 * ratio):+} %".replace("-", "−")
 
 
 def mentions_e387(airfoil):
@@ -449,11 +476,27 @@ def _signed(value, digits):
     return f"{value:+.{digits}f}".replace("-", "−")
 
 
+def drag_at_lift(computed, measured, cl):
+    """Computed over measured CD, minus 1, at one lift coefficient.
+
+    None where one of the curves does not give that lift, or where the measured one jumps.
+    """
+    c, m = aero.lift_point(computed, cl), aero.lift_point(measured, cl)
+    jumps = aero.steep_segments(measured)
+    if c is None or m is None or any(start < m.alpha_deg < end for start, end in jumps):
+        return None
+    return c.cd / m.cd - 1
+
+
 def compare_with_tunnel(polar: ImportedPolar, runs=None) -> TunnelComparison:
     """Computed minus measured at each computed angle inside the measured E387 polar at the polar's Reynolds number.
 
+    The drag is also compared at the same lift, which is what a wing in level flight needs: at the same angle, too
+    little drag in the middle of a polar and too much near its ends can cancel in the mean.
+
     The measured side is aero_lab.polar_curve(Re), interpolated linearly in angle as the lab does. Nothing is
-    compared outside the tunnel runs or outside the measured curve's angles.
+    compared outside the tunnel runs or outside the measured curve's angles. A Reynolds number that only its rounding
+    in the file puts beyond the first or last run counts as that run's.
     """
     runs = aero.tunnel_runs() if runs is None else runs
     low, high = runs[0].reynolds, runs[-1].reynolds
@@ -464,7 +507,8 @@ def compare_with_tunnel(polar: ImportedPolar, runs=None) -> TunnelComparison:
             f"The airfoil name, “{polar.airfoil}”, does not mention E387, so the measured polar may be of another section."
         ]
     )
-    if not low <= polar.reynolds <= high:
+    reynolds = min(max(polar.reynolds, low), high)
+    if abs(reynolds - polar.reynolds) > REYNOLDS_ROUNDING:
         warnings.insert(
             0,
             f"Re {polar.reynolds:,.0f} is outside the tunnel runs, Re {low:,} to {high:,}, "
@@ -473,7 +517,7 @@ def compare_with_tunnel(polar: ImportedPolar, runs=None) -> TunnelComparison:
         return TunnelComparison(
             polar.reynolds, (low, high), None, None, None, 0, None, None, tuple(warnings)
         )
-    curve, (a, b) = aero.polar_curve(polar.reynolds, runs)
+    curve, (a, b) = aero.polar_curve(reynolds, runs)
     lo, hi = curve[0].alpha_deg, curve[-1].alpha_deg
     pairs = [
         (p, aero.section_point(curve, p.alpha_deg)) for p in polar.points if lo <= p.alpha_deg <= hi
@@ -506,6 +550,11 @@ def compare_with_tunnel(polar: ImportedPolar, runs=None) -> TunnelComparison:
         difference("cl"),
         difference("cd"),
         tuple(warnings),
+        tuple(
+            (cl, ratio)
+            for cl in LIFTS
+            if (ratio := drag_at_lift(polar.points, curve, cl)) is not None
+        ),
     )
 
 
@@ -516,12 +565,15 @@ def comparison_text(polar: ImportedPolar, c: TunnelComparison) -> str:
         lo, hi = c.bracket
         runs = f"tunnel run {lo:,}" if lo == hi else f"tunnel runs {lo:,} and {hi:,}"
         first, last = c.alpha_range_deg
+        at_lift = ", ".join(f"{percent(ratio)} at {cl:.1f}" for cl, ratio in c.cd_at_lift)
+        if at_lift:
+            at_lift = f"CD at the same CL: {at_lift}. "
         lines.append(
             f"Computed − measured at Re {c.reynolds:,.0f} ({runs}), over {c.count} computed angles from "
             f"{_deg(first)} to {_deg(last)}: CL mean {_signed(c.cl.mean, 4)}, largest "
             f"{_signed(c.cl.largest, 4)} at {_deg(c.cl.largest_alpha_deg)}. CD mean {_signed(c.cd.mean, 5)}, "
-            f"largest {_signed(c.cd.largest, 5)} at {_deg(c.cd.largest_alpha_deg)}. Positive means the "
+            f"largest {_signed(c.cd.largest, 5)} at {_deg(c.cd.largest_alpha_deg)}. {at_lift}Positive means the "
             f"computed value is higher. {polar.tool} computed {_deg(polar.alpha_range_deg[0])} to "
-            f"{_deg(polar.alpha_range_deg[1])}, its validity range; the wing study still uses the tunnel data."
+            f"{_deg(polar.alpha_range_deg[1])}, its validity range."
         )
     return "\n".join(lines + [f"Warning: {w}" for w in (*polar.warnings, *c.warnings)])

@@ -1,10 +1,14 @@
 """XFOIL and XFLR5 polar imports and their overlay on the measured E387 polar (roadmap 4.3, part 2)."""
 
 import hashlib
+import importlib.util
+import io
 import json
 import os
+import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,12 +18,13 @@ import numpy as np
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QStyle, QStyleOptionComboBox
 
-from aerostudio import polar_import
+from aerostudio import aero_lab, polar_import
 from aerostudio.aero_lab import PolarPoint, TunnelRun
 from aerostudio.aero_lab_panel import IMPORTED_COLOR, AeroLabPanel
 from aerostudio.polar_import import ComputedPoint, compare_with_tunnel, comparison_text, read_polar
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "design-tools"
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = ROOT / "examples" / "design-tools"
 XFOIL_SAMPLE = EXAMPLES / "e387-xfoil-polar-sample.txt"
 XFLR5_SAMPLE = EXAMPLES / "e387-xflr5-polar-sample.txt"
 
@@ -178,10 +183,40 @@ class CompareTest(unittest.TestCase):
         self.assertAlmostEqual(c.cd.largest, 0.001, places=12)
         self.assertEqual(c.cd.largest_alpha_deg, 1.0)
         self.assertEqual(c.warnings, ())
+        # At CL 0.6 both sides are at 1.8 deg with cd 0.0118. At CL 0.8 the computed side is at 3.5 deg with
+        # 0.0115 + 0.25 x 0.0025 = 0.012125, against 0.012. The measured side has no CL of 0.2, 0.4 or 1.0.
+        self.assertEqual([cl for cl, _ in c.cd_at_lift], [0.6, 0.8])
+        self.assertAlmostEqual(c.cd_at_lift[0][1], 0, places=12)
+        self.assertAlmostEqual(c.cd_at_lift[1][1], 0.012125 / 0.012 - 1, places=12)
         text = comparison_text(polar, c)
+        self.assertIn("CD at the same CL: +0 % at 0.6, +1 % at 0.8. Positive means", text)
         self.assertIn("2 computed angles from 1° to 3°", text)
         self.assertIn("CL mean +0.0050, largest +0.0300 at 3°", text)
         self.assertIn("CD mean +0.00025, largest +0.00100 at 1°", text)
+
+    def test_drag_at_the_same_lift_only_where_both_curves_give_it(self):
+        rows = [(a, 0.15 + 0.1 * a, 0.02) for a in range(0, 12)]
+        polar = read_polar(xfoil_text(rows, re="0.060"), "a.pol")
+        c = compare_with_tunnel(polar)
+        # From CL 0.76 to 1.06 the measured curve jumps and its drag falls from 0.084 to 0.036.
+        self.assertEqual([cl for cl, _ in c.cd_at_lift], [0.2, 0.4, 0.6])
+        high = read_polar(xfoil_text([(0.0, 2.0, 0.02), (1.0, 2.1, 0.02)]), "b.pol")
+        c = compare_with_tunnel(high, RUNS)
+        self.assertEqual((c.count, c.cd_at_lift), (2, ()))
+        self.assertNotIn("at the same CL", comparison_text(high, c))
+
+    def test_reynolds_number_rounded_in_the_file(self):
+        """The files give Re in thousands: one computed at the last tunnel run's 458,992 says 0.459 e 6."""
+        for re, bracket in (("0.459", (458992, 458992)), ("0.060", (59885, 99744))):
+            with self.subTest(re):
+                c = compare_with_tunnel(read_polar(xfoil_text(HAND_ROWS, re=re), "a.pol"))
+                self.assertEqual((c.count, c.bracket), (4, bracket))
+                self.assertEqual(c.reynolds, float(re) * 1e6)
+        for re in "0.460", "0.059":
+            with self.subTest(re):
+                c = compare_with_tunnel(read_polar(xfoil_text(HAND_ROWS, re=re), "a.pol"))
+                self.assertEqual(c.count, 0)
+                self.assertIn("is outside the tunnel runs", c.warnings[0])
 
     def test_warnings(self):
         outside = compare_with_tunnel(read_polar(xfoil_text(HAND_ROWS, re="0.600"), "a.pol"), RUNS)
@@ -423,6 +458,42 @@ class Flow5PolarTests(unittest.TestCase):
                 self.assertEqual(result.reynolds, 300000)
                 self.assertGreater(len(result.points), 3)
 
+    def test_false_solutions_are_left_out(self):
+        """Rows that flow5 7.58 wrote for the E387 at Re 60,000 with 160 panels: the first three are false."""
+        sample = (
+            (EXAMPLES / "naca2412-flow5-polar.txt").read_bytes().replace(b"0.200 e 6", b"0.060 e 6")
+        )
+        head = sample[: sample.index(b"  -8.000")]
+        false = b"""\
+  -4.250  -0.0864   0.00386   0.00167  -0.0139  0.8785  0.2688  -0.2108   0.0000   0.1071
+  -4.000  -0.0811   0.00362   0.00144  -0.0127  0.8703  0.2781  -0.1921   0.0000   0.1112
+  -3.750  -0.0904   0.00340   0.00126  -0.0125  0.8599  0.2867  -0.2081   0.0000   0.1275
+"""
+        true = b"""\
+  -3.500  -0.2127   0.04270   0.03577  -0.0621  0.9861  0.1153  -1.9088   0.0000  -0.0459
+  -3.250  -0.1638   0.03756   0.03004  -0.0673  0.9801  0.0981  -1.9383   0.0000  -0.1666
+"""
+        polar = read_polar(head + false + true, "flow5.txt")
+        self.assertEqual([point.alpha_deg for point in polar.points], [-3.5, -3.25])
+        self.assertEqual(polar.alpha_range_deg, (-3.5, -3.25))
+        # 2 x 1.328 / sqrt(60,000) = 0.01084, Blasius's laminar friction on both sides of a flat plate
+        self.assertEqual(
+            polar.warnings,
+            (
+                "3 rows between −4.25° and −3.75° are left out as false solutions: their CD, as low as 0.00340, is "
+                "less than the 0.01084 of laminar flow along a flat plate at Re 60,000.",
+            ),
+        )
+        self.assertIn(
+            "left out as false solutions", comparison_text(polar, compare_with_tunnel(polar))
+        )
+        one = read_polar(head + false.splitlines(keepends=True)[0] + true, "flow5.txt")
+        self.assertTrue(one.warnings[0].startswith("1 row at −4.25° is left out"), one.warnings)
+        with self.assertRaisesRegex(
+            ValueError, "flow5.txt: every row's CD is less than the 0.01084"
+        ):
+            read_polar(head + false, "flow5.txt")
+
     def test_a_changed_layout_is_refused(self):
         raw = XFLR5_SAMPLE.read_bytes().replace(b"xflr5 v6.10.04", b"flow5 v8.00", 1)
         changed = raw.replace(b"Chinge", b"Cflap ", 1)
@@ -439,6 +510,89 @@ class Flow5PolarTests(unittest.TestCase):
         self.assertNotEqual(variable, raw)
         with self.assertRaisesRegex(ValueError, "varies with CL"):
             read_polar(variable, "flow5.txt")
+
+
+class Flow5AgainstTheTunnelTests(unittest.TestCase):
+    """tools/flow5_e387.py, and the five polars of the E387 that flow5 7.58 wrote for it."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location(
+            "flow5_e387", ROOT / "tools" / "flow5_e387.py"
+        )
+        cls.tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.tool)
+        files = sorted(EXAMPLES.glob("e387-flow5-re???k.txt"))
+        cls.polars = [polar_import.load_polar(path) for path in files]
+
+    def test_the_guide_holds_the_tables_of_the_samples(self):
+        found = [(polar.reynolds, polar.ncrit, polar.warnings) for polar in self.polars]
+        self.assertEqual(found, [(re, 9, ()) for re in (60e3, 100e3, 200e3, 300e3, 459e3)])
+        guide = (ROOT / "docs" / "polar-imports.md").read_text(encoding="utf-8")
+        self.assertIn(self.tool.table(self.polars), guide)
+        self.assertIn(self.tool.ranges(self.polars), guide)
+
+    def test_what_the_guide_says_about_the_drag(self):
+        runs = aero_lab.tunnel_runs()
+        self.assertEqual(
+            [self.tool.drag_range(*pair) for pair in zip(self.polars, runs, strict=True)],
+            ["−55 % to −11 %", "−34 % to +1 %", "−15 % to −9 %", "−14 % to −8 %", "−14 % to −7 %"],
+        )
+        for polar, run, cl, ratio in zip(self.polars, runs, (0.76, 0.63), (-0.55, -0.34)):
+            self.assertAlmostEqual(
+                polar_import.drag_at_lift(polar.points, run.points, cl), ratio, places=2
+            )
+        ncrit12 = polar_import.load_polar(EXAMPLES / "e387-flow5-re200k-ncrit12.txt")
+        self.assertEqual(
+            (ncrit12.ncrit, self.tool.drag_range(ncrit12, runs[2])), (12, "−2 % to +0 %")
+        )
+        # At the same angle the errors cancel: Studio's line gives a mean of -0.0002 at Re 200,000.
+        self.assertAlmostEqual(compare_with_tunnel(self.polars[2]).cd.mean, -0.0002, places=5)
+        neuralfoil = polar_import.load_polar(EXAMPLES / "e387-neuralfoil-studio.json")
+        self.assertEqual(neuralfoil.ncrit, 9)
+        self.assertEqual(self.tool.drag_range(neuralfoil, runs[2]), "−17 % to −10 %")
+
+    def test_the_inputs_hold_both_airfoils_and_every_tunnel_run(self):
+        x = (1 + np.cos(np.linspace(0, 2 * np.pi, 61))) / 2
+        y = np.where(np.arange(61) < 30, 1, -1) * thickness(x)
+        rows = "".join(f"{a:.5f} {b:.5f}\n" for a, b in zip(x, y))
+        with tempfile.TemporaryDirectory() as folder:
+            script = self.tool.write_inputs(Path(folder), f"E387\n{rows}".encode(), 160, 11)
+            root = ET.parse(script).getroot()
+            names = [name.text for name in root.iter("Foil_File_Name")]
+            fine = np.loadtxt(Path(folder) / "airfoils" / names[1], skiprows=1)
+        self.assertEqual(names, ["E387.dat", "E387 160 panels.dat"])
+        self.assertEqual(root.findtext(".//Reynolds"), "59885, 99744, 199604, 299856, 458992")
+        self.assertEqual(root.findtext(".//NCrit"), "11, 11, 11, 11, 11")
+        self.assertEqual(root.findtext(".//Spec_Alpha").lower(), "true")
+        sweeps = [sweep.text for sweep in root.iter("Alpha")]
+        self.assertEqual(sweeps, ["0, 13, 0.25", "-0.25, -6, 0.25"])
+        for side in ("Top", "Bottom"):  # free transition
+            self.assertEqual(root.findtext(f".//Forced_{side}_Transition"), "1")
+        # The 160 panels keep the outline of the airfoil, here NACA 0012 by its formula.
+        self.assertEqual(len(fine), 161)
+        np.testing.assert_allclose(np.abs(fine[:, 1]), thickness(fine[:, 0]), atol=2e-4)
+        # They are shortest at the trailing edge and at the nose, as XFOIL needs them.
+        panels = np.hypot(*np.diff(fine, axis=0).T)
+        self.assertLess(max(panels[0], panels[79], panels[80], panels[-1]), 0.05 * panels.max())
+
+    def test_the_number_of_panels_is_checked(self):
+        for panels in ("161", "10", "300"):
+            arguments = ["flow5_e387.py", "flow5.exe", "e387.dat", "new", "--panels", panels]
+            with (
+                self.subTest(panels),
+                patch.object(sys, "argv", arguments),
+                patch.object(sys, "stderr", io.StringIO()) as said,
+                self.assertRaises(SystemExit),
+            ):
+                self.tool.main()
+            self.assertIn("--panels must be an even number from 20 to 298", said.getvalue())
+
+
+def thickness(x):
+    """Half the thickness of NACA 0012 with a closed trailing edge (NACA Report 460)."""
+    x = np.clip(x, 0, None)
+    return 0.6 * (0.2969 * np.sqrt(x) - 0.126 * x - 0.3516 * x**2 + 0.2843 * x**3 - 0.1036 * x**4)
 
 
 if __name__ == "__main__":

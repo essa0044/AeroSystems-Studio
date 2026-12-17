@@ -147,6 +147,39 @@ def analysis(name, kind):
     )
 
 
+def foil_analysis(files, reynolds, sweeps, ncrit=9):
+    """The airfoil part of a script: text polars at fixed Reynolds numbers, each sweep "first, last, step" in degrees.
+
+    The points in an airfoil's file are the ends of its panels, and a sweep starts at its first angle. flow5 7.58 also
+    reads the settings Repanel_Foils, Foil_Panels and From_Zero, but they change neither.
+    """
+    foils = node("Foil_Files")
+    for name in files:
+        ET.SubElement(foils, "Foil_File_Name").text = name
+    angles = node("OpPoint_Range", Spec_Alpha=True)
+    for sweep in sweeps:
+        ET.SubElement(angles, "Alpha").text = sweep
+    return node(
+        "foil_analysis",
+        foils,
+        node(
+            "Batch_Analysis_Data",
+            node(
+                "Batch_Range",
+                Reynolds=", ".join(map(str, reynolds)),
+                NCrit=", ".join(str(ncrit) for _ in reynolds),
+                Mach=", ".join("0" for _ in reynolds),
+            ),
+            Polar_Type="FIXEDSPEEDPOLAR",
+            Forced_Top_Transition=1,  # free transition: without these two flow5 trips the flow at the nose
+            Forced_Bottom_Transition=1,
+        ),
+        angles,
+        node("Output", make_polars_text_file=True),
+        node("Options", Max_XFoil_Iterations=100),
+    )
+
+
 def write_inputs(folder, text_format):
     """The airfoils, aircraft, analyses and script in a folder. Returns the script."""
     for name, shape in AIRFOILS.items():
@@ -177,15 +210,6 @@ def write_inputs(folder, text_format):
     for name, (kind, _) in ANALYSES.items():
         write(folder / "analyses" / f"{name}.xml", analysis(name, kind))
     everything = {"Process_All_Files": True}
-    reynolds = node(
-        "Batch_Range",
-        Reynolds=", ".join(f"{value}000" for value in REYNOLDS_THOUSANDS),
-        NCrit=", ".join("9" for _ in REYNOLDS_THOUSANDS),
-        Mach=", ".join("0" for _ in REYNOLDS_THOUSANDS),
-    )
-    foils = node("Foil_Files")
-    for name in AIRFOILS:
-        ET.SubElement(foils, "Foil_File_Name").text = f"{name}.dat"
     script = node(
         "xflscript",
         node(
@@ -200,19 +224,10 @@ def write_inputs(folder, text_format):
             project_file_name="polars.fl5",
             polar_text_output_format=text_format,
         ),
-        node(
-            "foil_analysis",
-            foils,
-            node(
-                "Batch_Analysis_Data",
-                reynolds,
-                Polar_Type="FIXEDSPEEDPOLAR",
-                Forced_Top_Transition=1,  # free transition: without these two flow5 trips the flow at the nose
-                Forced_Bottom_Transition=1,
-            ),
-            node("OpPoint_Range", Spec_Alpha=True, From_Zero=True, Alpha="-8, 15, 0.5"),
-            node("Output", make_polars_text_file=True),
-            node("Options", Max_XFoil_Iterations=100, Repanel_Foils=True, Foil_Panels=150),
+        foil_analysis(
+            [f"{name}.dat" for name in AIRFOILS],
+            [1000 * value for value in REYNOLDS_THOUSANDS],
+            ["-8, 15, 0.5"],
         ),
         node(
             "Plane_analysis",

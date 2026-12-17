@@ -194,9 +194,9 @@ The sweep evaluates 11.5 to 21.5 m/s. At 11.0 m/s the root section would need a 
 
 ## Worked example: an imported polar
 
-Select **Assumed generic propeller** for these reference results. Import the XFOIL sample `examples/design-tools/e387-xfoil-polar-sample.txt` (Re 200,000) in the wing study and choose **Imported polar (computed)** under **Section data**. The default case at 15 m/s has Re 205,378, 2.7 % from the polar's. Its profile drag is 0.5656 N, labelled model, against the tunnel data's 0.7015 N, so the pack lasts 82.8 min and covers 74.6 km, against 79.0 min and 71.1 km.
+Import `examples/design-tools/e387-flow5-re200k.txt` in the wing study and choose **Imported polar (computed)** under **Section data**. flow5 7.58 computed it for the E387 at Re 200,000. With the startup propeller, the default case at 15 m/s has Re 205,378, 2.7 % from the polar's. Its profile drag is 0.6145 N, labelled model, against the tunnel data's 0.7015 N, so the pack lasts 90.9 min and covers 81.8 km, against 87.7 min and 79.0 km.
 
-The sweep evaluates only 13.5 to 16.0 m/s, where the chord Reynolds number is within 10 % of 200,000; the refused speeds name both numbers. The best endurance is 99.3 min and the best range 80.4 km, both at 13.5 m/s, the slowest speed evaluated; the tunnel data give 92.3 min and 74.7 km there. The sample is synthetic, not XFOIL output, so these numbers show the method only.
+The sweep evaluates only 13.5 to 16.0 m/s, where the chord Reynolds number is within 10 % of 200,000; the refused speeds name both numbers. The best endurance is 105.3 min and the best range 85.3 km, both at 13.5 m/s, the slowest speed evaluated; the tunnel data give 99.2 min and 80.4 km there. The polar makes the aircraft look better than it is, because [flow5's drag is too low with Ncrit 9](polar-imports.md#flow5-against-the-wind-tunnel). With Ncrit 12, in `e387-flow5-re200k-ncrit12.txt`, the pack lasts 87.9 min at 15 m/s.
 
 ## Thrust-stand fit
 

@@ -829,6 +829,9 @@ class FuzzReaders(unittest.TestCase):
                 "naca2412-flow5-polar.txt",
             )
         ]
+        # At a tenth of the Reynolds number some rows have less drag than a flat plate and are left out.
+        samples.append(samples[-1].replace(b"0.200 e 6", b"0.020 e 6"))
+        self.assertTrue(polar_import.read_polar(samples[-1], "fuzz.txt").warnings)
         self.fuzz(lambda data: polar_import.read_polar(data, "fuzz.txt"), Fuzz(samples, TEXT), 30)
 
     def test_read_aircraft_polars(self):

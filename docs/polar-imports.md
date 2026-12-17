@@ -30,11 +30,15 @@ All three are forks or copies, not the authors' own distributions: Drela publish
 
 Fields kept: tool, tool version, airfoil name, Reynolds number, Mach number, Ncrit (one per side for XFOIL 6.99), forced transition locations (xtrf), and every point (alpha, CL, CD, CDp, CM, Top_Xtr, Bot_Xtr). The alpha range of the points is the validity range. The file name and SHA-256 are kept. Rows out of order are sorted, with a warning.
 
-Refusals name the file and the line. Studio refuses: an unknown first line; files over 2 MB; a multi-element polar; a Reynolds number that varies with CL (type 2 or 3), because there is no single Re to compare at; Re = 0 (inviscid); a fixed-angle XFLR5 polar (Re sweep); the XFLR5 CSV export; unexpected columns; a repeated alpha; a CD that is not positive; a row with the wrong number of values; and a file with no rows. A Mach number that varies with CL is accepted with a warning.
+Studio leaves out a row whose CD is less than that of laminar flow along both sides of a flat plate, 2.656/√Re (Blasius), and a warning names the angles. XFOIL, which XFLR5 and flow5 contain, can settle on such a false solution: flow5 7.58 gave the E387 a CD of 0.0034 at Re 60,000 and −3.75°, where the plate has 0.0108. It did so in 11 of 200 polars computed for this guide, always at −2.5° or below. NeuralFoil's rows are all kept.
+
+Refusals name the file and the line. Studio refuses: an unknown first line; files over 2 MB; a multi-element polar; a Reynolds number that varies with CL (type 2 or 3), because there is no single Re to compare at; Re = 0 (inviscid); a fixed-angle XFLR5 polar (Re sweep); the XFLR5 CSV export; unexpected columns; a repeated alpha; a CD that is not positive; a row with the wrong number of values; and a file with no rows, or with false solutions only. A Mach number that varies with CL is accepted with a warning.
 
 ## Comparison method
 
-The measured side is the lab's interpolated E387 polar at the imported polar's Reynolds number (see [aerodynamics-data.md](aerodynamics-data.md)): cl linear in angle and drag interpolated in logarithms between the two bracketing tunnel runs. For each computed angle inside the measured curve's angle range, Studio takes computed minus measured CL and CD. Positive means the computed value is higher. It reports, for each of CL and CD, the mean difference and the difference of largest size with its angle. Nothing is compared outside the tunnel runs or outside the measured angles.
+The measured side is the lab's interpolated E387 polar at the imported polar's Reynolds number (see [aerodynamics-data.md](aerodynamics-data.md)): cl linear in angle and drag interpolated in logarithms between the two bracketing tunnel runs. For each computed angle inside the measured curve's angle range, Studio takes computed minus measured CL and CD. Positive means the computed value is higher. It reports, for each of CL and CD, the mean difference and the difference of largest size with its angle. Nothing is compared outside the tunnel runs or outside the measured angles. The files give Re in thousands, so 459,000 counts as the run at 458,992.
+
+Studio also compares the CD at the same CL, at 0.2, 0.4, 0.6, 0.8 and 1.0, as a percentage of the measured value. Between them the difference can be larger. This is what matters to a wing that must carry a given weight. At the same angle, too little drag in the middle of a polar and too much near the stall can cancel in the mean. Both sides are taken at the lowest angle that gives the lift. A CL that one side does not reach, or that lies in a jump of the measured curve, is left out.
 
 Studio warns when the Reynolds number is outside the tunnel runs, when the computed and measured angles do not overlap (in both cases nothing is compared and the polar is still drawn), when the airfoil name does not mention E387, and when the measured curve is too steep to interpolate between two compared angles.
 
@@ -50,6 +54,45 @@ Studio warns when the Reynolds number is outside the tunnel runs, when the compu
 Both were computed by running `compare_with_tunnel()` on the sample files.
 
 `naca2412-flow5-polar.txt` is real output: flow5 7.58 computed it for the airfoil NACA 2412 at Re 200,000 and Ncrit 9. Over 28 angles from −3.5° to 10° its CL differs from the measured E387 polar by a mean of −0.0876 (largest −0.2225 at −3.5°) and its CD by a mean of −0.00162 (largest −0.00626 at 10°). Two airfoils are compared here, so this says nothing about flow5's accuracy, and Studio warns that the file does not mention E387.
+
+## flow5 against the wind tunnel
+
+On 17 December 2026 flow5 7.58 computed the E387 itself, from [UIUC's coordinates](https://m-selig.ae.illinois.edu/ads/coord/e387.dat), at the Reynolds numbers of the five tunnel runs. The polars are `e387-flow5-re060k.txt` to `e387-flow5-re459k.txt` in `examples/design-tools/`, with Ncrit 9, flow5's default, and 160 panels. The table gives computed minus measured CL at the measured angles, and the computed CD against the measured CD at the same CL. A dash marks the jump of the measured curve at Re 59,885, from CL 0.76 to 1.06.
+
+| Re | CL at the same angle: mean, largest | CD at CL 0.2 | CD at CL 0.4 | CD at CL 0.6 | CD at CL 0.8 | CD at CL 1.0 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 59,885 | +0.095, +0.333 at 7.1° | −4 % | −16 % | −40 % | – | – |
+| 99,744 | +0.076, +0.116 at 6.2° | −14 % | −24 % | −33 % | −24 % | +1 % |
+| 199,604 | +0.053, +0.080 at 6.2° | +0 % | −11 % | −14 % | −14 % | −12 % |
+| 299,856 | +0.037, +0.055 at 4.2° | −2 % | −8 % | −10 % | −12 % | −13 % |
+| 458,992 | +0.033, +0.043 at 2.0° | +0 % | −8 % | −9 % | −13 % | −13 % |
+
+- **Drag at Re 200,000 and above:** 7 to 15 % too low at every CL from 0.3 to 1.0. The tunnel's four readings across the span differ by only 2 to 3 % (the median standard deviation of a row). The tunnel's total uncertainty is not in the data.
+- **Drag at Re 60,000 and 100,000:** far too low in the middle of the polar, and worst between two columns of the table: by 55 % at Re 59,885 and CL 0.76, and by 34 % at Re 99,744 and CL 0.63. The measured drag rises steeply there, which is typical of a laminar separation bubble, and flow5 does not follow it. Do not size an aircraft with these two polars.
+- **Drag near the stall** at Re 200,000 and above: too high at the same angle, by 23 to 30 % at the worst one, between 7° and 8.5°. This cancels the error in the middle, so the mean CD difference that Studio shows at Re 200,000 is only −0.0002.
+- **Lift:** 0.03 to 0.05 too high on average at Re 200,000 and above. flow5 gives the same lift at an angle that is 0.3 to 0.8° smaller.
+
+NeuralFoil, which learned from XFOIL, has a similar error for these coordinates and Ncrit 9: its drag is 10 to 17 % too low from CL 0.3 to 1.0 at Re 200,000.
+
+**Ncrit decides much of this.** It sets how far disturbances grow before the flow turns turbulent. XFOIL's guide gives 9 for an average wind tunnel and 10 to 12 for a clean one, and UIUC's notes with the data call the turbulence of the tunnel minimal, without a number. The next table gives the lowest and the highest error of the CD at the same CL, from CL 0.3 to 1.0:
+
+| Ncrit | Re 59,885 | Re 99,744 | Re 199,604 | Re 299,856 | Re 458,992 |
+| --- | --- | --- | --- | --- | --- |
+| 8 | −63 % to −21 % | −39 % to −7 % | −17 % to −11 % | −14 % to −9 % | −14 % to −3 % |
+| 9 | −55 % to −11 % | −34 % to +1 % | −15 % to −9 % | −14 % to −8 % | −14 % to −7 % |
+| 10 | −45 % to +0 % | −27 % to +11 % | −11 % to −7 % | −13 % to −6 % | −14 % to −7 % |
+| 11 | −30 % to +18 % | −17 % to +27 % | −7 % to −4 % | −12 % to −5 % | −16 % to −5 % |
+| 12 | +3 % to +52 % | +1 % to +52 % | −2 % to +0 % | −11 % to −2 % | −16 % to −4 % |
+
+With Ncrit 12 (`e387-flow5-re200k-ncrit12.txt`) the drag at Re 200,000 is within 3 % of the tunnel's, though the lift stays too high. At Re 458,992 the drag is then still up to 16 % too low, and at the two lowest Reynolds numbers up to half too high. No value from 8 to 12 fits all five runs.
+
+The default aircraft shows what this means for a design. At 15 m/s and Re 205,378 it flies 90.9 min with flow5's polar for Ncrit 9, 87.9 min with the one for Ncrit 12 and 87.7 min with the tunnel data ([worked example](endurance.md#worked-example-an-imported-polar)). Compute your own polar with both values to see how much your result depends on Ncrit. If you have measurements near your Reynolds number, use the value that fits them.
+
+**Panels matter too.** UIUC's file has 61 points, which make 60 panels. The tables are for 160 panels on the same outline. With 60 panels and Ncrit 9 the drag at CL 1.0 and Re 458,992 is 39 % too high instead of 13 % too low, and flow5 finds no solution above 9°. Refine an airfoil before you analyse it, with **Foil → Active foil → Refine globally** or **Refine using XFoil** in flow5. A script (`flow5 -s`) ignores its own panel setting and uses the points of the file. With 200 or 240 panels the drag in the first table changes by 4 points or less.
+
+The coordinates are those of the design. The wind-tunnel model may differ slightly from them, and the effect of that on the tables was not checked.
+
+`python tools/flow5_e387.py path/to/flow5.exe path/to/e387.dat NEW_FOLDER` repeats the comparison with your flow5 in about 15 seconds. `--ncrit` and `--panels` set other values.
 
 ## Not supported
 
@@ -72,7 +115,7 @@ The script's deliberately fixed demo conditions are Reynolds 200,000, Ncrit 9, t
 
 Studio reads the text export of an airfoil polar with a fixed Reynolds number (type 1). Its first line is `flow5 v` and the version, and the rest is XFLR5's layout. [Polar::exportToString](https://github.com/techwinder/flow5/blob/66031cf70c57454f56dd2be7add6d682f87eedd1/flow5-lib/objects2d/foilobjects/polar.cpp), named `exportPolar` in 7.53, writes it with the same formats in the six releases from 7.53 (November 2025) to 7.58 (October 2026) and in the 7.59 source at commit `66031cf70c57454f56dd2be7add6d682f87eedd1`, which has not been released. Missing transitions are accepted and stay unknown.
 
-On 17 December 2026 flow5 7.58 itself computed 30 polars, for two NACA airfoils at 15 Reynolds numbers, and Studio read each of them. `python tools/flow5_polars.py` repeats this with your flow5. A later release is read as long as it keeps the layout; other headings are refused with the line.
+On 17 December 2026 flow5 7.58 itself computed 30 polars, for two NACA airfoils at 15 Reynolds numbers, and Studio read each of them. `python tools/flow5_polars.py` repeats this with your flow5. [Its accuracy](#flow5-against-the-wind-tunnel) was checked with the E387. A later release is read as long as it keeps the layout; other headings are refused with the line.
 
 CSV and data-only exports, polars with a varying Reynolds number or a fixed angle, and the binary project files (`.fl5` and `.xfl`) are refused.
 

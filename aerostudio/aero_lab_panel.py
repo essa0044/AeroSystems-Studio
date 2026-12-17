@@ -641,7 +641,7 @@ class AeroLabPanel(QWidget):
         if marker and not outside.reynolds_outside:
             marker += ", outside the measured angles, so nothing is evaluated there"
         shaded = (
-            " Shaded angles: lift or drag changes too fast between measured angles to interpolate."
+            " Shaded angles: lift or drag changes too fast between neighbouring angles to interpolate."
             if outside.steep_ranges
             else ""
         )
@@ -729,7 +729,7 @@ class AeroLabPanel(QWidget):
                 f"{polar.reynolds:,.0f}, computed, not measured; no tunnel data are used."
             )
         shaded = (
-            " Shaded angles: lift or drag changes too fast between measured angles to interpolate."
+            " Shaded angles: lift or drag changes too fast between neighbouring angles to interpolate."
             if r.steep_ranges
             else ""
         )

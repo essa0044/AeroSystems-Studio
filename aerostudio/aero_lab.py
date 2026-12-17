@@ -240,6 +240,21 @@ def section_point(points, alpha):
     )
 
 
+def lift_point(points, cl):
+    """The curve at the lowest angle that gives a lift coefficient, or None where it does not give it.
+
+    The search runs from the lowest lift up to the highest. The measured lift rises all the way. A computed polar may
+    fall towards its lowest lift first, and dip on its way to the highest.
+    """
+    top = max(range(len(points)), key=lambda i: points[i].cl)
+    low = min(range(top + 1), key=lambda i: points[i].cl)
+    for a, b in zip(points[low:top], points[low + 1 : top + 1]):
+        if a.cl < b.cl and a.cl <= cl <= b.cl:
+            alpha = _lerp(a.alpha_deg, b.alpha_deg, (cl - a.cl) / (b.cl - a.cl))
+            return section_point(points, min(alpha, b.alpha_deg))  # rounding can pass the last row
+    return None
+
+
 def holdout_points(runs, reynolds, alpha_deg):
     """Compare an original tunnel measurement with a prediction made without its entire run."""
     for index, run in enumerate(runs):
@@ -536,15 +551,7 @@ def solve(case: WingCase, polar=None) -> WingResult:
                 f"highest lift coefficient {in_data} {cl_max:.3f}. The root reaches the end of "
                 f"the data near {end_speed:.1f} m/s; at this speed the wing carries at most {qs * usable_cl / G:.2f} kg."
             )
-        # Restrict the inverse to the rising branch up to the first lift peak.
-        point = None
-        for a, b in zip(curve, curve[1:]):
-            if b.cl <= a.cl:
-                break
-            if a.cl <= target <= b.cl:
-                angle = _lerp(a.alpha_deg, b.alpha_deg, (target - a.cl) / (b.cl - a.cl))
-                point = section_point(curve, angle)
-                break
+        point = lift_point(curve, target)
         if point is None:
             raise ValueError(
                 f"Level lift requires CL {target:.3f} outside {branch}. Adjust speed, area or mass."

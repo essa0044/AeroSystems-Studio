@@ -679,6 +679,41 @@ class ChainTests(unittest.TestCase):
                 self.assertEqual(rows[0]["airfoil_data_sha256"], sha)
                 self.assertEqual(rows[0]["wing_profile_drag_n_basis"], "model")
 
+    def test_the_guides_example_with_the_polar_that_flow5_computed(self):
+        polar, ncrit12 = (
+            polar_import.load_polar(XFOIL_SAMPLE.with_name(f"e387-flow5-re200k{end}.txt"))
+            for end in ("", "-ncrit12")
+        )
+        table = endurance.apc_reference_propeller()
+        tunnel = EnduranceCase(propeller=table, propeller_diameter_m=table.diameter_m)
+        guide = (ROOT / "docs" / "endurance.md").read_text(encoding="utf-8")
+        for case, speed, values in (
+            (tunnel, 15, ("0.7015 N", "87.7 min", "79.0 km")),
+            (replace(tunnel, section_polar=polar), 15, ("0.6145 N", "90.9 min", "81.8 km")),
+            (tunnel, 13.5, ("0.6784 N", "99.2 min", "80.4 km")),
+            (replace(tunnel, section_polar=polar), 13.5, ("0.5373 N", "105.3 min", "85.3 km")),
+        ):
+            with self.subTest(speed=speed, polar=case.section_polar is not None):
+                found = chain(case, speed)
+                drag = found.value("Wing profile drag")
+                texts = (
+                    f"{drag:.4f} N",
+                    f"{found.endurance_min:.1f} min",
+                    f"{found.range_km:.1f} km",
+                )
+                self.assertEqual(texts, values)
+                for text in texts if speed == 15 else texts[1:]:
+                    self.assertIn(text, guide)
+        best = sweep(replace(tunnel, section_polar=polar))
+        self.assertEqual((best.best_endurance_speed_m_s, best.best_range_speed_m_s), (13.5, 13.5))
+        longest = chain(replace(tunnel, section_polar=ncrit12), 15).endurance_min
+        self.assertEqual(f"{longest:.1f} min", "87.9 min")
+        self.assertIn("the pack lasts 87.9 min", guide)
+        self.assertIn(
+            "90.9 min with flow5's polar for Ncrit 9, 87.9 min with the one for Ncrit 12 and 87.7 min",
+            (ROOT / "docs" / "polar-imports.md").read_text(encoding="utf-8"),
+        )
+
     def test_sweep_csv_has_units_in_every_numeric_header(self):
         case = EnduranceCase()
         result = sweep(case, [8.0, 15.0])

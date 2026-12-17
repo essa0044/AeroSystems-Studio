@@ -32,12 +32,8 @@ from aerostudio.aero_lab_panel import AeroLabPanel
 
 # A small drag-polar file in the UIUC layout of E387C.DRG, for the loader's malformed-file checks.
 # The SHA-256 of the bundled data file, which docs/aerodynamics-data.md quotes (review finding ENG-AERO-8).
-XFOIL_SAMPLE = (
-    Path(__file__).resolve().parents[1]
-    / "examples"
-    / "design-tools"
-    / "e387-xfoil-polar-sample.txt"
-)
+ROOT = Path(__file__).resolve().parents[1]
+XFOIL_SAMPLE = ROOT / "examples" / "design-tools" / "e387-xfoil-polar-sample.txt"
 E387C_SHA256 = "16a30226146ed17f3e3fe4e1da0a09266e54bb891d2347be7b8823558c492bfe"
 # The polar export's columns before ENG-AERO-8 added its provenance after them.
 EXPORT_COLUMNS = [
@@ -1189,6 +1185,51 @@ class ImportedSectionTests(unittest.TestCase):
             solve(WingCase(mass_kg=heavy, balance_lift=True), self.polar)
         self.assertIn("root section", str(caught.exception))
 
+    def test_the_guides_example_with_the_polar_that_flow5_computed(self):
+        flow5 = polar_import.load_polar(XFOIL_SAMPLE.with_name("e387-flow5-re200k.txt"))
+        guide = (ROOT / "docs" / "aerodynamics-data.md").read_text(encoding="utf-8")
+        for polar, text in (
+            (flow5, "carries {:.2f} N and has {:.4f} N of profile drag and {:.2f} N of wing drag"),
+            (None, "against {:.2f} N, {:.4f} N and {:.2f} N with the tunnel data"),
+        ):
+            r = solve(WingCase(), polar)
+            self.assertIn(
+                text.format(r.lift_n, r.profile_drag_n, r.profile_drag_n + r.induced_drag_n), guide
+            )
+
+    def test_level_lift_on_a_computed_polar_that_dips(self):
+        """flow5 7.58's polars at Re 30,000 to 100,000 fall below the negative stall and dip on the way up."""
+        rows = (
+            *((-8, -0.50), (-7, -0.55), (-6, -0.45), (0, 0.30), (2, 0.55), (3, 0.52), (5, 0.80)),
+            *((8, 1.15), (9, 1.10), (10, 1.20), (11, 1.00)),
+        )
+        points = tuple(
+            replace(self.polar.points[0], alpha_deg=float(a), cl=cl, cd=0.01 + 0.001 * abs(a))
+            for a, cl in rows
+        )
+        polar = replace(self.polar, points=points, alpha_range_deg=(-8.0, 11.0))
+        area = solve(WingCase(), polar).q_pa * 0.40
+        for cl, alpha in (
+            (0.50, 1.6),
+            (0.54, 1.92),
+            (0.60, 3 + 2 * 0.08 / 0.28),
+            (1.0, 5 + 3 * 0.20 / 0.35),
+        ):
+            with self.subTest(cl):
+                point = solve(
+                    WingCase(mass_kg=cl * area / aero_lab.G, balance_lift=True), polar
+                ).operating_point
+                self.assertAlmostEqual(point.alpha_deg, alpha, places=9)
+                self.assertAlmostEqual(point.cl, cl, places=9)
+        short = replace(polar, points=points[4:])  # its lowest lift is 0.52, at 3 degrees
+        with self.assertRaisesRegex(
+            ValueError, "CL 0.500 outside the imported polar's rising branch"
+        ):
+            solve(WingCase(mass_kg=0.5 * area / aero_lab.G, balance_lift=True), short)
+        # In floating point 0.15 + (0.45 - 0.15) is more than 0.45, the last angle of these two.
+        end = [replace(points[0], alpha_deg=a, cl=cl) for a, cl in ((0.15, 0.1), (0.45, 0.2))]
+        self.assertEqual(aero_lab.lift_point(end, 0.2).alpha_deg, 0.45)
+
     def test_section_data_choice_appears_with_an_imported_polar(self):
         app = QApplication.instance() or QApplication([])
         panel = AeroLabPanel()
@@ -1212,6 +1253,8 @@ class ImportedSectionTests(unittest.TestCase):
             polar = panel.plot.imported
             self.assertIs(panel.result.polar, polar)
             self.assertIn("imported polar", panel.legend.text())
+            self.assertIn("validity range", panel.comparison.text())
+            self.assertNotIn("uses the tunnel data", panel.comparison.text())
             drag = panel.endurance.chain.step("Wing profile drag")
             self.assertEqual(drag.basis, "model")
             self.assertTrue(
