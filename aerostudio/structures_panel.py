@@ -1,11 +1,23 @@
 """Rectangular bench cantilever with an installed component as its test mass."""
+
 import csv
 import io
 
 from PySide6.QtCore import QIODevice, QRectF, QSaveFile, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
-                               QHBoxLayout, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
 from . import __version__, charts, model
 from .structures import MATERIALS, SAFETY_THRESHOLD, solve
@@ -18,8 +30,12 @@ class BeamPlot(QWidget):
     def __init__(self):
         super().__init__()
         self.result = None
-        self.baseline = None  # a pinned BeamResult drawn dashed on the same axes (review finding ENG-STR-2)
-        self.locked_m = None  # with the scale locked, the vertical axis never shrinks below this (m)
+        self.baseline = (
+            None  # a pinned BeamResult drawn dashed on the same axes (review finding ENG-STR-2)
+        )
+        self.locked_m = (
+            None  # with the scale locked, the vertical axis never shrinks below this (m)
+        )
         self.setMinimumHeight(190)
         self.setAccessibleName("Bench beam deflection versus distance from the clamp")
 
@@ -44,11 +60,17 @@ class BeamPlot(QWidget):
         end_mm = 1000 * max(r.points[-1][0] for r in (self.result, self.baseline) if r is not None)
         scale_mm = self.scale_mm()
         x_title, y_title = self.axis_titles()
-        frame = charts.layout(bounds, metrics, charts.Axis(0, end_mm, x_title),
-                              charts.Axis(0, scale_mm, y_title, inverted=True))  # the beam bends down the chart
+        frame = charts.layout(
+            bounds,
+            metrics,
+            charts.Axis(0, end_mm, x_title),
+            charts.Axis(0, scale_mm, y_title, inverted=True),
+        )  # the beam bends down the chart
         charts.draw_axes(painter, frame, metrics)
-        for result, pen in ((self.baseline, QPen(QColor(CHART_GREY), 2, Qt.DashLine)),
-                            (self.result, QPen(QColor(CHART_TEAL), 3))):
+        for result, pen in (
+            (self.baseline, QPen(QColor(CHART_GREY), 2, Qt.DashLine)),
+            (self.result, QPen(QColor(CHART_TEAL), 3)),
+        ):
             if result is None:
                 continue
             path = QPainterPath(frame.point(0, 0))
@@ -75,7 +97,9 @@ class StructurePanel(QWidget):
         inputs, top = card()
         layout.addWidget(inputs)
         top.addWidget(label("Cantilever bench fixture", "section"))
-        blurb = label("Clamp one end of a rectangular beam and hang the test mass from the free end.", "muted")
+        blurb = label(
+            "Clamp one end of a rectangular beam and hang the test mass from the free end.", "muted"
+        )
         blurb.setWordWrap(True)
         top.addWidget(blurb)
         grid = QGridLayout()
@@ -91,13 +115,20 @@ class StructurePanel(QWidget):
         self.span = self._spin(50, 1000, 400, " mm")
         self.width_input = self._spin(5, 100, 30, " mm")
         self.depth_input = self._spin(2, 60, 10, " mm")
-        for i, (caption, widget) in enumerate([("Material", self.material), ("End load", self.load),
-                                                ("Manual mass", self.mass), ("Free span", self.span),
-                                                ("Section width", self.width_input), ("Vertical depth", self.depth_input)]):
+        for i, (caption, widget) in enumerate(
+            [
+                ("Material", self.material),
+                ("End load", self.load),
+                ("Manual mass", self.mass),
+                ("Free span", self.span),
+                ("Section width", self.width_input),
+                ("Vertical depth", self.depth_input),
+            ]
+        ):
             row, col = divmod(i, 3)
-            grid.addWidget(label(caption, "muted"), row*2, col)
+            grid.addWidget(label(caption, "muted"), row * 2, col)
             widget.setAccessibleName(caption)
-            grid.addWidget(widget, row*2+1, col)
+            grid.addWidget(widget, row * 2 + 1, col)
             grid.setColumnStretch(col, 1)
         self.weight = QCheckBox("Include beam self-weight")
         self.weight.setChecked(True)
@@ -113,10 +144,14 @@ class StructurePanel(QWidget):
         controls = QHBoxLayout()
         graph.addLayout(controls)
         self.pin_baseline = QPushButton("Pin as baseline")
-        self.pin_baseline.setToolTip("Keep this beam's curve on the plot to compare later changes against it.")
+        self.pin_baseline.setToolTip(
+            "Keep this beam's curve on the plot to compare later changes against it."
+        )
         self.clear_baseline = QPushButton("Clear baseline")
         self.lock_scale = QCheckBox("Lock vertical scale")
-        self.lock_scale.setToolTip("Keep the deflection axis from shrinking when a stiffer beam is chosen.")
+        self.lock_scale.setToolTip(
+            "Keep the deflection axis from shrinking when a stiffer beam is chosen."
+        )
         self.export_csv = QPushButton("Export deflection CSV…")
         for widget in (self.pin_baseline, self.clear_baseline, self.lock_scale):
             controls.addWidget(widget)
@@ -180,31 +215,70 @@ class StructurePanel(QWidget):
         self.refresh()
 
     def export_deflection(self):
-        filename, _ = QFileDialog.getSaveFileName(self, "Export beam deflection", "cantilever-deflection.csv",
-                                                  "CSV (*.csv)")
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Export beam deflection", "cantilever-deflection.csv", "CSV (*.csv)"
+        )
         if not filename:
             return
         buffer = io.StringIO(newline="")
         writer = csv.writer(buffer)
         # Every row repeats its inputs and the material source, each name with its unit (booleans and text have none).
-        writer.writerow(["row_type", "x_mm", "deflection_mm", "tip_deflection_mm", "root_stress_mpa",
-                         "root_moment_n_m", "span_mm", "width_mm", "depth_mm", "end_mass_kg",
-                         "self_weight_included", "end_load", "material", "modulus_gpa", "yield_mpa",
-                         "material_source", "strength_source", "studio_version"])
+        writer.writerow(
+            [
+                "row_type",
+                "x_mm",
+                "deflection_mm",
+                "tip_deflection_mm",
+                "root_stress_mpa",
+                "root_moment_n_m",
+                "span_mm",
+                "width_mm",
+                "depth_mm",
+                "end_mass_kg",
+                "self_weight_included",
+                "end_load",
+                "material",
+                "modulus_gpa",
+                "yield_mpa",
+                "material_source",
+                "strength_source",
+                "studio_version",
+            ]
+        )
         for row_type, case in (("baseline", self.baseline), ("current", self.current)):
             if case is None:
                 continue
             r, m = case["result"], case["material"]
             for x, deflection in r.points:
-                writer.writerow([row_type, f"{1000*x:.10g}", f"{1000*deflection:.10g}", f"{1000*r.tip_m:.10g}",
-                                 f"{r.stress_pa/1e6:.10g}", f"{r.moment_nm:.10g}", f"{case['span_mm']:g}",
-                                 f"{case['width_mm']:g}", f"{case['depth_mm']:g}", f"{case['end_mass_kg']:g}",
-                                 str(case["self_weight"]).lower(), case["load"], m.name,
-                                 f"{m.modulus_pa/1e9:g}", f"{m.yield_pa/1e6:g}", m.source, m.strength_source,
-                                 __version__])
+                writer.writerow(
+                    [
+                        row_type,
+                        f"{1000 * x:.10g}",
+                        f"{1000 * deflection:.10g}",
+                        f"{1000 * r.tip_m:.10g}",
+                        f"{r.stress_pa / 1e6:.10g}",
+                        f"{r.moment_nm:.10g}",
+                        f"{case['span_mm']:g}",
+                        f"{case['width_mm']:g}",
+                        f"{case['depth_mm']:g}",
+                        f"{case['end_mass_kg']:g}",
+                        str(case["self_weight"]).lower(),
+                        case["load"],
+                        m.name,
+                        f"{m.modulus_pa / 1e9:g}",
+                        f"{m.yield_pa / 1e6:g}",
+                        m.source,
+                        m.strength_source,
+                        __version__,
+                    ]
+                )
         payload = buffer.getvalue().encode("utf-8")
         output = QSaveFile(filename)
-        if not output.open(QIODevice.WriteOnly) or output.write(payload) != len(payload) or not output.commit():
+        if (
+            not output.open(QIODevice.WriteOnly)
+            or output.write(payload) != len(payload)
+            or not output.commit()
+        ):
             self.cue.setText(f"Export failed. {output.errorString()}")
 
     def refresh(self):
@@ -216,68 +290,108 @@ class StructurePanel(QWidget):
             if part:
                 end_mass = model.effective_spec(part).mass_kg
         material = MATERIALS[self.material.currentData()]
-        r = solve(self.span.value()/1000, self.width_input.value()/1000, self.depth_input.value()/1000,
-                  end_mass, material, self.weight.isChecked())
-        self.current = {"result": r, "material": material, "span_mm": self.span.value(),
-                        "width_mm": self.width_input.value(), "depth_mm": self.depth_input.value(),
-                        "end_mass_kg": end_mass, "self_weight": self.weight.isChecked(),
-                        "load": self.load.currentText() if key else "Manual test mass"}
+        r = solve(
+            self.span.value() / 1000,
+            self.width_input.value() / 1000,
+            self.depth_input.value() / 1000,
+            end_mass,
+            material,
+            self.weight.isChecked(),
+        )
+        self.current = {
+            "result": r,
+            "material": material,
+            "span_mm": self.span.value(),
+            "width_mm": self.width_input.value(),
+            "depth_mm": self.depth_input.value(),
+            "end_mass_kg": end_mass,
+            "self_weight": self.weight.isChecked(),
+            "load": self.load.currentText() if key else "Manual test mass",
+        }
         self.plot.result = r
         self.plot.baseline = self.baseline["result"] if self.baseline else None
-        self.plot.locked_m = max(self.plot.locked_m or 0, self.plot.needed_scale_m()) \
-            if self.lock_scale.isChecked() else None
+        self.plot.locked_m = (
+            max(self.plot.locked_m or 0, self.plot.needed_scale_m())
+            if self.lock_scale.isChecked()
+            else None
+        )
         self.clear_baseline.setEnabled(self.baseline is not None)
         self.plot.update()
-        summary = (f"Tip deflection  {1000*r.tip_m:.4g} mm      Root bending stress  "
-                   f"{r.stress_pa/1e6:.4g} MPa      Root moment  {r.moment_nm:.4g} N·m")
+        summary = (
+            f"Tip deflection  {1000 * r.tip_m:.4g} mm      Root bending stress  "
+            f"{r.stress_pa / 1e6:.4g} MPa      Root moment  {r.moment_nm:.4g} N·m"
+        )
         if self.baseline:
             b = self.baseline
-            summary += (f"\nBaseline (dashed)  tip deflection {1000*b['result'].tip_m:.4g} mm  ·  "
-                        f"{b['material'].name}, span {b['span_mm']:g} mm, width {b['width_mm']:g} mm, "
-                        f"depth {b['depth_mm']:g} mm, end mass {b['end_mass_kg']:g} kg"
-                        f"{'' if b['self_weight'] else ', self-weight off'}")
+            summary += (
+                f"\nBaseline (dashed)  tip deflection {1000 * b['result'].tip_m:.4g} mm  ·  "
+                f"{b['material'].name}, span {b['span_mm']:g} mm, width {b['width_mm']:g} mm, "
+                f"depth {b['depth_mm']:g} mm, end mass {b['end_mass_kg']:g} kg"
+                f"{'' if b['self_weight'] else ', self-weight off'}"
+            )
         self.summary.setText(summary)
-        cues = [f"Span/depth {r.span_depth_ratio:.3g}  ·  Tip deflection/span {r.tip_span_ratio:.2%}."]
+        cues = [
+            f"Span/depth {r.span_depth_ratio:.3g}  ·  Tip deflection/span {r.tip_span_ratio:.2%}."
+        ]
         if r.span_depth_ratio < 10:
             cues.append("This short beam can show significant shear deflection.")
-        if r.tip_span_ratio > .05:
+        if r.tip_span_ratio > 0.05:
             cues.append("Large deflection makes the linear beam prediction unreliable.")
         # Review finding ENG-STR-1: the old cue said the geometry passed while the beam yielded or buckled.
         if r.safety_factor < 1:
-            cues.append(f"The root stress exceeds the {material.yield_pa/1e6:g} MPa yield stress, so the beam "
-                        f"yields (safety factor {r.safety_factor:.2f}).")
+            cues.append(
+                f"The root stress exceeds the {material.yield_pa / 1e6:g} MPa yield stress, so the beam "
+                f"yields (safety factor {r.safety_factor:.2f})."
+            )
         elif r.safety_factor < SAFETY_THRESHOLD:
-            cues.append(f"The safety factor against yield, {r.safety_factor:.2f}, is below {SAFETY_THRESHOLD:g}.")
+            cues.append(
+                f"The safety factor against yield, {r.safety_factor:.2f}, is below {SAFETY_THRESHOLD:g}."
+            )
         if r.buckling_utilisation >= 1:
-            cues.append("The load exceeds the lateral-torsional buckling load of this deep, narrow section, "
-                        "so the beam would twist sideways.")
+            cues.append(
+                "The load exceeds the lateral-torsional buckling load of this deep, narrow section, "
+                "so the beam would twist sideways."
+            )
         elif r.buckling_utilisation * SAFETY_THRESHOLD > 1:
-            cues.append(f"The lateral-torsional buckling margin, {1/r.buckling_utilisation:.2f}, is below "
-                        f"{SAFETY_THRESHOLD:g}.")
+            cues.append(
+                f"The lateral-torsional buckling margin, {1 / r.buckling_utilisation:.2f}, is below "
+                f"{SAFETY_THRESHOLD:g}."
+            )
         if len(cues) == 1:
             if r.stress_pa > 0:
-                buckling = (f" and a buckling margin of {1/r.buckling_utilisation:.2f}"
-                            if r.buckling_utilisation > 0 else "")
-                cues.append(f"No check flags this beam: safety factor {r.safety_factor:.2f} against yield{buckling}.")
+                buckling = (
+                    f" and a buckling margin of {1 / r.buckling_utilisation:.2f}"
+                    if r.buckling_utilisation > 0
+                    else ""
+                )
+                cues.append(
+                    f"No check flags this beam: safety factor {r.safety_factor:.2f} against yield{buckling}."
+                )
             else:
                 cues.append("No check flags this beam: it carries no load.")
-        cues.append("Not checked: fatigue, creep, stress concentrations, local buckling, and clamp and "
-                    "attachment stresses.")
+        cues.append(
+            "Not checked: fatigue, creep, stress concentrations, local buckling, and clamp and "
+            "attachment stresses."
+        )
         self.cue.setText(" ".join(cues))
         if r.buckling_end_load_n < float("inf"):
-            buckling = ("A section deeper than it is wide can buckle sideways and twist. The lateral second "
-                        "moment is I<sub>y</sub> = hb³/12 and the torsion constant J = hb³[1/3 − 0.21(b/h)"
-                        "(1 − b⁴/(12h⁴))]. For a cantilever loaded at the centroid, a tip load alone buckles it at "
-                        "P<sub>cr</sub> = 4.013√(EI<sub>y</sub>GJ)/L² and a uniform load alone at a total of "
-                        "12.85√(EI<sub>y</sub>GJ)/L² (Timoshenko and Gere). "
-                        f"Here P<sub>cr</sub> = {r.buckling_end_load_n:.4g} N and the uniform-load limit is "
-                        f"{r.buckling_weight_n:.4g} N. The lab adds the two load ratios: "
-                        f"P/P<sub>cr</sub> + wL/(wL)<sub>cr</sub> = {r.buckling_utilisation:.3g}.")
+            buckling = (
+                "A section deeper than it is wide can buckle sideways and twist. The lateral second "
+                "moment is I<sub>y</sub> = hb³/12 and the torsion constant J = hb³[1/3 − 0.21(b/h)"
+                "(1 − b⁴/(12h⁴))]. For a cantilever loaded at the centroid, a tip load alone buckles it at "
+                "P<sub>cr</sub> = 4.013√(EI<sub>y</sub>GJ)/L² and a uniform load alone at a total of "
+                "12.85√(EI<sub>y</sub>GJ)/L² (Timoshenko and Gere). "
+                f"Here P<sub>cr</sub> = {r.buckling_end_load_n:.4g} N and the uniform-load limit is "
+                f"{r.buckling_weight_n:.4g} N. The lab adds the two load ratios: "
+                f"P/P<sub>cr</sub> + wL/(wL)<sub>cr</sub> = {r.buckling_utilisation:.3g}."
+            )
         else:
-            buckling = "This section is at least as wide as it is deep, so it does not buckle sideways."
+            buckling = (
+                "This section is at least as wide as it is deep, so it does not buckle sideways."
+            )
         safety = f"{r.safety_factor:.3g}" if r.stress_pa > 0 else "not defined without load"
         self.details.setText(
-            f"<p><b>{material.name}</b> · E = {material.modulus_pa/1e9:g} GPa · "
+            f"<p><b>{material.name}</b> · E = {material.modulus_pa / 1e9:g} GPa · "
             f"ρ = {material.density_kg_m3:g} kg/m³. {material.conditions} "
             f"<a href='{material.url}'>{material.source}</a></p>"
             f"<p>Take x from the clamp and positive deflection downward. For width b, vertical depth h "
@@ -287,8 +401,8 @@ class StructurePanel(QWidget):
             "<p>Moment at clamp M = PL + wL²/2. Outer-fibre stress magnitude σ = M(h/2)/I. "
             "The point-load contribution to downward deflection at x is Px²(3L − x)/(6EI). "
             "Beam self-weight adds wx²(6L² − 4Lx + x²)/(24EI).</p>"
-            f"<p><b>Strength.</b> σ<sub>y</sub> = {material.yield_pa/1e6:g} MPa and "
-            f"G = {material.shear_modulus_pa/1e9:.3g} GPa. {material.strength} "
+            f"<p><b>Strength.</b> σ<sub>y</sub> = {material.yield_pa / 1e6:g} MPa and "
+            f"G = {material.shear_modulus_pa / 1e9:.3g} GPa. {material.strength} "
             f"<a href='{material.strength_url}'>{material.strength_source}</a></p>"
             f"<p>Safety factor against yield σ<sub>y</sub>/σ = {safety}. {buckling}</p>"
             "<p>The model assumes static gravity, a rigid clamp and a uniform, linearly elastic beam. "

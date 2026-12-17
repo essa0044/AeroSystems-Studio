@@ -3,6 +3,7 @@
 The tests answer QMessageBox, QInputDialog and QFileDialog, never confirm_changes, so that each one runs
 the window's real confirm, ask-name, New, Rename, Open, Save and close code.
 """
+
 import os
 import sys
 import tempfile
@@ -18,10 +19,12 @@ from aerostudio import model, resources
 from aerostudio.guides import ROOT
 from aerostudio.window import PROJECT_FILTER, Studio
 
+
 # Qt keeps no title on a macOS message box: QMessageBox::setWindowTitle() does nothing there, as macOS alerts
 # have none. Elsewhere the title must be the one Studio sets.
 def box_title(title):
     return "" if sys.platform == "darwin" else title
+
 
 EXAMPLE = ROOT / "examples" / "two-bus-survey.json"
 CHOICES = QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel
@@ -38,9 +41,14 @@ class ProjectDialogTests(unittest.TestCase):
     def setUp(self):
         # An unanswered modal dialog would wait for a click forever, so any dialog a test does not
         # answer raises instead.
-        for owner, name in ((QMessageBox, "question"), (QMessageBox, "warning"), (QMessageBox, "exec"),
-                            (QInputDialog, "getText"), (QFileDialog, "getOpenFileName"),
-                            (QFileDialog, "getSaveFileName")):
+        for owner, name in (
+            (QMessageBox, "question"),
+            (QMessageBox, "warning"),
+            (QMessageBox, "exec"),
+            (QInputDialog, "getText"),
+            (QFileDialog, "getOpenFileName"),
+            (QFileDialog, "getSaveFileName"),
+        ):
             unexpected = AssertionError(f"unexpected {owner.__name__}.{name}")
             self.enterContext(patch.object(owner, name, side_effect=unexpected))
         folder = tempfile.TemporaryDirectory()
@@ -84,12 +92,21 @@ class ProjectDialogTests(unittest.TestCase):
         path = self.folder / "aircraft.json"
         self.window.path = path
         part = self.edit_mass()
-        with (patch.object(QInputDialog, "getText", return_value=("Glider", True)) as ask,
-              patch.object(QMessageBox, "question", return_value=QMessageBox.Save) as question):
+        with (
+            patch.object(QInputDialog, "getText", return_value=("Glider", True)) as ask,
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Save) as question,
+        ):
             self.menu("New project…")
-        ask.assert_called_once_with(self.window, "New project", "Project name", text="Survey aircraft")
-        question.assert_called_once_with(self.window, "Unsaved project", "Save changes to this project?",
-                                         CHOICES, QMessageBox.Save)
+        ask.assert_called_once_with(
+            self.window, "New project", "Project name", text="Survey aircraft"
+        )
+        question.assert_called_once_with(
+            self.window,
+            "Unsaved project",
+            "Save changes to this project?",
+            CHOICES,
+            QMessageBox.Save,
+        )
         saved = next(p for p in model.load_project(path).components if p.id == part.id)
         self.assertEqual(saved.mass_kg, 12.34)
         self.assertEqual(self.window.project.name, "Glider")
@@ -101,9 +118,15 @@ class ProjectDialogTests(unittest.TestCase):
         self.window.path = path
         self.edit_mass()
         self.window.show_workspace("home")
-        open_button = next(b for b in self.window.home.findChildren(QPushButton) if b.text() == "Open project…")
-        with (patch.object(QFileDialog, "getOpenFileName", return_value=(str(EXAMPLE), PROJECT_FILTER)) as choose,
-              patch.object(QMessageBox, "question", return_value=QMessageBox.Discard) as question):
+        open_button = next(
+            b for b in self.window.home.findChildren(QPushButton) if b.text() == "Open project…"
+        )
+        with (
+            patch.object(
+                QFileDialog, "getOpenFileName", return_value=(str(EXAMPLE), PROJECT_FILTER)
+            ) as choose,
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Discard) as question,
+        ):
             open_button.click()
         choose.assert_called_once_with(self.window, "Open aircraft project", "", PROJECT_FILTER)
         question.assert_called_once()
@@ -115,8 +138,10 @@ class ProjectDialogTests(unittest.TestCase):
     def test_cancel_answer_keeps_the_unsaved_project(self):
         project = self.window.project
         self.edit_mass()
-        with (patch.object(QInputDialog, "getText", return_value=("Glider", True)),
-              patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel) as question):
+        with (
+            patch.object(QInputDialog, "getText", return_value=("Glider", True)),
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel) as question,
+        ):
             self.menu("New project…")
         question.assert_called_once()
         self.assertIs(self.window.project, project)
@@ -136,22 +161,30 @@ class ProjectDialogTests(unittest.TestCase):
     def test_close_with_save_answer_asks_where_to_save_a_new_project(self):
         path = self.folder / "aircraft.json"
         part = self.edit_mass()
-        with (patch.object(QMessageBox, "question", return_value=QMessageBox.Save),
-              patch.object(QFileDialog, "getSaveFileName", return_value=("", "")) as choose):
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Save),
+            patch.object(QFileDialog, "getSaveFileName", return_value=("", "")) as choose,
+        ):
             self.assertFalse(self.window.close(), "cancelling the file dialog cancels the close")
-        choose.assert_called_once_with(self.window, "Save aircraft project", "aircraft.json", PROJECT_FILTER)
+        choose.assert_called_once_with(
+            self.window, "Save aircraft project", "aircraft.json", PROJECT_FILTER
+        )
         self.assertTrue(self.window.isVisible())
         self.assertTrue(self.window.dirty)
         self.assertIsNone(self.window.path)
-        with (patch.object(QMessageBox, "question", return_value=QMessageBox.Save),
-              patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), PROJECT_FILTER))):
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Save),
+            patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), PROJECT_FILTER)),
+        ):
             self.assertTrue(self.window.close())
         saved = next(p for p in model.load_project(path).components if p.id == part.id)
         self.assertEqual(saved.mass_kg, 12.34)
 
     def test_new_project_takes_the_typed_name(self):
-        with (patch.object(QInputDialog, "getText", return_value=("  Glider trainer  ", True)),
-              patch.object(QMessageBox, "question") as question):
+        with (
+            patch.object(QInputDialog, "getText", return_value=("  Glider trainer  ", True)),
+            patch.object(QMessageBox, "question") as question,
+        ):
             self.menu("New project…")
         question.assert_not_called()  # there were no changes to save
         self.assertEqual(self.window.project.name, "Glider trainer")
@@ -163,7 +196,9 @@ class ProjectDialogTests(unittest.TestCase):
     def test_rename_takes_the_typed_name(self):
         with patch.object(QInputDialog, "getText", return_value=("Survey aircraft", True)) as ask:
             self.menu("Rename project…")
-        ask.assert_called_once_with(self.window, "Rename project", "Project name", text="Survey aircraft")
+        ask.assert_called_once_with(
+            self.window, "Rename project", "Project name", text="Survey aircraft"
+        )
         self.assertFalse(self.window.dirty, "the same name is not a change")
         longest = "Camera ship " + "x" * 148
         with patch.object(QInputDialog, "getText", return_value=(longest, True)):
@@ -174,15 +209,24 @@ class ProjectDialogTests(unittest.TestCase):
         self.assertIn(longest, self.window.project_label.text())
 
     def test_cancelled_or_invalid_names_change_nothing(self):
-        for action, title in (("New project…", "New project"), ("Rename project…", "Rename project")):
-            for answer, message in ((("Glider", False), None), (("   ", True), LENGTH_RULE),
-                                    (("x" * 161, True), LENGTH_RULE), (("Tab\tname", True), CONTROL_RULE),
-                                    (("Zero​width", True), CONTROL_RULE)):
+        for action, title in (
+            ("New project…", "New project"),
+            ("Rename project…", "Rename project"),
+        ):
+            for answer, message in (
+                (("Glider", False), None),
+                (("   ", True), LENGTH_RULE),
+                (("x" * 161, True), LENGTH_RULE),
+                (("Tab\tname", True), CONTROL_RULE),
+                (("Zero​width", True), CONTROL_RULE),
+            ):
                 with self.subTest(action=action, answer=answer):
                     project = self.window.project
-                    with (patch.object(QInputDialog, "getText", return_value=answer),
-                          patch.object(QMessageBox, "warning") as warning,
-                          patch.object(QMessageBox, "question") as question):
+                    with (
+                        patch.object(QInputDialog, "getText", return_value=answer),
+                        patch.object(QMessageBox, "warning") as warning,
+                        patch.object(QMessageBox, "question") as question,
+                    ):
                         self.menu(action)
                     if message:
                         warning.assert_called_once_with(self.window, title, message)
@@ -195,7 +239,10 @@ class ProjectDialogTests(unittest.TestCase):
 
     def test_names_that_a_project_file_accepts_are_taken(self):
         """A name may contain a non-breaking space, as a name in a project file may (review finding SC-07)."""
-        for action, name in (("New project…", "Glider trainer"), ("Rename project…", "Survey aircraft 2")):
+        for action, name in (
+            ("New project…", "Glider trainer"),
+            ("Rename project…", "Survey aircraft 2"),
+        ):
             with self.subTest(action=action):
                 with patch.object(QInputDialog, "getText", return_value=(name, True)):
                     self.menu(action)
@@ -209,11 +256,20 @@ class ProjectDialogTests(unittest.TestCase):
         project = self.window.project
         part = self.edit_mass()
         shown = self.answer_warnings()
-        for path, reason in ((broken, "Project file must contain valid UTF-8 JSON."), (missing, "missing.json")):
+        for path, reason in (
+            (broken, "Project file must contain valid UTF-8 JSON."),
+            (missing, "missing.json"),
+        ):
             with self.subTest(file=path.name):
                 shown.clear()
-                with (patch.object(QMessageBox, "question", return_value=QMessageBox.Discard) as question,
-                      patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), PROJECT_FILTER))):
+                with (
+                    patch.object(
+                        QMessageBox, "question", return_value=QMessageBox.Discard
+                    ) as question,
+                    patch.object(
+                        QFileDialog, "getOpenFileName", return_value=(str(path), PROJECT_FILTER)
+                    ),
+                ):
                     self.menu("Open project…")
                 self.assertEqual(len(shown), 1, shown)
                 self.assertEqual(shown[0][0], box_title("Open failed"))
@@ -232,8 +288,10 @@ class ProjectDialogTests(unittest.TestCase):
         self.window.path = path
         part = self.edit_mass()
         project = self.window.project
-        with (patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), PROJECT_FILTER)),
-              patch.object(QMessageBox, "question", return_value=QMessageBox.Save) as question):
+        with (
+            patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), PROJECT_FILTER)),
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Save) as question,
+        ):
             self.menu("Open project…")
         question.assert_called_once()
         self.assertIsNot(self.window.project, project)  # the file was read again after the save
@@ -246,9 +304,13 @@ class ProjectDialogTests(unittest.TestCase):
         path = self.folder / "aircraft.json"
         self.window.path = path
         project, part = self.window.project, self.edit_mass()
-        with (patch.object(QFileDialog, "getOpenFileName", return_value=(str(EXAMPLE), PROJECT_FILTER)),
-              patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel) as question,
-              patch.object(model, "load_project", wraps=model.load_project) as load):
+        with (
+            patch.object(
+                QFileDialog, "getOpenFileName", return_value=(str(EXAMPLE), PROJECT_FILTER)
+            ),
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel) as question,
+            patch.object(model, "load_project", wraps=model.load_project) as load,
+        ):
             self.menu("Open project…")
         question.assert_called_once()
         load.assert_not_called()
@@ -267,8 +329,16 @@ class ProjectDialogTests(unittest.TestCase):
         with patch.object(resources, "path", side_effect=missing) as find:
             self.window.start_experiment("cold")
         find.assert_called_once_with("examples/battery-temperature-bench.json")
-        self.assertEqual(shown, [(box_title("Open failed"), "examples/battery-temperature-bench.json is not "
-                                  "installed with this copy of AeroSystems Studio.")])
+        self.assertEqual(
+            shown,
+            [
+                (
+                    box_title("Open failed"),
+                    "examples/battery-temperature-bench.json is not "
+                    "installed with this copy of AeroSystems Studio.",
+                )
+            ],
+        )
         self.assertIs(self.window.project, project)
         self.assertEqual(self.window.current_workspace.key, "home")
         self.assertFalse(self.window.dirty)
@@ -299,7 +369,9 @@ class ProjectDialogTests(unittest.TestCase):
         self.edit_mass()
         with patch.object(QFileDialog, "getSaveFileName", return_value=("", "")) as choose:
             self.menu("Save project as…")
-        choose.assert_called_once_with(self.window, "Save aircraft project", str(path), PROJECT_FILTER)
+        choose.assert_called_once_with(
+            self.window, "Save aircraft project", str(path), PROJECT_FILTER
+        )
         self.assertFalse(path.exists())
         self.assertTrue(self.window.dirty)
         self.assertEqual(self.window.path, path)

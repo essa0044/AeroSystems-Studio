@@ -2,9 +2,20 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
-                               QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QInputDialog,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QScrollArea,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from . import __version__, model, resources
 from .architecture import ArchitecturePanel
@@ -73,8 +84,11 @@ class Studio(QMainWindow):
             links.addSpacing(9)
             links.addWidget(label(group, "railGroup"))
             for workspace in sorted(workspaces, key=lambda workspace: workspace.sidebar_order):
-                b = button(workspace.label,
-                           lambda checked=False, key=workspace.key: self.show_workspace(key), "nav")
+                b = button(
+                    workspace.label,
+                    lambda checked=False, key=workspace.key: self.show_workspace(key),
+                    "nav",
+                )
                 b.setCheckable(True)
                 choose.addButton(b)
                 links.addWidget(b)
@@ -119,7 +133,9 @@ class Studio(QMainWindow):
             self.addAction(act)
         top.addWidget(menu_button)
         self.save_button = button("Save", self.save, "primary")
-        self.save_button.setToolTip("Save the aircraft configuration, systems scenario and electrical load schedule")
+        self.save_button.setToolTip(
+            "Save the aircraft configuration, systems scenario and electrical load schedule"
+        )
         top.addWidget(self.save_button)
         self.pages = QStackedWidget()
         layout.addWidget(self.pages, 1)
@@ -179,8 +195,8 @@ class Studio(QMainWindow):
     def update_payload(self):
         parts = [(model.effective_spec(p).mass_kg, p.station_m) for p in self.project.components]
         mass = sum(m for m, _ in parts)
-        moment = sum(m*s for m, s in parts)
-        self.flight.set_payload(mass, moment/mass if mass else 0)
+        moment = sum(m * s for m, s in parts)
+        self.flight.set_payload(mass, moment / mass if mass else 0)
 
     @property
     def current_workspace(self):
@@ -215,8 +231,13 @@ class Studio(QMainWindow):
         elif key == "cold":
             if self.confirm_changes():
                 try:  # the example is found in a checkout, the Windows build and an installed wheel (SHELL-08)
-                    project = model.load_project(resources.path("examples/battery-temperature-bench.json"))
-                except (ValueError, OSError) as exc:  # NotInstalled for a copy of Studio without its examples
+                    project = model.load_project(
+                        resources.path("examples/battery-temperature-bench.json")
+                    )
+                except (
+                    ValueError,
+                    OSError,
+                ) as exc:  # NotInstalled for a copy of Studio without its examples
                     warn(self, "Open failed", str(exc))
                     return
                 project.scenario.ambient_c = 0
@@ -256,7 +277,9 @@ class Studio(QMainWindow):
         self.refresh_title()
 
     def refresh_title(self):
-        self.setWindowTitle(f"{'*' if self.dirty else ''}{self.project.name} — AeroSystems Studio {__version__}")
+        self.setWindowTitle(
+            f"{'*' if self.dirty else ''}{self.project.name} — AeroSystems Studio {__version__}"
+        )
         self.project_label.setTextFormat(Qt.PlainText)
         identity = self.current_workspace.identity or f"Aircraft project   /   {self.project.name}"
         if self.current_workspace.panel == "flight":
@@ -271,8 +294,13 @@ class Studio(QMainWindow):
         if not self.dirty:
             return True
         box = QMessageBox
-        decision = box.question(self, "Unsaved project", "Save changes to this project?",
-                                box.Save | box.Discard | box.Cancel, box.Save)
+        decision = box.question(
+            self,
+            "Unsaved project",
+            "Save changes to this project?",
+            box.Save | box.Discard | box.Cancel,
+            box.Save,
+        )
         return decision == box.Discard or (decision == box.Save and self.save())
 
     def ask_name(self, title, initial):
@@ -326,8 +354,9 @@ class Studio(QMainWindow):
         self.loads.commit_pending()
         target = self.path
         if choose or target is None:
-            filename, _ = QFileDialog.getSaveFileName(self, "Save aircraft project",
-                                                      str(target or "aircraft.json"), PROJECT_FILTER)
+            filename, _ = QFileDialog.getSaveFileName(
+                self, "Save aircraft project", str(target or "aircraft.json"), PROJECT_FILTER
+            )
             if not filename:
                 return False
             target = Path(filename)

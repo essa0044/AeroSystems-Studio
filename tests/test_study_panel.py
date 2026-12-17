@@ -21,7 +21,10 @@ UNEXPECTED = "An unexpected solver error occurred."
 def whole_rows(table):
     """Rows the table shows in full, from the top of its viewport."""
     height = table.viewport().height()
-    return sum(table.rowViewportPosition(row) + table.rowHeight(row) <= height for row in range(table.rowCount()))
+    return sum(
+        table.rowViewportPosition(row) + table.rowHeight(row) <= height
+        for row in range(table.rowCount())
+    )
 
 
 class StudyPanelTests(unittest.TestCase):
@@ -33,7 +36,7 @@ class StudyPanelTests(unittest.TestCase):
         self.project = model.default_project()
         self.panel = StudyPanel()
         self.panel.bind(self.project)
-        self.panel.resize(840,600)
+        self.panel.resize(840, 600)
         self.panel.show()
 
     def tearDown(self):
@@ -59,7 +62,7 @@ class StudyPanelTests(unittest.TestCase):
 
     def wait_for_study(self):
         self.wait_for_job()
-        self.assertIsNotNone(self.panel.study,self.panel.status.text())
+        self.assertIsNotNone(self.panel.study, self.panel.status.text())
 
     def run_matrix(self, temps, onsets):
         self.panel.temps.setText(temps)
@@ -71,8 +74,12 @@ class StudyPanelTests(unittest.TestCase):
     def click_heading(self, column):
         header = self.panel.table.horizontalHeader()
         x = header.sectionViewportPosition(column) + header.sectionSize(column) // 2
-        QTest.mouseClick(header.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-                         QPoint(x, header.height() // 2))
+        QTest.mouseClick(
+            header.viewport(),
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+            QPoint(x, header.height() // 2),
+        )
 
     def keys(self):
         return [self.panel.table.item(row, 0).text() for row in range(self.panel.table.rowCount())]
@@ -85,32 +92,34 @@ class StudyPanelTests(unittest.TestCase):
         self.project.name = "Changed while running"
         p.temps.setText("35")
         self.wait_for_study()
-        self.assertEqual(p.table.rowCount(),4)
-        self.assertIn("changed",p.status.text().lower())
+        self.assertEqual(p.table.rowCount(), 4)
+        self.assertIn("changed", p.status.text().lower())
         self.assertNotEqual(p.study.aircraft.name, self.project.name)
         self.assertEqual(p.study.recipe.ambient_c, (20, 30))
-        p.table.setCurrentCell(2,0)
-        self.assertEqual(p.plot.index,2)
+        p.table.setCurrentCell(2, 0)
+        self.assertEqual(p.plot.index, 2)
         case = p.study.cases[2]
         with tempfile.TemporaryDirectory() as folder:
-            trace = Path(folder)/"sensors.csv"
+            trace = Path(folder) / "sensors.csv"
             observed = case.run.samples[:2]
-            trace.write_text("time_min,temp_c\n" + "".join(f"{r.time_min},{r.temp_c-2}\n" for r in observed),
-                             encoding="utf-8")
-            with patch.object(QFileDialog,"getOpenFileName",return_value=(str(trace),"")):
+            trace.write_text(
+                "time_min,temp_c\n" + "".join(f"{r.time_min},{r.temp_c - 2}\n" for r in observed),
+                encoding="utf-8",
+            )
+            with patch.object(QFileDialog, "getOpenFileName", return_value=(str(trace), "")):
                 p.import_btn.click()
             self.assertAlmostEqual(p.match.rmse, 2)
             self.assertAlmostEqual(p.match.bias, 2)
-            target = Path(folder)/"class-study.zip"
-            with patch.object(QFileDialog,"getSaveFileName",return_value=(str(target),"")):
+            target = Path(folder) / "class-study.zip"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
                 p.export.click()
             with zipfile.ZipFile(target) as z:
                 self.assertEqual(json.loads(z.read("comparison.json"))["case"], case.key)
-                self.assertEqual(json.loads(z.read("study.json"))["recipe"]["ambient_c"], [20,30])
+                self.assertEqual(json.loads(z.read("study.json"))["recipe"]["ambient_c"], [20, 30])
             p.channel.setCurrentIndex(p.channel.findData("soc_pct"))
             self.assertIsNone(p.match)
             p.channel.setCurrentIndex(p.channel.findData("temp_c"))
-            self.assertAlmostEqual(p.match.bias,2)
+            self.assertAlmostEqual(p.match.bias, 2)
             p.clear.click()
             self.assertIsNone(p.trace)
 
@@ -123,12 +132,16 @@ class StudyPanelTests(unittest.TestCase):
         p.table.setCurrentCell(0, 0)
         samples = p.study.cases[0].run.samples[:3]
         with tempfile.TemporaryDirectory() as folder:
-            trace = Path(folder)/"logger.txt"
+            trace = Path(folder) / "logger.txt"
             rows = "".join(f"{s.time_min}\t{s.temp_c - 2}\r\n" for s in samples)
             trace.write_bytes(("# bay logger\r\ntime_min\ttemp_c\r\n" + rows).encode("utf-16"))
             # A failed import would otherwise wait on a modal warning.
-            with patch.object(QFileDialog, "getOpenFileName", return_value=(str(trace), "")) as dialog, \
-                    patch("aerostudio.study_panel.warn") as warned:
+            with (
+                patch.object(
+                    QFileDialog, "getOpenFileName", return_value=(str(trace), "")
+                ) as dialog,
+                patch("aerostudio.study_panel.warn") as warned,
+            ):
                 p.import_btn.click()
         self.assertFalse(warned.called, warned.call_args)
         self.assertIn("*.txt", dialog.call_args.args[3])
@@ -136,25 +149,27 @@ class StudyPanelTests(unittest.TestCase):
 
     def test_no_battery_and_duration_boundary_in_results(self):
         for part in self.project.components:
-            if part.kind=="battery":
+            if part.kind == "battery":
                 part.enabled = False
         p = self.panel
         p.temps.setText("20")
         p.onsets.setText(str(self.project.scenario.duration_min))
         p.run_button.click()
         self.wait_for_study()
-        self.assertEqual(p.table.item(0,4).text(),"N/A")
-        self.assertEqual(p.study.cases[0].run.energy_unserved_wh,0)
+        self.assertEqual(p.table.item(0, 4).text(), "N/A")
+        self.assertEqual(p.study.cases[0].run.energy_unserved_wh, 0)
         p.channel.setCurrentIndex(p.channel.findData("soc_pct"))
-        self.assertIn("N/A",p.notes.text())
+        self.assertIn("N/A", p.notes.text())
 
     def test_an_unexpected_worker_error_frees_the_panel_and_logs_the_traceback(self):
         # Review finding SHELL-15: the worker caught only ValueError and ArithmeticError, so a KeyError left the job
         # set, Run disabled and "Running the case matrix…" on screen, with the traceback only on stderr.
         p = self.panel
         previous = self.run_matrix("20, 30", "5")
-        with patch("aerostudio.study_panel.run_study", side_effect=KeyError("ambient_c")), \
-                self.assertLogs("aerostudio.study_panel", "ERROR") as logged:
+        with (
+            patch("aerostudio.study_panel.run_study", side_effect=KeyError("ambient_c")),
+            self.assertLogs("aerostudio.study_panel", "ERROR") as logged,
+        ):
             p.run_button.click()
             self.wait_for_job()
         self.assertIs(logged.records[0].exc_info[0], KeyError)
@@ -212,9 +227,13 @@ class StudyPanelTests(unittest.TestCase):
         # Review finding SHELL-20: the table could not be sorted, and every action took the row number as the case.
         p = self.panel
         study = self.run_matrix("30, -10, 5, 0", "0, 20")
-        self.assertEqual(self.keys(), [c.key for c in study.cases])  # run order until a heading is clicked
-        text = {p.table.item(row, 0).text(): [p.table.item(row, column).text() for column in range(6)]
-                for row in range(len(study.cases))}
+        self.assertEqual(
+            self.keys(), [c.key for c in study.cases]
+        )  # run order until a heading is clicked
+        text = {
+            p.table.item(row, 0).text(): [p.table.item(row, column).text() for column in range(6)]
+            for row in range(len(study.cases))
+        }
 
         def ordered(value, reverse=False):
             return [c.key for c in sorted(study.cases, key=value, reverse=reverse)]
@@ -229,7 +248,9 @@ class StudyPanelTests(unittest.TestCase):
         self.click_heading(1)
         self.assertEqual(self.keys(), coldest)
         self.click_heading(3)
-        self.assertEqual(self.keys(), ordered(lambda c: c.run.peak_temp_c))  # a new heading sorts up first
+        self.assertEqual(
+            self.keys(), ordered(lambda c: c.run.peak_temp_c)
+        )  # a new heading sorts up first
         self.click_heading(3)  # and a second click reverses it
         self.assertEqual(self.keys(), hottest)
 
@@ -242,13 +263,15 @@ class StudyPanelTests(unittest.TestCase):
         self.assertIs(inspector.call_args.kwargs["run"], case.run)
         self.assertIs(inspector.call_args.args[0].scenario, case.scenario)
         with tempfile.TemporaryDirectory() as folder:
-            trace = Path(folder)/"sensors.csv"
-            rows = "".join(f"{s.time_min},{s.temp_c-1}\n" for s in case.run.samples[:3])
+            trace = Path(folder) / "sensors.csv"
+            rows = "".join(f"{s.time_min},{s.temp_c - 1}\n" for s in case.run.samples[:3])
             trace.write_text("time_min,temp_c\n" + rows, encoding="utf-8")
             with patch.object(QFileDialog, "getOpenFileName", return_value=(str(trace), "")):
                 p.import_btn.click()
-            self.assertAlmostEqual(p.match.bias, 1)  # matched against the selected case, not the first one
-            target = Path(folder)/"sorted.zip"
+            self.assertAlmostEqual(
+                p.match.bias, 1
+            )  # matched against the selected case, not the first one
+            target = Path(folder) / "sorted.zip"
             with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
                 p.export.click()
             with zipfile.ZipFile(target) as z:

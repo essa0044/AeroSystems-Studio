@@ -13,6 +13,7 @@ Structural part (from ast): mod/cls/fn/const/test nodes; defines, imports, tests
 Semantic part (graph_semantic.json, edited by hand): concepts, roadmap items, docs, data, cross-module calls.
 graph.json is generated; do not edit or commit it.
 """
+
 import ast
 import json
 import os
@@ -35,7 +36,11 @@ def _git_head():
         if git.is_file():  # worktree: "gitdir: <path>"
             git = (ROOT / git.read_text(encoding="utf-8").split(":", 1)[1].strip()).resolve()
         common = git / "commondir"
-        common = (git / common.read_text(encoding="utf-8").strip()).resolve() if common.is_file() else git
+        common = (
+            (git / common.read_text(encoding="utf-8").strip()).resolve()
+            if common.is_file()
+            else git
+        )
         head = (git / "HEAD").read_text(encoding="utf-8").strip()
         if not head.startswith("ref: "):
             return "(detached)", head
@@ -52,7 +57,11 @@ def _git_head():
 
 
 def _summary(node, limit=110):
-    doc = ast.get_docstring(node) if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef)) else None
+    doc = (
+        ast.get_docstring(node)
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef))
+        else None
+    )
     return (doc or "").strip().split("\n")[0][:limit]
 
 
@@ -81,21 +90,39 @@ def build(strict=False):
         for item in tree.body:
             if isinstance(item, ast.ClassDef):
                 cid = f"cls:{name}.{item.name}"
-                node(cid, "class", rel, item.lineno, _summary(item) or f"bases: {', '.join(map(ast.unparse, item.bases))}")
+                node(
+                    cid,
+                    "class",
+                    rel,
+                    item.lineno,
+                    _summary(item) or f"bases: {', '.join(map(ast.unparse, item.bases))}",
+                )
                 edges.add((mid, cid, "defines"))
                 for sub in item.body:
-                    if isinstance(sub, ast.FunctionDef) and not (sub.name.startswith("_") or is_test):
+                    if isinstance(sub, ast.FunctionDef) and not (
+                        sub.name.startswith("_") or is_test
+                    ):
                         fid = f"fn:{name}.{item.name}.{sub.name}"
                         node(fid, "method", rel, sub.lineno, _summary(sub))
                         edges.add((cid, fid, "defines"))
             elif isinstance(item, ast.FunctionDef) and not is_test:
                 fid = f"fn:{name}.{item.name}"
-                node(fid, "function", rel, item.lineno, _summary(item) or f"({', '.join(a.arg for a in item.args.args)})")
+                node(
+                    fid,
+                    "function",
+                    rel,
+                    item.lineno,
+                    _summary(item) or f"({', '.join(a.arg for a in item.args.args)})",
+                )
                 edges.add((mid, fid, "defines"))
             elif isinstance(item, (ast.Assign, ast.AnnAssign)) and not is_test:
                 targets = item.targets if isinstance(item, ast.Assign) else [item.target]
                 for target in targets:
-                    if isinstance(target, ast.Name) and target.id.lstrip("_").isupper() and item.value is not None:
+                    if (
+                        isinstance(target, ast.Name)
+                        and target.id.lstrip("_").isupper()
+                        and item.value is not None
+                    ):
                         kid = f"const:{name}.{target.id}"
                         node(kid, "constant", rel, item.lineno, ast.unparse(item.value)[:90])
                         edges.add((mid, kid, "defines"))
@@ -127,7 +154,11 @@ def build(strict=False):
             edges.add((mid, target, "tests" if mid.startswith("test:") else "imports"))
         for item in ast.walk(tree):
             ref = None
-            if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name) and item.value.id in alias:
+            if (
+                isinstance(item, ast.Attribute)
+                and isinstance(item.value, ast.Name)
+                and item.value.id in alias
+            ):
                 module, symbol = alias[item.value.id]
                 if symbol is None:
                     ref = (module, item.attr)
@@ -138,13 +169,25 @@ def build(strict=False):
                     target = f"{prefix}:{ref[0]}.{ref[1]}"
                     if target in nodes and target != mid:
                         edges.add((mid, target, rel_name))
-    for pattern, ntype in (("docs/*.md", "doc"), ("aerostudio/data/**/*", "data"), ("examples/*.json", "data")):
+    for pattern, ntype in (
+        ("docs/*.md", "doc"),
+        ("aerostudio/data/**/*", "data"),
+        ("examples/*.json", "data"),
+    ):
         for path in sorted(ROOT.glob(pattern)):
             if path.is_file():
                 rel = path.relative_to(ROOT).as_posix()
-                first = path.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0] if path.suffix in (".md",) else ""
+                first = (
+                    path.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0]
+                    if path.suffix in (".md",)
+                    else ""
+                )
                 node(f"{ntype}:{rel}", ntype, rel, 1, first.lstrip("# ")[:110])
-    semantic = json.loads(SEMANTIC.read_text(encoding="utf-8")) if SEMANTIC.exists() else {"nodes": [], "edges": []}
+    semantic = (
+        json.loads(SEMANTIC.read_text(encoding="utf-8"))
+        if SEMANTIC.exists()
+        else {"nodes": [], "edges": []}
+    )
     for item in semantic.get("nodes", []):
         merged = {"path": "", "line": 0, "summary": ""} | nodes.get(item["id"], {}) | item
         nodes[item["id"]] = merged
@@ -156,13 +199,22 @@ def build(strict=False):
             continue
         edges.add((e["from"], e["to"], e["rel"]))
     branch, sha = _git_head()
-    graph = {"meta": {"repo": "essa0044/AeroSystems-Studio", "branch": branch, "sha": sha,
-                      "built": date.today().isoformat(), "schema": 1},
-             "nodes": sorted(nodes.values(), key=lambda n: n["id"]),
-             "edges": [{"from": a, "to": b, "rel": r} for a, b, r in sorted(edges)]}
+    graph = {
+        "meta": {
+            "repo": "essa0044/AeroSystems-Studio",
+            "branch": branch,
+            "sha": sha,
+            "built": date.today().isoformat(),
+            "schema": 1,
+        },
+        "nodes": sorted(nodes.values(), key=lambda n: n["id"]),
+        "edges": [{"from": a, "to": b, "rel": r} for a, b, r in sorted(edges)],
+    }
     with OUT.open("w", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(graph, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
-    print(f"wrote {OUT.relative_to(ROOT).as_posix()}: {len(graph['nodes'])} nodes, {len(graph['edges'])} edges")
+    print(
+        f"wrote {OUT.relative_to(ROOT).as_posix()}: {len(graph['nodes'])} nodes, {len(graph['edges'])} edges"
+    )
     if dangling:
         hint = "" if strict else "; run `build --strict` to list them"
         print(f"skipped {len(dangling)} semantic edge(s) whose code is not in this checkout{hint}")
@@ -240,7 +292,10 @@ def _lines(module):
                         if isinstance(item, ast.Name):
                             found.setdefault(item.id, []).append(node.lineno)
             else:
-                visit([item for item in ast.iter_child_nodes(node) if isinstance(item, ast.stmt)], prefix)
+                visit(
+                    [item for item in ast.iter_child_nodes(node) if isinstance(item, ast.stmt)],
+                    prefix,
+                )
 
     visit(ast.parse((ROOT / "aerostudio" / f"{module}.py").read_text(encoding="utf-8")).body)
     return found
@@ -281,7 +336,9 @@ def anchors(fix=False):
         if fix and "\n".join(new) != text:
             path.write_text("\n".join(new), encoding="utf-8", newline="\n")
     print("\n".join([*unknown, *([] if fix else stale)]))
-    print(f"{total} anchors, {len(stale)} {'corrected' if fix else 'stale'}, {len(unknown)} without a symbol")
+    print(
+        f"{total} anchors, {len(stale)} {'corrected' if fix else 'stale'}, {len(unknown)} without a symbol"
+    )
     return 1 if unknown or (stale and not fix) else 0
 
 

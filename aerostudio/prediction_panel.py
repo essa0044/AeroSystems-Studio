@@ -8,8 +8,18 @@ from pathlib import Path
 from PySide6.QtCore import QLocale, QObject, QRunnable, QSignalBlocker, Qt, QThreadPool, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit,
-    QPlainTextEdit, QScrollArea, QVBoxLayout, QWidget,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QPlainTextEdit,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
 )
 
 from . import crashes, model, predictions, studies
@@ -65,8 +75,12 @@ class AttachMeasurementDialog(QDialog):
         self.resize(540, 430)
         self.file = self.measurement = None
         layout = QVBoxLayout(self)
-        layout.addWidget(_note("Type a value you measured, in the unit of the prediction. Studio records it as "
-                               "entered by student, with the time you attach it."))
+        layout.addWidget(
+            _note(
+                "Type a value you measured, in the unit of the prediction. Studio records it as "
+                "entered by student, with the time you attach it."
+            )
+        )
         form = QGridLayout()
         layout.addLayout(form)
         self.outcome = QComboBox()
@@ -96,8 +110,12 @@ class AttachMeasurementDialog(QDialog):
         files.addStretch()
         self.file_label = _note()
         layout.addWidget(self.file_label)
-        layout.addWidget(_note("Permanent: an attached measurement cannot be edited or removed. To correct one, "
-                               "attach a new measurement and explain the correction in how it was measured."))
+        layout.addWidget(
+            _note(
+                "Permanent: an attached measurement cannot be edited or removed. To correct one, "
+                "attach a new measurement and explain the correction in how it was measured."
+            )
+        )
         self.error = _note()
         layout.addWidget(self.error)
         buttons = QDialogButtonBox()
@@ -119,11 +137,15 @@ class AttachMeasurementDialog(QDialog):
 
     def _show_file(self):
         if self.file is None:
-            self.file_label.setText("No supporting file. Studio stores a file's name, SHA-256 and size, "
-                                    "never its folder or contents.")
+            self.file_label.setText(
+                "No supporting file. Studio stores a file's name, SHA-256 and size, "
+                "never its folder or contents."
+            )
         else:
-            self.file_label.setText(f"{self.file['name']} · {self.file['size_bytes']} bytes · "
-                                    f"SHA-256 {self.file['sha256']}")
+            self.file_label.setText(
+                f"{self.file['name']} · {self.file['size_bytes']} bytes · "
+                f"SHA-256 {self.file['sha256']}"
+            )
         self.clear_button.setEnabled(self.file is not None)
 
     def choose_file(self):
@@ -147,15 +169,25 @@ class AttachMeasurementDialog(QDialog):
         lower, upper = predictions.MEASURED_RANGES[key]
         value = _number(self.value.text())
         if value is None or not lower <= value <= upper:
-            self.error.setText(f"Enter the measured value as a number from {lower} to {upper} {unit}.")
+            self.error.setText(
+                f"Enter the measured value as a number from {lower} to {upper} {unit}."
+            )
             self.value.setFocus()
             return
         note = self.method.toPlainText().strip()
         if not note or len(note) > predictions.METHOD_NOTE_CHARACTERS:
-            self.error.setText(f"Describe how it was measured in 1–{predictions.METHOD_NOTE_CHARACTERS} characters.")
+            self.error.setText(
+                f"Describe how it was measured in 1–{predictions.METHOD_NOTE_CHARACTERS} characters."
+            )
             self.method.setFocus()
             return
-        self.measurement = {"outcome": key, "value": value, "unit": unit, "method_note": note, "file": self.file}
+        self.measurement = {
+            "outcome": key,
+            "value": value,
+            "unit": unit,
+            "method_note": note,
+            "file": self.file,
+        }
         super().accept()
 
 
@@ -200,11 +232,18 @@ class PredictionPanel(QWidget):
         outcomes, col = card()
         layout.addWidget(outcomes)
         col.addWidget(label("Predicted outcomes", "section"))
-        self.outcomes = _table("Predicted outcomes",
-                               ("Outcome", "5th percentile", "Median", "95th percentile", "Runs observed"), (0,))
+        self.outcomes = _table(
+            "Predicted outcomes",
+            ("Outcome", "5th percentile", "Median", "95th percentile", "Runs observed"),
+            (0,),
+        )
         col.addWidget(self.outcomes)
-        col.addWidget(_note("Bands are the 5th to 95th percentiles of the ensemble under the recorded input ranges. "
-                            "They show the spread of the model under assumed priors, not a confidence interval."))
+        col.addWidget(
+            _note(
+                "Bands are the 5th to 95th percentiles of the ensemble under the recorded input ranges. "
+                "They show the spread of the model under assumed priors, not a confidence interval."
+            )
+        )
 
         history, col = card()
         layout.addWidget(history)
@@ -231,9 +270,21 @@ class PredictionPanel(QWidget):
         measured, col = card()
         layout.addWidget(measured)
         col.addWidget(label("Measurements compared with the prediction", "section"))
-        self.measurements = _table("Measurements compared with the prediction", (
-            "#", "Outcome", "Measured", "Predicted band", "Position", "Median − measured",
-            "How it was measured", "Supporting file", "Recorded (UTC)"), (6,))
+        self.measurements = _table(
+            "Measurements compared with the prediction",
+            (
+                "#",
+                "Outcome",
+                "Measured",
+                "Predicted band",
+                "Position",
+                "Median − measured",
+                "How it was measured",
+                "Supporting file",
+                "Recorded (UTC)",
+            ),
+            (6,),
+        )
         col.addWidget(self.measurements)
         self.measurement_detail = _note()
         col.addWidget(self.measurement_detail)
@@ -256,16 +307,22 @@ class PredictionPanel(QWidget):
         self._show_record()
         self._check_reproduction()
         if not record.verified:
-            warn(self, "Record cannot be verified", "This record opens read-only, so measurements cannot be "
-                 "attached.\n\n" + "\n".join(record.problems))
+            warn(
+                self,
+                "Record cannot be verified",
+                "This record opens read-only, so measurements cannot be "
+                "attached.\n\n" + "\n".join(record.problems),
+            )
         return True
 
     def _show_record(self):
         record = self.record
         self.copy_button.setEnabled(bool(record and record.verified))
         if record is None:
-            self.summary.setText("Open a prediction record, or record one in the Uncertainty workspace before "
-                                 "you test.")
+            self.summary.setText(
+                "Open a prediction record, or record one in the Uncertainty workspace before "
+                "you test."
+            )
             self.attach_button.setEnabled(False)
             self.outcomes.model().replace([])
             self._comparisons = []
@@ -281,33 +338,58 @@ class PredictionPanel(QWidget):
             f"seed {method['seed']} · spread {method['spread']:g}×\n"
             f"Recorded {prediction['created_utc']} with Studio {versions['studio']}\n"
             f"Hypothesis: {prediction['hypothesis'] or 'none recorded.'}\n"
-            f"Prediction SHA-256 {record.prediction_sha256}")
+            f"Prediction SHA-256 {record.prediction_sha256}"
+        )
         count = len(record.measurements)
         if record.verified:
-            self.integrity.setText(f"Verified: the prediction matches its SHA-256 and {count} attached "
-                                   f"measurement{'s' if count != 1 else ''} {'are' if count != 1 else 'is'} intact.")
+            self.integrity.setText(
+                f"Verified: the prediction matches its SHA-256 and {count} attached "
+                f"measurement{'s' if count != 1 else ''} {'are' if count != 1 else 'is'} intact."
+            )
         else:
-            self.integrity.setText("Cannot be verified, so this record is read-only. " + " ".join(record.problems))
+            self.integrity.setText(
+                "Cannot be verified, so this record is read-only. " + " ".join(record.problems)
+            )
         full = count >= predictions.MAX_MEASUREMENTS
         self.attach_button.setEnabled(record.verified and not full)
         self.attach_button.setToolTip(
-            "This record cannot be verified, so it is read-only." if not record.verified
-            else f"This record already holds {predictions.MAX_MEASUREMENTS} measurements." if full
-            else "Add a value you measured. Attached measurements cannot be edited or removed.")
+            "This record cannot be verified, so it is read-only."
+            if not record.verified
+            else f"This record already holds {predictions.MAX_MEASUREMENTS} measurements."
+            if full
+            else "Add a value you measured. Attached measurements cannot be edited or removed."
+        )
         samples = method["samples"]
         rows = []
         for key, (title, unit) in OUTCOMES.items():
             outcome = prediction["outcomes"][key]
-            rows.append((f"{title} ({unit})", _value(outcome["p05"]), _value(outcome["p50"]), _value(outcome["p95"]),
-                         f"{outcome['observed']} of {samples}"))
+            rows.append(
+                (
+                    f"{title} ({unit})",
+                    _value(outcome["p05"]),
+                    _value(outcome["p50"]),
+                    _value(outcome["p95"]),
+                    f"{outcome['observed']} of {samples}",
+                )
+            )
         self.outcomes.model().replace(rows)
         self._comparisons = predictions.compare(record)
-        self.measurements.model().replace([
-            (str(row.number), row.label, f"{row.value:.6g} {row.unit}",
-             f"{row.p05:.4g}–{row.p95:.4g} {row.unit}" if row.p05 is not None else "—", row.status,
-             f"{row.error:+.3g} {row.unit}" if row.error is not None else "—",
-             " ".join(row.method_note.split()), row.file_name or "—", row.recorded_utc)
-            for row in self._comparisons])
+        self.measurements.model().replace(
+            [
+                (
+                    str(row.number),
+                    row.label,
+                    f"{row.value:.6g} {row.unit}",
+                    f"{row.p05:.4g}–{row.p95:.4g} {row.unit}" if row.p05 is not None else "—",
+                    row.status,
+                    f"{row.error:+.3g} {row.unit}" if row.error is not None else "—",
+                    " ".join(row.method_note.split()),
+                    row.file_name or "—",
+                    row.recorded_utc,
+                )
+                for row in self._comparisons
+            ]
+        )
         if self._comparisons:
             self.measurements.selectRow(len(self._comparisons) - 1)
         self._show_measurement()
@@ -319,10 +401,14 @@ class PredictionPanel(QWidget):
             return
         item = self._comparisons[row]
         file = self.record.measurements[row]["file"]
-        lines = [f"Measurement {item.number}: {item.value:.6g} {item.unit}, {item.status.lower()}.", item.note,
-                 f"How it was measured: {item.method_note}",
-                 f"Supporting file: {file['name']} · {file['size_bytes']} bytes · SHA-256 {file['sha256']}"
-                 if file else "No supporting file."]
+        lines = [
+            f"Measurement {item.number}: {item.value:.6g} {item.unit}, {item.status.lower()}.",
+            item.note,
+            f"How it was measured: {item.method_note}",
+            f"Supporting file: {file['name']} · {file['size_bytes']} bytes · SHA-256 {file['sha256']}"
+            if file
+            else "No supporting file.",
+        ]
         self.measurement_detail.setText("\n".join(line for line in lines if line))
 
     def _check_reproduction(self):
@@ -335,7 +421,11 @@ class PredictionPanel(QWidget):
         except Exception:
             logging.getLogger(__name__).exception("Reproduction plan failed")
             self.plan = None
-            self.reproduction.setText(crashes.unexpected_error_message("Studio could not check whether this prediction reproduces."))
+            self.reproduction.setText(
+                crashes.unexpected_error_message(
+                    "Studio could not check whether this prediction reproduces."
+                )
+            )
             return
         if not self.plan.runnable:
             self.reproduction.setText(predictions.not_run(self.plan).message)
@@ -374,40 +464,59 @@ class PredictionPanel(QWidget):
         self.import_trace_button.setEnabled(field is not None)
         self.clear_trace_button.setEnabled(self._trace is not None)
         if field is None:
-            self.history_chart.set_series((), None, "", "", "Available after a verified record reproduces.")
+            self.history_chart.set_series(
+                (), None, "", "", "Available after a verified record reproduces."
+            )
             self.trace_note.clear()
             return
         title, unit = HISTORIES[field]
-        nominal = tuple((sample.time_min, getattr(sample, field)) for sample in self._nominal.samples)
+        nominal = tuple(
+            (sample.time_min, getattr(sample, field)) for sample in self._nominal.samples
+        )
         measured = ()
         note = "Compare a CSV for the selected channel. The overlay lasts until you clear it or open a record."
         if self._trace:
             trace_field, name, digest, match = self._trace
             if field == trace_field:
                 measured = tuple((time, value) for time, value, _, _ in match.rows)
-                note = (f"{name} · SHA-256 {digest}\n"
-                        f"Nominal − measured · RMSE {match.rmse:.3g} {unit} · "
-                        f"mean residual {match.bias:+.3g} {unit} · "
-                        f"{len(measured)} matched, {match.excluded} outside the run")
+                note = (
+                    f"{name} · SHA-256 {digest}\n"
+                    f"Nominal − measured · RMSE {match.rmse:.3g} {unit} · "
+                    f"mean residual {match.bias:+.3g} {unit} · "
+                    f"{len(measured)} matched, {match.excluded} outside the run"
+                )
             else:
                 note = f"{name} is loaded for {HISTORIES[trace_field][0].lower()}."
-        self.history_chart.set_series(self._ensemble.times_min, getattr(self._ensemble, field), title, unit,
-                                      "", nominal=nominal, measured=measured)
+        self.history_chart.set_series(
+            self._ensemble.times_min,
+            getattr(self._ensemble, field),
+            title,
+            unit,
+            "",
+            nominal=nominal,
+            measured=measured,
+        )
         self.trace_note.setText(note)
 
     def import_trace(self):
         field, serial = self.history_channel.currentData(), self._serial
         if field is None:
             return
-        path, _ = QFileDialog.getOpenFileName(self, "Compare bench CSV", "", "CSV files (*.csv);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Compare bench CSV", "", "CSV files (*.csv);;All files (*)"
+        )
         if not path or serial != self._serial or field != self.history_channel.currentData():
             return
         try:
             with Path(path).open("rb") as file:
                 raw = file.read(studies.MAX_TRACE_BYTES + 1)
             trace = studies.parse_trace(raw, field)
-            match = studies.match_run_trace(self._nominal, field, trace,
-                                            has_storage=bool(self._ensemble.outcomes["final_soc_pct"].observed))
+            match = studies.match_run_trace(
+                self._nominal,
+                field,
+                trace,
+                has_storage=bool(self._ensemble.outcomes["final_soc_pct"].observed),
+            )
         except (OSError, ValueError, ArithmeticError) as err:
             warn(self, "Trace not loaded", str(err))
             return
@@ -428,8 +537,9 @@ class PredictionPanel(QWidget):
         if not accepted or measurement is None:
             return
         try:
-            record = predictions.append_measurement(self.path, expected_sha256=self.record.prediction_sha256,
-                                                    **measurement)
+            record = predictions.append_measurement(
+                self.path, expected_sha256=self.record.prediction_sha256, **measurement
+            )
         except (OSError, ValueError) as err:
             warn(self, "Attach failed", str(err))
             return
@@ -441,8 +551,10 @@ class PredictionPanel(QWidget):
         if not self.copy_button.isEnabled():
             return
         QGuiApplication.clipboard().setText(self.record.prediction_sha256)
-        self._say("Copied the prediction SHA-256. Submit it before you test, so that the record can be checked "
-                  "against it later.")
+        self._say(
+            "Copied the prediction SHA-256. Submit it before you test, so that the record can be checked "
+            "against it later."
+        )
 
     def _say(self, text):
         self.action_note.setText(text)

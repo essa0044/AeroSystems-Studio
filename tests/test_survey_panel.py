@@ -19,7 +19,13 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
 from aerostudio import __version__
 from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES, model_parameters
-from aerostudio.survey_mission import INPUT_RANGES, LOG_COLUMNS, MissionCase, mission_settings, read_legs_csv
+from aerostudio.survey_mission import (
+    INPUT_RANGES,
+    LOG_COLUMNS,
+    MissionCase,
+    mission_settings,
+    read_legs_csv,
+)
 from aerostudio.survey_panel import BAND_EDGE, BAND_FILL, CHART_BACKGROUND, MISSION_GAP, SurveyPanel
 from aerostudio.theme import sized_font
 
@@ -29,10 +35,16 @@ SAMPLE = Path(__file__).parent.parent / "examples" / "measured" / "survey-missio
 
 def _luminance(color):
     """WCAG 2.2 relative luminance of an opaque colour."""
+
     def channel(value):
         value /= 255
         return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
-    return 0.2126 * channel(color.red()) + 0.7152 * channel(color.green()) + 0.0722 * channel(color.blue())
+
+    return (
+        0.2126 * channel(color.red())
+        + 0.7152 * channel(color.green())
+        + 0.0722 * channel(color.blue())
+    )
 
 
 def _contrast(a, b):
@@ -103,24 +115,23 @@ class SurveyPanelTests(unittest.TestCase):
         baseline = p.baseline
         with TemporaryDirectory() as directory:
             path = Path(directory) / "transects.json"
-            with patch.object(
-                QFileDialog, "getSaveFileName", return_value=(str(path), "")
-            ):
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
                 p.scenario_menu.menu().actions()[1].trigger()
             data = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(data["schema_version"], 3)
             self.assertEqual(data["studio_version"], __version__)
             self.assertEqual(data["model"], model_parameters())
             for name, result in (("case", saved), ("baseline", baseline)):
-                self.assertEqual(data["expected"][name], {
-                    "peak_cross_track_m": result.max_cross_track_m,
-                    "rms_cross_track_m": result.rms_cross_track_m,
-                })
+                self.assertEqual(
+                    data["expected"][name],
+                    {
+                        "peak_cross_track_m": result.max_cross_track_m,
+                        "rms_cross_track_m": result.rms_cross_track_m,
+                    },
+                )
             p.clear.click()
             p.duration.setValue(15)
-            with patch.object(
-                QFileDialog, "getOpenFileName", return_value=(str(path), "")
-            ):
+            with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
                 p.scenario_menu.menu().actions()[0].trigger()
                 self.assertEqual(p.file_status.text(), "Opened transects.json.")
                 self.assertEqual(p.result, saved)
@@ -133,7 +144,9 @@ class SurveyPanelTests(unittest.TestCase):
                 self.assertIn("Current run peak cross-track error differs", p.file_status.text())
                 self.assertIn("Baseline RMS cross-track error differs", p.file_status.text())
                 for value in (saved.max_cross_track_m, baseline.rms_cross_track_m):
-                    self.assertIn(f"saved {value + 1:.9f} m, recomputed {value:.9f} m", p.file_status.text())
+                    self.assertIn(
+                        f"saved {value + 1:.9f} m, recomputed {value:.9f} m", p.file_status.text()
+                    )
                 self.assertEqual(p.result, saved)
                 self.assertEqual(p.baseline, baseline)
 
@@ -193,15 +206,20 @@ class SurveyPanelTests(unittest.TestCase):
         """An aircraft project is a .json file too; opened here it got the scenario error with no hint (SHELL-21)."""
         before = self.panel.result
         project = Path(__file__).resolve().parents[1] / "examples" / "survey-generator-outage.json"
-        self.assertEqual(self._open(project.read_bytes()), "Could not open scenario. This file is an aircraft project, "
-                         "not a survey scenario. Open it with Project → Open project…")
+        self.assertEqual(
+            self._open(project.read_bytes()),
+            "Could not open scenario. This file is an aircraft project, "
+            "not a survey scenario. Open it with Project → Open project…",
+        )
         self.assertEqual(self.panel.result, before)
 
     def test_non_finite_saved_errors_warn_instead_of_verifying(self):
         good = self._saved()
         text = json.dumps(good).replace(
             f'"peak_cross_track_m": {good["expected"]["case"]["peak_cross_track_m"]!r}',
-            '"peak_cross_track_m": NaN', 1)
+            '"peak_cross_track_m": NaN',
+            1,
+        )
         self.assertIn("NaN", text)
         self.assertIn("Current run peak cross-track error could not be verified", self._open(text))
 
@@ -298,9 +316,7 @@ class SurveyPanelTests(unittest.TestCase):
         self.assertIn("8 s time constant", p.equations.text())
         self.assertIn("Measured between aircraft", p.telemetry.text())
         left, right = p.result.tracks
-        self.assertNotEqual(
-            left.samples[17].wind_east_mps, right.samples[17].wind_east_mps
-        )
+        self.assertNotEqual(left.samples[17].wind_east_mps, right.samples[17].wind_east_mps)
         self.assertNotEqual(first, p.telemetry.text())
         self.assertFalse(p.map.grab().isNull())
 
@@ -316,13 +332,17 @@ class SurveyPanelTests(unittest.TestCase):
         # The selector, model details, comparison table, chart legends and CSV use the names that
         # scenario files store, so a student never has to match two names for one method.
         p = self.panel
-        self.assertEqual([p.strategy.itemText(i) for i in range(p.strategy.count())], list(STRATEGIES))
+        self.assertEqual(
+            [p.strategy.itemText(i) for i in range(p.strategy.count())], list(STRATEGIES)
+        )
         p.more.setChecked(True)
         for strategy in STRATEGIES:
             p.strategy.setCurrentText(strategy)
             self.assertTrue(p.equations.text().count(strategy), strategy)
         p.compare.setChecked(True)
-        self.assertEqual({p.metrics.item(r, 0).text() for r in range(p.metrics.rowCount())}, set(STRATEGIES))
+        self.assertEqual(
+            {p.metrics.item(r, 0).text() for r in range(p.metrics.rowCount())}, set(STRATEGIES)
+        )
 
     def test_chart_legend_stays_inside_the_chart(self):
         p = self.panel
@@ -335,7 +355,11 @@ class SurveyPanelTests(unittest.TestCase):
         _, key, _ = chart.legend_layout(metrics)
         self.assertTrue(key)  # two aircraft per method
         needed = names + metrics.horizontalAdvance(key) + 10
-        for width, inline in ((needed + 40, True), (needed - 40, False), (max(needed - 160, names + 10), False)):
+        for width, inline in (
+            (needed + 40, True),
+            (needed - 40, False),
+            (max(needed - 160, names + 10), False),
+        ):
             chart.resize(int(width), chart.height())
             title, key, at = chart.legend_layout(metrics)
             self.assertEqual(at.y() > 30, inline, width)
@@ -351,7 +375,9 @@ class SurveyPanelTests(unittest.TestCase):
         self.assertFalse(p.telemetry.text().startswith("Gradual"))
         p.compare.setChecked(True)
         self.assertFalse(p.pin.isEnabled())
-        self.assertEqual(p.pin.toolTip(), "Turn off Compare all steering methods to pin a baseline.")
+        self.assertEqual(
+            p.pin.toolTip(), "Turn off Compare all steering methods to pin a baseline."
+        )
         self.assertTrue(p.telemetry.text().startswith("Gradual wind correction  ·  Aircraft 1\n"))
         self.assertTrue(p.comparison.text().startswith("Gradual wind correction  ·  Full run"))
 
@@ -373,7 +399,9 @@ class SurveyPanelTests(unittest.TestCase):
             p.map.resize(width, p.map.height())
             placed = p.map.legend_rows(metrics)
             for x, _, caption, color, _ in placed:  # each entry stays clear of the north arrow
-                self.assertLessEqual(x + size(color, caption), p.map.width() - 60, (p.map.width(), caption))
+                self.assertLessEqual(
+                    x + size(color, caption), p.map.width() - 60, (p.map.width(), caption)
+                )
             if width == narrow:
                 self.assertGreater(placed[-1][1], 0)
         self.assertEqual({row for _, row, *_ in placed}, {0})  # a wide map keeps a single row
@@ -435,12 +463,23 @@ class SurveyPanelTests(unittest.TestCase):
         table = p.metrics
 
         def rows():
-            return {(table.item(r, 0).text(), table.item(r, 1).text()):
-                    [table.item(r, c).text() for c in range(2, 7)] for r in range(table.rowCount())}
+            return {
+                (table.item(r, 0).text(), table.item(r, 1).text()): [
+                    table.item(r, c).text() for c in range(2, 7)
+                ]
+                for r in range(table.rowCount())
+            }
 
-        self.assertEqual(rows()[("Heading hold", "Aircraft 1")], ["540.0", "312.6", "+540.0", "88.3", "Not settled"])
-        self.assertEqual(rows()[("Wind correction", "Aircraft 2")], ["0.0", "0.0", "+0.0", "0.0", "0.0"])
-        self.assertEqual(rows()[("Gradual wind correction", "Aircraft 1")][3:], ["88.1", "Not settled"])
+        self.assertEqual(
+            rows()[("Heading hold", "Aircraft 1")],
+            ["540.0", "312.6", "+540.0", "88.3", "Not settled"],
+        )
+        self.assertEqual(
+            rows()[("Wind correction", "Aircraft 2")], ["0.0", "0.0", "+0.0", "0.0", "0.0"]
+        )
+        self.assertEqual(
+            rows()[("Gradual wind correction", "Aircraft 1")][3:], ["88.1", "Not settled"]
+        )
         p.tolerance.setValue(50)
         self.assertEqual(rows()[("Gradual wind correction", "Aircraft 1")][3:], ["0.0", "0.0"])
         self.assertEqual(p.error_chart.tolerance, 50)
@@ -453,8 +492,12 @@ class SurveyPanelTests(unittest.TestCase):
         table = p.metrics
 
         def line_tracking():
-            return next(table.item(r, 6) for r in range(table.rowCount())
-                        if table.item(r, 0).text() == "Line tracking" and table.item(r, 1).text() == "Aircraft 1")
+            return next(
+                table.item(r, 6)
+                for r in range(table.rowCount())
+                if table.item(r, 0).text() == "Line tracking"
+                and table.item(r, 1).text() == "Aircraft 1"
+            )
 
         cell = line_tracking()
         self.assertEqual(cell.text(), "Unconfirmed")
@@ -486,8 +529,11 @@ class SurveyPanelTests(unittest.TestCase):
         self.pause()
         chart = p.error_chart
         r = chart.plot_rect()
-        QTest.mouseClick(chart, Qt.MouseButton.LeftButton,
-                         pos=QPoint(round(r.left() + 0.25 * r.width()), round(r.center().y())))
+        QTest.mouseClick(
+            chart,
+            Qt.MouseButton.LeftButton,
+            pos=QPoint(round(r.left() + 0.25 * r.width()), round(r.center().y())),
+        )
         self.assertAlmostEqual(p.playhead, 0.25 * 90, delta=0.3)
         self.assertEqual(chart.playhead, p.playhead)
         self.assertEqual(p.slider.value(), round(p.playhead * 10))
@@ -504,7 +550,10 @@ class SurveyPanelTests(unittest.TestCase):
         plot = chart.plot_rect()
         with_note = chart.grab().toImage()
         # Render the same geometry without the note to isolate the antialiased glyphs.
-        with patch.object(chart, "off_scale", []), patch.object(chart, "plot_rect", return_value=plot):
+        with (
+            patch.object(chart, "off_scale", []),
+            patch.object(chart, "plot_rect", return_value=plot),
+        ):
             without_note = chart.grab().toImage()
         ratio = with_note.devicePixelRatio()
 
@@ -526,8 +575,12 @@ class SurveyPanelTests(unittest.TestCase):
         chart = p.error_chart
         background, edge = QColor(CHART_BACKGROUND), QColor(BAND_EDGE)
         *rgb, alpha = BAND_FILL
-        fill = QColor(*(round(alpha / 255 * c + (1 - alpha / 255) * b)
-                        for c, b in zip(rgb, (background.red(), background.green(), background.blue()))))
+        fill = QColor(
+            *(
+                round(alpha / 255 * c + (1 - alpha / 255) * b)
+                for c, b in zip(rgb, (background.red(), background.green(), background.blue()))
+            )
+        )
         self.assertGreaterEqual(_contrast(edge, background), 3)
         self.assertGreaterEqual(_contrast(edge, fill), 3)
         self.app.processEvents()
@@ -583,8 +636,12 @@ class MissionPanelTests(unittest.TestCase):
         self.panel.show()
         self.app.processEvents()
         self.mission = self.panel.mission
-        for name, value in (("area_width_m", 600.0), ("area_length_m", 400.0), ("height_above_ground_m", 150.0),
-                            ("airspeed_mps", 22.0)):
+        for name, value in (
+            ("area_width_m", 600.0),
+            ("area_length_m", 400.0),
+            ("height_above_ground_m", 150.0),
+            ("airspeed_mps", 22.0),
+        ):
             self.mission.inputs[name].setValue(value)
 
     def tearDown(self):
@@ -594,8 +651,10 @@ class MissionPanelTests(unittest.TestCase):
 
     def gap_pixels(self):
         image = self.mission.map.image.convertToFormat(QImage.Format.Format_RGBA8888)
-        rows = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.bytesPerLine())
-        pixels = rows[:, :4 * image.width()].reshape(image.height(), image.width(), 4)
+        rows = np.frombuffer(image.constBits(), np.uint8).reshape(
+            image.height(), image.bytesPerLine()
+        )
+        pixels = rows[:, : 4 * image.width()].reshape(image.height(), image.width(), 4)
         return (pixels == MISSION_GAP).all(axis=2)
 
     def test_panel_flies_a_mission_and_shows_its_summary(self):
@@ -612,8 +671,12 @@ class MissionPanelTests(unittest.TestCase):
         self.assertIn(f"{result.total_energy_wh:.1f} Wh", m.summary.text())
         self.assertEqual(m.legs_table.rowCount(), len(result.legs) + 1)
         self.assertEqual(m.legs_table.item(len(result.legs), 0).text(), "Total")
-        self.assertEqual(m.legs_table.item(len(result.legs), 8).text(), f"{result.total_energy_wh:.2f}")
-        headers = [m.legs_table.horizontalHeaderItem(c).text() for c in range(m.legs_table.columnCount())]
+        self.assertEqual(
+            m.legs_table.item(len(result.legs), 8).text(), f"{result.total_energy_wh:.2f}"
+        )
+        headers = [
+            m.legs_table.horizontalHeaderItem(c).text() for c in range(m.legs_table.columnCount())
+        ]
         self.assertTrue(all(header.endswith(")") for header in headers[4:]))
         self.assertIsNotNone(m.map.image)
         m.map.grab()  # paints the plan view with its coverage and flown tracks
@@ -632,9 +695,13 @@ class MissionPanelTests(unittest.TestCase):
         m.fly_button.click()
         coverage = m.result.coverage
         self.assertLess(coverage.coverage_percent, 100.0)
-        self.assertIn(f"Coverage {math.floor(coverage.coverage_percent * 10) / 10:.1f} %", m.summary.text())
-        self.assertIn(f"gaps {coverage.gap_area_m2:,.0f} m², largest {coverage.largest_gap_m2:,.0f} m²",
-                      m.summary.text())
+        self.assertIn(
+            f"Coverage {math.floor(coverage.coverage_percent * 10) / 10:.1f} %", m.summary.text()
+        )
+        self.assertIn(
+            f"gaps {coverage.gap_area_m2:,.0f} m², largest {coverage.largest_gap_m2:,.0f} m²",
+            m.summary.text(),
+        )
 
     def test_the_plan_view_highlights_gaps_and_can_show_the_whole_flight(self):
         m = self.mission
@@ -653,7 +720,9 @@ class MissionPanelTests(unittest.TestCase):
         gaps = self.gap_pixels()
         self.assertTrue(gaps.any())
         # A block of cells with any gap shows as gap, so gaps never shrink on a small map.
-        self.assertGreaterEqual(gaps.mean(), (100 - m.result.coverage.coverage_percent) / 100 - 0.02)
+        self.assertGreaterEqual(
+            gaps.mean(), (100 - m.result.coverage.coverage_percent) / 100 - 0.02
+        )
 
     def test_mission_inputs_share_the_model_limits(self):
         for name, _, low, high, _ in INPUT_RANGES:
@@ -709,8 +778,12 @@ class MissionPanelTests(unittest.TestCase):
 
     def test_scenario_files_keep_the_mission_inputs(self):
         m = self.mission
-        for name, value in (("line_heading_deg", 45.5), ("wind", "Calm"), ("strategy", "Heading hold"),
-                            ("induced_drag_fraction", 0.35)):
+        for name, value in (
+            ("line_heading_deg", 45.5),
+            ("wind", "Calm"),
+            ("strategy", "Heading hold"),
+            ("induced_drag_fraction", 0.35),
+        ):
             control = m.inputs[name]
             control.setCurrentText(value) if isinstance(value, str) else control.setValue(value)
         m.anchor_inputs[0].setValue(52.1234567)
@@ -720,7 +793,9 @@ class MissionPanelTests(unittest.TestCase):
             path, data = self.save(folder)
             self.assertEqual(data["schema_version"], 3)
             self.assertEqual(data["mission"], mission_settings(case))
-            self.assertEqual(data["mission_anchor"], {"latitude_deg": 52.1234567, "longitude_deg": -1.7654321})
+            self.assertEqual(
+                data["mission_anchor"], {"latitude_deg": 52.1234567, "longitude_deg": -1.7654321}
+            )
             m.set_inputs(MissionCase())
             self.assertIsNone(m.anchor())
             self.assertEqual(self.open(path), "Opened mission.json.")
@@ -736,9 +811,16 @@ class MissionPanelTests(unittest.TestCase):
                 (lambda d: d["mission"].pop("strategy"), "mission.strategy"),
                 (lambda d: d["mission"].update(colour="red"), "mission.colour"),
                 (lambda d: d.pop("mission"), "(mission)"),
-                (lambda d: d.update(mission_anchor={"latitude_deg": 91, "longitude_deg": 0}), "mission_anchor"),
-                (lambda d: d.update(mission_anchor={"latitude_deg": 45.123456789, "longitude_deg": 0}),
-                 "mission_anchor"),
+                (
+                    lambda d: d.update(mission_anchor={"latitude_deg": 91, "longitude_deg": 0}),
+                    "mission_anchor",
+                ),
+                (
+                    lambda d: d.update(
+                        mission_anchor={"latitude_deg": 45.123456789, "longitude_deg": 0}
+                    ),
+                    "mission_anchor",
+                ),
             ):
                 with self.subTest(field=field):
                     bad = copy.deepcopy(data)
@@ -786,7 +868,9 @@ class MissionPanelTests(unittest.TestCase):
         m.set_inputs(MissionCase())
         self.compare()
         self.assertIsNotNone(m.result)  # flown for the comparison
-        self.assertEqual(m.anchor(), (44.9944618, -29.9989894))  # the first log sets the log's origin, its first fix
+        self.assertEqual(
+            m.anchor(), (44.9944618, -29.9989894)
+        )  # the first log sets the log's origin, its first fix
         self.assertIsNotNone(m.comparison)
         m.anchor_inputs[0].setValue(45.0)
         m.anchor_inputs[1].setValue(-30.0)
@@ -794,8 +878,13 @@ class MissionPanelTests(unittest.TestCase):
         self.assertEqual(c.anchor, (45.0, -30.0))
         self.assertAlmostEqual(c.total.logged_rms_m, 3.0, delta=0.002)
         status = m.log_status.text()
-        for text in ("survey-mission-flown.gpx", c.source_sha256, "measured GPS fixes", "are a model",
-                     "534 fixes, 455 on the planned lines, 1 dropout"):
+        for text in (
+            "survey-mission-flown.gpx",
+            c.source_sha256,
+            "measured GPS fixes",
+            "are a model",
+            "534 fixes, 455 on the planned lines, 1 dropout",
+        ):
             self.assertIn(text, status)
         summary = m.log_summary.text()
         self.assertIn("Logged coverage 98.2 %  ·  gaps", summary)
@@ -803,10 +892,14 @@ class MissionPanelTests(unittest.TestCase):
         self.assertIn("logged max 3.0 m, RMS 3.0 m, mean +3.0 m right", summary)
         table = m.log_table
         self.assertEqual(table.rowCount(), 6)
-        self.assertEqual([table.item(r, 0).text() for r in range(6)], ["1", "2", "3", "4", "5", "All lines"])
+        self.assertEqual(
+            [table.item(r, 0).text() for r in range(6)], ["1", "2", "3", "4", "5", "All lines"]
+        )
         self.assertEqual({table.item(r, 3).text() for r in range(6)}, {"3.0"})
         self.assertEqual(table.item(2, 1).text(), "87")
-        self.assertTrue(all(table.horizontalHeaderItem(c).text().endswith(")") for c in range(2, 9)))
+        self.assertTrue(
+            all(table.horizontalHeaderItem(c).text().endswith(")") for c in range(2, 9))
+        )
         m.map.grab()
         self.assertIn("Logged track (GPS fixes)", m.map.legend_drawn)
         with TemporaryDirectory() as folder:
@@ -816,7 +909,9 @@ class MissionPanelTests(unittest.TestCase):
             rows = list(csv.reader(path.open(encoding="utf-8", newline="")))
         self.assertEqual(tuple(rows[0]), LOG_COLUMNS)
         self.assertEqual(len(rows), 7)
-        self.assertEqual(float(rows[-1][LOG_COLUMNS.index("logged_rms_cross_track_m")]), c.total.logged_rms_m)
+        self.assertEqual(
+            float(rows[-1][LOG_COLUMNS.index("logged_rms_cross_track_m")]), c.total.logged_rms_m
+        )
         self.assertIn("Exported log.csv", m.file_status.text())
         # A changed input clears the comparison but keeps the log; flying again compares it again.
         m.inputs["strategy"].setCurrentText("Heading hold")
@@ -836,14 +931,25 @@ class MissionPanelTests(unittest.TestCase):
             bench = Path(folder) / "bench.csv"
             bench.write_text("time_s,voltage_v\n0,4.1\n1,4.0\n2,3.9\n", encoding="utf-8")
             short = Path(folder) / "short.gpx"
-            fixes = "".join(f'<trkpt lat="{45.001 + 0.0002 * k:.7f}" lon="-29.9990000"><time>2026-06-01T09:00:0{k}Z'
-                            "</time></trkpt>" for k in range(5))
-            short.write_text('<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
-                             f"{fixes}</trkseg></trk></gpx>", encoding="utf-8")
-            for path, message in ((bench, "has no position signals"), (short, "too short to assess: 5 of its 5")):
+            fixes = "".join(
+                f'<trkpt lat="{45.001 + 0.0002 * k:.7f}" lon="-29.9990000"><time>2026-06-01T09:00:0{k}Z'
+                "</time></trkpt>"
+                for k in range(5)
+            )
+            short.write_text(
+                '<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
+                f"{fixes}</trkseg></trk></gpx>",
+                encoding="utf-8",
+            )
+            for path, message in (
+                (bench, "has no position signals"),
+                (short, "too short to assess: 5 of its 5"),
+            ):
                 with self.subTest(path.name):
                     self.compare(path)
-                    self.assertIn(f"Could not compare {path.name} with the plan.", m.log_status.text())
+                    self.assertIn(
+                        f"Could not compare {path.name} with the plan.", m.log_status.text()
+                    )
                     self.assertIn(message, m.log_status.text())
                     self.assertIsNone(m.comparison)
                     self.assertFalse(m.export_log_button.isEnabled())
@@ -897,8 +1003,14 @@ class MissionPanelTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "survey.plan"
             dialog = self.export_plan(path)
-            self.assertEqual(dialog.call_args.args[1:], ("Export QGroundControl plan", "survey-mission.plan",
-                                                         "QGroundControl plan (*.plan)"))
+            self.assertEqual(
+                dialog.call_args.args[1:],
+                (
+                    "Export QGroundControl plan",
+                    "survey-mission.plan",
+                    "QGroundControl plan (*.plan)",
+                ),
+            )
             data = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(data["fileType"], "Plan")
             self.assertEqual(data["mission"]["plannedHomePosition"], [45.0, -30.0, 0.0])
@@ -906,7 +1018,9 @@ class MissionPanelTests(unittest.TestCase):
             wind = (Path(folder) / "survey-sitl-wind.parm").read_text(encoding="utf-8")
             self.assertIn("\nSIM_WIND_SPD 6\n", wind)
             self.assertIn("\nSIM_WIND_DIR 270\n", wind)
-            self.assertEqual(m.file_status.text(), "Exported survey.plan and survey-sitl-wind.parm.")
+            self.assertEqual(
+                m.file_status.text(), "Exported survey.plan and survey-sitl-wind.parm."
+            )
             self.assertTrue(m.file_status.isVisible())
             # A wind SITL cannot represent: the plan is still written, the wind file is not, and the status says why.
             m.inputs["wind"].setCurrentText("Variable wind")
@@ -915,8 +1029,12 @@ class MissionPanelTests(unittest.TestCase):
             self.assertTrue(other.exists())
             self.assertFalse((Path(folder) / "variable-sitl-wind.parm").exists())
             status = m.file_status.text()
-            self.assertTrue(status.startswith("Exported variable.plan. No SITL wind file was written. The Variable wind "),
-                            status)
+            self.assertTrue(
+                status.startswith(
+                    "Exported variable.plan. No SITL wind file was written. The Variable wind "
+                ),
+                status,
+            )
             self.assertIn("changes with time", status)
             # The reason wraps under the buttons instead of widening the page.
             self.assertTrue(m.file_status.isVisible())
@@ -933,11 +1051,25 @@ class MissionPanelTests(unittest.TestCase):
         dialog.assert_not_called()
 
     def test_export_sitl_faults_writes_one_file_per_fault_and_one_that_ends_them(self):
-        m, names = self.mission, sorted(f"sitl-fault-{name}.parm" for name in (
-            "engine-stopped", "half-throttle", "airspeed-stuck", "gps-lost", "rc-lost", "clear"))
+        m, names = (
+            self.mission,
+            sorted(
+                f"sitl-fault-{name}.parm"
+                for name in (
+                    "engine-stopped",
+                    "half-throttle",
+                    "airspeed-stuck",
+                    "gps-lost",
+                    "rc-lost",
+                    "clear",
+                )
+            ),
+        )
 
         def export(folder):
-            with patch.object(QFileDialog, "getExistingDirectory", return_value=str(folder)) as dialog:
+            with patch.object(
+                QFileDialog, "getExistingDirectory", return_value=str(folder)
+            ) as dialog:
                 m.export_faults_button.click()
             return dialog
 
@@ -958,10 +1090,14 @@ class MissionPanelTests(unittest.TestCase):
             stuck = (Path(folder) / "sitl-fault-airspeed-stuck.parm").read_text(encoding="utf-8")
             self.assertTrue(stuck.endswith("\nSIM_ARSPD_FAIL 19\n"), stuck)
             status = m.file_status.text()
-            self.assertTrue(status.startswith(f"Exported 6 SITL fault files to {Path(folder).name}. "), status)
+            self.assertTrue(
+                status.startswith(f"Exported 6 SITL fault files to {Path(folder).name}. "), status
+            )
             self.assertIn("sitl-fault-clear.parm to end it", status)
             export(Path(folder) / "missing")
-            self.assertTrue(m.file_status.text().startswith("Could not export sitl-fault-engine-stopped.parm"))
+            self.assertTrue(
+                m.file_status.text().startswith("Could not export sitl-fault-engine-stopped.parm")
+            )
         # A plan the model refuses has no airspeed to take.
         m.inputs["height_above_ground_m"].setValue(20.0)
         m.inputs["area_width_m"].setValue(2000.0)
@@ -982,13 +1118,20 @@ class MissionPanelTests(unittest.TestCase):
             self.assertFalse(path.exists())
             # The request sits under the anchor's fields, both scrolled into view, with the cursor in the latitude.
             status = m.log_status.text()
-            for text in ("Set the anchor", "Anchor latitude, north +", "Anchor longitude, east +", "start-left corner",
-                         "export again"):
+            for text in (
+                "Set the anchor",
+                "Anchor latitude, north +",
+                "Anchor longitude, east +",
+                "start-left corner",
+                "export again",
+            ):
                 self.assertIn(text, status)
             self.assertTrue(self.in_view(m.log_status))
             self.assertTrue(self.in_view(m.anchor_inputs[0]))
             focus = self.panel.focusWidget()
-            self.assertTrue(focus is m.anchor_inputs[0] or m.anchor_inputs[0].isAncestorOf(focus), focus)
+            self.assertTrue(
+                focus is m.anchor_inputs[0] or m.anchor_inputs[0].isAncestorOf(focus), focus
+            )
             self.app.processEvents()
             self.assertLessEqual(content.minimumSizeHint().width(), narrowest)
             # Once the anchor is entered the request goes and the export goes ahead; an unwritable folder is
@@ -1008,13 +1151,17 @@ class MissionPanelTests(unittest.TestCase):
             m.anchor_inputs[0].setValue(90.0)
             dialog = self.export_plan(path)
             dialog.assert_not_called()
-            self.assertTrue(m.file_status.text().startswith("Could not export the QGroundControl plan. "))
+            self.assertTrue(
+                m.file_status.text().startswith("Could not export the QGroundControl plan. ")
+            )
             self.assertIn("pole", m.file_status.text())
             m.anchor_inputs[0].setValue(45.0)
             missing = Path(folder) / "missing" / "survey.plan"
             self.export_plan(missing)
-            self.assertTrue(m.file_status.text().startswith("Could not export the QGroundControl plan. "),
-                            m.file_status.text())
+            self.assertTrue(
+                m.file_status.text().startswith("Could not export the QGroundControl plan. "),
+                m.file_status.text(),
+            )
             self.assertFalse(missing.parent.exists())
             self.assertIs(m.plan, plan)
             self.assertIs(m.result, result)
@@ -1023,6 +1170,8 @@ class MissionPanelTests(unittest.TestCase):
             self.assertTrue(m.export_plan_button.isEnabled())
             self.assertTrue(m.export_button.isEnabled())
             self.export_plan(path)
-            self.assertEqual(m.file_status.text(), "Exported survey.plan and survey-sitl-wind.parm.")
+            self.assertEqual(
+                m.file_status.text(), "Exported survey.plan and survey-sitl-wind.parm."
+            )
             self.assertTrue(path.exists())
             self.assertTrue((Path(folder) / "survey-sitl-wind.parm").exists())

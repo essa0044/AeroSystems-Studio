@@ -15,8 +15,17 @@ PACKAGE_REL = "http://schemas.openxmlformats.org/package/2006/relationships"
 TAPS = tuple("FGHIJKLMNOPQRSTUVWXYZ") + tuple("A" + c for c in "ABCDEFGHIJK")
 
 
-def xlsx(series=(1,), *, time_unit="(s)", backwards=False, formula=False,
-         external=False, declaration="", duplicate=False, bad_shared_index=False):
+def xlsx(
+    series=(1,),
+    *,
+    time_unit="(s)",
+    backwards=False,
+    formula=False,
+    external=False,
+    declaration="",
+    duplicate=False,
+    bad_shared_index=False,
+):
     """Minimal test constructs an AF300-like workbook, not a copied recording."""
     shared_strings = ["Time"]
 
@@ -36,21 +45,42 @@ def xlsx(series=(1,), *, time_unit="(s)", backwards=False, formula=False,
         return f'<row r="{index}">{"".join(body)}</row>'
 
     rows = [
-        row(1, {"A": "Time", "B": "Operating Conditions", "F": "DP32 Multi-Channel Pressure System"}),
-        row(2, {"A": "Time", "C": "Atmospheric Pressure", "D": "Tunnel Reference Pressure",
-                "E": "Model Angle"}),
+        row(
+            1, {"A": "Time", "B": "Operating Conditions", "F": "DP32 Multi-Channel Pressure System"}
+        ),
+        row(
+            2,
+            {
+                "A": "Time",
+                "C": "Atmospheric Pressure",
+                "D": "Tunnel Reference Pressure",
+                "E": "Model Angle",
+            },
+        ),
         row(3, {tap: str(number) for number, tap in enumerate(TAPS, 1)}),
-        row(4, {"A": time_unit, "C": "(mbar)", "D": "(bar)", "E": "(°)",
-                **dict.fromkeys(TAPS, "bar")}),
+        row(
+            4,
+            {"A": time_unit, "C": "(mbar)", "D": "(bar)", "E": "(°)", **dict.fromkeys(TAPS, "bar")},
+        ),
     ]
     for number in series:
         index = 1 + len(rows)
-        rows.extend((
-            row(index, {"A": f"Data Series {number}"}),
-            row(index + 1, {"A": 0.25, "C": 1001, "D": -0.5, "E": number, "F": -0.2}),
-            row(index + 2, {"A": 0 if backwards else 0.75, "C": 1002, "D": 0.25,
-                            "E": 2 * number, "F": -0.3}),
-        ))
+        rows.extend(
+            (
+                row(index, {"A": f"Data Series {number}"}),
+                row(index + 1, {"A": 0.25, "C": 1001, "D": -0.5, "E": number, "F": -0.2}),
+                row(
+                    index + 2,
+                    {
+                        "A": 0 if backwards else 0.75,
+                        "C": 1002,
+                        "D": 0.25,
+                        "E": 2 * number,
+                        "F": -0.3,
+                    },
+                ),
+            )
+        )
     root = io.BytesIO()
     with zipfile.ZipFile(root, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(
@@ -90,7 +120,9 @@ class VdasXlsxTests(unittest.TestCase):
         self.assertEqual(dict(result.metadata)["rows"], "2")
         self.assertEqual(len(result.signals), 3)
         pressure = result.signal("Tunnel Reference Pressure")
-        self.assertEqual((pressure.unit, pressure.kind, pressure.times_s), ("Pa", "measured", (0.25, 0.75)))
+        self.assertEqual(
+            (pressure.unit, pressure.kind, pressure.times_s), ("Pa", "measured", (0.25, 0.75))
+        )
         self.assertEqual(pressure.source_column, "Data!D: Tunnel Reference Pressure [(bar)]")
         self.assertIn("Atmospheric Pressure", dict(result.metadata)["skipped_columns_or_groups"])
         self.assertEqual(result.signal("Tunnel Reference Pressure").values, (-50000, 25000))

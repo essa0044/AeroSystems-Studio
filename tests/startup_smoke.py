@@ -6,6 +6,7 @@ Survey flight, as `python -m aerostudio examples/two-bus-survey.json --workspace
 workspace and quits. It fails if start-up raises, the window does not open as asked, or an exception reaches
 Studio's crash handler, which in offscreen runs only logs it.
 """
+
 import os
 import sys
 import traceback
@@ -52,16 +53,21 @@ def main():
                 traceback.print_exc()
                 app.exit(1)
             else:
-                print(f"Studio {__version__} opened {len(WORKSPACES)} workspaces on the {app.platformName()} "
-                      "platform.", flush=True)
+                print(
+                    f"Studio {__version__} opened {len(WORKSPACES)} workspaces on the {app.platformName()} "
+                    "platform.",
+                    flush=True,
+                )
                 app.exit(0)
 
         QTimer.singleShot(0, check)
 
     status = studio.main(on_ready=on_ready)
     if errors:
-        print(f"{len(errors)} exception(s) reached Studio's crash handler; see the tracebacks above.",
-              file=sys.stderr)
+        print(
+            f"{len(errors)} exception(s) reached Studio's crash handler; see the tracebacks above.",
+            file=sys.stderr,
+        )
         return status or 1
     return status
 

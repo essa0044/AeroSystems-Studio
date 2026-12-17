@@ -26,11 +26,19 @@ class TwoBusSurveyExampleTests(unittest.TestCase):
             with self.subTest(phase=phase, band=band):
                 result = analyze_loads(self.project, phase, band, "normal")
                 buses = {row.bus: row for row in result.buses}
-                self.assertEqual((buses["main"].requested_w, buses["main"].served_w), (main_w, main_w))
-                self.assertEqual((buses["essential"].requested_w, buses["essential"].served_w), (255, 255))
-                self.assertEqual((result.generation_limit_w, result.generation_used_w), (600, total_w))
+                self.assertEqual(
+                    (buses["main"].requested_w, buses["main"].served_w), (main_w, main_w)
+                )
+                self.assertEqual(
+                    (buses["essential"].requested_w, buses["essential"].served_w), (255, 255)
+                )
+                self.assertEqual(
+                    (result.generation_limit_w, result.generation_used_w), (600, total_w)
+                )
                 self.assertEqual((result.battery_limit_w, result.battery_used_w), (600, 0))
-                self.assertEqual(result.continuous_utilization_pct, 65 if band == "continuous" else None)
+                self.assertEqual(
+                    result.continuous_utilization_pct, 65 if band == "continuous" else None
+                )
 
     def test_contingencies_match_hand_calculated_power_and_endurance(self):
         cases = {
@@ -42,9 +50,13 @@ class TwoBusSurveyExampleTests(unittest.TestCase):
         self.assertEqual({source.id for source in sources}, set(cases))
         for source in sources:
             with self.subTest(source=source.id):
-                result = analyze_loads(self.project, "cruise", "continuous", "generator_failed", source.id)
-                self.assertEqual((result.generation_used_w, result.battery_used_w, result.endurance_min),
-                                 cases[source.id])
+                result = analyze_loads(
+                    self.project, "cruise", "continuous", "generator_failed", source.id
+                )
+                self.assertEqual(
+                    (result.generation_used_w, result.battery_used_w, result.endurance_min),
+                    cases[source.id],
+                )
                 essential = next(row for row in result.buses if row.bus == "essential")
                 self.assertEqual((essential.served_w, essential.shortfall_w), (255, 0))
                 # docs/electrical-loads.md: after either generator fails "Both buses remain fully powered";

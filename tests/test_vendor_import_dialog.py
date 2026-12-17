@@ -28,7 +28,9 @@ class VendorImportDesktopTests(unittest.TestCase):
         self.studio = Studio()
         self.studio.show()
         self.app.processEvents()
-        self.action = next(action for action in self.studio.findChildren(QAction) if action.text() == MENU_LABEL)
+        self.action = next(
+            action for action in self.studio.findChildren(QAction) if action.text() == MENU_LABEL
+        )
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.folder = Path(self.directory.name)
@@ -67,20 +69,32 @@ class VendorImportDesktopTests(unittest.TestCase):
         def preview(review):
             table = review.signal_table
             self.assertEqual(table.rowCount(), 3)
-            self.assertEqual([table.item(0, col).text() for col in (0, 1, 2)], ["Encoder angle", "deg", "measured"])
+            self.assertEqual(
+                [table.item(0, col).text() for col in (0, 1, 2)],
+                ["Encoder angle", "deg", "measured"],
+            )
             self.assertEqual(table.item(1, 2).text(), "commanded")
             self.assertEqual(table.item(2, 7).text(), "Computed from the encoder samples.")
-            with patch("aerostudio.vendor_import_dialog.QFileDialog.getSaveFileName", return_value=(str(original), "")):
+            with patch(
+                "aerostudio.vendor_import_dialog.QFileDialog.getSaveFileName",
+                return_value=(str(original), ""),
+            ):
                 review.save_button.click()
             self.assertIn("not saved", review.status.text())
-            with patch("aerostudio.vendor_import_dialog.QFileDialog.getSaveFileName", return_value=(str(saved), "")):
+            with patch(
+                "aerostudio.vendor_import_dialog.QFileDialog.getSaveFileName",
+                return_value=(str(saved), ""),
+            ):
                 review.save_button.click()
             self.assertTrue(saved.exists())
             return QDialog.DialogCode.Rejected
 
         review = Mock(side_effect=preview)
         with (
-            patch("aerostudio.vendor_import_dialog.QFileDialog.getOpenFileName", return_value=(str(original), "")),
+            patch(
+                "aerostudio.vendor_import_dialog.QFileDialog.getOpenFileName",
+                return_value=(str(original), ""),
+            ),
             patch.object(QuarcChannelDialog, "exec", new=fill),
             patch.object(MeasuredDataReview, "exec", new=lambda dialog: review(dialog)),
         ):
@@ -108,8 +122,14 @@ class VendorImportDesktopTests(unittest.TestCase):
 
         review = Mock(side_effect=preview)
         with (
-            patch("aerostudio.vendor_import_dialog.QFileDialog.getOpenFileName", return_value=(str(path), "")),
-            patch("aerostudio.vendor_import_dialog.QInputDialog.getItem", side_effect=[("Data Series 9", True), ("", False)]) as selector,
+            patch(
+                "aerostudio.vendor_import_dialog.QFileDialog.getOpenFileName",
+                return_value=(str(path), ""),
+            ),
+            patch(
+                "aerostudio.vendor_import_dialog.QInputDialog.getItem",
+                side_effect=[("Data Series 9", True), ("", False)],
+            ) as selector,
             patch.object(MeasuredDataReview, "exec", new=lambda dialog: review(dialog)),
         ):
             self.action.trigger()
@@ -129,8 +149,10 @@ class VendorImportDesktopTests(unittest.TestCase):
             seen.append(warning.text())
 
         with (
-            patch("aerostudio.vendor_import_dialog.QFileDialog.getOpenFileName",
-                  side_effect=[(str(workbook), ""), (str(invalid), "")]),
+            patch(
+                "aerostudio.vendor_import_dialog.QFileDialog.getOpenFileName",
+                side_effect=[(str(workbook), ""), (str(invalid), "")],
+            ),
             patch("aerostudio.vendor_import_dialog.QInputDialog.getItem") as picker,
             patch.object(MeasuredDataReview, "exec", autospec=True) as review,
             patch("aerostudio.vendor_import_dialog.QMessageBox.exec", new=capture),

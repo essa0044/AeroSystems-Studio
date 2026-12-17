@@ -33,26 +33,37 @@ class WindowsLauncherTests(unittest.TestCase):
             env["PATH"] = path
         command = f'"{env["COMSPEC"]}" /d /s /c ""{self.launcher}" {arguments}"'
         return subprocess.run(
-            command, cwd=self.root.parent, env=env, input="\n", capture_output=True,
-            text=True, timeout=60, check=False,
+            command,
+            cwd=self.root.parent,
+            env=env,
+            input="\n",
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
         )
 
     def test_existing_environment_launches_and_forwards_quoted_arguments(self):
         subprocess.run(
             [sys.executable, "-m", "venv", "--without-pip", self.venv],
-            check=True, timeout=30,
+            check=True,
+            timeout=30,
         )
         site_packages = self.venv / "Lib" / "site-packages"
         qt = site_packages / "PySide6"
         qt.mkdir()
-        for path in (qt / "__init__.py", qt / "QtWidgets.py", site_packages / "jsbsim.py",
-                     site_packages / "numpy.py"):
+        for path in (
+            qt / "__init__.py",
+            qt / "QtWidgets.py",
+            site_packages / "jsbsim.py",
+            site_packages / "numpy.py",
+        ):
             path.touch()
         app = self.root / "aerostudio"
         app.mkdir()
         (app / "__main__.py").write_text(
-            'import json, sys\n'
-            'from pathlib import Path\n'
+            "import json, sys\n"
+            "from pathlib import Path\n"
             'if "--help" not in sys.argv:\n'
             '    result = Path("arguments.tmp")\n'
             '    result.write_text(json.dumps(sys.argv[1:]), encoding="utf-8")\n'

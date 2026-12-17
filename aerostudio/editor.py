@@ -3,9 +3,25 @@ from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPolygonF
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QMessageBox, QSplitter, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QSplitter,
+    QVBoxLayout,
+    QWidget,
+)
 
 from . import model, stability, stability_import
 from .library_panel import LibraryPanel
@@ -25,23 +41,37 @@ class NeutralPointDialog(QDialog):
         self.setWindowTitle("Import neutral point")
         layout = QVBoxLayout(self)
         reference = stability_import.REFERENCE_LABEL[result.tool]
-        lines = [f"{result.tool} stability derivatives"
-                 + (f" · configuration {result.title!r}" if result.title else "")
-                 + (f" · run {result.run_case!r}" if result.run_case else ""),
-                 f"File {result.source_name}" + (f", result {result.result_number}" if result.result_number else "")
-                 + f" · SHA-256 {result.source_sha256[:12]}…",
-                 f"{result.tool} {reference} {result.reference_x:g} · Sref {result.reference_area:g} · "
-                 f"Cref {result.reference_chord:g} · Bref {result.reference_span:g}",
-                 f"Mach {result.mach:g} · alpha {result.alpha_deg:g}° · beta {result.beta_deg:g}° · CL {result.cl:g} "
-                 f"· CLα {result.cl_alpha_per_rad:g} /rad · Cmα {result.cm_alpha_per_rad:g} /rad",
-                 f"Neutral point Xnp {result.neutral_point_x:g}, "
-                 + (f"reported by {result.tool}" if result.neutral_point_method == "reported"
-                    else "derived by Studio as Xref − (Cmα/CLα)·cref")]
-        unstated = [what for what, value in (("version", result.tool_version), ("length unit", result.length_unit))
-                    if not value]
+        lines = [
+            f"{result.tool} stability derivatives"
+            + (f" · configuration {result.title!r}" if result.title else "")
+            + (f" · run {result.run_case!r}" if result.run_case else ""),
+            f"File {result.source_name}"
+            + (f", result {result.result_number}" if result.result_number else "")
+            + f" · SHA-256 {result.source_sha256[:12]}…",
+            f"{result.tool} {reference} {result.reference_x:g} · Sref {result.reference_area:g} · "
+            f"Cref {result.reference_chord:g} · Bref {result.reference_span:g}",
+            f"Mach {result.mach:g} · alpha {result.alpha_deg:g}° · beta {result.beta_deg:g}° · CL {result.cl:g} "
+            f"· CLα {result.cl_alpha_per_rad:g} /rad · Cmα {result.cm_alpha_per_rad:g} /rad",
+            f"Neutral point Xnp {result.neutral_point_x:g}, "
+            + (
+                f"reported by {result.tool}"
+                if result.neutral_point_method == "reported"
+                else "derived by Studio as Xref − (Cmα/CLα)·cref"
+            ),
+        ]
+        unstated = [
+            what
+            for what, value in (
+                ("version", result.tool_version),
+                ("length unit", result.length_unit),
+            )
+            if not value
+        ]
         if unstated:
-            lines.append(f"The file does not state the {result.tool} {' or its '.join(unstated)}: enter "
-                         f"{'them' if len(unstated) > 1 else 'it'} below.")
+            lines.append(
+                f"The file does not state the {result.tool} {' or its '.join(unstated)}: enter "
+                f"{'them' if len(unstated) > 1 else 'it'} below."
+            )
         lines.extend(f"Warning: {warning}" for warning in result.warnings)
         self.summary = QLabel("\n".join(lines))
         self.summary.setTextFormat(Qt.PlainText)
@@ -58,9 +88,11 @@ class NeutralPointDialog(QDialog):
         self.offset = QDoubleSpinBox()
         self.offset.setDecimals(3)
         self.offset.setRange(-100, 100)
-        self.offset.setSingleStep(.01)
+        self.offset.setSingleStep(0.01)
         self.offset.setSuffix(" m")
-        self.offset.setToolTip("Station of the tool's origin (X = 0), in metres aft of Studio's nose datum")
+        self.offset.setToolTip(
+            "Station of the tool's origin (X = 0), in metres aft of Studio's nose datum"
+        )
         form.addRow(f"{result.tool} version", self.version)
         form.addRow(f"{result.tool} length unit", self.unit)
         form.addRow("Tool origin's station", self.offset)
@@ -81,18 +113,24 @@ class NeutralPointDialog(QDialog):
         result, unit, origin = self.result, self.unit.currentText(), self.offset.value()
         station = stability_import.to_station(result.neutral_point_x, unit, origin)
         reference = stability_import.to_station(result.reference_x, unit, origin)
-        lines = [f"Xnp {result.neutral_point_x:g} {unit} → {station:.3f} m aft of the nose",
-                 f"{stability_import.REFERENCE_LABEL[result.tool]} {result.reference_x:g} {unit} → {reference:.3f} m",
-                 *stability_import.reference_warnings(result, unit)]
+        lines = [
+            f"Xnp {result.neutral_point_x:g} {unit} → {station:.3f} m aft of the nose",
+            f"{stability_import.REFERENCE_LABEL[result.tool]} {result.reference_x:g} {unit} → {reference:.3f} m",
+            *stability_import.reference_warnings(result, unit),
+        ]
         inside = 0 <= station <= model.AIRFRAME_LENGTH_M
         if not inside:
-            lines.append(f"The neutral point would be outside the {model.AIRFRAME_LENGTH_M:g} m airframe: check the "
-                         "length unit and the origin's station.")
+            lines.append(
+                f"The neutral point would be outside the {model.AIRFRAME_LENGTH_M:g} m airframe: check the "
+                "length unit and the origin's station."
+            )
         self.preview.setText("\n".join(lines))
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(inside)
 
     def record(self):
-        return stability_import.record(self.result, self.unit.currentText(), self.offset.value(), self.version.text())
+        return stability_import.record(
+            self.result, self.unit.currentText(), self.offset.value(), self.version.text()
+        )
 
 
 class CGEnvelope(QWidget):
@@ -128,12 +166,14 @@ class CGEnvelope(QWidget):
         painter.drawRect(QRectF(forward, track.top(), aft - forward, track.height()))
         marker = x(self.cg_m)
         painter.setBrush(QColor("#142d38" if self.status == "within" else "#933d28"))
-        painter.drawPolygon(QPolygonF([QPointF(marker - 5, 1), QPointF(marker + 5, 1),
-                                       QPointF(marker, 12)]))
+        painter.drawPolygon(
+            QPolygonF([QPointF(marker - 5, 1), QPointF(marker + 5, 1), QPointF(marker, 12)])
+        )
         neutral = x(self.neutral_point_m)
         painter.setBrush(QColor("#6b4ea0"))
-        painter.drawPolygon(QPolygonF([QPointF(neutral - 4, 20), QPointF(neutral + 4, 20),
-                                       QPointF(neutral, 12)]))
+        painter.drawPolygon(
+            QPolygonF([QPointF(neutral - 4, 20), QPointF(neutral + 4, 20), QPointF(neutral, 12)])
+        )
 
 
 class Editor(QWidget):
@@ -162,7 +202,9 @@ class Editor(QWidget):
         self.canvas = AircraftViewport()
         self.canvas.setMinimumHeight(155)
         left.addWidget(self.canvas, 1)
-        key = label("Stations measured aft from the nose  ·  Equipment shown on the centreline", "muted")
+        key = label(
+            "Stations measured aft from the nose  ·  Equipment shown on the centreline", "muted"
+        )
         key.setWordWrap(True)
         left.addWidget(key)
         cg_section = QVBoxLayout()
@@ -174,8 +216,11 @@ class Editor(QWidget):
         cg_section.addLayout(cg_heading)
         self.cg_envelope = CGEnvelope()
         cg_section.addWidget(self.cg_envelope)
-        self.cg_limits = label(f"Forward limit {model.CG_FORWARD_LIMIT_M:.2f} m  ·  "
-                               f"Aft limit {model.CG_AFT_LIMIT_M:.2f} m", "muted")
+        self.cg_limits = label(
+            f"Forward limit {model.CG_FORWARD_LIMIT_M:.2f} m  ·  "
+            f"Aft limit {model.CG_AFT_LIMIT_M:.2f} m",
+            "muted",
+        )
         self.cg_limits.setWordWrap(True)
         cg_section.addWidget(self.cg_limits)
         self.cg_margin = label()
@@ -186,12 +231,15 @@ class Editor(QWidget):
         self.static_margin.setToolTip(
             "Static margin = (neutral point − loaded CG) / wing mean aerodynamic chord. The neutral point comes "
             "from a vortex-lattice model of the assumed wing and tail; fuselage and propeller effects are ignored. "
-            "Import neutral point… uses one from AVL or VSPAERO instead.")
+            "Import neutral point… uses one from AVL or VSPAERO instead."
+        )
         margin_row = QHBoxLayout()
         margin_row.addWidget(self.static_margin, 1)
         self.import_button = button("Import neutral point…", lambda: self.import_neutral_point())
-        self.import_button.setToolTip("Use the neutral point from AVL stability-derivative output (ST) or a "
-                                      "VSPAERO .stab file")
+        self.import_button.setToolTip(
+            "Use the neutral point from AVL stability-derivative output (ST) or a "
+            "VSPAERO .stab file"
+        )
         self.use_lattice = button("Use Studio lattice", lambda: self.use_studio_lattice())
         self.use_lattice.setToolTip("Return to the neutral point of Studio's own vortex lattice")
         self.use_lattice.setHidden(True)
@@ -234,8 +282,10 @@ class Editor(QWidget):
         self.capacity = self.measure(0, 100000, " Wh")
         self.note = QLineEdit()
         self.note.setMaxLength(240)
-        self.note.setToolTip("Where this installation's values come from, such as a datasheet or a measurement. "
-                             "Saved with the project and shown in exported study evidence.")
+        self.note.setToolTip(
+            "Where this installation's values come from, such as a datasheet or a measurement. "
+            "Saved with the project and shown in exported study evidence."
+        )
         self.property_form = form
         self.connected = QCheckBox("Connected to DC bus")
         form.addRow("Name", self.title)
@@ -266,7 +316,7 @@ class Editor(QWidget):
         spin = QDoubleSpinBox()
         spin.setDecimals(2)
         spin.setRange(lo, hi)
-        spin.setSingleStep(.1 if suffix == " m" else 1)
+        spin.setSingleStep(0.1 if suffix == " m" else 1)
         spin.setSuffix(suffix)
         spin.setKeyboardTracking(False)
         return spin
@@ -290,8 +340,12 @@ class Editor(QWidget):
     def refresh(self):
         metrics = model.analyze(self.project)
         properties = model.mass_properties(self.project)
-        values = [f"{properties.mass_kg:,.1f} kg", f"{properties.cg_m:.3f} m",
-                  f"{metrics.margin_w:+,.0f} W", f"{metrics.battery_wh:,.0f} Wh"]
+        values = [
+            f"{properties.mass_kg:,.1f} kg",
+            f"{properties.cg_m:.3f} m",
+            f"{metrics.margin_w:+,.0f} W",
+            f"{metrics.battery_wh:,.0f} Wh",
+        ]
         for widget, value in zip(self.metrics, values):
             widget.setText(value)
         direction = {
@@ -308,8 +362,7 @@ class Editor(QWidget):
                 nearest = "forward" if forward_gap < aft_gap else "aft"
                 direction = f"inside limits, nearest {nearest} limit"
         margin_m = properties.margin_m
-        margin = (f"{margin_m * 1000:+.2g} mm" if 0 < abs(margin_m) < .001
-                  else f"{margin_m:+.3f} m")
+        margin = f"{margin_m * 1000:+.2g} mm" if 0 < abs(margin_m) < 0.001 else f"{margin_m:+.3f} m"
         self.cg_margin.setText(f"CG margin {margin} · {direction}")
         self.pitch_inertia.setText(f"Pitch inertia {properties.pitch_inertia_kg_m2:,.1f} kg·m²")
         lattice = stability.airframe().neutral_point_m
@@ -319,27 +372,42 @@ class Editor(QWidget):
         shown = f"Static margin {round(100 * static_margin, 1) or 0.0:+.1f} % MAC"
         self.static_margin.setText(
             f"{shown} from the imported neutral point · imported {neutral:.3f} m ({imported.source()}) · "
-            f"Studio lattice {lattice:.3f} m" if imported else f"{shown} · neutral point {lattice:.3f} m")
+            f"Studio lattice {lattice:.3f} m"
+            if imported
+            else f"{shown} · neutral point {lattice:.3f} m"
+        )
         self.cg_envelope.neutral_point_m = neutral
         self.use_lattice.setHidden(imported is None)
         status = stability.margin_status(static_margin)
         warning = {
             "stable": ("", ""),
-            "low": ("Warning: static margin below 5 % MAC. The synthetic airframe is only weakly stable in "
-                    "pitch with this loading.", "#a64b20"),
-            "unstable": ("Error: negative static margin. The loaded CG is aft of the neutral point, so the "
-                         "synthetic airframe would be statically unstable in pitch.", "#933d28"),
+            "low": (
+                "Warning: static margin below 5 % MAC. The synthetic airframe is only weakly stable in "
+                "pitch with this loading.",
+                "#a64b20",
+            ),
+            "unstable": (
+                "Error: negative static margin. The loaded CG is aft of the neutral point, so the "
+                "synthetic airframe would be statically unstable in pitch.",
+                "#933d28",
+            ),
         }[status]
         self.stability_warning.setText(warning[0])
         self.stability_warning.setStyleSheet(f"color: {warning[1]};" if warning[1] else "")
         self.stability_warning.setHidden(status == "stable")
-        envelope_description = (f"Loaded CG {values[1]}. {self.cg_limits.text()}. {self.cg_margin.text()}. "
-                                f"{self.static_margin.text()}." + (f" {warning[0]}" if warning[0] else ""))
+        envelope_description = (
+            f"Loaded CG {values[1]}. {self.cg_limits.text()}. {self.cg_margin.text()}. "
+            f"{self.static_margin.text()}." + (f" {warning[0]}" if warning[0] else "")
+        )
         self.cg_envelope.setAccessibleDescription(envelope_description)
         self.cg_envelope.setToolTip(envelope_description)
         self.cg_envelope.set_properties(properties)
-        self.canvas.set_components([{"id": p.id, "name": p.label, "x_m": p.station_m, "y_m": 0,
-                                     "z_m": 0} for p in self.project.components])
+        self.canvas.set_components(
+            [
+                {"id": p.id, "name": p.label, "x_m": p.station_m, "y_m": 0, "z_m": 0}
+                for p in self.project.components
+            ]
+        )
         self.canvas.set_selected(self.current.id if self.current else "")
 
     def import_neutral_point(self, path=None):
@@ -351,8 +419,11 @@ class Editor(QWidget):
             return
         if path is None:
             path, _ = QFileDialog.getOpenFileName(
-                self, "Import neutral point", "",
-                "Stability results (*.st *.stab *.txt *.out *.dat);;All files (*)")
+                self,
+                "Import neutral point",
+                "",
+                "Stability results (*.st *.stab *.txt *.out *.dat);;All files (*)",
+            )
             if not path:
                 return
         name = Path(path).name
@@ -362,8 +433,13 @@ class Editor(QWidget):
             index = 0
             if len(choices) > 1:
                 choice, chosen = QInputDialog.getItem(
-                    self, "Import neutral point", f"{name} holds {len(choices)} results. Choose the one to use:",
-                    list(choices), 0, False)
+                    self,
+                    "Import neutral point",
+                    f"{name} holds {len(choices)} results. Choose the one to use:",
+                    list(choices),
+                    0,
+                    False,
+                )
                 if not chosen:
                     return
                 index = choices.index(choice)
@@ -388,7 +464,11 @@ class Editor(QWidget):
     @property
     def current(self):
         idx = self.parts.currentRow()
-        return self.project.components[idx] if self.project and 0 <= idx < len(self.project.components) else None
+        return (
+            self.project.components[idx]
+            if self.project and 0 <= idx < len(self.project.components)
+            else None
+        )
 
     def select(self, identifier):
         for i, part in enumerate(self.project.components):
@@ -416,8 +496,10 @@ class Editor(QWidget):
             self.property_form.setRowVisible(self.generation, bool(spec and spec.role == "source"))
             self.property_form.setRowVisible(self.capacity, bool(spec and spec.role == "storage"))
             self.connected.setChecked(bool(p and p.enabled))
-            self.shown_ratings = {spin:spin.value() for spin in (
-                self.station,self.mass,self.load,self.generation,self.capacity)}
+            self.shown_ratings = {
+                spin: spin.value()
+                for spin in (self.station, self.mass, self.load, self.generation, self.capacity)
+            }
         finally:
             self.loading = False
 
@@ -451,45 +533,76 @@ class Editor(QWidget):
         except ValueError:
             note = p.override_note
         self.note.setText(note)
+
         # A rounded display must not overwrite exact catalogue values on an unrelated edit.
         def override(spin, prior, catalogue_value):
             if spin.value() == self.shown_ratings[spin]:
                 return prior
             return None if spin.value() == round(catalogue_value, spin.decimals()) else spin.value()
 
-        station = p.station_m if self.station.value() == self.shown_ratings[self.station] else self.station.value()
-        mass = override(self.mass,p.mass_kg,spec.mass_kg)
-        load = override(self.load,p.power_w,spec.power_w)
-        generation = override(self.generation,p.generation_w,spec.supply_w) if spec.role == "source" else None
-        capacity = override(self.capacity,p.capacity_wh,spec.capacity_wh) if spec.role == "storage" else None
+        station = (
+            p.station_m
+            if self.station.value() == self.shown_ratings[self.station]
+            else self.station.value()
+        )
+        mass = override(self.mass, p.mass_kg, spec.mass_kg)
+        load = override(self.load, p.power_w, spec.power_w)
+        generation = (
+            override(self.generation, p.generation_w, spec.supply_w)
+            if spec.role == "source"
+            else None
+        )
+        capacity = (
+            override(self.capacity, p.capacity_wh, spec.capacity_wh)
+            if spec.role == "storage"
+            else None
+        )
         values = name, station, self.connected.isChecked(), mass, load, generation, capacity, note
-        if (p.label, p.station_m, p.enabled, p.mass_kg, p.power_w, p.generation_w, p.capacity_wh,
-                p.override_note) == values:
+        if (
+            p.label,
+            p.station_m,
+            p.enabled,
+            p.mass_kg,
+            p.power_w,
+            p.generation_w,
+            p.capacity_wh,
+            p.override_note,
+        ) == values:
             return
-        (p.label, p.station_m, p.enabled, p.mass_kg, p.power_w, p.generation_w, p.capacity_wh,
-         p.override_note) = values
+        (
+            p.label,
+            p.station_m,
+            p.enabled,
+            p.mass_kg,
+            p.power_w,
+            p.generation_w,
+            p.capacity_wh,
+            p.override_note,
+        ) = values
         for spin in self.shown_ratings:
             self.shown_ratings[spin] = spin.value()
         self.parts.currentItem().setText(p.label)
         self.refresh()
         self.changed.emit()
 
-    def install_component(self,kind):
+    def install_component(self, kind):
         if self.project is None:
             return None
         if len(self.project.components) >= 500:
-            QMessageBox.information(self, "Equipment limit", "This project contains 500 installations.")
+            QMessageBox.information(
+                self, "Equipment limit", "This project contains 500 installations."
+            )
             return None
         part = model.make_component(kind)
         self.project.components.append(part)
-        self.bind(self.project,part.id)
+        self.bind(self.project, part.id)
         self.changed.emit()
         return part
 
     def add(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Add equipment")
-        dialog.resize(870,580)
+        dialog.resize(870, 580)
         items = QVBoxLayout(dialog)
         choices = LibraryPanel(dialog)
         items.addWidget(choices)
@@ -503,8 +616,13 @@ class Editor(QWidget):
         dialog.deleteLater()
 
     def confirm_removal(self, part):
-        box = QMessageBox(QMessageBox.Question, "Remove installation",
-                          f"Remove {part.label} from this aircraft?", QMessageBox.Yes | QMessageBox.No, self)
+        box = QMessageBox(
+            QMessageBox.Question,
+            "Remove installation",
+            f"Remove {part.label} from this aircraft?",
+            QMessageBox.Yes | QMessageBox.No,
+            self,
+        )
         box.setTextFormat(Qt.PlainText)  # labels come from shared project files
         return box.exec() == QMessageBox.Yes
 

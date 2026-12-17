@@ -43,7 +43,9 @@ class DesktopIntegrationTests(unittest.TestCase):
                 # Leaving the lab before its worker finishes hides its replay.
                 loop = QEventLoop()
                 timer = QTimer()
-                timer.timeout.connect(lambda: loop.quit() if self.window.flight.job is None else None)
+                timer.timeout.connect(
+                    lambda: loop.quit() if self.window.flight.job is None else None
+                )
                 timeout = QTimer()
                 timeout.setSingleShot(True)
                 timeout.timeout.connect(loop.quit)
@@ -58,6 +60,7 @@ class DesktopIntegrationTests(unittest.TestCase):
                 self.assertIsNotNone(self.window.flight.result)
         self.window.nav[self.window.pages.indexOf(self.window.structures)].click()
         actual = []
+
         def capture_topic():
             dialog = QApplication.activeModalWidget()
             if dialog:
@@ -65,10 +68,12 @@ class DesktopIntegrationTests(unittest.TestCase):
                     actual.append(dialog.topics.currentText())
                 finally:
                     dialog.reject()
-        guide_button = next(b for b in self.window.findChildren(QPushButton)
-                            if b.text().startswith("Guides"))
+
+        guide_button = next(
+            b for b in self.window.findChildren(QPushButton) if b.text().startswith("Guides")
+        )
         self.assertIn(guide_button.text(), ("Guides && data", "Guides and data"))
-        QTimer.singleShot(0,capture_topic)
+        QTimer.singleShot(0, capture_topic)
         guide_button.click()
         self.assertEqual(actual, ["Structural materials"])
 
@@ -87,19 +92,21 @@ class DesktopIntegrationTests(unittest.TestCase):
         fixture.load.setCurrentIndex(fixture.load.findData(part.id))
         self.assertFalse(fixture.mass.isEnabled())
         initial = model.effective_spec(part).mass_kg
-        self.assertAlmostEqual(fixture.plot.result.load_n, 9.80665*initial)
+        self.assertAlmostEqual(fixture.plot.result.load_n, 9.80665 * initial)
         w.nav[w.pages.indexOf(w.editor)].click()
         w.editor.mass.setValue(initial + 1)
         w.nav[w.pages.indexOf(fixture)].click()
         self.assertEqual(fixture.load.currentData(), part.id)
-        self.assertAlmostEqual(fixture.plot.result.load_n, 9.80665*(initial+1))
+        self.assertAlmostEqual(fixture.plot.result.load_n, 9.80665 * (initial + 1))
 
     def test_guide_heading_links_scroll_and_back_restores_position(self):
         guides = Guides("Equipment data", self.window)
         guides.show()
         try:
-            for topic, link in (("Equipment data", "#battery-discharge-evidence"),
-                                ("Electrical loads", "component-data.md#battery-discharge-evidence")):
+            for topic, link in (
+                ("Equipment data", "#battery-discharge-evidence"),
+                ("Electrical loads", "component-data.md#battery-discharge-evidence"),
+            ):
                 with self.subTest(topic=topic):
                     guides.open_topic(topic)
                     self.app.processEvents()
@@ -111,7 +118,9 @@ class DesktopIntegrationTests(unittest.TestCase):
                     guides.reader.anchorClicked.emit(QUrl(link))
                     self.app.processEvents()
                     self.assertEqual(guides.topics.currentText(), "Equipment data")
-                    self.assertEqual(guides.reader.textCursor().block().text(), "Battery discharge evidence")
+                    self.assertEqual(
+                        guides.reader.textCursor().block().text(), "Battery discharge evidence"
+                    )
                     self.assertGreater(scroll.value(), position)
                     guides.back.click()
                     self.app.processEvents()
@@ -122,7 +131,7 @@ class DesktopIntegrationTests(unittest.TestCase):
             guides.deleteLater()
 
     def test_all_rendered_local_guide_links_open_readonly_text(self):
-        guides = Guides("Model evidence",self.window)
+        guides = Guides("Model evidence", self.window)
         for title in GUIDES:
             guides.open_topic(title)
             guide_file = guides.current

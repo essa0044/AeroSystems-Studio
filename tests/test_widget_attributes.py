@@ -3,6 +3,7 @@
 An attribute such as ``self.width = QSpinBox()`` replaces ``QWidget.width()`` for that widget, so
 ``panel.width()`` raises TypeError and Qt code that calls the method breaks in confusing ways.
 """
+
 import os
 import unittest
 from unittest.mock import patch
@@ -20,14 +21,22 @@ from aerostudio.workspaces import WORKSPACES
 def hidden_qt_methods(widget):
     """Names of the widget's instance attributes that hide a method of one of its Qt base classes."""
     qt_bases = [base for base in type(widget).__mro__ if base.__module__.startswith("PySide6")]
-    return sorted(name for name, value in vars(widget).items()
-                  if not callable(value) and any(callable(getattr(base, name, None)) for base in qt_bases))
+    return sorted(
+        name
+        for name, value in vars(widget).items()
+        if not callable(value) and any(callable(getattr(base, name, None)) for base in qt_bases)
+    )
 
 
 def studio_clashes(widgets):
-    return sorted({f"{type(w).__module__}.{type(w).__qualname__}.{name}"
-                   for w in widgets if type(w).__module__.startswith("aerostudio")
-                   for name in hidden_qt_methods(w)})
+    return sorted(
+        {
+            f"{type(w).__module__}.{type(w).__qualname__}.{name}"
+            for w in widgets
+            if type(w).__module__.startswith("aerostudio")
+            for name in hidden_qt_methods(w)
+        }
+    )
 
 
 class WidgetAttributeTests(unittest.TestCase):

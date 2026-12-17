@@ -10,9 +10,7 @@ class CantileverCheckTests(unittest.TestCase):
         self.assertAlmostEqual(result.error_percent, -48.202, places=2)
 
     def test_laminate_modulus(self):
-        self.assertAlmostEqual(
-            check.equivalent_modulus_pa() / 1e9, 2.180220625, places=6
-        )
+        self.assertAlmostEqual(check.equivalent_modulus_pa() / 1e9, 2.180220625, places=6)
 
 
 if __name__ == "__main__":

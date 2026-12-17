@@ -531,12 +531,16 @@ def _row(header: list[str], row: str, wanted: set[str]) -> str:
     """A long table row with its longest cells cut. Empty when the table's header leaves them no room."""
     row = re.sub(r"(?<!\\)\|$", "", row.strip().removeprefix("|"))
     cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", row)]
-    room = EXCERPT_LIMIT - len("\n".join([*header, "|"])) - 3 * len(cells)  # each cell stands in " … |"
+    room = (
+        EXCERPT_LIMIT - len("\n".join([*header, "|"])) - 3 * len(cells)
+    )  # each cell stands in " … |"
     if room < LEAST_CELL * len(cells):
         return ""
     limit = max(size for size in range(room) if sum(min(len(cell), size) for cell in cells) <= room)
     marks = 2 * len(f"{CUT} ")
-    cells = [cell if len(cell) <= limit else _sentences(cell, wanted, limit - marks) for cell in cells]
+    cells = [
+        cell if len(cell) <= limit else _sentences(cell, wanted, limit - marks) for cell in cells
+    ]
     return f"| {' | '.join(cells)} |"
 
 
@@ -786,7 +790,9 @@ def rejection(text: str, excerpts) -> str:
     """
     sources = {item.id: f"{item.title}\n{item.heading}\n{item.text}" for item in excerpts}
     held = {name: (_copied(source), numbers(source)) for name, source in sources.items()}
-    plain = unicodedata.normalize("NFKC", text)  # with the letters that a sign such as ㎞ stands for
+    plain = unicodedata.normalize(
+        "NFKC", text
+    )  # with the letters that a sign such as ㎞ stands for
     if max(len(text), len(plain)) > EXPLANATION_LIMIT:
         return f"it is longer than {EXPLANATION_LIMIT} characters"
     if INVISIBLE.search(text) or any(
@@ -811,7 +817,9 @@ def rejection(text: str, excerpts) -> str:
             return f'"{min(missing)[:60]}" is not in the excerpts that its sentence cites'
         for number in sorted(numbers(words)):
             if number not in known and (number < 0 or -number not in known):
-                return f"the number {str(number)[:60]} is not in the excerpts that its sentence cites"
+                return (
+                    f"the number {str(number)[:60]} is not in the excerpts that its sentence cites"
+                )
     return "" if sentences else "it is empty"
 
 
@@ -826,9 +834,13 @@ def _split_sentences(text: str) -> list[str]:
 def _normal(text: str) -> str:
     """A text in lower case and one spelling of its numbers: 10³ as 10^3, m² and m2 as m^2, 2½ as 2 1/2."""
     text = re.sub("[⁰¹²³⁴-⁻]+", r"^\g<0>", text)
-    text = re.sub(r"(?:(?<![*_])[*_]+|</sub>)(?=\^)", "", text)  # so that a symbol's last letter stands before its power
+    text = re.sub(
+        r"(?:(?<![*_])[*_]+|</sub>)(?=\^)", "", text
+    )  # so that a symbol's last letter stands before its power
     text = re.sub("[¼-¾⅐-⅞]", r" \g<0>", text)
-    text = unicodedata.normalize("NFKC", text).casefold().replace("\u2044", "/").replace("\u2212", "-")
+    text = (
+        unicodedata.normalize("NFKC", text).casefold().replace("\u2044", "/").replace("\u2212", "-")
+    )
     return re.sub(r"\b([kcdm]?m|s)(-?[1-4])\b", r"\1^\2", text)
 
 
@@ -936,7 +948,9 @@ def _checked_address(address: str, allow_remote: bool) -> tuple[str, bool]:
     try:
         parts = urllib.parse.urlsplit(address)
         host, _ = parts.hostname, parts.port
-        (host or "").encode("idna")  # as the request will, which fails for a name such as models..example
+        (host or "").encode(
+            "idna"
+        )  # as the request will, which fails for a name such as models..example
     except ValueError:
         raise TutorError("The server address is not a web address.") from None
     if parts.scheme not in ("http", "https") or not host:
@@ -1120,7 +1134,9 @@ def main(argv=None) -> int:
                 args.key_variable or "",
                 args.allow_remote,
             )
-            _target(replace(provider, allow_remote=True))  # without the permission the excerpts still show
+            _target(
+                replace(provider, allow_remote=True)
+            )  # without the permission the excerpts still show
         response = ask(args.question)
     except TutorError as error:
         print(error, file=sys.stderr)

@@ -84,7 +84,9 @@ class _Explain(QRunnable):
             reason = unexpected_error_message("An unexpected error occurred.")
             answer = tutor.Explanation(self.provider.model, reason=reason)
             response = replace(self.response, explanation=answer)
-        if not self.cancelled.is_set():  # nobody waits then, and Qt may be gone because the program ends
+        if (
+            not self.cancelled.is_set()
+        ):  # nobody waits then, and Qt may be gone because the program ends
             self.signals.done.emit(self.serial, response)
 
 

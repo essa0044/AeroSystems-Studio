@@ -4,18 +4,55 @@ import logging
 from copy import deepcopy
 
 from PySide6.QtCore import (
-    QAbstractTableModel, QModelIndex, QObject, QPointF, QRectF, QRunnable, Qt, QThreadPool, Signal,
+    QAbstractTableModel,
+    QModelIndex,
+    QObject,
+    QPointF,
+    QRectF,
+    QRunnable,
+    Qt,
+    QThreadPool,
+    Signal,
 )
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QTransform
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-    QHeaderView, QPlainTextEdit, QScrollArea, QSpinBox, QTableView, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QComboBox,
+    QDialog,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QPlainTextEdit,
+    QScrollArea,
+    QSpinBox,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
 )
 
 from . import charts, crashes, model, predictions
-from .theme import CHART_AMBER, CHART_GREY, CHART_TEAL, button, caption, card, label, plain_tooltip, warn
+from .theme import (
+    CHART_AMBER,
+    CHART_GREY,
+    CHART_TEAL,
+    button,
+    caption,
+    card,
+    label,
+    plain_tooltip,
+    warn,
+)
 from .uncertainty import (
-    DEFAULT_SAMPLES, MAX_SAMPLES, MAX_SCALE, MIN_SAMPLES, OUTCOMES, assumptions_for, run_uncertainty,
+    DEFAULT_SAMPLES,
+    MAX_SAMPLES,
+    MAX_SCALE,
+    MIN_SAMPLES,
+    OUTCOMES,
+    assumptions_for,
+    run_uncertainty,
 )
 
 RECORD_FILTER = "Prediction record (*.json)"
@@ -136,7 +173,9 @@ class _BandPlot(QWidget):
             ):
                 if points:
                     overlay_times, values = zip(*points)
-                    self.overlays.append((self._path(overlay_times, values, step), color, style, text))
+                    self.overlays.append(
+                        (self._path(overlay_times, values, step), color, style, text)
+                    )
             values = [value for points in (nominal, measured) for _, value in points]
             floor, ceiling = min([lower, *values]), max([upper, *values])
             pad = max(0.1, 0.06 * (ceiling - floor))
@@ -145,14 +184,21 @@ class _BandPlot(QWidget):
                 self.ymin = 0
             self.median = self._path(times, series.p50, steps)
             self.band = self._path(times, series.p95, steps)
-            self.band.connectPath(self._path(reversed(times), reversed(series.p05), steps, reverse=True))
+            self.band.connectPath(
+                self._path(reversed(times), reversed(series.p05), steps, reverse=True)
+            )
             self.band.closeSubpath()
-            description = (f"{title} in {unit}, from 0 to {self.xmax:g} minutes. "
-                           f"The 5th to 95th percentile band spans {lower:.4g} to {upper:.4g} {unit}. "
-                           f"Final median {series.p50[-1]:.4g} {unit}.")
+            description = (
+                f"{title} in {unit}, from 0 to {self.xmax:g} minutes. "
+                f"The 5th to 95th percentile band spans {lower:.4g} to {upper:.4g} {unit}. "
+                f"Final median {series.p50[-1]:.4g} {unit}."
+            )
             if self.overlays:
-                description += " Re-run ensemble median and 5th–95th percentile band. " + ". ".join(
-                    text for _, _, _, text in self.overlays) + "."
+                description += (
+                    " Re-run ensemble median and 5th–95th percentile band. "
+                    + ". ".join(text for _, _, _, text in self.overlays)
+                    + "."
+                )
         self.setAccessibleDescription(description)
         self.update()
 
@@ -179,10 +225,21 @@ class _BandPlot(QWidget):
         x_title, y_title = self.axis_titles()
         legend = []
         if self.overlays:
-            legend = [(CHART_TEAL, Qt.PenStyle.SolidLine, "Re-run ensemble median and 5th–95th percentile band")]
+            legend = [
+                (
+                    CHART_TEAL,
+                    Qt.PenStyle.SolidLine,
+                    "Re-run ensemble median and 5th–95th percentile band",
+                )
+            ]
             legend.extend((color, style, text) for _, color, style, text in self.overlays)
-        frame = charts.layout(bounds, metrics, charts.Axis(0, self.xmax, x_title),
-                              charts.Axis(self.ymin, self.ymax, y_title), rows=len(legend))
+        frame = charts.layout(
+            bounds,
+            metrics,
+            charts.Axis(0, self.xmax, x_title),
+            charts.Axis(self.ymin, self.ymax, y_title),
+            rows=len(legend),
+        )
         charts.draw_axes(painter, frame, metrics)
         rect, x, y = frame.rect, frame.x, frame.y
         transform = QTransform()
@@ -233,14 +290,22 @@ class RecordPredictionDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(label("Freeze this prediction before you test", "section"))
         battery = bool(result.outcomes["final_soc_pct"].observed)
-        lines = [f"{project.name} · {result.samples} samples · seed {result.seed} · spread {result.scale:g}×"]
-        lines += [_outcome_line(result.outcomes[key], result.samples, key) for key in OUTCOMES
-                  if battery or key not in predictions.BATTERY_OUTCOMES]
+        lines = [
+            f"{project.name} · {result.samples} samples · seed {result.seed} · spread {result.scale:g}×"
+        ]
+        lines += [
+            _outcome_line(result.outcomes[key], result.samples, key)
+            for key in OUTCOMES
+            if battery or key not in predictions.BATTERY_OUTCOMES
+        ]
         layout.addWidget(_note("\n".join(lines)))
-        layout.addWidget(_note(
-            "The record stores the aircraft, these settings, the sampled input ranges and the predicted bands, "
-            "with a SHA-256 that changes if any of them is edited. Give the SHA-256 to your instructor before "
-            "you test. Measurements are attached later and cannot be edited or removed."))
+        layout.addWidget(
+            _note(
+                "The record stores the aircraft, these settings, the sampled input ranges and the predicted bands, "
+                "with a SHA-256 that changes if any of them is edited. Give the SHA-256 to your instructor before "
+                "you test. Measurements are attached later and cannot be edited or removed."
+            )
+        )
         self.hypothesis = QPlainTextEdit()
         self.hypothesis.setAccessibleName("Hypothesis")
         self.hypothesis.setPlaceholderText("What do you expect the test to show, and why?")
@@ -254,11 +319,15 @@ class RecordPredictionDialog(QDialog):
         row.addWidget(self.save_button)
 
     def save(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Save prediction record", "prediction-record.json", RECORD_FILTER)
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save prediction record", "prediction-record.json", RECORD_FILTER
+        )
         if not path:
             return
         try:
-            prediction = predictions.build_prediction(self.project, self.ensemble, self.hypothesis.toPlainText())
+            prediction = predictions.build_prediction(
+                self.project, self.ensemble, self.hypothesis.toPlainText()
+            )
             predictions.save_record(predictions.new_record(prediction), path)
         except (OSError, ValueError) as err:
             warn(self, "Save failed", str(err))
@@ -297,7 +366,9 @@ class UncertaintyPanel(QWidget):
         header.addStretch()
         self.record_button = button("Record prediction…", self.record_prediction)
         self.record_button.setEnabled(False)
-        self.record_button.setToolTip("Run an ensemble first, then record its prediction before you test.")
+        self.record_button.setToolTip(
+            "Run an ensemble first, then record its prediction before you test."
+        )
         header.addWidget(self.record_button)
         self.run_button = button("Run ensemble", self.start, "primary")
         self.run_button.setEnabled(False)
@@ -315,9 +386,13 @@ class UncertaintyPanel(QWidget):
         self.spread.setValue(1)
         self.spread.setSuffix(" ×")
         self.spread.setToolTip("Multiplier on each evidence-based range. Zero uses nominal inputs.")
-        for index, (name, control) in enumerate((
-            ("Seed", self.seed), ("Samples", self.samples), ("Spread", self.spread),
-        )):
+        for index, (name, control) in enumerate(
+            (
+                ("Seed", self.seed),
+                ("Samples", self.samples),
+                ("Spread", self.spread),
+            )
+        ):
             form.addWidget(caption(name, control), 0, index)
             form.addWidget(control, 1, index)
             control.valueChanged.connect(self.refresh_status)
@@ -334,9 +409,15 @@ class UncertaintyPanel(QWidget):
         evidence, col = card()
         layout.addWidget(evidence)
         col.addWidget(label("Evidence inputs", "section"))
-        col.addWidget(_note("Each range is an independent uniform sampling assumption. "
-                            "Select a row to see its source and a measurement that could narrow the range."))
-        self.evidence = _table("Evidence inputs", ("Input", "Evidence basis", "Nominal", "Sampling range"), (0,))
+        col.addWidget(
+            _note(
+                "Each range is an independent uniform sampling assumption. "
+                "Select a row to see its source and a measurement that could narrow the range."
+            )
+        )
+        self.evidence = _table(
+            "Evidence inputs", ("Input", "Evidence basis", "Nominal", "Sampling range"), (0,)
+        )
         col.addWidget(self.evidence)
         self.evidence_detail = _note()
         col.addWidget(self.evidence_detail)
@@ -345,7 +426,11 @@ class UncertaintyPanel(QWidget):
         histories, col = card()
         layout.addWidget(histories)
         self.channel = self._selector(col, "Time history", HISTORIES)
-        col.addWidget(_note("Shaded area shows the pointwise 5th–95th percentiles. Solid line shows the median."))
+        col.addWidget(
+            _note(
+                "Shaded area shows the pointwise 5th–95th percentiles. Solid line shows the median."
+            )
+        )
         self.plot = _BandPlot()
         col.addWidget(self.plot)
         self.channel.currentIndexChanged.connect(self._show_history)
@@ -356,8 +441,11 @@ class UncertaintyPanel(QWidget):
         self.summary = _note()
         col.addWidget(self.summary)
         col.addWidget(label("Sensitivity ranking", "section"))
-        self.ranking = _table("Sensitivity ranking",
-                              ("Rank", "Input", "Spearman ρ", "Measurement to narrow the range"), (1, 3))
+        self.ranking = _table(
+            "Sensitivity ranking",
+            ("Rank", "Input", "Spearman ρ", "Measurement to narrow the range"),
+            (1, 3),
+        )
         col.addWidget(self.ranking)
         self.rank_note = _note()
         col.addWidget(self.rank_note)
@@ -398,12 +486,21 @@ class UncertaintyPanel(QWidget):
         late = model.fault_after_run(scene)
         if late:
             fault += " (after the run ends)"
-        self.scenario_context.setText(f"{scene.duration_min:g} min duration · {scene.ambient_c:g} °C ambient · {fault}")
-        self.fault_warning.setText(f"Warning: {scene.fault} at {scene.fault_min:g} min is after the run ends at "
-                                   f"{scene.duration_min:g} min, so it does not happen in any run of the ensemble."
-                                   if late else "")
+        self.scenario_context.setText(
+            f"{scene.duration_min:g} min duration · {scene.ambient_c:g} °C ambient · {fault}"
+        )
+        self.fault_warning.setText(
+            f"Warning: {scene.fault} at {scene.fault_min:g} min is after the run ends at "
+            f"{scene.duration_min:g} min, so it does not happen in any run of the ensemble."
+            if late
+            else ""
+        )
         self.fault_warning.setHidden(not late)
-        if self.project.components != self._preview_components or scale != self._preview_scale or self._preview_error:
+        if (
+            self.project.components != self._preview_components
+            or scale != self._preview_scale
+            or self._preview_error
+        ):
             self._preview_components = deepcopy(self.project.components)
             self._preview_scale = scale
             self._preview_error = ""
@@ -412,10 +509,17 @@ class UncertaintyPanel(QWidget):
             except ValueError as err:
                 self._assumptions = ()
                 self._preview_error = str(err)
-            self.evidence.model().replace([
-                (a.label, a.basis, f"{a.nominal:.5g} {a.unit}", f"{a.lower:.5g}–{a.upper:.5g} {a.unit}")
-                for a in self._assumptions
-            ])
+            self.evidence.model().replace(
+                [
+                    (
+                        a.label,
+                        a.basis,
+                        f"{a.nominal:.5g} {a.unit}",
+                        f"{a.lower:.5g}–{a.upper:.5g} {a.unit}",
+                    )
+                    for a in self._assumptions
+                ]
+            )
             if self._assumptions:
                 self.evidence.selectRow(0)
             self._show_evidence()
@@ -423,22 +527,31 @@ class UncertaintyPanel(QWidget):
         message = ""
         recordable = False
         if self.job:
-            message = ("Running the ensemble from a snapshot of the aircraft and settings."
-                       if self.job.serial == self._serial else "Finishing the ensemble for the previous aircraft.")
+            message = (
+                "Running the ensemble from a snapshot of the aircraft and settings."
+                if self.job.serial == self._serial
+                else "Finishing the ensemble for the previous aircraft."
+            )
         if self.result:
             result = self.result
             completed = f"{result.samples} samples · seed {result.seed} · spread {result.scale:g}×."
-            stale = (self.project != self._result_project
-                     or self._settings() != (result.samples, result.seed, result.scale))
+            stale = self.project != self._result_project or self._settings() != (
+                result.samples,
+                result.seed,
+                result.scale,
+            )
             if stale:
                 completed += " Inputs have changed. Run again to update the displayed results."
             recordable = not stale
             message = f"{message} {completed}".strip()
         self.record_button.setEnabled(recordable)
         self.record_button.setToolTip(
-            "Save this ensemble as a prediction record before you test." if recordable
+            "Save this ensemble as a prediction record before you test."
+            if recordable
             else "Inputs have changed since the last run. Run the ensemble again to record its prediction."
-            if self.result else "Run an ensemble first, then record its prediction before you test.")
+            if self.result
+            else "Run an ensemble first, then record its prediction before you test."
+        )
         if self._preview_error:
             message = f"{message} {self._preview_error}".strip()
         self.status.setText(message or "Run an ensemble using the current aircraft and scenario.")
@@ -449,7 +562,9 @@ class UncertaintyPanel(QWidget):
             self.evidence_detail.setText("No evidence inputs to sample.")
             return
         item = self._assumptions[row]
-        self.evidence_detail.setText(f"{item.label}\n{item.source}\nMeasurement — {item.measurement}")
+        self.evidence_detail.setText(
+            f"{item.label}\n{item.source}\nMeasurement — {item.measurement}"
+        )
 
     def start(self):
         if not self.run_button.isEnabled():
@@ -489,9 +604,13 @@ class UncertaintyPanel(QWidget):
         if self.result is None:
             self.plot.set_series((), None, title, unit, "Run an ensemble to see time histories.")
         elif field == "soc_pct" and not self.result.outcomes["final_soc_pct"].observed:
-            self.plot.set_series((), None, title, unit, "Battery charge is unavailable without connected storage.")
+            self.plot.set_series(
+                (), None, title, unit, "Battery charge is unavailable without connected storage."
+            )
         else:
-            self.plot.set_series(self.result.times_min, getattr(self.result, field), title, unit, "")
+            self.plot.set_series(
+                self.result.times_min, getattr(self.result, field), title, unit, ""
+            )
 
     def _show_outcome(self, *_):
         self.ranking.model().replace([])
@@ -502,30 +621,46 @@ class UncertaintyPanel(QWidget):
         key = self.outcome.currentData()
         outcome = self.result.outcomes[key]
         _, unit = OUTCOMES[key]
-        no_storage = key in ("time_to_empty_min", "final_soc_pct") and not self.result.outcomes["final_soc_pct"].observed
+        no_storage = (
+            key in ("time_to_empty_min", "final_soc_pct")
+            and not self.result.outcomes["final_soc_pct"].observed
+        )
         if no_storage:
             self.summary.setText("Unavailable without connected storage.")
             self.rank_note.clear()
             return
         summary = ""
         if outcome.observed:
-            summary = (f"5th percentile {outcome.p05:.4g} {unit} · Median {outcome.p50:.4g} {unit} · "
-                       f"95th percentile {outcome.p95:.4g} {unit}.")
+            summary = (
+                f"5th percentile {outcome.p05:.4g} {unit} · Median {outcome.p50:.4g} {unit} · "
+                f"95th percentile {outcome.p95:.4g} {unit}."
+            )
         if key == "time_to_empty_min":
             censored = self.result.samples - outcome.observed
-            summary = (f"{outcome.observed} of {self.result.samples} runs reached empty. "
-                       f"{censored} still charged at scenario end. {summary}")
+            summary = (
+                f"{outcome.observed} of {self.result.samples} runs reached empty. "
+                f"{censored} still charged at scenario end. {summary}"
+            )
             if outcome.observed:
                 summary += " Percentiles and ranking use runs that reached empty."
         self.summary.setText(summary.strip())
         if outcome.sensitivity:
-            self.ranking.model().replace([
-                (str(rank), entry.assumption.label, f"{entry.correlation:+.3f}", entry.assumption.measurement)
-                for rank, entry in enumerate(outcome.sensitivity, 1)
-            ])
+            self.ranking.model().replace(
+                [
+                    (
+                        str(rank),
+                        entry.assumption.label,
+                        f"{entry.correlation:+.3f}",
+                        entry.assumption.measurement,
+                    )
+                    for rank, entry in enumerate(outcome.sensitivity, 1)
+                ]
+            )
             message = "Sorted by absolute Spearman rank correlation."
         elif not outcome.observed:
             message = "Ranking unavailable because no depletion was observed."
         else:
-            message = "Ranking needs varying inputs and outcomes across at least three observed runs."
+            message = (
+                "Ranking needs varying inputs and outcomes across at least three observed runs."
+            )
         self.rank_note.setText(message)

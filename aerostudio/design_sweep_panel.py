@@ -7,8 +7,18 @@ and exports them as CSV. It reads the chain and never changes it. docs/design-sw
 from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker, Qt
 from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QHeaderView, QLineEdit,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLineEdit,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
 from . import design_sweep
@@ -16,20 +26,39 @@ from .theme import button, caption, card, label
 
 # The Show box: its name, what the grid holds, the value's text, and the best design it marks (None: the sweep's own).
 VIEWS = (
-    ("Endurance (min)", "Endurance in minutes", lambda design: f"{design.chain.endurance_min:.1f}", "endurance"),
+    (
+        "Endurance (min)",
+        "Endurance in minutes",
+        lambda design: f"{design.chain.endurance_min:.1f}",
+        "endurance",
+    ),
     ("Range (km)", "Range in kilometres", lambda design: f"{design.chain.range_km:.1f}", "range"),
-    ("Airspeed (m/s)", "Airspeed in metres per second", lambda design: f"{design.airspeed_m_s:.1f}", None),
+    (
+        "Airspeed (m/s)",
+        "Airspeed in metres per second",
+        lambda design: f"{design.airspeed_m_s:.1f}",
+        None,
+    ),
     ("All-up mass (kg)", "All-up mass in kilograms", lambda design: f"{design.mass_kg:.2f}", None),
 )
-MARKS = {"endurance": "longest", "range": "farthest"}  # the words that mark the best design in the grid
+MARKS = {
+    "endurance": "longest",
+    "range": "farthest",
+}  # the words that mark the best design in the grid
 BEST_FILL = QColor("#e4f3ef")
 REFUSED_INK = QColor("#62767e")
-VALUES_TIP = (f"One to {design_sweep.MAX_VALUES} different values, separated by commas. Write decimals with a point, "
-              "such as 0.36, 0.4.")
-WING_MASS_TIP = ("Assumed: each square metre of wing more or less than above changes the design's mass by this. Zero "
-                 "keeps the mass.")
-POLAR_WING_MASS_TIP = ("No effect while a whole-aircraft polar is loaded: the wing area cannot vary then, so no design has "
-                       "more or less wing.")
+VALUES_TIP = (
+    f"One to {design_sweep.MAX_VALUES} different values, separated by commas. Write decimals with a point, "
+    "such as 0.36, 0.4."
+)
+WING_MASS_TIP = (
+    "Assumed: each square metre of wing more or less than above changes the design's mass by this. Zero "
+    "keeps the mass."
+)
+POLAR_WING_MASS_TIP = (
+    "No effect while a whole-aircraft polar is loaded: the wing area cannot vary then, so no design has "
+    "more or less wing."
+)
 READY = "Run the design sweep to evaluate every combination of the values."
 STALE = "An input has changed, so the result was cleared. Run the design sweep again."
 
@@ -51,9 +80,12 @@ class DesignSweepCard(QWidget):
         top.addWidget(label("Endurance design sweep", "section"), 1)
         self.export = button("Export design sweep CSV…", self.export_csv)
         top.addWidget(self.export)
-        intro = label("Change two inputs of the endurance chain above and see which combination flies longest or "
-                      "farthest, and which limit refuses the others. Each design carries the mass of its own cells and "
-                      "wing area. Endurance here is a model result.", "muted")
+        intro = label(
+            "Change two inputs of the endurance chain above and see which combination flies longest or "
+            "farthest, and which limit refuses the others. Each design carries the mass of its own cells and "
+            "wing area. Endurance here is a model result.",
+            "muted",
+        )
         intro.setWordWrap(True)
         layout.addWidget(intro)
         grid = QGridLayout()
@@ -65,13 +97,17 @@ class DesignSweepCard(QWidget):
             for item in design_sweep.INPUTS.values():
                 choice.addItem(item.text, item.name)
             choice.setCurrentIndex(choice.findData(self.chosen[index]))
-            choice.setAccessibleName("First input to vary" if index == 0 else "Second input to vary")
+            choice.setAccessibleName(
+                "First input to vary" if index == 0 else "Second input to vary"
+            )
             choice.currentIndexChanged.connect(lambda _, i=index: self.choose(i))
             field = QLineEdit()
             field.setMaxLength(200)
             field.setToolTip(VALUES_TIP)
             values_caption = caption("", field)
-            for column, (heading, widget) in enumerate(((caption(text, choice), choice), (values_caption, field))):
+            for column, (heading, widget) in enumerate(
+                ((caption(text, choice), choice), (values_caption, field))
+            ):
                 grid.addWidget(heading, 0, 2 * index + column)
                 grid.addWidget(widget, 1, 2 * index + column)
             self.choices.append(choice)
@@ -83,18 +119,31 @@ class DesignSweepCard(QWidget):
         for key, text in design_sweep.AIRSPEEDS.items():
             self.airspeed.addItem(text, key)
         self.airspeed.setAccessibleName("Design airspeed")
-        self.airspeed.setToolTip("A larger wing flies slower and a heavier pack faster, so each design is compared at "
-                                 "its own best airspeed unless the chain's airspeed is chosen.")
+        self.airspeed.setToolTip(
+            "A larger wing flies slower and a heavier pack faster, so each design is compared at "
+            "its own best airspeed unless the chain's airspeed is chosen."
+        )
         self.airspeed.currentIndexChanged.connect(self.invalidate)
         self.cell_mass = self._mass_field(
-            "Cell mass", design_sweep.CELL_MASS_KG, 1, 4, .001, " kg",
+            "Cell mass",
+            design_sweep.CELL_MASS_KG,
+            1,
+            4,
+            0.001,
+            " kg",
             "Assumed: each cell more or fewer than in the chain above changes the design's mass by this. Enter the "
-            "mass of your own cell with its share of the pack. Zero keeps the mass.")
+            "mass of your own cell with its share of the pack. Zero keeps the mass.",
+        )
         self.wing_mass = self._mass_field(
-            "Wing mass", design_sweep.WING_MASS_KG_PER_M2, 50, 2, .1, " kg/m²", WING_MASS_TIP)
-        for column, (text, widget) in enumerate((("Design airspeed", self.airspeed),
-                                                 ("Cell mass, assumed", self.cell_mass),
-                                                 ("Wing mass, assumed", self.wing_mass))):
+            "Wing mass", design_sweep.WING_MASS_KG_PER_M2, 50, 2, 0.1, " kg/m²", WING_MASS_TIP
+        )
+        for column, (text, widget) in enumerate(
+            (
+                ("Design airspeed", self.airspeed),
+                ("Cell mass, assumed", self.cell_mass),
+                ("Wing mass, assumed", self.wing_mass),
+            )
+        ):
             grid.addWidget(caption(text, widget), 2, column)
             grid.addWidget(widget, 3, column)
         self.run = button("Run design sweep", self.run_sweep)
@@ -168,7 +217,9 @@ class DesignSweepCard(QWidget):
         name, other = self.choices[index].currentData(), 1 - index
         if name == self.chosen[other]:
             with QSignalBlocker(self.choices[other]):
-                self.choices[other].setCurrentIndex(self.choices[other].findData(self.chosen[index]))
+                self.choices[other].setCurrentIndex(
+                    self.choices[other].findData(self.chosen[index])
+                )
             self.chosen.reverse()
             texts = [field.text() for field in self.value_fields]
             for i, text in enumerate(reversed(texts)):
@@ -183,13 +234,20 @@ class DesignSweepCard(QWidget):
         name = self.chosen[index]
         item = design_sweep.INPUTS[name]
         if text is None:
-            text = ", ".join(f"{value:.10g}" for value in design_sweep.suggested_values(self.endurance.case(), name))
-        self.value_captions[index].setText(f"Values ({item.unit})" if item.unit else "Values (cells)")
+            text = ", ".join(
+                f"{value:.10g}"
+                for value in design_sweep.suggested_values(self.endurance.case(), name)
+            )
+        self.value_captions[index].setText(
+            f"Values ({item.unit})" if item.unit else "Values (cells)"
+        )
         self.value_fields[index].setAccessibleName(f"Values of {item.title}, separated by commas")
         self.value_fields[index].setText(text)
 
     def _chain_speed_changed(self, *_):
-        if self.airspeed.currentData() == "chain":  # no other sweep depends on the speed of the chain table
+        if (
+            self.airspeed.currentData() == "chain"
+        ):  # no other sweep depends on the speed of the chain table
             self.invalidate()
 
     def invalidate(self, *_):
@@ -200,7 +258,9 @@ class DesignSweepCard(QWidget):
         self.grid_view.hide()
         self.table.setRowCount(0)
         self.detail.clear()
-        self.wing_mass.setToolTip(WING_MASS_TIP if self.endurance.aircraft_polar is None else POLAR_WING_MASS_TIP)
+        self.wing_mass.setToolTip(
+            WING_MASS_TIP if self.endurance.aircraft_polar is None else POLAR_WING_MASS_TIP
+        )
         message = STALE if self.stale else READY
         try:
             design_sweep.check_inputs(self.endurance.case(), *self.chosen)
@@ -213,13 +273,25 @@ class DesignSweepCard(QWidget):
         self.stale = False
         QGuiApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            values = [design_sweep.parse_values(name, field.text())
-                      for name, field in zip(self.chosen, self.value_fields)]
+            values = [
+                design_sweep.parse_values(name, field.text())
+                for name, field in zip(self.chosen, self.value_fields)
+            ]
             self.result = design_sweep.sweep(
-                self.endurance.case(), self.chosen[0], values[0], self.chosen[1], values[1],
-                cell_mass_kg=self.cell_mass.value(), wing_mass_kg_per_m2=self.wing_mass.value(),
-                airspeed=self.airspeed.currentData(), speed_m_s=self.endurance.chain_speed.value())
-        except (OSError, ValueError) as exc:  # a value to correct, an input that cannot vary, or unreadable data
+                self.endurance.case(),
+                self.chosen[0],
+                values[0],
+                self.chosen[1],
+                values[1],
+                cell_mass_kg=self.cell_mass.value(),
+                wing_mass_kg_per_m2=self.wing_mass.value(),
+                airspeed=self.airspeed.currentData(),
+                speed_m_s=self.endurance.chain_speed.value(),
+            )
+        except (
+            OSError,
+            ValueError,
+        ) as exc:  # a value to correct, an input that cannot vary, or unreadable data
             self.status.setText(str(exc))
             return
         finally:
@@ -229,8 +301,10 @@ class DesignSweepCard(QWidget):
         first, second = result.inputs
         self.table.setRowCount(len(result.values[0]))
         self.table.setColumnCount(len(result.values[1]))
-        for item, values, set_labels in ((first, result.values[0], self.table.setVerticalHeaderLabels),
-                                         (second, result.values[1], self.table.setHorizontalHeaderLabels)):
+        for item, values, set_labels in (
+            (first, result.values[0], self.table.setVerticalHeaderLabels),
+            (second, result.values[1], self.table.setHorizontalHeaderLabels),
+        ):
             set_labels([item.heading(value) for value in values])
         self.fill_grid()
         best = result.best_range if result.airspeed == "range" else result.best_endurance
@@ -249,7 +323,9 @@ class DesignSweepCard(QWidget):
         _, title, text, goal = VIEWS[self.show_box.currentIndex()]
         goal = goal or ("range" if result.airspeed == "range" else "endurance")
         best = result.best_range if goal == "range" else result.best_endurance
-        self.axes_note.setText(f"{title}. Rows: {result.inputs[0].phrase}. Columns: {result.inputs[1].phrase}.")
+        self.axes_note.setText(
+            f"{title}. Rows: {result.inputs[0].phrase}. Columns: {result.inputs[1].phrase}."
+        )
         bold = self.table.font()
         bold.setBold(True)
         for row in range(self.table.rowCount()):
@@ -268,23 +344,37 @@ class DesignSweepCard(QWidget):
     def _fit_height(self, *_):
         """Tall enough for every row, so that the grid does not scroll inside the scrolling page."""
         table, bar = self.table, self.table.horizontalScrollBar()
-        table.setFixedHeight(table.horizontalHeader().sizeHint().height() + table.verticalHeader().length()
-                             + 2 * table.frameWidth() + (bar.sizeHint().height() if bar.maximum() else 0))
+        table.setFixedHeight(
+            table.horizontalHeader().sizeHint().height()
+            + table.verticalHeader().length()
+            + 2 * table.frameWidth()
+            + (bar.sizeHint().height() if bar.maximum() else 0)
+        )
 
     def show_detail(self, *_):
         row, column = self.table.currentRow(), self.table.currentColumn()
-        self.detail.setText(design_sweep.detail(self.result, self.result.design(row, column))
-                            if self.result and row >= 0 and column >= 0 else "")
+        self.detail.setText(
+            design_sweep.detail(self.result, self.result.design(row, column))
+            if self.result and row >= 0 and column >= 0
+            else ""
+        )
 
     def export_csv(self):
         result = self.result
         if result is None:
             return
-        filename, _ = QFileDialog.getSaveFileName(self, "Export design sweep CSV", "endurance-design-sweep.csv",
-                                                  "CSV (*.csv)")
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Export design sweep CSV", "endurance-design-sweep.csv", "CSV (*.csv)"
+        )
         if not filename:
             return
         payload = design_sweep.design_csv(result).encode("utf-8")
         output = QSaveFile(filename)
-        if not output.open(QIODevice.WriteOnly) or output.write(payload) != len(payload) or not output.commit():
-            self.status.setText(f"{design_sweep.summary(result)}\nExport failed. {output.errorString()}")
+        if (
+            not output.open(QIODevice.WriteOnly)
+            or output.write(payload) != len(payload)
+            or not output.commit()
+        ):
+            self.status.setText(
+                f"{design_sweep.summary(result)}\nExport failed. {output.errorString()}"
+            )

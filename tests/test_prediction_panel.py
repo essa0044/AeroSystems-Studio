@@ -1,4 +1,5 @@
 """Record, open, attach and copy prediction records through the desktop panels (roadmap 3.1)."""
+
 import hashlib
 import json
 import os
@@ -82,6 +83,7 @@ def attach_with(outcome="time_to_empty_min", value="37.5", note="Bench discharge
         dialog.method.setPlainText(note)
         dialog.attach_button.click()
         return dialog.result()
+
     return fill
 
 
@@ -147,7 +149,9 @@ class RecordPredictionTests(PanelTestCase):
             self.assertEqual(dialog.hypothesis.accessibleName(), "Hypothesis")
             self.assertEqual(dialog.save_button.text(), "Save prediction…")
             dialog.hypothesis.setPlainText("  Battery capacity sets the time to empty.\n")
-            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")) as chosen:
+            with patch.object(
+                QFileDialog, "getSaveFileName", return_value=(str(target), "")
+            ) as chosen:
                 dialog.save_button.click()
             self.assertEqual(chosen.call_args.args[3], "Prediction record (*.json)")
             return dialog.result()
@@ -162,8 +166,10 @@ class RecordPredictionTests(PanelTestCase):
         self.assertEqual(prediction["hypothesis"], "Battery capacity sets the time to empty.")
         self.assertEqual(model.project_from_data(prediction["aircraft"]), self.panel.project)
         for key, outcome in self.panel.result.outcomes.items():
-            self.assertEqual([prediction["outcomes"][key][name] for name in ("p05", "p50", "p95", "observed")],
-                             [outcome.p05, outcome.p50, outcome.p95, outcome.observed])
+            self.assertEqual(
+                [prediction["outcomes"][key][name] for name in ("p05", "p50", "p95", "observed")],
+                [outcome.p05, outcome.p50, outcome.p95, outcome.observed],
+            )
 
     def test_dialog_summarises_the_prediction_in_its_units(self):
         self.run_ensemble()
@@ -185,8 +191,10 @@ class RecordPredictionTests(PanelTestCase):
         def fail(dialog):
             with patch.object(QFileDialog, "getSaveFileName", return_value=("", "")):
                 dialog.save_button.click()
-            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(missing), "")), \
-                    patch("aerostudio.uncertainty_panel.warn") as warned:
+            with (
+                patch.object(QFileDialog, "getSaveFileName", return_value=(str(missing), "")),
+                patch("aerostudio.uncertainty_panel.warn") as warned,
+            ):
                 dialog.save_button.click()
             self.assertEqual(warned.call_args.args[1], "Save failed")
             return dialog.result()
@@ -220,22 +228,42 @@ class PredictionPanelTests(PanelTestCase):
         self.assertEqual(panel.reproduction.text(), "Re-running 64 samples to check reproduction…")
         self.assertIsNotNone(panel.job)
         self.assertTrue(wait_until(lambda: panel.job is None))
-        self.assertTrue(panel.reproduction.text().startswith("Reproduced exactly: re-running 64 samples with seed 57"))
+        self.assertTrue(
+            panel.reproduction.text().startswith(
+                "Reproduced exactly: re-running 64 samples with seed 57"
+            )
+        )
         record = predictions.load_record(self.path)
         summary = panel.summary.text()
-        for text in ("prediction.json", "64 samples · seed 57 · spread 1×", "Hypothesis: Capacity sets the time to empty.",
-                     f"Prediction SHA-256 {record.prediction_sha256}", "Recorded 20"):
+        for text in (
+            "prediction.json",
+            "64 samples · seed 57 · spread 1×",
+            "Hypothesis: Capacity sets the time to empty.",
+            f"Prediction SHA-256 {record.prediction_sha256}",
+            "Recorded 20",
+        ):
             self.assertIn(text, summary)
-        self.assertEqual(panel.integrity.text(),
-                         "Verified: the prediction matches its SHA-256 and 0 attached measurements are intact.")
+        self.assertEqual(
+            panel.integrity.text(),
+            "Verified: the prediction matches its SHA-256 and 0 attached measurements are intact.",
+        )
         rows = panel.outcomes.model().rows
         observed = record.prediction["outcomes"]["time_to_empty_min"]["observed"]
-        self.assertEqual([row[0] for row in rows], ["Time to empty (min)", "Peak bay temperature (°C)",
-                                                    "Unserved energy (Wh)", "Final battery charge (%)"])
+        self.assertEqual(
+            [row[0] for row in rows],
+            [
+                "Time to empty (min)",
+                "Peak bay temperature (°C)",
+                "Unserved energy (Wh)",
+                "Final battery charge (%)",
+            ],
+        )
         self.assertEqual(rows[0][4], f"{observed} of 64")
         self.assertEqual(rows[1][2], f"{record.prediction['outcomes']['peak_temp_c']['p50']:.4g}")
-        self.assertEqual((panel.outcomes.accessibleName(), panel.measurements.accessibleName()),
-                         ("Predicted outcomes", "Measurements compared with the prediction"))
+        self.assertEqual(
+            (panel.outcomes.accessibleName(), panel.measurements.accessibleName()),
+            ("Predicted outcomes", "Measurements compared with the prediction"),
+        )
         self.assertTrue(panel.attach_button.isEnabled() and panel.copy_button.isEnabled())
         self.assertEqual(panel.measurement_detail.text(), "No measurements attached yet.")
 
@@ -248,19 +276,37 @@ class PredictionPanelTests(PanelTestCase):
         self.assertTrue(after.verified)
         self.assertEqual(after.prediction_sha256, before.prediction_sha256)
         entry = after.measurements[0]
-        self.assertEqual((entry["outcome"], entry["value"], entry["unit"], entry["origin"], entry["method_note"]),
-                         ("time_to_empty_min", 37.5, "min", "entered by student", "Bench discharge at 390 W."))
+        self.assertEqual(
+            (
+                entry["outcome"],
+                entry["value"],
+                entry["unit"],
+                entry["origin"],
+                entry["method_note"],
+            ),
+            ("time_to_empty_min", 37.5, "min", "entered by student", "Bench discharge at 390 W."),
+        )
         expected = predictions.compare(after)[0]
         row = self.panel.measurements.model().rows[0]
-        self.assertEqual(row[:5], ("1", "Time to empty", "37.5 min", f"{expected.p05:.4g}–{expected.p95:.4g} min",
-                                   expected.status))
+        self.assertEqual(
+            row[:5],
+            (
+                "1",
+                "Time to empty",
+                "37.5 min",
+                f"{expected.p05:.4g}–{expected.p95:.4g} min",
+                expected.status,
+            ),
+        )
         self.assertEqual(row[5], f"{expected.error:+.3g} min")
         self.assertEqual(row[7:], ("—", entry["recorded_utc"]))
         detail = self.panel.measurement_detail.text()
         self.assertIn("Measurement 1: 37.5 min, inside band.", detail)
         self.assertIn("runs that emptied within 45 min", detail)
         self.assertIn("How it was measured: Bench discharge at 390 W.", detail)
-        self.assertEqual(self.panel.action_note.text(), "Attached measurement 1 to prediction.json.")
+        self.assertEqual(
+            self.panel.action_note.text(), "Attached measurement 1 to prediction.json."
+        )
         self.assertIn("1 attached measurement is intact", self.panel.integrity.text())
         # Cancelling leaves the file untouched.
         saved = self.path.read_bytes()
@@ -276,26 +322,39 @@ class PredictionPanelTests(PanelTestCase):
         size = bench.stat().st_size
 
         def fill(dialog):
-            self.assertEqual([dialog.outcome.itemData(index) for index in range(dialog.outcome.count())],
-                             list(uncertainty.OUTCOMES))
-            self.assertEqual([dialog.outcome.accessibleName(), dialog.value.accessibleName(),
-                              dialog.method.accessibleName()],
-                             ["Measured outcome", "Measured value", "How it was measured"])
+            self.assertEqual(
+                [dialog.outcome.itemData(index) for index in range(dialog.outcome.count())],
+                list(uncertainty.OUTCOMES),
+            )
+            self.assertEqual(
+                [
+                    dialog.outcome.accessibleName(),
+                    dialog.value.accessibleName(),
+                    dialog.method.accessibleName(),
+                ],
+                ["Measured outcome", "Measured value", "How it was measured"],
+            )
             dialog.outcome.setCurrentIndex(dialog.outcome.findData("peak_temp_c"))
             self.assertEqual(dialog.unit.text(), "°C")
             for typed in ("", "warm", "300"):
                 dialog.value.setText(typed)
                 dialog.attach_button.click()
-                self.assertEqual(dialog.error.text(), "Enter the measured value as a number from -80 to 250 °C.")
+                self.assertEqual(
+                    dialog.error.text(), "Enter the measured value as a number from -80 to 250 °C."
+                )
             dialog.value.setText("33.5")
             dialog.attach_button.click()
-            self.assertEqual(dialog.error.text(), "Describe how it was measured in 1–500 characters.")
+            self.assertEqual(
+                dialog.error.text(), "Describe how it was measured in 1–500 characters."
+            )
             self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
             dialog.method.setPlainText("Thermocouple on the bay wall, logged every 30 s.")
             self.assertFalse(dialog.clear_button.isEnabled())
             with patch.object(QFileDialog, "getOpenFileName", return_value=(str(bench), "")):
                 dialog.choose_button.click()
-            self.assertTrue(dialog.file_label.text().startswith(f"bench-log.csv · {size} bytes · SHA-256 "))
+            self.assertTrue(
+                dialog.file_label.text().startswith(f"bench-log.csv · {size} bytes · SHA-256 ")
+            )
             self.assertTrue(dialog.clear_button.isEnabled())
             dialog.attach_button.click()
             return dialog.result()
@@ -303,17 +362,23 @@ class PredictionPanelTests(PanelTestCase):
         with Dialogs(AttachMeasurementDialog, fill):
             self.panel.attach_button.click()
         entry = predictions.load_record(self.path).measurements[0]
-        self.assertEqual((entry["outcome"], entry["value"], entry["unit"]), ("peak_temp_c", 33.5, "°C"))
+        self.assertEqual(
+            (entry["outcome"], entry["value"], entry["unit"]), ("peak_temp_c", 33.5, "°C")
+        )
         self.assertEqual(entry["file"], predictions.file_reference(bench))
         self.assertEqual(self.panel.measurements.model().rows[0][7], "bench-log.csv")
-        self.assertIn(f"Supporting file: bench-log.csv · {size} bytes · SHA-256 {entry['file']['sha256']}",
-                      self.panel.measurement_detail.text())
+        self.assertIn(
+            f"Supporting file: bench-log.csv · {size} bytes · SHA-256 {entry['file']['sha256']}",
+            self.panel.measurement_detail.text(),
+        )
 
     def test_copy_puts_the_prediction_hash_on_the_clipboard(self):
         self.open(self.path)
         QGuiApplication.clipboard().setText("")
         self.panel.copy_button.click()
-        self.assertEqual(QGuiApplication.clipboard().text(), predictions.load_record(self.path).prediction_sha256)
+        self.assertEqual(
+            QGuiApplication.clipboard().text(), predictions.load_record(self.path).prediction_sha256
+        )
         self.assertIn("Submit it before you test", self.panel.action_note.text())
 
     def test_time_history_compares_a_csv_to_the_frozen_nominal_run(self):
@@ -356,8 +421,10 @@ class PredictionPanelTests(PanelTestCase):
         ):
             with self.subTest(content=content):
                 bench.write_text(content, encoding="utf-8")
-                with patch.object(QFileDialog, "getOpenFileName", return_value=(str(bench), "")), \
-                        patch("aerostudio.prediction_panel.warn") as warned:
+                with (
+                    patch.object(QFileDialog, "getOpenFileName", return_value=(str(bench), "")),
+                    patch("aerostudio.prediction_panel.warn") as warned,
+                ):
                     panel.import_trace_button.click()
                 self.assertIn(error, warned.call_args.args[2])
                 self.assertFalse(panel.clear_trace_button.isEnabled())
@@ -367,7 +434,9 @@ class PredictionPanelTests(PanelTestCase):
         self.assertTrue(panel.clear_trace_button.isEnabled())
         with patch.object(predictions, "rerun", side_effect=ValueError("test solver failure")):
             self.open(self.path)
-        self.assertFalse(panel.import_trace_button.isEnabled() or panel.clear_trace_button.isEnabled())
+        self.assertFalse(
+            panel.import_trace_button.isEnabled() or panel.clear_trace_button.isEnabled()
+        )
         self.assertIsNone(panel.history_chart.median)
         self.assertIn("test solver failure", panel.reproduction.text())
 
@@ -379,11 +448,18 @@ class PredictionPanelTests(PanelTestCase):
             self.open(self.path)
         self.assertEqual(warned.call_args.args[1], "Record cannot be verified")
         self.assertIn("changed since it was saved", warned.call_args.args[2])
-        self.assertTrue(self.panel.integrity.text().startswith("Cannot be verified, so this record is read-only."))
+        self.assertTrue(
+            self.panel.integrity.text().startswith(
+                "Cannot be verified, so this record is read-only."
+            )
+        )
         self.assertFalse(self.panel.attach_button.isEnabled() or self.panel.copy_button.isEnabled())
         self.assertIn("read-only", self.panel.attach_button.toolTip())
-        self.assertTrue(self.panel.reproduction.text().startswith(
-            "Not reproduced: largest difference 1 min in the time to empty median."))
+        self.assertTrue(
+            self.panel.reproduction.text().startswith(
+                "Not reproduced: largest difference 1 min in the time to empty median."
+            )
+        )
         with Dialogs(AttachMeasurementDialog) as dialogs:
             self.panel.attach()
         self.assertEqual(dialogs.shown, [])
@@ -392,8 +468,10 @@ class PredictionPanelTests(PanelTestCase):
         self.open(self.path)
         broken = self.directory / "broken.json"
         broken.write_text("{", encoding="utf-8")
-        for path, reason in ((broken, "Prediction record must contain valid UTF-8 JSON."),
-                             (OUTAGE, "This file is an aircraft project, not a prediction record.")):
+        for path, reason in (
+            (broken, "Prediction record must contain valid UTF-8 JSON."),
+            (OUTAGE, "This file is an aircraft project, not a prediction record."),
+        ):
             with self.subTest(path.name), patch("aerostudio.prediction_panel.warn") as warned:
                 self.assertFalse(self.panel.open_record(path))
                 self.assertEqual(warned.call_args.args[1], "Open failed")
@@ -413,9 +491,11 @@ class PredictionPanelTests(PanelTestCase):
         self.assertIn("other.json", self.panel.summary.text())
         self.assertFalse(self.panel.import_trace_button.isEnabled())
         self.assertIsNone(self.panel.history_chart.median)
-        self.assertEqual(self.panel.reproduction.text(),
-                         f"Not re-run: Ensemble method version {uncertainty.ENSEMBLE_VERSION} → "
-                         f"{uncertainty.ENSEMBLE_VERSION + 1}. The prediction is shown as recorded.")
+        self.assertEqual(
+            self.panel.reproduction.text(),
+            f"Not re-run: Ensemble method version {uncertainty.ENSEMBLE_VERSION} → "
+            f"{uncertainty.ENSEMBLE_VERSION + 1}. The prediction is shown as recorded.",
+        )
 
     def test_record_without_a_battery_offers_only_bay_and_bus_outcomes(self):
         project = model.load_project(OUTAGE)
@@ -426,8 +506,10 @@ class PredictionPanelTests(PanelTestCase):
         self.assertEqual(self.panel.history_channel.findData("soc_pct"), -1)
 
         def offered(dialog):
-            self.assertEqual([dialog.outcome.itemData(index) for index in range(dialog.outcome.count())],
-                             ["peak_temp_c", "energy_unserved_wh"])
+            self.assertEqual(
+                [dialog.outcome.itemData(index) for index in range(dialog.outcome.count())],
+                ["peak_temp_c", "energy_unserved_wh"],
+            )
             return QDialog.DialogCode.Rejected
 
         with Dialogs(AttachMeasurementDialog, offered) as dialogs:

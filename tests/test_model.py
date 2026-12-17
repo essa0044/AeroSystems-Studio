@@ -9,9 +9,26 @@ from pathlib import Path
 
 from aerostudio import studies
 from aerostudio.model import (
-    AIRFRAME_CG_M, AIRFRAME_MASS_KG, CATALOG, LOAD_PHASES, SCHEMA_VERSION, Project, Scenario, analyze,
-    default_project, effective_spec, legacy_project_data, load_project, make_component, model_inputs,
-    project_data, project_fingerprint, project_from_data, save_project, saved_fields, simulate,
+    AIRFRAME_CG_M,
+    AIRFRAME_MASS_KG,
+    CATALOG,
+    LOAD_PHASES,
+    SCHEMA_VERSION,
+    Project,
+    Scenario,
+    analyze,
+    default_project,
+    effective_spec,
+    legacy_project_data,
+    load_project,
+    make_component,
+    model_inputs,
+    project_data,
+    project_fingerprint,
+    project_from_data,
+    save_project,
+    saved_fields,
+    simulate,
 )
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -32,7 +49,9 @@ def previous_save_bytes(project):
 
     A project without override notes must still save exactly this (review finding SC-08)."""
     payload = schema_2_data(project)
-    return (json.dumps(payload, indent=2, allow_nan=False, ensure_ascii=False) + "\n").encode("utf-8")
+    return (json.dumps(payload, indent=2, allow_nan=False, ensure_ascii=False) + "\n").encode(
+        "utf-8"
+    )
 
 
 class ModelTests(unittest.TestCase):
@@ -58,8 +77,12 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(analyze(project).supply_w, 0)
 
     def test_inapplicable_and_invalid_electrical_overrides(self):
-        invalid = [("avionics", "generation_w", 50), ("generator", "capacity_wh", 20),
-                   ("generator", "generation_w", -5), ("battery", "capacity_wh", float("inf"))]
+        invalid = [
+            ("avionics", "generation_w", 50),
+            ("generator", "capacity_wh", 20),
+            ("generator", "generation_w", -5),
+            ("battery", "capacity_wh", float("inf")),
+        ]
         for kind, field, value in invalid:
             with self.subTest(kind=kind, field=field):
                 component = make_component(kind)
@@ -107,8 +130,9 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(before.cg_m, after.cg_m)
         self.assertEqual(before.load_w - after.load_w, CATALOG["avionics"].power_w)
         computer.station_m += 1
-        self.assertAlmostEqual(analyze(project).cg_m - after.cg_m,
-                               CATALOG["avionics"].mass_kg / before.mass_kg)
+        self.assertAlmostEqual(
+            analyze(project).cg_m - after.cg_m, CATALOG["avionics"].mass_kg / before.mass_kg
+        )
 
     def test_generator_outage_and_battery_exhaustion(self):
         project = default_project()
@@ -140,7 +164,9 @@ class ModelTests(unittest.TestCase):
         project.scenario.fault_min = 0
         failed = simulate(project)
         self.assertGreater(failed.peak_temp_c, nominal.peak_temp_c)
-        self.assertEqual(failed.samples[0].demand_w, nominal.samples[0].demand_w - CATALOG["cooling"].power_w)
+        self.assertEqual(
+            failed.samples[0].demand_w, nominal.samples[0].demand_w - CATALOG["cooling"].power_w
+        )
 
     def test_empty_airframe_has_no_power_or_heat(self):
         project = Project("Empty airframe")
@@ -187,7 +213,9 @@ class ModelTests(unittest.TestCase):
         project = load_project(examples / "survey-generator-outage.json")
         original_run = simulate(project)
         self.assertEqual(project.emergency_target_min, 30)
-        load_assignments = {part.kind: (part.load_bus, part.load_priority) for part in project.components}
+        load_assignments = {
+            part.kind: (part.load_bus, part.load_priority) for part in project.components
+        }
         self.assertEqual(load_assignments["avionics"], ("essential", 1))
         self.assertEqual(load_assignments["radio"], ("essential", 1))
         self.assertEqual(load_assignments["cooling"], ("essential", 2))
@@ -232,42 +260,137 @@ class ProjectLoaderTests(unittest.TestCase):
                 ("nested too deeply", b"[" * 200_000, "valid UTF-8 JSON"),
                 ("over 2 MB", b" " * 2_000_001, "exceeds 2 MB"),
                 ("a list", b"[]", "Unsupported project file version"),
-                ("float version", edited(lambda d: d.update(schema_version=1.0)), "Unsupported project file version"),
-                ("future version", edited(lambda d: d.update(schema_version=99)), "schema version 99, newer than"),
+                (
+                    "float version",
+                    edited(lambda d: d.update(schema_version=1.0)),
+                    "Unsupported project file version",
+                ),
+                (
+                    "future version",
+                    edited(lambda d: d.update(schema_version=99)),
+                    "schema version 99, newer than",
+                ),
                 ("extra key", edited(lambda d: d.update(extra=1)), "Unknown project field 'extra'"),
-                ("no scenario", edited(lambda d: d.pop("scenario")), "must specify a name, components, and a scenario"),
-                ("components object", edited(lambda d: d.update(components={})), "Invalid component list"),
-                ("501 components", edited(lambda d: d.update(components=d["components"] * 100)), "Invalid component list"),
-                ("unknown field", edited(lambda d: d["components"][0].update(colour="red")),
-                 "Unknown field 'colour'"),
-                ("unknown type", edited(lambda d: d["components"][0].update(kind="warp_drive")),
-                 "Unknown component type: 'warp_drive'"),
-                ("duplicate ID", edited(lambda d: d["components"][1].update(id=d["components"][0]["id"])),
-                 "Duplicate component ID"),
-                ("NaN station", edited(lambda d: d["components"][0].update(station_m=float("nan"))),
-                 r"Station \(m\) must be a number"),
-                ("control character", edited(lambda d: d.update(name="Bad\u0007name")), "contains a control character"),
-                ("empty name", edited(lambda d: d.update(name="")), "must contain 1–160 characters"),
-                ("text connection", edited(lambda d: d["components"][0].update(enabled="yes")),
-                 "connection state must be true or false"),
-                ("unknown fault", edited(lambda d: d["scenario"].update(fault="Meteor strike")),
-                 "Unknown fault: 'Meteor strike'"),
-                ("scenario field", edited(lambda d: d["scenario"].update(gusts=True)), "Unknown scenario field 'gusts'"),
-                ("capacity on a load", edited(lambda d: avionics(d).update(capacity_wh=10)),
-                 "has no battery capacity rating"),
-                ("negative load", edited(lambda d: avionics(d).update(power_w=-5)),
-                 r"Installed load \(W\) must be a number from 0 to 100000"),
-                ("text duration", edited(lambda d: d["scenario"].update(duration_min="45")),
-                 r"Duration \(min\) must be a number"),
-                ("bad load bus", edited(lambda d: avionics(d).update(load_bus="standby")), "Unknown load bus"),
-                ("boolean priority", edited(lambda d: avionics(d).update(load_priority=True)), "Load priority"),
-                ("out of range priority", edited(lambda d: avionics(d).update(load_priority=4)), "Load priority"),
-                ("invalid phase", edited(lambda d: avionics(d).update(load_phases=[{}])), "Load phases"),
-                ("duplicate phase", edited(lambda d: avionics(d).update(load_phases=["taxi", "taxi"])), "Load phases"),
-                ("text phases", edited(lambda d: avionics(d).update(load_phases="cruise")), "Load phases"),
-                ("bad time band", edited(lambda d: avionics(d).update(load_time_band="10s")), "Unknown load time band"),
-                ("boolean target", edited(lambda d: d.update(emergency_target_min=True)), "Emergency endurance target"),
-                ("zero target", edited(lambda d: d.update(emergency_target_min=0)), "Emergency endurance target"),
+                (
+                    "no scenario",
+                    edited(lambda d: d.pop("scenario")),
+                    "must specify a name, components, and a scenario",
+                ),
+                (
+                    "components object",
+                    edited(lambda d: d.update(components={})),
+                    "Invalid component list",
+                ),
+                (
+                    "501 components",
+                    edited(lambda d: d.update(components=d["components"] * 100)),
+                    "Invalid component list",
+                ),
+                (
+                    "unknown field",
+                    edited(lambda d: d["components"][0].update(colour="red")),
+                    "Unknown field 'colour'",
+                ),
+                (
+                    "unknown type",
+                    edited(lambda d: d["components"][0].update(kind="warp_drive")),
+                    "Unknown component type: 'warp_drive'",
+                ),
+                (
+                    "duplicate ID",
+                    edited(lambda d: d["components"][1].update(id=d["components"][0]["id"])),
+                    "Duplicate component ID",
+                ),
+                (
+                    "NaN station",
+                    edited(lambda d: d["components"][0].update(station_m=float("nan"))),
+                    r"Station \(m\) must be a number",
+                ),
+                (
+                    "control character",
+                    edited(lambda d: d.update(name="Bad\u0007name")),
+                    "contains a control character",
+                ),
+                (
+                    "empty name",
+                    edited(lambda d: d.update(name="")),
+                    "must contain 1–160 characters",
+                ),
+                (
+                    "text connection",
+                    edited(lambda d: d["components"][0].update(enabled="yes")),
+                    "connection state must be true or false",
+                ),
+                (
+                    "unknown fault",
+                    edited(lambda d: d["scenario"].update(fault="Meteor strike")),
+                    "Unknown fault: 'Meteor strike'",
+                ),
+                (
+                    "scenario field",
+                    edited(lambda d: d["scenario"].update(gusts=True)),
+                    "Unknown scenario field 'gusts'",
+                ),
+                (
+                    "capacity on a load",
+                    edited(lambda d: avionics(d).update(capacity_wh=10)),
+                    "has no battery capacity rating",
+                ),
+                (
+                    "negative load",
+                    edited(lambda d: avionics(d).update(power_w=-5)),
+                    r"Installed load \(W\) must be a number from 0 to 100000",
+                ),
+                (
+                    "text duration",
+                    edited(lambda d: d["scenario"].update(duration_min="45")),
+                    r"Duration \(min\) must be a number",
+                ),
+                (
+                    "bad load bus",
+                    edited(lambda d: avionics(d).update(load_bus="standby")),
+                    "Unknown load bus",
+                ),
+                (
+                    "boolean priority",
+                    edited(lambda d: avionics(d).update(load_priority=True)),
+                    "Load priority",
+                ),
+                (
+                    "out of range priority",
+                    edited(lambda d: avionics(d).update(load_priority=4)),
+                    "Load priority",
+                ),
+                (
+                    "invalid phase",
+                    edited(lambda d: avionics(d).update(load_phases=[{}])),
+                    "Load phases",
+                ),
+                (
+                    "duplicate phase",
+                    edited(lambda d: avionics(d).update(load_phases=["taxi", "taxi"])),
+                    "Load phases",
+                ),
+                (
+                    "text phases",
+                    edited(lambda d: avionics(d).update(load_phases="cruise")),
+                    "Load phases",
+                ),
+                (
+                    "bad time band",
+                    edited(lambda d: avionics(d).update(load_time_band="10s")),
+                    "Unknown load time band",
+                ),
+                (
+                    "boolean target",
+                    edited(lambda d: d.update(emergency_target_min=True)),
+                    "Emergency endurance target",
+                ),
+                (
+                    "zero target",
+                    edited(lambda d: d.update(emergency_target_min=0)),
+                    "Emergency endurance target",
+                ),
             ]
             for name, raw, reason in cases:
                 with self.subTest(name):
@@ -294,20 +417,36 @@ class LoadMessageTests(unittest.TestCase):
     def test_component_errors_name_the_component(self):
         avionics = "Component 3 (ID 'avionics-1', label 'Avionics computer'): "
         cases = [
-            (lambda d: d["components"][2].update(station_m=9.5),
-             avionics + "Station (m) must be a number from 0 to 8.0."),
-            (lambda d: d["components"][2].update(power_w=-5),
-             avionics + "Installed load (W) must be a number from 0 to 100000."),
-            (lambda d: d["components"][2].update(kind="warp_drive"), avionics + "Unknown component type: 'warp_drive'"),
-            (lambda d: d["components"][2].update(label="Bad\u0007label"),
-             "Component 3 (ID 'avionics-1', label 'Bad\\x07label'): Component label contains a control character."),
-            (lambda d: d["components"][2].update(id="generator-1"),
-             "Component 3 (ID 'generator-1', label 'Avionics computer'): Duplicate component ID, also used by "
-             "component 1."),
-            (lambda d: d["components"][2].update(id="x" * 500),
-             f"Component 3 (ID '{'x' * 79}…', label 'Avionics computer'): Component ID must contain 1–80 characters."),
-            (lambda d: d["components"][2].update(id=7), "Component 3 (label 'Avionics computer'): "
-                                                      "Component ID must contain 1–80 characters."),
+            (
+                lambda d: d["components"][2].update(station_m=9.5),
+                avionics + "Station (m) must be a number from 0 to 8.0.",
+            ),
+            (
+                lambda d: d["components"][2].update(power_w=-5),
+                avionics + "Installed load (W) must be a number from 0 to 100000.",
+            ),
+            (
+                lambda d: d["components"][2].update(kind="warp_drive"),
+                avionics + "Unknown component type: 'warp_drive'",
+            ),
+            (
+                lambda d: d["components"][2].update(label="Bad\u0007label"),
+                "Component 3 (ID 'avionics-1', label 'Bad\\x07label'): Component label contains a control character.",
+            ),
+            (
+                lambda d: d["components"][2].update(id="generator-1"),
+                "Component 3 (ID 'generator-1', label 'Avionics computer'): Duplicate component ID, also used by "
+                "component 1.",
+            ),
+            (
+                lambda d: d["components"][2].update(id="x" * 500),
+                f"Component 3 (ID '{'x' * 79}…', label 'Avionics computer'): Component ID must contain 1–80 characters.",
+            ),
+            (
+                lambda d: d["components"][2].update(id=7),
+                "Component 3 (label 'Avionics computer'): "
+                "Component ID must contain 1–80 characters.",
+            ),
             (lambda d: d["components"].__setitem__(2, []), "Component 3 must be an object."),
         ]
         for change, expected in cases:
@@ -329,59 +468,92 @@ class LoadMessageTests(unittest.TestCase):
                 d.clear()
                 d.update(copy.deepcopy(schema_1), **extra)
                 change(d)
+
             return replace_all
 
         cases = [
-            (lambda d: d["components"][2].update(colour="red"), avionics + "Unknown field 'colour'."),
-            (lambda d: d["components"][2].pop("station_m"), avionics + "Missing field 'station_m'."),
+            (
+                lambda d: d["components"][2].update(colour="red"),
+                avionics + "Unknown field 'colour'.",
+            ),
+            (
+                lambda d: d["components"][2].pop("station_m"),
+                avionics + "Missing field 'station_m'.",
+            ),
             (lambda d: d["scenario"].update(gusts=True), "Unknown scenario field 'gusts'."),
             (lambda d: d.update(scenario=[]), "The scenario must be an object."),
             (lambda d: d.update(extra=1), "Unknown project field 'extra'."),
             (schema_1_file(extra=1), "Unknown project field 'extra'."),
-            (schema_1_file(emergency_target_min=30),
-             "Project field 'emergency_target_min' is not available in schema 1."),
-            (schema_1_file(lambda d: d["components"][0].update(id="generator-1", load_bus="main")),
-             "Component 1 (ID 'generator-1', label 'DC generator'): Field 'load_bus' is not available in schema 1."),
+            (
+                schema_1_file(emergency_target_min=30),
+                "Project field 'emergency_target_min' is not available in schema 1.",
+            ),
+            (
+                schema_1_file(
+                    lambda d: d["components"][0].update(id="generator-1", load_bus="main")
+                ),
+                "Component 1 (ID 'generator-1', label 'DC generator'): Field 'load_bus' is not available in schema 1.",
+            ),
         ]
         for change, expected in cases:
             with self.subTest(expected):
                 self.assertEqual(self.message(change), expected)
 
     def test_newer_and_older_schema_versions_are_told_apart(self):
-        self.assertEqual(self.message(lambda d: d.update(schema_version=SCHEMA_VERSION + 1)),
-                         f"This project file has schema version {SCHEMA_VERSION + 1}, newer than this Studio reads "
-                         f"(1 to {SCHEMA_VERSION}). Open it in a newer version of Studio.")
-        self.assertEqual(self.message(lambda d: d.update(schema_version=0)),
-                         f"This project file has schema version 0, older than this Studio reads (1 to {SCHEMA_VERSION}).")
-        self.assertEqual(self.message(lambda d: d.update(schema_version="2")), "Unsupported project file version.")
+        self.assertEqual(
+            self.message(lambda d: d.update(schema_version=SCHEMA_VERSION + 1)),
+            f"This project file has schema version {SCHEMA_VERSION + 1}, newer than this Studio reads "
+            f"(1 to {SCHEMA_VERSION}). Open it in a newer version of Studio.",
+        )
+        self.assertEqual(
+            self.message(lambda d: d.update(schema_version=0)),
+            f"This project file has schema version 0, older than this Studio reads (1 to {SCHEMA_VERSION}).",
+        )
+        self.assertEqual(
+            self.message(lambda d: d.update(schema_version="2")),
+            "Unsupported project file version.",
+        )
 
     def test_a_survey_scenario_names_the_survey_flight_workspace(self):
         """A survey scenario is a .json file too; opened as a project it got a project error with no hint (SHELL-21)."""
-        scenario = json.loads((EXAMPLES / "survey-crosswind-comparison.json").read_text(encoding="utf-8"))
+        scenario = json.loads(
+            (EXAMPLES / "survey-crosswind-comparison.json").read_text(encoding="utf-8")
+        )
         with self.assertRaises(ValueError) as caught:
             project_from_data(scenario)
-        self.assertEqual(str(caught.exception), "This file is a survey scenario, not an aircraft project. Open it in "
-                         "the Survey flight workspace with Scenario → Open survey scenario…")
+        self.assertEqual(
+            str(caught.exception),
+            "This file is a survey scenario, not an aircraft project. Open it in "
+            "the Survey flight workspace with Scenario → Open survey scenario…",
+        )
 
     def test_names_are_checked_by_unicode_category(self):
         data = copy.deepcopy(self.data)
         data["name"] = "Survey\u00a0aircraft"
         data["components"][2]["label"] = "Avionics\u202fcomputer"
         project = project_from_data(data)
-        self.assertEqual((project.name, project.components[2].label), ("Survey\u00a0aircraft", "Avionics\u202fcomputer"))
+        self.assertEqual(
+            (project.name, project.components[2].label),
+            ("Survey\u00a0aircraft", "Avionics\u202fcomputer"),
+        )
         # Control (Cc) and format (Cf) characters, surrogates and line or paragraph separators are still refused.
         for character in ("\u0007", "\n", "\u200b", "\u202e", "\ud800", "\u2028", "\u2029"):
             with self.subTest(hex(ord(character))):
-                self.assertEqual(self.message(lambda d: d.update(name=f"Bad{character}name")),
-                                 "Project name contains a control character.")
+                self.assertEqual(
+                    self.message(lambda d: d.update(name=f"Bad{character}name")),
+                    "Project name contains a control character.",
+                )
 
 
 class ProjectDataTests(unittest.TestCase):
     """project_data() and project_from_data() are the file format without the file (roadmap 3.1)."""
 
     def example_projects(self):
-        paths = [path for path in sorted(EXAMPLES.glob("*.json"))
-                 if "components" in json.loads(path.read_text(encoding="utf-8-sig"))]
+        paths = [
+            path
+            for path in sorted(EXAMPLES.glob("*.json"))
+            if "components" in json.loads(path.read_text(encoding="utf-8-sig"))
+        ]
         self.assertGreaterEqual(len(paths), 6)  # survey scenario files are not aircraft projects
         return paths
 
@@ -451,17 +623,24 @@ class OverrideNoteTests(unittest.TestCase):
     def test_note_free_projects_keep_their_schema_2_bytes_and_fingerprints(self):
         example = EXAMPLES / "two-bus-survey.json"  # written by the schema 2 writer
         # Fingerprints recorded before schema 3; experiments and the inspector show the same one.
-        cases = ((self.fixed_project(), "627cf921b1", None),
-                 (load_project(example), "4570da4983", example.read_bytes()))
+        cases = (
+            (self.fixed_project(), "627cf921b1", None),
+            (load_project(example), "4570da4983", example.read_bytes()),
+        )
         with tempfile.TemporaryDirectory() as directory:
             for project, fingerprint, expected in cases:
                 with self.subTest(project=project.name):
-                    project.components = [replace(part, override_note="") for part in project.components]
+                    project.components = [
+                        replace(part, override_note="") for part in project.components
+                    ]
                     target = Path(directory) / "saved.json"
                     save_project(project, target)
                     self.assertEqual(target.read_bytes(), expected or previous_save_bytes(project))
                     data = schema_2_data(project)
-                    self.assertEqual(saved_fields(project), (2, {k: v for k, v in data.items() if k != "schema_version"}))
+                    self.assertEqual(
+                        saved_fields(project),
+                        (2, {k: v for k, v in data.items() if k != "schema_version"}),
+                    )
                     self.assertEqual(project_fingerprint(project), fingerprint)
                     self.assertEqual(load_project(target), project)
 
@@ -470,14 +649,18 @@ class OverrideNoteTests(unittest.TestCase):
         project.components[1].override_note = self.NOTE
         data = project_data(project)
         self.assertEqual((data["schema_version"], SCHEMA_VERSION), (3, 4))
-        self.assertEqual([part.get("override_note") for part in data["components"]],
-                         [None, self.NOTE, None, None, None, None])
+        self.assertEqual(
+            [part.get("override_note") for part in data["components"]],
+            [None, self.NOTE, None, None, None, None],
+        )
         self.assertEqual(list(data["components"][1])[-1], "override_note")
         self.assertEqual(project_from_data(data), project)
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "noted.json"
             save_project(project, target)
-            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), json.loads(json.dumps(data)))
+            self.assertEqual(
+                json.loads(target.read_text(encoding="utf-8")), json.loads(json.dumps(data))
+            )
             self.assertEqual(load_project(target), project)
         self.assertNotEqual(project_fingerprint(project), "627cf921b1")
         self.assertIsNone(legacy_project_data(project))
@@ -489,30 +672,54 @@ class OverrideNoteTests(unittest.TestCase):
         schema_2 = project_data(self.fixed_project())
         self.assertEqual(schema_2["schema_version"], 2)
         schema_2["components"][0]["override_note"] = self.NOTE
-        v1_fields = ("id", "kind", "label", "station_m", "enabled", "mass_kg", "power_w", "generation_w",
-                     "capacity_wh", "override_note")
-        schema_1 = {"schema_version": 1, "name": schema_2["name"], "scenario": schema_2["scenario"],
-                    "components": [{key: part[key] for key in v1_fields if key in part}
-                                   for part in schema_2["components"]]}
+        v1_fields = (
+            "id",
+            "kind",
+            "label",
+            "station_m",
+            "enabled",
+            "mass_kg",
+            "power_w",
+            "generation_w",
+            "capacity_wh",
+            "override_note",
+        )
+        schema_1 = {
+            "schema_version": 1,
+            "name": schema_2["name"],
+            "scenario": schema_2["scenario"],
+            "components": [
+                {key: part[key] for key in v1_fields if key in part}
+                for part in schema_2["components"]
+            ],
+        }
         for version, data in ((1, schema_1), (2, schema_2)):
             with self.subTest(version=version):
                 with self.assertRaises(ValueError) as caught:
                     project_from_data(data)
-                self.assertEqual(str(caught.exception), "Component 1 (ID 'part-1', label 'DC generator'): "
-                                 f"Field 'override_note' is not available in schema {version}.")
+                self.assertEqual(
+                    str(caught.exception),
+                    "Component 1 (ID 'part-1', label 'DC generator'): "
+                    f"Field 'override_note' is not available in schema {version}.",
+                )
         data = project_data(self.fixed_project())
         data["schema_version"] = 3
         data["components"][0]["override_note"] = ""
         self.assertEqual(project_from_data(data).components[0].override_note, "")
-        for note, problem in (("x" * 241, "Override note must contain 1–240 characters."),
-                              ("   ", "Override note must contain 1–240 characters."),
-                              (None, "Override note must contain 1–240 characters."),
-                              ("Bell\aline", "Override note contains a control character.")):
+        for note, problem in (
+            ("x" * 241, "Override note must contain 1–240 characters."),
+            ("   ", "Override note must contain 1–240 characters."),
+            (None, "Override note must contain 1–240 characters."),
+            ("Bell\aline", "Override note contains a control character."),
+        ):
             with self.subTest(note=note):
                 data["components"][0]["override_note"] = note
                 with self.assertRaises(ValueError) as caught:
                     project_from_data(data)
-                self.assertEqual(str(caught.exception), f"Component 1 (ID 'part-1', label 'DC generator'): {problem}")
+                self.assertEqual(
+                    str(caught.exception),
+                    f"Component 1 (ID 'part-1', label 'DC generator'): {problem}",
+                )
         data["components"][0]["override_note"] = "x" * 240
         self.assertEqual(project_from_data(data).components[0].override_note, "x" * 240)
 
@@ -522,10 +729,15 @@ class AirframeGeometryTests(unittest.TestCase):
 
     def test_assumed_wing_and_tail_fit_the_synthetic_airframe(self):
         from aerostudio import model
+
         self.assertLess(model.WING_LE_STATION_M, model.CG_FORWARD_LIMIT_M)
         self.assertGreater(model.WING_LE_STATION_M + model.WING_ROOT_CHORD_M, model.CG_AFT_LIMIT_M)
-        self.assertGreater(model.HTAIL_LE_STATION_M, model.WING_LE_STATION_M + model.WING_ROOT_CHORD_M)
-        self.assertLessEqual(model.HTAIL_LE_STATION_M + model.HTAIL_ROOT_CHORD_M, model.AIRFRAME_LENGTH_M)
+        self.assertGreater(
+            model.HTAIL_LE_STATION_M, model.WING_LE_STATION_M + model.WING_ROOT_CHORD_M
+        )
+        self.assertLessEqual(
+            model.HTAIL_LE_STATION_M + model.HTAIL_ROOT_CHORD_M, model.AIRFRAME_LENGTH_M
+        )
         self.assertLess(model.HTAIL_SPAN_M, model.WING_SPAN_M)
         self.assertLessEqual(model.WING_TIP_CHORD_M, model.WING_ROOT_CHORD_M)
         self.assertLessEqual(model.HTAIL_TIP_CHORD_M, model.HTAIL_ROOT_CHORD_M)

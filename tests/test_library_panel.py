@@ -53,9 +53,7 @@ class LibraryPanelTests(unittest.TestCase):
             library.fields.setCurrentCell(i, 0)
             self.assertEqual(field.note, library.note.text())
             self.assertIn(field.unit, library.fields.item(i, 1).text())
-            self.assertEqual(
-                field.status.capitalize(), library.fields.item(i, 2).text()
-            )
+            self.assertEqual(field.status.capitalize(), library.fields.item(i, 2).text())
             self.assertEqual(bool(field.url), library.note_source.isVisible())
         self.assertFalse(library.grab().isNull())
 

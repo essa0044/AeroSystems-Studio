@@ -11,6 +11,7 @@ CI runs a few iterations per reader, about 2 s in all. To fuzz longer, set the i
     AEROSTUDIO_FUZZ_ITERATIONS=20000 python -m unittest tests/test_fuzz_readers.py
 A failure names the reader, the iteration and the mutations, which the seed reproduces.
 """
+
 import codecs
 import contextlib
 import copy
@@ -31,15 +32,29 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from aerostudio import (aircraft_polar, endurance, flight_logs, grader, measured_battery, measured_import, model,
-                        polar_import, stability_import, studies, survey, survey_mission)
+from aerostudio import (
+    aircraft_polar,
+    endurance,
+    flight_logs,
+    grader,
+    measured_battery,
+    measured_import,
+    model,
+    polar_import,
+    stability_import,
+    studies,
+    survey,
+    survey_mission,
+)
 from aerostudio.survey_panel import _expected_errors, read_scenario
 from tests import aircraft_polar_files
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 SEED = 20261214
-ITERATIONS = int(os.environ.get("AEROSTUDIO_FUZZ_ITERATIONS") or 0)  # 0: each reader's small CI count
+ITERATIONS = int(
+    os.environ.get("AEROSTUDIO_FUZZ_ITERATIONS") or 0
+)  # 0: each reader's small CI count
 TIME_LIMIT_S = 2.0
 HANG_S = 30.0  # an alarm stops a call that hangs, so that the test can report it
 MEMORY_FACTOR = 50
@@ -47,21 +62,104 @@ MEMORY_SLACK_BYTES = 4_000_000
 
 # Mutations -----------------------------------------------------------------------------------------------------
 
-BOUNDARIES = (0, 1, 0x7F, 0x80, 0xFF, 0x7FFF, 0x8000, 0xFFFF, 0x7FFF_FFFF, 0x8000_0000, 0xFFFF_FFFF, 2 ** 63 - 1,
-              2 ** 64 - 1)
-ODD_NUMBERS = ("nan", "NaN", "-inf", "inf", "Infinity", "1e999", "-1e999", "1e-999", "0x1F", "1,5", "1.2.3", "١٢٣",
-               "1_000", "+", "-", ".", "e5", "", "true", "null", "abc", "-0", "1e308", "9" * 5000)
-WRONG_VALUES = (None, True, False, 0, -1, 1.5, -0.0, 2 ** 64, -(2 ** 63), 1e308, 5e-324, float("nan"), float("inf"),
-                float("-inf"), "", "x", "nan", "1", [], {}, [1, 2], {"a": 1}, [None], "A" * 50_000)
-RUNS = ("A", " ", "9", ",", ";", "\n", "\r\n", "(", "\t", "é", "\"", "<a>", "[", "{")
-ODD_BYTES = (b"\xff", b"\xc3", b"\xed\xa0\x80", b"\x00", b"\r", b"\xe2\x80\xa8", b"\x1a", codecs.BOM_UTF8, b"\x85")
-BOMS = (codecs.BOM_UTF8, codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE, codecs.BOM_UTF32_LE, codecs.BOM_UTF8 * 2)
+BOUNDARIES = (
+    0,
+    1,
+    0x7F,
+    0x80,
+    0xFF,
+    0x7FFF,
+    0x8000,
+    0xFFFF,
+    0x7FFF_FFFF,
+    0x8000_0000,
+    0xFFFF_FFFF,
+    2**63 - 1,
+    2**64 - 1,
+)
+ODD_NUMBERS = (
+    "nan",
+    "NaN",
+    "-inf",
+    "inf",
+    "Infinity",
+    "1e999",
+    "-1e999",
+    "1e-999",
+    "0x1F",
+    "1,5",
+    "1.2.3",
+    "١٢٣",
+    "1_000",
+    "+",
+    "-",
+    ".",
+    "e5",
+    "",
+    "true",
+    "null",
+    "abc",
+    "-0",
+    "1e308",
+    "9" * 5000,
+)
+WRONG_VALUES = (
+    None,
+    True,
+    False,
+    0,
+    -1,
+    1.5,
+    -0.0,
+    2**64,
+    -(2**63),
+    1e308,
+    5e-324,
+    float("nan"),
+    float("inf"),
+    float("-inf"),
+    "",
+    "x",
+    "nan",
+    "1",
+    [],
+    {},
+    [1, 2],
+    {"a": 1},
+    [None],
+    "A" * 50_000,
+)
+RUNS = ("A", " ", "9", ",", ";", "\n", "\r\n", "(", "\t", "é", '"', "<a>", "[", "{")
+ODD_BYTES = (
+    b"\xff",
+    b"\xc3",
+    b"\xed\xa0\x80",
+    b"\x00",
+    b"\r",
+    b"\xe2\x80\xa8",
+    b"\x1a",
+    codecs.BOM_UTF8,
+    b"\x85",
+)
+BOMS = (
+    codecs.BOM_UTF8,
+    codecs.BOM_UTF16_LE,
+    codecs.BOM_UTF16_BE,
+    codecs.BOM_UTF32_LE,
+    codecs.BOM_UTF8 * 2,
+)
 CODECS = ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "latin-1", "cp1252", "cp500", "shift_jis")
 FIELD = re.compile(r"[^\s,;=<>\"'{}\[\]:()]+")
 NUMBER = re.compile(r"[-+]?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?")
-LAUGHS = "<!ENTITY a0 \"lol\">" + "".join(f"<!ENTITY a{i} \"{f'&a{i - 1};' * 10}\">" for i in range(1, 10))
-DTDS = (f"<!DOCTYPE gpx [{LAUGHS}]>", "<!DOCTYPE gpx SYSTEM \"http://example.invalid/gpx.dtd\">",
-        "<!DOCTYPE gpx [<!ENTITY e SYSTEM \"file:///etc/passwd\">]>", "<!DOCTYPE gpx [<!ELEMENT gpx ANY>]>")
+LAUGHS = '<!ENTITY a0 "lol">' + "".join(
+    f'<!ENTITY a{i} "{f"&a{i - 1};" * 10}">' for i in range(1, 10)
+)
+DTDS = (
+    f"<!DOCTYPE gpx [{LAUGHS}]>",
+    '<!DOCTYPE gpx SYSTEM "http://example.invalid/gpx.dtd">',
+    '<!DOCTYPE gpx [<!ENTITY e SYSTEM "file:///etc/passwd">]>',
+    "<!DOCTYPE gpx [<!ELEMENT gpx ANY>]>",
+)
 
 
 def _text(data):
@@ -80,39 +178,49 @@ def flip(rng, data, fuzz):
 
 
 def truncate(rng, data, fuzz):
-    return data[:rng.randrange(len(data) + 1)]
+    return data[: rng.randrange(len(data) + 1)]
 
 
 def insert(rng, data, fuzz):
     at = rng.randrange(len(data) + 1)
-    chunk = rng.choice((rng.randbytes(rng.randint(1, 64)), b"\x00" * rng.randint(1, 16), b"\xff" * rng.randint(1, 16)))
+    chunk = rng.choice(
+        (
+            rng.randbytes(rng.randint(1, 64)),
+            b"\x00" * rng.randint(1, 16),
+            b"\xff" * rng.randint(1, 16),
+        )
+    )
     return data[:at] + chunk + data[at:]
 
 
 def delete(rng, data, fuzz):
     start = rng.randrange(len(data) + 1)
-    return data[:start] + data[start + rng.choice((1, 2, 4, 8, 64, 1024)):]
+    return data[:start] + data[start + rng.choice((1, 2, 4, 8, 64, 1024)) :]
 
 
 def repeat(rng, data, fuzz):
     start = rng.randrange(len(data) + 1)
-    chunk = data[start:start + rng.choice((1, 3, 16, 100, 4096))]
+    chunk = data[start : start + rng.choice((1, 3, 16, 100, 4096))]
     count = max(2, min(rng.choice((2, 10, 100, 1000)), 1_000_000 // max(1, len(chunk))))
-    return data[:start] + chunk * count + data[start + len(chunk):]
+    return data[:start] + chunk * count + data[start + len(chunk) :]
 
 
 def huge(rng, data, fuzz):
     """A boundary value, such as 0xFFFF or 2**63 - 1, written over a size, count or type near a record header."""
     offsets = fuzz.offsets(data)
-    at = rng.choice(offsets) + rng.randrange(12) if offsets and rng.random() < 0.8 else rng.randrange(len(data) + 1)
+    at = (
+        rng.choice(offsets) + rng.randrange(12)
+        if offsets and rng.random() < 0.8
+        else rng.randrange(len(data) + 1)
+    )
     width = rng.choice((1, 2, 4, 8))
     value = rng.choice(BOUNDARIES) & ((1 << 8 * width) - 1)
-    return data[:at] + value.to_bytes(width, rng.choice(("little", "big"))) + data[at + width:]
+    return data[:at] + value.to_bytes(width, rng.choice(("little", "big"))) + data[at + width :]
 
 
 def splice(rng, data, fuzz):
     other = rng.choice(fuzz.samples)
-    return data[:rng.randrange(len(data) + 1)] + other[rng.randrange(len(other) + 1):]
+    return data[: rng.randrange(len(data) + 1)] + other[rng.randrange(len(other) + 1) :]
 
 
 def fields(rng, data, fuzz):
@@ -186,17 +294,23 @@ def xml(rng, data, fuzz):
         body = body[:root] + rng.choice(DTDS) + body[root:]
         body = body.replace("<ele>", "<ele>&a9;&e;", 1)
         codec = rng.choice(("utf-8", "utf-16", "cp500", "latin-1", "utf-16-be"))
-        declaration = f"<?xml version=\"1.0\" encoding=\"{codec}\"?>"
+        declaration = f'<?xml version="1.0" encoding="{codec}"?>'
         if codec.startswith("utf-16"):
             return (declaration + body).encode(codec, "replace")
-        return declaration.encode() + body.encode(codec, "replace")  # the declaration is read before the encoding
+        return declaration.encode() + body.encode(
+            codec, "replace"
+        )  # the declaration is read before the encoding
     if operation == 1:
         depth = rng.choice((100, 10_000, 200_000))
         return _bytes(body[:point] + "<x>" * depth + "</x>" * depth + body[point:])
     if operation == 2:
-        reference = rng.choice(("&amp;", "&#0;", "&#x110000;", "&undefined;", "<![CDATA[1]]>", "<?pi x?>", "<!-- -->"))
+        reference = rng.choice(
+            ("&amp;", "&#0;", "&#x110000;", "&undefined;", "<![CDATA[1]]>", "<?pi x?>", "<!-- -->")
+        )
         return _bytes(body[:point] + reference + body[point:])
-    namespace = rng.choice(("", "x", "http://www.topografix.com/GPX/1/0", "http://www.topografix.com/GPX/1/1"))
+    namespace = rng.choice(
+        ("", "x", "http://www.topografix.com/GPX/1/0", "http://www.topografix.com/GPX/1/1")
+    )
     return _bytes(re.sub(r"http://www\.topografix\.com/GPX/1/[01]", namespace, text, count=1))
 
 
@@ -204,7 +318,10 @@ def json_tree(rng, data, fuzz):
     """In parsed JSON: delete, duplicate or swap a field, give it a wrong type, NaN or infinity, or nest it deeply."""
     try:
         return _json_tree(rng, json.loads(data.decode("utf-8-sig")))
-    except (ValueError, RecursionError):  # not JSON, or nested too deeply by an earlier mutation to copy or write
+    except (
+        ValueError,
+        RecursionError,
+    ):  # not JSON, or nested too deeply by an earlier mutation to copy or write
         return fields(rng, data, fuzz)
 
 
@@ -212,7 +329,13 @@ def _json_tree(rng, tree):
     slots, stack = [], [tree]
     while stack:
         node = stack.pop()
-        items = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
+        items = (
+            node.items()
+            if isinstance(node, dict)
+            else enumerate(node)
+            if isinstance(node, list)
+            else ()
+        )
         for key, value in items:
             slots.append((node, key))
             stack.append(value)
@@ -244,7 +367,9 @@ def _json_tree(rng, tree):
         text = text.replace(json.dumps(nest), "[" * depth + "]" * depth, 1)
     if twice is not None:
         name = json.dumps(twice)
-        text = text.replace(f"{name}: ", f"{name}: {json.dumps(rng.choice(WRONG_VALUES))}, {name}: ", 1)
+        text = text.replace(
+            f"{name}: ", f"{name}: {json.dumps(rng.choice(WRONG_VALUES))}, {name}: ", 1
+        )
     return _bytes(text)
 
 
@@ -280,13 +405,28 @@ def members(rng, data, fuzz):
 @contextlib.contextmanager
 def warnings_ignored():
     import warnings
+
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         yield
 
 
 BINARY = (flip, truncate, insert, delete, repeat, huge, splice)
-TEXT = (flip, truncate, insert, delete, repeat, splice, fields, fields, lines, numbers, numbers, long_runs, encodings)
+TEXT = (
+    flip,
+    truncate,
+    insert,
+    delete,
+    repeat,
+    splice,
+    fields,
+    fields,
+    lines,
+    numbers,
+    numbers,
+    long_runs,
+    encodings,
+)
 XML = TEXT + (xml, xml, xml)
 JSON = TEXT + (json_tree, json_tree, json_tree, json_tree)
 ZIP = BINARY + (members, members, members, members, members, members)
@@ -297,71 +437,149 @@ def ulog_offsets(data):
     offsets, position = [], 16
     while position + 3 <= len(data) and len(offsets) < 4096:
         offsets.append(position)
-        position += 3 + int.from_bytes(data[position:position + 2], "little")
+        position += 3 + int.from_bytes(data[position : position + 2], "little")
     return offsets
 
 
 def signature_offsets(*signatures):
     def offsets(data):
-        return sorted(match.start() for signature in signatures
-                      for match in re.finditer(re.escape(signature), data[:2_000_000]))[:4096]
+        return sorted(
+            match.start()
+            for signature in signatures
+            for match in re.finditer(re.escape(signature), data[:2_000_000])
+        )[:4096]
+
     return offsets
 
 
 # Samples ---------------------------------------------------------------------------------------------------------
 
+
 def ulog_sample():
     """A small ULog with battery and GPS topics, after the PX4 ULog specification (as tests/test_flight_logs.py)."""
+
     def message(letter, payload):
         return struct.pack("<HB", len(payload), ord(letter)) + payload
 
     def keyed(letter, key, value):
         return message(letter, bytes([len(key)]) + key.encode() + value)
 
-    battery = ("battery_status:uint64_t timestamp;float voltage_v;float current_a;float remaining;uint8_t connected;"
-               "uint8_t[3] _padding0;")
+    battery = (
+        "battery_status:uint64_t timestamp;float voltage_v;float current_a;float remaining;uint8_t connected;"
+        "uint8_t[3] _padding0;"
+    )
     gps = "vehicle_gps_position:uint64_t timestamp;int32_t lat;int32_t lon;int32_t alt;uint8_t fix_type;"
-    body = [message("B", bytes(40)), keyed("I", "char[3] sys_name", b"PX4"),
-            keyed("P", "int32_t MAV_TYPE", struct.pack("<i", 1)), message("F", battery.encode()),
-            message("F", gps.encode()), message("A", struct.pack("<BH", 0, 0) + b"battery_status"),
-            message("A", struct.pack("<BH", 0, 1) + b"vehicle_gps_position")]
+    body = [
+        message("B", bytes(40)),
+        keyed("I", "char[3] sys_name", b"PX4"),
+        keyed("P", "int32_t MAV_TYPE", struct.pack("<i", 1)),
+        message("F", battery.encode()),
+        message("F", gps.encode()),
+        message("A", struct.pack("<BH", 0, 0) + b"battery_status"),
+        message("A", struct.pack("<BH", 0, 1) + b"vehicle_gps_position"),
+    ]
     for step in range(30):
         time_us = 5_000_000 + 100_000 * step
-        body.append(message("D", struct.pack("<HQfffB3x", 0, time_us, 12.5 - 0.01 * step, 2.0, 0.9, 1)))
-        body.append(message("D", struct.pack("<HQiiiB", 1, time_us, 520_000_000 + 30 * step, -12_000_000, 100_000, 3)))
+        body.append(
+            message("D", struct.pack("<HQfffB3x", 0, time_us, 12.5 - 0.01 * step, 2.0, 0.9, 1))
+        )
+        body.append(
+            message(
+                "D",
+                struct.pack(
+                    "<HQiiiB", 1, time_us, 520_000_000 + 30 * step, -12_000_000, 100_000, 3
+                ),
+            )
+        )
         body.append(message("L", struct.pack("<BQ", ord("6"), time_us) + b"step"))
     return b"ULog\x01\x12\x35\x01" + struct.pack("<Q", 5_000_000) + b"".join(body)
 
 
 def ulog_prefix(raw, size):
     """The pyulog sample cut at the first message boundary past `size` bytes."""
-    return raw[:next((offset for offset in ulog_offsets(raw) if offset >= size), len(raw))]
+    return raw[: next((offset for offset in ulog_offsets(raw) if offset >= size), len(raw))]
 
 
 def dataflash_sample():
     """A small ArduPilot DataFlash log with battery, GPS and attitude messages (as tests/test_flight_logs.py)."""
-    codes = {"B": "B", "I": "I", "H": "H", "f": "f", "n": "4s", "N": "16s", "Z": "64s", "c": "h", "C": "H", "e": "i",
-             "L": "i", "Q": "Q"}
+    codes = {
+        "B": "B",
+        "I": "I",
+        "H": "H",
+        "f": "f",
+        "n": "4s",
+        "N": "16s",
+        "Z": "64s",
+        "c": "h",
+        "C": "H",
+        "e": "i",
+        "L": "i",
+        "Q": "Q",
+    }
     formats = {
         11: ("BAT", "QBfffffcfB", "TimeUS,Inst,Volt,VoltR,Curr,CurrTot,EnrgTot,Temp,Res,RemPct"),
-        10: ("GPS", "QBBIHBcLLeffffB", "TimeUS,I,Status,GMS,GWk,NSats,HDop,Lat,Lng,Alt,Spd,GCrs,VZ,Yaw,U"),
+        10: (
+            "GPS",
+            "QBBIHBcLLeffffB",
+            "TimeUS,I,Status,GMS,GWk,NSats,HDop,Lat,Lng,Alt,Spd,GCrs,VZ,Yaw,U",
+        ),
         12: ("ATT", "QccccCC", "TimeUS,DesRoll,Roll,DesPitch,Pitch,DesYaw,Yaw"),
     }
 
     def message(type_id, chars, *values):
-        return b"\xa3\x95" + bytes([type_id]) + struct.pack("<" + "".join(codes[char] for char in chars), *values)
+        return (
+            b"\xa3\x95"
+            + bytes([type_id])
+            + struct.pack("<" + "".join(codes[char] for char in chars), *values)
+        )
 
     def declare(type_id, name, chars, columns):
         length = 3 + struct.calcsize("<" + "".join(codes[char] for char in chars))
-        return message(128, "BBnNZ", type_id, length, name.encode(), chars.encode(), columns.encode())
+        return message(
+            128, "BBnNZ", type_id, length, name.encode(), chars.encode(), columns.encode()
+        )
 
     log = [declare(128, "FMT", "BBnNZ", "Type,Length,Name,Format,Columns")]
     log += [declare(type_id, *layout) for type_id, layout in formats.items()]
     for step in range(30):
         time_us = 1_000_000 + 200_000 * step
-        log.append(message(11, "QBfffffcfB", time_us, 0, 12.5 - 0.01 * step, 12.6, 2.0, 100.0, 1.2, 2500, 0.01, 90))
-        log.append(message(10, "QBBIHBcLLeffffB", time_us, 0, 3, 345_600_000 + 200 * step, 2370, 12, 80,
-                           520_000_000 + 30 * step, -12_000_000, 10_250, 15.0, 90.0, 0.0, 0.0, 1))
+        log.append(
+            message(
+                11,
+                "QBfffffcfB",
+                time_us,
+                0,
+                12.5 - 0.01 * step,
+                12.6,
+                2.0,
+                100.0,
+                1.2,
+                2500,
+                0.01,
+                90,
+            )
+        )
+        log.append(
+            message(
+                10,
+                "QBBIHBcLLeffffB",
+                time_us,
+                0,
+                3,
+                345_600_000 + 200 * step,
+                2370,
+                12,
+                80,
+                520_000_000 + 30 * step,
+                -12_000_000,
+                10_250,
+                15.0,
+                90.0,
+                0.0,
+                0.0,
+                1,
+            )
+        )
         log.append(message(12, "QccccCC", time_us, 100, 110, -50, -40, 9000, 9010))
     return b"".join(log)
 
@@ -369,10 +587,15 @@ def dataflash_sample():
 def lab_csv(trace, annotated=False):
     if annotated:
         rows = ["Time (s),Voltage (mV),Current (mA)"]
-        rows += [f"{s.time_s!r},{s.voltage_v * 1000:.1f},{s.current_a * 1000:.1f}" for s in trace.samples]
+        rows += [
+            f"{s.time_s!r},{s.voltage_v * 1000:.1f},{s.current_a * 1000:.1f}" for s in trace.samples
+        ]
     else:
         rows = ["time_s,voltage_v,current_a,temperature_c"]
-        rows += [f"{s.time_s!r},{s.voltage_v!r},{s.current_a!r},{s.temperature_c!r}" for s in trace.samples]
+        rows += [
+            f"{s.time_s!r},{s.voltage_v!r},{s.current_a!r},{s.temperature_c!r}"
+            for s in trace.samples
+        ]
     return ("\n".join(rows) + "\n").encode()
 
 
@@ -380,22 +603,30 @@ def scenario_v3():
     """A schema 3 survey scenario, as Scenario → Save survey scenario… writes it."""
     data = json.loads((EXAMPLES / "survey-crosswind-comparison.json").read_bytes())
     runs = {key: survey.run_survey(survey.SurveyCase(**data[key])) for key in ("case", "baseline")}
-    data.update(schema_version=3, model=survey.model_parameters(),
-                expected={key: _expected_errors(run) for key, run in runs.items()},
-                mission=survey_mission.mission_settings(survey_mission.MissionCase()),
-                mission_anchor={"latitude_deg": 52.0, "longitude_deg": -1.25})
+    data.update(
+        schema_version=3,
+        model=survey.model_parameters(),
+        expected={key: _expected_errors(run) for key, run in runs.items()},
+        mission=survey_mission.mission_settings(survey_mission.MissionCase()),
+        mission_anchor={"latitude_deg": 52.0, "longitude_deg": -1.25},
+    )
     return json.dumps(data, indent=2).encode()
 
 
 def study_bundle(project, path):
     """What a student exports after one study case, with a bench trace compared on its temperature."""
-    study = studies.run_study(project, studies.Recipe((project.scenario.ambient_c,), (project.scenario.fault_min,)))
+    study = studies.run_study(
+        project, studies.Recipe((project.scenario.ambient_c,), (project.scenario.fault_min,))
+    )
     case = study.cases[0]
     trace = [(sample.time_min, sample.temp_c + 0.5) for sample in case.run.samples[::5]]
-    studies.export_study(study, path, (case.key, "temp_c", studies.match_trace(case, "temp_c", trace)))
+    studies.export_study(
+        study, path, (case.key, "temp_c", studies.match_trace(case, "temp_c", trace))
+    )
 
 
 # The fuzzer --------------------------------------------------------------------------------------------------------
+
 
 class Hang(BaseException):
     """Raised by the alarm. Not an Exception, so that a reader's own `except Exception` cannot hide a hang."""
@@ -403,7 +634,10 @@ class Hang(BaseException):
 
 @contextlib.contextmanager
 def deadline(seconds):
-    if not hasattr(signal, "setitimer") or threading.current_thread() is not threading.main_thread():
+    if (
+        not hasattr(signal, "setitimer")
+        or threading.current_thread() is not threading.main_thread()
+    ):
         yield
         return
 
@@ -424,7 +658,12 @@ class Fuzz:
         self.samples, self.mutations = samples, mutations
         self.offsets = offsets or (lambda data: [])
         self.member_mutations = member_mutations or {}
-        self.inputs = ("study.json", "aircraft.json", "installed_equipment.json", "bench.csv")  # mutated more often
+        self.inputs = (
+            "study.json",
+            "aircraft.json",
+            "installed_equipment.json",
+            "bench.csv",
+        )  # mutated more often
 
     def mutate(self, rng):
         data, names = rng.choice(self.samples), []
@@ -450,7 +689,15 @@ class FuzzReaders(unittest.TestCase):
         if ITERATIONS:
             print("\n" + "\n".join(cls.summary), file=sys.stderr)
 
-    def fuzz(self, reader, fuzz, iterations, expected=(ValueError,), slack=MEMORY_SLACK_BYTES, prepare=None):
+    def fuzz(
+        self,
+        reader,
+        fuzz,
+        iterations,
+        expected=(ValueError,),
+        slack=MEMORY_SLACK_BYTES,
+        prepare=None,
+    ):
         """Call reader(data) on mutated samples; collect any other error, slow call or memory overrun.
 
         `prepare(data)` gives the reader's argument, such as a file holding the data, and the input's size.
@@ -458,7 +705,11 @@ class FuzzReaders(unittest.TestCase):
         iterations = ITERATIONS or iterations
         prepare = prepare or (lambda data: (data, len(data)))
         rng = random.Random(f"{SEED}/{self._testMethodName}")
-        accepted = [sample for sample in fuzz.samples if self.call(reader, prepare(sample)[0], expected) is None]
+        accepted = [
+            sample
+            for sample in fuzz.samples
+            if self.call(reader, prepare(sample)[0], expected) is None
+        ]
         self.assertTrue(accepted, "No unmutated sample is read.")
         failures, refused, slowest, largest = [], 0, 0.0, 0.0
         tracemalloc.start()
@@ -475,19 +726,30 @@ class FuzzReaders(unittest.TestCase):
                 bound = MEMORY_FACTOR * size + slack
                 refused += problem is False
                 slowest, largest = max(slowest, elapsed), max(largest, peak / bound)
-                for failed, text in ((problem not in (None, False), problem), (elapsed > TIME_LIMIT_S, f"took {elapsed:.2f} s"),
-                                     (peak > bound, f"peak traced memory {peak:,} B over {bound:,} B")):
+                for failed, text in (
+                    (problem not in (None, False), problem),
+                    (elapsed > TIME_LIMIT_S, f"took {elapsed:.2f} s"),
+                    (peak > bound, f"peak traced memory {peak:,} B over {bound:,} B"),
+                ):
                     if failed:
-                        failures.append(f"iteration {number} ({'+'.join(names)}, {size:,} B): {text}")
+                        failures.append(
+                            f"iteration {number} ({'+'.join(names)}, {size:,} B): {text}"
+                        )
         finally:
             tracemalloc.stop()
-        self.summary.append(f"{self._testMethodName}: {iterations} iterations, {refused} refused, "
-                            f"{iterations - refused - len(failures)} read, slowest {slowest:.3f} s, "
-                            f"peak memory {largest:.0%} of the bound, {len(failures)} failures")
+        self.summary.append(
+            f"{self._testMethodName}: {iterations} iterations, {refused} refused, "
+            f"{iterations - refused - len(failures)} read, slowest {slowest:.3f} s, "
+            f"peak memory {largest:.0%} of the bound, {len(failures)} failures"
+        )
         unique = {}  # the first iteration of each kind of failure
         for failure in failures:
             unique.setdefault(re.sub(r"[\d,.]+", "#", failure.partition("): ")[2])[:60], failure)
-        self.assertFalse(failures, f"{len(failures)} failures, {len(unique)} kinds:\n" + "\n".join(list(unique.values())[:12]))
+        self.assertFalse(
+            failures,
+            f"{len(failures)} failures, {len(unique)} kinds:\n"
+            + "\n".join(list(unique.values())[:12]),
+        )
 
     @staticmethod
     def call(reader, data, expected):
@@ -521,17 +783,26 @@ class FuzzReaders(unittest.TestCase):
         self.fuzz(lambda data: measured_import.read_gpx(data, "fuzz.gpx"), Fuzz(samples, XML), 12)
 
     def test_import_file(self):
-        samples = {path.read_bytes(): path.suffix for path in sorted((EXAMPLES / "measured").iterdir())}
+        samples = {
+            path.read_bytes(): path.suffix for path in sorted((EXAMPLES / "measured").iterdir())
+        }
         samples.update({ulog_sample(): ".ulg", dataflash_sample(): ".bin"})
         suffixes = [".csv", ".gpx", ".ulg", ".bin", ".txt", ""]
 
         def prepare(data):
-            return self.file(f"import{samples.get(data) or suffixes[len(data) % len(suffixes)]}", data), len(data)
-        self.fuzz(measured_import.import_file, Fuzz(list(samples), TEXT + BINARY), 15, prepare=prepare)
+            return self.file(
+                f"import{samples.get(data) or suffixes[len(data) % len(suffixes)]}", data
+            ), len(data)
+
+        self.fuzz(
+            measured_import.import_file, Fuzz(list(samples), TEXT + BINARY), 15, prepare=prepare
+        )
 
     def test_read_ulog(self):
         sample = (ROOT / "tests" / "data" / "pyulog" / "sample_px4_events.ulg").read_bytes()
-        fuzz = Fuzz([ulog_sample(), ulog_prefix(sample, 150_000), ulog_sample()], BINARY, ulog_offsets)
+        fuzz = Fuzz(
+            [ulog_sample(), ulog_prefix(sample, 150_000), ulog_sample()], BINARY, ulog_offsets
+        )
         if ITERATIONS:
             fuzz.samples.append(sample)
         self.fuzz(lambda data: flight_logs.read_ulog(data, "fuzz.ulg"), fuzz, 15)
@@ -541,36 +812,59 @@ class FuzzReaders(unittest.TestCase):
         self.fuzz(lambda data: flight_logs.read_dataflash(data, "fuzz.bin"), fuzz, 20)
 
     def test_read_stability(self):
-        samples = [(EXAMPLES / "design-tools" / name).read_bytes()
-                   for name in ("avl-synthetic-airframe.st", "vspaero-synthetic-airframe.stab")]
-        self.fuzz(lambda data: stability_import.read_stability(data, "fuzz.st"), Fuzz(samples, TEXT), 40)
+        samples = [
+            (EXAMPLES / "design-tools" / name).read_bytes()
+            for name in ("avl-synthetic-airframe.st", "vspaero-synthetic-airframe.stab")
+        ]
+        self.fuzz(
+            lambda data: stability_import.read_stability(data, "fuzz.st"), Fuzz(samples, TEXT), 40
+        )
 
     def test_read_polar(self):
-        samples = [(EXAMPLES / "design-tools" / name).read_bytes()
-                   for name in ("e387-xfoil-polar-sample.txt", "e387-xflr5-polar-sample.txt")]
+        samples = [
+            (EXAMPLES / "design-tools" / name).read_bytes()
+            for name in ("e387-xfoil-polar-sample.txt", "e387-xflr5-polar-sample.txt")
+        ]
         self.fuzz(lambda data: polar_import.read_polar(data, "fuzz.txt"), Fuzz(samples, TEXT), 30)
 
     def test_read_aircraft_polars(self):
         rows = aircraft_polar_files.simple_rows()
-        samples = [aircraft_polar_files.xflr5(rows, csv=True), aircraft_polar_files.flow5(rows),
-                   aircraft_polar_files.flow5(rows, separator="; "),
-                   *(path.read_bytes() for path in (aircraft_polar_files.FIXED_LIFT_SAMPLE,
-                                                    aircraft_polar_files.VSPAERO_SAMPLE))]
+        samples = [
+            aircraft_polar_files.xflr5(rows, csv=True),
+            aircraft_polar_files.flow5(rows),
+            aircraft_polar_files.flow5(rows, separator="; "),
+            *(
+                path.read_bytes()
+                for path in (
+                    aircraft_polar_files.FIXED_LIFT_SAMPLE,
+                    aircraft_polar_files.VSPAERO_SAMPLE,
+                )
+            ),
+        ]
 
-        def read(data):  # what is read is also used: at one flight condition and in the note and export
-            polar = aircraft_polar.read_polars([(data, "fuzz.polar")], .4, reference_chord_m=.2)
+        def read(
+            data,
+        ):  # what is read is also used: at one flight condition and in the note and export
+            polar = aircraft_polar.read_polars([(data, "fuzz.polar")], 0.4, reference_chord_m=0.2)
             polar.note(3.5, 0)
             aircraft_polar.export_columns(polar)
             polar.files[0].describe()
+
         self.fuzz(read, Fuzz(samples, TEXT), 40)
 
     def test_read_uiuc_propeller(self):
         samples = [path.read_bytes() for path in sorted((EXAMPLES / "propellers").glob("*.txt"))]
-        self.fuzz(lambda data: endurance.read_uiuc_propeller(data, "fuzz.txt"), Fuzz(samples, TEXT), 30)
+        self.fuzz(
+            lambda data: endurance.read_uiuc_propeller(data, "fuzz.txt"), Fuzz(samples, TEXT), 30
+        )
 
     def test_load_project(self):
-        samples = [path.read_bytes() for path in sorted(EXAMPLES.glob("*.json"))
-                   if b"aerostudio.survey" not in path.read_bytes() and not path.name.startswith("assignment")]
+        samples = [
+            path.read_bytes()
+            for path in sorted(EXAMPLES.glob("*.json"))
+            if b"aerostudio.survey" not in path.read_bytes()
+            and not path.name.startswith("assignment")
+        ]
         self.fuzz(model.load_project, Fuzz(samples, JSON), 30, prepare=self.as_file("project.json"))
 
     def test_read_scenario(self):
@@ -580,19 +874,29 @@ class FuzzReaders(unittest.TestCase):
     def test_measured_battery_load_csv(self):
         traces = measured_battery.reference_traces()
         samples = [lab_csv(traces["945"]), lab_csv(traces["5"], annotated=True)]
-        self.fuzz(measured_battery.load_csv, Fuzz(samples, TEXT), 8, prepare=self.as_file("lab.csv"))
+        self.fuzz(
+            measured_battery.load_csv, Fuzz(samples, TEXT), 8, prepare=self.as_file("lab.csv")
+        )
 
     def test_measured_battery_load_run(self):
         traces = measured_battery.reference_traces()
-        samples = [measured_battery.recipe(measured_battery.compare(traces["3"], traces["945"])).encode()]
-        self.fuzz(measured_battery.load_run, Fuzz(samples, JSON), 3, prepare=self.as_file("run.json"))
+        samples = [
+            measured_battery.recipe(measured_battery.compare(traces["3"], traces["945"])).encode()
+        ]
+        self.fuzz(
+            measured_battery.load_run, Fuzz(samples, JSON), 3, prepare=self.as_file("run.json")
+        )
 
     def bundle_fuzz(self):
         project = model.load_project(EXAMPLES / "survey-generator-outage.json")
         study_bundle(project, self.root / "sample-study.zip")
         texts = {".json": JSON, ".csv": TEXT}
-        return project, Fuzz([(self.root / "sample-study.zip").read_bytes()], ZIP,
-                             signature_offsets(b"PK\x01\x02", b"PK\x03\x04", b"PK\x05\x06"), texts)
+        return project, Fuzz(
+            [(self.root / "sample-study.zip").read_bytes()],
+            ZIP,
+            signature_offsets(b"PK\x01\x02", b"PK\x03\x04", b"PK\x05\x06"),
+            texts,
+        )
 
     def test_study_bundle(self):
         """The bundle's members as `python -m aerostudio.studies` reads them to repeat the study."""
@@ -615,9 +919,17 @@ class FuzzReaders(unittest.TestCase):
             return folder, size
 
         def read(folder):
-            argv = ["studies", str(folder / "aircraft.json"), str(folder / "study.json"), str(self.root / "out.zip")]
-            with (patch.object(sys, "argv", argv), contextlib.redirect_stderr(io.StringIO()),
-                  contextlib.redirect_stdout(io.StringIO())):
+            argv = [
+                "studies",
+                str(folder / "aircraft.json"),
+                str(folder / "study.json"),
+                str(self.root / "out.zip"),
+            ]
+            with (
+                patch.object(sys, "argv", argv),
+                contextlib.redirect_stderr(io.StringIO()),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
                 try:
                     studies.main()
                 except SystemExit as exc:  # main() names the error and exits with status 2
@@ -625,23 +937,37 @@ class FuzzReaders(unittest.TestCase):
                     if not isinstance(cause, (ValueError, OSError)):
                         raise cause from None
                     raise ValueError(str(cause)) from None
-        self.fuzz(read, Fuzz(fuzz.samples, (members,), fuzz.offsets, fuzz.member_mutations), 4, prepare=prepare)
+
+        self.fuzz(
+            read,
+            Fuzz(fuzz.samples, (members,), fuzz.offsets, fuzz.member_mutations),
+            4,
+            prepare=prepare,
+        )
 
     def test_grader_assignment(self):
         aircraft = (EXAMPLES / "survey-generator-outage.json").read_bytes()
         self.file("survey-generator-outage.json", aircraft)
         samples = [path.read_bytes() for path in sorted(EXAMPLES.glob("assignment-*.json"))]
-        self.fuzz(grader.load_assignment, Fuzz(samples, JSON), 25, prepare=self.as_file("assignment.json"))
+        self.fuzz(
+            grader.load_assignment, Fuzz(samples, JSON), 25, prepare=self.as_file("assignment.json")
+        )
 
     def test_grader_roster(self):
-        samples = [b"student_id,name\ns1,Student 1\ns2,Student 2\n", b"name;student_id\r\nA;s-1\r\nB;s.2\r\n"]
+        samples = [
+            b"student_id,name\ns1,Student 1\ns2,Student 2\n",
+            b"name;student_id\r\nA;s-1\r\nB;s.2\r\n",
+        ]
         self.fuzz(grader.read_roster, Fuzz(samples, TEXT), 15, prepare=self.as_file("roster.csv"))
 
     def test_grader_study_bundle(self):
         """The grader reads a submitted study bundle in place and re-runs it; a refusal is a plain message."""
-        self.file("survey-generator-outage.json", (EXAMPLES / "survey-generator-outage.json").read_bytes())
-        assignment = grader.load_assignment(self.file("assignment.json", (EXAMPLES / "assignment-outage.json")
-                                                      .read_bytes()))
+        self.file(
+            "survey-generator-outage.json", (EXAMPLES / "survey-generator-outage.json").read_bytes()
+        )
+        assignment = grader.load_assignment(
+            self.file("assignment.json", (EXAMPLES / "assignment-outage.json").read_bytes())
+        )
         values = grader.assigned_values(assignment, "s1")
         project = grader.student_project(assignment, "s1")
         study_bundle(project, self.root / "s1-study.zip")
@@ -651,13 +977,15 @@ class FuzzReaders(unittest.TestCase):
         def read(entry):
             reasons = []
             report = grader._Report("s1", "s1-study.zip", assignment.tolerances)
-            with patch.object(grader, "_reason", side_effect=lambda exc: reasons.append(exc) or str(exc)):
+            with patch.object(
+                grader, "_reason", side_effect=lambda exc: reasons.append(exc) or str(exc)
+            ):
                 grader._grade_study(assignment, values, entry, report)
             unexpected = [exc for exc in reasons if not isinstance(exc, ValueError)]
             if unexpected:
                 raise unexpected[0]
-        self.fuzz(read, fuzz, 3, prepare=self.as_file("s1-study.zip"))
 
+        self.fuzz(read, fuzz, 3, prepare=self.as_file("s1-study.zip"))
 
 
 def peak_bytes(call, *args):
@@ -708,17 +1036,23 @@ class SmallestFailures(unittest.TestCase):
         # Two patterns tried every split of a long run before they failed: csv_import.NUMBER a cell of digits
         # (20,000 took 6 s) and the bracketed-unit pattern a column name of spaces (40,000 took 7 s).
         start = time.perf_counter()
-        with self.assertRaisesRegex(ValueError, r"^x\.csv, CSV line 2: 'voltage_v' is '9+x', which is not a finite"):
+        with self.assertRaisesRegex(
+            ValueError, r"^x\.csv, CSV line 2: 'voltage_v' is '9+x', which is not a finite"
+        ):
             measured_import.read_csv(b"time_s,voltage_v\n0," + b"9" * 20_000 + b"x\n", "x.csv")
-        measured_import.read_csv(b"time_s,voltage_v,N" + b" " * 40_000 + b"otes\n0,1,x\n1,2,y\n", "x.csv")
+        measured_import.read_csv(
+            b"time_s,voltage_v,N" + b" " * 40_000 + b"otes\n0,1,x\n1,2,y\n", "x.csv"
+        )
         self.assertLess(time.perf_counter() - start, 1.0)
 
     def test_gpx_nesting_and_element_floods_stay_small(self):
         # ElementTree.fromstring built every element first: 100,000 nested <a> (300 kB) took 19 MB, and an
         # element of 4 bytes takes about 190 bytes.
         head = b'<gpx xmlns="http://www.topografix.com/GPX/1/1">'
-        for raw, words in ((head + b"<a>" * 100_000, "x.gpx nests XML elements more than 64 deep"),
-                           (head + b"<a/>" * 100_000 + b"</gpx>", "x.gpx needs at least two track points")):
+        for raw, words in (
+            (head + b"<a>" * 100_000, "x.gpx nests XML elements more than 64 deep"),
+            (head + b"<a/>" * 100_000 + b"</gpx>", "x.gpx needs at least two track points"),
+        ):
             with self.subTest(words=words):
                 peak, message = peak_bytes(measured_import.read_gpx, raw, "x.gpx")
                 self.assertIn(words, message)
@@ -726,58 +1060,114 @@ class SmallestFailures(unittest.TestCase):
 
     def test_gpx_with_an_encoding_the_parser_cannot_read(self):
         for encoding in ("x-unknown", "rot13", "utf-7"):
-            with self.subTest(encoding=encoding), self.assertRaisesRegex(
-                    ValueError, "x.gpx, line 1: the XML declaration names an encoding Studio does not read"):
-                measured_import.read_gpx(f'<?xml version="1.0" encoding="{encoding}"?><gpx/>'.encode(), "x.gpx")
+            with (
+                self.subTest(encoding=encoding),
+                self.assertRaisesRegex(
+                    ValueError,
+                    "x.gpx, line 1: the XML declaration names an encoding Studio does not read",
+                ),
+            ):
+                measured_import.read_gpx(
+                    f'<?xml version="1.0" encoding="{encoding}"?><gpx/>'.encode(), "x.gpx"
+                )
 
     def test_dataflash_columns_studio_reads_must_have_a_fitting_type(self):
         def fmt(type_id, name, chars, columns, length):
-            return b"\xa3\x95\x80" + struct.pack("<BB4s16s64s", type_id, length, name, chars, columns)
+            return b"\xa3\x95\x80" + struct.pack(
+                "<BB4s16s64s", type_id, length, name, chars, columns
+            )
+
         head = fmt(128, b"FMT", b"BBnNZ", b"Type,Length,Name,Format,Columns", 89)
         for raw, column, char, what in (
-            (head + fmt(11, b"BAT", b"QBn", b"TimeUS,Inst,Volt", 16) + b"\xa3\x95\x0b" + bytes(9) + b"12.5",
-             "Volt", "n", "a number"),  # was TypeError: must be real number, not str
-            (head + fmt(129, b"UNIT", b"QfZ", b"TimeUS,Id,Label", 79) + b"\xa3\x95\x81" + bytes(12) + b"m" * 64,
-             "Id", "f", "a whole number"),  # was TypeError: unsupported operand type(s) for &
-            (head + fmt(132, b"MSG", b"QI", b"TimeUS,Message", 15) + b"\xa3\x95\x84" + bytes(12), "Message", "I",
-             "text"),  # was TypeError: expected string or bytes-like object
+            (
+                head
+                + fmt(11, b"BAT", b"QBn", b"TimeUS,Inst,Volt", 16)
+                + b"\xa3\x95\x0b"
+                + bytes(9)
+                + b"12.5",
+                "Volt",
+                "n",
+                "a number",
+            ),  # was TypeError: must be real number, not str
+            (
+                head
+                + fmt(129, b"UNIT", b"QfZ", b"TimeUS,Id,Label", 79)
+                + b"\xa3\x95\x81"
+                + bytes(12)
+                + b"m" * 64,
+                "Id",
+                "f",
+                "a whole number",
+            ),  # was TypeError: unsupported operand type(s) for &
+            (
+                head + fmt(132, b"MSG", b"QI", b"TimeUS,Message", 15) + b"\xa3\x95\x84" + bytes(12),
+                "Message",
+                "I",
+                "text",
+            ),  # was TypeError: expected string or bytes-like object
         ):
-            with self.subTest(column=column), self.assertRaisesRegex(
-                    ValueError, re.escape(f"x.bin, byte 89: FMT message (type 128) for type {raw[92]} (") + ".*"
-                    + re.escape(f"gives the column {column!r} the format character {char!r}, which is not {what}.")):
+            with (
+                self.subTest(column=column),
+                self.assertRaisesRegex(
+                    ValueError,
+                    re.escape(f"x.bin, byte 89: FMT message (type 128) for type {raw[92]} (")
+                    + ".*"
+                    + re.escape(
+                        f"gives the column {column!r} the format character {char!r}, which is not {what}."
+                    ),
+                ),
+            ):
                 flight_logs.read_dataflash(raw, "x.bin")
 
     def test_dataflash_log_that_would_start_before_year_one_has_no_start_time(self):
         # The first fix with a GPS week, 2**63 µs into the log, put the log's start before year 1: OverflowError.
         def fmt(type_id, name, chars, columns, length):
-            return b"\xa3\x95\x80" + struct.pack("<BB4s16s64s", type_id, length, name, chars, columns)
+            return b"\xa3\x95\x80" + struct.pack(
+                "<BB4s16s64s", type_id, length, name, chars, columns
+            )
 
         def fix(time_us, week):
-            return b"\xa3\x95\x0a" + struct.pack("<QBIHii", time_us, 3, 0, week, 520_000_000, -12_000_000)
-        raw = (fmt(128, b"FMT", b"BBnNZ", b"Type,Length,Name,Format,Columns", 89)
-               + fmt(10, b"GPS", b"QBIHLL", b"TimeUS,Status,GMS,GWk,Lat,Lng", 26) + fix(1, 0) + fix(2 ** 63, 1))
+            return b"\xa3\x95\x0a" + struct.pack(
+                "<QBIHii", time_us, 3, 0, week, 520_000_000, -12_000_000
+            )
+
+        raw = (
+            fmt(128, b"FMT", b"BBnNZ", b"Type,Length,Name,Format,Columns", 89)
+            + fmt(10, b"GPS", b"QBIHLL", b"TimeUS,Status,GMS,GWk,Lat,Lng", 26)
+            + fix(1, 0)
+            + fix(2**63, 1)
+        )
         metadata = dict(flight_logs.read_dataflash(raw, "x.bin").metadata)
         self.assertEqual(metadata["origin_time_s"], "0.0")
         self.assertNotIn("start_time_utc", metadata)
 
     def test_polar_reynolds_number_too_large_and_long_airfoil_name(self):
         raw = (EXAMPLES / "design-tools" / "e387-xfoil-polar-sample.txt").read_bytes()
-        with self.assertRaisesRegex(ValueError, re.escape("x.txt, line 9: Re = 1e+303 e 6 is too large to be a "
-                                                          "Reynolds number.")):
-            polar_import.read_polar(raw.replace(b"0.200 e 6", b"1e303 e 6"), "x.txt")  # was OverflowError
+        with self.assertRaisesRegex(
+            ValueError,
+            re.escape("x.txt, line 9: Re = 1e+303 e 6 is too large to be a Reynolds number."),
+        ):
+            polar_import.read_polar(
+                raw.replace(b"0.200 e 6", b"1e303 e 6"), "x.txt"
+            )  # was OverflowError
         # r"\d+ elements$" tried every digit of a run as a start: 200,000 digits took about a minute.
         with deadline(5):
             start = time.perf_counter()
-            polar = polar_import.read_polar(raw.replace(b"polar for: ", b"polar for: " + b"9" * 200_000), "x.txt")
+            polar = polar_import.read_polar(
+                raw.replace(b"polar for: ", b"polar for: " + b"9" * 200_000), "x.txt"
+            )
         self.assertTrue(polar.airfoil.startswith("999"))
         self.assertLess(time.perf_counter() - start, 0.5)
 
     def test_uiuc_propeller_number_too_large_for_a_float_is_refused(self):
         # 1e999 is inf: CT inf with eta inf passed the eta check, as abs(inf - inf) is NaN.
         raw = next((EXAMPLES / "propellers").glob("*.txt")).read_bytes()
-        with self.assertRaisesRegex(ValueError, re.escape("x.txt, line 5: '1e999' is too large to be a number.")):
-            endurance.read_uiuc_propeller(raw.replace(b"0.1131   0.0618   0.2745", b"1e999   0.0618   1e999"),
-                                          "x.txt")
+        with self.assertRaisesRegex(
+            ValueError, re.escape("x.txt, line 5: '1e999' is too large to be a number.")
+        ):
+            endurance.read_uiuc_propeller(
+                raw.replace(b"0.1131   0.0618   0.2745", b"1e999   0.0618   1e999"), "x.txt"
+            )
 
     def test_stability_file_of_blank_lines_stays_small(self):
         # A (number, text) tuple for every line took about 100 bytes a line.
@@ -787,44 +1177,73 @@ class SmallestFailures(unittest.TestCase):
         self.assertLess(peak, 20 * len(raw))
 
     def test_study_bundle_members_that_cannot_be_read(self):
-        bundles = {"crc": small_bundle(), "deflate": small_bundle(zipfile.ZIP_DEFLATED), "method": small_bundle(),
-                   "directory": small_bundle()}
+        bundles = {
+            "crc": small_bundle(),
+            "deflate": small_bundle(zipfile.ZIP_DEFLATED),
+            "method": small_bundle(),
+            "directory": small_bundle(),
+        }
         bundles["crc"][30 + len("study.json")] ^= 1  # zipfile raised BadZipFile
         bundles["deflate"][30 + len("study.json")] = 0xFF  # zlib.error
         for signature, offset in ((b"PK\x03\x04", 8), (b"PK\x01\x02", 10)):  # NotImplementedError
             for match in re.finditer(re.escape(signature), bytes(bundles["method"])):
                 struct.pack_into("<H", bundles["method"], match.start() + offset, 99)
-        end = bytes(bundles["directory"]).rindex(b"PK\x05\x06")  # a directory offset 1,000 bytes too large puts
-        directory = struct.unpack_from("<I", bundles["directory"], end + 16)[0]  # each member before the file's start
-        struct.pack_into("<I", bundles["directory"], end + 16, directory + 1_000)  # OSError: [Errno 22]
-        for kind, words in (("crc", "study.json in the bundle cannot be read: Bad CRC-32"),
-                            ("deflate", "study.json in the bundle cannot be read: Error -3"),
-                            ("method", "study.json in the bundle cannot be read: That compression method"),
-                            ("directory", "study.json in the bundle cannot be read: [Errno 22]")):
+        end = bytes(bundles["directory"]).rindex(
+            b"PK\x05\x06"
+        )  # a directory offset 1,000 bytes too large puts
+        directory = struct.unpack_from("<I", bundles["directory"], end + 16)[
+            0
+        ]  # each member before the file's start
+        struct.pack_into(
+            "<I", bundles["directory"], end + 16, directory + 1_000
+        )  # OSError: [Errno 22]
+        for kind, words in (
+            ("crc", "study.json in the bundle cannot be read: Bad CRC-32"),
+            ("deflate", "study.json in the bundle cannot be read: Error -3"),
+            ("method", "study.json in the bundle cannot be read: That compression method"),
+            ("directory", "study.json in the bundle cannot be read: [Errno 22]"),
+        ):
             with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, re.escape(words)):
-                grader._grade_study(None, None, self.file(f"{kind}.zip", bytes(bundles[kind])), None)
+                grader._grade_study(
+                    None, None, self.file(f"{kind}.zip", bytes(bundles[kind])), None
+                )
 
     def test_study_bundle_member_far_larger_than_the_rerun_is_not_read(self):
         # samples.csv of 5 MB of spaces, 5 kB compressed, was read whole: 1,000 times the bundle's size. So was
         # installed_equipment.json, which is read before the re-run, under the 64 MB limit of other members.
-        self.file("survey-generator-outage.json", (EXAMPLES / "survey-generator-outage.json").read_bytes())
-        assignment = grader.load_assignment(self.file("a.json", (EXAMPLES / "assignment-outage.json").read_bytes()))
+        self.file(
+            "survey-generator-outage.json", (EXAMPLES / "survey-generator-outage.json").read_bytes()
+        )
+        assignment = grader.load_assignment(
+            self.file("a.json", (EXAMPLES / "assignment-outage.json").read_bytes())
+        )
         study_bundle(grader.student_project(assignment, "s1"), self.root / "s1.zip")
         with zipfile.ZipFile(self.root / "s1.zip") as archive:
             exported = {info.filename: archive.read(info) for info in archive.infolist()}
         for member, pattern in (
-            ("samples.csv", r"^samples\.csv in the bundle holds 5,000,000 bytes, over its limit of [\d,]+, twice the "
-                            r"re-run's size\.$"),
-            ("installed_equipment.json", r"^installed_equipment\.json in the bundle holds 5,000,000 bytes, over its "
-                                         r"limit of 2,000,000\.$"),
+            (
+                "samples.csv",
+                r"^samples\.csv in the bundle holds 5,000,000 bytes, over its limit of [\d,]+, twice the "
+                r"re-run's size\.$",
+            ),
+            (
+                "installed_equipment.json",
+                r"^installed_equipment\.json in the bundle holds 5,000,000 bytes, over its "
+                r"limit of 2,000,000\.$",
+            ),
         ):
             with self.subTest(member=member):
                 with zipfile.ZipFile(self.root / "s1.zip", "w", zipfile.ZIP_DEFLATED) as archive:
                     for name, data in {**exported, member: b" " * 5_000_000}.items():
                         archive.writestr(name, data)
                 report = grader._Report("s1", "s1.zip", assignment.tolerances)
-                peak, message = peak_bytes(grader._grade_study, assignment, grader.assigned_values(assignment, "s1"),
-                                           self.root / "s1.zip", report)
+                peak, message = peak_bytes(
+                    grader._grade_study,
+                    assignment,
+                    grader.assigned_values(assignment, "s1"),
+                    self.root / "s1.zip",
+                    report,
+                )
                 self.assertRegex(message, pattern)
                 self.assertLess(peak, 4_000_000)
 
@@ -835,8 +1254,14 @@ class SmallestFailures(unittest.TestCase):
         with zipfile.ZipFile(self.root / "study.zip") as archive:
             inputs = json.loads(archive.read("study.json"))
         inputs["model_fingerprint"] = "0123456789"
-        with self.assertRaisesRegex(ValueError, "^Equipment ratings, solver constants or the solver version differ"):
-            studies.repeat_study(inputs, project, installed_equipment=lambda: json.loads("[" * 100_000 + "]" * 100_000))
+        with self.assertRaisesRegex(
+            ValueError, "^Equipment ratings, solver constants or the solver version differ"
+        ):
+            studies.repeat_study(
+                inputs,
+                project,
+                installed_equipment=lambda: json.loads("[" * 100_000 + "]" * 100_000),
+            )
 
 
 if __name__ == "__main__":

@@ -70,7 +70,9 @@ def _read_model_data(model):
     for rel, expected in _FILES[model].items():
         raw = (root / rel).read_bytes()
         if _sha(raw.replace(b"\r\n", b"\n")) != expected:
-            raise ValueError(f"JSBSim file {rel} differs from the reviewed version; no aircraft was exported.")
+            raise ValueError(
+                f"JSBSim file {rel} differs from the reviewed version; no aircraft was exported."
+            )
         data[rel] = raw
     data["LICENSE.txt"] = (root / "LICENSE.txt").read_bytes()
     return data
@@ -90,15 +92,22 @@ def _aerodynamics(root):
     for group in (section, *section.findall("axis")):
         axis = group.get("name") if group.tag == "axis" else None
         for function in group.findall("function"):
-            entries.append({
-                "axis": axis,
-                "function": function.attrib["name"],
-                "source_xml_path": ["aerodynamics", *([f"axis:{axis}"] if axis else []),
-                                    f"function:{function.attrib['name']}"],
-                "status": "inherited, not independently validated by Studio",
-                "expression_sha256": _expression_sha(function),
-                "lookup_table_sha256": [_expression_sha(table) for table in function.findall(".//table")],
-            })
+            entries.append(
+                {
+                    "axis": axis,
+                    "function": function.attrib["name"],
+                    "source_xml_path": [
+                        "aerodynamics",
+                        *([f"axis:{axis}"] if axis else []),
+                        f"function:{function.attrib['name']}",
+                    ],
+                    "status": "inherited, not independently validated by Studio",
+                    "expression_sha256": _expression_sha(function),
+                    "lookup_table_sha256": [
+                        _expression_sha(table) for table in function.findall(".//table")
+                    ],
+                }
+            )
     if not entries:
         raise ValueError("The reviewed aircraft contains no aerodynamic functions.")
     return entries
@@ -108,10 +117,16 @@ def aircraft_zip(aircraft: str, payload_kg: float) -> bytes:
     """Export a reviewed civilian trainer, applying the same baggage load as the Flight workspace."""
     if aircraft not in _FILES:
         raise ValueError("Choose the Cessna 172P or Piper J-3 Cub trainer.")
-    if type(payload_kg) not in (int, float) or not 0 <= payload_kg <= 54 or not isfinite(payload_kg):
+    if (
+        type(payload_kg) not in (int, float)
+        or not 0 <= payload_kg <= 54
+        or not isfinite(payload_kg)
+    ):
         raise ValueError("Choose 0 to 54 kg for the C172P baggage station.")
     if aircraft != MODEL_NAME and payload_kg != 0:
-        raise ValueError("The J-3 Cub export retains stock loading; it has no equipment loading station.")
+        raise ValueError(
+            "The J-3 Cub export retains stock loading; it has no equipment loading station."
+        )
 
     files = _read_model_data(aircraft)
     path = f"aircraft/{aircraft}/{aircraft}.xml"
@@ -125,12 +140,17 @@ def aircraft_zip(aircraft: str, payload_kg: float) -> bytes:
             raise ValueError("The reviewed C172P baggage station could not be found.")
         payload_lb = payload_kg / KG_PER_LB
         if payload_kg:
-            out, count = _BAGGAGE.subn(lambda m: m[1] + repr(payload_lb).encode("ascii") + m[2], source)
+            out, count = _BAGGAGE.subn(
+                lambda m: m[1] + repr(payload_lb).encode("ascii") + m[2], source
+            )
             if count != 1:
                 raise ValueError("The reviewed C172P baggage weight could not be updated.")
             files[path] = out
-        changed.update(station="Baggage: 95 in aft of datum, y=0 in, z=24 in",
-                       payload_lb=payload_lb, source="Studio Flight workspace equipment or empty-load selection")
+        changed.update(
+            station="Baggage: 95 in aft of datum, y=0 in, z=24 in",
+            payload_lb=payload_lb,
+            source="Studio Flight workspace equipment or empty-load selection",
+        )
     else:
         changed.update(station=None, source="Stock JSBSim J-3 Cub model; no equipment station")
 
@@ -150,11 +170,16 @@ def aircraft_zip(aircraft: str, payload_kg: float) -> bytes:
         "aerodynamics": _aerodynamics(root),
         "loading": changed,
         "exported_files": {
-            rel: {"sha256": _sha(raw), "upstream": UPSTREAM + quote("COPYING" if rel == "LICENSE.txt" else rel)}
+            rel: {
+                "sha256": _sha(raw),
+                "upstream": UPSTREAM + quote("COPYING" if rel == "LICENSE.txt" else rel),
+            }
             for rel, raw in sorted(files.items())
         },
     }
-    files["provenance.json"] = (json.dumps(evidence, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    files["provenance.json"] = (json.dumps(evidence, indent=2, sort_keys=True) + "\n").encode(
+        "utf-8"
+    )
     files["README.txt"] = _README.format(model=aircraft).encode("utf-8")
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:

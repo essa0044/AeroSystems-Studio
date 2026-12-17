@@ -1,4 +1,5 @@
 """Aircraft systems trade studies and bench-trace comparisons."""
+
 import csv
 import logging
 from copy import deepcopy
@@ -7,15 +8,38 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRectF, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog,
-                               QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLineEdit,
-                               QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLineEdit,
+    QScrollArea,
+    QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from . import charts, crashes, model
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
-from .theme import CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_TEAL, button, caption, card, label, warn
+from .theme import (
+    CHART_AMBER,
+    CHART_GREY,
+    CHART_LIMIT,
+    CHART_TEAL,
+    button,
+    caption,
+    card,
+    label,
+    warn,
+)
 
 UNEXPECTED = "An unexpected solver error occurred."
 
@@ -62,7 +86,9 @@ class _Cell(QTableWidgetItem):
 class _ResponsePlot(QWidget):
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(150)  # still readable; the reader can give the cases the rest of the card
+        self.setMinimumHeight(
+            150
+        )  # still readable; the reader can give the cases the rest of the card
         self.study = self.match = None
         self.index = 0
         self.field = "temp_c"
@@ -89,14 +115,23 @@ class _ResponsePlot(QWidget):
         values = [y for line in series for _, y in line]
         if self.match:
             values.extend(row[1] for row in self.match.rows)
-        limit = {"temp_c": self.study.recipe.max_temp_c, "soc_pct": self.study.recipe.min_soc_pct,
-                 "unserved_w": 0.0}[field]
+        limit = {
+            "temp_c": self.study.recipe.max_temp_c,
+            "soc_pct": self.study.recipe.min_soc_pct,
+            "unserved_w": 0.0,
+        }[field]
         values.append(limit)
         lo, hi = min(values), max(values)
-        pad = max(1.0, .07*(hi-lo))
-        lo, hi = (0, 100) if field == "soc_pct" else (min(0,lo) if field == "unserved_w" else lo-pad, hi+pad)
+        pad = max(1.0, 0.07 * (hi - lo))
+        lo, hi = (
+            (0, 100)
+            if field == "soc_pct"
+            else (min(0, lo) if field == "unserved_w" else lo - pad, hi + pad)
+        )
         x_title, y_title = self.axis_titles()
-        frame = charts.layout(bounds, metrics, charts.Axis(0, xmax, x_title), charts.Axis(lo, hi, y_title))
+        frame = charts.layout(
+            bounds, metrics, charts.Axis(0, xmax, x_title), charts.Axis(lo, hi, y_title)
+        )
         charts.draw_axes(p, frame, metrics)
         p.setPen(QPen(QColor(CHART_LIMIT), 1, Qt.DashLine))
         p.drawLine(frame.point(0, limit), frame.point(xmax, limit))
@@ -116,7 +151,7 @@ class _ResponsePlot(QWidget):
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(CHART_AMBER))
             # Thin only rendered markers; error metrics always use every overlapping observation.
-            step = max(1, len(self.match.rows)//1000)
+            step = max(1, len(self.match.rows) // 1000)
             for t, y, *_ in self.match.rows[::step]:
                 p.drawEllipse(frame.point(t, y), 2.6, 2.6)
 
@@ -127,7 +162,7 @@ class StudyPanel(QWidget):
         self.project = self.study = self.job = self.trace = self.match = None
         self.serial = 0
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0,0,0,0)
+        outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -135,7 +170,7 @@ class StudyPanel(QWidget):
         body = QWidget()
         scroll.setWidget(body)
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(0,0,4,0)
+        layout.setContentsMargins(0, 0, 4, 0)
         setup, col = card()
         layout.addWidget(setup)
         header = QHBoxLayout()
@@ -150,11 +185,17 @@ class StudyPanel(QWidget):
         self.fault = QComboBox()
         self.fault.addItems(model.FAULTS)
         self.onsets = QLineEdit()
-        self.temp_limit = self.spin(-80,250,45," °C")
-        self.reserve = self.spin(0,100,20," %")
-        for i, (name, control) in enumerate([("Ambient cases (°C)", self.temps), ("Fault", self.fault),
-                                             ("Onsets (min)", self.onsets), ("Bay limit", self.temp_limit),
-                                             ("Charge floor", self.reserve)]):
+        self.temp_limit = self.spin(-80, 250, 45, " °C")
+        self.reserve = self.spin(0, 100, 20, " %")
+        for i, (name, control) in enumerate(
+            [
+                ("Ambient cases (°C)", self.temps),
+                ("Fault", self.fault),
+                ("Onsets (min)", self.onsets),
+                ("Bay limit", self.temp_limit),
+                ("Charge floor", self.reserve),
+            ]
+        ):
             form.addWidget(caption(name, control), 0, i)
             form.addWidget(control, 1, i)
         for edit in (self.temps, self.onsets):
@@ -179,13 +220,17 @@ class StudyPanel(QWidget):
         bar.addWidget(self.inspect)
         bar.addWidget(self.export)
         self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["Case", "Ambient", "Fault onset", "Peak bay", "Final charge", "Unserved"])
+        self.table.setHorizontalHeaderLabels(
+            ["Case", "Ambient", "Fault onset", "Peak bay", "Final charge", "Unserved"]
+        )
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         # Qt's default indicator would sort by Case, descending: keep the run order until a heading is clicked.
         self.table.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         self.table.setSortingEnabled(True)
         self.table.verticalHeader().hide()
-        self.table.verticalHeader().setDefaultSectionSize(self.table.fontMetrics().height() + 8)  # compact: 64 cases
+        self.table.verticalHeader().setDefaultSectionSize(
+            self.table.fontMetrics().height() + 8
+        )  # compact: 64 cases
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -194,7 +239,7 @@ class StudyPanel(QWidget):
         self.table.currentCellChanged.connect(self.render_case)
         chart = QWidget()
         chart_column = QVBoxLayout(chart)
-        chart_column.setContentsMargins(0,0,0,0)
+        chart_column.setContentsMargins(0, 0, 0, 0)
         chart_column.setSpacing(data.spacing())
         # The reader divides the card between the cases and their chart (review finding SHELL-20).
         split = QSplitter(Qt.Orientation.Vertical)
@@ -208,7 +253,7 @@ class StudyPanel(QWidget):
         channel_row = QHBoxLayout()
         chart_column.addLayout(channel_row)
         self.channel = QComboBox()
-        for key,(title,unit) in CHANNELS.items():
+        for key, (title, unit) in CHANNELS.items():
             self.channel.addItem(f"{title} ({unit})", key)
         self.channel.setAccessibleName("Case comparison channel")
         channel_row.addWidget(self.channel)
@@ -228,7 +273,7 @@ class StudyPanel(QWidget):
     @staticmethod
     def spin(lo, hi, value, suffix):
         spin = QDoubleSpinBox()
-        spin.setRange(lo,hi)
+        spin.setRange(lo, hi)
         spin.setValue(value)
         spin.setSuffix(suffix)
         return spin
@@ -239,9 +284,15 @@ class StudyPanel(QWidget):
         self.study = self.job = self.trace = None
         self.table.setRowCount(0)
         s = project.scenario
-        self.temps.setText(", ".join(f"{v:g}" for v in sorted({max(-80,s.ambient_c-10), s.ambient_c,
-                                                               min(80,s.ambient_c+10)})))
-        self.onsets.setText(", ".join(f"{s.duration_min*f:.5g}" for f in (0,1/3,2/3)))
+        self.temps.setText(
+            ", ".join(
+                f"{v:g}"
+                for v in sorted(
+                    {max(-80, s.ambient_c - 10), s.ambient_c, min(80, s.ambient_c + 10)}
+                )
+            )
+        )
+        self.onsets.setText(", ".join(f"{s.duration_min * f:.5g}" for f in (0, 1 / 3, 2 / 3)))
         self.fault.setCurrentText(s.fault if s.fault != "None" else "Generator outage")
         self.refresh_status()
         self.render_case()
@@ -249,8 +300,14 @@ class StudyPanel(QWidget):
     def recipe(self):
         def numbers(text):
             return tuple(float(value.strip()) for value in text.split(","))
-        return Recipe(numbers(self.temps.text()), numbers(self.onsets.text()) if self.fault.currentIndex() else (0,),
-                      self.fault.currentText(), self.temp_limit.value(), self.reserve.value())
+
+        return Recipe(
+            numbers(self.temps.text()),
+            numbers(self.onsets.text()) if self.fault.currentIndex() else (0,),
+            self.fault.currentText(),
+            self.temp_limit.value(),
+            self.reserve.value(),
+        )
 
     def refresh_status(self, *args):
         if not self.project:
@@ -266,8 +323,10 @@ class StudyPanel(QWidget):
                 stale = self.recipe() != self.study.recipe or self.study.aircraft != self.project
             except ValueError:
                 stale = True
-            message = (f"{len(self.study.cases)} cases completed for {self.study.aircraft.name} · "
-                       f"Snapshot {self.study.fingerprint}.")
+            message = (
+                f"{len(self.study.cases)} cases completed for {self.study.aircraft.name} · "
+                f"Snapshot {self.study.fingerprint}."
+            )
             if stale:
                 message += " Inputs have changed. Run again to update the results."
         self.status.setText(message)
@@ -278,7 +337,9 @@ class StudyPanel(QWidget):
         try:
             recipe = self.recipe()
         except ValueError:
-            self.status.setText("Enter ambient temperatures and fault onsets as comma-separated numbers.")
+            self.status.setText(
+                "Enter ambient temperatures and fault onsets as comma-separated numbers."
+            )
             return
         job = _Job(self.project, recipe, self.serial)
         self.job = job
@@ -292,27 +353,40 @@ class StudyPanel(QWidget):
         self.job = None
         self.run_button.setEnabled(True)
         if result is None:  # a failure, whatever its message says (review finding SHELL-15)
-            self.status.setText((error or UNEXPECTED) + (" Previous results remain displayed." if self.study else ""))
+            self.status.setText(
+                (error or UNEXPECTED)
+                + (" Previous results remain displayed." if self.study else "")
+            )
             return
         self.study = result
         self.trace = None
         self.table.blockSignals(True)
-        self.table.setSortingEnabled(False)  # or setItem() would move a row as soon as its sort column is filled
+        self.table.setSortingEnabled(
+            False
+        )  # or setItem() would move a row as soon as its sort column is filled
         self.table.setRowCount(len(result.cases))
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         for row, c in enumerate(result.cases):
-            cells = [(c.key, row), (f"{c.scenario.ambient_c:g} °C", c.scenario.ambient_c),
-                     (f"{c.scenario.fault_min:g} min" if c.scenario.fault != "None" else "—", c.scenario.fault_min),
-                     (f"{c.run.peak_temp_c:.1f} °C", c.run.peak_temp_c),
-                     (f"{c.run.final_soc_pct:.1f}%" if c.has_storage else "N/A", c.run.final_soc_pct),
-                     (f"{c.run.energy_unserved_wh:.2f} Wh", c.run.energy_unserved_wh)]
+            cells = [
+                (c.key, row),
+                (f"{c.scenario.ambient_c:g} °C", c.scenario.ambient_c),
+                (
+                    f"{c.scenario.fault_min:g} min" if c.scenario.fault != "None" else "—",
+                    c.scenario.fault_min,
+                ),
+                (f"{c.run.peak_temp_c:.1f} °C", c.run.peak_temp_c),
+                (f"{c.run.final_soc_pct:.1f}%" if c.has_storage else "N/A", c.run.final_soc_pct),
+                (f"{c.run.energy_unserved_wh:.2f} Wh", c.run.energy_unserved_wh),
+            ]
             for col, (text, value) in enumerate(cells):
                 item = _Cell(text, value)
                 if col:
                     item.setTextAlignment(right)
-                self.table.setItem(row,col,item)
-        self.table.setSortingEnabled(True)  # sorts the new rows by the heading the reader last chose, if any
-        self.table.setCurrentCell(0,0)
+                self.table.setItem(row, col, item)
+        self.table.setSortingEnabled(
+            True
+        )  # sorts the new rows by the heading the reader last chose, if any
+        self.table.setCurrentCell(0, 0)
         self.table.blockSignals(False)
         self.refresh_status()
         self.render_case()
@@ -323,7 +397,7 @@ class StudyPanel(QWidget):
         return None if self.study is None or item is None else item.data(Qt.ItemDataRole.UserRole)
 
     def render_case(self, *args):
-        if not hasattr(self,"plot"):
+        if not hasattr(self, "plot"):
             return
         self.match = None
         index = self.case_index()
@@ -332,28 +406,37 @@ class StudyPanel(QWidget):
         self.plot.field = field = self.channel.currentData()
         self.plot.index = index if active else -1
         self.plot.match = None
-        for widget in (self.inspect,self.export,self.import_btn):
+        for widget in (self.inspect, self.export, self.import_btn):
             widget.setEnabled(active)
         self.clear.setVisible(self.trace is not None)
         message = ""
         if active:
             c = self.study.cases[index]
             unit = CHANNELS[field][1]
-            condition = {"temp_c": f"Bay above {self.study.recipe.max_temp_c:g} °C",
-                         "soc_pct": f"Charge below {self.study.recipe.min_soc_pct:g}%",
-                         "unserved_w": "Demand unserved"}[field]
+            condition = {
+                "temp_c": f"Bay above {self.study.recipe.max_temp_c:g} °C",
+                "soc_pct": f"Charge below {self.study.recipe.min_soc_pct:g}%",
+                "unserved_w": "Demand unserved",
+            }[field]
             windows = [w for w in c.intervals if w.condition == field]
-            times = ", ".join(f"{w.start_min:.2f}–{w.end_min:.2f} min" for w in windows) or "No interval"
+            times = (
+                ", ".join(f"{w.start_min:.2f}–{w.end_min:.2f} min" for w in windows)
+                or "No interval"
+            )
             if field == "soc_pct" and not c.has_storage:
                 times = "N/A · no storage installed"
-            message = f"{c.key} in teal · Other cases in grey · {condition} (dashed limit): {times}."
+            message = (
+                f"{c.key} in teal · Other cases in grey · {condition} (dashed limit): {times}."
+            )
             if self.trace and self.trace[0] == field:
                 try:
                     self.match = match_trace(c, field, self.trace[2])
                     self.plot.match = self.match
-                    message += (f"\n{self.trace[1]} in amber · RMSE {self.match.rmse:.3g} {unit} · "
-                                f"Mean model minus measured {self.match.bias:+.3g} {unit} · "
-                                f"{len(self.match.rows)} matched, {self.match.excluded} outside run.")
+                    message += (
+                        f"\n{self.trace[1]} in amber · RMSE {self.match.rmse:.3g} {unit} · "
+                        f"Mean model minus measured {self.match.bias:+.3g} {unit} · "
+                        f"{len(self.match.rows)} matched, {self.match.excluded} outside run."
+                    )
                 except ValueError as err:
                     message += f"\n{err}"
             elif self.trace:
@@ -372,8 +455,12 @@ class StudyPanel(QWidget):
 
     def import_trace(self):
         field = self.channel.currentData()
-        path, _ = QFileDialog.getOpenFileName(self, f"CSV columns: time_min and {field}", "",
-                                              "CSV (*.csv);;Text (*.txt *.tsv);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            f"CSV columns: time_min and {field}",
+            "",
+            "CSV (*.csv);;Text (*.txt *.tsv);;All files (*)",
+        )
         if path:
             try:
                 trace = read_trace(path, field)
@@ -389,7 +476,9 @@ class StudyPanel(QWidget):
         self.render_case()
 
     def export_zip(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export reproducible study", "systems-study.zip", "ZIP (*.zip)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export reproducible study", "systems-study.zip", "ZIP (*.zip)"
+        )
         if not path:
             return
         comparison = None

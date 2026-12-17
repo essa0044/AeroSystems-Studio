@@ -1,4 +1,5 @@
 """Dataset registry (roadmap 3.4, part 1; the registry half of review finding ENG-AERO-7)."""
+
 import copy
 import hashlib
 import io
@@ -31,21 +32,41 @@ class RegistryTests(unittest.TestCase):
     def test_bundled_datasets_are_registered(self):
         self.assertEqual(
             [entry["id"] for entry in self.entries],
-            ["uiuc-e387", "nasa-rw3", "agm-battery-ratings", "equipment-catalogue", "px4-ulog-sample",
-             "uiuc-sa7035", "dmegc-discharge", "poplar-cantilever", "uiuc-apc-12x8", "external-lifepo4-bench",
-             "atlantiksolar-flights", "uiuc-cam-11x10", "skywalker-x8-flight", "nasa-rw4-to-rw6", "nasa-random-loads"],
+            [
+                "uiuc-e387",
+                "nasa-rw3",
+                "agm-battery-ratings",
+                "equipment-catalogue",
+                "px4-ulog-sample",
+                "uiuc-sa7035",
+                "dmegc-discharge",
+                "poplar-cantilever",
+                "uiuc-apc-12x8",
+                "external-lifepo4-bench",
+                "atlantiksolar-flights",
+                "uiuc-cam-11x10",
+                "skywalker-x8-flight",
+                "nasa-rw4-to-rw6",
+                "nasa-random-loads",
+            ],
         )
 
     def test_every_hash_matches(self):
         self.assertEqual(datasets.verify(), [])
 
     def test_every_data_file_is_registered(self):
-        registered = {item["path"] for entry in self.entries for item in entry["files"] if "path" in item}
+        registered = {
+            item["path"] for entry in self.entries for item in entry["files"] if "path" in item
+        }
         self.assertNotIn("aerostudio/data/registry.json", registered)
         for folder in ("aerostudio/data", "tests/data"):
             for path in (ROOT / folder).rglob("*"):
                 name = path.relative_to(ROOT).as_posix()
-                if path.is_file() and name not in datasets.INDEXES and "__pycache__" not in path.parts:
+                if (
+                    path.is_file()
+                    and name not in datasets.INDEXES
+                    and "__pycache__" not in path.parts
+                ):
                     with self.subTest(path=path):
                         self.assertIn(name, registered)
         self.assertEqual(datasets.unregistered(), [])
@@ -59,23 +80,64 @@ class RegistryTests(unittest.TestCase):
                 continue
             self.assertEqual(len(recomputed), len(entry["withheld"]))
             for check, value in zip(entry["withheld"], recomputed):
-                with self.subTest(entry=entry["id"], condition=check["condition"], statistic=check["statistic"]):
+                with self.subTest(
+                    entry=entry["id"], condition=check["condition"], statistic=check["statistic"]
+                ):
                     self.assertLessEqual(abs(value - check["error"]), check["precision"] / 2 + 1e-9)
 
     def test_stored_errors_are_the_published_ones(self):
-        errors = {entry["id"]: [check["error"] for check in entry["withheld"] or ()] for entry in self.entries}
+        errors = {
+            entry["id"]: [check["error"] for check in entry["withheld"] or ()]
+            for entry in self.entries
+        }
         # The Aerodynamics inspector's hold-out text (ENG-TEST-1), to two decimals.
         self.assertEqual(errors["uiuc-e387"], [-0.67, 10.91])
         self.assertEqual(errors["uiuc-sa7035"], [-1.21, 4.06])
-        self.assertEqual(errors["dmegc-discharge"],
-                         [33.67, 23.03, 26.33, 16.90, 25.33, 16.94, 46.67, 29.02,
-                          32.31, 22.08, 26.29, 16.83, 24.95, 16.63, 46.90, 29.13])
+        self.assertEqual(
+            errors["dmegc-discharge"],
+            [
+                33.67,
+                23.03,
+                26.33,
+                16.90,
+                25.33,
+                16.94,
+                46.67,
+                29.02,
+                32.31,
+                22.08,
+                26.29,
+                16.83,
+                24.95,
+                16.63,
+                46.90,
+                29.13,
+            ],
+        )
         self.assertEqual(errors["poplar-cantilever"], [-48.20])
         self.assertEqual(errors["uiuc-apc-12x8"], [0.000030, -0.000209, -0.000310, -0.000249])
         self.assertEqual(errors["external-lifepo4-bench"], [-0.105, 2.107])
         # docs/flight-power.md, "Measured flights".
-        self.assertEqual(errors["atlantiksolar-flights"], [17.8, 2.61, 13.7, 2.83, 2.6, -3.5,
-                                                          -0.3, -18.5, -9.8, 0.2, -9.3, -0.1, 0.2, -16.6, -8.2])
+        self.assertEqual(
+            errors["atlantiksolar-flights"],
+            [
+                17.8,
+                2.61,
+                13.7,
+                2.83,
+                2.6,
+                -3.5,
+                -0.3,
+                -18.5,
+                -9.8,
+                0.2,
+                -9.3,
+                -0.1,
+                0.2,
+                -16.6,
+                -8.2,
+            ],
+        )
         self.assertEqual(errors["uiuc-cam-11x10"], [])
         self.assertEqual(errors["skywalker-x8-flight"], [-25.8, 6.6])
         # docs/measured-battery-lab.md instructor values: steps 945 and 5 against step 3.
@@ -89,7 +151,9 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(errors["px4-ulog-sample"], [])
 
     def test_terms_links_resolve_to_notice_headings(self):
-        headings = re.findall(r"^#{1,6} (.+?)\s*$", NOTICES.read_text(encoding="utf-8"), re.MULTILINE)
+        headings = re.findall(
+            r"^#{1,6} (.+?)\s*$", NOTICES.read_text(encoding="utf-8"), re.MULTILINE
+        )
         anchors = {datasets.anchor(heading) for heading in headings}
         self.assertIn("studios-own-code", anchors)
         for entry in self.entries:
@@ -107,38 +171,77 @@ class RegistryTests(unittest.TestCase):
     def test_registry_refuses_unknown_and_missing_fields(self):
         cases = (
             (lambda data: data.update(extra=1), r"^registry: unknown field 'extra'"),
-            (lambda data: data["datasets"][0].update(colour="red"), r"^uiuc-e387: unknown field 'colour'"),
+            (
+                lambda data: data["datasets"][0].update(colour="red"),
+                r"^uiuc-e387: unknown field 'colour'",
+            ),
             (lambda data: data["datasets"][1].pop("terms"), r"^nasa-rw3: missing field 'terms'"),
-            (lambda data: data["datasets"][1]["terms"].pop("notice"), r"^nasa-rw3: terms: missing field 'notice'"),
-            (lambda data: data["datasets"][1]["withheld"][0].update(note="x"),
-             r"^nasa-rw3: withheld\[0\]: unknown field 'note'"),
-            (lambda data: data["datasets"][0]["files"][0].pop("sha256"), r"^uiuc-e387: files\[0\]: missing field 'sha256'"),
-            (lambda data: data["datasets"][3].pop("withheld_reason"),
-             r"^equipment-catalogue: missing field 'withheld_reason'"),
-            (lambda data: data["datasets"][0].update(withheld_reason="none"),
-             r"^uiuc-e387: unknown field 'withheld_reason'"),
-            (lambda data: data["datasets"][2]["withheld"][0].update(function="os.system"),
-             r"^agm-battery-ratings: withheld\[0\]: unknown function 'os.system'"),
-            (lambda data: data["datasets"][2]["withheld"][0].update(statistic="cutoff_error_s"),
-             r"^agm-battery-ratings: withheld\[0\]: .* gives no statistic 'cutoff_error_s'"),
-            (lambda data: data["datasets"][2]["withheld"][0]["inputs"].pop("profile"),
-             r"^agm-battery-ratings: withheld\[0\]: inputs must be"),
-            (lambda data: data["datasets"][1]["withheld"][0].update(error=235.987),
-             r"^nasa-rw3: withheld\[0\]: error must be rounded to its precision"),
-            (lambda data: data["datasets"][0]["workspaces"].append("Wind tunnel"),
-             r"^uiuc-e387: unknown workspace label 'Wind tunnel'"),
-            (lambda data: data["datasets"][0]["terms"].update(notice="README.md#licence"),
-             r"^uiuc-e387: terms notice must link a section of docs/third-party-notices.md"),
-            (lambda data: data["datasets"][2]["files"][0].update(code="os:system"),
-             r"^agm-battery-ratings: files\[0\]: code must be"),
-            (lambda data: data["datasets"][4]["files"].append(dict(data["datasets"][0]["files"][0])),
-             r"^px4-ulog-sample: files\[2\]: aerostudio/data/uiuc_e387/E387C.DRG is registered twice"),
-            (lambda data: data["datasets"][1].update(evidence="hearsay"), r"^nasa-rw3: evidence must be one of"),
+            (
+                lambda data: data["datasets"][1]["terms"].pop("notice"),
+                r"^nasa-rw3: terms: missing field 'notice'",
+            ),
+            (
+                lambda data: data["datasets"][1]["withheld"][0].update(note="x"),
+                r"^nasa-rw3: withheld\[0\]: unknown field 'note'",
+            ),
+            (
+                lambda data: data["datasets"][0]["files"][0].pop("sha256"),
+                r"^uiuc-e387: files\[0\]: missing field 'sha256'",
+            ),
+            (
+                lambda data: data["datasets"][3].pop("withheld_reason"),
+                r"^equipment-catalogue: missing field 'withheld_reason'",
+            ),
+            (
+                lambda data: data["datasets"][0].update(withheld_reason="none"),
+                r"^uiuc-e387: unknown field 'withheld_reason'",
+            ),
+            (
+                lambda data: data["datasets"][2]["withheld"][0].update(function="os.system"),
+                r"^agm-battery-ratings: withheld\[0\]: unknown function 'os.system'",
+            ),
+            (
+                lambda data: data["datasets"][2]["withheld"][0].update(statistic="cutoff_error_s"),
+                r"^agm-battery-ratings: withheld\[0\]: .* gives no statistic 'cutoff_error_s'",
+            ),
+            (
+                lambda data: data["datasets"][2]["withheld"][0]["inputs"].pop("profile"),
+                r"^agm-battery-ratings: withheld\[0\]: inputs must be",
+            ),
+            (
+                lambda data: data["datasets"][1]["withheld"][0].update(error=235.987),
+                r"^nasa-rw3: withheld\[0\]: error must be rounded to its precision",
+            ),
+            (
+                lambda data: data["datasets"][0]["workspaces"].append("Wind tunnel"),
+                r"^uiuc-e387: unknown workspace label 'Wind tunnel'",
+            ),
+            (
+                lambda data: data["datasets"][0]["terms"].update(notice="README.md#licence"),
+                r"^uiuc-e387: terms notice must link a section of docs/third-party-notices.md",
+            ),
+            (
+                lambda data: data["datasets"][2]["files"][0].update(code="os:system"),
+                r"^agm-battery-ratings: files\[0\]: code must be",
+            ),
+            (
+                lambda data: data["datasets"][4]["files"].append(
+                    dict(data["datasets"][0]["files"][0])
+                ),
+                r"^px4-ulog-sample: files\[2\]: aerostudio/data/uiuc_e387/E387C.DRG is registered twice",
+            ),
+            (
+                lambda data: data["datasets"][1].update(evidence="hearsay"),
+                r"^nasa-rw3: evidence must be one of",
+            ),
         )
         for change, message in cases:
             data = copy.deepcopy(self.raw)
             change(data)
-            with self.subTest(message=message), self.assertRaisesRegex(datasets.RegistryError, message):
+            with (
+                self.subTest(message=message),
+                self.assertRaisesRegex(datasets.RegistryError, message),
+            ):
                 datasets.validate(data)
 
     def test_verify_reports_changed_and_missing_files_and_ignores_crlf_checkouts(self):
@@ -152,7 +255,9 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(datasets.verify(root=root), [])
             licence = root / "tests" / "data" / "pyulog" / "LICENSE"
             # A Windows text checkout. The copy may already be one (CI on Windows), so go through LF first.
-            licence.write_bytes(licence.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            licence.write_bytes(
+                licence.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            )
             self.assertEqual(datasets.verify(root=root), [])
             (root / "aerostudio" / "data" / "equipment.json").write_bytes(b"{}")
             (root / "aerostudio" / "data" / "uiuc_e387" / "GPL.TXT").unlink()
@@ -161,7 +266,11 @@ class RegistryTests(unittest.TestCase):
                 [(item.entry, item.location, item.found) for item in datasets.verify(root=root)],
                 [
                     ("uiuc-e387", "aerostudio/data/uiuc_e387/GPL.TXT", "missing"),
-                    ("equipment-catalogue", "aerostudio/data/equipment.json", hashlib.sha256(b"{}").hexdigest()),
+                    (
+                        "equipment-catalogue",
+                        "aerostudio/data/equipment.json",
+                        hashlib.sha256(b"{}").hexdigest(),
+                    ),
                 ],
             )
             self.assertEqual(datasets.unregistered(root=root), ["tests/data/stray.csv"])
@@ -171,11 +280,19 @@ class RegistryTests(unittest.TestCase):
         broken["files"][0]["code"] = "aerostudio.battery:NO_SUCH_PROFILES"
         self.assertEqual(
             datasets.verify([broken]),
-            [datasets.Mismatch("agm-battery-ratings", "aerostudio.battery:NO_SUCH_PROFILES", "defined", "missing")],
+            [
+                datasets.Mismatch(
+                    "agm-battery-ratings",
+                    "aerostudio.battery:NO_SUCH_PROFILES",
+                    "defined",
+                    "missing",
+                )
+            ],
         )
 
     def test_installed_missing_test_fixture_is_distinct_from_missing_runtime(self):
         from aerostudio import resources
+
         test = datasets.entry("px4-ulog-sample", self.entries)
         runtime = datasets.entry("dmegc-discharge", self.entries)
         with mock.patch.object(resources, "path", side_effect=resources.NotInstalled("fixture")):
@@ -184,28 +301,45 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(all(x.found == "not installed" for x in found if x.entry == test["id"]))
         self.assertTrue(all(x.found == "missing" for x in found if x.entry == runtime["id"]))
         omitted = [x for x in found if x.entry == test["id"]]
-        with redirect_stdout(io.StringIO()) as output, mock.patch.object(datasets, "verify", return_value=omitted):
+        with (
+            redirect_stdout(io.StringIO()) as output,
+            mock.patch.object(datasets, "verify", return_value=omitted),
+        ):
             self.assertEqual(datasets.main([]), 0)
         self.assertIn("not installed", output.getvalue())
-        with redirect_stdout(io.StringIO()) as output, mock.patch.object(datasets, "verify", return_value=found):
+        with (
+            redirect_stdout(io.StringIO()) as output,
+            mock.patch.object(datasets, "verify", return_value=found),
+        ):
             self.assertEqual(datasets.main([]), 1)
         self.assertIn("not installed", output.getvalue())
         with tempfile.TemporaryDirectory() as root:
-            self.assertTrue(all(x.found == "missing" for x in datasets.verify([test], root=Path(root))))
+            self.assertTrue(
+                all(x.found == "missing" for x in datasets.verify([test], root=Path(root)))
+            )
             with mock.patch.object(resources, "bundle", return_value=Path(root)):
                 frozen = datasets.verify([test, runtime])
-            self.assertTrue(all(x.found == "not installed" for x in frozen if x.entry == test["id"]))
+            self.assertTrue(
+                all(x.found == "not installed" for x in frozen if x.entry == test["id"])
+            )
             self.assertTrue(all(x.found == "missing" for x in frozen if x.entry == runtime["id"]))
 
     def test_bad_runtime_file_skips_its_holdout_and_checks_others(self):
-        bad = datasets.Mismatch("nasa-rw3", "aerostudio/data/measured-battery-reference.csv", "expected", "missing")
+        bad = datasets.Mismatch(
+            "nasa-rw3", "aerostudio/data/measured-battery-reference.csv", "expected", "missing"
+        )
         original = datasets.withheld_error
+
         def guarded(entry_id, entries=None):
             if entry_id == "nasa-rw3":
                 self.fail("must not read missing runtime data")
             return original(entry_id, entries)
-        with mock.patch.object(datasets, "verify", return_value=[bad]), \
-                mock.patch.object(datasets, "withheld_error", side_effect=guarded), redirect_stdout(io.StringIO()) as out:
+
+        with (
+            mock.patch.object(datasets, "verify", return_value=[bad]),
+            mock.patch.object(datasets, "withheld_error", side_effect=guarded),
+            redirect_stdout(io.StringIO()) as out,
+        ):
             self.assertEqual(datasets.main([]), 1)
         self.assertIn("Withheld errors not recomputed", out.getvalue())
         self.assertIn("tip_error_percent", out.getvalue())
@@ -216,8 +350,15 @@ class RegistryTests(unittest.TestCase):
         for entry in self.entries:
             self.assertIn(entry["id"], out.getvalue())
         self.assertIn("recomputed -0.6712", out.getvalue())
-        bad = [datasets.Mismatch("nasa-rw3", "aerostudio/data/measured-battery-reference.csv", "0" * 64, "missing")]
-        with mock.patch.object(datasets, "verify", return_value=bad), redirect_stdout(io.StringIO()) as out:
+        bad = [
+            datasets.Mismatch(
+                "nasa-rw3", "aerostudio/data/measured-battery-reference.csv", "0" * 64, "missing"
+            )
+        ]
+        with (
+            mock.patch.object(datasets, "verify", return_value=bad),
+            redirect_stdout(io.StringIO()) as out,
+        ):
             self.assertEqual(datasets.main([]), 1)
         self.assertIn("measured-battery-reference.csv: expected 0000", out.getvalue())
         with redirect_stdout(io.StringIO()) as out:
@@ -227,7 +368,11 @@ class RegistryTests(unittest.TestCase):
     def test_module_runs_from_the_command_line(self):
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
         done = subprocess.run(
-            [sys.executable, "-m", "aerostudio.datasets"], cwd=ROOT, env=env, capture_output=True, text=True,
+            [sys.executable, "-m", "aerostudio.datasets"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
             timeout=120,
         )
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -241,14 +386,23 @@ class RegistryTests(unittest.TestCase):
         for label in ("Aerodynamics", "Measured battery", "Experiments"):
             self.assertNotIn(label, missing)
         self.assertNotIn("Structures", missing)
-        section = GUIDE.read_text(encoding="utf-8").split("## Workspaces without a measured comparison", 1)[1]
-        self.assertEqual(set(re.findall(r"\*\*(.+?)\*\*", section.split("\n## ", 1)[0])), set(missing))
+        section = GUIDE.read_text(encoding="utf-8").split(
+            "## Workspaces without a measured comparison", 1
+        )[1]
+        self.assertEqual(
+            set(re.findall(r"\*\*(.+?)\*\*", section.split("\n## ", 1)[0])), set(missing)
+        )
 
     def test_guide_lists_the_wanted_datasets(self):
-        section = GUIDE.read_text(encoding="utf-8").split("## Wanted datasets", 1)[1].split("\n## ", 1)[0]
+        section = (
+            GUIDE.read_text(encoding="utf-8").split("## Wanted datasets", 1)[1].split("\n## ", 1)[0]
+        )
         for name in (
-            "Second UIUC airfoil", "Battery runs at several loads", "Controlled bench recording",
-            "Cantilever load–deflection series", "Public flight logs",
+            "Second UIUC airfoil",
+            "Battery runs at several loads",
+            "Controlled bench recording",
+            "Cantilever load–deflection series",
+            "Public flight logs",
         ):
             self.assertIn(f"**{name}.**", section)
 

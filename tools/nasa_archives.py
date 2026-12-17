@@ -28,17 +28,20 @@ class Archive:
 ARCHIVES = {
     1: Archive(
         "1.Battery_Uniform_Distribution_Charge_Discharge_DataSet_2Post.zip",
-        446_404_182, "b4bdaf590b45c2e784174d1ad6e1556cac7b806fe5c0472092112fba46e96675",
+        446_404_182,
+        "b4bdaf590b45c2e784174d1ad6e1556cac7b806fe5c0472092112fba46e96675",
         ("RW9", "RW10", "RW11", "RW12"),
     ),
     2: Archive(
         "2.Battery_Uniform_Distribution_Discharge_Room_Temp_DataSet_2Post.zip",
-        120_125_009, "18bf47337577e07872919327a6ee994adc59e33fd2901d69c5911c26102837b8",
+        120_125_009,
+        "18bf47337577e07872919327a6ee994adc59e33fd2901d69c5911c26102837b8",
         ("RW3", "RW4", "RW5", "RW6"),
     ),
     3: Archive(
         "3.Battery_Uniform_Distribution_Variable_Charge_Room_Temp_DataSet_2Post.zip",
-        140_923_718, "4e757b8b4e574202c32702000e1002f7a235d1c83a5729cef584ce528f3a4859",
+        140_923_718,
+        "4e757b8b4e574202c32702000e1002f7a235d1c83a5729cef584ce528f3a4859",
         ("RW1", "RW2", "RW7", "RW8"),
     ),
 }
@@ -72,7 +75,9 @@ def verify(path: Path, archive: Archive) -> None:
             files = [PurePosixPath(e.filename) for e in entries if not e.is_dir()]
             cells = sorted(f.stem for f in files if f.parent.name == folder and f.suffix == suffix)
             if cells != sorted(archive.cells):
-                raise ValueError(f"{path.name}: unexpected {folder} cell files ({', '.join(cells)})")
+                raise ValueError(
+                    f"{path.name}: unexpected {folder} cell files ({', '.join(cells)})"
+                )
         if bad := bundle.testzip():
             raise ValueError(f"{path.name}: ZIP CRC check failed for {bad}")
 
@@ -86,19 +91,30 @@ def download(target: Path, archive: Archive) -> None:
     partial = target.with_name(target.name + ".part")
     offset = partial.stat().st_size if partial.exists() else 0
     if offset > archive.size:
-        raise ValueError(f"{partial.name}: longer than the original archive; move it before retrying")
+        raise ValueError(
+            f"{partial.name}: longer than the original archive; move it before retrying"
+        )
     if offset < archive.size:
-        headers = {"Accept-Encoding": "identity", "User-Agent": "AeroSystems-Studio archive verifier"}
+        headers = {
+            "Accept-Encoding": "identity",
+            "User-Agent": "AeroSystems-Studio archive verifier",
+        }
         if offset:
             headers["Range"] = f"bytes={offset}-"
         request = urllib.request.Request(NASA + archive.filename, headers=headers)
         with urllib.request.urlopen(request, timeout=30) as reply:
             if reply.status == 206:
-                match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", reply.headers.get("Content-Range", ""))
+                match = re.fullmatch(
+                    r"bytes (\d+)-(\d+)/(\d+)", reply.headers.get("Content-Range", "")
+                )
                 if match is None or tuple(map(int, match.groups())) != (
-                    offset, archive.size - 1, archive.size,
+                    offset,
+                    archive.size - 1,
+                    archive.size,
                 ):
-                    raise ValueError("Server returned an unexpected Content-Range; kept existing partial")
+                    raise ValueError(
+                        "Server returned an unexpected Content-Range; kept existing partial"
+                    )
                 mode = "ab"
             elif reply.status == 200:
                 mode = "wb"
@@ -128,7 +144,10 @@ def main(argv=None) -> int:
     parser.add_argument("--part", type=int, choices=ARCHIVES, action="append")
     parser.add_argument("--cache", type=Path, default=default_cache())
     parser.add_argument(
-        "--source-dir", type=Path, action="append", default=[],
+        "--source-dir",
+        type=Path,
+        action="append",
+        default=[],
         help="Also search this local folder, including the kit's renamed part 2; repeat for more folders",
     )
     args = parser.parse_args(argv)
@@ -138,8 +157,12 @@ def main(argv=None) -> int:
         names = (archive.filename, KIT_PART_2) if part == 2 else (archive.filename,)
         target = args.cache / archive.filename
         existing = next(
-            (directory / name for directory in (args.cache, *args.source_dir) for name in names
-             if (directory / name).is_file()),
+            (
+                directory / name
+                for directory in (args.cache, *args.source_dir)
+                for name in names
+                if (directory / name).is_file()
+            ),
             None,
         )
         try:

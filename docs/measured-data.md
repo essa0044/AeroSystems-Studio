@@ -120,10 +120,13 @@ Unmapped rows are left out and listed in the dataset metadata.
 from aerostudio.measured_import import import_file
 from aerostudio.quarc_import import Channel
 
-dataset = import_file("trial.mat", quarc_channels=(
-    Channel(2, "Encoder angle", "rad", "measured"),
-    Channel(3, "Motor voltage request", "V", "commanded"),
-))
+dataset = import_file(
+    "trial.mat",
+    quarc_channels=(
+        Channel(2, "Encoder angle", "rad", "measured"),
+        Channel(3, "Motor voltage request", "V", "commanded"),
+    ),
+)
 ```
 
 These row numbers are examples, not defaults. An estimated channel also

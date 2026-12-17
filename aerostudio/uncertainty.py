@@ -34,12 +34,30 @@ EVIDENCE_HALF_WIDTHS = {
 }
 
 _FIELDS = {
-    "power_w": ("load power", "Log installed bus voltage and current in the modelled operating mode."),
-    "supply_w": ("generator output", "Load-test the installed source at the modelled operating condition."),
-    "capacity_wh": ("usable battery capacity", "Integrate watt-hours to cutoff at representative load and temperature."),
-    "battery_limit_w": ("battery charge/discharge limit", "Measure the battery and controller power limit in both directions."),
-    "heat_fraction": ("heat fraction", "Compare the equipment's heat rejected into the bay with its input watts."),
-    "cooling_w_k": ("cooling conductance", "Measure the change in bay conductance with the fan on and off."),
+    "power_w": (
+        "load power",
+        "Log installed bus voltage and current in the modelled operating mode.",
+    ),
+    "supply_w": (
+        "generator output",
+        "Load-test the installed source at the modelled operating condition.",
+    ),
+    "capacity_wh": (
+        "usable battery capacity",
+        "Integrate watt-hours to cutoff at representative load and temperature.",
+    ),
+    "battery_limit_w": (
+        "battery charge/discharge limit",
+        "Measure the battery and controller power limit in both directions.",
+    ),
+    "heat_fraction": (
+        "heat fraction",
+        "Compare the equipment's heat rejected into the bay with its input watts.",
+    ),
+    "cooling_w_k": (
+        "cooling conductance",
+        "Measure the change in bay conductance with the fan on and off.",
+    ),
 }
 _OVERRIDES = {"power_w": "power_w", "supply_w": "generation_w", "capacity_wh": "capacity_wh"}
 _PROBABILITIES = (0.05, 0.5, 0.95)
@@ -104,8 +122,18 @@ def _validate_scale(scale: float) -> None:
 def _assumption(key, component_id, label, nominal, unit, basis, source, measurement, scale):
     spread = nominal * EVIDENCE_HALF_WIDTHS[basis] * scale
     upper = min(nominal + spread, 1.0) if key == "heat_fraction" else nominal + spread
-    return Assumption(key, component_id, label, basis, nominal, max(0.0, nominal - spread), upper,
-                      unit, source, measurement)
+    return Assumption(
+        key,
+        component_id,
+        label,
+        basis,
+        nominal,
+        max(0.0, nominal - spread),
+        upper,
+        unit,
+        source,
+        measurement,
+    )
 
 
 def _equipment_assumptions(part: model.Component, spec: Spec, scale: float):
@@ -125,18 +153,43 @@ def _equipment_assumptions(part: model.Component, spec: Spec, scale: float):
         if key == "capacity_wh" and model.installed_profile(spec) is not None:
             label = "rated battery capacity"
             source += " The sampled rating scales the profile's usable energy at all currents and temperatures."
-        yield _assumption(key, part.id, f"{part.label} — {label}", nominal, field.unit,
-                          basis, source, measurement, scale)
+        yield _assumption(
+            key,
+            part.id,
+            f"{part.label} — {label}",
+            nominal,
+            field.unit,
+            basis,
+            source,
+            measurement,
+            scale,
+        )
 
 
 def _thermal_assumptions(scale: float) -> tuple[Assumption, Assumption]:
     return (
-        _assumption("thermal_capacity_j_k", None, "Bay thermal capacity", model.THERMAL_CAPACITY_J_K, "J/K",
-                    "synthetic", "Single-mass teaching model for the generic equipment bay.",
-                    "Fit thermal capacity from the bay temperature response to a known heat step.", scale),
-        _assumption("passive_cooling_w_k", None, "Bay passive cooling", model.PASSIVE_COOLING_W_K, "W/K",
-                    "synthetic", "Natural heat rejection in the generic equipment bay teaching model.",
-                    "Measure steady bay temperature rise under known heat input with the fan off.", scale),
+        _assumption(
+            "thermal_capacity_j_k",
+            None,
+            "Bay thermal capacity",
+            model.THERMAL_CAPACITY_J_K,
+            "J/K",
+            "synthetic",
+            "Single-mass teaching model for the generic equipment bay.",
+            "Fit thermal capacity from the bay temperature response to a known heat step.",
+            scale,
+        ),
+        _assumption(
+            "passive_cooling_w_k",
+            None,
+            "Bay passive cooling",
+            model.PASSIVE_COOLING_W_K,
+            "W/K",
+            "synthetic",
+            "Natural heat rejection in the generic equipment bay teaching model.",
+            "Measure steady bay temperature rise under known heat input with the fan off.",
+            scale,
+        ),
     )
 
 
@@ -144,7 +197,9 @@ def _prepare(project: model.Project, scale: float):
     model.validate(project)
     installed = [(part, model.effective_spec(part)) for part in project.components if part.enabled]
     per_part = tuple(tuple(_equipment_assumptions(part, spec, scale)) for part, spec in installed)
-    assumptions = tuple(item for part_items in per_part for item in part_items) + _thermal_assumptions(scale)
+    assumptions = tuple(
+        item for part_items in per_part for item in part_items
+    ) + _thermal_assumptions(scale)
     return [spec for _, spec in installed], per_part, assumptions
 
 
@@ -188,8 +243,17 @@ def _sensitivity(values, draws, assumptions):
 
 
 def _run_values(run: model.Run, has_storage: bool) -> tuple[float | None, ...]:
-    first_empty = next((point.time_min for point in run.samples if point.soc_pct == 0), None) if has_storage else None
-    return first_empty, run.peak_temp_c, run.energy_unserved_wh, run.final_soc_pct if has_storage else None
+    first_empty = (
+        next((point.time_min for point in run.samples if point.soc_pct == 0), None)
+        if has_storage
+        else None
+    )
+    return (
+        first_empty,
+        run.peak_temp_c,
+        run.energy_unserved_wh,
+        run.final_soc_pct if has_storage else None,
+    )
 
 
 def _summarize(values, draws, assumptions) -> dict[str, Outcome]:
@@ -199,14 +263,22 @@ def _summarize(values, draws, assumptions) -> dict[str, Outcome]:
         observations = column[observed]
         if len(observations):
             quantiles = np.quantile(observations, _PROBABILITIES).tolist()
-            outcomes[key] = Outcome(*quantiles, len(observations), _sensitivity(observations, draws[observed], assumptions))
+            outcomes[key] = Outcome(
+                *quantiles,
+                len(observations),
+                _sensitivity(observations, draws[observed], assumptions),
+            )
         else:
             outcomes[key] = Outcome(None, None, None, 0, ())
     return outcomes
 
 
 def run_uncertainty(
-    project: model.Project, *, samples: int = DEFAULT_SAMPLES, seed: int = 0, scale: float = 1.0,
+    project: model.Project,
+    *,
+    samples: int = DEFAULT_SAMPLES,
+    seed: int = 0,
+    scale: float = 1.0,
 ) -> UncertaintyResult:
     """Run seeded Monte Carlo; depletion statistics use only trajectories reaching empty.
 
@@ -228,15 +300,20 @@ def run_uncertainty(
         for key in _CHANNELS:
             trajectory = tuple(getattr(point, key) for point in nominal.samples)
             bands.append(Band(trajectory, trajectory, trajectory))
-        outcomes = {key: Outcome(value, value, value, samples if value is not None else 0, ())
-                    for key, value in zip(_OUTCOMES, _run_values(nominal, has_storage))}
+        outcomes = {
+            key: Outcome(value, value, value, samples if value is not None else 0, ())
+            for key, value in zip(_OUTCOMES, _run_values(nominal, has_storage))
+        }
         return UncertaintyResult(samples, seed, scale, times, *bands, outcomes, assumptions)
 
     times = model.sample_times(scene)
     time_set = set(times)
     rng = np.random.default_rng(seed)
-    draws = rng.uniform([item.lower for item in assumptions], [item.upper for item in assumptions],
-                        size=(samples, len(assumptions)))
+    draws = rng.uniform(
+        [item.lower for item in assumptions],
+        [item.upper for item in assumptions],
+        size=(samples, len(assumptions)),
+    )
     histories = np.empty((len(_CHANNELS), samples, len(times)))
     outcome_values = np.empty((samples, len(_OUTCOMES)))
     for index, row in enumerate(draws):
@@ -247,8 +324,16 @@ def run_uncertainty(
             histories[channel, index] = [getattr(point, key) for point in trajectory]
         outcome_values[index] = _run_values(run, has_storage)
 
-    bands = [Band(*(tuple(row) for row in
-                    np.quantile(history, _PROBABILITIES, axis=0, overwrite_input=True).tolist()))
-             for history in histories]
+    bands = [
+        Band(
+            *(
+                tuple(row)
+                for row in np.quantile(
+                    history, _PROBABILITIES, axis=0, overwrite_input=True
+                ).tolist()
+            )
+        )
+        for history in histories
+    ]
     outcomes = _summarize(outcome_values, draws, assumptions)
     return UncertaintyResult(samples, seed, scale, times, *bands, outcomes, assumptions)

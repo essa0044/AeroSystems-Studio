@@ -42,8 +42,16 @@ class EntrySource:
 # How each catalogue value was obtained. Manufacturer and derived values cite a source; the loader
 # marks fields a record omits as "not applicable". Any other status is a typo that would skip that rule.
 EVIDENCE_STATUSES = ("manufacturer", "derived", "assumed", "synthetic")
-UNITS = {"mass_kg": "kg", "station_m": "m", "power_w": "W", "supply_w": "W",
-         "capacity_wh": "Wh", "battery_limit_w": "W", "heat_fraction": "fraction", "cooling_w_k": "W/K"}
+UNITS = {
+    "mass_kg": "kg",
+    "station_m": "m",
+    "power_w": "W",
+    "supply_w": "W",
+    "capacity_wh": "Wh",
+    "battery_limit_w": "W",
+    "heat_fraction": "fraction",
+    "cooling_w_k": "W/K",
+}
 
 
 def _assemble(record, sources):
@@ -54,22 +62,35 @@ def _assemble(record, sources):
         if key in record["fields"]:
             value, status, note, *reference = record["fields"][key]
             if status not in EVIDENCE_STATUSES:
-                raise ValueError(f"Catalogue entry {record['id']}: unknown evidence status {status!r} for {key}")
+                raise ValueError(
+                    f"Catalogue entry {record['id']}: unknown evidence status {status!r} for {key}"
+                )
             source_url = sources[reference[0]][1] if reference else url
             if not reference and status in ("assumed", "synthetic", "not applicable"):
                 source_url = ""
         else:
-            value, status, note, source_url = 0.0, "not applicable", "This model has no such function.", ""
+            value, status, note, source_url = (
+                0.0,
+                "not applicable",
+                "This model has no such function.",
+                "",
+            )
         fields[key] = FieldSource(value, unit, status, note, source_url)
-    spec = Spec(record["name"], record["category"], role=record["role"],
-                catalogue_id=record["id"],
-                connected_by_default=record.get("connected_by_default", True),
-                **{key: item.value for key, item in fields.items()})
+    spec = Spec(
+        record["name"],
+        record["category"],
+        role=record["role"],
+        catalogue_id=record["id"],
+        connected_by_default=record.get("connected_by_default", True),
+        **{key: item.value for key, item in fields.items()},
+    )
     return spec, EntrySource(title, url, record["description"], fields)
 
 
 def _load():
-    data = json.loads(files(__package__).joinpath("data", "equipment.json").read_text(encoding="utf-8"))
+    data = json.loads(
+        files(__package__).joinpath("data", "equipment.json").read_text(encoding="utf-8")
+    )
     catalogue, attribution = {}, {}
     for record in data["entries"]:
         key = record["id"]

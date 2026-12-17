@@ -14,13 +14,22 @@ from aerostudio import quarc_import as qi
 def mat4(samples, *, order="<", complex_flag=0):
     """Synthetic single-variable Level 4 file, with one column per sample."""
     name = b"trial\x00"
-    header = struct.pack(f"{order}5i", 0 if order == "<" else 1000, len(samples[0]),
-                         len(samples), complex_flag, len(name))
+    header = struct.pack(
+        f"{order}5i",
+        0 if order == "<" else 1000,
+        len(samples[0]),
+        len(samples),
+        complex_flag,
+        len(name),
+    )
     return header + name + b"".join(struct.pack(f"{order}{len(row)}d", *row) for row in samples)
 
 
 class QuarcMat4Tests(unittest.TestCase):
-    CHANNELS = (qi.Channel(2, "Encoder", "rad", "measured"), qi.Channel(4, "Motor", "V", "commanded"))
+    CHANNELS = (
+        qi.Channel(2, "Encoder", "rad", "measured"),
+        qi.Channel(4, "Motor", "V", "commanded"),
+    )
     SAMPLES = ((0, math.pi / 2, 20, -1), (0.002, math.pi, 21, 0), (0.004, 0, 22, 1))
 
     def test_explicit_mapping_and_round_trip(self):
@@ -35,10 +44,15 @@ class QuarcMat4Tests(unittest.TestCase):
                 self.assertEqual(dataset.source_sha256, hashlib.sha256(raw).hexdigest())
                 self.assertEqual(dict(dataset.metadata)["unmapped_rows"], ("3",))
                 angle, motor = dataset.signals
-                self.assertEqual((angle.unit, angle.kind, angle.source_column), ("deg", "measured", "trial row 2 (rad)"))
+                self.assertEqual(
+                    (angle.unit, angle.kind, angle.source_column),
+                    ("deg", "measured", "trial row 2 (rad)"),
+                )
                 self.assertEqual(angle.times_s, (0.0, 0.002, 0.004))
                 self.assertEqual(angle.values, (90.0, 180.0, 0.0))
-                self.assertEqual((motor.unit, motor.kind, motor.values), ("V", "commanded", (-1.0, 0.0, 1.0)))
+                self.assertEqual(
+                    (motor.unit, motor.kind, motor.values), ("V", "commanded", (-1.0, 0.0, 1.0))
+                )
                 self.assertEqual(md.dataset_from_json(dataset.to_json()), dataset)
                 with self.assertRaisesRegex(ValueError, "explicit channel map"):
                     mi.import_file(path)
@@ -72,7 +86,10 @@ class QuarcMat4Tests(unittest.TestCase):
         for record, message in cases:
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 qi.read_quarc_mat4(record, "test.mat", channels=self.CHANNELS)
-        with patch.object(mi, "MAX_BYTES", len(raw) - 1), self.assertRaisesRegex(ValueError, "import limit"):
+        with (
+            patch.object(mi, "MAX_BYTES", len(raw) - 1),
+            self.assertRaisesRegex(ValueError, "import limit"),
+        ):
             qi.read_quarc_mat4(raw, "test.mat", channels=self.CHANNELS)
         with self.assertRaisesRegex(ValueError, r"requires a \.mat"):
             mi.import_file("test.csv", quarc_channels=self.CHANNELS)

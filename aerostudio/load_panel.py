@@ -4,21 +4,48 @@ import math
 from collections import Counter
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox,
-                               QFrame, QGridLayout, QHeaderView, QScrollArea, QSizePolicy,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFrame,
+    QGridLayout,
+    QHeaderView,
+    QScrollArea,
+    QSizePolicy,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from . import model
 from .load_analysis import CONTINUOUS_UTILIZATION_GUIDELINE_PCT, analyze_loads, failure_sources
 from .theme import caption, card, label
 
 
-PHASES = dict(zip(model.LOAD_PHASES, ("Ground", "Engine start", "Taxi", "Take-off and climb",
-                                     "Cruise", "Approach and landing", "Emergency")))
+PHASES = dict(
+    zip(
+        model.LOAD_PHASES,
+        (
+            "Ground",
+            "Engine start",
+            "Taxi",
+            "Take-off and climb",
+            "Cruise",
+            "Approach and landing",
+            "Emergency",
+        ),
+    )
+)
 BANDS = dict(zip(model.LOAD_TIME_BANDS, ("5 s", "5 min", "Continuous")))
 BUSES = dict(zip(model.LOAD_BUSES, ("Main", "Essential")))
-STATES = {"normal": "Normal", "generator_failed": "Single source failed",
-          "emergency": "Emergency · battery only"}
+STATES = {
+    "normal": "Normal",
+    "generator_failed": "Single source failed",
+    "emergency": "Emergency · battery only",
+}
 POWER_COLUMNS = ("Demand (W)", "Served (W)", "Shed (W)", "Shortfall (W)")
 
 
@@ -43,7 +70,9 @@ def _table(name, columns):
     table.setAccessibleName(name)
     table.setHorizontalHeaderLabels(columns)
     table.horizontalHeaderItem(len(columns) - 2).setToolTip("Main-bus demand switched off.")
-    table.horizontalHeaderItem(len(columns) - 1).setToolTip("Essential-bus demand that could not be served.")
+    table.horizontalHeaderItem(len(columns) - 1).setToolTip(
+        "Essential-bus demand that could not be served."
+    )
     table.setAlternatingRowColors(True)
     table.setEditTriggers(QAbstractItemView.NoEditTriggers)
     table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -72,25 +101,33 @@ def _battery_detail(analysis):
     for pack in reserve.initial_dispatch:
         profile = pack.profile
         if profile is None:
-            rows.append(f"Ideal storage · {pack.rated_wh:,.1f} Wh at {pack.power_w:,.1f} W. "
-                        "Assumes fixed capacity at every load and temperature.")
+            rows.append(
+                f"Ideal storage · {pack.rated_wh:,.1f} Wh at {pack.power_w:,.1f} W. "
+                "Assumes fixed capacity at every load and temperature."
+            )
             continue
         estimate = pack.estimate
         current = pack.power_w / profile.nominal_voltage_v
-        rows.append(f"{profile.name} · starts at {pack.power_w:,.1f} W ({current:.3g} A at "
-                    f"{profile.nominal_voltage_v:g} V nominal) · "
-                    f"{pack.usable_wh:,.1f} Wh usable at this draw from {pack.rated_wh:,.1f} Wh rated.")
+        rows.append(
+            f"{profile.name} · starts at {pack.power_w:,.1f} W ({current:.3g} A at "
+            f"{profile.nominal_voltage_v:g} V nominal) · "
+            f"{pack.usable_wh:,.1f} Wh usable at this draw from {pack.rated_wh:,.1f} Wh rated."
+        )
         if estimate is not None:
-            rows.append(f"Capacity factors at initial draw · rate ×{estimate.rate_factor:.3f} "
-                        f"· temperature ×{estimate.temperature_factor:.3f}.")
+            rows.append(
+                f"Capacity factors at initial draw · rate ×{estimate.rate_factor:.3f} "
+                f"· temperature ×{estimate.temperature_factor:.3f}."
+            )
         fit_currents = [rate.current_a for rate in profile.rates if rate.used_for_fit]
         temperatures = [point.temperature_c for point in profile.temperature_points]
         ranges = [f"rate {min(fit_currents):g} to {max(fit_currents):g} A"] if fit_currents else []
         if temperatures:
             ranges.append(f"temperature {min(temperatures):g} to {max(temperatures):g} °C")
         if ranges:
-            rows.append(f"Datasheet fit ranges · {' · '.join(ranges)} · "
-                        f"{profile.cutoff_voltage_v:g} V datasheet cutoff.")
+            rows.append(
+                f"Datasheet fit ranges · {' · '.join(ranges)} · "
+                f"{profile.cutoff_voltage_v:g} V datasheet cutoff."
+            )
     if any(pack.profile is not None for pack in reserve.initial_dispatch):
         rows.append("Pack temperature is held at ambient.")
     rows.extend(reserve.warnings)
@@ -98,8 +135,10 @@ def _battery_detail(analysis):
 
 
 def _power_cells(result):
-    return tuple(f"{value:,.1f}" for value in (result.requested_w, result.served_w,
-                                              result.shed_w, result.shortfall_w))
+    return tuple(
+        f"{value:,.1f}"
+        for value in (result.requested_w, result.served_w, result.shed_w, result.shortfall_w)
+    )
 
 
 def _fill_table(table, rows, numeric_start):
@@ -124,7 +163,9 @@ def _update_installations(combo, parts):
         if not part.enabled:
             title += " · disconnected"
         choices.append((part.id, title))
-    if choices == [(combo.itemData(index), combo.itemText(index)) for index in range(combo.count())]:
+    if choices == [
+        (combo.itemData(index), combo.itemText(index)) for index in range(combo.count())
+    ]:
         return
     selected = combo.currentData()
     with QSignalBlocker(combo):
@@ -172,7 +213,9 @@ class LoadPanel(QWidget):
         self.ambient.setRange(-80, 80)
         self.ambient.setSuffix(" °C")
         self.ambient.setKeyboardTracking(False)
-        self.ambient.setToolTip("Shared with the Systems Lab scenario. Battery calculations use ambient as pack temperature.")
+        self.ambient.setToolTip(
+            "Shared with the Systems Lab scenario. Battery calculations use ambient as pack temperature."
+        )
         _field(form, "Flight phase", self.phase, 0, 0)
         _field(form, "Time band", self.band, 0, 1)
         _field(form, "Electrical state", self.state, 2, 0)
@@ -181,8 +224,11 @@ class LoadPanel(QWidget):
         self.band.setToolTip("5 s includes all loads. 5 min includes 5 min and continuous loads.")
         self.failed_source.setPlaceholderText("No connected source")
         self.buses = _table("Bus totals", ("Bus", *POWER_COLUMNS))
-        self.buses.setFixedHeight(self.buses.horizontalHeader().sizeHint().height()
-                                 + len(BUSES) * self.buses.verticalHeader().defaultSectionSize() + 6)
+        self.buses.setFixedHeight(
+            self.buses.horizontalHeader().sizeHint().height()
+            + len(BUSES) * self.buses.verticalHeader().defaultSectionSize()
+            + 6
+        )
         case_layout.addWidget(self.buses)
         self.sources = _message()
         self.endurance = _message()
@@ -248,7 +294,11 @@ class LoadPanel(QWidget):
         self.project = project
         self._shown_target = None
         self._shown_ambient = None
-        for widget, key in ((self.phase, "cruise"), (self.band, "continuous"), (self.state, "normal")):
+        for widget, key in (
+            (self.phase, "cruise"),
+            (self.band, "continuous"),
+            (self.state, "normal"),
+        ):
             with QSignalBlocker(widget):
                 widget.setCurrentIndex(widget.findData(key))
         for combo in (self.load, self.failed_source):
@@ -286,9 +336,11 @@ class LoadPanel(QWidget):
     def _read_load(self, *_):
         part = self._loads.get(self.load.currentData())
         self.load.setEnabled(bool(self._loads))
-        for control, value in ((self.bus, part.load_bus if part else None),
-                               (self.priority, part.load_priority if part else None),
-                               (self.load_band, part.load_time_band if part else None)):
+        for control, value in (
+            (self.bus, part.load_bus if part else None),
+            (self.priority, part.load_priority if part else None),
+            (self.load_band, part.load_time_band if part else None),
+        ):
             with QSignalBlocker(control):
                 control.setCurrentIndex(control.findData(value))
                 control.setEnabled(part is not None)
@@ -301,9 +353,12 @@ class LoadPanel(QWidget):
         part = self._loads.get(self.load.currentData())
         if part is None:
             return
-        values = (self.bus.currentData(), self.priority.currentData(),
-                  tuple(key for key, check in self.phases.items() if check.isChecked()),
-                  self.load_band.currentData())
+        values = (
+            self.bus.currentData(),
+            self.priority.currentData(),
+            tuple(key for key, check in self.phases.items() if check.isChecked()),
+            self.load_band.currentData(),
+        )
         if values != (part.load_bus, part.load_priority, part.load_phases, part.load_time_band):
             part.load_bus, part.load_priority, part.load_phases, part.load_time_band = values
             self._render_case()
@@ -339,17 +394,31 @@ class LoadPanel(QWidget):
         if result is None:
             self.buses.setRowCount(0)
             self.active.setRowCount(0)
-            for readout in (self.sources, self.endurance, self.battery_detail, self.utilization, self.empty_case):
+            for readout in (
+                self.sources,
+                self.endurance,
+                self.battery_detail,
+                self.utilization,
+                self.empty_case,
+            ):
                 readout.hide()
             return
 
         _fill_table(self.buses, [(BUSES[row.bus], *_power_cells(row)) for row in result.buses], 1)
-        _fill_table(self.active, [(row.label, BUSES[row.bus], str(row.priority), *_power_cells(row))
-                                  for row in result.loads], 3)
+        _fill_table(
+            self.active,
+            [
+                (row.label, BUSES[row.bus], str(row.priority), *_power_cells(row))
+                for row in result.loads
+            ],
+            3,
+        )
         self.empty_case.setVisible(not result.loads)
-        self.sources.setText(f"Source output   ·   Generation {result.generation_used_w:,.1f} W of "
-                             f"{result.generation_limit_w:,.1f} W   ·   Battery "
-                             f"{result.battery_used_w:,.1f} W of {result.battery_limit_w:,.1f} W")
+        self.sources.setText(
+            f"Source output   ·   Generation {result.generation_used_w:,.1f} W of "
+            f"{result.generation_limit_w:,.1f} W   ·   Battery "
+            f"{result.battery_used_w:,.1f} W of {result.battery_limit_w:,.1f} W"
+        )
         self.sources.show()
 
         self.endurance.setVisible(band == "continuous")
@@ -375,6 +444,8 @@ class LoadPanel(QWidget):
         else:
             threshold = CONTINUOUS_UTILIZATION_GUIDELINE_PCT
             comparison = "above" if utilization > threshold else "within"
-            text = (f"Continuous generator utilization {utilization:,.1f}%   ·   {comparison} the "
-                    f"{threshold:g}% rule of thumb (AC 43.13-1B)")
+            text = (
+                f"Continuous generator utilization {utilization:,.1f}%   ·   {comparison} the "
+                f"{threshold:g}% rule of thumb (AC 43.13-1B)"
+            )
         self.utilization.setText(text)

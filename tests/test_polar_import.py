@@ -26,19 +26,38 @@ XFLR5_SAMPLE = EXAMPLES / "e387-xflr5-polar-sample.txt"
 # Two synthetic tunnel runs for the hand calculation. At Re 200,000 the log-Reynolds weight is
 # ln 2 / ln 4 = 0.5, so the measured curve is cl 0.42, 0.62, 0.82 and cd sqrt(0.020 x 0.005) = 0.010,
 # sqrt(0.016 x 0.009) = 0.012 and sqrt(0.018 x 0.008) = 0.012 at 0, 2 and 4 degrees.
-RUNS = (TunnelRun(100000, (PolarPoint(0.0, 0.40, 0.020), PolarPoint(2.0, 0.60, 0.016), PolarPoint(4.0, 0.80, 0.018))),
-        TunnelRun(400000, (PolarPoint(0.0, 0.44, 0.005), PolarPoint(2.0, 0.64, 0.009), PolarPoint(4.0, 0.84, 0.008))))
+RUNS = (
+    TunnelRun(
+        100000,
+        (PolarPoint(0.0, 0.40, 0.020), PolarPoint(2.0, 0.60, 0.016), PolarPoint(4.0, 0.80, 0.018)),
+    ),
+    TunnelRun(
+        400000,
+        (PolarPoint(0.0, 0.44, 0.005), PolarPoint(2.0, 0.64, 0.009), PolarPoint(4.0, 0.84, 0.008)),
+    ),
+)
 
 
 def xfoil_text(rows, re="0.200", name="E387 hand check"):
     """A polar in the XFOIL 6.97 layout: one Ncrit and seven columns (iopol.f POLWRIT, PINDEX.INC)."""
-    head = [" ", "       XFOIL         Version 6.97", " ", f" Calculated polar for: {name}", " ",
-            " 1 1 Reynolds number fixed          Mach number fixed         ", " ",
-            " xtrf =   1.000 (top)        1.000 (bottom)  ",
-            f" Mach =   0.000     Re =     {re} e 6     Ncrit =   9.000", " ",
-            "   alpha    CL        CD       CDp       CM     Top_Xtr  Bot_Xtr",
-            "  ------ -------- --------- --------- -------- -------- --------"]
-    body = [f" {a:7.3f}{cl:9.4f}{cd:10.5f}{0.004:10.5f}{-0.08:9.4f}{0.5:9.4f}{0.9:9.4f}" for a, cl, cd in rows]
+    head = [
+        " ",
+        "       XFOIL         Version 6.97",
+        " ",
+        f" Calculated polar for: {name}",
+        " ",
+        " 1 1 Reynolds number fixed          Mach number fixed         ",
+        " ",
+        " xtrf =   1.000 (top)        1.000 (bottom)  ",
+        f" Mach =   0.000     Re =     {re} e 6     Ncrit =   9.000",
+        " ",
+        "   alpha    CL        CD       CDp       CM     Top_Xtr  Bot_Xtr",
+        "  ------ -------- --------- --------- -------- -------- --------",
+    ]
+    body = [
+        f" {a:7.3f}{cl:9.4f}{cd:10.5f}{0.004:10.5f}{-0.08:9.4f}{0.5:9.4f}{0.9:9.4f}"
+        for a, cl, cd in rows
+    ]
     return ("\n".join(head + body) + "\n").encode()
 
 
@@ -51,11 +70,17 @@ class ReadPolarTest(unittest.TestCase):
         polar = read_polar(raw, XFOIL_SAMPLE.name)
         self.assertEqual((polar.tool, polar.tool_version), ("XFOIL", "6.99"))
         self.assertEqual(polar.airfoil, "E387 sample written for Studio, not XFOIL output")
-        self.assertEqual((polar.reynolds, polar.mach, polar.ncrit, polar.ncrit_bottom), (200000.0, 0.0, 9.0, 9.0))
+        self.assertEqual(
+            (polar.reynolds, polar.mach, polar.ncrit, polar.ncrit_bottom), (200000.0, 0.0, 9.0, 9.0)
+        )
         self.assertEqual((polar.xtr_forced_top, polar.xtr_forced_bottom), (1.0, 1.0))
         self.assertEqual(len(polar.points), 18)
-        self.assertEqual(polar.points[0], ComputedPoint(-5.0, -0.2231, 0.01288, 0.0048, -0.085, 0.72, 0.55))
-        self.assertEqual(polar.points[-1], ComputedPoint(12.0, 1.3087, 0.03968, 0.02905, -0.068, 0.04, 1.0))
+        self.assertEqual(
+            polar.points[0], ComputedPoint(-5.0, -0.2231, 0.01288, 0.0048, -0.085, 0.72, 0.55)
+        )
+        self.assertEqual(
+            polar.points[-1], ComputedPoint(12.0, 1.3087, 0.03968, 0.02905, -0.068, 0.04, 1.0)
+        )
         self.assertEqual(polar.alpha_range_deg, (-5.0, 12.0))
         self.assertEqual(polar.source_name, "e387-xfoil-polar-sample.txt")
         self.assertEqual(polar.sha256, hashlib.sha256(raw).hexdigest())
@@ -67,11 +92,17 @@ class ReadPolarTest(unittest.TestCase):
         polar = read_polar(raw, XFLR5_SAMPLE.name)
         self.assertEqual((polar.tool, polar.tool_version), ("XFLR5", "6.10.04"))
         self.assertEqual(polar.airfoil, "E387 sample written for Studio, not XFLR5 output")
-        self.assertEqual((polar.reynolds, polar.mach, polar.ncrit, polar.ncrit_bottom), (300000.0, 0.0, 9.0, 9.0))
+        self.assertEqual(
+            (polar.reynolds, polar.mach, polar.ncrit, polar.ncrit_bottom), (300000.0, 0.0, 9.0, 9.0)
+        )
         self.assertEqual((polar.xtr_forced_top, polar.xtr_forced_bottom), (1.0, 1.0))
         self.assertEqual(len(polar.points), 29)
-        self.assertEqual(polar.points[0], ComputedPoint(-2.0, 0.1242, 0.00943, 0.00296, -0.083, 0.66, 0.62))
-        self.assertEqual(polar.points[-1], ComputedPoint(12.0, 1.3448, 0.03727, 0.02744, -0.069, 0.03, 1.0))
+        self.assertEqual(
+            polar.points[0], ComputedPoint(-2.0, 0.1242, 0.00943, 0.00296, -0.083, 0.66, 0.62)
+        )
+        self.assertEqual(
+            polar.points[-1], ComputedPoint(12.0, 1.3448, 0.03727, 0.02744, -0.069, 0.03, 1.0)
+        )
         self.assertEqual(polar.alpha_range_deg, (-2.0, 12.0))
         self.assertEqual(polar.source_name, "e387-xflr5-polar-sample.txt")
         self.assertEqual(polar.sha256, hashlib.sha256(raw).hexdigest())
@@ -83,10 +114,16 @@ class ReadPolarTest(unittest.TestCase):
         lines = XFLR5_SAMPLE.read_text().splitlines()
         lines[11] = "  -2.000   0.1242   0.00943   0.00296  -0.0830  -0.4500   0.0000   0.9185"
         polar = read_polar("\n".join(lines).encode(), "x.txt")
-        self.assertEqual(polar.points[0], ComputedPoint(-2.0, 0.1242, 0.00943, 0.00296, -0.083, None, None))
+        self.assertEqual(
+            polar.points[0], ComputedPoint(-2.0, 0.1242, 0.00943, 0.00296, -0.083, None, None)
+        )
         old = read_polar(xfoil_text(HAND_ROWS), "old.pol")
-        self.assertEqual((old.tool_version, old.ncrit, old.ncrit_bottom, len(old.points)), ("6.97", 9.0, 9.0, 4))
-        two = read_polar(xfoil_text(HAND_ROWS).replace(b"Ncrit =   9.000", b"Ncrit =   9.000  7.000"), "two.pol")
+        self.assertEqual(
+            (old.tool_version, old.ncrit, old.ncrit_bottom, len(old.points)), ("6.97", 9.0, 9.0, 4)
+        )
+        two = read_polar(
+            xfoil_text(HAND_ROWS).replace(b"Ncrit =   9.000", b"Ncrit =   9.000  7.000"), "two.pol"
+        )
         self.assertEqual((two.ncrit, two.ncrit_bottom), (9.0, 7.0))
         self.assertIn("Ncrit 9/7", two.legend())
 
@@ -98,7 +135,9 @@ class ReadPolarTest(unittest.TestCase):
 
     def test_refusals_name_the_line(self):
         sample = XFOIL_SAMPLE.read_bytes()
-        self.assertRefused(sample.replace(b"Re =     0.200 e 6", b""), "bad.pol, line 9", "Reynolds number")
+        self.assertRefused(
+            sample.replace(b"Re =     0.200 e 6", b""), "bad.pol, line 9", "Reynolds number"
+        )
         self.assertRefused(sample.replace(b"0.200 e 6", b"0.000 e 6"), "line 9", "inviscid")
         self.assertRefused(b"\n".join(sample.splitlines()[:12]), "line 12", "no rows")
         self.assertRefused(sample.replace(b"-0.2231", b"    NaN"), "line 13", "CL", "finite")
@@ -106,10 +145,15 @@ class ReadPolarTest(unittest.TestCase):
         self.assertRefused(sample.replace(b"  -4.000", b"  -5.000"), "line 14", "repeats line 13")
         self.assertRefused(sample + b" " * polar_import.MAX_BYTES, "2 MB")
         self.assertRefused(b"alpha,cl,cd\n0,0.3,0.01\n", "line 1", "unknown format")
-        self.assertRefused(sample.replace(b" 1 1 Reynolds number fixed   ", b" 2 1 Reynolds number ~ 1/sqrt(CL)"),
-                           "line 6", "varies with CL")
+        self.assertRefused(
+            sample.replace(b" 1 1 Reynolds number fixed   ", b" 2 1 Reynolds number ~ 1/sqrt(CL)"),
+            "line 6",
+            "varies with CL",
+        )
         xflr5 = XFLR5_SAMPLE.read_bytes()
-        self.assertRefused(xflr5.replace(b"  alpha     CL   ", b"  alpha     Re      CL   "), "line 10", "type 4")
+        self.assertRefused(
+            xflr5.replace(b"  alpha     CL   ", b"  alpha     Re      CL   "), "line 10", "type 4"
+        )
 
     def test_load_polar_refuses_a_large_file_without_reading_it_all(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -142,11 +186,17 @@ class CompareTest(unittest.TestCase):
     def test_warnings(self):
         outside = compare_with_tunnel(read_polar(xfoil_text(HAND_ROWS, re="0.600"), "a.pol"), RUNS)
         self.assertEqual((outside.count, outside.cl, outside.cd), (0, None, None))
-        self.assertIn("Re 600,000 is outside the tunnel runs, Re 100,000 to 400,000", outside.warnings[0])
-        apart = compare_with_tunnel(read_polar(xfoil_text([(6.0, 1.0, 0.02), (8.0, 1.1, 0.03)]), "b.pol"), RUNS)
+        self.assertIn(
+            "Re 600,000 is outside the tunnel runs, Re 100,000 to 400,000", outside.warnings[0]
+        )
+        apart = compare_with_tunnel(
+            read_polar(xfoil_text([(6.0, 1.0, 0.02), (8.0, 1.1, 0.03)]), "b.pol"), RUNS
+        )
         self.assertEqual((apart.count, apart.cl), (0, None))
         self.assertIn("do not overlap", apart.warnings[0])
-        named = compare_with_tunnel(read_polar(xfoil_text(HAND_ROWS, name="NACA 4412"), "c.pol"), RUNS)
+        named = compare_with_tunnel(
+            read_polar(xfoil_text(HAND_ROWS, name="NACA 4412"), "c.pol"), RUNS
+        )
         self.assertEqual(named.count, 2)
         self.assertIn("does not mention E387", named.warnings[0])
         for name in ("e387", "Eppler E-387 (C)", "EPPLER 387"):
@@ -156,10 +206,12 @@ class CompareTest(unittest.TestCase):
 
 def violet_pixels(widget):
     image = widget.grab().toImage().convertToFormat(QImage.Format_RGB32)
-    pixels = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.bytesPerLine() // 4, 4)
+    pixels = np.frombuffer(image.constBits(), np.uint8).reshape(
+        image.height(), image.bytesPerLine() // 4, 4
+    )
     target = QColor(IMPORTED_COLOR)
     bgr = np.array([target.blue(), target.green(), target.red()], dtype=int)
-    return int((np.abs(pixels[:, :image.width(), :3].astype(int) - bgr).max(axis=2) < 30).sum())
+    return int((np.abs(pixels[:, : image.width(), :3].astype(int) - bgr).max(axis=2) < 30).sum())
 
 
 class AeroLabOverlayTest(unittest.TestCase):
@@ -207,7 +259,10 @@ class AeroLabOverlayTest(unittest.TestCase):
         self.import_file(XFOIL_SAMPLE)
         polar = self.panel.plot.imported
         self.assertEqual(polar.legend(), "XFOIL 6.99 · Re 200,000 · Ncrit 9 · computed")
-        self.assertIn("Violet dashed line: XFOIL 6.99 · Re 200,000 · Ncrit 9 · computed", self.panel.legend.text())
+        self.assertIn(
+            "Violet dashed line: XFOIL 6.99 · Re 200,000 · Ncrit 9 · computed",
+            self.panel.legend.text(),
+        )
         self.assertGreater(violet_pixels(self.panel.plot), baseline + 50)
         self.assertTrue(self.panel.comparison.isVisible())
         self.assertIn("Computed − measured at Re 200,000", self.panel.comparison.text())
@@ -244,7 +299,9 @@ class AeroLabOverlayTest(unittest.TestCase):
             broken.write_bytes(XFOIL_SAMPLE.read_bytes().replace(b"  -4.000", b"  -5.000"))
             self.import_file(broken)
             self.assertIn("broken.pol, line 14", self.panel.comparison.text())
-            self.assertEqual(self.panel.plot.imported.source_name, "naca.pol")  # the earlier polar stays
+            self.assertEqual(
+                self.panel.plot.imported.source_name, "naca.pol"
+            )  # the earlier polar stays
 
     def test_polar_import_stays_within_the_page(self):
         # Relative to the page's other cards, as for the endurance card: styles change every control's width.
@@ -253,7 +310,9 @@ class AeroLabOverlayTest(unittest.TestCase):
         polar_card = self.panel.plot.parentWidget()
         others = [card for card in cards if card is not polar_card]
         self.assertIn(polar_card, cards)
-        self.assertEqual(len(others), 4)  # the wing study inputs, and the endurance, flight power and design sweep cards
+        self.assertEqual(
+            len(others), 4
+        )  # the wing study inputs, and the endurance, flight power and design sweep cards
 
         def narrowest():
             self.app.processEvents()
@@ -264,7 +323,9 @@ class AeroLabOverlayTest(unittest.TestCase):
         broken = Path(folder.name, "a-long-file-name-for-a-refused-xfoil-polar-save-file.pol")
         broken.write_bytes(b"not a polar")
         self.import_file(XFLR5_SAMPLE)
-        self.import_file(broken)  # the comparison text now also quotes the refusal and the file name
+        self.import_file(
+            broken
+        )  # the comparison text now also quotes the refusal and the file name
         added = (self.panel.import_polar, self.panel.clear_polar, self.panel.comparison)
         with_import = narrowest()
         for widget in added:
@@ -275,8 +336,11 @@ class AeroLabOverlayTest(unittest.TestCase):
         self.assertLessEqual(with_import, without_import)
         narrowest_card = min(card.minimumSizeHint().width() for card in others)
         self.assertLessEqual(self.panel.comparison.minimumSizeHint().width(), narrowest_card)
-        self.assertLessEqual(self.panel.import_polar.minimumSizeHint().width()
-                             + self.panel.clear_polar.minimumSizeHint().width(), narrowest_card)
+        self.assertLessEqual(
+            self.panel.import_polar.minimumSizeHint().width()
+            + self.panel.clear_polar.minimumSizeHint().width(),
+            narrowest_card,
+        )
 
 
 class NeuralFoilBridgeTests(unittest.TestCase):
@@ -296,7 +360,7 @@ class NeuralFoilBridgeTests(unittest.TestCase):
 
     def test_reject_bad_bridge(self):
         with self.assertRaises(ValueError):
-            polar_import.read_polar(b'{"format":"aerostudio.neuralfoil.v1"}', 'bad.json')
+            polar_import.read_polar(b'{"format":"aerostudio.neuralfoil.v1"}', "bad.json")
         for field, value in (("airfoil", None), ("model_size", ["xlarge"]), ("reynolds", True)):
             with self.subTest(field=field):
                 sample = json.loads((EXAMPLES / "e387-neuralfoil-studio.json").read_text())
@@ -317,6 +381,7 @@ class NeuralFoilBridgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 
 class Flow5PolarTests(unittest.TestCase):
     def test_source_layout_fixed_re(self):

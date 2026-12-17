@@ -1,10 +1,20 @@
 """Explore voltage, current and loss on one regulated DC branch."""
+
 import csv
 import io
 
 from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker, Qt
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
-                               QHBoxLayout, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .dc_feeder import Feeder, calculate_feeder, export_rows
 from .model import effective_spec
@@ -68,12 +78,20 @@ class FeederPanel(QWidget):
         self.efficiency = _quantity(0.1, 100, 80, " %")
         self.extra = _quantity(0, 1000, 0, " m")
         self.drop = _quantity(0.1, 49.9, 3, " %")
-        for i, (name, control) in enumerate((
-            ("Circuit", self.mode), ("Conductor area", self.area), ("Installed source", self.source),
-            ("Installed load", self.load), ("Source voltage", self.voltage), ("Regulated rail", self.rail),
-            ("Load demand", self.demand), ("Converter efficiency", self.efficiency),
-            ("Extra one-way routing", self.extra), ("Allowed feeder drop", self.drop),
-        )):
+        for i, (name, control) in enumerate(
+            (
+                ("Circuit", self.mode),
+                ("Conductor area", self.area),
+                ("Installed source", self.source),
+                ("Installed load", self.load),
+                ("Source voltage", self.voltage),
+                ("Regulated rail", self.rail),
+                ("Load demand", self.demand),
+                ("Converter efficiency", self.efficiency),
+                ("Extra one-way routing", self.extra),
+                ("Allowed feeder drop", self.drop),
+            )
+        ):
             _field(grid, i // 2, i % 2, name, control)
         self.route = _note()
         top.addWidget(self.route)
@@ -148,7 +166,9 @@ class FeederPanel(QWidget):
                 self.balance.setText("Connect a source and a load in Configuration.")
                 return
             src_spec = effective_spec(src)
-            source_limit = src_spec.battery_limit_w if src_spec.role == "storage" else src_spec.supply_w
+            source_limit = (
+                src_spec.battery_limit_w if src_spec.role == "storage" else src_spec.supply_w
+            )
             base_length = abs(src.station_m - load.station_m)
             load_w = effective_spec(load).power_w
             reason = f"Station separation |{src.station_m:g} − {load.station_m:g}|"
@@ -158,10 +178,19 @@ class FeederPanel(QWidget):
         with QSignalBlocker(self.demand):
             self.demand.setValue(load_w)
         route = base_length + self.extra.value()
-        self.route.setText(f"{reason} = {base_length:g} m. Each copper conductor runs {route:g} m "
-                           f"including extra routing. Total loop length {2*route:g} m at 20 °C.")
-        self.case = Feeder(self.voltage.value(), self.rail.value(), load_w, self.efficiency.value()/100,
-                           route, self.area.value(), self.drop.value()/100)
+        self.route.setText(
+            f"{reason} = {base_length:g} m. Each copper conductor runs {route:g} m "
+            f"including extra routing. Total loop length {2 * route:g} m at 20 °C."
+        )
+        self.case = Feeder(
+            self.voltage.value(),
+            self.rail.value(),
+            load_w,
+            self.efficiency.value() / 100,
+            route,
+            self.area.value(),
+            self.drop.value() / 100,
+        )
         try:
             r = calculate_feeder(self.case)
         except ValueError as exc:
@@ -170,29 +199,46 @@ class FeederPanel(QWidget):
         self.result = r
         self.export.setEnabled(True)
         self.balance.setText(f"{r.source_w:,.3f} W source  →  {load_w:,.3f} W load")
-        self.currents.setText(f"Source current {r.source_a:.4g} A · Load current {r.load_a:.4g} A\n"
-                              f"Converter input {r.converter_input_v:.4g} V · Regulated output {self.case.rail_v:g} V\n"
-                              f"Wire loss {r.wire_loss_w:.4g} W · Converter loss {r.converter_loss_w:.4g} W")
+        self.currents.setText(
+            f"Source current {r.source_a:.4g} A · Load current {r.load_a:.4g} A\n"
+            f"Converter input {r.converter_input_v:.4g} V · Regulated output {self.case.rail_v:g} V\n"
+            f"Wire loss {r.wire_loss_w:.4g} W · Converter loss {r.converter_loss_w:.4g} W"
+        )
         drop_v = self.case.source_v - r.converter_input_v
         verdict = "within" if self.case.area_mm2 >= r.minimum_area_mm2 else "above"
-        self.sizing.setText(f"Feeder drop {drop_v:.4g} V ({100*drop_v/self.case.source_v:.3g}%), "
-                            f"{verdict} the {self.drop.value():g}% budget. Minimum area for this drop budget "
-                            f"{r.minimum_area_mm2:.4g} mm² per conductor.")
-        notes = ["Steady-state branch calculation. Converter efficiency and regulated voltage are assumptions."]
+        self.sizing.setText(
+            f"Feeder drop {drop_v:.4g} V ({100 * drop_v / self.case.source_v:.3g}%), "
+            f"{verdict} the {self.drop.value():g}% budget. Minimum area for this drop budget "
+            f"{r.minimum_area_mm2:.4g} mm² per conductor."
+        )
+        notes = [
+            "Steady-state branch calculation. Converter efficiency and regulated voltage are assumptions."
+        ]
         if source_limit is not None:
             available = "exceeds" if r.source_w > source_limit else "is within"
-            notes.insert(0, f"Required input power {available} the selected source's {source_limit:g} W rating.")
+            notes.insert(
+                0,
+                f"Required input power {available} the selected source's {source_limit:g} W rating.",
+            )
         self.status.setText(" ".join(notes))
 
     def export_csv(self):
         if self.result is None:
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Export feeder calculation", "dc-feeder.csv", "CSV files (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export feeder calculation", "dc-feeder.csv", "CSV files (*.csv)"
+        )
         if not path:
             return
-        installed = (self.source.currentData(), self.load.currentData()) if self.mode.currentIndex() == 1 else ()
+        installed = (
+            (self.source.currentData(), self.load.currentData())
+            if self.mode.currentIndex() == 1
+            else ()
+        )
         data = io.StringIO(newline="")
-        csv.writer(data).writerows(export_rows(self.case, self.result, self.mode.currentText(), *installed))
+        csv.writer(data).writerows(
+            export_rows(self.case, self.result, self.mode.currentText(), *installed)
+        )
         raw = data.getvalue().encode("utf-8")
         file = QSaveFile(path)
         if not file.open(QIODevice.WriteOnly) or file.write(raw) != len(raw) or not file.commit():

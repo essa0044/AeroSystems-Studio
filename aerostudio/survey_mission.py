@@ -86,15 +86,28 @@ TURN_STEP_S = LINE_TRACKING_STEP_S
 MAX_LINES = 60
 MAX_CELLS = 4_000_000
 EDGE_TOLERANCE_M = 1e-6  # a cell centre this close outside a swath edge still counts as covered
-LEG_COLUMNS = ("leg_number", "kind", "line_number", "direction", "heading_deg", "ground_speed_mps",
-               "ground_distance_m", "time_s", "mean_power_w", "energy_wh", "peak_cross_track_m")
+LEG_COLUMNS = (
+    "leg_number",
+    "kind",
+    "line_number",
+    "direction",
+    "heading_deg",
+    "ground_speed_mps",
+    "ground_distance_m",
+    "time_s",
+    "mean_power_w",
+    "energy_wh",
+    "peak_cross_track_m",
+)
 
 
 @dataclass(frozen=True)
 class MissionCase:
     area_width_m: float = 800.0
     area_length_m: float = 1000.0
-    line_heading_deg: float = 0.0  # true heading of the first line; lines alternate with the reciprocal
+    line_heading_deg: float = (
+        0.0  # true heading of the first line; lines alternate with the reciprocal
+    )
     height_above_ground_m: float = 200.0
     cross_track_fov_deg: float = 60.0
     sidelap_percent: float = 30.0
@@ -174,7 +187,9 @@ class Coverage:
     largest_gap_m2: float
     sidelap_min_percent: float | None  # None with a single line
     sidelap_mean_percent: float | None
-    covered: np.ndarray = field(compare=False, repr=False)  # rows from the start edge, columns from the left
+    covered: np.ndarray = field(
+        compare=False, repr=False
+    )  # rows from the start edge, columns from the left
 
 
 @dataclass(frozen=True)
@@ -182,7 +197,9 @@ class MissionResult:
     plan: MissionPlan
     legs: tuple[MissionLeg, ...]
     paths: tuple[FlownPath, ...]
-    line_tracks: tuple[SurveyTrack, ...]  # each line in its own frame, as survey.py's northbound lane
+    line_tracks: tuple[
+        SurveyTrack, ...
+    ]  # each line in its own frame, as survey.py's northbound lane
     coverage: Coverage
     total_time_s: float
     total_distance_m: float
@@ -198,7 +215,7 @@ def footprint_width_m(height_m, fov_deg):
 
 def turn_radius_m(airspeed_mps, bank_deg):
     """Radius of a coordinated level turn in the air mass, in m."""
-    return airspeed_mps ** 2 / (G_MPS2 * tan(radians(bank_deg)))
+    return airspeed_mps**2 / (G_MPS2 * tan(radians(bank_deg)))
 
 
 def turn_power_w(cruise_power_w, induced_drag_fraction, bank_deg):
@@ -223,14 +240,18 @@ INPUT_RANGES = (  # MissionCase field, label, low, high, unit; the panel's spin 
 def _validate(case):
     if not isinstance(case, MissionCase):
         raise ValueError("Expected a survey mission case.")
-    numbers = [(name, label) for name, label, *_ in INPUT_RANGES] + [("line_heading_deg", "Line heading")]
+    numbers = [(name, label) for name, label, *_ in INPUT_RANGES] + [
+        ("line_heading_deg", "Line heading")
+    ]
     for name, label in numbers:
         value = getattr(case, name)
         if type(value) not in (int, float) or not isfinite(value):
             raise ValueError(f"{label} must be a number.")
     for name, label, low, high, unit in INPUT_RANGES:
         if not low <= getattr(case, name) <= high:
-            raise ValueError(f"{label} must be between {low:,g} and {high:,g}{' ' + unit if unit else ''}.")
+            raise ValueError(
+                f"{label} must be between {low:,g} and {high:,g}{' ' + unit if unit else ''}."
+            )
     if not 0 <= case.line_heading_deg < 360:
         raise ValueError("Line heading must be at least 0 and below 360 degrees true.")
     if case.wind not in WINDS:
@@ -239,7 +260,9 @@ def _validate(case):
         raise ValueError(f"Unknown steering strategy: {case.strategy!r}.")
     peak = WIND_PEAK_EAST_MPS[case.wind]
     if peak >= case.airspeed_mps:
-        raise ValueError(f"The {case.wind.lower()} reaches {peak:g} m/s, which is not below the airspeed.")
+        raise ValueError(
+            f"The {case.wind.lower()} reaches {peak:g} m/s, which is not below the airspeed."
+        )
 
 
 def _cell_m(width_m, length_m, footprint_m):
@@ -254,7 +277,9 @@ def _order(n, k):
     if k == 1:
         return list(range(n)), "lawnmower in order"
     if n >= 3 * k - 1:
-        return [i for start in range(k) for i in range(start, n, k)], f"skip pattern, every {k} lines"
+        return [
+            i for start in range(k) for i in range(start, n, k)
+        ], f"skip pattern, every {k} lines"
     if n >= 2 * k:
         half = (n + 1) // 2
         if n % 2 == 0:
@@ -268,10 +293,17 @@ def _order(n, k):
 def _turn(radius, span, side):
     """Segments of a turn to a line `span` m away on `side` (+1 right, -1 left), radius `radius`."""
     if span >= 2 * radius * (1 - 1e-12):
-        return "U-turn", (("arc", side, side * pi / 2), ("straight", 0, max(0.0, span - 2 * radius)),
-                          ("arc", side, side * pi))
+        return "U-turn", (
+            ("arc", side, side * pi / 2),
+            ("straight", 0, max(0.0, span - 2 * radius)),
+            ("arc", side, side * pi),
+        )
     alpha = acos((span + 2 * radius) / (4 * radius))
-    return "Bulb turn", (("arc", -side, -side * alpha), ("arc", side, side * (pi + alpha)), ("arc", -side, side * pi))
+    return "Bulb turn", (
+        ("arc", -side, -side * alpha),
+        ("arc", side, side * (pi + alpha)),
+        ("arc", -side, side * pi),
+    )
 
 
 def plan_mission(case: MissionCase) -> MissionPlan:
@@ -284,31 +316,61 @@ def plan_mission(case: MissionCase) -> MissionPlan:
     if count > MAX_LINES:
         raise ValueError(
             f"This plan needs {count} lines; the limit is {MAX_LINES}. Fly higher, widen the field of view, "
-            "lower the sidelap or narrow the area.")
+            "lower the sidelap or narrow the area."
+        )
     cell = _cell_m(width, length, footprint)
     if cell > footprint / 10:
         raise ValueError(
             f"The {footprint:.1f} m footprint is too narrow to map coverage over this area: the coverage grid "
             f"would need cells of {cell:.2f} m, more than a tenth of the footprint. Fly higher, widen the field "
-            "of view or use a smaller area.")
+            "of view or use a smaller area."
+        )
     first = (width - (count - 1) * spacing) / 2
     skip = 1 if spacing >= 2 * radius * (1 - 1e-12) else ceil(2 * radius / spacing - 1e-9)
     order, pattern = _order(count, skip)
     lines = tuple(
-        PlannedLine(i + 1, first + i * spacing, outbound=position % 2 == 0,
-                    heading_deg=(case.line_heading_deg + (0.0 if position % 2 == 0 else 180.0)) % 360)
-        for position, i in enumerate(order))
+        PlannedLine(
+            i + 1,
+            first + i * spacing,
+            outbound=position % 2 == 0,
+            heading_deg=(case.line_heading_deg + (0.0 if position % 2 == 0 else 180.0)) % 360,
+        )
+        for position, i in enumerate(order)
+    )
     turns = []
     for a, b in zip(lines, lines[1:]):
-        offset = (b.across_m - a.across_m) * (1 if a.outbound else -1)  # positive: to the right of travel
+        offset = (b.across_m - a.across_m) * (
+            1 if a.outbound else -1
+        )  # positive: to the right of travel
         side = 1 if offset > 0 else -1
         kind, segments = _turn(radius, abs(offset), side)
-        turns.append(PlannedTurn(a.number, b.number, kind, "right" if side > 0 else "left", abs(offset), radius,
-                                 segments))
+        turns.append(
+            PlannedTurn(
+                a.number,
+                b.number,
+                kind,
+                "right" if side > 0 else "left",
+                abs(offset),
+                radius,
+                segments,
+            )
+        )
     margin, run_in = footprint / 2, RUN_IN_S * case.airspeed_mps
-    return MissionPlan(case, footprint, spacing, radius, 1 / cos(radians(case.max_bank_deg)),
-                       turn_power_w(case.cruise_power_w, case.induced_drag_fraction, case.max_bank_deg),
-                       skip, pattern, run_in, margin, length + 2 * (margin + run_in), lines, tuple(turns))
+    return MissionPlan(
+        case,
+        footprint,
+        spacing,
+        radius,
+        1 / cos(radians(case.max_bank_deg)),
+        turn_power_w(case.cruise_power_w, case.induced_drag_fraction, case.max_bank_deg),
+        skip,
+        pattern,
+        run_in,
+        margin,
+        length + 2 * (margin + run_in),
+        lines,
+        tuple(turns),
+    )
 
 
 def _line_frame(plan, line):
@@ -347,17 +409,34 @@ def _fly_line(plan, frame, x, y, t):
     end = plan.line_length_m
 
     def motion(time, cross, ahead, heading):
-        wind_east, wind_north = wind_mps(case.wind, time, east0 + cross * right[0] + ahead * along[0])
+        wind_east, wind_north = wind_mps(
+            case.wind, time, east0 + cross * right[0] + ahead * along[0]
+        )
         wind_x = wind_east * right[0] + wind_north * right[1]
         wind_y = wind_east * along[0] + wind_north * along[1]
-        return (*lane_velocity(case.strategy, case.airspeed_mps, wind_x, wind_y, cross, heading), wind_x, wind_y)
+        return (
+            *lane_velocity(case.strategy, case.airspeed_mps, wind_x, wind_y, cross, heading),
+            wind_x,
+            wind_y,
+        )
 
     samples, headings = [], []
 
     def record(time, cross, ahead, response):
         vx, vy, dd, heading, wind_x, wind_y = motion(time, cross, ahead, response)
-        samples.append(SurveySample(time, cross, ahead, degrees(heading) % 360, wind_x, wind_y, case.airspeed_mps,
-                                    hypot(vx, vy), cross))
+        samples.append(
+            SurveySample(
+                time,
+                cross,
+                ahead,
+                degrees(heading) % 360,
+                wind_x,
+                wind_y,
+                case.airspeed_mps,
+                hypot(vx, vy),
+                cross,
+            )
+        )
         headings.append(heading)
         return vx, vy, dd
 
@@ -369,9 +448,14 @@ def _fly_line(plan, frame, x, y, t):
             nx, ny, nd = _substeps(motion, t, (x, y, d), first)
         else:
             vx, vy, dd = first
-            nvx, nvy, ndd, *_ = motion(t + STEP_S, x + STEP_S * vx, y + STEP_S * vy, d + STEP_S * dd)
-            nx, ny, nd = (x + 0.5 * (vx + nvx) * STEP_S, y + 0.5 * (vy + nvy) * STEP_S,
-                          d + 0.5 * (dd + ndd) * STEP_S)
+            nvx, nvy, ndd, *_ = motion(
+                t + STEP_S, x + STEP_S * vx, y + STEP_S * vy, d + STEP_S * dd
+            )
+            nx, ny, nd = (
+                x + 0.5 * (vx + nvx) * STEP_S,
+                y + 0.5 * (vy + nvy) * STEP_S,
+                d + 0.5 * (dd + ndd) * STEP_S,
+            )
         if ny >= end:
             f = (end - y) / (ny - y)
             record(t + f * STEP_S, x + f * (nx - x), end, d + f * (nd - d))
@@ -412,7 +496,9 @@ def _fly_turn(plan, turn, line_heading, state, t, wind):
                 air_u = side * radius * (sin(heading) - sin(theta0))
             else:
                 heading, air_c, air_u = theta0, speed * tau * sin(theta0), speed * tau * cos(theta0)
-            predicted = wind(t0 + tau, c0 + air_c + drift_c + dt * w[0], u0 + air_u + drift_u + dt * w[1])
+            predicted = wind(
+                t0 + tau, c0 + air_c + drift_c + dt * w[0], u0 + air_u + drift_u + dt * w[1]
+            )
             drift_c += 0.5 * dt * (w[0] + predicted[0])
             drift_u += 0.5 * dt * (w[1] + predicted[1])
             c, u = c0 + air_c + drift_c, u0 + air_u + drift_u
@@ -425,7 +511,9 @@ def _fly_turn(plan, turn, line_heading, state, t, wind):
             arc_s += duration
         else:
             straight_s += duration
-    distance = fsum(0.5 * (a + b) * (tb - ta) for a, b, ta, tb in zip(speeds, speeds[1:], times, times[1:]))
+    distance = fsum(
+        0.5 * (a + b) * (tb - ta) for a, b, ta, tb in zip(speeds, speeds[1:], times, times[1:])
+    )
     return (c, u, theta), t, tuple(points), arc_s, straight_s, distance
 
 
@@ -444,8 +532,10 @@ def _captured(plan, samples, headings, frame, line):
     along = start + sign * ahead
     half = plan.footprint_m / 2
     right_c, right_u = half * np.cos(heading), -half * np.sin(heading)
-    polygon = (np.concatenate((across - right_c, (across + right_c)[::-1])),
-               np.concatenate((along - right_u, (along + right_u)[::-1])))
+    polygon = (
+        np.concatenate((across - right_c, (across + right_c)[::-1])),
+        np.concatenate((along - right_u, (along + right_u)[::-1])),
+    )
     return tuple(zip(across.tolist(), along.tolist())), polygon
 
 
@@ -453,7 +543,9 @@ def _crossings(polygon, rows_m):
     """Rows of cell centres a closed polygon crosses, and where across: half-open in the along direction."""
     pc, pu = polygon
     rows, places = [], []
-    for a_c, a_u, b_c, b_u in zip(pc.tolist(), pu.tolist(), np.roll(pc, -1).tolist(), np.roll(pu, -1).tolist()):
+    for a_c, a_u, b_c, b_u in zip(
+        pc.tolist(), pu.tolist(), np.roll(pc, -1).tolist(), np.roll(pu, -1).tolist()
+    ):
         if a_u == b_u:
             continue
         j0, j1 = np.searchsorted(rows_m, (min(a_u, b_u), max(a_u, b_u)))
@@ -515,10 +607,13 @@ def _coverage(plan, swaths):
         if not len(rows):
             continue
         rank = np.arange(len(rows)) - np.maximum.accumulate(
-            np.where(np.r_[True, rows[1:] != rows[:-1]], np.arange(len(rows)), 0))
+            np.where(np.r_[True, rows[1:] != rows[:-1]], np.arange(len(rows)), 0)
+        )
         starts = np.flatnonzero((rank % 2 == 0)[:-1] & (rows[1:] == rows[:-1]))
         lo = np.clip(np.ceil((places[starts] - EDGE_TOLERANCE_M) / cw - 0.5), 0, nx).astype(int)
-        hi = np.clip(np.floor((places[starts + 1] + EDGE_TOLERANCE_M) / cw - 0.5) + 1, 0, nx).astype(int)
+        hi = np.clip(
+            np.floor((places[starts + 1] + EDGE_TOLERANCE_M) / cw - 0.5) + 1, 0, nx
+        ).astype(int)
         keep = hi > lo
         np.add.at(count, (rows[starts][keep], lo[keep]), 1)
         np.add.at(count, (rows[starts][keep], hi[keep]), -1)
@@ -530,17 +625,25 @@ def _coverage(plan, swaths):
         edges[number] = (left, right)
     covered = np.cumsum(count[:, :nx], axis=1) > 0
     overlaps = []
-    numbers = sorted(edges, key=lambda n: next(line.across_m for line in plan.lines if line.number == n))
+    numbers = sorted(
+        edges, key=lambda n: next(line.across_m for line in plan.lines if line.number == n)
+    )
     for a, b in zip(numbers, numbers[1:]):
         right, left = edges[a][1], edges[b][0]
         both = np.isfinite(right) & np.isfinite(left)
         overlaps.append(100 * (right[both] - left[both]) / plan.footprint_m)
     sidelap = np.concatenate(overlaps) if overlaps else np.zeros(0)
     gaps = int(covered.size - np.count_nonzero(covered))
-    return Coverage(cw, ch, 100 * (covered.size - gaps) / covered.size, gaps * cw * ch,
-                    _largest_group(~covered) * cw * ch if gaps else 0.0,
-                    float(sidelap.min()) if len(sidelap) else None,
-                    float(sidelap.mean()) if len(sidelap) else None, covered)
+    return Coverage(
+        cw,
+        ch,
+        100 * (covered.size - gaps) / covered.size,
+        gaps * cw * ch,
+        _largest_group(~covered) * cw * ch if gaps else 0.0,
+        float(sidelap.min()) if len(sidelap) else None,
+        float(sidelap.mean()) if len(sidelap) else None,
+        covered,
+    )
 
 
 def fly_mission(case: MissionCase) -> MissionResult:
@@ -551,7 +654,9 @@ def fly_mission(case: MissionCase) -> MissionResult:
     half_width, half_length = case.area_width_m / 2, case.area_length_m / 2
 
     def wind(time, across, along):
-        east, north = wind_mps(case.wind, time, (across - half_width) * ce + (along - half_length) * se)
+        east, north = wind_mps(
+            case.wind, time, (across - half_width) * ce + (along - half_length) * se
+        )
         return east * ce - north * se, east * se + north * ce
 
     legs, paths, tracks, swaths = [], [], [], []
@@ -566,9 +671,21 @@ def fly_mission(case: MissionCase) -> MissionResult:
         lane = lane_metrics(track, plan.footprint_m / 2)
         duration = samples[-1].time_s - samples[0].time_s
         tracks.append(track)
-        legs.append(MissionLeg(len(legs) + 1, "Line", line.number, f"{round(line.heading_deg) % 360:03d}°",
-                               line.heading_deg, lane.mean_ground_speed_mps, lane.mean_ground_speed_mps * duration,
-                               duration, case.cruise_power_w, case.cruise_power_w * duration / 3600, lane.peak_abs_m))
+        legs.append(
+            MissionLeg(
+                len(legs) + 1,
+                "Line",
+                line.number,
+                f"{round(line.heading_deg) % 360:03d}°",
+                line.heading_deg,
+                lane.mean_ground_speed_mps,
+                lane.mean_ground_speed_mps * duration,
+                duration,
+                case.cruise_power_w,
+                case.cruise_power_w * duration / 3600,
+                lane.peak_abs_m,
+            )
+        )
         points = tuple((line.across_m + sign * s.east_m, start + sign * s.north_m) for s in samples)
         captured, polygon = _captured(plan, samples, headings, frame, line)
         if polygon is not None:
@@ -579,20 +696,42 @@ def fly_mission(case: MissionCase) -> MissionResult:
             turn = plan.turns[index]
             line_heading = 0.0 if line.outbound else pi
             state, end, turn_points, arc_s, straight_s, distance = _fly_turn(
-                plan, turn, line_heading, (*points[-1], line_heading + headings[-1]), t, wind)
+                plan, turn, line_heading, (*points[-1], line_heading + headings[-1]), t, wind
+            )
             energy = (plan.turn_power_w * arc_s + case.cruise_power_w * straight_s) / 3600
             duration = end - t
             following = plan.lines[index + 1]
-            legs.append(MissionLeg(len(legs) + 1, "Turn", turn.to_line, f"{turn.kind} {turn.side}",
-                                   following.heading_deg, distance / duration if duration else 0.0, distance, duration,
-                                   energy * 3600 / duration if duration else plan.turn_power_w, energy, None))
+            legs.append(
+                MissionLeg(
+                    len(legs) + 1,
+                    "Turn",
+                    turn.to_line,
+                    f"{turn.kind} {turn.side}",
+                    following.heading_deg,
+                    distance / duration if duration else 0.0,
+                    distance,
+                    duration,
+                    energy * 3600 / duration if duration else plan.turn_power_w,
+                    energy,
+                    None,
+                )
+            )
             paths.append(FlownPath("Turn", turn.to_line, turn_points))
             t = end
     line_energy = fsum(leg.energy_wh for leg in legs if leg.kind == "Line")
     turn_energy = fsum(leg.energy_wh for leg in legs if leg.kind == "Turn")
-    return MissionResult(plan, tuple(legs), tuple(paths), tuple(tracks), _coverage(plan, swaths),
-                         fsum(leg.time_s for leg in legs), fsum(leg.ground_distance_m for leg in legs),
-                         fsum(leg.energy_wh for leg in legs), line_energy, turn_energy)
+    return MissionResult(
+        plan,
+        tuple(legs),
+        tuple(paths),
+        tuple(tracks),
+        _coverage(plan, swaths),
+        fsum(leg.time_s for leg in legs),
+        fsum(leg.ground_distance_m for leg in legs),
+        fsum(leg.energy_wh for leg in legs),
+        line_energy,
+        turn_energy,
+    )
 
 
 def legs_csv(legs) -> str:
@@ -601,7 +740,12 @@ def legs_csv(legs) -> str:
     writer = csv.writer(text)
     writer.writerow(LEG_COLUMNS)
     for leg in legs:
-        writer.writerow(["" if value is None else value for value in (getattr(leg, f.name) for f in fields(leg))])
+        writer.writerow(
+            [
+                "" if value is None else value
+                for value in (getattr(leg, f.name) for f in fields(leg))
+            ]
+        )
     return text.getvalue()
 
 
@@ -613,17 +757,30 @@ def read_legs_csv(text) -> tuple[MissionLeg, ...]:
     legs = []
     for row in rows[1:]:
         if len(row) != len(LEG_COLUMNS):
-            raise ValueError("A row of the survey mission legs file has the wrong number of columns.")
+            raise ValueError(
+                "A row of the survey mission legs file has the wrong number of columns."
+            )
         number, kind, line, direction, *values, peak = row
-        legs.append(MissionLeg(int(number), kind, int(line), direction, *map(float, values),
-                               float(peak) if peak else None))
+        legs.append(
+            MissionLeg(
+                int(number),
+                kind,
+                int(line),
+                direction,
+                *map(float, values),
+                float(peak) if peak else None,
+            )
+        )
     return tuple(legs)
 
 
 # Survey scenario files (survey_panel's Save survey scenario…) keep the mission inputs as `mission`.
 MISSION_CHOICES = {"wind": WINDS, "strategy": STRATEGIES}
 MISSION_LABELS = {name: label for name, label, *_ in INPUT_RANGES} | {
-    "line_heading_deg": "Line heading", "wind": "Wind field", "strategy": "Steering on lines"}
+    "line_heading_deg": "Line heading",
+    "wind": "Wind field",
+    "strategy": "Steering on lines",
+}
 
 
 def mission_settings(case: MissionCase) -> dict:
@@ -646,18 +803,28 @@ def mission_case_from_settings(settings) -> MissionCase:
         value = settings[name]
         if name in MISSION_CHOICES:
             if not isinstance(value, str) or value not in MISSION_CHOICES[name]:
-                raise ValueError(f"{where} must be one of {', '.join(MISSION_CHOICES[name])}; it is {value!r}.")
+                raise ValueError(
+                    f"{where} must be one of {', '.join(MISSION_CHOICES[name])}; it is {value!r}."
+                )
         elif type(value) not in (int, float) or not isfinite(value):
             raise ValueError(f"{where} must be a number; it is {value!r}.")
     for name, label, low, high, unit in INPUT_RANGES:
         if not low <= settings[name] <= high:
-            raise ValueError(f"Survey mission input mission.{name} ({label}) must be between {low:,g} and "
-                             f"{high:,g}{' ' + unit if unit else ''}; it is {settings[name]!r}.")
+            raise ValueError(
+                f"Survey mission input mission.{name} ({label}) must be between {low:,g} and "
+                f"{high:,g}{' ' + unit if unit else ''}; it is {settings[name]!r}."
+            )
     if not 0 <= settings["line_heading_deg"] < 360:
-        raise ValueError("Survey mission input mission.line_heading_deg (Line heading) must be at least 0 and "
-                         f"below 360 degrees true; it is {settings['line_heading_deg']!r}.")
-    return MissionCase(**{name: settings[name] if name in MISSION_CHOICES else float(settings[name])
-                          for name in names})
+        raise ValueError(
+            "Survey mission input mission.line_heading_deg (Line heading) must be at least 0 and "
+            f"below 360 degrees true; it is {settings['line_heading_deg']!r}."
+        )
+    return MissionCase(
+        **{
+            name: settings[name] if name in MISSION_CHOICES else float(settings[name])
+            for name in names
+        }
+    )
 
 
 def check_anchor(anchor, where="The anchor"):
@@ -666,7 +833,9 @@ def check_anchor(anchor, where="The anchor"):
         raise ValueError(f"{where} must be a latitude and a longitude.")
     for value, name, limit in ((anchor[0], "latitude", 90), (anchor[1], "longitude", 180)):
         if type(value) not in (int, float) or not isfinite(value) or abs(value) > limit:
-            raise ValueError(f"{where}'s {name} must be a number from -{limit} to {limit} degrees; it is {value!r}.")
+            raise ValueError(
+                f"{where}'s {name} must be a number from -{limit} to {limit} degrees; it is {value!r}."
+            )
     return float(anchor[0]), float(anchor[1])
 
 
@@ -676,29 +845,51 @@ def anchor_from_settings(settings):
         return None
     keys = {"latitude_deg", "longitude_deg"}
     if not isinstance(settings, dict) or set(settings) != keys:
-        raise ValueError("The survey mission anchor (mission_anchor) must hold latitude_deg and longitude_deg, "
-                         "or be null.")
-    return check_anchor((settings["latitude_deg"], settings["longitude_deg"]),
-                        "The survey mission anchor (mission_anchor)")
+        raise ValueError(
+            "The survey mission anchor (mission_anchor) must hold latitude_deg and longitude_deg, "
+            "or be null."
+        )
+    return check_anchor(
+        (settings["latitude_deg"], settings["longitude_deg"]),
+        "The survey mission anchor (mission_anchor)",
+    )
 
 
 # Flight-log comparison: measured position fixes beside the plan and the simulated flight (module docstring).
 LOG_MIN_FIXES = 10  # fixes on the planned lines needed to assess a log
-LOG_DROPOUT_FACTOR = 3.0  # an interval over 3 x the median between fixes is a dropout: no swath across it
-LOG_STRAIGHT_DEG = 45.0  # a course within this of the line axis is straight; a run matches lines flown its way
-LOG_EDGE_TOLERANCE_M = 0.1  # this close past a line's run-in start or run-out end still counts: see _within_line
+LOG_DROPOUT_FACTOR = (
+    3.0  # an interval over 3 x the median between fixes is a dropout: no swath across it
+)
+LOG_STRAIGHT_DEG = (
+    45.0  # a course within this of the line axis is straight; a run matches lines flown its way
+)
+LOG_EDGE_TOLERANCE_M = (
+    0.1  # this close past a line's run-in start or run-out end still counts: see _within_line
+)
 LOG_COLUMNS = (
-    "line_number", "logged_fixes_count",
-    "excluded_turn_count", "excluded_outside_count", "excluded_unmatched_count",
-    "simulated_max_cross_track_m", "logged_max_cross_track_m",
-    "simulated_rms_cross_track_m", "logged_rms_cross_track_m",
-    "simulated_mean_cross_track_m", "logged_mean_cross_track_m",
-    "simulated_time_on_line_s", "logged_time_on_line_s",
-    "simulated_coverage_percent", "logged_coverage_percent",
-    "simulated_gap_area_m2", "logged_gap_area_m2",
-    "simulated_largest_gap_m2", "logged_largest_gap_m2",
-    "simulated_sidelap_min_percent", "logged_sidelap_min_percent",
-    "simulated_sidelap_mean_percent", "logged_sidelap_mean_percent",
+    "line_number",
+    "logged_fixes_count",
+    "excluded_turn_count",
+    "excluded_outside_count",
+    "excluded_unmatched_count",
+    "simulated_max_cross_track_m",
+    "logged_max_cross_track_m",
+    "simulated_rms_cross_track_m",
+    "logged_rms_cross_track_m",
+    "simulated_mean_cross_track_m",
+    "logged_mean_cross_track_m",
+    "simulated_time_on_line_s",
+    "logged_time_on_line_s",
+    "simulated_coverage_percent",
+    "logged_coverage_percent",
+    "simulated_gap_area_m2",
+    "logged_gap_area_m2",
+    "simulated_largest_gap_m2",
+    "logged_largest_gap_m2",
+    "simulated_sidelap_min_percent",
+    "logged_sidelap_min_percent",
+    "simulated_sidelap_mean_percent",
+    "logged_sidelap_mean_percent",
 )
 
 
@@ -714,9 +905,15 @@ class LineComparison:
     logged_mean_m: float | None
     simulated_time_s: float
     logged_time_s: float
-    excluded_turn: int = 0  # fixes left out: in the turn that leads to the line (after the last line: to it)
-    excluded_outside: int = 0  # fixes left out: in the line's runs, but before its run-in start or past its run-out end
-    excluded_unmatched: int | None = None  # fixes left out: in runs that match no line; for every line pooled only
+    excluded_turn: int = (
+        0  # fixes left out: in the turn that leads to the line (after the last line: to it)
+    )
+    excluded_outside: int = (
+        0  # fixes left out: in the line's runs, but before its run-in start or past its run-out end
+    )
+    excluded_unmatched: int | None = (
+        None  # fixes left out: in runs that match no line; for every line pooled only
+    )
 
 
 @dataclass(frozen=True)
@@ -740,14 +937,20 @@ def log_positions(dataset):
     name = dataset.source_name
     signals = {signal.name: signal for signal in dataset.signals}
     if "east_m" not in signals or "north_m" not in signals:
-        raise ValueError(f"{name} has no position signals (east_m and north_m), so it cannot be compared with "
-                         "the plan. Use a GPS track, such as a GPX file.")
+        raise ValueError(
+            f"{name} has no position signals (east_m and north_m), so it cannot be compared with "
+            "the plan. Use a GPS track, such as a GPX file."
+        )
     metadata = dict(dataset.metadata)
     try:
-        origin = check_anchor((float(metadata["origin_latitude_deg"]), float(metadata["origin_longitude_deg"])))
+        origin = check_anchor(
+            (float(metadata["origin_latitude_deg"]), float(metadata["origin_longitude_deg"]))
+        )
     except (KeyError, TypeError, ValueError):
-        raise ValueError(f"{name} gives positions but not the latitude and longitude of their origin, so they "
-                         "cannot be placed on the plan.") from None
+        raise ValueError(
+            f"{name} gives positions but not the latitude and longitude of their origin, so they "
+            "cannot be placed on the plan."
+        ) from None
     east, north = signals["east_m"], signals["north_m"]
     times, e = np.array(east.times_s, float), np.array(east.values, float)
     if tuple(north.times_s) == tuple(east.times_s):
@@ -774,12 +977,25 @@ def _rms(values):
     return float(np.sqrt(np.mean(np.square(values)))) if len(values) else None
 
 
-def _line_comparison(number, simulated, logged, simulated_time, logged_time, turn, outside, unmatched=None):
+def _line_comparison(
+    number, simulated, logged, simulated_time, logged_time, turn, outside, unmatched=None
+):
     simulated = np.asarray(simulated, float)
-    return LineComparison(number, len(logged), float(np.abs(simulated).max()),
-                          float(np.abs(logged).max()) if len(logged) else None, _rms(simulated), _rms(logged),
-                          float(simulated.mean()), float(np.mean(logged)) if len(logged) else None,
-                          float(simulated_time), float(logged_time), int(turn), int(outside), unmatched)
+    return LineComparison(
+        number,
+        len(logged),
+        float(np.abs(simulated).max()),
+        float(np.abs(logged).max()) if len(logged) else None,
+        _rms(simulated),
+        _rms(logged),
+        float(simulated.mean()),
+        float(np.mean(logged)) if len(logged) else None,
+        float(simulated_time),
+        float(logged_time),
+        int(turn),
+        int(outside),
+        unmatched,
+    )
 
 
 def _within_line(plan, along):
@@ -808,7 +1024,9 @@ def _straight_runs(across, along, dropout):
     before = np.where(piece[before] == piece, before, index)
     after = np.where(piece[after] == piece, after, index)
     dc, du = across[after] - across[before], along[after] - along[before]
-    way = np.sign(du).astype(int)  # 0 for a fix with no course: alone between dropouts, or standing still
+    way = np.sign(du).astype(
+        int
+    )  # 0 for a fix with no course: alone between dropouts, or standing still
     straight = (way != 0) & (np.abs(du) >= cos(radians(LOG_STRAIGHT_DEG)) * np.hypot(dc, du))
     key = np.where(way != 0, 2 * piece + (way > 0), -1)
     bounds = [0, *(np.flatnonzero(np.diff(key)) + 1).tolist(), count]
@@ -827,8 +1045,14 @@ def _log_swaths(plan, across, along, line_of, sweep):
     vc, vu = np.diff(across), np.diff(along)
     length = np.hypot(vc, vu)
     sweep = sweep & (length > 0)
-    uc, uu = np.where(sweep, vc / np.where(sweep, length, 1), 0), np.where(sweep, vu / np.where(sweep, length, 1), 0)
-    dc, du = np.zeros(len(across)), np.zeros(len(across))  # each fix's direction: its swept segments' mean
+    uc, uu = (
+        np.where(sweep, vc / np.where(sweep, length, 1), 0),
+        np.where(sweep, vu / np.where(sweep, length, 1), 0),
+    )
+    dc, du = (
+        np.zeros(len(across)),
+        np.zeros(len(across)),
+    )  # each fix's direction: its swept segments' mean
     for target, unit in ((dc, uc), (du, uu)):
         target[:-1] += unit
         target[1:] += unit
@@ -849,11 +1073,19 @@ def _log_swaths(plan, across, along, line_of, sweep):
             au = (1 - s) * du[k] + s * du[k + 1]
             norm = hypot(ac, au)
             ac, au = (ac / norm, au / norm) if norm > 1e-9 else (uc[k], uu[k])
-            ends.append((c, u, half * au, -half * ac))  # the right of the direction (ac, au) is (au, -ac)
+            ends.append(
+                (c, u, half * au, -half * ac)
+            )  # the right of the direction (ac, au) is (au, -ac)
         (c0, w0, r0c, r0u), (c1, w1, r1c, r1u) = ends
-        swaths.append((plan.lines[line_of[k]].number,
-                       (np.array([c0 - r0c, c1 - r1c, c1 + r1c, c0 + r0c]),
-                        np.array([w0 - r0u, w1 - r1u, w1 + r1u, w0 + r0u]))))
+        swaths.append(
+            (
+                plan.lines[line_of[k]].number,
+                (
+                    np.array([c0 - r0c, c1 - r1c, c1 + r1c, c0 + r0c]),
+                    np.array([w0 - r0u, w1 - r1u, w1 + r1u, w0 + r0u]),
+                ),
+            )
+        )
     return swaths
 
 
@@ -873,11 +1105,16 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
     anchor = origin if anchor is None else check_anchor(anchor)
     across, along = plan_frame(case, anchor, origin, east, north)
     width, length = case.area_width_m, case.area_length_m
-    away = np.hypot(np.maximum(np.maximum(-across, across - width), 0), np.maximum(np.maximum(-along, along - length), 0))
+    away = np.hypot(
+        np.maximum(np.maximum(-across, across - width), 0),
+        np.maximum(np.maximum(-along, along - length), 0),
+    )
     if away.min() > 0:
-        raise ValueError(f"{name} lies entirely outside the survey area: with the anchor at {anchor[0]:.7f}°, "
-                         f"{anchor[1]:.7f}°, its nearest fix is {away.min():,.0f} m from the area. Check the anchor "
-                         "(the area's start-left corner) and the line heading.")
+        raise ValueError(
+            f"{name} lies entirely outside the survey area: with the anchor at {anchor[0]:.7f}°, "
+            f"{anchor[1]:.7f}°, its nearest fix is {away.min():,.0f} m from the area. Check the anchor "
+            "(the area's start-left corner) and the line heading."
+        )
     dt = np.diff(times)
     positive = dt[dt > 0]
     dropout = dt > LOG_DROPOUT_FACTOR * (float(np.median(positive)) if len(positive) else 0.0)
@@ -898,13 +1135,17 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
     line_of = np.where(inside, owner, -1)
     count = int((line_of >= 0).sum())
     if count < LOG_MIN_FIXES:
-        raise ValueError(f"{name} is too short to assess: {count} of its {len(times)} fixes lie on the planned "
-                         "lines (on a straight run flown the line's way, between its run-in start and run-out end), "
-                         f"and Studio needs at least {LOG_MIN_FIXES}.")
+        raise ValueError(
+            f"{name} is too short to assess: {count} of its {len(times)} fixes lie on the planned "
+            "lines (on a straight run flown the line's way, between its run-in start and run-out end), "
+            f"and Studio needs at least {LOG_MIN_FIXES}."
+        )
     # A turn's fixes count against the line it leads to, as in the legs; fixes after the last line, against it.
     later = np.where(owner >= 0, np.arange(len(times)), len(times))
     later = np.minimum.accumulate(later[::-1])[::-1]
-    turn_line = np.where(later < len(times), owner[np.minimum(later, len(times) - 1)], owner[owner >= 0][-1])
+    turn_line = np.where(
+        later < len(times), owner[np.minimum(later, len(times) - 1)], owner[owner >= 0][-1]
+    )
     turns = np.bincount(turn_line[~in_run], minlength=len(plan.lines))
     outside = np.bincount(owner[(owner >= 0) & ~inside], minlength=len(plan.lines))
     on = np.maximum(line_of, 0)
@@ -914,24 +1155,53 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
     for index, line in enumerate(plan.lines):
         samples = result.line_tracks[index].samples
         sign, start = _line_frame(plan, line)[:2]
-        kept = _within_line(plan, [start + sign * s.north_m for s in samples])  # the logged fixes' window
+        kept = _within_line(
+            plan, [start + sign * s.north_m for s in samples]
+        )  # the logged fixes' window
         simulated = np.array([s.cross_track_m for s in samples])[kept]
         logged = signed[line_of == index]
         simulated_all.append(simulated)
         logged_all.append(logged)
-        lines.append(_line_comparison(
-            line.number, simulated, logged, fsum(np.diff([s.time_s for s in samples])[kept[:-1] & kept[1:]]),
-            fsum(dt[stay & (line_of[:-1] == index)]), turns[index], outside[index]))
+        lines.append(
+            _line_comparison(
+                line.number,
+                simulated,
+                logged,
+                fsum(np.diff([s.time_s for s in samples])[kept[:-1] & kept[1:]]),
+                fsum(dt[stay & (line_of[:-1] == index)]),
+                turns[index],
+                outside[index],
+            )
+        )
     lines.sort(key=lambda item: item.line_number)
-    total = _line_comparison(0, np.concatenate(simulated_all), np.concatenate(logged_all),
-                             fsum(item.simulated_time_s for item in lines), fsum(item.logged_time_s for item in lines),
-                             turns.sum(), outside.sum(), unmatched)
+    total = _line_comparison(
+        0,
+        np.concatenate(simulated_all),
+        np.concatenate(logged_all),
+        fsum(item.simulated_time_s for item in lines),
+        fsum(item.logged_time_s for item in lines),
+        turns.sum(),
+        outside.sum(),
+        unmatched,
+    )
     coverage = _coverage(plan, _log_swaths(plan, across, along, line_of, stay & ~dropout))
     points = list(zip(across.tolist(), along.tolist()))
     cuts = [0, *(np.flatnonzero(dropout) + 1).tolist(), len(points)]
     pieces = tuple(tuple(points[a:b]) for a, b in zip(cuts, cuts[1:]) if b - a >= 2)
-    return LogComparison(name, dataset.source_sha256, anchor, origin, len(times), count, int(dropout.sum()),
-                         tuple(lines), total, coverage, result.coverage, pieces)
+    return LogComparison(
+        name,
+        dataset.source_sha256,
+        anchor,
+        origin,
+        len(times),
+        count,
+        int(dropout.sum()),
+        tuple(lines),
+        total,
+        coverage,
+        result.coverage,
+        pieces,
+    )
 
 
 def log_comparison_csv(comparison: LogComparison) -> str:
@@ -940,14 +1210,27 @@ def log_comparison_csv(comparison: LogComparison) -> str:
     writer = csv.writer(text)
     writer.writerow(LOG_COLUMNS)
     for item in (*comparison.lines, comparison.total):
-        row = ["all" if item.line_number == 0 else item.line_number, item.logged_fixes, item.excluded_turn,
-               item.excluded_outside, item.excluded_unmatched]
+        row = [
+            "all" if item.line_number == 0 else item.line_number,
+            item.logged_fixes,
+            item.excluded_turn,
+            item.excluded_outside,
+            item.excluded_unmatched,
+        ]
         for name in ("max", "rms", "mean"):
             row += [getattr(item, f"simulated_{name}_m"), getattr(item, f"logged_{name}_m")]
         row += [item.simulated_time_s, item.logged_time_s]
-        for name in ("coverage_percent", "gap_area_m2", "largest_gap_m2", "sidelap_min_percent",
-                     "sidelap_mean_percent"):
-            row += ([getattr(comparison.simulated, name), getattr(comparison.coverage, name)]
-                    if item.line_number == 0 else [None, None])
+        for name in (
+            "coverage_percent",
+            "gap_area_m2",
+            "largest_gap_m2",
+            "sidelap_min_percent",
+            "sidelap_mean_percent",
+        ):
+            row += (
+                [getattr(comparison.simulated, name), getattr(comparison.coverage, name)]
+                if item.line_number == 0
+                else [None, None]
+            )
         writer.writerow(["" if value is None else value for value in row])
     return text.getvalue()

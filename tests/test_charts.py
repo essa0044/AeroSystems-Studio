@@ -1,4 +1,5 @@
 """Shared chart axes: round ticks, their labels, the plot layout and the chart colours (review finding SHELL-09)."""
+
 import math
 import os
 import re
@@ -11,7 +12,16 @@ from PySide6.QtCore import QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
-from aerostudio import aero_lab, charts, experiments, flight_panel, model, studies, theme, uncertainty
+from aerostudio import (
+    aero_lab,
+    charts,
+    experiments,
+    flight_panel,
+    model,
+    studies,
+    theme,
+    uncertainty,
+)
 from aerostudio.aero_lab_panel import PolarPlot
 from aerostudio.charts import Axis, nice_ticks, padded, tick_labels
 from aerostudio.flight import FlightCase, run_flight
@@ -32,8 +42,13 @@ def _luminance(color):
     def channel(value):
         value /= 255
         return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
     color = QColor(color)
-    return 0.2126 * channel(color.red()) + 0.7152 * channel(color.green()) + 0.0722 * channel(color.blue())
+    return (
+        0.2126 * channel(color.red())
+        + 0.7152 * channel(color.green())
+        + 0.0722 * channel(color.blue())
+    )
 
 
 def _contrast(a, b):
@@ -60,7 +75,9 @@ class NiceTickTests(unittest.TestCase):
         self.assertEqual(nice_ticks(3.5, 3.5), [3.5])
         self.assertEqual(nice_ticks(-2.0, -2.0), [-2.0])
         self.assertEqual(nice_ticks(0, 0), [0])
-        self.assertEqual(nice_ticks(1e6, 1e6 * (1 + 1e-15)), [1e6])  # narrower than the float resolution
+        self.assertEqual(
+            nice_ticks(1e6, 1e6 * (1 + 1e-15)), [1e6]
+        )  # narrower than the float resolution
 
     def test_negative_only_ranges(self):
         self.assertEqual(nice_ticks(-7.3, -2.1, 6), [-7, -6, -5, -4, -3])
@@ -78,12 +95,24 @@ class NiceTickTests(unittest.TestCase):
         self.assertEqual(nice_ticks(2.5e-6, 7.5e-6, 6), [3e-6, 4e-6, 5e-6, 6e-6, 7e-6])
         self.assertEqual(nice_ticks(0, 3.2e6, 6), [0, 1e6, 2e6, 3e6])
         self.assertEqual(nice_ticks(-4.4e6, -1.1e6, 5), [-4e6, -3e6, -2e6])
-        self.assertEqual(tick_labels(nice_ticks(0, 3e-6, 6)), ["0.000000", "0.000001", "0.000002", "0.000003"])
-        self.assertEqual(tick_labels(nice_ticks(0, 3.2e6, 6)), ["0", "1,000,000", "2,000,000", "3,000,000"])
+        self.assertEqual(
+            tick_labels(nice_ticks(0, 3e-6, 6)), ["0.000000", "0.000001", "0.000002", "0.000003"]
+        )
+        self.assertEqual(
+            tick_labels(nice_ticks(0, 3.2e6, 6)), ["0", "1,000,000", "2,000,000", "3,000,000"]
+        )
 
     def test_input_that_is_not_finite_gives_no_ticks(self):
-        for lo, hi in ((NAN, 1), (0, NAN), (NAN, NAN), (0, INF), (-INF, 0), (-INF, INF), (INF, INF),
-                       (-1.7e308, 1.7e308)):
+        for lo, hi in (
+            (NAN, 1),
+            (0, NAN),
+            (NAN, NAN),
+            (0, INF),
+            (-INF, 0),
+            (-INF, INF),
+            (INF, INF),
+            (-1.7e308, 1.7e308),
+        ):
             with self.subTest(lo=lo, hi=hi):
                 self.assertEqual(nice_ticks(lo, hi), [])
                 self.assertEqual(tick_labels(nice_ticks(lo, hi)), [])
@@ -92,9 +121,26 @@ class NiceTickTests(unittest.TestCase):
         self.assertEqual(nice_ticks(10.3, -4, 8), nice_ticks(-4, 10.3, 8))
 
     def test_every_tick_lies_within_or_on_the_padded_range(self):
-        data = [(0, 45), (0, 100), (18.8, 36.7), (-950, 100), (3742, 4009), (0.0076, 0.0335), (-0.14, 1.32),
-                (-7.3, -2.1), (-3.2, 7.9), (0, 3e-6), (2.5e-6, 7.5e-6), (0, 3.2e6), (-4.4e6, -1.1e6),
-                (1e6, 1e6 + 1e-3), (0.1 + 0.2, 0.7), (-1e-9, 1e-9), (123456.789, 123457.001), (0, 1440)]
+        data = [
+            (0, 45),
+            (0, 100),
+            (18.8, 36.7),
+            (-950, 100),
+            (3742, 4009),
+            (0.0076, 0.0335),
+            (-0.14, 1.32),
+            (-7.3, -2.1),
+            (-3.2, 7.9),
+            (0, 3e-6),
+            (2.5e-6, 7.5e-6),
+            (0, 3.2e6),
+            (-4.4e6, -1.1e6),
+            (1e6, 1e6 + 1e-3),
+            (0.1 + 0.2, 0.7),
+            (-1e-9, 1e-9),
+            (123456.789, 123457.001),
+            (0, 1440),
+        ]
         for a, b in data:
             for fraction in (0, 0.07, 0.15):
                 lo, hi = padded(a, b, fraction)
@@ -110,8 +156,15 @@ class NiceTickTests(unittest.TestCase):
                             self.assertLessEqual(tick, hi + tolerance)
                         if len(ticks) > 1:
                             step = (ticks[-1] - ticks[0]) / (len(ticks) - 1)
-                            self.assertTrue(any(math.isclose(step, m * 10.0 ** round(math.log10(step / m)),
-                                                             rel_tol=1e-6) for m in (1, 2, 5)), step)
+                            self.assertTrue(
+                                any(
+                                    math.isclose(
+                                        step, m * 10.0 ** round(math.log10(step / m)), rel_tol=1e-6
+                                    )
+                                    for m in (1, 2, 5)
+                                ),
+                                step,
+                            )
                             for left, right in zip(ticks, ticks[1:]):
                                 self.assertAlmostEqual(right - left, step, delta=tolerance)
 
@@ -121,10 +174,15 @@ class TickLabelTests(unittest.TestCase):
         self.assertEqual(tick_labels(nice_ticks(0, 1.79, 5)), ["0.0", "0.5", "1.0", "1.5"])
         self.assertEqual(tick_labels(nice_ticks(0, 100, 6)), ["0", "20", "40", "60", "80", "100"])
         self.assertEqual(tick_labels(nice_ticks(0, 0.0359, 7)), ["0.00", "0.01", "0.02", "0.03"])
-        self.assertEqual(tick_labels(nice_ticks(2.65, 3.65, 6)), ["2.8", "3.0", "3.2", "3.4", "3.6"])
+        self.assertEqual(
+            tick_labels(nice_ticks(2.65, 3.65, 6)), ["2.8", "3.0", "3.2", "3.4", "3.6"]
+        )
 
     def test_labels_never_show_a_negative_zero_and_use_the_readout_minus(self):
-        self.assertEqual(tick_labels(nice_ticks(-0.3, 0.3, 7)), ["-0.3", "-0.2", "-0.1", "0.0", "0.1", "0.2", "0.3"])
+        self.assertEqual(
+            tick_labels(nice_ticks(-0.3, 0.3, 7)),
+            ["-0.3", "-0.2", "-0.1", "0.0", "0.1", "0.2", "0.3"],
+        )
         self.assertEqual(tick_labels([-0.0, 1.0]), ["0", "1"])
         self.assertEqual(theme.signed(-1.5), "-1.5")  # the same hyphen-minus as signed readouts
 
@@ -168,7 +226,9 @@ class LayoutTests(unittest.TestCase):
     def test_the_left_margin_fits_the_widest_tick_label(self):
         narrow = charts.plot_rect(self.bounds, self.metrics, Axis(0, 1, "Charge (%)"))
         wide = charts.plot_rect(self.bounds, self.metrics, Axis(3723, 4028, "Altitude MSL (ft)"))
-        frame = charts.fit(self.bounds, wide, Axis(0, 40, "Time (s)"), Axis(3723, 4028, "Altitude MSL (ft)"))
+        frame = charts.fit(
+            self.bounds, wide, Axis(0, 40, "Time (s)"), Axis(3723, 4028, "Altitude MSL (ft)")
+        )
         widest = max(self.metrics.horizontalAdvance(text) for text in tick_labels(frame.y.ticks))
         self.assertGreater(wide.left(), narrow.left())
         self.assertGreaterEqual(wide.left(), charts.PAD + widest)
@@ -198,14 +258,22 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(frame.point(0, -10).toTuple(), (60, 330))
         self.assertEqual(frame.point(40, 10).toTuple(), (560, 30))
         self.assertEqual(frame.py(0), rect.center().y())
-        down = charts.fit(self.bounds, rect, Axis(0, 400, "Distance (mm)"),
-                          Axis(0, 2, "Downward deflection (mm)", inverted=True))
+        down = charts.fit(
+            self.bounds,
+            rect,
+            Axis(0, 400, "Distance (mm)"),
+            Axis(0, 2, "Downward deflection (mm)", inverted=True),
+        )
         self.assertEqual(down.py(0), rect.top())
         self.assertEqual(down.py(2), rect.bottom())
 
     def test_a_degenerate_range_still_lays_out(self):
-        frame = charts.fit(self.bounds, QRectF(60, 30, 500, 300), Axis(0, 0, "Time (s)"),
-                           Axis(NAN, NAN, "Altitude MSL (ft)"))
+        frame = charts.fit(
+            self.bounds,
+            QRectF(60, 30, 500, 300),
+            Axis(0, 0, "Time (s)"),
+            Axis(NAN, NAN, "Altitude MSL (ft)"),
+        )
         self.assertLess(frame.x.lo, frame.x.hi)
         self.assertLess(frame.y.lo, frame.y.hi)
         self.assertTrue(frame.x.ticks and frame.y.ticks)
@@ -243,7 +311,9 @@ class StackedAxesTests(unittest.TestCase):
         self.assertEqual(bare.top(), full.top())
         self.assertGreater(bare.bottom(), full.bottom() + metrics.height())
         self.assertLessEqual(bare.bottom(), bounds.bottom())
-        self.assertEqual(charts.layout(bounds, metrics, Axis(0, 1, "Time (s)"), y, below=0).rect, bare)
+        self.assertEqual(
+            charts.layout(bounds, metrics, Axis(0, 1, "Time (s)"), y, below=0).rect, bare
+        )
 
     def test_x_labels_and_title_can_be_left_out(self):
         def painted(**options):
@@ -251,7 +321,9 @@ class StackedAxesTests(unittest.TestCase):
             image.fill(QColor(theme.CHART.background))
             painter = QPainter(image)
             metrics = charts.metrics(QWidget())
-            frame = charts.layout(QRectF(0, 0, 400, 200), metrics, Axis(0, 1, "Time (s)"), Axis(0, 1, "Voltage (V)"))
+            frame = charts.layout(
+                QRectF(0, 0, 400, 200), metrics, Axis(0, 1, "Time (s)"), Axis(0, 1, "Voltage (V)")
+            )
             charts.draw_axes(painter, frame, metrics, **options)
             painter.end()
             return image, int(frame.rect.left()) + 1, int(frame.rect.bottom()) + 3
@@ -259,8 +331,16 @@ class StackedAxesTests(unittest.TestCase):
         blank = QColor(theme.CHART.background).rgb()
         with_labels, left, below = painted()
         without, _, _ = painted(x_labels=False)
-        self.assertTrue(any(with_labels.pixel(x, y) != blank for x in range(left, 400) for y in range(below, 200)))
-        self.assertTrue(all(without.pixel(x, y) == blank for x in range(left, 400) for y in range(below, 200)))
+        self.assertTrue(
+            any(
+                with_labels.pixel(x, y) != blank
+                for x in range(left, 400)
+                for y in range(below, 200)
+            )
+        )
+        self.assertTrue(
+            all(without.pixel(x, y) == blank for x in range(left, 400) for y in range(below, 200))
+        )
 
 
 class AxisTitleTests(unittest.TestCase):
@@ -354,8 +434,11 @@ class AxisTitleTests(unittest.TestCase):
     def test_uncertainty_band_chart(self):
         plot = _BandPlot()
         self.addCleanup(plot.deleteLater)
-        project = model.load_project(os.path.join(os.path.dirname(__file__), "..", "examples",
-                                                  "survey-generator-outage.json"))
+        project = model.load_project(
+            os.path.join(
+                os.path.dirname(__file__), "..", "examples", "survey-generator-outage.json"
+            )
+        )
         result = uncertainty.run_uncertainty(project, samples=20, seed=1, scale=1.0)
         for field, (title, unit) in HISTORIES.items():
             with self.subTest(field=field):
@@ -378,12 +461,17 @@ class AxisTitleTests(unittest.TestCase):
 
         with patch("aerostudio.charts.draw_axes", record):
             self.assertFalse(plot.grab().isNull())
-        (_, volts, volts_labels, volts_rect), (x_title, residual, residual_labels, residual_rect) = frames
+        (
+            (_, volts, volts_labels, volts_rect),
+            (x_title, residual, residual_labels, residual_rect),
+        ) = frames
         self.assertUnit(volts, "V")
         self.assertUnit(residual, "mV")
         self.assertUnit(x_title, "min")
         self.assertEqual((volts_labels, residual_labels), (False, True))
-        self.assertEqual((volts_rect.left(), volts_rect.right()), (residual_rect.left(), residual_rect.right()))
+        self.assertEqual(
+            (volts_rect.left(), volts_rect.right()), (residual_rect.left(), residual_rect.right())
+        )
         self.assertLess(volts_rect.bottom(), residual_rect.top())
 
     def test_the_report_draws_the_same_chart_at_its_own_size(self):
@@ -404,8 +492,13 @@ class AxisTitleTests(unittest.TestCase):
                 _draw_plot(painter, QRectF(0, 0, 520, 285), panel.result)
         finally:
             painter.end()
-        self.assertEqual([titles[:2] for titles in drawn], [
-            ("Elapsed discharge (min)", "Terminal voltage (V)"), ("Elapsed discharge (min)", "Predicted − measured (mV)")])
+        self.assertEqual(
+            [titles[:2] for titles in drawn],
+            [
+                ("Elapsed discharge (min)", "Terminal voltage (V)"),
+                ("Elapsed discharge (min)", "Predicted − measured (mV)"),
+            ],
+        )
         self.assertTrue(all(size[0] == 520 and size[1] < 285 for *_, size in drawn))
         volts, residual = ticks
         self.assertGreaterEqual(len(volts), 2)

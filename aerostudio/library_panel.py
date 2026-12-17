@@ -141,9 +141,7 @@ class LibraryPanel(QWidget):
         details.addWidget(self.source)
         self.fields = QTableWidget(0, 3)
         self.fields.setAccessibleName("Component values, units and data basis")
-        self.fields.setHorizontalHeaderLabels(
-            ("Model parameter", "Value", "Data basis")
-        )
+        self.fields.setHorizontalHeaderLabels(("Model parameter", "Value", "Data basis"))
         self.fields.verticalHeader().hide()
         self.fields.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.fields.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -249,9 +247,7 @@ class LibraryPanel(QWidget):
             return
         spec = model.CATALOG[kind]
         record = self.entries[kind]
-        self.identity.setText(
-            f"{spec.category.upper()}   /   {ROLE_NAMES[spec.role].upper()}"
-        )
+        self.identity.setText(f"{spec.category.upper()}   /   {ROLE_NAMES[spec.role].upper()}")
         self.name.setText(spec.name)
         self.description.setText(record.description)
         _link(self.source, record.title, record.url)
@@ -266,9 +262,7 @@ class LibraryPanel(QWidget):
             parameter.setToolTip(title)
             value = QTableWidgetItem(f"{field.value:.8g} {field.unit}".strip())
             basis = QTableWidgetItem(field.status.capitalize())
-            basis.setForeground(
-                QBrush(QColor(EVIDENCE_COLORS.get(field.status, "#4e646d")))
-            )
+            basis.setForeground(QBrush(QColor(EVIDENCE_COLORS.get(field.status, "#4e646d"))))
             for col, item in enumerate((parameter, value, basis)):
                 self.fields.setItem(row, col, item)
         self.fields.blockSignals(False)

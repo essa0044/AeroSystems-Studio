@@ -28,8 +28,11 @@ class NasaArchivesTests(unittest.TestCase):
             archive.writestr("experiment/data/R/RW3.Rda", b"R fixture")
         self.content = stream.getvalue()
         self.spec = nasa.Archive(
-            self.target.name, len(self.content), hashlib.sha256(self.content).hexdigest(),
-            ("RW3",), entries=2,
+            self.target.name,
+            len(self.content),
+            hashlib.sha256(self.content).hexdigest(),
+            ("RW3",),
+            entries=2,
         )
         self.partial = self.target.with_suffix(".zip.part")
 
@@ -40,7 +43,9 @@ class NasaArchivesTests(unittest.TestCase):
             patch.object(nasa.urllib.request, "urlopen") as opener,
             patch("sys.stdout", new_callable=io.StringIO) as stdout,
         ):
-            self.assertEqual(nasa.main(["verify", "--part", "2", "--source-dir", str(self.root)]), 0)
+            self.assertEqual(
+                nasa.main(["verify", "--part", "2", "--source-dir", str(self.root)]), 0
+            )
         opener.assert_not_called()
         self.assertIn("cells RW3", stdout.getvalue())
 

@@ -5,6 +5,7 @@ SHA-256 of its bytes, the importer that read it, and its signals. Each signal is
 estimated or commanded, keeps the column it came from, and an estimated signal's note says how it
 was derived. Readers live in measured_import; the guide is docs/measured-data.md.
 """
+
 import json
 import re
 from dataclasses import dataclass
@@ -19,35 +20,73 @@ FORMAT = "aerostudio.measured-data.v1"
 # (value + offset) * multiplier / divisor. Dividing by an exact divisor keeps a reading of 4150 mV
 # equal to the 4.15 V that a file written in volts holds.
 UNITS = {
-    "V": ("V", 1, 1, 0), "mV": ("V", 1, 1000, 0),
-    "A": ("A", 1, 1, 0), "mA": ("A", 1, 1000, 0),
-    "W": ("W", 1, 1, 0), "mW": ("W", 1, 1000, 0), "kW": ("W", 1000, 1, 0),
-    "N": ("N", 1, 1, 0), "kgf": ("N", 9.80665, 1, 0), "gf": ("N", 9.80665, 1000, 0),
+    "V": ("V", 1, 1, 0),
+    "mV": ("V", 1, 1000, 0),
+    "A": ("A", 1, 1, 0),
+    "mA": ("A", 1, 1000, 0),
+    "W": ("W", 1, 1, 0),
+    "mW": ("W", 1, 1000, 0),
+    "kW": ("W", 1000, 1, 0),
+    "N": ("N", 1, 1, 0),
+    "kgf": ("N", 9.80665, 1, 0),
+    "gf": ("N", 9.80665, 1000, 0),
     "lbf": ("N", 4.4482216152605, 1, 0),  # 0.45359237 kg x 9.80665 m/s², exact by definition
-    "N·m": ("N·m", 1, 1, 0), "N⋅m": ("N·m", 1, 1, 0), "N.m": ("N·m", 1, 1, 0), "Nm": ("N·m", 1, 1, 0),
+    "N·m": ("N·m", 1, 1, 0),
+    "N⋅m": ("N·m", 1, 1, 0),
+    "N.m": ("N·m", 1, 1, 0),
+    "Nm": ("N·m", 1, 1, 0),
     "rpm": ("rpm", 1, 1, 0),
-    "s": ("s", 1, 1, 0), "ms": ("s", 1, 1000, 0), "min": ("s", 60, 1, 0), "h": ("s", 3600, 1, 0),
-    "m": ("m", 1, 1, 0), "km": ("m", 1000, 1, 0), "ft": ("m", 0.3048, 1, 0),
-    "m/s": ("m/s", 1, 1, 0), "km/h": ("m/s", 1000, 3600, 0), "kn": ("m/s", 1852, 3600, 0),
-    "mph": ("m/s", 1609.344, 3600, 0), "ft/s": ("m/s", 0.3048, 1, 0),
-    "deg": ("deg", 1, 1, 0), "rad": ("deg", 180, pi, 0),
-    "°C": ("°C", 1, 1, 0), "K": ("°C", 1, 1, -273.15), "°F": ("°C", 5, 9, -32),
-    "A·h": ("A·h", 1, 1, 0), "Ah": ("A·h", 1, 1, 0), "mAh": ("A·h", 1, 1000, 0),
+    "s": ("s", 1, 1, 0),
+    "ms": ("s", 1, 1000, 0),
+    "min": ("s", 60, 1, 0),
+    "h": ("s", 3600, 1, 0),
+    "m": ("m", 1, 1, 0),
+    "km": ("m", 1000, 1, 0),
+    "ft": ("m", 0.3048, 1, 0),
+    "m/s": ("m/s", 1, 1, 0),
+    "km/h": ("m/s", 1000, 3600, 0),
+    "kn": ("m/s", 1852, 3600, 0),
+    "mph": ("m/s", 1609.344, 3600, 0),
+    "ft/s": ("m/s", 0.3048, 1, 0),
+    "deg": ("deg", 1, 1, 0),
+    "rad": ("deg", 180, pi, 0),
+    "°C": ("°C", 1, 1, 0),
+    "K": ("°C", 1, 1, -273.15),
+    "°F": ("°C", 5, 9, -32),
+    "A·h": ("A·h", 1, 1, 0),
+    "Ah": ("A·h", 1, 1, 0),
+    "mAh": ("A·h", 1, 1000, 0),
     "C": ("A·h", 1, 3600, 0),  # 1 A·h = 3600 C; "C" is a coulomb here, so °C needs its degree sign
-    "W·h": ("W·h", 1, 1, 0), "Wh": ("W·h", 1, 1, 0), "kWh": ("W·h", 1000, 1, 0),
-    "J": ("W·h", 1, 3600, 0), "kJ": ("W·h", 1000, 3600, 0),
-    "Pa": ("Pa", 1, 1, 0), "kPa": ("Pa", 1000, 1, 0),
-    "bar": ("Pa", 100_000, 1, 0), "mbar": ("Pa", 100, 1, 0),
-    "deg/s": ("deg/s", 1, 1, 0), "rad/s": ("deg/s", 180, pi, 0),
+    "W·h": ("W·h", 1, 1, 0),
+    "Wh": ("W·h", 1, 1, 0),
+    "kWh": ("W·h", 1000, 1, 0),
+    "J": ("W·h", 1, 3600, 0),
+    "kJ": ("W·h", 1000, 3600, 0),
+    "Pa": ("Pa", 1, 1, 0),
+    "kPa": ("Pa", 1000, 1, 0),
+    "bar": ("Pa", 100_000, 1, 0),
+    "mbar": ("Pa", 100, 1, 0),
+    "deg/s": ("deg/s", 1, 1, 0),
+    "rad/s": ("deg/s", 180, pi, 0),
     "%": ("%", 1, 1, 0),
-    "µs": ("µs", 1, 1, 0), "μs": ("µs", 1, 1, 0), "us": ("µs", 1, 1, 0),  # micro sign, Greek mu, ASCII
+    "µs": ("µs", 1, 1, 0),
+    "μs": ("µs", 1, 1, 0),
+    "us": ("µs", 1, 1, 0),  # micro sign, Greek mu, ASCII
 }
 CANONICAL_UNITS = tuple(dict.fromkeys(entry[0] for entry in UNITS.values()))
 # Units of three or more characters, such as RPM or KGF, may be written in any case. Shorter ones
 # may not: kN is not kn (knots), and MW is not mW.
 _FOLDED = {unit.casefold(): unit for unit in UNITS if len(unit) >= 3}
 _FIELDS = ("name", "unit", "kind", "source_column", "note", "times_s", "values")
-_TOP = ("format", "source_name", "source_sha256", "importer", "importer_version", "metadata", "signals")
+_TOP = (
+    "format",
+    "source_name",
+    "source_sha256",
+    "importer",
+    "importer_version",
+    "metadata",
+    "signals",
+)
 
 
 def find_unit(text):
@@ -74,6 +113,7 @@ def _numbers(sequence, column, what):
 @dataclass(frozen=True)
 class Signal:
     """One imported column in its canonical unit, with where it came from and how it was obtained."""
+
     name: str
     unit: str
     kind: str
@@ -87,10 +127,14 @@ class Signal:
         column = f"Column {self.source_column!r}"
         model.check_name(self.name, f"The signal name from column {self.source_column!r}")
         if self.unit not in CANONICAL_UNITS:
-            raise ValueError(f"{column} has the unit {self.unit!r}; a signal's unit must be one of "
-                             f"{', '.join(CANONICAL_UNITS)}.")
+            raise ValueError(
+                f"{column} has the unit {self.unit!r}; a signal's unit must be one of "
+                f"{', '.join(CANONICAL_UNITS)}."
+            )
         if self.kind not in KINDS:
-            raise ValueError(f"{column} is {self.kind!r}; a signal must be measured, estimated or commanded.")
+            raise ValueError(
+                f"{column} is {self.kind!r}; a signal must be measured, estimated or commanded."
+            )
         if not isinstance(self.note, str):
             raise ValueError(f"{column}'s note must be text.")
         if self.note:
@@ -105,7 +149,9 @@ class Signal:
             raise ValueError(f"{column} needs at least 2 samples; it has {len(times)}.")
         for row, (before, after) in enumerate(zip(times, times[1:]), start=2):
             if after < before:
-                raise ValueError(f"{column}, row {row}: the time {after:g} s is before the previous row's {before:g} s.")
+                raise ValueError(
+                    f"{column}, row {row}: the time {after:g} s is before the previous row's {before:g} s."
+                )
         object.__setattr__(self, "times_s", times)
         object.__setattr__(self, "values", values)
 
@@ -125,6 +171,7 @@ def _metadata_entry(entry):
 @dataclass(frozen=True)
 class Dataset:
     """An imported file: its name and SHA-256, the importer and version that read it, and its signals."""
+
     source_name: str
     source_sha256: str
     importer: str
@@ -135,8 +182,12 @@ class Dataset:
     def __post_init__(self):
         model.check_name(self.source_name, "The source file name", 255)
         if re.search(r"[\\/]", self.source_name):
-            raise ValueError(f"The source {self.source_name!r} must be a file name, without its folders.")
-        if not isinstance(self.source_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", self.source_sha256):
+            raise ValueError(
+                f"The source {self.source_name!r} must be a file name, without its folders."
+            )
+        if not isinstance(self.source_sha256, str) or not re.fullmatch(
+            r"[0-9a-f]{64}", self.source_sha256
+        ):
             raise ValueError("The source SHA-256 must be 64 lower-case hexadecimal digits.")
         model.check_name(self.importer, "The importer", 80)
         if type(self.importer_version) is not int or self.importer_version < 1:
@@ -147,8 +198,10 @@ class Dataset:
         columns = {}
         for signal in signals:
             if signal.name in columns:
-                raise ValueError(f"Columns {columns[signal.name]!r} and {signal.source_column!r} both give the "
-                                 f"signal {signal.name!r}; rename one of them.")
+                raise ValueError(
+                    f"Columns {columns[signal.name]!r} and {signal.source_column!r} both give the "
+                    f"signal {signal.name!r}; rename one of them."
+                )
             columns[signal.name] = signal.source_column
         if not isinstance(self.metadata, (list, tuple)):
             raise ValueError("The metadata must be a list of keys and values.")
@@ -167,16 +220,33 @@ class Dataset:
 
     def to_json(self) -> str:
         """The dataset as aerostudio.measured-data.v1 JSON, which dataset_from_json reads back unchanged."""
-        return json.dumps({
-            "format": FORMAT,
-            "source_name": self.source_name,
-            "source_sha256": self.source_sha256,
-            "importer": self.importer,
-            "importer_version": self.importer_version,
-            "metadata": [[key, list(value) if isinstance(value, tuple) else value] for key, value in self.metadata],
-            "signals": [{field: list(getattr(signal, field)) if field in ("times_s", "values")
-                         else getattr(signal, field) for field in _FIELDS} for signal in self.signals],
-        }, ensure_ascii=False, allow_nan=False) + "\n"
+        return (
+            json.dumps(
+                {
+                    "format": FORMAT,
+                    "source_name": self.source_name,
+                    "source_sha256": self.source_sha256,
+                    "importer": self.importer,
+                    "importer_version": self.importer_version,
+                    "metadata": [
+                        [key, list(value) if isinstance(value, tuple) else value]
+                        for key, value in self.metadata
+                    ],
+                    "signals": [
+                        {
+                            field: list(getattr(signal, field))
+                            if field in ("times_s", "values")
+                            else getattr(signal, field)
+                            for field in _FIELDS
+                        }
+                        for signal in self.signals
+                    ],
+                },
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+            + "\n"
+        )
 
 
 def _unique_fields(pairs):
@@ -193,7 +263,9 @@ def _refuse_constant(name):
 def dataset_from_json(text) -> Dataset:
     """Read Dataset.to_json() output back, checking it as an import is checked."""
     try:
-        payload = json.loads(text, object_pairs_hook=_unique_fields, parse_constant=_refuse_constant)
+        payload = json.loads(
+            text, object_pairs_hook=_unique_fields, parse_constant=_refuse_constant
+        )
     except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
         raise ValueError("Choose a valid measured-data JSON file.") from error
     if not isinstance(payload, dict) or payload.get("format") != FORMAT:
@@ -201,7 +273,15 @@ def dataset_from_json(text) -> Dataset:
     if set(payload) != set(_TOP):
         raise ValueError(f"Measured-data JSON needs exactly the fields {', '.join(_TOP)}.")
     signals = payload["signals"]
-    if not isinstance(signals, list) or not all(isinstance(s, dict) and set(s) == set(_FIELDS) for s in signals):
+    if not isinstance(signals, list) or not all(
+        isinstance(s, dict) and set(s) == set(_FIELDS) for s in signals
+    ):
         raise ValueError(f"Each signal needs exactly the fields {', '.join(_FIELDS)}.")
-    return Dataset(payload["source_name"], payload["source_sha256"], payload["importer"],
-                   payload["importer_version"], tuple(Signal(**signal) for signal in signals), payload["metadata"])
+    return Dataset(
+        payload["source_name"],
+        payload["source_sha256"],
+        payload["importer"],
+        payload["importer_version"],
+        tuple(Signal(**signal) for signal in signals),
+        payload["metadata"],
+    )

@@ -7,8 +7,20 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtGui import QAccessible
-from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QComboBox, QFileDialog, QHeaderView,
-                               QLineEdit, QPlainTextEdit, QPushButton, QSlider, QTextEdit, QWidget)
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QAbstractSpinBox,
+    QApplication,
+    QComboBox,
+    QFileDialog,
+    QHeaderView,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QSlider,
+    QTextEdit,
+    QWidget,
+)
 
 from aerostudio import model
 from aerostudio.theme import apply_theme
@@ -48,16 +60,28 @@ class WorkbenchTests(unittest.TestCase):
         # Review finding SHELL-05: 17 of 56 inputs had neither an accessible name nor a buddy label.
         def name(widget):
             return QAccessible.queryAccessibleInterface(widget).text(QAccessible.Text.Name)
-        inputs = (QLineEdit, QAbstractSpinBox, QComboBox, QAbstractItemView, QSlider, QPlainTextEdit, QTextEdit)
+
+        inputs = (
+            QLineEdit,
+            QAbstractSpinBox,
+            QComboBox,
+            QAbstractItemView,
+            QSlider,
+            QPlainTextEdit,
+            QTextEdit,
+        )
         pages = [self.window.pages.widget(i) for i in range(self.window.pages.count())]
         unnamed, count = [], 0
         for index, page in enumerate(pages):
             self.window.pages.setCurrentIndex(index)
             self.app.processEvents()
             for widget in page.findChildren(QWidget):
-                if (not isinstance(widget, inputs) or isinstance(widget, QHeaderView)
-                        or widget.window() is not self.window
-                        or isinstance(widget.parent(), (QComboBox, QAbstractSpinBox))):
+                if (
+                    not isinstance(widget, inputs)
+                    or isinstance(widget, QHeaderView)
+                    or widget.window() is not self.window
+                    or isinstance(widget.parent(), (QComboBox, QAbstractSpinBox))
+                ):
                     continue
                 count += 1
                 if not name(widget).strip():
@@ -83,8 +107,11 @@ class WorkbenchTests(unittest.TestCase):
         editor.parts.setCurrentRow(0)
         self.window.nav[1].click()
         self.assertIs(self.window.pages.currentWidget(), self.window.architecture)
-        node = next(b for b in self.window.architecture.findChildren(QPushButton)
-                    if b.accessibleName().startswith(f"Edit {sensor.label},"))
+        node = next(
+            b
+            for b in self.window.architecture.findChildren(QPushButton)
+            if b.accessibleName().startswith(f"Edit {sensor.label},")
+        )
         self.assertIn(f"{old_demand + 70:g} W", node.accessibleName())
         node.click()
         self.assertIs(self.window.pages.currentWidget(), editor)
@@ -123,8 +150,9 @@ class WorkbenchTests(unittest.TestCase):
             self.assertFalse(self.window.dirty)
             self.window.editor.station.setValue(5.5)
             self.assertTrue(self.window.dirty)
-            with patch.object(self.window, "confirm_changes", return_value=True), patch.object(
-                QFileDialog, "getOpenFileName", return_value=(str(path), "")
+            with (
+                patch.object(self.window, "confirm_changes", return_value=True),
+                patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")),
             ):
                 self.window.open_dialog()
             self.window.editor.select(sensor.id)
@@ -173,8 +201,10 @@ class WorkbenchTests(unittest.TestCase):
         completed = lab.last
         self.window.editor.station.setValue(3.75)
         with patch("aerostudio.experiments.ModelInspector") as dialog:
-            lab.inspect_chart(.5)
+            lab.inspect_chart(0.5)
         state = dialog.call_args
         self.assertIs(state.args[0], completed.project)
         self.assertIs(state.kwargs["run"], completed.result)
-        self.assertAlmostEqual(completed.result.samples[state.kwargs["sample_index"]].time_min, 22.5)
+        self.assertAlmostEqual(
+            completed.result.samples[state.kwargs["sample_index"]].time_min, 22.5
+        )

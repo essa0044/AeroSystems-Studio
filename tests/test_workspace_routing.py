@@ -33,9 +33,23 @@ class WorkspaceRoutingTests(unittest.TestCase):
             ("Aerodynamics", "aerodynamics", "aero", None, False, "Airfoil measurements"),
             ("Structures", "structures", "structures", None, False, "Structural materials"),
             ("Uncertainty", "uncertainty", "uncertainty", None, False, "Systems uncertainty"),
-            ("Measured battery", "measured-battery", "measured_battery", None, False, "Measured battery lab"),
+            (
+                "Measured battery",
+                "measured-battery",
+                "measured_battery",
+                None,
+                False,
+                "Measured battery lab",
+            ),
             ("Predictions", "predictions", "predictions", None, False, "Prediction records"),
-            ("Reconciliation", "reconciliation", "reconciliation", None, False, "Reconciliation report"),
+            (
+                "Reconciliation",
+                "reconciliation",
+                "reconciliation",
+                None,
+                False,
+                "Reconciliation report",
+            ),
         )
         self.assertEqual(list(window.nav_by_key), [row[1] for row in expected])
         for label, key, attr, mode, can_save, guide in expected:

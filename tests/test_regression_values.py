@@ -9,6 +9,7 @@ cooling, ambient temperature or heat fractions, now fails at least one test here
 The default parts are the catalogue's generic generator, battery, avionics, sensor, radio and
 cooling fan at their catalogue ratings.
 """
+
 import unittest
 from pathlib import Path
 
@@ -59,7 +60,10 @@ class EnergyRegressionTests(unittest.TestCase):
         # 370 W of generation against 390 W of demand drains the 180 Wh battery at 20 W until the fan
         # fails at 10.1 min. Without the fan's 45 W, a 25 W surplus recharges it, so it is full again
         # at 10.1 + 20 * 10.1 / 25 = 18.18 min.
-        result = run(Scenario(45, 20, "Cooling failure", 10.1), overrides={("generator", "generation_w"): 370})
+        result = run(
+            Scenario(45, 20, "Cooling failure", 10.1),
+            overrides={("generator", "generation_w"): 370},
+        )
         at_fault = first_sample(result, lambda s: abs(s.time_min - 10.1) < 1e-9)
         self.assertAlmostEqual(at_fault.soc_pct, 100 * (180 - 20 * 10.1 / 60) / 180, places=9)
         full = first_sample(result, lambda s: s.time_min > 10.1 and s.soc_pct == 100)
@@ -70,7 +74,10 @@ class EnergyRegressionTests(unittest.TestCase):
         # The 180 Wh AGM supplies at most 36 W of the 145 W avionics load after an outage at 0 min:
         # (145 - 36) W x 2 h = 218 Wh unserved. The 3 A rate clamps to the C5 row
         # (13 Ah or 156 Wh), leaving 1 - 72/156 of the discharge fraction after two hours.
-        result = run(Scenario(120, 20, "Generator outage", 0), kinds=("generator", "victron_agm_15ah", "avionics"))
+        result = run(
+            Scenario(120, 20, "Generator outage", 0),
+            kinds=("generator", "victron_agm_15ah", "avionics"),
+        )
         self.assertAlmostEqual(result.energy_unserved_wh, 218.0, places=9)
         self.assertAlmostEqual(result.final_soc_pct, 100 * (1 - 72 / 156), places=9)
         self.assertAlmostEqual(result.samples[-1].temp_c, 27.878678, places=5)
@@ -91,7 +98,9 @@ class DocumentedExampleTests(unittest.TestCase):
         # An eight-hour run with a fault at 30 min leaves 70.3592316 Wh unserved.
         project = model.load_project(EXAMPLES / "instrumentation-bench.json")
         study = studies.run_study(project, studies.Recipe((15, 25, 35), (0, 30, 60)))
-        case = next(c for c in study.cases if c.scenario.ambient_c == 25 and c.scenario.fault_min == 30)
+        case = next(
+            c for c in study.cases if c.scenario.ambient_c == 25 and c.scenario.fault_min == 30
+        )
         self.assertEqual(case.scenario.duration_min, 480)
         self.assertAlmostEqual(case.run.samples[-1].demand_w, 30.255, places=9)
         self.assertAlmostEqual(case.run.energy_unserved_wh, 70.35923159789743, places=9)
@@ -101,12 +110,24 @@ class DocumentedExampleTests(unittest.TestCase):
         # docs/model-evidence.md: the loads draw 4.145 W, including the camera's 1.25 W allowance,
         # against the 40 W panel. This draw lies below the 0.75 A fit boundary, so the profile
         # uses the C20 capacity of 180 Wh. An hour of discharge leaves 100 x (180 - 4.145) / 180 %.
-        kinds = ("sensirion_scd30", "trig_ty91", "victron_agm_15ah", "victron_bluesolar_40w", "rpi_camera_3")
-        project = Project("Accounting", [make_component(kind) for kind in kinds], Scenario(60, 20, "Generator outage", 0))
+        kinds = (
+            "sensirion_scd30",
+            "trig_ty91",
+            "victron_agm_15ah",
+            "victron_bluesolar_40w",
+            "rpi_camera_3",
+        )
+        project = Project(
+            "Accounting",
+            [make_component(kind) for kind in kinds],
+            Scenario(60, 20, "Generator outage", 0),
+        )
         budget = model.analyze(project)
         self.assertAlmostEqual(budget.load_w, 4.145, places=9)
         self.assertAlmostEqual(budget.margin_w, 35.855, places=9)
-        self.assertAlmostEqual(model.simulate(project).final_soc_pct, 100 * (180 - 4.145) / 180, places=9)
+        self.assertAlmostEqual(
+            model.simulate(project).final_soc_pct, 100 * (180 - 4.145) / 180, places=9
+        )
 
 
 if __name__ == "__main__":

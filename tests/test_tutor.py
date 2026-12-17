@@ -573,9 +573,14 @@ class AnswerTests(unittest.TestCase):
             answer = corpus.ask("What does note 30 say?").excerpts[0].text
             with self.subTest(row[-4:]):
                 self.assertLessEqual(len(answer), tutor.EXCERPT_LIMIT + 20)
-                start, end = f"{tutor.CUT}\n\n{header}\n| Pump | {tutor.CUT} Note ", f"\n\n{tutor.CUT}"
+                start, end = (
+                    f"{tutor.CUT}\n\n{header}\n| Pump | {tutor.CUT} Note ",
+                    f"\n\n{tutor.CUT}",
+                )
                 self.assertTrue(answer.startswith(start), answer[:120])
-                self.assertTrue(answer.endswith(f"little. {tutor.CUT} | a \\| b |{end}"), answer[-60:])
+                self.assertTrue(
+                    answer.endswith(f"little. {tutor.CUT} | a \\| b |{end}"), answer[-60:]
+                )
                 self.assertIn(f"Note 30 says {'very ' * 12}little.", answer)
 
     def test_a_header_that_leaves_no_room_gives_way_to_its_row(self):
@@ -597,7 +602,9 @@ class AnswerTests(unittest.TestCase):
         self.assertTrue(answer.endswith(f"little. {tutor.CUT}"))
 
     def test_a_sentence_longer_than_an_excerpt_is_cut_at_a_word_and_marked(self):
-        corpus = tutor.Corpus(tutor.sections("docs/long.md", "# Long\n\n" + "fuel pump " * 200 + "end."))
+        corpus = tutor.Corpus(
+            tutor.sections("docs/long.md", "# Long\n\n" + "fuel pump " * 200 + "end.")
+        )
         answer = corpus.ask("fuel pump").excerpts[0].text
         self.assertLessEqual(len(answer), tutor.EXCERPT_LIMIT + 20)
         self.assertRegex(answer, r"(?s)^fuel pump .* (fuel|pump) " + re.escape(tutor.CUT) + "$")
@@ -606,10 +613,15 @@ class AnswerTests(unittest.TestCase):
         lines = [f'  "line_{n}": {{"value": {n}, "text": "{"abc " * 5}"}},' for n in range(200)]
         for fence in ("```json", "~~~~"):
             text = "\n".join(["# Long", "", fence, *lines, fence.removesuffix("json")])
-            answer = tutor.Corpus(tutor.sections("docs/long.md", text)).ask("line_77").excerpts[0].text
+            answer = (
+                tutor.Corpus(tutor.sections("docs/long.md", text)).ask("line_77").excerpts[0].text
+            )
             with self.subTest(fence):
                 first, mark, *kept, last_mark, last = answer.split("\n")
-                self.assertEqual((first, mark, last_mark, last), (fence, tutor.CUT, tutor.CUT, fence.removesuffix("json")))
+                self.assertEqual(
+                    (first, mark, last_mark, last),
+                    (fence, tutor.CUT, tutor.CUT, fence.removesuffix("json")),
+                )
                 self.assertIn(lines[77], kept)
                 self.assertEqual(kept, lines[(start := lines.index(kept[0])) : start + len(kept)])
                 self.assertTrue(1100 < len(answer) <= tutor.EXCERPT_LIMIT + 20, len(answer))
@@ -746,7 +758,7 @@ class ExplanationCheckTests(unittest.TestCase):
             "The RMSE is 1.520 min for three runs. [bench#errors] The band holds 90% [bench#bands].",
             "The correction is −1 °C, e.g. at 11000 m [bench#errors].\nIt falls by 1 °C [bench#errors].",
             "Both give 3 runs and the 5th percentile [bench#errors, bench#bands].",
-            "Studio calls it the \"RMSE.\" [bench#errors] **It is 1.52 min [bench#errors].** It covers 3 runs [bench#errors].",
+            'Studio calls it the "RMSE." [bench#errors] **It is 1.52 min [bench#errors].** It covers 3 runs [bench#errors].',
             "The predicted vs. the measured time, etc. are in Fig. 3 (approx. 1.52 min) [bench#errors].",
             "Select **Save prediction…** or open(...) to keep the RMSE [bench#errors].",
             "It has 0.25 m² [bench#tail]. It has 0.25 m2, or 0.25 m^2 [bench#tail]. It bears 9.81 m/s2 [bench#tail].",
@@ -767,7 +779,9 @@ class ExplanationCheckTests(unittest.TestCase):
             for section in tutor.corpus().sections:
                 if "://" in (words := re.sub(r"\]\([^)]*\)", ")", section.text).replace("[", "(")):
                     continue  # an address outside a link
-                copies = [f"{part.rstrip('.')} [{section.id}]." for part in tutor._split_sentences(words)]
+                copies = [
+                    f"{part.rstrip('.')} [{section.id}]." for part in tutor._split_sentences(words)
+                ]
                 with self.subTest(section.id):
                     found = [excerpt(section.id, section.text)]
                     self.assertEqual(tutor.rejection(" ".join(copies), found), "")
@@ -817,7 +831,10 @@ class ExplanationCheckTests(unittest.TestCase):
             ("The wire needs 3 mm³ [bench#beam].", '"mm^3" is not'),
             ("It needs more above V³/(5P) [bench#beam].", '"v^3" is not'),
             ("The drag grows with C_L^3 [bench#beam].", '"l^3" is not'),
-            ("The flight took 3 min. 3 runs were made [bench#errors].", 'excerpt, "The flight took 3 min."'),
+            (
+                "The flight took 3 min. 3 runs were made [bench#errors].",
+                'excerpt, "The flight took 3 min."',
+            ),
             ("Read https://example.com [bench#errors].", "web address"),
             ("Read HTTP://EXAMPLE.COM or WWW.EXAMPLE.ORG [bench#errors].", "web address"),
             ("Read Www.example.org [bench#errors].", "web address"),
@@ -957,7 +974,9 @@ class ModelServerTests(unittest.TestCase):
     def test_line_ends_tabs_and_marks_that_show_nothing_are_cleaned(self):
         second = self.good.replace("RMSE", "It")
         hidden = "\u00ad\u034f\u115f\u180b\u200d\u2064\u3164\ufe0f\uffa0\U000e0100"
-        self.reply(f"\ufeff{self.good}\r\n\r\n\t{second.replace('squared', f'squa{hidden}red')}\u200b\r")
+        self.reply(
+            f"\ufeff{self.good}\r\n\r\n\t{second.replace('squared', f'squa{hidden}red')}\u200b\r"
+        )
         self.assertEqual(self.explain().text, f"{self.good}\n\n {second}")
         self.reply(f"\u202e{self.good}")  # this one would turn the text around
         self.assertIn("control characters", self.explain().reason)

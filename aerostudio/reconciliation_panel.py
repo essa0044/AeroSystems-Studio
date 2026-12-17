@@ -15,16 +15,48 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import (
-    QBuffer, QByteArray, QIODevice, QMarginsF, QObject, QPointF, QRectF, QRunnable, QSaveFile, QSignalBlocker, QSizeF,
-    Qt, QThreadPool, Signal,
+    QBuffer,
+    QByteArray,
+    QIODevice,
+    QMarginsF,
+    QObject,
+    QPointF,
+    QRectF,
+    QRunnable,
+    QSaveFile,
+    QSignalBlocker,
+    QSizeF,
+    Qt,
+    QThreadPool,
+    Signal,
 )
 from PySide6.QtGui import (
-    QColor, QGuiApplication, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QPen, QTextCharFormat, QTextCursor,
+    QColor,
+    QGuiApplication,
+    QImage,
+    QPageLayout,
+    QPageSize,
+    QPainter,
+    QPdfWriter,
+    QPen,
+    QTextCharFormat,
+    QTextCursor,
     QTextDocument,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView, QAbstractScrollArea, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit,
-    QMessageBox, QPlainTextEdit, QScrollArea, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QAbstractScrollArea,
+    QComboBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLineEdit,
+    QMessageBox,
+    QPlainTextEdit,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
 )
 
 from . import __version__, charts, crashes, predictions, reconciliation
@@ -35,15 +67,20 @@ from .uncertainty_panel import RECORD_FILTER, _note, _table
 BUNDLE_FILTER = "Reconciliation bundle (*.zip)"
 HTML_FILTER = "HTML page (*.html)"
 PDF_FILTER = "PDF document (*.pdf)"
-CHART_SIZE = (640, 400)  # an exported chart in logical pixels; report_html() shows it 640 pixels wide
+CHART_SIZE = (
+    640,
+    400,
+)  # an exported chart in logical pixels; report_html() shows it 640 pixels wide
 CHART_SCALE = 2  # exported charts are drawn at twice that resolution
 PDF_MARGIN_MM = 12
 EMPTY_CHART = "Add prediction records with measurements to plot predicted against measured values."
 NOTHING_PLOTTED = "No condition is scored yet, so there is nothing to plot."
-LISTED_DIFFERENCES = 20  # a warning lists at most this many differences, then says how many more there are
+LISTED_DIFFERENCES = (
+    20  # a warning lists at most this many differences, then says how many more there are
+)
 EXPORT_TIPS = {
     "bundle": "Save the records and the report, with its text, as a ZIP that a teammate can check with "
-              "python -m aerostudio.reconciliation.",
+    "python -m aerostudio.reconciliation.",
     "html": "Save the report as one HTML page with its charts inlined and nothing external.",
     "pdf": "Save the report as an A4 PDF.",
 }
@@ -62,7 +99,9 @@ def _spaced(text) -> str:
     """Text with each Unicode space separator as a plain space, such as the non-breaking or narrow no-break space
     that word processors put in "20 °C". The report title field keeps them all and the Explanation box all but the
     non-breaking space, and the core refuses them as control characters."""
-    return "".join(" " if unicodedata.category(character) == "Zs" else character for character in text)
+    return "".join(
+        " " if unicodedata.category(character) == "Zs" else character for character in text
+    )
 
 
 def _problem(title, text) -> str | None:
@@ -76,11 +115,15 @@ def _problem(title, text) -> str | None:
 
 # The chart and its exported images
 
+
 def _legend_text(painter, row, metrics, x, text):
     painter.setPen(QColor(CHART.ink))
     width = metrics.horizontalAdvance(text) + 4
-    painter.drawText(QRectF(x, row.top(), width, row.height()),
-                     Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+    painter.drawText(
+        QRectF(x, row.top(), width, row.height()),
+        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+        text,
+    )
     return x + width + 14
 
 
@@ -105,7 +148,10 @@ def chart_text(report, key):
         return EMPTY_CHART
     if key not in OUTCOMES:
         return NOTHING_PLOTTED
-    parts = (reconciliation.chart_description(report, key), reconciliation.chart_caption(report, key))
+    parts = (
+        reconciliation.chart_description(report, key),
+        reconciliation.chart_caption(report, key),
+    )
     return " ".join(part for part in parts if part)
 
 
@@ -121,7 +167,11 @@ def draw_chart(painter, area, font, report, key):
         painter.translate(area.topLeft())
         bounds = QRectF(0, 0, area.width(), area.height())
         metrics = charts.begin_area(painter, bounds, font)
-        points = reconciliation.chart_points(report, key) if report is not None and key in OUTCOMES else []
+        points = (
+            reconciliation.chart_points(report, key)
+            if report is not None and key in OUTCOMES
+            else []
+        )
         if not points:
             charts.draw_message(painter, bounds, chart_text(report, key))
             return
@@ -129,9 +179,13 @@ def draw_chart(painter, area, font, report, key):
         values = [value for point in points for value in point[1:]]
         lo, hi = charts.padded(min(values), max(values))
         note = reconciliation.chart_caption(report, key)
-        frame = charts.layout(bounds, metrics, charts.Axis(lo, hi, f"Measured {_lower(title)} ({unit})"),
-                              charts.Axis(lo, hi, f"Predicted median {_lower(title)} ({unit})"),
-                              rows=2 if note else 1)
+        frame = charts.layout(
+            bounds,
+            metrics,
+            charts.Axis(lo, hi, f"Measured {_lower(title)} ({unit})"),
+            charts.Axis(lo, hi, f"Predicted median {_lower(title)} ({unit})"),
+            rows=2 if note else 1,
+        )
         charts.draw_axes(painter, frame, metrics)
         teal = QColor(CHART_TEAL)
         painter.save()
@@ -154,15 +208,25 @@ def draw_chart(painter, area, font, report, key):
         for condition, measured, _, p50, _ in points:
             point = frame.point(measured, p50)
             width = metrics.horizontalAdvance(condition) + 4
-            x = point.x() + 5 if point.x() + 5 + width <= frame.rect.right() else point.x() - 5 - width
-            painter.drawText(QRectF(x, point.y() - line - 1, width, line),
-                             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, condition)
+            x = (
+                point.x() + 5
+                if point.x() + 5 + width <= frame.rect.right()
+                else point.x() - 5 - width
+            )
+            painter.drawText(
+                QRectF(x, point.y() - line - 1, width, line),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                condition,
+            )
         _legend(painter, charts.text_row(bounds, metrics, 1), metrics)
         if note:
             row = charts.text_row(bounds, metrics, 2)
             painter.setPen(QColor(CHART.ink))
-            painter.drawText(row, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                             metrics.elidedText(note, Qt.TextElideMode.ElideRight, row.width()))
+            painter.drawText(
+                row,
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                metrics.elidedText(note, Qt.TextElideMode.ElideRight, row.width()),
+            )
     finally:
         painter.restore()
 
@@ -185,7 +249,9 @@ class PredictedMeasuredChart(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         try:
-            draw_chart(painter, QRectF(self.rect()), charts.chart_font(self), self.report, self.outcome)
+            draw_chart(
+                painter, QRectF(self.rect()), charts.chart_font(self), self.report, self.outcome
+            )
         finally:
             painter.end()
 
@@ -193,7 +259,9 @@ class PredictedMeasuredChart(QWidget):
 def chart_png(report, key) -> bytes:
     """An outcome's chart as PNG bytes, drawn offscreen at twice CHART_SIZE, for the HTML page and the PDF."""
     width, height = CHART_SIZE
-    image = QImage(width * CHART_SCALE, height * CHART_SCALE, QImage.Format.Format_RGB32)  # opaque: no PDF mask
+    image = QImage(
+        width * CHART_SCALE, height * CHART_SCALE, QImage.Format.Format_RGB32
+    )  # opaque: no PDF mask
     image.setDevicePixelRatio(CHART_SCALE)
     image.fill(QColor(CHART.background))
     painter = QPainter(image)
@@ -213,16 +281,24 @@ def chart_png(report, key) -> bytes:
 
 def chart_pngs(report) -> dict:
     """PNG bytes of the chart of each scored outcome, keyed by outcome, as report_html() takes them."""
-    return {entry["outcome"]: chart_png(report, entry["outcome"]) for entry in report.results["outcomes"]
-            if entry["n"]}
+    return {
+        entry["outcome"]: chart_png(report, entry["outcome"])
+        for entry in report.results["outcomes"]
+        if entry["n"]
+    }
 
 
 # PDF
 
+
 def page_layout():
     margins = QMarginsF(PDF_MARGIN_MM, PDF_MARGIN_MM, PDF_MARGIN_MM, PDF_MARGIN_MM)
-    return QPageLayout(QPageSize(QPageSize.PageSizeId.A4), QPageLayout.Orientation.Portrait, margins,
-                       QPageLayout.Unit.Millimeter)
+    return QPageLayout(
+        QPageSize(QPageSize.PageSizeId.A4),
+        QPageLayout.Orientation.Portrait,
+        margins,
+        QPageLayout.Unit.Millimeter,
+    )
 
 
 def report_document(page) -> QTextDocument:
@@ -242,7 +318,9 @@ def report_document(page) -> QTextDocument:
     cursor.select(QTextCursor.SelectionType.Document)
     cursor.mergeCharFormat(family)
     screen = QGuiApplication.primaryScreen()  # the text layout's resolution, as print_() assumes
-    dpi_x, dpi_y = (screen.logicalDotsPerInchX(), screen.logicalDotsPerInchY()) if screen else (96.0, 96.0)
+    dpi_x, dpi_y = (
+        (screen.logicalDotsPerInchX(), screen.logicalDotsPerInchY()) if screen else (96.0, 96.0)
+    )
     printable = page_layout().paintRect(QPageLayout.Unit.Inch)
     document.setPageSize(QSizeF(printable.width() * dpi_x, printable.height() * dpi_y))
     return document
@@ -266,19 +344,25 @@ def write_pdf(path, report, page):
 
 def _save(path, payload: bytes):
     output = QSaveFile(str(path))
-    if not output.open(QIODevice.OpenModeFlag.WriteOnly) or output.write(payload) != len(payload) \
-            or not output.commit():
+    if (
+        not output.open(QIODevice.OpenModeFlag.WriteOnly)
+        or output.write(payload) != len(payload)
+        or not output.commit()
+    ):
         raise OSError(output.errorString())
 
 
 def _failure(path, err) -> str:
     if isinstance(err, OSError):
         reason = err.strerror or str(err)
-        return f"{Path(path).name} could not be saved. {reason}{'' if reason.endswith('.') else '.'}"
+        return (
+            f"{Path(path).name} could not be saved. {reason}{'' if reason.endswith('.') else '.'}"
+        )
     return str(err)
 
 
 # The re-run and check worker
+
 
 class _Signals(QObject):
     done = Signal(int, object, str)
@@ -307,6 +391,7 @@ class _Job(QRunnable):
 
 def _reruns(pending, stop):
     """Work for a job: re-run each pending record's ensemble in turn, until stop is set."""
+
     def work():
         reruns = {}
         for sha256, record in pending:
@@ -314,12 +399,14 @@ def _reruns(pending, stop):
                 break
             reruns[sha256] = reconciliation.rerun_condition(record)
         return reruns
+
     return work
 
 
 @dataclass(frozen=True)
 class _Checked:
     """A finished bundle check: the SHA-256 and versions of the report the bundle holds, and the check."""
+
     sha256: str
     versions: dict
     check: reconciliation.Check
@@ -329,28 +416,39 @@ def _checked(bundle, conditions, stop):
     """Work for a job: re-run each bundled record's ensemble in turn until stop is set, as check_bundle() would, then
     check the bundle with those re-runs. A stopped check gives None, as nothing shows it."""
     stored = bundle.index["report"]
-    sha256 = predictions.sha256_hex(predictions.canonical_json(stored))  # as the headless check prints it
+    sha256 = predictions.sha256_hex(
+        predictions.canonical_json(stored)
+    )  # as the headless check prints it
     rerun = _reruns([(item.record.prediction_sha256, item.record) for item in conditions], stop)
 
     def work():
         reruns = rerun()
         if stop.is_set():
             return None
-        return _Checked(sha256, stored["versions"], reconciliation.check_bundle(bundle, reruns=reruns))
+        return _Checked(
+            sha256, stored["versions"], reconciliation.check_bundle(bundle, reruns=reruns)
+        )
+
     return work
 
 
 def _recomputed(versions, report) -> str:
     """Why the report shown has another SHA-256 than the opened bundle's, and what to do about it."""
-    if versions != report.versions:  # the bundle's Studio version is quoted, as the core quotes text from a file
+    if (
+        versions != report.versions
+    ):  # the bundle's Studio version is quoted, as the core quotes text from a file
         here = report.versions
-        why = (f"The bundle was exported by AeroSystems Studio {json.dumps(versions['studio'])} (solver "
-               f"{versions['solver']}, ensemble {versions['ensemble']}). This Studio, {here['studio']} (solver "
-               f"{here['solver']}, ensemble {here['ensemble']}), names its own versions in the report, so the report "
-               f"shown has SHA-256 {report.sha256}.")
+        why = (
+            f"The bundle was exported by AeroSystems Studio {json.dumps(versions['studio'])} (solver "
+            f"{versions['solver']}, ensemble {versions['ensemble']}). This Studio, {here['studio']} (solver "
+            f"{here['solver']}, ensemble {here['ensemble']}), names its own versions in the report, so the report "
+            f"shown has SHA-256 {report.sha256}."
+        )
     else:
         why = f"The report shown is the recomputation, with SHA-256 {report.sha256}."
-    return f"{why} Export the bundle again, so that the HTML page and PDF you hand in match a bundle."
+    return (
+        f"{why} Export the bundle again, so that the HTML page and PDF you hand in match a bundle."
+    )
 
 
 def _unaddable(conditions) -> list[str]:
@@ -367,17 +465,25 @@ def _unaddable(conditions) -> list[str]:
 
 def _reproduction_summary(report) -> str:
     statuses = [entry["reproduction"] for entry in report.results["conditions"]]
-    parts = [f"{statuses.count(status)} {words}" for status, words in (
-        ("reproduced", "reproduced"), ("not reproduced", "not reproduced"), ("not run", "not re-run here"))
-        if status in statuses]
+    parts = [
+        f"{statuses.count(status)} {words}"
+        for status, words in (
+            ("reproduced", "reproduced"),
+            ("not reproduced", "not reproduced"),
+            ("not run", "not re-run here"),
+        )
+        if status in statuses
+    ]
     return f"Reproduction checked: {', '.join(parts)}. The Reproduction column gives each condition's result."
 
 
 def _listed(lines) -> str:
     shown = [f"• {line}" for line in lines[:LISTED_DIFFERENCES]]
     if len(lines) > LISTED_DIFFERENCES:
-        shown.append(f"… and {len(lines) - LISTED_DIFFERENCES} more. "
-                     "python -m aerostudio.reconciliation lists them all.")
+        shown.append(
+            f"… and {len(lines) - LISTED_DIFFERENCES} more. "
+            "python -m aerostudio.reconciliation lists them all."
+        )
     return "\n".join(shown)
 
 
@@ -387,7 +493,7 @@ def _two_lines(header) -> str:
         return header
     spaces = [index for index, character in enumerate(header) if character == " "]
     middle = min(spaces, key=lambda index: abs(2 * index - len(header)))
-    return f"{header[:middle]}\n{header[middle + 1:]}"
+    return f"{header[:middle]}\n{header[middle + 1 :]}"
 
 
 def _report_table(name, headers, flexible, *, wrap=False, short=False):
@@ -396,7 +502,9 @@ def _report_table(name, headers, flexible, *, wrap=False, short=False):
     view = _table(name, [_two_lines(header) for header in headers], flexible)
     if wrap:
         view.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)  # a row can be taller than the view
+        view.setVerticalScrollMode(
+            QAbstractItemView.ScrollMode.ScrollPerPixel
+        )  # a row can be taller than the view
     if short:
         view.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents)
         view.setMinimumHeight(0)
@@ -408,7 +516,9 @@ def _fill(view, rows):
     model = view.model()
     model.rows = rows
     if rows:
-        model.dataChanged.emit(model.index(0, 0), model.index(len(rows) - 1, model.columnCount() - 1))
+        model.dataChanged.emit(
+            model.index(0, 0), model.index(len(rows) - 1, model.columnCount() - 1)
+        )
 
 
 class ReconciliationPanel(QWidget):
@@ -445,12 +555,19 @@ class ReconciliationPanel(QWidget):
         header.addWidget(label("Report", "section"))
         header.addStretch()
         self.open_button = button("Open bundle…", self.open_bundle_dialog)
-        self.open_button.setToolTip("Open a reconciliation bundle. Studio restores its records and text, recomputes "
-                                    "every number and warns about any difference.")
+        self.open_button.setToolTip(
+            "Open a reconciliation bundle. Studio restores its records and text, recomputes "
+            "every number and warns about any difference."
+        )
         self.export_bundle_button = button("Export bundle…", self.export_bundle)
         self.export_html_button = button("Export HTML…", self.export_html)
         self.export_pdf_button = button("Export PDF…", self.export_pdf)
-        for widget in (self.open_button, self.export_bundle_button, self.export_html_button, self.export_pdf_button):
+        for widget in (
+            self.open_button,
+            self.export_bundle_button,
+            self.export_html_button,
+            self.export_pdf_button,
+        ):
             header.addWidget(widget)
         row = QHBoxLayout()
         col.addLayout(row)
@@ -460,7 +577,9 @@ class ReconciliationPanel(QWidget):
         self.title_field.setPlaceholderText(reconciliation.DEFAULT_TITLE)
         row.addWidget(caption("Report title", self.title_field))
         row.addWidget(self.title_field, 1)
-        self.title_problem = _note()  # beside the title, as the export buttons' tooltips also give it
+        self.title_problem = (
+            _note()
+        )  # beside the title, as the export buttons' tooltips also give it
         col.addWidget(self.title_problem)
         self.progress = _note()
         self.kept_note = _note()
@@ -475,11 +594,14 @@ class ReconciliationPanel(QWidget):
         header.addStretch()
         self.remove_button = button("Remove condition", self.remove_condition)
         self.add_button = button("Add prediction records…", self.add_dialog, "primary")
-        self.add_button.setToolTip("Add verified prediction records with measurements. Each record is one test "
-                                   "condition.")
+        self.add_button.setToolTip(
+            "Add verified prediction records with measurements. Each record is one test condition."
+        )
         header.addWidget(self.remove_button)
         header.addWidget(self.add_button)
-        self.conditions_table = _report_table("Conditions", reconciliation.CONDITION_HEADERS, (2, 4), wrap=True)
+        self.conditions_table = _report_table(
+            "Conditions", reconciliation.CONDITION_HEADERS, (2, 4), wrap=True
+        )
         self.conditions_table.setMinimumHeight(210)
         col.addWidget(self.conditions_table)
         col.addWidget(_note(reconciliation.MEASURED_NOTE))
@@ -487,11 +609,14 @@ class ReconciliationPanel(QWidget):
         agreement, col = card()
         column.addWidget(agreement)
         col.addWidget(label("Agreement by outcome", "section"))
-        self.flag_note = _note()  # the version flag: one plain line above the statistics, as in every export
+        self.flag_note = (
+            _note()
+        )  # the version flag: one plain line above the statistics, as in every export
         self.flag_note.setProperty("role", "")
         col.addWidget(self.flag_note)
-        self.agreement_table = _report_table("Agreement by outcome", reconciliation.AGREEMENT_HEADERS, (7,),
-                                             wrap=True, short=True)
+        self.agreement_table = _report_table(
+            "Agreement by outcome", reconciliation.AGREEMENT_HEADERS, (7,), wrap=True, short=True
+        )
         col.addWidget(self.agreement_table)
         col.addWidget(_note(reconciliation.STATISTICS_NOTE))
 
@@ -509,7 +634,9 @@ class ReconciliationPanel(QWidget):
         col.addWidget(self.chart)
         self.withheld_caption = label("Withheld conditions", "muted")
         col.addWidget(self.withheld_caption)
-        self.withheld_table = _report_table("Withheld conditions", reconciliation.WITHHELD_HEADERS, (3,), short=True)
+        self.withheld_table = _report_table(
+            "Withheld conditions", reconciliation.WITHHELD_HEADERS, (3,), short=True
+        )
         col.addWidget(self.withheld_table)
         self.withheld_note = _note()
         col.addWidget(self.withheld_note)
@@ -517,10 +644,13 @@ class ReconciliationPanel(QWidget):
         measured, col = card()
         column.addWidget(measured)
         col.addWidget(label("Counted and superseded measurements", "section"))
-        self.measurement_table = _report_table("Counted and superseded measurements",
-                                               reconciliation.MEASUREMENT_HEADERS, (9,))
+        self.measurement_table = _report_table(
+            "Counted and superseded measurements", reconciliation.MEASUREMENT_HEADERS, (9,)
+        )
         col.addWidget(self.measurement_table)
-        self.measured_note = _note()  # compare()'s notes, such as the runs a time-to-empty band covers
+        self.measured_note = (
+            _note()
+        )  # compare()'s notes, such as the runs a time-to-empty band covers
         col.addWidget(self.measured_note)
         self.files_note = _note()
         col.addWidget(self.files_note)
@@ -528,8 +658,9 @@ class ReconciliationPanel(QWidget):
         differences, col = card()
         column.addWidget(differences)
         col.addWidget(label("Differences and improvements", "section"))
-        self.difference_table = _report_table("Differences and improvements", reconciliation.DIFFERENCE_HEADERS,
-                                              (2, 3, 4), wrap=True)
+        self.difference_table = _report_table(
+            "Differences and improvements", reconciliation.DIFFERENCE_HEADERS, (2, 3, 4), wrap=True
+        )
         self.difference_table.setMinimumHeight(360)  # its summaries run to several lines
         col.addWidget(self.difference_table)
         self.text_box = QPlainTextEdit()
@@ -548,8 +679,10 @@ class ReconciliationPanel(QWidget):
         self.difference_table.selectionModel().currentChanged.connect(self._select_text)
         self.text_box.textChanged.connect(self._text_changed)
         self.title_field.textChanged.connect(self._apply_text)
-        self._say("Add prediction records with measurements. Each verified record is one test condition, numbered "
-                  "C1… by prediction time.")
+        self._say(
+            "Add prediction records with measurements. Each verified record is one test condition, numbered "
+            "C1… by prediction time."
+        )
         self._refresh()
 
     # State
@@ -567,8 +700,10 @@ class ReconciliationPanel(QWidget):
     def _typed(self):
         """The title and text as typed, with each space separator a plain space (_spaced), and in the one-line title
         each tab too, as the core reads a tab in text."""
-        text = {key: {field: _spaced(value) for field, value in entry.items()}
-                for key, entry in self.report_text.items()}
+        text = {
+            key: {field: _spaced(value) for field, value in entry.items()}
+            for key, entry in self.report_text.items()
+        }
         return _spaced(self.title_field.text().replace("\t", " ")), text
 
     def _rebuild(self):
@@ -582,11 +717,14 @@ class ReconciliationPanel(QWidget):
         flag = report.results["flag"]
         self.flag_note.setText(flag or "")
         self.flag_note.setVisible(bool(flag))
-        self.agreement_table.model().replace([reconciliation.agreement_cells(entry)
-                                              for entry in report.results["outcomes"]])
+        self.agreement_table.model().replace(
+            [reconciliation.agreement_cells(entry) for entry in report.results["outcomes"]]
+        )
         rows = reconciliation.comparisons(report)
         self.measurement_table.model().replace(reconciliation.measurement_cells(report, rows))
-        notes = reconciliation.measurement_notes(report, rows)  # under the table, as report_html() prints them
+        notes = reconciliation.measurement_notes(
+            report, rows
+        )  # under the table, as report_html() prints them
         self.measured_note.setText("\n".join(notes))
         self.measured_note.setVisible(bool(notes))
         self._show_files()
@@ -597,17 +735,23 @@ class ReconciliationPanel(QWidget):
 
     def _refresh_kept(self):
         if self._saved is None:
-            self.kept_note.setText("No bundle holds the report shown: Studio recomputed the opened bundle, and its "
-                                   "report differs. Export a bundle, so that the HTML page and PDF match a bundle you "
-                                   "can hand in.")
+            self.kept_note.setText(
+                "No bundle holds the report shown: Studio recomputed the opened bundle, and its "
+                "report differs. Export a bundle, so that the HTML page and PDF match a bundle you "
+                "can hand in."
+            )
         elif self.unsaved:
-            self.kept_note.setText("The report text has changed since the last bundle export or open. It is kept only "
-                                   "in bundles: export a bundle to keep the title, explanations and planned "
-                                   "improvements.")
+            self.kept_note.setText(
+                "The report text has changed since the last bundle export or open. It is kept only "
+                "in bundles: export a bundle to keep the title, explanations and planned "
+                "improvements."
+            )
         else:
-            self.kept_note.setText("Report text, the title and every explanation and planned improvement, is kept only "
-                                   "in bundles. Studio asks before closing or opening another bundle with unsaved "
-                                   "text.")
+            self.kept_note.setText(
+                "Report text, the title and every explanation and planned improvement, is kept only "
+                "in bundles. Studio asks before closing or opening another bundle with unsaved "
+                "text."
+            )
 
     def _export_problem(self) -> str | None:
         """Why the report cannot be exported now, or None."""
@@ -616,16 +760,22 @@ class ReconciliationPanel(QWidget):
             return "Add prediction records with measurements first: the report has no condition to export."
         if report.pending:
             if self.job is None:
-                return ("Studio could not re-run the conditions' ensembles, so the report cannot be exported. Add "
-                        "or remove a condition to try again.")
+                return (
+                    "Studio could not re-run the conditions' ensembles, so the report cannot be exported. Add "
+                    "or remove a condition to try again."
+                )
             return "Studio is still re-running the conditions' ensembles. Export when it finishes."
         if not any(entry["n"] for entry in report.results["outcomes"]):
-            return ("No condition is scored yet: no counted measurement lies inside, below or above its predicted "
-                    "band, so there is nothing to compare.")
+            return (
+                "No condition is scored yet: no counted measurement lies inside, below or above its predicted "
+                "band, so there is nothing to compare."
+            )
         if self._blocked:
             one = len(self._blocked) == 1
-            return (f"Studio would not add {'the record of' if one else 'the records of'} {_join(self._blocked)} to a "
-                    f"report, as the check of the bundle found. Remove {'it' if one else 'them'} to export.")
+            return (
+                f"Studio would not add {'the record of' if one else 'the records of'} {_join(self._blocked)} to a "
+                f"report, as the check of the bundle found. Remove {'it' if one else 'them'} to export."
+            )
         return self._text_problem()
 
     def _text_problem(self) -> str | None:
@@ -633,8 +783,11 @@ class ReconciliationPanel(QWidget):
 
     def _refresh_actions(self):
         problem = self._export_problem()
-        for kind, widget in (("bundle", self.export_bundle_button), ("html", self.export_html_button),
-                             ("pdf", self.export_pdf_button)):
+        for kind, widget in (
+            ("bundle", self.export_bundle_button),
+            ("html", self.export_html_button),
+            ("pdf", self.export_pdf_button),
+        ):
             widget.setEnabled(problem is None)
             widget.setToolTip(problem or EXPORT_TIPS[kind])
         self._refresh_remove()
@@ -643,8 +796,11 @@ class ReconciliationPanel(QWidget):
         row = self.conditions_table.currentIndex().row()
         chosen = 0 <= row < len(self.conditions)
         self.remove_button.setEnabled(chosen)
-        self.remove_button.setToolTip(f"Remove {self.conditions[row].id} from the report." if chosen
-                                      else "Select a condition to remove.")
+        self.remove_button.setToolTip(
+            f"Remove {self.conditions[row].id} from the report."
+            if chosen
+            else "Select a condition to remove."
+        )
 
     # Tables, chart and text
 
@@ -655,8 +811,10 @@ class ReconciliationPanel(QWidget):
         files = reconciliation.supporting_files(self.report)
         self.files_note.setText(
             "Bundles do not carry supporting files. Hand these in alongside the bundle; each SHA-256 lets a teammate "
-            "check its file:\n" + "\n".join(files) if files
-            else "No measurement names a supporting file. Bundles do not carry supporting files.")
+            "check its file:\n" + "\n".join(files)
+            if files
+            else "No measurement names a supporting file. Bundles do not carry supporting files."
+        )
 
     def _fill_plotted(self):
         current = self.plotted.currentData()
@@ -678,7 +836,9 @@ class ReconciliationPanel(QWidget):
         self.withheld_table.model().replace(rows)
         self.withheld_caption.setVisible(entry is not None)
         self.withheld_table.setVisible(bool(rows))
-        self.withheld_note.setText(f"{reconciliation.agreement_cells(entry)[6]}." if entry and not rows else "")
+        self.withheld_note.setText(
+            f"{reconciliation.agreement_cells(entry)[6]}." if entry and not rows else ""
+        )
         self.withheld_note.setVisible(bool(entry and not rows))
 
     def _row_of(self, target):
@@ -709,15 +869,21 @@ class ReconciliationPanel(QWidget):
         self.text_box.setAccessibleName(name)
         self.text_box.setEnabled(target is not None)
         if target is None:
-            self.text_box.setPlaceholderText("Select a Difference or Improvement row to write its explanation or "
-                                             "planned improvement.")
+            self.text_box.setPlaceholderText(
+                "Select a Difference or Improvement row to write its explanation or "
+                "planned improvement."
+            )
         else:
             what = _lower(OUTCOMES[target[0]][0])
             self.text_box.setPlaceholderText(
-                f"Explain the difference between the predicted and measured {what}." if target[1] == "explanation"
-                else f"Plan what you would measure or change to improve the {what} prediction.")
+                f"Explain the difference between the predicted and measured {what}."
+                if target[1] == "explanation"
+                else f"Plan what you would measure or change to improve the {what} prediction."
+            )
         value = (self.report_text.get(target[0]) or {}).get(target[1], "") if target else ""
-        if target != self._editing or self.text_box.toPlainText() != value:  # keep the cursor while typing
+        if (
+            target != self._editing or self.text_box.toPlainText() != value
+        ):  # keep the cursor while typing
             with QSignalBlocker(self.text_box):
                 self.text_box.setPlainText(value)
         self._editing = target
@@ -727,13 +893,17 @@ class ReconciliationPanel(QWidget):
         title = _problem(self.report.title, None)
         self.title_problem.setText(title or "")
         self.title_problem.setVisible(bool(title))
-        problem = _problem("", self.report.text)  # an empty title stands for the default one, which the core takes
+        problem = _problem(
+            "", self.report.text
+        )  # an empty title stands for the default one, which the core takes
         if problem:
             self.text_problem.setText(problem)
         elif self._editing:
             key, field = self._editing
             typed = (self.report_text.get(key) or {}).get(field, "").strip()
-            self.text_problem.setText(f"{len(typed):,} of {reconciliation.TEXT_CHARACTERS:,} characters.")
+            self.text_problem.setText(
+                f"{len(typed):,} of {reconciliation.TEXT_CHARACTERS:,} characters."
+            )
         else:
             self.text_problem.setText("")
 
@@ -775,9 +945,13 @@ class ReconciliationPanel(QWidget):
         if not 0 <= row < len(self.conditions):
             return
         removed = self.conditions[row]
-        kept = [(item.name, item.raw, item.record) for item in self.conditions if item is not removed]
-        self._change_conditions(reconciliation.numbered(kept),
-                                f"Removed {removed.id}, {removed.name}. The conditions are numbered again.")
+        kept = [
+            (item.name, item.raw, item.record) for item in self.conditions if item is not removed
+        ]
+        self._change_conditions(
+            reconciliation.numbered(kept),
+            f"Removed {removed.id}, {removed.name}. The conditions are numbered again.",
+        )
 
     def _stop_job(self) -> str:
         """Stop the running re-run or check before its next condition, discard whatever it then gives, and say what
@@ -787,7 +961,11 @@ class ReconciliationPanel(QWidget):
             self._stop.set()
         self._stop = self.job = None
         checking, self._checking = self._checking, None
-        return f"Studio stopped checking {checking}, because the conditions changed." if checking else ""
+        return (
+            f"Studio stopped checking {checking}, because the conditions changed."
+            if checking
+            else ""
+        )
 
     def stop_work(self):
         """As Studio closes: stop the running re-run or bundle check before its next condition, so that it does not
@@ -806,8 +984,11 @@ class ReconciliationPanel(QWidget):
         self.conditions = tuple(conditions)
         if self._blocked:
             self._blocked = tuple(_unaddable(self.conditions))
-        pending = [(item.record.prediction_sha256, item.record) for item in self.conditions
-                   if item.record.prediction_sha256 not in self.reruns]
+        pending = [
+            (item.record.prediction_sha256, item.record)
+            for item in self.conditions
+            if item.record.prediction_sha256 not in self.reruns
+        ]
         self._rebuild()
         message = " ".join(part for part in (message, stopped) if part)
         if not pending:
@@ -839,9 +1020,14 @@ class ReconciliationPanel(QWidget):
         if not self.unsaved:
             return True
         box = QMessageBox
-        question = ("Save the recomputed report in a bundle?" if self._saved is None
-                    else "Save changes to the report text in a bundle?")
-        decision = box.question(self, "Unsaved report", question, box.Save | box.Discard | box.Cancel, box.Save)
+        question = (
+            "Save the recomputed report in a bundle?"
+            if self._saved is None
+            else "Save changes to the report text in a bundle?"
+        )
+        decision = box.question(
+            self, "Unsaved report", question, box.Save | box.Discard | box.Cancel, box.Save
+        )
         return decision == box.Discard or (decision == box.Save and self.export_bundle())
 
     def open_bundle_dialog(self):
@@ -863,8 +1049,12 @@ class ReconciliationPanel(QWidget):
             return False
         conditions, problems = reconciliation.bundle_conditions(bundle)
         if any(item is None for item in conditions):
-            warn(self, "Open failed", f"{name} could not be opened, because a record in it cannot join a report.\n\n"
-                 + "\n".join(problems))
+            warn(
+                self,
+                "Open failed",
+                f"{name} could not be opened, because a record in it cannot join a report.\n\n"
+                + "\n".join(problems),
+            )
             return False
         stored = bundle.index["report"]
         self.report_text = {key: dict(entry) for key, entry in stored["text"].items()}
@@ -880,8 +1070,16 @@ class ReconciliationPanel(QWidget):
         self._bundle = Path(path)
         self._checking = name
         samples = sum(item.record.prediction["method"]["samples"] for item in self.conditions)
-        self._say(" ".join(part for part in (stopped, f"Opened {name}. Re-running {samples} samples to check "
-                                                      "reproduction…") if part))
+        self._say(
+            " ".join(
+                part
+                for part in (
+                    stopped,
+                    f"Opened {name}. Re-running {samples} samples to check reproduction…",
+                )
+                if part
+            )
+        )
         self._stop = threading.Event()
         self._start(_checked(bundle, self.conditions, self._stop), self._check_done)
         return True
@@ -891,37 +1089,58 @@ class ReconciliationPanel(QWidget):
             return  # the conditions changed while it ran, or Studio closed
         name, self._checking = self._checking, None
         self.job = self._stop = None
-        if error or result.check.report is None:  # a stopped check gives None, but only with an old serial
-            self._say(f"Studio could not check {name}. {error or _listed(list(result.check.differences))}")
+        if (
+            error or result.check.report is None
+        ):  # a stopped check gives None, but only with an old serial
+            self._say(
+                f"Studio could not check {name}. {error or _listed(list(result.check.differences))}"
+            )
             self._refresh_actions()
             return
         check = result.check
         # Keep the re-runs of records that verify, so that a later change re-runs only conditions added since
-        self.reruns.update({item.record.prediction_sha256: check.reruns[item.id]
-                            for item in check.report.conditions if item.record.verified})
+        self.reruns.update(
+            {
+                item.record.prediction_sha256: check.reruns[item.id]
+                for item in check.report.conditions
+                if item.record.verified
+            }
+        )
         self.conditions = check.report.conditions
         self.report = reconciliation.with_text(check.report, *self._typed())
-        recomputed = check.report.sha256 != result.sha256  # such as a report that names this Studio's versions
+        recomputed = (
+            check.report.sha256 != result.sha256
+        )  # such as a report that names this Studio's versions
         if recomputed:
             self._saved = None  # no bundle holds the report shown, so ask before discarding it
         self._refresh()
         lines = [f"Opened {name}, report SHA-256 {result.sha256}."]
         if check.differences:
-            lines.append(f"Recomputing it from its records found {len(check.differences)} "
-                         f"difference{'s' if len(check.differences) != 1 else ''}: see the warning.")
+            lines.append(
+                f"Recomputing it from its records found {len(check.differences)} "
+                f"difference{'s' if len(check.differences) != 1 else ''}: see the warning."
+            )
         elif check.unchecked:
-            lines.append("Nothing checked differs, but not everything could be checked here. "
-                         + " ".join(check.unchecked))
+            lines.append(
+                "Nothing checked differs, but not everything could be checked here. "
+                + " ".join(check.unchecked)
+            )
         else:
-            lines.append("Every record verifies, and every number matches a recomputation from the records, "
-                         "including the re-run ensembles.")
+            lines.append(
+                "Every record verifies, and every number matches a recomputation from the records, "
+                "including the re-run ensembles."
+            )
         lines += list(check.notes)
         lines.append(reconciliation.NO_SIGNATURE)
         if recomputed:
             lines.append(_recomputed(result.versions, check.report))
         self._say(" ".join(lines))
         if check.differences:
-            details = [f"{name} differs from a recomputation from its records:", "", _listed(list(check.differences))]
+            details = [
+                f"{name} differs from a recomputation from its records:",
+                "",
+                _listed(list(check.differences)),
+            ]
             if check.unchecked:
                 details += ["", "Not checked here:", _listed(list(check.unchecked))]
             warn(self, "Bundle differs", "\n".join(details))
@@ -936,14 +1155,19 @@ class ReconciliationPanel(QWidget):
         return True
 
     def _suggested(self, suffix) -> str:
-        return str(self._bundle.with_suffix(suffix)) if self._bundle else f"reconciliation-report{suffix}"
+        return (
+            str(self._bundle.with_suffix(suffix))
+            if self._bundle
+            else f"reconciliation-report{suffix}"
+        )
 
     def export_bundle(self) -> bool:
         """Write the bundle. Its report text then counts as saved."""
         if not self._ready_to_export():
             return False
-        path, _ = QFileDialog.getSaveFileName(self, "Export reconciliation bundle", self._suggested(".zip"),
-                                              BUNDLE_FILTER)
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export reconciliation bundle", self._suggested(".zip"), BUNDLE_FILTER
+        )
         if not path:
             return False
         report = self.report
@@ -961,7 +1185,9 @@ class ReconciliationPanel(QWidget):
     def export_html(self) -> bool:
         if not self._ready_to_export():
             return False
-        path, _ = QFileDialog.getSaveFileName(self, "Export report as HTML", self._suggested(".html"), HTML_FILTER)
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export report as HTML", self._suggested(".html"), HTML_FILTER
+        )
         if not path:
             return False
         report = self.report
@@ -976,7 +1202,9 @@ class ReconciliationPanel(QWidget):
     def export_pdf(self) -> bool:
         if not self._ready_to_export():
             return False
-        path, _ = QFileDialog.getSaveFileName(self, "Export report as PDF", self._suggested(".pdf"), PDF_FILTER)
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export report as PDF", self._suggested(".pdf"), PDF_FILTER
+        )
         if not path:
             return False
         report = self.report

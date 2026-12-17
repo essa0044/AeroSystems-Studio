@@ -6,6 +6,7 @@ Runs on Qt's offscreen platform, needs no network and writes only the PNG files 
 For release images that show the font Windows users see, use the Windows check's
 `readme-screenshots-windows` artifact (see CONTRIBUTING.md).
 """
+
 import argparse
 import os
 import sys
@@ -18,7 +19,9 @@ SHOTS = {
     "airfoil-lab.png": ("aerodynamics", (1440, 900)),
     "cessna-replay.png": ("cessna", (1440, 1080)),
 }
-REPLAY_SECONDS = 30  # the shot shows the default 40 s run at this sample, mid-descent in the right turn
+REPLAY_SECONDS = (
+    30  # the shot shows the default 40 s run at this sample, mid-descent in the right turn
+)
 
 
 def render(names, out):
@@ -37,7 +40,9 @@ def render(names, out):
     app.setApplicationName("AeroSystems Studio")
     apply_theme(app)
     if not QFontInfo(app.font()).family():
-        raise RuntimeError("no UI font is available, so the images would have no text; pass --font-dir")
+        raise RuntimeError(
+            "no UI font is available, so the images would have no text; pass --font-dir"
+        )
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     window = Studio()
@@ -80,11 +85,22 @@ def render(names, out):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--out", type=Path, default=ROOT / "docs", help="output directory (default: docs/)")
-    parser.add_argument("--only", nargs="+", choices=sorted(SHOTS), metavar="NAME",
-                        help="render only these files: " + ", ".join(sorted(SHOTS)))
-    parser.add_argument("--font-dir", type=Path, help="folder of fonts for the offscreen platform on Windows, which defaults to the Windows fonts "
-                             "(sets QT_QPA_FONTDIR; Linux finds fonts through fontconfig)")
+    parser.add_argument(
+        "--out", type=Path, default=ROOT / "docs", help="output directory (default: docs/)"
+    )
+    parser.add_argument(
+        "--only",
+        nargs="+",
+        choices=sorted(SHOTS),
+        metavar="NAME",
+        help="render only these files: " + ", ".join(sorted(SHOTS)),
+    )
+    parser.add_argument(
+        "--font-dir",
+        type=Path,
+        help="folder of fonts for the offscreen platform on Windows, which defaults to the Windows fonts "
+        "(sets QT_QPA_FONTDIR; Linux finds fonts through fontconfig)",
+    )
     args = parser.parse_args(argv)
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     if args.font_dir:
@@ -92,7 +108,9 @@ def main(argv=None):
     elif sys.platform == "win32" and os.environ["QT_QPA_PLATFORM"] == "offscreen":
         # On Windows the offscreen platform reads fonts only from QT_QPA_FONTDIR, not from the system, so without
         # this every label would render without text. Use the fonts that Windows users have.
-        os.environ.setdefault("QT_QPA_FONTDIR", str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"))
+        os.environ.setdefault(
+            "QT_QPA_FONTDIR", str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts")
+        )
     sys.path.insert(0, str(ROOT))
     written, family = render(args.only or list(SHOTS), args.out)
     for path in written:

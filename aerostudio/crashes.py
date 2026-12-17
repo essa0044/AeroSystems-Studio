@@ -35,7 +35,7 @@ def _write_crash_log(details):
         record = header + details.encode("utf-8", errors="backslashreplace")
         if len(record) > _LOG_LIMIT:
             header += b"[Start of traceback omitted to fit the log]\n"
-            tail = record[-(_LOG_LIMIT - len(header)):].decode("utf-8", errors="ignore")
+            tail = record[-(_LOG_LIMIT - len(header)) :].decode("utf-8", errors="ignore")
             record = header + tail.encode("utf-8")
 
         lock = QLockFile(str(path.with_suffix(".log.lock")))
@@ -59,7 +59,9 @@ def _show_crash_dialog(app, status, details):
     dialog.setWindowTitle("AeroSystems Studio Error")
     dialog.setTextFormat(Qt.TextFormat.PlainText)
     dialog.setText("AeroSystems Studio encountered an unexpected error.")
-    dialog.setInformativeText(f"{status}\n\nSave any unsaved work if possible, then restart Studio.")
+    dialog.setInformativeText(
+        f"{status}\n\nSave any unsaved work if possible, then restart Studio."
+    )
     dialog.setDetailedText(details)
     dialog.setStandardButtons(QMessageBox.StandardButton.Close)
     dialog.exec()
@@ -86,8 +88,13 @@ def install_crash_handler():
         previous_hook(exc_type, exc_value, exc_traceback)
 
         app = QApplication.instance()
-        if (showing_dialog or not isinstance(app, QApplication) or QThread.currentThread() != app.thread()
-                or app.platformName() in {"offscreen", "minimal"} or app.closingDown()):
+        if (
+            showing_dialog
+            or not isinstance(app, QApplication)
+            or QThread.currentThread() != app.thread()
+            or app.platformName() in {"offscreen", "minimal"}
+            or app.closingDown()
+        ):
             return
         showing_dialog = True
         try:
@@ -122,7 +129,11 @@ class _LogHandler(logging.Handler):
         _logged.status = None
         try:
             details = self.format(record) + "\n"
-            if record.levelno >= logging.ERROR and record.exc_info and record.exc_info[0] is not None:
+            if (
+                record.levelno >= logging.ERROR
+                and record.exc_info
+                and record.exc_info[0] is not None
+            ):
                 _logged.status = _write_crash_log(details)
                 details += _logged.status + "\n"
             if sys.stderr is not None:

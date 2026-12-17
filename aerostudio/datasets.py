@@ -30,7 +30,16 @@ DATA_FOLDERS = ("aerostudio/data", "tests/data")  # every file under these must 
 EVIDENCE = ("measured", "manufacturer", "catalogue", "simulated")
 ROLES = ("data", "terms")
 ENTRY_FIELDS = (
-    "id", "title", "subject", "evidence", "files", "source", "terms", "quantities", "workspaces", "range",
+    "id",
+    "title",
+    "subject",
+    "evidence",
+    "files",
+    "source",
+    "terms",
+    "quantities",
+    "workspaces",
+    "range",
     "withheld",
 )
 CHECK_FIELDS = ("condition", "function", "inputs", "statistic", "error", "unit", "precision")
@@ -43,7 +52,7 @@ STATISTICS = {
     "cell_voltage_rmse_mv": "time-weighted RMS voltage error over the shared discharge interval",
     "load_voltage_rmse_mv": "time-weighted RMS of predicted minus measured voltage under load, over six discharges",
     "load_charge_error_percent": "100 × predicted minus measured charge drawn by the 3.20 V cutoff ÷ measured charge, "
-                                 "over six discharges",
+    "over six discharges",
     "fitted_cell_cutoff_error_s": "fitted profile minus withheld loaded time to cutoff",
     "fitted_cell_voltage_rmse_mv": "fitted profile time-weighted RMS voltage error",
     "tip_error_percent": "100 × (predicted tip deflection ÷ measured tip deflection − 1)",
@@ -53,15 +62,15 @@ STATISTICS = {
     "bench_voltage_rmse_mv": "time-weighted RMS voltage error over shared loaded time",
     "flight_power_bias_percent": "100 × mean predicted minus measured battery power ÷ mean measured battery power",
     "flight_power_withheld_rmse_w": "RMS of predicted minus measured battery power, each airspeed predicted with the "
-                                    "drag area fitted to the other airspeeds",
+    "drag area fitted to the other airspeeds",
     "motor_speed_power_bias_percent": "100 × mean battery power computed from the measured motor speed minus measured "
-                                      "battery power ÷ mean measured battery power",
+    "battery power ÷ mean measured battery power",
     "battery_duration_error_percent": "100 × (time that another night's battery gives at the night's own power ÷ "
-                                      "measured time − 1)",
+    "measured time − 1)",
     "chain_duration_error_percent": "100 × (time that another night's battery gives at the power the endurance chain "
-                                    "predicts ÷ measured time − 1)",
+    "predicts ÷ measured time − 1)",
     "runtime_relative_error_percent": "100 × (estimated runtime at the withheld rating's current ÷ its published "
-                                      "duration − 1)",
+    "duration − 1)",
 }
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ENTRY_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -89,7 +98,9 @@ def _airfoil_holdout(holdout_check, inputs):
 
     lab = (aero_lab_panel.HOLDOUT_RE, aero_lab_panel.HOLDOUT_ALPHA_DEG)
     if lab != (inputs["reynolds"], inputs["alpha_deg"]):
-        raise RegistryError(f"uiuc-e387: the Aerodynamics hold-out is now Re {lab[0]} at {lab[1]}°; update the registry")
+        raise RegistryError(
+            f"uiuc-e387: the Aerodynamics hold-out is now Re {lab[0]} at {lab[1]}°; update the registry"
+        )
     measured, held_out = holdout_check()
     return {
         "cl_relative_error_percent": 100 * (held_out.cl / measured.cl - 1),
@@ -125,9 +136,15 @@ def _withheld_rating(evaluate_battery, inputs):
     from . import battery
 
     profile = battery.battery_profile_for_catalogue_id(inputs["profile"])
-    rate = next((rate for rate in profile.rates if rate.duration_h == inputs["duration_h"]), None) if profile else None
+    rate = (
+        next((rate for rate in profile.rates if rate.duration_h == inputs["duration_h"]), None)
+        if profile
+        else None
+    )
     if rate is None or rate.used_for_fit:
-        raise RegistryError(f"{inputs['profile']} has no {inputs['duration_h']:g} h rating withheld from its fit")
+        raise RegistryError(
+            f"{inputs['profile']} has no {inputs['duration_h']:g} h rating withheld from its fit"
+        )
     runtime_h = evaluate_battery(profile, rate.current_a).runtime_h
     return {"runtime_relative_error_percent": 100 * (runtime_h / rate.duration_h - 1)}
 
@@ -135,13 +152,18 @@ def _withheld_rating(evaluate_battery, inputs):
 def _withheld_load(all_checks, inputs):
     results = {result.cell: result for result in all_checks()}
     result = results[inputs["cell"]]
-    return {"cell_cutoff_error_s": result.cutoff_error_s, "cell_voltage_rmse_mv": 1000 * result.rmse_v}
+    return {
+        "cell_cutoff_error_s": result.cutoff_error_s,
+        "cell_voltage_rmse_mv": 1000 * result.rmse_v,
+    }
 
 
 def _fitted_cell_load(checks, inputs):
     result = next(result for result in checks() if result.cell == inputs["cell"])
-    return {"fitted_cell_cutoff_error_s": result.cutoff_error_s,
-            "fitted_cell_voltage_rmse_mv": 1000 * result.rmse_v}
+    return {
+        "fitted_cell_cutoff_error_s": result.cutoff_error_s,
+        "fitted_cell_voltage_rmse_mv": 1000 * result.rmse_v,
+    }
 
 
 def _cantilever_tip(held_out_check, inputs):
@@ -172,41 +194,66 @@ def _measured_night(duration_errors, inputs):
 # The only code a withheld check may name, with its inputs and the statistics it gives.
 METHODS = {
     "aerostudio.cell_profile.dmegc_checks": Method(
-        ("cell",), ("fitted_cell_cutoff_error_s", "fitted_cell_voltage_rmse_mv"), _fitted_cell_load,
+        ("cell",),
+        ("fitted_cell_cutoff_error_s", "fitted_cell_voltage_rmse_mv"),
+        _fitted_cell_load,
     ),
     "aerostudio.cell_loads.errors": Method(
-        ("cell",), ("load_voltage_rmse_mv", "load_charge_error_percent"), _random_loads,
+        ("cell",),
+        ("load_voltage_rmse_mv", "load_charge_error_percent"),
+        _random_loads,
     ),
     "aerostudio.controlled_bench.report": Method(
-        (), ("bench_switch_time_error_s", "bench_voltage_rmse_mv"), _controlled_bench,
+        (),
+        ("bench_switch_time_error_s", "bench_voltage_rmse_mv"),
+        _controlled_bench,
     ),
     "aerostudio.endurance.apc_holdout": Method(
-        ("rpm", "row"), ("propeller_ct_error", "propeller_cp_error"), _propeller_coefficients,
+        ("rpm", "row"),
+        ("propeller_ct_error", "propeller_cp_error"),
+        _propeller_coefficients,
     ),
-    "aerostudio.cantilever_check.held_out_check": Method((), ("tip_error_percent",), _cantilever_tip),
+    "aerostudio.cantilever_check.held_out_check": Method(
+        (), ("tip_error_percent",), _cantilever_tip
+    ),
     "aerostudio.battery_load_check.all_checks": Method(
-        ("cell",), ("cell_cutoff_error_s", "cell_voltage_rmse_mv"), _withheld_load,
+        ("cell",),
+        ("cell_cutoff_error_s", "cell_voltage_rmse_mv"),
+        _withheld_load,
     ),
     "aerostudio.aero_lab.holdout_points": Method(
         ("section", "reynolds", "alpha_deg"),
-        ("cl_relative_error_percent", "cd_relative_error_percent"), _section_holdout,
+        ("cl_relative_error_percent", "cd_relative_error_percent"),
+        _section_holdout,
     ),
     "aerostudio.aero_lab_panel.holdout_check": Method(
-        ("reynolds", "alpha_deg"), ("cl_relative_error_percent", "cd_relative_error_percent"), _airfoil_holdout,
+        ("reynolds", "alpha_deg"),
+        ("cl_relative_error_percent", "cd_relative_error_percent"),
+        _airfoil_holdout,
     ),
     "aerostudio.measured_battery.compare": Method(
-        ("baseline_run", "measured_run"), ("cutoff_error_s", "voltage_rmse_mv"), _held_out_discharge,
+        ("baseline_run", "measured_run"),
+        ("cutoff_error_s", "voltage_rmse_mv"),
+        _held_out_discharge,
     ),
     "aerostudio.measured_flights.errors": Method(
         ("flight", "drag_from"),
-        ("flight_power_bias_percent", "flight_power_withheld_rmse_w", "motor_speed_power_bias_percent"),
+        (
+            "flight_power_bias_percent",
+            "flight_power_withheld_rmse_w",
+            "motor_speed_power_bias_percent",
+        ),
         _measured_flight,
     ),
     "aerostudio.measured_flights.duration_errors": Method(
-        ("night", "drag_from"), ("battery_duration_error_percent", "chain_duration_error_percent"), _measured_night,
+        ("night", "drag_from"),
+        ("battery_duration_error_percent", "chain_duration_error_percent"),
+        _measured_night,
     ),
     "aerostudio.battery.evaluate_battery": Method(
-        ("profile", "duration_h"), ("runtime_relative_error_percent",), _withheld_rating,
+        ("profile", "duration_h"),
+        ("runtime_relative_error_percent",),
+        _withheld_rating,
     ),
 }
 
@@ -247,8 +294,13 @@ def _files(where, files, seen):
         else:
             _fields(place, item, ("path", "sha256", "role"))
             location = item["path"]
-            if (not isinstance(location, str) or not location or location.startswith("/") or "\\" in location
-                    or ".." in location.split("/")):
+            if (
+                not isinstance(location, str)
+                or not location
+                or location.startswith("/")
+                or "\\" in location
+                or ".." in location.split("/")
+            ):
                 raise RegistryError(f"{place}: path must be a repository path with forward slashes")
             if not isinstance(item["sha256"], str) or not SHA256.fullmatch(item["sha256"]):
                 raise RegistryError(f"{place}: sha256 must be 64 lowercase hexadecimal digits")
@@ -268,7 +320,9 @@ def _check(place, check):
     if not isinstance(check["inputs"], dict) or set(check["inputs"]) != set(method.inputs):
         raise RegistryError(f"{place}: inputs must be {', '.join(method.inputs)}")
     if check["statistic"] not in method.statistics:
-        raise RegistryError(f"{place}: {check['function']} gives no statistic {check['statistic']!r}")
+        raise RegistryError(
+            f"{place}: {check['function']} gives no statistic {check['statistic']!r}"
+        )
     _text(place, check["unit"], "unit")
     error = _number(place, check["error"], "error")
     precision = _number(place, check["precision"], "precision")
@@ -300,13 +354,19 @@ def validate(data) -> tuple[dict, ...]:
         _files(where, entry["files"], locations)
         _fields(f"{where}: source", entry["source"], ("urls", "citation"))
         urls = entry["source"]["urls"]
-        if not isinstance(urls, list) or not all(isinstance(url, str) and url.startswith("https://") for url in urls):
+        if not isinstance(urls, list) or not all(
+            isinstance(url, str) and url.startswith("https://") for url in urls
+        ):
             raise RegistryError(f"{where}: source urls must be a list of https URLs")
         _text(where, entry["source"]["citation"], "source citation")
         _fields(f"{where}: terms", entry["terms"], ("summary", "notice"))
         _text(where, entry["terms"]["summary"], "terms summary")
         notice = entry["terms"]["notice"]
-        if not isinstance(notice, str) or not notice.startswith(NOTICES + "#") or notice == NOTICES + "#":
+        if (
+            not isinstance(notice, str)
+            or not notice.startswith(NOTICES + "#")
+            or notice == NOTICES + "#"
+        ):
             raise RegistryError(f"{where}: terms notice must link a section of {NOTICES}")
         if not isinstance(entry["quantities"], list) or not entry["quantities"]:
             raise RegistryError(f"{where}: quantities must be a non-empty list")
@@ -321,7 +381,9 @@ def validate(data) -> tuple[dict, ...]:
                 raise RegistryError(f"{where}: unknown workspace label {label!r}")
         if not no_check:
             if not isinstance(entry["withheld"], list) or not entry["withheld"]:
-                raise RegistryError(f"{where}: withheld must be a non-empty list, or null with a withheld_reason")
+                raise RegistryError(
+                    f"{where}: withheld must be a non-empty list, or null with a withheld_reason"
+                )
             for position, check in enumerate(entry["withheld"]):
                 _check(f"{where}: withheld[{position}]", check)
     return tuple(data["datasets"])
@@ -368,21 +430,37 @@ def verify(entries=None, root: Path | None = None) -> list[Mismatch]:
                 raw = path.read_bytes()
             except OSError as error:
                 # Only test fixtures are optional. NotInstalled can also describe a broken runtime package.
-                omitted = (root is None and isinstance(error, resources.NotInstalled)
-                           and file["path"].startswith("tests/data/"))
-                mismatches.append(Mismatch(item["id"], file["path"], file["sha256"],
-                                           "not installed" if omitted else "missing"))
+                omitted = (
+                    root is None
+                    and isinstance(error, resources.NotInstalled)
+                    and file["path"].startswith("tests/data/")
+                )
+                mismatches.append(
+                    Mismatch(
+                        item["id"],
+                        file["path"],
+                        file["sha256"],
+                        "not installed" if omitted else "missing",
+                    )
+                )
                 continue
             found = hashlib.sha256(raw).hexdigest()
-            if file["sha256"] not in (found, hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()):
+            if file["sha256"] not in (
+                found,
+                hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest(),
+            ):
                 mismatches.append(Mismatch(item["id"], file["path"], file["sha256"], found))
     return mismatches
 
 
 def unregistered(entries=None, root: Path | None = None) -> list[str]:
     """Files under aerostudio/data and tests/data that no entry registers, apart from INDEXES."""
-    registered = {file["path"] for item in (registry() if entries is None else entries)
-                  for file in item["files"] if "path" in file}
+    registered = {
+        file["path"]
+        for item in (registry() if entries is None else entries)
+        for file in item["files"]
+        if "path" in file
+    }
     registered.update(INDEXES)
     found = []
     for folder in DATA_FOLDERS:
@@ -412,18 +490,23 @@ def withheld_error(entry_id: str, entries=None) -> tuple[float, ...] | None:
     for check in item["withheld"]:
         module, _, name = check["function"].rpartition(".")
         function = getattr(importlib.import_module(module), name)
-        values.append(float(METHODS[check["function"]].compute(function, check["inputs"])[check["statistic"]]))
+        values.append(
+            float(METHODS[check["function"]].compute(function, check["inputs"])[check["statistic"]])
+        )
     return tuple(values)
 
 
 def workspaces_without_measured_comparison(entries=None) -> tuple[str, ...]:
     """Workspace labels that no measured dataset with a withheld condition covers, in WORKSPACES order."""
     covered = {
-        label for item in (registry() if entries is None else entries)
-        if item["evidence"] == "measured" and item["withheld"] for label in item["workspaces"]
+        label
+        for item in (registry() if entries is None else entries)
+        if item["evidence"] == "measured" and item["withheld"]
+        for label in item["workspaces"]
     }
     return tuple(
-        workspace.label for workspace in WORKSPACES
+        workspace.label
+        for workspace in WORKSPACES
         if workspace.key != START_WORKSPACE and workspace.label not in covered
     )
 
@@ -451,7 +534,9 @@ def markdown_table(entries=None) -> str:
     ]
     for item in entries:
         files = "<br>".join(
-            f"`{file['path']}` `{file['sha256'][:12]}…`" if "path" in file else f"`{file['code']}` (in code)"
+            f"`{file['path']}` `{file['sha256'][:12]}…`"
+            if "path" in file
+            else f"`{file['code']}` (in code)"
             for file in item["files"]
         )
         terms = f"[{item['terms']['summary']}]({item['terms']['notice'].removeprefix('docs/')})"
@@ -459,7 +544,11 @@ def markdown_table(entries=None) -> str:
             f"| `{item['id']}`: {item['title']} | {item['evidence']} | {files} | {terms} | "
             f"{', '.join(item['workspaces']) or 'none'} | {item['range']} |"
         )
-    lines += ["", "| Dataset | Withheld condition | Computed by | Statistic | Error |", "| --- | --- | --- | --- | ---: |"]
+    lines += [
+        "",
+        "| Dataset | Withheld condition | Computed by | Statistic | Error |",
+        "| --- | --- | --- | --- | ---: |",
+    ]
     for item in entries:
         if item["withheld"] is None:
             lines.append(f"| `{item['id']}` | None: {item['withheld_reason']} | | | |")
@@ -477,7 +566,9 @@ def main(argv=None) -> int:
         prog="python -m aerostudio.datasets",
         description="Check every bundled dataset's hashes and recompute its withheld-condition errors.",
     )
-    parser.add_argument("--markdown", action="store_true", help="print the tables of docs/datasets.md")
+    parser.add_argument(
+        "--markdown", action="store_true", help="print the tables of docs/datasets.md"
+    )
     args = parser.parse_args(argv)
     try:
         entries = registry()
@@ -492,7 +583,13 @@ def main(argv=None) -> int:
     print(f"{'Dataset':<22}{'Evidence':<14}{'Files':>5}  Hashes")
     for item in entries:
         own = [mismatch for mismatch in mismatches if mismatch.entry == item["id"]]
-        status = "ok" if not own else "not installed" if all(m.found == "not installed" for m in own) else "MISMATCH"
+        status = (
+            "ok"
+            if not own
+            else "not installed"
+            if all(m.found == "not installed" for m in own)
+            else "MISMATCH"
+        )
         print(f"{item['id']:<22}{item['evidence']:<14}{len(item['files']):>5}  {status}")
         for mismatch in own:
             print(f"    {mismatch.location}: expected {mismatch.expected}, found {mismatch.found}")
@@ -524,5 +621,7 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")  # condition texts use α and °; keep a narrow console working
+        sys.stdout.reconfigure(
+            errors="replace"
+        )  # condition texts use α and °; keep a narrow console working
     sys.exit(main())

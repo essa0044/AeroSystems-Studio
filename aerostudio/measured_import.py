@@ -6,6 +6,7 @@ PX4 ULog and ArduPilot DataFlash flight logs to flight_logs. Each returns a meas
 that records the file's name and the SHA-256 of its bytes. The rules, the unit table and the
 projection's error are in docs/measured-data.md.
 """
+
 import csv
 import hashlib
 import io
@@ -28,27 +29,74 @@ ESTIMATED_WORDS = ("efficiency", "calculated", "computed", "estimated", "mechani
 COMMANDED_WORDS = ("throttle", "esc", "servo", "pwm", "setpoint", "set point", "command", "target")
 # Unit suffixes after an underscore, as in current_a or speed_m_s, matched in any case.
 SUFFIXES = {
-    "v": "V", "mv": "mV", "a": "A", "ma": "mA", "w": "W", "mw": "mW", "kw": "kW",
-    "n": "N", "kgf": "kgf", "gf": "gf", "lbf": "lbf", "nm": "N·m", "n_m": "N·m", "rpm": "rpm",
-    "s": "s", "ms": "ms", "min": "min", "h": "h", "m": "m", "km": "km", "ft": "ft",
-    "m_s": "m/s", "mps": "m/s", "km_h": "km/h", "kmh": "km/h", "kn": "kn", "mph": "mph", "ft_s": "ft/s",
-    "deg": "deg", "rad": "rad", "c": "°C", "degc": "°C", "k": "K", "f": "°F", "degf": "°F",
-    "mah": "mAh", "ah": "Ah", "wh": "Wh", "kwh": "kWh", "j": "J", "kj": "kJ",
-    "pa": "Pa", "kpa": "kPa", "bar": "bar", "mbar": "mbar", "deg_s": "deg/s", "rad_s": "rad/s",
-    "pct": "%", "percent": "%", "us": "µs",
+    "v": "V",
+    "mv": "mV",
+    "a": "A",
+    "ma": "mA",
+    "w": "W",
+    "mw": "mW",
+    "kw": "kW",
+    "n": "N",
+    "kgf": "kgf",
+    "gf": "gf",
+    "lbf": "lbf",
+    "nm": "N·m",
+    "n_m": "N·m",
+    "rpm": "rpm",
+    "s": "s",
+    "ms": "ms",
+    "min": "min",
+    "h": "h",
+    "m": "m",
+    "km": "km",
+    "ft": "ft",
+    "m_s": "m/s",
+    "mps": "m/s",
+    "km_h": "km/h",
+    "kmh": "km/h",
+    "kn": "kn",
+    "mph": "mph",
+    "ft_s": "ft/s",
+    "deg": "deg",
+    "rad": "rad",
+    "c": "°C",
+    "degc": "°C",
+    "k": "K",
+    "f": "°F",
+    "degf": "°F",
+    "mah": "mAh",
+    "ah": "Ah",
+    "wh": "Wh",
+    "kwh": "kWh",
+    "j": "J",
+    "kj": "kJ",
+    "pa": "Pa",
+    "kpa": "kPa",
+    "bar": "bar",
+    "mbar": "mbar",
+    "deg_s": "deg/s",
+    "rad_s": "rad/s",
+    "pct": "%",
+    "percent": "%",
+    "us": "µs",
 }
 # The name ends in a non-space, so that a long run of spaces is crossed once: a lazy name tried every split of it.
 _BRACKETED = re.compile(r"(?P<name>(?:.*\S)?)\s*[(\[](?P<unit>[^()\[\]]*)[)\]]")
 _DELIMITER_NAMES = {",": "comma", ";": "semicolon", "\t": "tab"}
 
-GPX_VERSIONS = {"http://www.topografix.com/GPX/1/0": "1.0", "http://www.topografix.com/GPX/1/1": "1.1"}
+GPX_VERSIONS = {
+    "http://www.topografix.com/GPX/1/0": "1.0",
+    "http://www.topografix.com/GPX/1/1": "1.1",
+}
 GPX_MAX_DEPTH = 64  # gpx, trk, trkseg, trkpt and a receiver's extensions need about 8 levels
 _GPX_CHUNK = 1 << 14
 WGS84_A_M = 6_378_137.0
 WGS84_F = 1 / 298.257223563
 WGS84_E2 = WGS84_F * (2 - WGS84_F)
-PROJECTION = ("Local east and north about the first fix: north = M(lat0) x dlat and east = N(lat0) x cos(lat0) "
-              "x dlon, with the WGS-84 meridional (M) and prime-vertical (N) radii at the first fix's latitude.")
+PROJECTION = (
+    "Local east and north about the first fix: north = M(lat0) x dlat and east = N(lat0) x cos(lat0) "
+    "x dlon, with the WGS-84 meridional (M) and prime-vertical (N) radii at the first fix's latitude."
+)
 ULOG_MAGIC = b"ULog\x01\x12\x35"
 DATAFLASH_MAGIC = b"\xa3\x95"
 
@@ -127,13 +175,18 @@ def _provenance(name, unit, voltage, current):
     """The kind of a CSV column and its note, by the fixed rules in docs/measured-data.md."""
     word = _word(name, ESTIMATED_WORDS)
     if word:
-        return "estimated", f"The column name says it was derived ('{word}'); the file does not record how."
+        return (
+            "estimated",
+            f"The column name says it was derived ('{word}'); the file does not record how.",
+        )
     word = _word(name, COMMANDED_WORDS)
     if word:
         return "commanded", f"The column name marks a command or setpoint ('{word}')."
     if unit == "W" and voltage and current:
-        return "estimated", (f"Electrical power in a file that also records {voltage!r} and {current!r}: loggers "
-                             "compute it as voltage x current, so it is not an independent measurement.")
+        return "estimated", (
+            f"Electrical power in a file that also records {voltage!r} and {current!r}: loggers "
+            "compute it as voltage x current, so it is not an independent measurement."
+        )
     return "measured", ""
 
 
@@ -154,7 +207,9 @@ def _reading(row, index, header, unit, line, name, decimal_comma, marks):
             value = None
         if value is not None and isfinite(value):
             return value
-    raise ValueError(f"{name}, CSV line {line}: {header[index]!r} is {cell!r}, which is not a finite number.")
+    raise ValueError(
+        f"{name}, CSV line {line}: {header[index]!r} is {cell!r}, which is not a finite number."
+    )
 
 
 def read_csv(raw: bytes, name: str) -> Dataset:
@@ -171,24 +226,34 @@ def read_csv(raw: bytes, name: str) -> Dataset:
     reader, delimiter, header = csv_import.read_header(text, _has_time_column)
     if reader is None:
         found = ", ".join(cell or "(blank)" for cell in header) or "no column names"
-        raise NoTimeColumn(f"{name} needs a time column named time, t, timestamp or elapsed, with its unit, such "
-                          f"as 'Time (s)' or 'time_s'; its header row has {found}.")
+        raise NoTimeColumn(
+            f"{name} needs a time column named time, t, timestamp or elapsed, with its unit, such "
+            f"as 'Time (s)' or 'time_s'; its header row has {found}."
+        )
     header_line = reader.line_num
     parsed = [column_unit(cell) for cell in header]
     time_index = next(index for index, cell in enumerate(header) if _is_time(cell))
     time_column = header[time_index]
     time_unit = parsed[time_index][1] if parsed[time_index] else None
     if time_unit is None or UNITS[time_unit][0] != "s":
-        raise HeaderError(f"{name}: the time column {time_column!r} needs a unit of time, such as 'Time (s)' or "
-                          "'time_ms'.")
-    columns = [(index, cell, *parsed[index]) for index, cell in enumerate(header)
-               if index != time_index and parsed[index]]
+        raise HeaderError(
+            f"{name}: the time column {time_column!r} needs a unit of time, such as 'Time (s)' or "
+            "'time_ms'."
+        )
+    columns = [
+        (index, cell, *parsed[index])
+        for index, cell in enumerate(header)
+        if index != time_index and parsed[index]
+    ]
     if not columns:
-        raise HeaderError(f"{name} has no column with a unit Studio knows besides {time_column!r}; write units as "
-                          "'Voltage (V)', 'Thrust [kgf]' or 'current_a'.")
+        raise HeaderError(
+            f"{name} has no column with a unit Studio knows besides {time_column!r}; write units as "
+            "'Voltage (V)', 'Thrust [kgf]' or 'current_a'."
+        )
     numeric = [(time_column, time_index)] + [(cell, index) for index, cell, _, _ in columns]
     decimal_comma = csv_import.uses_decimal_comma(
-        delimiter, csv_import.read_header(text, _has_time_column)[0], numeric, name)
+        delimiter, csv_import.read_header(text, _has_time_column)[0], numeric, name
+    )
     readings = {index: [] for index, *_ in columns}
     marks = set()  # decimal marks seen, for the metadata
     rows = 0
@@ -198,14 +263,16 @@ def read_csv(raw: bytes, name: str) -> Dataset:
             line = reader.line_num
             if not any(cell.strip() for cell in row):
                 continue
-            if any(cell.strip() for cell in row[len(header):]):
+            if any(cell.strip() for cell in row[len(header) :]):
                 raise ValueError(f"{name}, CSV line {line} has more fields than its header row.")
             time = _reading(row, time_index, header, time_unit, line, name, decimal_comma, marks)
             if time is None:
                 raise ValueError(f"{name}, CSV line {line}: {time_column!r} is blank.")
             if previous is not None and time < previous:
-                raise ValueError(f"{name}, CSV line {line}: {time_column!r} goes back from {previous:g} s to "
-                                 f"{time:g} s.")
+                raise ValueError(
+                    f"{name}, CSV line {line}: {time_column!r} goes back from {previous:g} s to "
+                    f"{time:g} s."
+                )
             previous = time
             rows += 1
             for index, _, _, unit in columns:
@@ -213,9 +280,13 @@ def read_csv(raw: bytes, name: str) -> Dataset:
                 if value is not None:
                     readings[index].append((time, value))
     except csv.Error as error:
-        raise ValueError(f"{name}, CSV line {reader.line_num} could not be read: {error}.") from None
+        raise ValueError(
+            f"{name}, CSV line {reader.line_num} could not be read: {error}."
+        ) from None
     if rows < 2:
-        raise ValueError(f"{name} needs at least two rows of readings below its header; it has {rows}.")
+        raise ValueError(
+            f"{name} needs at least two rows of readings below its header; it has {rows}."
+        )
     usable = [column for column in columns if len(readings[column[0]]) >= 2]
     first = {}
     for _, cell, _, unit in usable:
@@ -231,25 +302,32 @@ def read_csv(raw: bytes, name: str) -> Dataset:
     if not signals:
         raise ValueError(f"{name} has no column with a unit and at least two readings.")
     metadata = (
-        ("delimiter", _DELIMITER_NAMES[delimiter]), ("decimal_mark", "comma" if decimal_comma and "," in marks else "point"),
-        ("header_line", str(header_line)), ("time_column", time_column), ("skipped_columns", skipped),
+        ("delimiter", _DELIMITER_NAMES[delimiter]),
+        ("decimal_mark", "comma" if decimal_comma and "," in marks else "point"),
+        ("header_line", str(header_line)),
+        ("time_column", time_column),
+        ("skipped_columns", skipped),
     )
-    return Dataset(name, hashlib.sha256(raw).hexdigest(), "csv", IMPORTER_VERSION, tuple(signals), metadata)
+    return Dataset(
+        name, hashlib.sha256(raw).hexdigest(), "csv", IMPORTER_VERSION, tuple(signals), metadata
+    )
 
 
 def radii(latitude_deg):
     """WGS-84 meridional and prime-vertical radii of curvature (m) at a geodetic latitude."""
     sine = sin(radians(latitude_deg))
     w = 1 - WGS84_E2 * sine * sine
-    return WGS84_A_M * (1 - WGS84_E2) / w ** 1.5, WGS84_A_M / sqrt(w)
+    return WGS84_A_M * (1 - WGS84_E2) / w**1.5, WGS84_A_M / sqrt(w)
 
 
 def east_north(origin_lat_deg, origin_lon_deg, lat_deg, lon_deg):
     """Metres east and north of an origin fix on the local plane of the PROJECTION note."""
     meridional, prime_vertical = radii(origin_lat_deg)
     dlon = (lon_deg - origin_lon_deg + 180) % 360 - 180
-    return (prime_vertical * cos(radians(origin_lat_deg)) * radians(dlon),
-            meridional * radians(lat_deg - origin_lat_deg))
+    return (
+        prime_vertical * cos(radians(origin_lat_deg)) * radians(dlon),
+        meridional * radians(lat_deg - origin_lat_deg),
+    )
 
 
 def lat_lon(origin_lat_deg, origin_lon_deg, east_m, north_m):
@@ -261,8 +339,10 @@ def lat_lon(origin_lat_deg, origin_lon_deg, east_m, north_m):
     parallel = prime_vertical * cos(radians(origin_lat_deg))  # radius of the origin's parallel, m
     lat = origin_lat_deg + degrees(north_m / meridional)
     if abs(origin_lat_deg) >= 90 or parallel <= 0 or abs(lat) > 90:
-        raise ValueError(f"A point {east_m:,.0f} m east and {north_m:,.0f} m north of {origin_lat_deg:.7f}°, "
-                         f"{origin_lon_deg:.7f}° is at or past a pole, where the local plane does not reach.")
+        raise ValueError(
+            f"A point {east_m:,.0f} m east and {north_m:,.0f} m north of {origin_lat_deg:.7f}°, "
+            f"{origin_lon_deg:.7f}° is at or past a pole, where the local plane does not reach."
+        )
     return lat, (origin_lon_deg + degrees(east_m / parallel) + 180) % 360 - 180
 
 
@@ -273,18 +353,24 @@ def _gpx_number(text, what, number, name, limit=None):
         value = None
     if value is None or not isfinite(value) or (limit is not None and abs(value) > limit):
         bounds = f" from -{limit} to {limit}" if limit else ""
-        raise ValueError(f"{name}, track point {number}: {what} is {text!r}; it must be a finite number{bounds}.")
+        raise ValueError(
+            f"{name}, track point {number}: {what} is {text!r}; it must be a finite number{bounds}."
+        )
     return value
 
 
 def _gpx_time(text, number, name):
     if text is None:
-        raise ValueError(f"{name}, track point {number} has no time; Studio needs the time of every fix.")
+        raise ValueError(
+            f"{name}, track point {number} has no time; Studio needs the time of every fix."
+        )
     try:
         stamp = datetime.fromisoformat(text.strip())
     except ValueError:
-        raise ValueError(f"{name}, track point {number}: time is {text!r}; it needs an ISO 8601 time such as "
-                         "2026-06-01T09:00:00Z.") from None
+        raise ValueError(
+            f"{name}, track point {number}: time is {text!r}; it needs an ISO 8601 time such as "
+            "2026-06-01T09:00:00Z."
+        ) from None
     return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)  # GPX times are UTC
 
 
@@ -293,42 +379,61 @@ def _gpx_points(raw, name):
     pieces and each element is dropped once read, so that memory follows the track points, not the file's elements;
     nesting deeper than GPX_MAX_DEPTH is refused."""
     parser, namespace, points, fields = ElementTree.XMLPullParser(("start", "end")), None, [], {}
-    stack, entries = [], []  # the open elements, and each one's [lat, lon, time, ele] if it is a trkpt
+    stack, entries = (
+        [],
+        [],
+    )  # the open elements, and each one's [lat, lon, time, ele] if it is a trkpt
     for offset in range(0, len(raw) + _GPX_CHUNK, _GPX_CHUNK):
         try:
             if offset < len(raw):
-                parser.feed(raw[offset:offset + _GPX_CHUNK])
+                parser.feed(raw[offset : offset + _GPX_CHUNK])
             else:
                 parser.close()
             events = list(parser.read_events())
         except ElementTree.ParseError as error:
             raise ValueError(f"{name} is not well-formed XML: {error}.") from None
-        except (LookupError, ValueError) as error:  # raised for an encoding the XML parser cannot read
-            raise ValueError(f"{name}, line 1: the XML declaration names an encoding Studio does not read ({error}). "
-                             "Save the file as UTF-8 and import it again.") from None
+        except (
+            LookupError,
+            ValueError,
+        ) as error:  # raised for an encoding the XML parser cannot read
+            raise ValueError(
+                f"{name}, line 1: the XML declaration names an encoding Studio does not read ({error}). "
+                "Save the file as UTF-8 and import it again."
+            ) from None
         for event, element in events:
             if event == "end":
                 stack.pop()
                 entries.pop()
                 field = fields.get(element.tag)
-                if field and entries and entries[-1] and entries[-1][field] is None:  # findtext: the first child's
+                if (
+                    field and entries and entries[-1] and entries[-1][field] is None
+                ):  # findtext: the first child's
                     entries[-1][field] = element.text or ""
                 continue
             if not stack:
                 namespace = element.tag[1:].partition("}")[0] if element.tag.startswith("{") else ""
                 if namespace not in GPX_VERSIONS or element.tag != f"{{{namespace}}}gpx":
-                    raise ValueError(f"{name} is not a GPX 1.0 or 1.1 file: its root element is {element.tag!r}.")
+                    raise ValueError(
+                        f"{name} is not a GPX 1.0 or 1.1 file: its root element is {element.tag!r}."
+                    )
                 fields = {f"{{{namespace}}}time": 2, f"{{{namespace}}}ele": 3}
             elif len(stack) == GPX_MAX_DEPTH:
-                raise ValueError(f"{name} nests XML elements more than {GPX_MAX_DEPTH} deep, which a GPX track does "
-                                 "not.")
+                raise ValueError(
+                    f"{name} nests XML elements more than {GPX_MAX_DEPTH} deep, which a GPX track does "
+                    "not."
+                )
             stack.append(element)
-            entries.append([element.get("lat"), element.get("lon"), None, None]
-                           if element.tag == f"{{{namespace}}}trkpt" else None)
+            entries.append(
+                [element.get("lat"), element.get("lon"), None, None]
+                if element.tag == f"{{{namespace}}}trkpt"
+                else None
+            )
             if entries[-1]:
                 points.append(entries[-1])
-        for depth, element in enumerate(stack):  # drop the children already read, but not the open one
-            del element[:-1 if depth + 1 < len(stack) else None]
+        for depth, element in enumerate(
+            stack
+        ):  # drop the children already read, but not the open one
+            del element[: -1 if depth + 1 < len(stack) else None]
     return namespace, points
 
 
@@ -338,8 +443,10 @@ def read_gpx(raw: bytes, name: str) -> Dataset:
     _check_size(raw, name)
     for marker in ("<!DOCTYPE", "<!ENTITY"):
         if any(marker.encode(codec) in raw for codec in ("ascii", "utf-16-le", "utf-16-be")):
-            raise ValueError(f"{name} declares a DTD or an entity ({marker}), which Studio does not read. Remove "
-                             "the declaration and import the file again.")
+            raise ValueError(
+                f"{name} declares a DTD or an entity ({marker}), which Studio does not read. Remove "
+                "the declaration and import the file again."
+            )
     namespace, points = _gpx_points(raw, name)
     fixes = []
     for number, (lat, lon, time, ele) in enumerate(points, start=1):
@@ -347,14 +454,25 @@ def read_gpx(raw: bytes, name: str) -> Dataset:
         lon = _gpx_number(lon, "lon", number, name, 180)
         stamp = _gpx_time(time, number, name)
         if fixes and stamp < fixes[-1][2]:
-            raise ValueError(f"{name}, track point {number}: time {stamp.isoformat()} is before the previous "
-                             "point's.")
-        fixes.append((lat, lon, stamp, _gpx_number(ele, "ele", number, name) if ele and ele.strip() else None))
+            raise ValueError(
+                f"{name}, track point {number}: time {stamp.isoformat()} is before the previous "
+                "point's."
+            )
+        fixes.append(
+            (
+                lat,
+                lon,
+                stamp,
+                _gpx_number(ele, "ele", number, name) if ele and ele.strip() else None,
+            )
+        )
     if len(fixes) < 2:
         raise ValueError(f"{name} needs at least two track points (trkpt); it has {len(fixes)}.")
     lat0, lon0, start, _ = fixes[0]
-    points = [((stamp - start).total_seconds(), *east_north(lat0, lon0, lat, lon), ele)
-              for lat, lon, stamp, ele in fixes]
+    points = [
+        ((stamp - start).total_seconds(), *east_north(lat0, lon0, lat, lon), ele)
+        for lat, lon, stamp, ele in fixes
+    ]
     speed, track = [], []
     for (t0, e0, n0, _), (t1, e1, n1, _) in zip(points, points[1:]):
         distance = hypot(e1 - e0, n1 - n0)
@@ -364,24 +482,64 @@ def read_gpx(raw: bytes, name: str) -> Dataset:
             track.append((t1, degrees(atan2(e1 - e0, n1 - n0)) % 360))
     fix_note = "GPS fixes from the file, projected to metres {} of the first fix (see the dataset's projection)."
     series = [
-        ("east_m", "m", "measured", [(t, e) for t, e, _, _ in points], "trkpt lat, lon", fix_note.format("east")),
-        ("north_m", "m", "measured", [(t, n) for t, _, n, _ in points], "trkpt lat", fix_note.format("north")),
-        ("altitude_m", "m", "measured", [(t, ele) for t, _, _, ele in points if ele is not None], "trkpt ele",
-         "GPS elevation from the file's fixes, as the receiver recorded it."),
-        ("ground_speed_m_s", "m/s", "estimated", speed, "trkpt lat, lon, time",
-         "From successive fixes: distance on the local plane over the time between them, at the later fix."),
-        ("track_deg", "deg", "estimated", track, "trkpt lat, lon",
-         "From successive fixes: direction of travel on the local plane, clockwise from true north, at the later "
-         "fix; fixes at the same place are skipped."),
+        (
+            "east_m",
+            "m",
+            "measured",
+            [(t, e) for t, e, _, _ in points],
+            "trkpt lat, lon",
+            fix_note.format("east"),
+        ),
+        (
+            "north_m",
+            "m",
+            "measured",
+            [(t, n) for t, _, n, _ in points],
+            "trkpt lat",
+            fix_note.format("north"),
+        ),
+        (
+            "altitude_m",
+            "m",
+            "measured",
+            [(t, ele) for t, _, _, ele in points if ele is not None],
+            "trkpt ele",
+            "GPS elevation from the file's fixes, as the receiver recorded it.",
+        ),
+        (
+            "ground_speed_m_s",
+            "m/s",
+            "estimated",
+            speed,
+            "trkpt lat, lon, time",
+            "From successive fixes: distance on the local plane over the time between them, at the later fix.",
+        ),
+        (
+            "track_deg",
+            "deg",
+            "estimated",
+            track,
+            "trkpt lat, lon",
+            "From successive fixes: direction of travel on the local plane, clockwise from true north, at the later "
+            "fix; fixes at the same place are skipped.",
+        ),
     ]
-    signals = tuple(Signal(signal, unit, kind, *zip(*samples), column, note)
-                    for signal, unit, kind, samples, column, note in series if len(samples) >= 2)
-    metadata = (
-        ("gpx_version", GPX_VERSIONS[namespace]), ("track_points", str(len(fixes))),
-        ("origin_latitude_deg", repr(lat0)), ("origin_longitude_deg", repr(lon0)),
-        ("origin_time", start.isoformat()), ("projection", PROJECTION),
+    signals = tuple(
+        Signal(signal, unit, kind, *zip(*samples), column, note)
+        for signal, unit, kind, samples, column, note in series
+        if len(samples) >= 2
     )
-    return Dataset(name, hashlib.sha256(raw).hexdigest(), "gpx", IMPORTER_VERSION, signals, metadata)
+    metadata = (
+        ("gpx_version", GPX_VERSIONS[namespace]),
+        ("track_points", str(len(fixes))),
+        ("origin_latitude_deg", repr(lat0)),
+        ("origin_longitude_deg", repr(lon0)),
+        ("origin_time", start.isoformat()),
+        ("projection", PROJECTION),
+    )
+    return Dataset(
+        name, hashlib.sha256(raw).hexdigest(), "gpx", IMPORTER_VERSION, signals, metadata
+    )
 
 
 def import_file(path, *, quarc_channels=None, vdas_series=None) -> Dataset:
@@ -395,13 +553,19 @@ def import_file(path, *, quarc_channels=None, vdas_series=None) -> Dataset:
         raise ValueError("A VDAS series selection requires a .xlsx file.")
     if suffix == ".mat":
         if quarc_channels is None:
-            raise ValueError(f"{path.name}: QUARC MAT-file v4 needs an explicit channel map "
-                             "with names, units and provenance.")
+            raise ValueError(
+                f"{path.name}: QUARC MAT-file v4 needs an explicit channel map "
+                "with names, units and provenance."
+            )
         from .quarc_import import read_quarc_mat4
+
         with path.open("rb") as stream:
-            return read_quarc_mat4(read_limited(stream, MAX_BYTES), path.name, channels=quarc_channels)
+            return read_quarc_mat4(
+                read_limited(stream, MAX_BYTES), path.name, channels=quarc_channels
+            )
     if suffix == ".xlsx":
         from .vdas_import import read_vdas_xlsx
+
         with path.open("rb") as stream:
             return read_vdas_xlsx(read_limited(stream, MAX_BYTES), path.name, series=vdas_series)
     with path.open("rb") as stream:
@@ -412,7 +576,9 @@ def import_file(path, *, quarc_channels=None, vdas_series=None) -> Dataset:
             reader = flight_logs.read_dataflash
         else:
             reader = {".ulg": flight_logs.read_ulog, ".bin": flight_logs.read_dataflash}.get(suffix)
-        raw = head + read_limited(stream, (flight_logs.MAX_BYTES if reader else MAX_BYTES) - len(head))
+        raw = head + read_limited(
+            stream, (flight_logs.MAX_BYTES if reader else MAX_BYTES) - len(head)
+        )
     if reader:
         return reader(raw, path.name)
     _check_size(raw, path.name)

@@ -47,14 +47,33 @@ MEASURED_RANGES = {
 BATTERY_OUTCOMES = ("time_to_empty_min", "final_soc_pct")
 
 _RECORD_FIELDS = ("format", "prediction", "prediction_sha256", "measurements")
-_PREDICTION_FIELDS = ("created_utc", "versions", "environment", "aircraft", "aircraft_fingerprint",
-                      "model_fingerprint", "method", "sampled_inputs", "outcomes", "hypothesis")
+_PREDICTION_FIELDS = (
+    "created_utc",
+    "versions",
+    "environment",
+    "aircraft",
+    "aircraft_fingerprint",
+    "model_fingerprint",
+    "method",
+    "sampled_inputs",
+    "outcomes",
+    "hypothesis",
+)
 _VERSION_FIELDS = ("studio", "solver", "ensemble", "aircraft_schema")
 _ENVIRONMENT_FIELDS = ("python", "numpy", "os")
 _METHOD_FIELDS = ("samples", "seed", "spread")
 _INPUT_FIELDS = ("key", "component_id", "label", "basis", "nominal", "lower", "upper", "unit")
 _OUTCOME_FIELDS = ("label", "unit", "p05", "p50", "p95", "observed")
-_MEASUREMENT_FIELDS = ("outcome", "value", "unit", "recorded_utc", "origin", "method_note", "file", "sha256")
+_MEASUREMENT_FIELDS = (
+    "outcome",
+    "value",
+    "unit",
+    "recorded_utc",
+    "origin",
+    "method_note",
+    "file",
+    "sha256",
+)
 _FILE_FIELDS = ("name", "sha256", "size_bytes")
 _PERCENTILES = {"p05": "5th percentile", "p50": "median", "p95": "95th percentile"}
 _UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -63,6 +82,7 @@ _UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 @dataclass(frozen=True)
 class Record:
     """A parsed record. Problems are integrity findings; a record with problems opens read-only."""
+
     data: dict
     problems: tuple[str, ...] = ()
 
@@ -86,6 +106,7 @@ class Record:
 @dataclass(frozen=True)
 class Comparison:
     """One measurement beside its predicted band. The error is predicted median minus measured value."""
+
     number: int
     outcome: str
     label: str
@@ -105,6 +126,7 @@ class Comparison:
 @dataclass(frozen=True)
 class ReproductionPlan:
     """What a re-run would use, why it cannot run, and what differs from the recording environment."""
+
     project: model.Project | None
     samples: int
     seed: int
@@ -129,8 +151,9 @@ class _Refused(ValueError):
 
 def canonical_json(value) -> bytes:
     """The bytes that are hashed: sorted keys, no spaces, UTF-8 text and Python's shortest float form."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-                      allow_nan=False).encode("utf-8")
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    ).encode("utf-8")
 
 
 def sha256_hex(data: bytes) -> str:
@@ -146,9 +169,19 @@ def _lower_first(text: str) -> str:
 
 
 def _input_entries(assumptions) -> list[dict]:
-    return [{"key": item.key, "component_id": item.component_id, "label": item.label, "basis": item.basis,
-             "nominal": item.nominal, "lower": item.lower, "upper": item.upper, "unit": item.unit}
-            for item in assumptions]
+    return [
+        {
+            "key": item.key,
+            "component_id": item.component_id,
+            "label": item.label,
+            "basis": item.basis,
+            "nominal": item.nominal,
+            "lower": item.lower,
+            "upper": item.upper,
+            "unit": item.unit,
+        }
+        for item in assumptions
+    ]
 
 
 def _aircraft_fingerprint(aircraft: dict) -> str:
@@ -162,31 +195,58 @@ def _chain(previous: str, entry: dict) -> str:
     return sha256_hex(canonical_json({"previous_sha256": previous, "measurement": body}))
 
 
-def build_prediction(project: model.Project, result: uncertainty.UncertaintyResult, hypothesis: str | None = None,
-                     *, created_utc: str | None = None) -> dict:
+def build_prediction(
+    project: model.Project,
+    result: uncertainty.UncertaintyResult,
+    hypothesis: str | None = None,
+    *,
+    created_utc: str | None = None,
+) -> dict:
     """The frozen part of a record. The result must come from this project at the result's spread."""
     aircraft = model.project_data(project)
     if uncertainty.assumptions_for(project, result.scale) != result.assumptions:
-        raise ValueError("This ensemble result was not produced from this aircraft. Run the ensemble again.")
+        raise ValueError(
+            "This ensemble result was not produced from this aircraft. Run the ensemble again."
+        )
     if isinstance(hypothesis, str):
         # A word processor's non-breaking, narrow no-break or thin space, as in "20 °C", is stored as a plain
         # space, as the Reconciliation workspace stores its text: the record's text check refuses them.
-        hypothesis = "".join(" " if unicodedata.category(character) == "Zs" else character
-                             for character in hypothesis).strip() or None
+        hypothesis = (
+            "".join(
+                " " if unicodedata.category(character) == "Zs" else character
+                for character in hypothesis
+            ).strip()
+            or None
+        )
     prediction = {
         "created_utc": created_utc or _now(),
-        "versions": {"studio": __version__, "solver": model.SOLVER_VERSION,
-                     "ensemble": uncertainty.ENSEMBLE_VERSION, "aircraft_schema": aircraft["schema_version"]},
-        "environment": {"python": platform.python_version(), "numpy": np.__version__, "os": platform.system()},
+        "versions": {
+            "studio": __version__,
+            "solver": model.SOLVER_VERSION,
+            "ensemble": uncertainty.ENSEMBLE_VERSION,
+            "aircraft_schema": aircraft["schema_version"],
+        },
+        "environment": {
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "os": platform.system(),
+        },
         "aircraft": aircraft,
         "aircraft_fingerprint": model.project_fingerprint(project),
         "model_fingerprint": model_fingerprint(project),
         "method": {"samples": result.samples, "seed": result.seed, "spread": float(result.scale)},
         "sampled_inputs": _input_entries(result.assumptions),
-        "outcomes": {key: {"label": label, "unit": unit, "p05": result.outcomes[key].p05,
-                           "p50": result.outcomes[key].p50, "p95": result.outcomes[key].p95,
-                           "observed": result.outcomes[key].observed}
-                     for key, (label, unit) in OUTCOMES.items()},
+        "outcomes": {
+            key: {
+                "label": label,
+                "unit": unit,
+                "p05": result.outcomes[key].p05,
+                "p50": result.outcomes[key].p50,
+                "p95": result.outcomes[key].p95,
+                "observed": result.outcomes[key].observed,
+            }
+            for key, (label, unit) in OUTCOMES.items()
+        },
         "hypothesis": hypothesis,
     }
     # Hold exactly what a reader of the saved file gets back, such as lists in place of tuples.
@@ -194,15 +254,20 @@ def build_prediction(project: model.Project, result: uncertainty.UncertaintyResu
 
 
 def new_record(prediction: dict) -> dict:
-    return {"format": FORMAT, "prediction": prediction, "prediction_sha256": sha256_hex(canonical_json(prediction)),
-            "measurements": []}
+    return {
+        "format": FORMAT,
+        "prediction": prediction,
+        "prediction_sha256": sha256_hex(canonical_json(prediction)),
+        "measurements": [],
+    }
 
 
 # Strict structure checks. Each raises ValueError naming the field.
 
+
 def _clip(text: str, limit: int = 80) -> str:
     """Text as it is, or its first limit - 1 characters and "…", so that a refusal never echoes a huge name."""
-    return text if len(text) <= limit else text[:limit - 1] + "…"
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _fields(value, expected, where):
@@ -235,8 +300,11 @@ def _hex(value, digits, where):
 
 def _utc(value, where):
     try:
-        valid = isinstance(value, str) and bool(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",
-                                                             value)) and bool(datetime.strptime(value, _UTC_FORMAT))
+        valid = (
+            isinstance(value, str)
+            and bool(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value))
+            and bool(datetime.strptime(value, _UTC_FORMAT))
+        )
     except ValueError:
         valid = False
     if not valid:
@@ -252,7 +320,9 @@ def _check_file(reference, where):
     _hex(reference["sha256"], 64, f"{where} SHA-256")
     size = reference["size_bytes"]
     if type(size) is not int or not 0 <= size <= MAX_FILE_BYTES:
-        raise ValueError(f"{where} size must be a whole number of bytes from 0 to {MAX_FILE_BYTES}.")
+        raise ValueError(
+            f"{where} size must be a whole number of bytes from 0 to {MAX_FILE_BYTES}."
+        )
 
 
 def _check_measurement(entry, number):
@@ -263,8 +333,10 @@ def _check_measurement(entry, number):
         raise ValueError(f"{where} has an unknown outcome: {_clip(repr(key))}.")
     label, unit = OUTCOMES[key]
     if entry["unit"] != unit:
-        raise ValueError(f"{where} is in {_clip(repr(entry['unit']))}, but {_lower_first(label)} is predicted in "
-                         f"{unit}.")
+        raise ValueError(
+            f"{where} is in {_clip(repr(entry['unit']))}, but {_lower_first(label)} is predicted in "
+            f"{unit}."
+        )
     lower, upper = MEASURED_RANGES[key]
     if not _number(entry["value"]) or not lower <= entry["value"] <= upper:
         raise ValueError(f"{where} value ({unit}) must be a number from {lower} to {upper}.")
@@ -285,7 +357,9 @@ def _check_outcome(key, outcome, samples):
         raise ValueError(f"{label} must be in {unit}, not {_clip(repr(outcome['unit']))}.")
     observed = outcome["observed"]
     if type(observed) is not int or not 0 <= observed <= samples:
-        raise ValueError(f"The observed run count for {_lower_first(label)} must be a whole number from 0 to {samples}.")
+        raise ValueError(
+            f"The observed run count for {_lower_first(label)} must be a whole number from 0 to {samples}."
+        )
     band = [outcome[name] for name in _PERCENTILES]
     if observed == 0:
         if any(value is not None for value in band):
@@ -310,11 +384,16 @@ def _check_inputs(inputs):
         _text(item["basis"], f"{where} basis", 40)
         _text(item["unit"], f"{where} unit", 20)
         values = [item[name] for name in ("lower", "nominal", "upper")]
-        if not all(_number(value) for value in values) or not 0 <= values[0] <= values[1] <= values[2]:
+        if (
+            not all(_number(value) for value in values)
+            or not 0 <= values[0] <= values[1] <= values[2]
+        ):
             raise ValueError(f"{where} needs 0 ≤ lower ≤ nominal ≤ upper.")
         identity = (item["key"], item["component_id"])
         if identity in seen:
-            raise ValueError(f"{where} repeats {item['key']} for {item['component_id'] or 'the bay'}.")
+            raise ValueError(
+                f"{where} repeats {item['key']} for {item['component_id'] or 'the bay'}."
+            )
         seen.add(identity)
 
 
@@ -332,21 +411,35 @@ def _check_prediction(prediction):
     for key in _ENVIRONMENT_FIELDS:
         _text(environment[key], f"The recorded {key} version", 80)
     aircraft = prediction["aircraft"]
-    if (not isinstance(aircraft, dict) or type(aircraft.get("schema_version")) is not int
-            or aircraft["schema_version"] != versions["aircraft_schema"]):
-        raise ValueError(f"The recorded aircraft must have schema version {versions['aircraft_schema']}, "
-                         "as versions.aircraft_schema says.")
+    if (
+        not isinstance(aircraft, dict)
+        or type(aircraft.get("schema_version")) is not int
+        or aircraft["schema_version"] != versions["aircraft_schema"]
+    ):
+        raise ValueError(
+            f"The recorded aircraft must have schema version {versions['aircraft_schema']}, "
+            "as versions.aircraft_schema says."
+        )
     scenario = aircraft.get("scenario")
-    if not isinstance(scenario, dict) or not _number(scenario.get("duration_min")) or not scenario["duration_min"] > 0:
+    if (
+        not isinstance(scenario, dict)
+        or not _number(scenario.get("duration_min"))
+        or not scenario["duration_min"] > 0
+    ):
         raise ValueError("The recorded aircraft must have a scenario duration in minutes.")
     _hex(prediction["aircraft_fingerprint"], 10, "The aircraft fingerprint")
     _hex(prediction["model_fingerprint"], 10, "The model fingerprint")
     method = prediction["method"]
     _fields(method, _METHOD_FIELDS, "The method")
     samples, seed, spread = (method[key] for key in _METHOD_FIELDS)
-    if type(samples) is not int or not uncertainty.MIN_SAMPLES <= samples <= uncertainty.MAX_SAMPLES:
-        raise ValueError(f"The number of samples must be a whole number from {uncertainty.MIN_SAMPLES} "
-                         f"to {uncertainty.MAX_SAMPLES}.")
+    if (
+        type(samples) is not int
+        or not uncertainty.MIN_SAMPLES <= samples <= uncertainty.MAX_SAMPLES
+    ):
+        raise ValueError(
+            f"The number of samples must be a whole number from {uncertainty.MIN_SAMPLES} "
+            f"to {uncertainty.MAX_SAMPLES}."
+        )
     if type(seed) is not int or not 0 <= seed <= uncertainty.MAX_SEED:
         raise ValueError(f"The seed must be a whole number from 0 to {uncertainty.MAX_SEED}.")
     if not _number(spread) or not 0 <= spread <= uncertainty.MAX_SCALE:
@@ -367,13 +460,17 @@ def _integrity_problems(data) -> tuple[str, ...]:
     except ValueError as exc:  # text that cannot be encoded, such as a lone surrogate
         raise ValueError("The prediction contains text that is not valid Unicode.") from exc
     if digest != data["prediction_sha256"]:
-        problems.append("The prediction has changed since it was saved: its SHA-256 no longer matches.")
+        problems.append(
+            "The prediction has changed since it was saved: its SHA-256 no longer matches."
+        )
     if _aircraft_fingerprint(prediction["aircraft"]) != prediction["aircraft_fingerprint"]:
         problems.append("The recorded aircraft does not match its aircraft fingerprint.")
     previous = data["prediction_sha256"]
     for number, entry in enumerate(data["measurements"], 1):
         if _chain(previous, entry) != entry["sha256"]:
-            problems.append(f"Measurement {number} was changed, removed or reordered since it was attached.")
+            problems.append(
+                f"Measurement {number} was changed, removed or reordered since it was attached."
+            )
             break
         previous = entry["sha256"]
     return tuple(problems)
@@ -382,8 +479,10 @@ def _integrity_problems(data) -> tuple[str, ...]:
 def parse_record(data) -> Record:
     """Check parsed record content strictly and verify its hashes."""
     if isinstance(data, dict) and "components" in data and "format" not in data:
-        raise ValueError("This file is an aircraft project, not a prediction record. "
-                         "Record a prediction in the Uncertainty workspace.")
+        raise ValueError(
+            "This file is an aircraft project, not a prediction record. "
+            "Record a prediction in the Uncertainty workspace."
+        )
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         raise ValueError(f"Choose a prediction record: this file is not in the {FORMAT} format.")
     _fields(data, _RECORD_FIELDS, "The record")
@@ -422,8 +521,12 @@ def load_record(path: str | Path) -> Record:
     if len(raw) > MAX_RECORD_BYTES:
         raise ValueError("Prediction records must be 4 MB or smaller.")
     try:
-        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_fields, parse_constant=_finite,
-                          parse_float=_finite)
+        data = json.loads(
+            raw.decode("utf-8-sig"),
+            object_pairs_hook=_unique_fields,
+            parse_constant=_finite,
+            parse_float=_finite,
+        )
     except _Refused:
         raise
     except (ValueError, RecursionError) as exc:
@@ -432,7 +535,9 @@ def load_record(path: str | Path) -> Record:
 
 
 def _write(data, path):
-    encoded = (json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+    encoded = (json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode(
+        "utf-8"
+    )
     if len(encoded) > MAX_RECORD_BYTES:
         raise ValueError("The record would be larger than 4 MB, so it was not saved.")
     with atomic_write(path) as handle:
@@ -469,27 +574,50 @@ def file_reference(path: str | Path) -> dict:
     return reference
 
 
-def append_measurement(path: str | Path, *, expected_sha256: str, outcome: str, value: float, unit: str,
-                       method_note: str, file: dict | None = None, recorded_utc: str | None = None) -> Record:
+def append_measurement(
+    path: str | Path,
+    *,
+    expected_sha256: str,
+    outcome: str,
+    value: float,
+    unit: str,
+    method_note: str,
+    file: dict | None = None,
+    recorded_utc: str | None = None,
+) -> Record:
     """Re-verify the file, append one chained measurement and write it atomically."""
     record = load_record(path)
     if record.prediction_sha256 != expected_sha256:
-        raise ValueError("The file now holds a different prediction, so nothing was attached. "
-                         "Open the record again.")
+        raise ValueError(
+            "The file now holds a different prediction, so nothing was attached. "
+            "Open the record again."
+        )
     if not record.verified:
-        raise ValueError(f"This record cannot be verified, so measurements cannot be attached. {record.problems[0]}")
+        raise ValueError(
+            f"This record cannot be verified, so measurements cannot be attached. {record.problems[0]}"
+        )
     measurements = record.measurements
     if len(measurements) >= MAX_MEASUREMENTS:
         raise ValueError(f"A record can hold at most {MAX_MEASUREMENTS} measurements.")
     if outcome in BATTERY_OUTCOMES and outcome not in attachable_outcomes(record.prediction):
-        raise ValueError(f"The recorded aircraft has no battery connected, so {_lower_first(OUTCOMES[outcome][0])} "
-                         "cannot be compared with this prediction.")
-    entry = {"outcome": outcome, "value": float(value) if type(value) is int else value, "unit": unit,
-             "recorded_utc": recorded_utc or _now(), "origin": ORIGIN,
-             "method_note": method_note.strip() if isinstance(method_note, str) else method_note,
-             "file": file, "sha256": "0" * 64}
+        raise ValueError(
+            f"The recorded aircraft has no battery connected, so {_lower_first(OUTCOMES[outcome][0])} "
+            "cannot be compared with this prediction."
+        )
+    entry = {
+        "outcome": outcome,
+        "value": float(value) if type(value) is int else value,
+        "unit": unit,
+        "recorded_utc": recorded_utc or _now(),
+        "origin": ORIGIN,
+        "method_note": method_note.strip() if isinstance(method_note, str) else method_note,
+        "file": file,
+        "sha256": "0" * 64,
+    }
     _check_measurement(entry, len(measurements) + 1)
-    entry["sha256"] = _chain(measurements[-1]["sha256"] if measurements else record.prediction_sha256, entry)
+    entry["sha256"] = _chain(
+        measurements[-1]["sha256"] if measurements else record.prediction_sha256, entry
+    )
     return save_record({**record.data, "measurements": [*measurements, entry]}, path)
 
 
@@ -538,24 +666,48 @@ def compare(record: Record) -> list[Comparison]:
                     note += ", so emptying within it was not predicted."
             elif value > duration:
                 status = "After scenario end"
-                note = (f"{still} of {samples} runs were still charged at the end of the {duration:g} min scenario; "
-                        "this battery also outlasted it, so no error is computed.")
+                note = (
+                    f"{still} of {samples} runs were still charged at the end of the {duration:g} min scenario; "
+                    "this battery also outlasted it, so no error is computed."
+                )
             else:
                 status, error = _scored(value, p05, p50, p95)
-                note = (f"The band covers the {observed} of {samples} runs that emptied within {duration:g} min; "
-                        f"{still} were still charged at the end.")
+                note = (
+                    f"The band covers the {observed} of {samples} runs that emptied within {duration:g} min; "
+                    f"{still} were still charged at the end."
+                )
         elif p05 is not None:
             status, error = _scored(value, p05, p50, p95)
         file = entry["file"]
-        rows.append(Comparison(number, key, label, unit, value, entry["recorded_utc"], entry["method_note"],
-                               file["name"] if file else None, p05, p50, p95, status, error, note))
+        rows.append(
+            Comparison(
+                number,
+                key,
+                label,
+                unit,
+                value,
+                entry["recorded_utc"],
+                entry["method_note"],
+                file["name"] if file else None,
+                p05,
+                p50,
+                p95,
+                status,
+                error,
+                note,
+            )
+        )
     return rows
 
 
 def _environment_changes(prediction) -> tuple[str, ...]:
     recorded, environment = prediction["versions"], prediction["environment"]
-    pairs = (("Studio", recorded["studio"], __version__), ("Python", environment["python"], platform.python_version()),
-             ("NumPy", environment["numpy"], np.__version__), ("OS", environment["os"], platform.system()))
+    pairs = (
+        ("Studio", recorded["studio"], __version__),
+        ("Python", environment["python"], platform.python_version()),
+        ("NumPy", environment["numpy"], np.__version__),
+        ("OS", environment["os"], platform.system()),
+    )
     return tuple(f"{name} {old} → {new}" for name, old, new in pairs if old != new)
 
 
@@ -577,7 +729,11 @@ def _input_changes(recorded, current) -> list[str]:
             if before == after:
                 before, after = _describe(old, True), _describe(new, True)
             changes.append(f"{old['label']}: {before} → {after}.")
-    changes += [f"{new['label']} is now sampled." for identity, new in new_inputs.items() if identity not in old_inputs]
+    changes += [
+        f"{new['label']} is now sampled."
+        for identity, new in new_inputs.items()
+        if identity not in old_inputs
+    ]
     if not changes and list(old_inputs) != list(new_inputs):
         changes.append("The sampled inputs are drawn in a different order.")
     return changes
@@ -593,34 +749,52 @@ def reproduction_plan(record: Record) -> ReproductionPlan:
     except ValueError as exc:
         project = None
         detail = str(exc)
-        reasons.append(f"This Studio cannot load the recorded aircraft: {detail}{'' if detail.endswith('.') else '.'}")
+        reasons.append(
+            f"This Studio cannot load the recorded aircraft: {detail}{'' if detail.endswith('.') else '.'}"
+        )
     if versions["solver"] != model.SOLVER_VERSION:
         reasons.append(f"Solver version {versions['solver']} → {model.SOLVER_VERSION}.")
     if versions["ensemble"] != uncertainty.ENSEMBLE_VERSION:
-        reasons.append(f"Ensemble method version {versions['ensemble']} → {uncertainty.ENSEMBLE_VERSION}.")
+        reasons.append(
+            f"Ensemble method version {versions['ensemble']} → {uncertainty.ENSEMBLE_VERSION}."
+        )
     if project is not None:
         fingerprint = model_fingerprint(project)
         if fingerprint != prediction["model_fingerprint"]:
             reasons.append(f"Model fingerprint {prediction['model_fingerprint']} → {fingerprint}.")
-        changes = _input_changes(prediction["sampled_inputs"],
-                                 _input_entries(uncertainty.assumptions_for(project, method["spread"])))
+        changes = _input_changes(
+            prediction["sampled_inputs"],
+            _input_entries(uncertainty.assumptions_for(project, method["spread"])),
+        )
         reasons += changes[:3]
         if len(changes) > 3:
             extra = len(changes) - 3
             reasons.append(f"{extra} other sampled input{'s' if extra != 1 else ''} changed too.")
-    return ReproductionPlan(project, method["samples"], method["seed"], method["spread"], tuple(reasons),
-                            _environment_changes(prediction))
+    return ReproductionPlan(
+        project,
+        method["samples"],
+        method["seed"],
+        method["spread"],
+        tuple(reasons),
+        _environment_changes(prediction),
+    )
 
 
 def rerun(plan: ReproductionPlan) -> uncertainty.UncertaintyResult:
-    return uncertainty.run_uncertainty(plan.project, samples=plan.samples, seed=plan.seed, scale=plan.spread)
+    return uncertainty.run_uncertainty(
+        plan.project, samples=plan.samples, seed=plan.seed, scale=plan.spread
+    )
 
 
 def not_run(plan: ReproductionPlan) -> Reproduction:
-    return Reproduction("not run", f"Not re-run: {' '.join(plan.reasons)} The prediction is shown as recorded.")
+    return Reproduction(
+        "not run", f"Not re-run: {' '.join(plan.reasons)} The prediction is shown as recorded."
+    )
 
 
-def assess(record: Record, plan: ReproductionPlan, result: uncertainty.UncertaintyResult) -> Reproduction:
+def assess(
+    record: Record, plan: ReproductionPlan, result: uncertainty.UncertaintyResult
+) -> Reproduction:
     """Compare a re-run with the record: exactly, within floating-point rounding, or not reproduced."""
     counts, differences = [], []
     for key, (label, unit) in OUTCOMES.items():
@@ -636,18 +810,29 @@ def assess(record: Record, plan: ReproductionPlan, result: uncertainty.Uncertain
             tolerance = max(RELATIVE_TOLERANCE * abs(before), ABSOLUTE_TOLERANCE)
             differences.append((difference / tolerance, difference, unit, f"{name} {words}"))
     if not counts and not differences:
-        message = (f"Reproduced exactly: re-running {plan.samples} samples with seed {plan.seed} gave identical "
-                   "percentiles and run counts.")
+        message = (
+            f"Reproduced exactly: re-running {plan.samples} samples with seed {plan.seed} gave identical "
+            "percentiles and run counts."
+        )
         if plan.changes:
             message += f" Changed since recording: {', '.join(plan.changes)}."
         return Reproduction("exact", message)
-    context = (f"Changed since recording: {', '.join(plan.changes)}." if plan.changes
-               else "Studio, Python, NumPy and OS match the recording.")
+    context = (
+        f"Changed since recording: {', '.join(plan.changes)}."
+        if plan.changes
+        else "Studio, Python, NumPy and OS match the recording."
+    )
     largest = max(differences, default=None)
-    detail = f"largest difference {largest[1]:.3g} {largest[2]} in the {largest[3]}" if largest else ""
+    detail = (
+        f"largest difference {largest[1]:.3g} {largest[2]} in the {largest[3]}" if largest else ""
+    )
     if not counts and largest[0] <= 1:
-        return Reproduction("rounding", f"Reproduced within floating-point rounding ({detail}). {context}")
-    parts = ([f"observed runs differ ({'; '.join(counts)})"] if counts else []) + ([detail] if detail else [])
+        return Reproduction(
+            "rounding", f"Reproduced within floating-point rounding ({detail}). {context}"
+        )
+    parts = ([f"observed runs differ ({'; '.join(counts)})"] if counts else []) + (
+        [detail] if detail else []
+    )
     return Reproduction("not reproduced", f"Not reproduced: {'; '.join(parts)}. {context}")
 
 

@@ -1,4 +1,5 @@
 """Reproducible environmental studies for the shared electrical/thermal model."""
+
 from __future__ import annotations
 
 import argparse
@@ -20,8 +21,11 @@ from .atomic_file import atomic_write
 from .catalogue import provenance
 
 
-CHANNELS = {"temp_c": ("Bay temperature", "°C"), "soc_pct": ("Battery charge", "%"),
-            "unserved_w": ("Unserved electrical demand", "W")}
+CHANNELS = {
+    "temp_c": ("Bay temperature", "°C"),
+    "soc_pct": ("Battery charge", "%"),
+    "unserved_w": ("Unserved electrical demand", "W"),
+}
 MAX_TRACE_BYTES = 4_000_000
 
 
@@ -104,7 +108,7 @@ def intervals(samples, field, limit):
         if y <= 0 and z <= 0:
             continue
         if (y > 0) != (z > 0):
-            crossing = left + (right-left) * y / (y-z)
+            crossing = left + (right - left) * y / (y - z)
             if y > 0:
                 right = crossing
             else:
@@ -124,8 +128,11 @@ def run_study(project, recipe):
     temps = _axis(recipe.ambient_c, -80, 80, "Ambient temperature (°C)")
     if recipe.fault not in model.FAULTS:
         raise ValueError("Unknown fault.")
-    onsets = ((0.0,) if recipe.fault == "None" else
-              _axis(recipe.fault_min, 0, snapshot.scenario.duration_min, "Fault onset (min)"))
+    onsets = (
+        (0.0,)
+        if recipe.fault == "None"
+        else _axis(recipe.fault_min, 0, snapshot.scenario.duration_min, "Fault onset (min)")
+    )
     if not _finite(recipe.max_temp_c, -80, 250) or not _finite(recipe.min_soc_pct, 0, 100):
         raise ValueError("Temperature limit must be −80 to 250 °C and reserve must be 0 to 100%.")
     cases = []
@@ -138,10 +145,22 @@ def run_study(project, recipe):
             if has_storage:
                 windows += intervals(run.samples, "soc_pct", recipe.min_soc_pct)
             windows += intervals(run.samples, "unserved_w", 0)
-            cases.append(Case(f"C{len(cases)+1:02d}", scenario, run,
-                              tuple(sorted(windows, key=lambda w: (w.start_min, w.condition))), has_storage))
-    return Study(snapshot, replace(recipe, ambient_c=temps, fault_min=onsets), cases,
-                 model.project_fingerprint(snapshot), model_fingerprint(snapshot))
+            cases.append(
+                Case(
+                    f"C{len(cases) + 1:02d}",
+                    scenario,
+                    run,
+                    tuple(sorted(windows, key=lambda w: (w.start_min, w.condition))),
+                    has_storage,
+                )
+            )
+    return Study(
+        snapshot,
+        replace(recipe, ambient_c=temps, fault_min=onsets),
+        cases,
+        model.project_fingerprint(snapshot),
+        model_fingerprint(snapshot),
+    )
 
 
 def _trace_reader(text, field):
@@ -149,11 +168,15 @@ def _trace_reader(text, field):
 
     The delimiter is the first of comma, semicolon and tab whose header row names both columns.
     """
-    reader, delimiter, names = csv_import.read_header(text, lambda names: {"time_min", field} <= set(names))
+    reader, delimiter, names = csv_import.read_header(
+        text, lambda names: {"time_min", field} <= set(names)
+    )
     if reader is None:
         found = ", ".join(name for name in names if name) or "no column names"
         hint = " Convert time_s to minutes in a time_min column." if "time_s" in names else ""
-        raise ValueError(f"The trace needs columns named time_min and {field}; its header row has {found}.{hint}")
+        raise ValueError(
+            f"The trace needs columns named time_min and {field}; its header row has {found}.{hint}"
+        )
     return reader, delimiter, names
 
 
@@ -180,7 +203,9 @@ def parse_trace(raw, field):
     if len(raw) > MAX_TRACE_BYTES:
         raise ValueError("Trace exceeds 4 MB.")
     # Blank comment lines rather than removing them, so that messages give the right line numbers.
-    text = "\n".join("" if line.lstrip().startswith("#") else line for line in csv_import.decode(raw).split("\n"))
+    text = "\n".join(
+        "" if line.lstrip().startswith("#") else line for line in csv_import.decode(raw).split("\n")
+    )
     reader, delimiter, names = _trace_reader(text, field)
     named = [name for name in names if name]
     repeated = sorted({name for name in named if named.count(name) > 1})
@@ -194,9 +219,15 @@ def parse_trace(raw, field):
         for row in reader:
             if not any(cell.strip() for cell in row):
                 continue
-            if any(cell.strip() for cell in row[len(names):]):
-                hint = " If the file uses decimal commas, separate its columns with semicolons." if delimiter == "," else ""
-                raise ValueError(f"Line {reader.line_num} has more values than the header has columns.{hint}")
+            if any(cell.strip() for cell in row[len(names) :]):
+                hint = (
+                    " If the file uses decimal commas, separate its columns with semicolons."
+                    if delimiter == ","
+                    else ""
+                )
+                raise ValueError(
+                    f"Line {reader.line_num} has more values than the header has columns.{hint}"
+                )
             values = []
             for name, index in columns:
                 cell = row[index].strip() if index < len(row) else ""
@@ -204,8 +235,10 @@ def parse_trace(raw, field):
                     values.append(csv_import.reading(cell, decimal_comma))
                 except ValueError:
                     shown = f"'{cell}'" if cell else "an empty cell"
-                    raise ValueError(f"Expected a number for {name} on CSV line {reader.line_num}, "
-                                     f"found {shown}.") from None
+                    raise ValueError(
+                        f"Expected a number for {name} on CSV line {reader.line_num}, "
+                        f"found {shown}."
+                    ) from None
             t, value = values
             if not math.isfinite(t) or not math.isfinite(value) or result and t <= result[-1][0]:
                 raise ValueError(f"Line {reader.line_num} needs finite values and increasing time.")
@@ -247,15 +280,20 @@ def match_run_trace(run, field, trace, *, has_storage):
             continue
         i = bisect_right(times, t) - 1
         value = getattr(samples[i], field)
-        if i+1 < len(samples) and field != "unserved_w":
-            f = (t - times[i]) / (times[i+1] - times[i])
-            value += f * (getattr(samples[i+1], field) - value)
-        rows.append((t, measured, value, value-measured))
+        if i + 1 < len(samples) and field != "unserved_w":
+            f = (t - times[i]) / (times[i + 1] - times[i])
+            value += f * (getattr(samples[i + 1], field) - value)
+        rows.append((t, measured, value, value - measured))
     if len(rows) < 2:
         raise ValueError("At least two measured samples must fall within the run.")
     residuals = [row[3] for row in rows]
-    return Match(tuple(rows), math.hypot(*(e / math.sqrt(len(rows)) for e in residuals)),
-                 math.fsum(e / len(rows) for e in residuals), len(trace)-len(rows), tuple(trace))
+    return Match(
+        tuple(rows),
+        math.hypot(*(e / math.sqrt(len(rows)) for e in residuals)),
+        math.fsum(e / len(rows) for e in residuals),
+        len(trace) - len(rows),
+        tuple(trace),
+    )
 
 
 def _zip_entry(archive, name, date_time=(1980, 1, 1, 0, 0, 0)):
@@ -272,7 +310,10 @@ def _zip_entry(archive, name, date_time=(1980, 1, 1, 0, 0, 0)):
 
 
 def _write_csv(archive, name, headers, rows):
-    with archive.open(_zip_entry(archive, name), "w") as stream, io.TextIOWrapper(stream, encoding="utf-8", newline="") as file:
+    with (
+        archive.open(_zip_entry(archive, name), "w") as stream,
+        io.TextIOWrapper(stream, encoding="utf-8", newline="") as file,
+    ):
         writer = csv.writer(file)
         writer.writerow(headers)
         writer.writerows(rows)
@@ -291,9 +332,15 @@ def _installed_evidence(project):
             if basis and part.override_note:  # the component's source for its overrides
                 basis["note"] = part.override_note
             parameters[key] = {"installed_value": value, **basis, "catalogue": asdict(record)}
-        entry = {"id": part.id, "label": part.label, "kind": part.kind,
-                 "connected": part.enabled, "source": source.title, "url": source.url,
-                 "parameters": parameters}
+        entry = {
+            "id": part.id,
+            "label": part.label,
+            "kind": part.kind,
+            "connected": part.enabled,
+            "source": source.title,
+            "url": source.url,
+            "parameters": parameters,
+        }
         if part.enabled and (profile := model.installed_profile(effective)) is not None:
             entry["battery_profile"] = asdict(profile)
         evidence.append(entry)
@@ -304,43 +351,119 @@ def export_study(study, path, comparison=None):
     """Atomic portable bundle. A settings file plus the aircraft file reproduce every run."""
     with atomic_write(path) as handle:
         with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as z:
+
             def write_json(name, data):
-                z.writestr(_zip_entry(z, name, time.localtime()[:6]), json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
-            aircraft_schema, aircraft = model.saved_fields(study.aircraft)  # schema 3 only with a note (SC-08)
+                z.writestr(
+                    _zip_entry(z, name, time.localtime()[:6]),
+                    json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+                )
+
+            aircraft_schema, aircraft = model.saved_fields(
+                study.aircraft
+            )  # schema 3 only with a note (SC-08)
             write_json("aircraft.json", {"schema_version": aircraft_schema, **aircraft})
             write_json("installed_equipment.json", _installed_evidence(study.aircraft))
-            settings = {"format": "aerostudio.study.v1", "studio_version": __version__,
-                        "aircraft_schema_version": aircraft_schema,
-                        "solver_version": model.SOLVER_VERSION,
-                        "project_hash": study.fingerprint, "model_fingerprint": study.model_fingerprint,
-                        "recipe": asdict(study.recipe)}
+            settings = {
+                "format": "aerostudio.study.v1",
+                "studio_version": __version__,
+                "aircraft_schema_version": aircraft_schema,
+                "solver_version": model.SOLVER_VERSION,
+                "project_hash": study.fingerprint,
+                "model_fingerprint": study.model_fingerprint,
+                "recipe": asdict(study.recipe),
+            }
             if comparison:
                 settings["bench_trace"] = {"case": comparison[0], "channel": comparison[1]}
-            warnings = {case.key: case.run.battery_warnings for case in study.cases if case.run.battery_warnings}
+            warnings = {
+                case.key: case.run.battery_warnings
+                for case in study.cases
+                if case.run.battery_warnings
+            }
             if warnings:
                 settings["battery_warnings"] = warnings
             write_json("study.json", settings)
-            _write_csv(z, "cases.csv", ["case", "ambient_c", "fault", "fault_min", "duration_min",
-                                        "peak_temp_c", "final_soc_pct", "energy_unserved_wh", "storage_present"],
-                       ((c.key, c.scenario.ambient_c, c.scenario.fault, c.scenario.fault_min,
-                         c.scenario.duration_min, c.run.peak_temp_c, c.run.final_soc_pct if c.has_storage else "",
-                         c.run.energy_unserved_wh, c.has_storage) for c in study.cases))
-            _write_csv(z, "intervals.csv", ["case", "channel", "start_min", "end_min", "duration_min"],
-                       ((c.key, w.condition, w.start_min, w.end_min, w.end_min-w.start_min)
-                        for c in study.cases for w in c.intervals))
+            _write_csv(
+                z,
+                "cases.csv",
+                [
+                    "case",
+                    "ambient_c",
+                    "fault",
+                    "fault_min",
+                    "duration_min",
+                    "peak_temp_c",
+                    "final_soc_pct",
+                    "energy_unserved_wh",
+                    "storage_present",
+                ],
+                (
+                    (
+                        c.key,
+                        c.scenario.ambient_c,
+                        c.scenario.fault,
+                        c.scenario.fault_min,
+                        c.scenario.duration_min,
+                        c.run.peak_temp_c,
+                        c.run.final_soc_pct if c.has_storage else "",
+                        c.run.energy_unserved_wh,
+                        c.has_storage,
+                    )
+                    for c in study.cases
+                ),
+            )
+            _write_csv(
+                z,
+                "intervals.csv",
+                ["case", "channel", "start_min", "end_min", "duration_min"],
+                (
+                    (c.key, w.condition, w.start_min, w.end_min, w.end_min - w.start_min)
+                    for c in study.cases
+                    for w in c.intervals
+                ),
+            )
             names = [f.name for f in fields(model.Sample)]
-            _write_csv(z, "samples.csv", ["case", *names],
-                       ((c.key, *(getattr(s, key) if key != "soc_pct" or c.has_storage else "" for key in names))
-                        for c in study.cases for s in c.run.samples))
+            _write_csv(
+                z,
+                "samples.csv",
+                ["case", *names],
+                (
+                    (
+                        c.key,
+                        *(
+                            getattr(s, key) if key != "soc_pct" or c.has_storage else ""
+                            for key in names
+                        ),
+                    )
+                    for c in study.cases
+                    for s in c.run.samples
+                ),
+            )
             if comparison:
                 case_key, field, match = comparison
                 _write_csv(z, "bench.csv", ["time_min", field], match.observations)
-                _write_csv(z, "measurement_comparison.csv", ["case", "time_min", f"measured_{field}",
-                                                             f"predicted_{field}", f"residual_{field}"],
-                           ((case_key, *row) for row in match.rows))
-                write_json("comparison.json", {"case": case_key, "channel": field, "unit": CHANNELS[field][1],
-                                               "rmse": match.rmse, "mean_model_minus_measured": match.bias,
-                                               "excluded_samples": match.excluded})
+                _write_csv(
+                    z,
+                    "measurement_comparison.csv",
+                    [
+                        "case",
+                        "time_min",
+                        f"measured_{field}",
+                        f"predicted_{field}",
+                        f"residual_{field}",
+                    ],
+                    ((case_key, *row) for row in match.rows),
+                )
+                write_json(
+                    "comparison.json",
+                    {
+                        "case": case_key,
+                        "channel": field,
+                        "unit": CHANNELS[field][1],
+                        "rmse": match.rmse,
+                        "mean_model_minus_measured": match.bias,
+                        "excluded_samples": match.excluded,
+                    },
+                )
 
 
 def _changed_ratings(read, project):
@@ -350,19 +473,29 @@ def _changed_ratings(read, project):
     """
     try:
         recorded = read()
-        before = {(entry["id"], key): item["installed_value"]
-                  for entry in recorded for key, item in entry["parameters"].items()}
+        before = {
+            (entry["id"], key): item["installed_value"]
+            for entry in recorded
+            for key, item in entry["parameters"].items()
+        }
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return []  # no readable record of the exported ratings
+
     def show(value):
-        return f"{value:g}" if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
+        return (
+            f"{value:g}"
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+            else str(value)
+        )
 
     lines = []
     for entry in _installed_evidence(project):
         for key, item in entry["parameters"].items():
             old, new = before.get((entry["id"], key)), item["installed_value"]
             if old is not None and old != new:
-                lines.append(f"{entry['label']} {key}: {show(old)} -> {show(new)} {item['catalogue']['unit']}")
+                lines.append(
+                    f"{entry['label']} {key}: {show(old)} -> {show(new)} {item['catalogue']['unit']}"
+                )
     return lines
 
 
@@ -390,7 +523,11 @@ def _reproduction_report(path, study):
     if exported:
         return "The exported cases.csv lists cases that the repeated study does not."
     if worst is None or worst[0] == 0:
-        cases = "The repeated case matches" if len(study.cases) == 1 else f"All {len(study.cases)} cases match"
+        cases = (
+            "The repeated case matches"
+            if len(study.cases) == 1
+            else f"All {len(study.cases)} cases match"
+        )
         return f"{cases} the exported cases.csv exactly."
     difference, key, column, unit = worst
     return f"Largest difference from the exported cases.csv: {difference:.3g} {unit} in {key} {column}."
@@ -398,6 +535,7 @@ def _reproduction_report(path, study):
 
 def _legacy_results_match(study):
     """Verify every recorded channel before accepting a solver 1 fingerprint."""
+
     def close(a, b):
         return math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-9)
 
@@ -417,13 +555,18 @@ def _legacy_results_match(study):
     for case in study.cases:
         if not case.run.battery_flows_w:
             continue
-        ideal = model._simulate_ideal(case.scenario, specs, model.THERMAL_CAPACITY_J_K, model.PASSIVE_COOLING_W_K)
-        if any(not close(getattr(ideal, name), getattr(case.run, name)) for name, _ in SUMMARY_COLUMNS):
+        ideal = model._simulate_ideal(
+            case.scenario, specs, model.THERMAL_CAPACITY_J_K, model.PASSIVE_COOLING_W_K
+        )
+        if any(
+            not close(getattr(ideal, name), getattr(case.run, name)) for name, _ in SUMMARY_COLUMNS
+        ):
             return False
         before, after = distinct_samples(ideal), distinct_samples(case.run)
         if len(before) != len(after) or any(
             not close(getattr(a, name), getattr(b, name))
-            for a, b in zip(before, after) for name in sample_fields
+            for a, b in zip(before, after)
+            for name in sample_fields
         ):
             return False
     return True
@@ -449,49 +592,80 @@ def repeat_study(inputs, project, *, installed_equipment=None, read_bench=None):
     """
     aircraft_version = _settings_version(inputs)
     recipe, names = inputs.get("recipe"), [item.name for item in fields(Recipe)]
-    if not isinstance(recipe, dict) or not {"ambient_c", "fault_min"} <= recipe.keys() <= set(names):
-        raise ValueError(f"The study's recipe must be an object with the fields {', '.join(names)}; the last three "
-                         "may be left out.")
+    if not isinstance(recipe, dict) or not {"ambient_c", "fault_min"} <= recipe.keys() <= set(
+        names
+    ):
+        raise ValueError(
+            f"The study's recipe must be an object with the fields {', '.join(names)}; the last three "
+            "may be left out."
+        )
     bench = inputs.get("bench_trace")
-    if "bench_trace" in inputs and (not isinstance(bench, dict) or bench.keys() != {"case", "channel"}
-                                    or not isinstance(bench["case"], str) or not isinstance(bench["channel"], str)
-                                    or bench["channel"] not in CHANNELS):
-        raise ValueError(f"The study's bench_trace must name a case and one of the channels {', '.join(CHANNELS)}.")
+    if "bench_trace" in inputs and (
+        not isinstance(bench, dict)
+        or bench.keys() != {"case", "channel"}
+        or not isinstance(bench["case"], str)
+        or not isinstance(bench["channel"], str)
+        or bench["channel"] not in CHANNELS
+    ):
+        raise ValueError(
+            f"The study's bench_trace must name a case and one of the channels {', '.join(CHANNELS)}."
+        )
     study = run_study(project, Recipe(**recipe))
     recorded = inputs.get("model_fingerprint")
-    legacy_model = (recorded is not None and recorded != study.model_fingerprint
-                    and recorded == model_fingerprint(project, legacy=True))
+    legacy_model = (
+        recorded is not None
+        and recorded != study.model_fingerprint
+        and recorded == model_fingerprint(project, legacy=True)
+    )
     model_changed = recorded is not None and recorded != study.model_fingerprint
-    changes = "".join(f"\n  {line}" for line in (
-        _changed_ratings(installed_equipment or (lambda: None), study.aircraft) if model_changed else ()))
+    changes = "".join(
+        f"\n  {line}"
+        for line in (
+            _changed_ratings(installed_equipment or (lambda: None), study.aircraft)
+            if model_changed
+            else ()
+        )
+    )
     repeated_hash = study.fingerprint
     if aircraft_version == 1:
         legacy_data = model.legacy_project_data(project)
         repeated_hash = _project_fingerprint(legacy_data) if legacy_data is not None else None
     if repeated_hash is None or inputs.get("project_hash") != repeated_hash:
         if recorded == study.model_fingerprint or legacy_model and _legacy_results_match(study):
-            raise ValueError("The aircraft file differs from the exported one, but not in anything the results "
-                             "depend on: only in names, IDs, override notes, number formatting, load worksheet settings, or "
-                             "the scenario's ambient temperature and fault, which each study case sets. "
-                             "Use the aircraft.json from the study to repeat it exactly.")
+            raise ValueError(
+                "The aircraft file differs from the exported one, but not in anything the results "
+                "depend on: only in names, IDs, override notes, number formatting, load worksheet settings, or "
+                "the scenario's ambient temperature and fault, which each study case sets. "
+                "Use the aircraft.json from the study to repeat it exactly."
+            )
         raise ValueError("Aircraft configuration differs from the exported study." + changes)
     notes = []
     if legacy_model or recorded is None:
         if not _legacy_results_match(study):
-            raise ValueError("The study's results cannot be repeated because the installed battery profiles "
-                             "change its solver 1 results. Run a new study to use the current battery model.")
+            raise ValueError(
+                "The study's results cannot be repeated because the installed battery profiles "
+                "change its solver 1 results. Run a new study to use the current battery model."
+            )
     if legacy_model:
-        notes.append("Solver 1 was used to export this study. Its results match the current solver.")
+        notes.append(
+            "Solver 1 was used to export this study. Its results match the current solver."
+        )
     elif recorded is None:
-        notes.append("This study was exported before model fingerprints, so changed equipment ratings "
-                     "or solver constants cannot be detected.")
+        notes.append(
+            "This study was exported before model fingerprints, so changed equipment ratings "
+            "or solver constants cannot be detected."
+        )
     elif model_changed:
-        raise ValueError("Equipment ratings, solver constants or the solver version differ from those that "
-                         "produced the study, or battery discharge evidence has changed. Its results cannot "
-                         "be repeated." + changes)
+        raise ValueError(
+            "Equipment ratings, solver constants or the solver version differ from those that "
+            "produced the study, or battery discharge evidence has changed. Its results cannot "
+            "be repeated." + changes
+        )
     if inputs.get("studio_version") != __version__:
-        notes.append(f"The study was exported by Studio {inputs.get('studio_version', 'of unknown version')}; "
-                     f"this is Studio {__version__}.")
+        notes.append(
+            f"The study was exported by Studio {inputs.get('studio_version', 'of unknown version')}; "
+            f"this is Studio {__version__}."
+        )
     comparison = None
     if "bench_trace" in inputs:
         bench = inputs["bench_trace"]
@@ -525,9 +699,11 @@ def main():
         project = model.load_project(args.aircraft)
         folder = args.settings.parent
         study, comparison, notes = repeat_study(
-            inputs, project,
+            inputs,
+            project,
             installed_equipment=lambda: _read_json(folder / "installed_equipment.json"),
-            read_bench=lambda field: read_trace(folder / "bench.csv", field))
+            read_bench=lambda field: read_trace(folder / "bench.csv", field),
+        )
         protected = [args.aircraft.resolve(), args.settings.resolve()]
         if comparison:
             protected.append((folder / "bench.csv").resolve())

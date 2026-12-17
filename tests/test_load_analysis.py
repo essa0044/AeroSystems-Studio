@@ -36,9 +36,13 @@ class LoadAnalysisTests(unittest.TestCase):
         self.assertFalse(self.case("emergency").target_met)
         buses = {row.bus: row for row in emergency.buses}
         main, essential = buses["main"], buses["essential"]
-        self.assertEqual((main.requested_w, main.served_w, main.shed_w, main.shortfall_w), (135, 0, 135, 0))
-        self.assertEqual((essential.requested_w, essential.served_w, essential.shed_w, essential.shortfall_w),
-                         (255, 255, 0, 0))
+        self.assertEqual(
+            (main.requested_w, main.served_w, main.shed_w, main.shortfall_w), (135, 0, 135, 0)
+        )
+        self.assertEqual(
+            (essential.requested_w, essential.served_w, essential.shed_w, essential.shortfall_w),
+            (255, 255, 0, 0),
+        )
 
     def test_each_single_source_failure_preserves_essential_bus(self):
         for source in failure_sources(self.project):
@@ -65,7 +69,9 @@ class LoadAnalysisTests(unittest.TestCase):
                     with self.subTest(phase=phase, band=band, state=state):
                         result = self.case(state, phase=phase, band=band)
                         rows = {row.component_id for row in result.loads}
-                        self.assertEqual("sensor-01" in rows, phase == "cruise" and band != "continuous")
+                        self.assertEqual(
+                            "sensor-01" in rows, phase == "cruise" and band != "continuous"
+                        )
                         self.assertEqual("radio-01" in rows, band == "5s")
                         if band != "continuous":
                             self.assertIsNone(result.endurance_min)

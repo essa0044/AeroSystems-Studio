@@ -67,7 +67,13 @@ from .survey import (
     settling_dwell_s,
 )
 from .measured_import import import_file
-from .mission_export import SITL_CLEAR_FAULTS, plan_json, sitl_fault_files, sitl_file_name, sitl_wind_parameters
+from .mission_export import (
+    SITL_CLEAR_FAULTS,
+    plan_json,
+    sitl_fault_files,
+    sitl_file_name,
+    sitl_wind_parameters,
+)
 from .survey_mission import (
     INPUT_RANGES,
     MissionCase,
@@ -122,6 +128,7 @@ def _scenario_warnings(data, current, baseline):
                     f"recomputed {recomputed:.9f} m)."
                 )
     return warnings
+
 
 TRACK_COLORS = ("#77e4c8", "#86b8ff")
 BASELINE = "#e7bb78"
@@ -217,8 +224,11 @@ class _TransectMap(QWidget):
             if run is None:
                 continue
             for track in run.tracks:
-                if baseline and any(abs(track.lane_east_m - east) <= LANE_MATCH_M
-                                    for east, _low, _high, other in lanes if not other):
+                if baseline and any(
+                    abs(track.lane_east_m - east) <= LANE_MATCH_M
+                    for east, _low, _high, other in lanes
+                    if not other
+                ):
                     continue
                 norths = (track.start_north_m, track.samples[-1].north_m)
                 lanes.append((track.lane_east_m, min(norths), max(norths), baseline))
@@ -307,7 +317,11 @@ class _TransectMap(QWidget):
                 y += pitch
 
             for east, low, high, baseline in self.lane_lines():
-                p.setPen(QPen(QColor(BASELINE_LANE if baseline else "#8098a5"), 1.3, Qt.PenStyle.DashLine))
+                p.setPen(
+                    QPen(
+                        QColor(BASELINE_LANE if baseline else "#8098a5"), 1.3, Qt.PenStyle.DashLine
+                    )
+                )
                 p.drawLine(project(east, low), project(east, high))
 
             def draw_track(track, times, color, baseline=False, style=None, width=None):
@@ -336,7 +350,9 @@ class _TransectMap(QWidget):
                     continue
                 for i, track in enumerate(result.tracks):
                     style = Qt.PenStyle.DashLine if i else Qt.PenStyle.SolidLine
-                    draw_track(track, self.current_times, STRATEGY_COLORS[strategy], style=style, width=1.5)
+                    draw_track(
+                        track, self.current_times, STRATEGY_COLORS[strategy], style=style, width=1.5
+                    )
             markers = []
             for i, track in enumerate(self.current.tracks):
                 if self.comparison:
@@ -431,9 +447,7 @@ class _TransectMap(QWidget):
             p.setPen(QPen(QColor("#e7bb78"), 1.8))
             p.drawLine(start - QPointF(8 * dx, 8 * dy), tip)
             for side in (-1, 1):
-                p.drawLine(
-                    tip, tip - QPointF(5 * dx - side * 3 * dy, 5 * dy + side * 3 * dx)
-                )
+                p.drawLine(tip, tip - QPointF(5 * dx - side * 3 * dy, 5 * dy + side * 3 * dx))
         p.setPen(QColor("#c4d2da"))
         p.drawText(QPointF(width - size - 15, height - 11), wind_text)
 
@@ -484,10 +498,14 @@ class _ErrorChart(QWidget):
 
     def axes(self):
         x_title, y_title = self.axis_titles()
-        return charts.Axis(0, self.duration, x_title), charts.Axis(-self.limit, self.limit, y_title, plus=True)
+        return charts.Axis(0, self.duration, x_title), charts.Axis(
+            -self.limit, self.limit, y_title, plus=True
+        )
 
     def plot_rect(self):
-        rows = 2 if self.off_scale else 1  # the method key, then a strip above the data for the off-scale note
+        rows = (
+            2 if self.off_scale else 1
+        )  # the method key, then a strip above the data for the off-scale note
         return charts.plot_rect(QRectF(self.rect()), charts.metrics(self), self.axes()[1], rows)
 
     def legend_layout(self, metrics):
@@ -496,15 +514,28 @@ class _ErrorChart(QWidget):
         The key follows the method names when it fits. Otherwise it ends the title row, and the
         title is shortened if it would run into the key.
         """
-        key = "Solid: aircraft 1   Dashed: aircraft 2" if any(index for _, index, _ in self.series) else ""
-        end = charts.PAD + sum(self.SWATCH + metrics.horizontalAdvance(s) for s in self.strategies())
+        key = (
+            "Solid: aircraft 1   Dashed: aircraft 2"
+            if any(index for _, index, _ in self.series)
+            else ""
+        )
+        end = charts.PAD + sum(
+            self.SWATCH + metrics.horizontalAdvance(s) for s in self.strategies()
+        )
         title = f"{self.axis_titles()[1]}, east of lane positive  ·  band ±{self.tolerance:g} m"
         bounds = QRectF(self.rect())
         if end + metrics.horizontalAdvance(key) <= self.width() - charts.PAD:
-            return title, key, QPointF(end, charts.text_row(bounds, metrics, 1).top() + metrics.ascent())
+            return (
+                title,
+                key,
+                QPointF(end, charts.text_row(bounds, metrics, 1).top() + metrics.ascent()),
+            )
         right = self.width() - charts.PAD - metrics.horizontalAdvance(key)
-        return (metrics.elidedText(title, Qt.TextElideMode.ElideRight, max(0, int(right - 26))), key,
-                QPointF(right, charts.text_row(bounds, metrics, 0).top() + metrics.ascent()))
+        return (
+            metrics.elidedText(title, Qt.TextElideMode.ElideRight, max(0, int(right - 26))),
+            key,
+            QPointF(right, charts.text_row(bounds, metrics, 0).top() + metrics.ascent()),
+        )
 
     def mousePressEvent(self, event):
         r = self.plot_rect()
@@ -521,13 +552,19 @@ class _ErrorChart(QWidget):
             metrics = charts.begin(p, self, CHART_DARK)
             bounds = QRectF(self.rect())
             if not self.series:
-                charts.draw_message(p, bounds, "Cross-track error appears here once the comparison has run.",
-                                    CHART_DARK)
+                charts.draw_message(
+                    p,
+                    bounds,
+                    "Cross-track error appears here once the comparison has run.",
+                    CHART_DARK,
+                )
                 return
             frame = charts.fit(bounds, self.plot_rect(), *self.axes())
             r = frame.rect
             top, bottom = frame.py(self.tolerance), frame.py(-self.tolerance)
-            p.fillRect(QRectF(r.left(), top, r.width(), bottom - top).intersected(r), QColor(*BAND_FILL))
+            p.fillRect(
+                QRectF(r.left(), top, r.width(), bottom - top).intersected(r), QColor(*BAND_FILL)
+            )
             title, key, key_at = self.legend_layout(metrics)
             charts.draw_axes(p, frame, metrics, CHART_DARK, title=title)
             p.setPen(QColor(CHART_DARK.ink))
@@ -565,13 +602,16 @@ class _ErrorChart(QWidget):
             p.setPen(QPen(QColor(CHART_DARK.cursor), 1.2))
             p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
             if self.off_scale:
-                note = "   ".join(f"{s} leaves the scale (peak {peak:,.0f} m)"
-                                   for s, peak in self.off_scale)
+                note = "   ".join(
+                    f"{s} leaves the scale (peak {peak:,.0f} m)" for s, peak in self.off_scale
+                )
                 row = charts.text_row(bounds, metrics, 2)
                 p.setPen(QColor(BASELINE))
-                p.drawText(QRectF(r.left(), row.top(), r.width(), row.height()),
-                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                           metrics.elidedText(note, Qt.TextElideMode.ElideRight, r.width()))
+                p.drawText(
+                    QRectF(r.left(), row.top(), r.width(), row.height()),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    metrics.elidedText(note, Qt.TextElideMode.ElideRight, r.width()),
+                )
         finally:
             p.end()
 
@@ -596,21 +636,47 @@ MISSION_INPUTS = (
     ("cruise_power_w", "Cruise power, assumed", " W", 0),
     ("induced_drag_fraction", "Induced share kᵢ, assumed", "", 2),
 )
-LEG_HEADERS = ("Leg", "Kind", "Line", "Direction", "Ground speed (m/s)", "Ground distance (m)", "Time (s)",
-               "Mean power (W)", "Energy (Wh)", "Peak cross-track (m)")
+LEG_HEADERS = (
+    "Leg",
+    "Kind",
+    "Line",
+    "Direction",
+    "Ground speed (m/s)",
+    "Ground distance (m)",
+    "Time (s)",
+    "Mean power (W)",
+    "Energy (Wh)",
+    "Peak cross-track (m)",
+)
 LEG_ROWS_SHOWN = 10
 LOG_TRACK = "#ffffff"  # the logged track, dotted, so the flown line under it stays visible
-LOG_HEADERS = ("Line", "Fixes", "Simulated max (m)", "Logged max (m)", "Simulated RMS (m)", "Logged RMS (m)",
-               "Logged mean, right + (m)", "Simulated time (s)", "Logged time (s)")
+LOG_HEADERS = (
+    "Line",
+    "Fixes",
+    "Simulated max (m)",
+    "Logged max (m)",
+    "Simulated RMS (m)",
+    "Logged RMS (m)",
+    "Logged mean, right + (m)",
+    "Simulated time (s)",
+    "Logged time (s)",
+)
 LOG_FILTER = "Flight logs (*.gpx *.csv *.ulg *.bin);;All files (*)"
 ANCHOR_DECIMALS = 7  # about 1 cm
 
 
 def _coverage_text(c):
     shown = math.floor(c.coverage_percent * 10) / 10  # never round a gap up to 100 %
-    gaps = "no gaps" if not c.gap_area_m2 else f"gaps {c.gap_area_m2:,.0f} m², largest {c.largest_gap_m2:,.0f} m²"
-    sidelap = ("" if c.sidelap_min_percent is None else
-               f"  ·  achieved sidelap min {c.sidelap_min_percent:.1f} %, mean {c.sidelap_mean_percent:.1f} %")
+    gaps = (
+        "no gaps"
+        if not c.gap_area_m2
+        else f"gaps {c.gap_area_m2:,.0f} m², largest {c.largest_gap_m2:,.0f} m²"
+    )
+    sidelap = (
+        ""
+        if c.sidelap_min_percent is None
+        else f"  ·  achieved sidelap min {c.sidelap_min_percent:.1f} %, mean {c.sidelap_mean_percent:.1f} %"
+    )
     return f"coverage {shown:.1f} %  ·  {gaps}{sidelap}"
 
 
@@ -680,12 +746,20 @@ def _read_mission(data):
     for name, title, unit, decimals in MISSION_INPUTS:
         value = getattr(mission, name)
         if unit is not None and round(value, decimals) != value:
-            places = "a whole number" if decimals == 0 else f"given to at most {decimals} decimal{'s' * (decimals > 1)}"
-            raise ValueError(f"Survey mission input mission.{name} ({title}) must be {places}; it is {value!r}.")
+            places = (
+                "a whole number"
+                if decimals == 0
+                else f"given to at most {decimals} decimal{'s' * (decimals > 1)}"
+            )
+            raise ValueError(
+                f"Survey mission input mission.{name} ({title}) must be {places}; it is {value!r}."
+            )
     anchor = anchor_from_settings(data.get("mission_anchor"))
     if anchor is not None and any(round(value, ANCHOR_DECIMALS) != value for value in anchor):
-        raise ValueError(f"The survey mission anchor (mission_anchor) must be given to at most {ANCHOR_DECIMALS} "
-                         "decimals.")
+        raise ValueError(
+            f"The survey mission anchor (mission_anchor) must be given to at most {ANCHOR_DECIMALS} "
+            "decimals."
+        )
     return mission, anchor
 
 
@@ -710,30 +784,19 @@ def read_scenario(payload):
         or type(data.get("schema_version")) is not int
         or data.get("schema_version") not in (1, 2, 3)
     ):
-        raise ValueError(
-            "Choose a version 1, 2 or 3 AeroSystems Studio survey scenario."
-        )
+        raise ValueError("Choose a version 1, 2 or 3 AeroSystems Studio survey scenario.")
 
     def read_run(settings):
-        if not isinstance(settings, dict) or set(settings) != {
-            f.name for f in fields(SurveyCase)
-        }:
+        if not isinstance(settings, dict) or set(settings) != {f.name for f in fields(SurveyCase)}:
             raise ValueError("Incomplete or unknown survey parameters.")
         case = SurveyCase(**settings)
         result = run_survey(case)
-        if any(
-            round(value, 3) != value
-            for value in (case.airspeed_mps, case.spacing_m)
-        ):
-            raise ValueError(
-                "Use up to three decimals for airspeed and spacing."
-            )
+        if any(round(value, 3) != value for value in (case.airspeed_mps, case.spacing_m)):
+            raise ValueError("Use up to three decimals for airspeed and spacing.")
         return result
 
     current = read_run(data.get("case"))
-    baseline = (
-        read_run(data["baseline"]) if data.get("baseline") is not None else None
-    )
+    baseline = read_run(data["baseline"]) if data.get("baseline") is not None else None
     warnings = _scenario_warnings(data, current, baseline) if data["schema_version"] >= 2 else []
     mission, anchor = _read_mission(data) if data["schema_version"] >= 3 else (MissionCase(), None)
     return data, current, baseline, warnings, mission, anchor
@@ -784,8 +847,12 @@ class _MissionMap(QWidget):
                 points = [point for path in self.result.paths for point in path.points]
             else:
                 reach = plan.capture_margin_m + plan.run_in_m + plan.turn_radius_m
-                points = [(line.across_m + side * plan.turn_radius_m, end) for line in plan.lines
-                          for side in (-1, 1) for end in (-reach, case.area_length_m + reach)]
+                points = [
+                    (line.across_m + side * plan.turn_radius_m, end)
+                    for line in plan.lines
+                    for side in (-1, 1)
+                    for end in (-reach, case.area_length_m + reach)
+                ]
             x0, x1 = min(x0, *(p[0] for p in points)), max(x1, *(p[0] for p in points))
             y0, y1 = min(y0, *(p[1] for p in points)), max(y1, *(p[1] for p in points))
         return x0, x1, y0, y1
@@ -795,12 +862,18 @@ class _MissionMap(QWidget):
         bounds = QRectF(self.rect())
         x0, x1, y0, y1 = self.extent()
         y = charts.Axis(y0, y1, "Along the lines (m)")
-        for _ in range(2):  # the y tick labels set the plot's left edge, which sets the scale and the y range
+        for _ in range(
+            2
+        ):  # the y tick labels set the plot's left edge, which sets the scale and the y range
             rect = charts.plot_rect(bounds, metrics, y, rows=1)
             scale = min(rect.width() / (x1 - x0), rect.height() / (y1 - y0))
             half_x, half_y = rect.width() / scale / 2, rect.height() / scale / 2
             y = charts.Axis((y0 + y1) / 2 - half_y, (y0 + y1) / 2 + half_y, y.title)
-        x = charts.Axis((x0 + x1) / 2 - half_x, (x0 + x1) / 2 + half_x, "Across the lines from the area's left edge (m)")
+        x = charts.Axis(
+            (x0 + x1) / 2 - half_x,
+            (x0 + x1) / 2 + half_x,
+            "Across the lines from the area's left edge (m)",
+        )
         return charts.fit(bounds, rect, x, y)
 
     def _refresh_image(self, frame):
@@ -809,7 +882,9 @@ class _MissionMap(QWidget):
         case = self.plan.case
         wide = max(1.0, frame.px(case.area_width_m) - frame.px(0))
         tall = max(1.0, frame.py(0) - frame.py(case.area_length_m))
-        block = max(1, math.ceil(max(nx / wide, ny / tall)))  # at most one image pixel per screen pixel
+        block = max(
+            1, math.ceil(max(nx / wide, ny / tall))
+        )  # at most one image pixel per screen pixel
         if block != self.block:
             self.block, self.image = block, _coverage_image(covered, block)
 
@@ -819,12 +894,19 @@ class _MissionMap(QWidget):
             metrics = charts.begin(p, self, CHART_DARK)
             bounds = QRectF(self.rect())
             if self.plan is None:
-                charts.draw_message(p, bounds, self.message or "The mission plan appears here.", CHART_DARK)
+                charts.draw_message(
+                    p, bounds, self.message or "The mission plan appears here.", CHART_DARK
+                )
                 return
             plan, case = self.plan, self.plan.case
             frame = self.frame(metrics)
-            charts.draw_axes(p, frame, metrics, CHART_DARK,
-                             title=f"Along the lines (m)  ·  line 1 is on the left, facing {case.line_heading_deg:g}° true")
+            charts.draw_axes(
+                p,
+                frame,
+                metrics,
+                CHART_DARK,
+                title=f"Along the lines (m)  ·  line 1 is on the left, facing {case.line_heading_deg:g}° true",
+            )
             p.save()
             p.setClipRect(frame.rect)
             if self.result is not None:
@@ -836,20 +918,31 @@ class _MissionMap(QWidget):
                 p.drawImage(QRectF(frame.point(0, top), frame.point(right, 0)), self.image)
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(MISSION_INK), 1.5))
-            p.drawRect(QRectF(frame.point(0, case.area_length_m), frame.point(case.area_width_m, 0)))
+            p.drawRect(
+                QRectF(frame.point(0, case.area_length_m), frame.point(case.area_width_m, 0))
+            )
             p.setPen(QPen(QColor(MISSION_INK), 1.0, Qt.PenStyle.DashLine))
             reach = plan.capture_margin_m + plan.run_in_m
             for line in plan.lines:
-                p.drawLine(frame.point(line.across_m, -reach), frame.point(line.across_m, case.area_length_m + reach))
+                p.drawLine(
+                    frame.point(line.across_m, -reach),
+                    frame.point(line.across_m, case.area_length_m + reach),
+                )
             if self.result is not None:
                 for path in self.result.paths:
                     on_line = path.kind == "Line"
-                    p.setPen(QPen(QColor(STRATEGY_COLORS[case.strategy] if on_line else MISSION_TURN),
-                                  1.8 if on_line else 1.2))
+                    p.setPen(
+                        QPen(
+                            QColor(STRATEGY_COLORS[case.strategy] if on_line else MISSION_TURN),
+                            1.8 if on_line else 1.2,
+                        )
+                    )
                     p.drawPolyline(QPolygonF([frame.point(a, u) for a, u in path.points]))
             if self.log is not None:
                 p.setPen(QPen(QColor(LOG_TRACK), 2.0, Qt.PenStyle.DotLine))
-                for piece in self.log.pieces:  # split at dropouts: no line where the log has no fixes
+                for (
+                    piece
+                ) in self.log.pieces:  # split at dropouts: no line where the log has no fixes
                     p.drawPolyline(QPolygonF([frame.point(a, u) for a, u in piece]))
             spacing = plan.spacing_m * (frame.px(1) - frame.px(0))
             if spacing >= metrics.horizontalAdvance("00") + 6:
@@ -857,11 +950,17 @@ class _MissionMap(QWidget):
                 row = frame.py(-plan.capture_margin_m / 2)
                 for line in plan.lines:
                     x = frame.px(line.across_m)
-                    p.drawText(QRectF(x - spacing / 2, row - metrics.height() / 2, spacing, metrics.height()),
-                               Qt.AlignmentFlag.AlignCenter, str(line.number))
+                    p.drawText(
+                        QRectF(
+                            x - spacing / 2, row - metrics.height() / 2, spacing, metrics.height()
+                        ),
+                        Qt.AlignmentFlag.AlignCenter,
+                        str(line.number),
+                    )
             p.restore()
-            self.legend_drawn = self._legend(p, metrics, charts.text_row(bounds, metrics, 1), case.strategy,
-                                             self.log is not None)
+            self.legend_drawn = self._legend(
+                p, metrics, charts.text_row(bounds, metrics, 1), case.strategy, self.log is not None
+            )
         finally:
             p.end()
 
@@ -869,8 +968,13 @@ class _MissionMap(QWidget):
     def _legend(p, metrics, row, strategy, logged=False):
         """Draw the legend entries that fit; the logged track comes early so a narrow map keeps it."""
         x, middle = row.left(), row.center().y()
-        entries = [("dash", MISSION_INK, "Planned line"), ("line", STRATEGY_COLORS[strategy], "Flown line"),
-                   ("line", MISSION_TURN, "Turn"), ("box", MISSION_COVERED, "Covered"), ("box", MISSION_GAP, "Gap")]
+        entries = [
+            ("dash", MISSION_INK, "Planned line"),
+            ("line", STRATEGY_COLORS[strategy], "Flown line"),
+            ("line", MISSION_TURN, "Turn"),
+            ("box", MISSION_COVERED, "Covered"),
+            ("box", MISSION_GAP, "Gap"),
+        ]
         if logged:
             entries.insert(2, ("dot", LOG_TRACK, "Logged track (GPS fixes)"))
         drawn = []
@@ -881,7 +985,9 @@ class _MissionMap(QWidget):
             if kind == "box":
                 p.fillRect(QRectF(x + 3, middle - 5, 12, 10), QColor(*color))
             else:
-                style = {"dash": Qt.PenStyle.DashLine, "dot": Qt.PenStyle.DotLine}.get(kind, Qt.PenStyle.SolidLine)
+                style = {"dash": Qt.PenStyle.DashLine, "dot": Qt.PenStyle.DotLine}.get(
+                    kind, Qt.PenStyle.SolidLine
+                )
                 p.setPen(QPen(QColor(color), 2.0 if kind == "dot" else 1.8, style))
                 p.drawLine(QPointF(x, middle), QPointF(x + 18, middle))
             p.setPen(QColor(CHART_DARK.ink))
@@ -905,7 +1011,9 @@ class _MissionSection(QWidget):
         heading.addWidget(label("Survey mission", "section"))
         heading.addStretch(1)
         self.whole = QCheckBox("Show the whole flight")
-        self.whole.setToolTip("Show the run-ins and turns beyond the area as well as the area itself.")
+        self.whole.setToolTip(
+            "Show the run-ins and turns beyond the area as well as the area itself."
+        )
         heading.addWidget(self.whole)
         box.addLayout(heading)
         note = label(
@@ -952,22 +1060,28 @@ class _MissionSection(QWidget):
         actions = QHBoxLayout()
         self.fly_button = button("Fly mission", self.fly, "primary")
         self.export_button = button("Export legs CSV…", self.export_legs)
-        self.export_plan_button = button("Export QGroundControl plan and SITL wind…", self.export_plan)
+        self.export_plan_button = button(
+            "Export QGroundControl plan and SITL wind…", self.export_plan
+        )
         self.export_plan_button.setToolTip(
             "Write the planned lines as a QGroundControl plan for an ArduPilot plane, and the steady wind as "
             "ArduPilot SITL parameters in a file beside it. A planning aid, not a flight-ready mission: add a "
-            "takeoff and a landing in QGroundControl and check the altitudes against terrain and airspace.")
+            "takeoff and a landing in QGroundControl and check the altitudes against terrain and airspace."
+        )
         actions.addWidget(self.fly_button)
         actions.addWidget(self.export_button)
         actions.addStretch(1)
         box.addLayout(actions)
-        interchange = QHBoxLayout()  # its own row: the plain name is long and must not widen the page
+        interchange = (
+            QHBoxLayout()
+        )  # its own row: the plain name is long and must not widen the page
         interchange.addWidget(self.export_plan_button)
         self.export_faults_button = button("Export SITL faults…", self.export_faults)
         self.export_faults_button.setToolTip(
             "Write ArduPilot SITL parameter files that stop the engine, halve its throttle, or take away the "
             "airspeed sensor, the satellite fix or the radio link, and one that ends them all. Load one in flight in "
-            "the simulator to see what the autopilot does with the mission.")
+            "the simulator to see what the autopilot does with the mission."
+        )
         interchange.addWidget(self.export_faults_button)
         interchange.addStretch(1)
         box.addLayout(interchange)
@@ -976,7 +1090,9 @@ class _MissionSection(QWidget):
         box.addWidget(self.summary)
         self.file_status = label("", "muted")
         self.file_status.setTextFormat(Qt.TextFormat.PlainText)
-        self.file_status.setWordWrap(True)  # an export's refusal is a sentence or two: wrap it, never widen the page
+        self.file_status.setWordWrap(
+            True
+        )  # an export's refusal is a sentence or two: wrap it, never widen the page
         self.file_status.hide()
         box.addWidget(self.file_status)
         self.map = _MissionMap()
@@ -984,7 +1100,9 @@ class _MissionSection(QWidget):
         box.addWidget(self.map)
         self.legs_table = QTableWidget(0, len(LEG_HEADERS))
         self.legs_table.setHorizontalHeaderLabels(LEG_HEADERS)
-        self.legs_table.setAccessibleName("Survey mission legs: direction, ground speed, time and energy")
+        self.legs_table.setAccessibleName(
+            "Survey mission legs: direction, ground speed, time and energy"
+        )
         self.legs_table.verticalHeader().setVisible(False)
         self.legs_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.legs_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -1013,8 +1131,9 @@ class _MissionSection(QWidget):
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(3)
         self.anchor_inputs = []
-        for column, (title, limit) in enumerate((("Anchor latitude, north +", 90.0),
-                                                 ("Anchor longitude, east +", 180.0))):
+        for column, (title, limit) in enumerate(
+            (("Anchor latitude, north +", 90.0), ("Anchor longitude, east +", 180.0))
+        ):
             control = QDoubleSpinBox()
             control.setDecimals(ANCHOR_DECIMALS)
             control.setRange(-limit, limit)
@@ -1032,8 +1151,10 @@ class _MissionSection(QWidget):
         box.addLayout(grid)
         actions = QHBoxLayout()
         self.log_button = button("Compare with flight log…", self.open_log)
-        self.log_button.setToolTip("Load a GPS track (GPX, or a CSV with east_m and north_m) and compare it with "
-                                   "the plan and the simulated flight.")
+        self.log_button.setToolTip(
+            "Load a GPS track (GPX, or a CSV with east_m and north_m) and compare it with "
+            "the plan and the simulated flight."
+        )
         self.export_log_button = button("Export log comparison CSV…", self.export_log)
         actions.addWidget(self.log_button)
         actions.addWidget(self.export_log_button)
@@ -1051,7 +1172,9 @@ class _MissionSection(QWidget):
         box.addWidget(self.log_summary)
         self.log_table = QTableWidget(0, len(LOG_HEADERS))
         self.log_table.setHorizontalHeaderLabels(LOG_HEADERS)
-        self.log_table.setAccessibleName("Flight log comparison per line: simulated and logged cross-track and time")
+        self.log_table.setAccessibleName(
+            "Flight log comparison per line: simulated and logged cross-track and time"
+        )
         self.log_table.verticalHeader().setVisible(False)
         self.log_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         header = self.log_table.horizontalHeader()
@@ -1087,8 +1210,12 @@ class _MissionSection(QWidget):
         self._update_log()
 
     def mission_case(self):
-        return MissionCase(**{name: control.currentText() if isinstance(control, QComboBox) else control.value()
-                              for name, control in self.inputs.items()})
+        return MissionCase(
+            **{
+                name: control.currentText() if isinstance(control, QComboBox) else control.value()
+                for name, control in self.inputs.items()
+            }
+        )
 
     def _replan(self, *_):
         """Plan from the inputs; a changed input clears the flight, and a plan the model refuses explains why."""
@@ -1167,8 +1294,10 @@ class _MissionSection(QWidget):
             self._log_message("")
             return
         if self.result is None:
-            self._log_message(f"Flight log {self.dataset.source_name} is loaded. Fly mission to compare it with "
-                              "this plan.")
+            self._log_message(
+                f"Flight log {self.dataset.source_name} is loaded. Fly mission to compare it with "
+                "this plan."
+            )
             return
         try:
             comparison = compare_log(self.result, self.dataset, self.anchor())
@@ -1193,11 +1322,20 @@ class _MissionSection(QWidget):
         def metres(value):
             return "—" if value is None else f"{value:.1f}"
 
-        rows = [(str(item.line_number) if item.line_number else "All lines", f"{item.logged_fixes:,}",
-                 metres(item.simulated_max_m), metres(item.logged_max_m), metres(item.simulated_rms_m),
-                 metres(item.logged_rms_m), "—" if item.logged_mean_m is None else signed(item.logged_mean_m),
-                 f"{item.simulated_time_s:.1f}", f"{item.logged_time_s:.1f}")
-                for item in (*comparison.lines, comparison.total)]
+        rows = [
+            (
+                str(item.line_number) if item.line_number else "All lines",
+                f"{item.logged_fixes:,}",
+                metres(item.simulated_max_m),
+                metres(item.logged_max_m),
+                metres(item.simulated_rms_m),
+                metres(item.logged_rms_m),
+                "—" if item.logged_mean_m is None else signed(item.logged_mean_m),
+                f"{item.simulated_time_s:.1f}",
+                f"{item.logged_time_s:.1f}",
+            )
+            for item in (*comparison.lines, comparison.total)
+        ]
         table.setRowCount(len(rows))
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         bold = sized_font(table.font(), table.font().pointSizeF())
@@ -1210,8 +1348,11 @@ class _MissionSection(QWidget):
                     item.setFont(bold)
                 table.setItem(r, c, item)
         table.resizeRowsToContents()
-        table.setFixedHeight(table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
-                             + sum(table.rowHeight(i) for i in range(len(rows))))
+        table.setFixedHeight(
+            table.horizontalHeader().sizeHint().height()
+            + 2 * table.frameWidth()
+            + sum(table.rowHeight(i) for i in range(len(rows)))
+        )
         table.show()
 
     def export_log(self):
@@ -1239,18 +1380,43 @@ class _MissionSection(QWidget):
         table = self.legs_table
         if result is None:
             table.setRowCount(0)
-            table.setFixedHeight(table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth() + 4)
+            table.setFixedHeight(
+                table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth() + 4
+            )
             return
-        rows = [(str(leg.leg_number), leg.kind, str(leg.line_number), leg.direction, f"{leg.ground_speed_mps:.1f}",
-                 f"{leg.ground_distance_m:,.0f}", f"{leg.time_s:.1f}", f"{leg.mean_power_w:,.0f}",
-                 f"{leg.energy_wh:.2f}", "" if leg.peak_cross_track_m is None else f"{leg.peak_cross_track_m:.1f}")
-                for leg in result.legs]
-        peaks = [leg.peak_cross_track_m for leg in result.legs if leg.peak_cross_track_m is not None]
+        rows = [
+            (
+                str(leg.leg_number),
+                leg.kind,
+                str(leg.line_number),
+                leg.direction,
+                f"{leg.ground_speed_mps:.1f}",
+                f"{leg.ground_distance_m:,.0f}",
+                f"{leg.time_s:.1f}",
+                f"{leg.mean_power_w:,.0f}",
+                f"{leg.energy_wh:.2f}",
+                "" if leg.peak_cross_track_m is None else f"{leg.peak_cross_track_m:.1f}",
+            )
+            for leg in result.legs
+        ]
+        peaks = [
+            leg.peak_cross_track_m for leg in result.legs if leg.peak_cross_track_m is not None
+        ]
         time_s = result.total_time_s
-        rows.append(("Total", "", "", f"{len(result.plan.lines)} lines, {len(result.plan.turns)} turns",
-                     f"{result.total_distance_m / time_s:.1f}", f"{result.total_distance_m:,.0f}", f"{time_s:.1f}",
-                     f"{result.total_energy_wh * 3600 / time_s:,.0f}", f"{result.total_energy_wh:.2f}",
-                     f"{max(peaks):.1f}"))
+        rows.append(
+            (
+                "Total",
+                "",
+                "",
+                f"{len(result.plan.lines)} lines, {len(result.plan.turns)} turns",
+                f"{result.total_distance_m / time_s:.1f}",
+                f"{result.total_distance_m:,.0f}",
+                f"{time_s:.1f}",
+                f"{result.total_energy_wh * 3600 / time_s:,.0f}",
+                f"{result.total_energy_wh:.2f}",
+                f"{max(peaks):.1f}",
+            )
+        )
         table.setRowCount(len(rows))
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         bold = sized_font(table.font(), table.font().pointSizeF())
@@ -1265,8 +1431,11 @@ class _MissionSection(QWidget):
                 table.setItem(r, c, item)
         table.resizeRowsToContents()
         shown = min(len(rows), LEG_ROWS_SHOWN)
-        table.setFixedHeight(table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
-                             + sum(table.rowHeight(i) for i in range(shown)))
+        table.setFixedHeight(
+            table.horizontalHeader().sizeHint().height()
+            + 2 * table.frameWidth()
+            + sum(table.rowHeight(i) for i in range(shown))
+        )
 
     def export_legs(self):
         if self.result is None:
@@ -1307,7 +1476,10 @@ class _MissionSection(QWidget):
         except ValueError as exc:
             wind_text, refusal = None, str(exc)
         name, _ = QFileDialog.getSaveFileName(
-            self, "Export QGroundControl plan", "survey-mission.plan", "QGroundControl plan (*.plan)"
+            self,
+            "Export QGroundControl plan",
+            "survey-mission.plan",
+            "QGroundControl plan (*.plan)",
         )
         if not name:
             return
@@ -1319,8 +1491,11 @@ class _MissionSection(QWidget):
         else:
             wind_name = sitl_file_name(name)
             error = self._write_file(str(wind_name), wind_text)
-            message = (f"Exported {Path(name).name}. Could not export the SITL wind file. {error}" if error is not None
-                       else f"Exported {Path(name).name} and {wind_name.name}.")
+            message = (
+                f"Exported {Path(name).name}. Could not export the SITL wind file. {error}"
+                if error is not None
+                else f"Exported {Path(name).name} and {wind_name.name}."
+            )
         self._file_message(message)
 
     def export_faults(self):
@@ -1336,8 +1511,10 @@ class _MissionSection(QWidget):
             if error is not None:
                 self._file_message(f"Could not export {name}, so the set is incomplete. {error}")
                 return
-        self._file_message(f"Exported {len(files)} SITL fault files to {Path(folder).name or folder}. In the simulator, load "
-                           f"one in flight with MAVProxy's param load, and {SITL_CLEAR_FAULTS} to end it.")
+        self._file_message(
+            f"Exported {len(files)} SITL fault files to {Path(folder).name or folder}. In the simulator, load "
+            f"one in flight with MAVProxy's param load, and {SITL_CLEAR_FAULTS} to end it."
+        )
 
     def _ask_for_anchor(self):
         """No anchor yet: say how to set one under the anchor's fields, scroll them into view and focus the latitude."""
@@ -1352,7 +1529,9 @@ class _MissionSection(QWidget):
         while area is not None and not isinstance(area, QScrollArea):
             area = area.parentWidget()
         if area is not None:
-            QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)  # place the message before scrolling
+            QCoreApplication.sendPostedEvents(
+                None, QEvent.Type.LayoutRequest
+            )  # place the message before scrolling
             area.ensureWidgetVisible(self.log_status)
             area.ensureWidgetVisible(field)
         field.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -1486,8 +1665,15 @@ class SurveyPanel(QWidget):
         comparing.addWidget(self.error_chart)
         self.metrics = QTableWidget(0, 7)
         self.metrics.setHorizontalHeaderLabels(
-            ["Steering method", "Aircraft", "Peak error (m)", "RMS error (m)", "Final error (m)",
-             "Outside tolerance (s)", "Settled after (s)"]
+            [
+                "Steering method",
+                "Aircraft",
+                "Peak error (m)",
+                "RMS error (m)",
+                "Final error (m)",
+                "Outside tolerance (s)",
+                "Settled after (s)",
+            ]
         )
         self.metrics.horizontalHeaderItem(6).setToolTip(
             "When the error last entered the tolerance band, if it then stayed inside to the end of the run "
@@ -1619,9 +1805,7 @@ class SurveyPanel(QWidget):
 
     def _show_details(self, checked):
         self.advanced.setVisible(checked)
-        self.more.setArrowType(
-            Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow
-        )
+        self.more.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow)
         self._show_sample()
 
     def _follow(self, checked):
@@ -1657,8 +1841,11 @@ class SurveyPanel(QWidget):
         self._refresh_map()
         self.compare_card.setVisible(self.compared is not None)
         self.pin.setEnabled(self.compared is None)
-        self.pin.setToolTip("Keep this run to compare later runs against." if self.compared is None
-                            else "Turn off Compare all steering methods to pin a baseline.")
+        self.pin.setToolTip(
+            "Keep this run to compare later runs against."
+            if self.compared is None
+            else "Turn off Compare all steering methods to pin a baseline."
+        )
         self._update_comparison()
         self._seek(min(self.playhead, case.duration_s))  # keep the moment being studied
         self._describe_comparison()
@@ -1688,8 +1875,17 @@ class SurveyPanel(QWidget):
     def start_crosswind_experiment(self):
         case = SurveyCase(layout="Line abreast")
         with ExitStack() as stack:
-            for control in (self.strategy, self.wind, self.layout_choice, self.airspeed,
-                            self.duration, self.spacing, self.compare, self.tolerance, self.track):
+            for control in (
+                self.strategy,
+                self.wind,
+                self.layout_choice,
+                self.airspeed,
+                self.duration,
+                self.spacing,
+                self.compare,
+                self.tolerance,
+                self.track,
+            ):
                 stack.enter_context(QSignalBlocker(control))
             self.strategy.setCurrentText(case.strategy)
             self.wind.setCurrentText(case.wind)
@@ -1790,10 +1986,7 @@ class SurveyPanel(QWidget):
             f"vN = V cos(ψ) + wN = {signed(north_air, 2)} + ({signed(s.wind_north_mps, 2)}) = "
             f"{signed(north_air + s.wind_north_mps, 2)} m/s\n"
             f"Lane error = E − Eₗₐₙₑ = {round(s.east_m, 1) or 0.0:.1f} − ({round(track.lane_east_m, 1) or 0.0:.1f}) = "
-            f"{signed(s.cross_track_m)} m. "
-            + strategy
-            + " "
-            + wind_law
+            f"{signed(s.cross_track_m)} m. " + strategy + " " + wind_law
         )
 
     def pin_baseline(self):
@@ -1821,9 +2014,15 @@ class SurveyPanel(QWidget):
         dwell = settling_dwell_s(wind)
         stay = track.samples[-1].time_s - metrics.inside_since_s
         needed = math.ceil(metrics.inside_since_s + dwell)
-        advice = f" A run of {needed} s or longer can confirm it." if needed <= self.duration.maximum() else ""
-        return "Unconfirmed", (f"Inside the tolerance for the last {stay:.1f} s. A method must stay inside "
-                               f"for {dwell:g} s to count as settled.{advice}")
+        advice = (
+            f" A run of {needed} s or longer can confirm it."
+            if needed <= self.duration.maximum()
+            else ""
+        )
+        return "Unconfirmed", (
+            f"Inside the tolerance for the last {stay:.1f} s. A method must stay inside "
+            f"for {dwell:g} s to count as settled.{advice}"
+        )
 
     def _update_comparison(self, *_):
         if not self.compared:
@@ -1831,15 +2030,29 @@ class SurveyPanel(QWidget):
         tolerance = self.tolerance.value()
         self.error_chart.set_results(self.compared, tolerance)
         self.error_chart.playhead = self.playhead
-        rows = [(strategy, track, result.case.wind,
-                 lane_metrics(track, tolerance, settling_dwell_s(result.case.wind)))
-                for strategy, result in self.compared.items() for track in result.tracks]
+        rows = [
+            (
+                strategy,
+                track,
+                result.case.wind,
+                lane_metrics(track, tolerance, settling_dwell_s(result.case.wind)),
+            )
+            for strategy, result in self.compared.items()
+            for track in result.tracks
+        ]
         self.metrics.setRowCount(len(rows))
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         for r, (strategy, track, wind, m) in enumerate(rows):
             settled, settled_tip = self._settling_text(m, track, wind)
-            values = (strategy, track.name, f"{m.peak_abs_m:.1f}", f"{m.rms_m:.1f}",
-                      signed(m.final_m), f"{m.time_outside_s:.1f}", settled)
+            values = (
+                strategy,
+                track.name,
+                f"{m.peak_abs_m:.1f}",
+                f"{m.rms_m:.1f}",
+                signed(m.final_m),
+                f"{m.time_outside_s:.1f}",
+                settled,
+            )
             for c, value in enumerate(values):
                 item = QTableWidgetItem(value)
                 if c == 0:
@@ -1851,7 +2064,9 @@ class SurveyPanel(QWidget):
                 self.metrics.setItem(r, c, item)
         self.metrics.resizeRowsToContents()
         height = self.metrics.horizontalHeader().sizeHint().height() + 2 * self.metrics.frameWidth()
-        self.metrics.setFixedHeight(height + sum(self.metrics.rowHeight(i) for i in range(len(rows))))
+        self.metrics.setFixedHeight(
+            height + sum(self.metrics.rowHeight(i) for i in range(len(rows)))
+        )
 
     def export_comparison(self):
         if not self.compared:
@@ -1887,7 +2102,10 @@ class SurveyPanel(QWidget):
         if len(r.tracks) > 1:
             msg += "\n" + "  ·  ".join(
                 f"{t.name}  ·  peak {peak:.1f} m  ·  RMS {rms:.1f} m"
-                for t, peak, rms in zip(r.tracks, r.track_max_cross_track_m, r.track_rms_cross_track_m))
+                for t, peak, rms in zip(
+                    r.tracks, r.track_max_cross_track_m, r.track_rms_cross_track_m
+                )
+            )
         if self.baseline and self.compared:
             msg += "\nThe pinned baseline is hidden while every steering method is compared."
         elif self.baseline:
@@ -1927,7 +2145,9 @@ class SurveyPanel(QWidget):
                 "baseline": _expected_errors(self.baseline),
             },
             "mission": mission_settings(self.mission.mission_case()),
-            "mission_anchor": None if anchor is None else {"latitude_deg": anchor[0], "longitude_deg": anchor[1]},
+            "mission_anchor": None
+            if anchor is None
+            else {"latitude_deg": anchor[0], "longitude_deg": anchor[1]},
         }
         payload = (json.dumps(data, indent=2) + "\n").encode("utf-8")
         output = QSaveFile(name)

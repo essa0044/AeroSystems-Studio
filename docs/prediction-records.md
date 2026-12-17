@@ -73,7 +73,9 @@ The canonical form sorts keys, removes spaces and encodes text as UTF-8. Layout 
 import hashlib, json
 
 record = json.load(open("prediction-record.json", encoding="utf-8"))
-text = json.dumps(record["prediction"], sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+text = json.dumps(
+    record["prediction"], sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+)
 print(hashlib.sha256(text.encode("utf-8")).hexdigest() == record["prediction_sha256"])
 ```
 

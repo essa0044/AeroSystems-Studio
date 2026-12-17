@@ -58,7 +58,9 @@ class FlightPanelTests(unittest.TestCase):
             for model, payload in (("c172p", 42.2), ("J3Cub", 0)):
                 with self.subTest(model=model):
                     p.aircraft.setCurrentIndex(p.aircraft.findData(model))
-                    with patch.object(QFileDialog, "getSaveFileName", return_value=(path, "ZIP archives")):
+                    with patch.object(
+                        QFileDialog, "getSaveFileName", return_value=(path, "ZIP archives")
+                    ):
                         p.model_export.click()
                     with zipfile.ZipFile(path) as archive:
                         evidence = json.loads(archive.read("provenance.json"))
@@ -76,7 +78,9 @@ class FlightPanelTests(unittest.TestCase):
         self.assertIn("rolls and yaws into a gentle descending right turn", p.case_note.text())
         self.assertEqual(p.wind.suffix(), " kt from 270°")
         p.wind.setValue(10)
-        self.assertIn("A wind from 270° (toward the east) rises from calm to 10 kt", p.case_note.text())
+        self.assertIn(
+            "A wind from 270° (toward the east) rises from calm to 10 kt", p.case_note.text()
+        )
         p.wings.setChecked(True)
         self.assertTrue(p._case().wings_level)
         self.assertIn("A wings-level hold moves the ailerons", p.case_note.text())
@@ -142,10 +146,16 @@ class FlightPanelTests(unittest.TestCase):
             samples = [SimpleNamespace(heading_deg=h) for h in headings]
             return channel_values(SimpleNamespace(samples=samples), "heading_deg")
 
-        self.assertEqual(plotted(0.0, 359.0, 352.5, 1.0), [0.0, -1.0, -7.5, 1.0])  # weathervaning left of north
-        self.assertEqual(plotted(170.0, 185.0, 200.0), [170.0, 185.0, 200.0])  # a long turn continues past 180
+        self.assertEqual(
+            plotted(0.0, 359.0, 352.5, 1.0), [0.0, -1.0, -7.5, 1.0]
+        )  # weathervaning left of north
+        self.assertEqual(
+            plotted(170.0, 185.0, 200.0), [170.0, 185.0, 200.0]
+        )  # a long turn continues past 180
         commands = [SimpleNamespace(aileron_cmd_norm=0.036)]
-        self.assertAlmostEqual(channel_values(SimpleNamespace(samples=commands), "aileron_cmd_norm")[0], 3.6)
+        self.assertAlmostEqual(
+            channel_values(SimpleNamespace(samples=commands), "aileron_cmd_norm")[0], 3.6
+        )
 
     def test_flight_with_and_without_the_hold_shows_the_turn_and_exports_lateral_channels(self):
         p = self.panel
@@ -161,12 +171,14 @@ class FlightPanelTests(unittest.TestCase):
         self.assertIn("Trim holds +3.6% aileron", p.explanation.text())
         self.assertIn("puts the CG 1.28 in left of the centreline", p.explanation.text())
         p.overlay.setChecked(True)
-        self.assertIn("95 KCAS, throttle reduction, wings level, 0 kt wind from 270°", p.stats.text())
+        self.assertIn(
+            "95 KCAS, throttle reduction, wings level, 0 kt wind from 270°", p.stats.text()
+        )
         for name in CHANNELS:  # every channel, including the new ones, paints with both runs
             p.channel.setCurrentText(name)
             p.chart.grab()
         with tempfile.TemporaryDirectory() as folder:
-            target = Path(folder)/"flight.csv"
+            target = Path(folder) / "flight.csv"
             with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
                 p.export.click()
             with open(target, encoding="utf-8", newline="") as file:
@@ -195,18 +207,50 @@ class FlightPanelTests(unittest.TestCase):
         self.fly()
         self.assertTrue(p.export.isEnabled())
         header, rows = self.export_rows()
-        self.assertEqual(header, [
-            "model", "jsbsim_version", "integration_hz", "gross_mass_kg", "cg_x_in", "cg_y_in",
-            "case_payload_kg", "case_altitude_ft", "case_airspeed_kcas", "case_duration_s", "case_power_step",
-            "case_crosswind_kt", "case_wings_level", "case_aircraft",
-            "time_s", "altitude_ft", "airspeed_kcas", "pitch_deg", "bank_deg", "throttle", "latitude_deg",
-            "longitude_deg", "heading_deg", "vertical_speed_fpm", "true_airspeed_m_s", "density_kg_m3",
-            "dynamic_pressure_pa", "alpha_deg", "elevator_deg", "east_wind_kt", "engine_rpm", "sideslip_deg",
-            "ground_track_deg", "aileron_cmd_norm",
-        ])
+        self.assertEqual(
+            header,
+            [
+                "model",
+                "jsbsim_version",
+                "integration_hz",
+                "gross_mass_kg",
+                "cg_x_in",
+                "cg_y_in",
+                "case_payload_kg",
+                "case_altitude_ft",
+                "case_airspeed_kcas",
+                "case_duration_s",
+                "case_power_step",
+                "case_crosswind_kt",
+                "case_wings_level",
+                "case_aircraft",
+                "time_s",
+                "altitude_ft",
+                "airspeed_kcas",
+                "pitch_deg",
+                "bank_deg",
+                "throttle",
+                "latitude_deg",
+                "longitude_deg",
+                "heading_deg",
+                "vertical_speed_fpm",
+                "true_airspeed_m_s",
+                "density_kg_m3",
+                "dynamic_pressure_pa",
+                "alpha_deg",
+                "elevator_deg",
+                "east_wind_kt",
+                "engine_rpm",
+                "sideslip_deg",
+                "ground_track_deg",
+                "aileron_cmd_norm",
+            ],
+        )
         self.assertEqual(len(rows), len(p.result.samples))
         self.assertEqual(len(rows), 16)  # 0..15 s at 1 s samples
-        self.assertEqual([float(r[header.index("time_s")]) for r in rows], [float(i) for i in range(16)])
+        self.assertEqual(
+            [float(r[header.index("time_s")]) for r in rows], [float(i) for i in range(16)]
+        )
         first = dict(zip(header, rows[0]))
         self.assertEqual(first["model"], "c172p")
         self.assertEqual(first["case_duration_s"], "15")
@@ -216,8 +260,12 @@ class FlightPanelTests(unittest.TestCase):
 
     def test_failed_run_shows_the_message_and_frees_the_controls(self):
         p = self.panel
-        with patch("aerostudio.flight_panel.run_flight", side_effect=RuntimeError("JSBSim exploded")), \
-                self.assertLogs("aerostudio.flight_panel", "ERROR"):
+        with (
+            patch(
+                "aerostudio.flight_panel.run_flight", side_effect=RuntimeError("JSBSim exploded")
+            ),
+            self.assertLogs("aerostudio.flight_panel", "ERROR"),
+        ):
             p.run_button.click()
             self.wait_for_flight()
         self.assertEqual(p.status.text(), "JSBSim exploded")  # no earlier run, so no suffix
@@ -228,11 +276,15 @@ class FlightPanelTests(unittest.TestCase):
         p.duration.setValue(15)
         self.fly()
         self.assertIn("Run complete", p.status.text())
-        with patch("aerostudio.flight_panel.run_flight", side_effect=RuntimeError("second failure")), \
-                self.assertLogs("aerostudio.flight_panel", "ERROR"):
+        with (
+            patch("aerostudio.flight_panel.run_flight", side_effect=RuntimeError("second failure")),
+            self.assertLogs("aerostudio.flight_panel", "ERROR"),
+        ):
             p.run_button.click()
             self.wait_for_flight()
-        self.assertEqual(p.status.text(), "second failure The chart still shows the last completed run.")
+        self.assertEqual(
+            p.status.text(), "second failure The chart still shows the last completed run."
+        )
         self.assertIsNotNone(p.result)
         self.assertTrue(p.export.isEnabled())
 

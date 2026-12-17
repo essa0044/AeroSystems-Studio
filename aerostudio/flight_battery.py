@@ -14,25 +14,34 @@ from math import sqrt
 
 import numpy as np
 
-BATTERY_VERSION = 2      # increase when the results change for the same inputs
-SMOOTH_S = 10            # the current is averaged over this much to find where the flight begins and ends
-STRONG = 0.9             # the quantile of that average that counts as a strong current
-IDLE_SHARE = 0.1         # of a strong current: the flight runs from the first to the last average above it
-LEFT_OUT_SHARE = 0.05    # of the flight's charge: more than this, left out as idle time, is named
-LEAST_FLIGHT_S = 120     # a shorter discharge has too few pieces of the curve
-LONGEST_GAP_S = 10       # without the battery's current: after a longer one, the charge drawn is not known
-LEAST_PIECE_S = 30       # each straight piece of the curve covers this much of the flight on average
+BATTERY_VERSION = 2  # increase when the results change for the same inputs
+SMOOTH_S = 10  # the current is averaged over this much to find where the flight begins and ends
+STRONG = 0.9  # the quantile of that average that counts as a strong current
+IDLE_SHARE = 0.1  # of a strong current: the flight runs from the first to the last average above it
+LEFT_OUT_SHARE = 0.05  # of the flight's charge: more than this, left out as idle time, is named
+LEAST_FLIGHT_S = 120  # a shorter discharge has too few pieces of the curve
+LONGEST_GAP_S = (
+    10  # without the battery's current: after a longer one, the charge drawn is not known
+)
+LEAST_PIECE_S = 30  # each straight piece of the curve covers this much of the flight on average
 MOST_PIECES = 23
-FEWEST_SAMPLES = 5       # in any piece
-CHARGED_SHARE = 0.01     # of the charge drawn that may flow back: the noise of a current sensor near zero
-APART_S = 6.0            # two cells of a flight_power.FlightLog this far apart share no logged sample, so no noise
-CORRELATION_S = 30.0     # the voltage's departures from the fit last about this long, so each such stretch counts once
+FEWEST_SAMPLES = 5  # in any piece
+CHARGED_SHARE = (
+    0.01  # of the charge drawn that may flow back: the noise of a current sensor near zero
+)
+APART_S = (
+    6.0  # two cells of a flight_power.FlightLog this far apart share no logged sample, so no noise
+)
+CORRELATION_S = 30.0  # the voltage's departures from the fit last about this long, so each such stretch counts once
 RESISTANCE_DOUBT = 0.25  # the largest standard error of the resistance, as a share of it
-CURRENTS = 0.01, 0.99    # the quantiles of the logged current between which the battery is used
-MOST_OUTSIDE = 0.5       # of another flight's charge that may be drawn at currents outside them
-CELL_VOLTS = 2.8, 4.4    # a lithium cell's median voltage in flight: outside it, the series count must be wrong
-CLEAR_FALL = 10          # times the fit's RMSE that the voltage falls between two states of charge
-POINTS = 401             # along a predicted discharge
+CURRENTS = 0.01, 0.99  # the quantiles of the logged current between which the battery is used
+MOST_OUTSIDE = 0.5  # of another flight's charge that may be drawn at currents outside them
+CELL_VOLTS = (
+    2.8,
+    4.4,
+)  # a lithium cell's median voltage in flight: outside it, the series count must be wrong
+CLEAR_FALL = 10  # times the fit's RMSE that the voltage falls between two states of charge
+POINTS = 401  # along a predicted discharge
 
 
 def _running(values, steps):
@@ -47,9 +56,10 @@ def spoken_time(seconds):
 @dataclass(frozen=True, eq=False)
 class Fit:
     """The straight pieces of u(q), given at the knots charge_ah, and the resistance: both of the whole pack."""
+
     charge_ah: np.ndarray
     voltage_v: np.ndarray
-    current_a: float             # the flight's mean, at which voltage_v holds
+    current_a: float  # the flight's mean, at which voltage_v holds
     resistance_ohm: float
     resistance_error_ohm: float  # its standard error
     rmse_v: float
@@ -59,6 +69,7 @@ class Fit:
 class PackTrace:
     """A pack's voltage and current (positive on discharge) at increasing times of one flight, or a ValueError that
     says why they do not show a discharge."""
+
     name: str
     sha256: str
     time_s: np.ndarray
@@ -68,14 +79,18 @@ class PackTrace:
 
     def __post_init__(self):
         if len(self.time_s) < 2 or self.duration_s < LEAST_FLIGHT_S:
-            raise ValueError(f"The battery's voltage and current cover less than {LEAST_FLIGHT_S} s, too little to "
-                             f"measure the battery.")
+            raise ValueError(
+                f"The battery's voltage and current cover less than {LEAST_FLIGHT_S} s, too little to "
+                f"measure the battery."
+            )
         if np.any(self.voltage_v <= 0):
             raise ValueError("The battery's voltage is not always positive.")
         back = _running(np.maximum(0.0, -self.current_a), self.time_s)[-1] / 3600
         if self.charge_ah[-1] <= 0 or back > CHARGED_SHARE * self.charge_ah[-1]:
-            raise ValueError(f"The battery was not only discharged: {back:.2f} Ah flowed back into it. Check the sign of "
-                             f"the current, or use a flight without charging.")
+            raise ValueError(
+                f"The battery was not only discharged: {back:.2f} Ah flowed back into it. Check the sign of "
+                f"the current, or use a flight without charging."
+            )
 
     @property
     def duration_s(self):
@@ -117,10 +132,18 @@ def trace_of(log) -> PackTrace:
     missing = np.diff(known) - 1
     if missing.size and missing.max() > LONGEST_GAP_S:
         at = int(np.argmax(missing))
-        raise ValueError(f"The battery's voltage or current is missing for {missing[at]:,} s after "
-                         f"{log.start_s + known[at] + 1:,} s, so the charge drawn is not known.")
-    return PackTrace(log.source_name, log.source_sha256, log.start_s + known + 0.5, log.voltage_v[known],
-                     current[known], left_out_ah)
+        raise ValueError(
+            f"The battery's voltage or current is missing for {missing[at]:,} s after "
+            f"{log.start_s + known[at] + 1:,} s, so the charge drawn is not known."
+        )
+    return PackTrace(
+        log.source_name,
+        log.source_sha256,
+        log.start_s + known + 0.5,
+        log.voltage_v[known],
+        current[known],
+        left_out_ah,
+    )
 
 
 def _pieces(charge_ah, duration_s):
@@ -129,7 +152,9 @@ def _pieces(charge_ah, duration_s):
         edges = np.linspace(charge_ah[0], charge_ah[-1], pieces + 1)
         if np.histogram(charge_ah, edges)[0].min() >= FEWEST_SAMPLES:
             return pieces
-    raise ValueError("The battery gave too much of its charge in too few samples to show its voltage curve.")
+    raise ValueError(
+        "The battery gave too much of its charge in too few samples to show its voltage curve."
+    )
 
 
 def _curve(charge_ah, pieces, values):
@@ -168,32 +193,39 @@ def _fit(trace):
     noise = float(left_over @ left_over) / max(1, samples - pieces - 2)
     error = sqrt(noise * repeats * float(instrument @ instrument)) / varied if varied > 0 else 0.0
     if varied <= 0 or error > RESISTANCE_DOUBT * abs(resistance):
-        raise ValueError("The current changed too little, or the voltage did not follow it, so the flight does not show "
-                         "the battery's resistance. A climb, or half a minute of more throttle, helps.")
+        raise ValueError(
+            "The current changed too little, or the voltage did not follow it, so the flight does not show "
+            "the battery's resistance. A climb, or half a minute of more throttle, helps."
+        )
     if resistance < 0:
-        raise ValueError("The battery's voltage rose with its current, which no battery does. Check the two signals.")
+        raise ValueError(
+            "The battery's voltage rose with its current, which no battery does. Check the two signals."
+        )
     voltage = curves[:, 0] + curves[:, 1] * resistance
     rmse = sqrt(float(left_over @ left_over) / samples)
     peak = int(np.argmax(voltage))  # a cold battery's voltage rises at first
     if voltage[peak] - voltage[peak:].min() <= CLEAR_FALL * rmse:
-        raise ValueError("The battery's voltage hardly fell over the flight, so the log does not show its charge.")
+        raise ValueError(
+            "The battery's voltage hardly fell over the flight, so the log does not show its charge."
+        )
     return Fit(knots, voltage, mean, resistance, error, rmse)
 
 
 @dataclass(frozen=True, eq=False)
 class FlightBattery:
     """The cells of a pack as one flight measured them. Charge, voltage, current and resistance are those of one cell."""
+
     source_name: str
     sha256: str
-    pack_cells: tuple[int, int]             # in series and in parallel, of the pack that flew
+    pack_cells: tuple[int, int]  # in series and in parallel, of the pack that flew
     duration_s: float
     charge_ah: np.ndarray
-    voltage_v: np.ndarray                   # at current_a
+    voltage_v: np.ndarray  # at current_a
     current_a: float
-    resistance_ohm: float                   # with the cell's share of the wiring
+    resistance_ohm: float  # with the cell's share of the wiring
     current_range_a: tuple[float, float]
     rmse_v: float
-    left_out_ah: float = 0.0                # that the log has before and after the flight
+    left_out_ah: float = 0.0  # that the log has before and after the flight
 
     @property
     def pack(self):
@@ -206,44 +238,65 @@ class FlightBattery:
     @cached_property
     def fingerprint(self):
         """Of everything that the battery predicts with, so that the same flight and pack give the same one."""
-        numbers = (*self.charge_ah, *self.voltage_v, self.current_a, self.resistance_ohm, *self.current_range_a)
-        return hashlib.sha256(repr((BATTERY_VERSION, self.sha256, self.pack_cells, *map(float, numbers))).encode()
-                              ).hexdigest()
+        numbers = (
+            *self.charge_ah,
+            *self.voltage_v,
+            self.current_a,
+            self.resistance_ohm,
+            *self.current_range_a,
+        )
+        return hashlib.sha256(
+            repr((BATTERY_VERSION, self.sha256, self.pack_cells, *map(float, numbers))).encode()
+        ).hexdigest()
 
     @property
     def label(self):
-        return (f"the cells of the {self.pack} pack in {self.source_name}, SHA-256 {self.sha256[:12]}…, measured in flight "
-                f"at {self.current_a:.2f} A and corrected by their measured resistance of {self.resistance_ohm:.3f} Ω")
+        return (
+            f"the cells of the {self.pack} pack in {self.source_name}, SHA-256 {self.sha256[:12]}…, measured in flight "
+            f"at {self.current_a:.2f} A and corrected by their measured resistance of {self.resistance_ohm:.3f} Ω"
+        )
 
     @property
     def measured_text(self):
         """What the flight measured, and the charge that it leaves out when that is more than a little."""
-        more = (f" Before or after that time each gave another {self.left_out_ah:.2f} Ah at less than a tenth of the strong "
-                f"current. That counts as idle time and is left out."
-                if self.left_out_ah > LEFT_OUT_SHARE * self.charge_ah[-1] else "")
+        more = (
+            f" Before or after that time each gave another {self.left_out_ah:.2f} Ah at less than a tenth of the strong "
+            f"current. That counts as idle time and is left out."
+            if self.left_out_ah > LEFT_OUT_SHARE * self.charge_ah[-1]
+            else ""
+        )
         first, peak, last = self.voltage_v[0], self.voltage_v.max(), self.voltage_v[-1]
         rise = f" up to {peak:.2f} and down" if peak - first > CLEAR_FALL * self.rmse_v else ""
-        return (f"In {spoken_time(self.duration_s)} each cell of the {self.pack} pack gave {self.charge_ah[-1]:.2f} Ah, "
-                f"from {first:.2f}{rise} to {last:.2f} V at its mean {self.current_a:.2f} A, with a resistance of "
-                f"{1000 * self.resistance_ohm:.0f} mΩ.{more}")
+        return (
+            f"In {spoken_time(self.duration_s)} each cell of the {self.pack} pack gave {self.charge_ah[-1]:.2f} Ah, "
+            f"from {first:.2f}{rise} to {last:.2f} V at its mean {self.current_a:.2f} A, with a resistance of "
+            f"{1000 * self.resistance_ohm:.0f} mΩ.{more}"
+        )
 
     @property
     def note(self):
         low, high = self.current_range_a
-        return (f"Measured in flight, in {self.source_name}. {self.measured_text} The endurance is the time from where "
-                f"that flight began to where it ended, so a full battery may last longer. It is used only from {low:.2f} "
-                f"to {high:.2f} A per cell, the currents of that flight.")
+        return (
+            f"Measured in flight, in {self.source_name}. {self.measured_text} The endurance is the time from where "
+            f"that flight began to where it ended, so a full battery may last longer. It is used only from {low:.2f} "
+            f"to {high:.2f} A per cell, the currents of that flight."
+        )
 
     def give(self, power_w, charge_ah):
         """(voltage V, current A) of a cell that gives a power at a charge, or a ValueError where it cannot.
 
         With v = u(q) - (p / v - I0) R, v is the larger root of v^2 - (u + I0 R) v + p R = 0.
         """
-        source = np.interp(charge_ah, self.charge_ah, self.voltage_v) + self.current_a * self.resistance_ohm
+        source = (
+            np.interp(charge_ah, self.charge_ah, self.voltage_v)
+            + self.current_a * self.resistance_ohm
+        )
         inside = source**2 - 4 * power_w * self.resistance_ohm
         if np.min(inside) <= 0:
-            raise ValueError(f"Each cell would have to give {np.max(power_w):.2f} W, more than the battery of "
-                             f"{self.source_name} can. Add cells or fly slower.")
+            raise ValueError(
+                f"Each cell would have to give {np.max(power_w):.2f} W, more than the battery of "
+                f"{self.source_name} can. Add cells or fly slower."
+            )
         voltage = (source + np.sqrt(inside)) / 2
         return voltage, power_w / voltage
 
@@ -254,18 +307,22 @@ class FlightBattery:
         voltage, current = self.give(power_w, charge)
         low, high = self.current_range_a
         if current.min() < low or current.max() > high:
-            raise ValueError(f"The cells would draw {current.min():.2f}–{current.max():.2f} A, outside the "
-                             f"{low:.2f}–{high:.2f} A of the flight that measured them. Change the number of cells in "
-                             f"parallel or choose another airspeed.")
+            raise ValueError(
+                f"The cells would draw {current.min():.2f}–{current.max():.2f} A, outside the "
+                f"{low:.2f}–{high:.2f} A of the flight that measured them. Change the number of cells in "
+                f"parallel or choose another airspeed."
+            )
         return _running(voltage, charge) * 3600 / power_w, charge, voltage, current
 
 
 def _check_series(trace, series_cells):
     middle = float(np.median(trace.voltage_v)) / series_cells
     if not CELL_VOLTS[0] <= middle <= CELL_VOLTS[1]:
-        raise ValueError(f"{np.median(trace.voltage_v):.1f} V over {series_cells} cells in series is {middle:.2f} V a cell, "
-                         f"which no lithium cell holds in flight. Set Cells in series, in the endurance chain, to the pack "
-                         f"that flew.")
+        raise ValueError(
+            f"{np.median(trace.voltage_v):.1f} V over {series_cells} cells in series is {middle:.2f} V a cell, "
+            f"which no lithium cell holds in flight. Set Cells in series, in the endurance chain, to the pack "
+            f"that flew."
+        )
 
 
 def measure(trace: PackTrace, series_cells: int, parallel_cells: int) -> FlightBattery:
@@ -276,23 +333,38 @@ def measure(trace: PackTrace, series_cells: int, parallel_cells: int) -> FlightB
     for values in (charge, voltage):
         values.flags.writeable = False
     low, high = np.quantile(trace.current_a, CURRENTS) / parallel_cells
-    return FlightBattery(trace.name, trace.sha256, (series_cells, parallel_cells), trace.duration_s, charge, voltage,
-                         fit.current_a / parallel_cells, fit.resistance_ohm * parallel_cells / series_cells,
-                         (max(0.0, float(low)), float(high)), fit.rmse_v / series_cells, trace.left_out_ah / parallel_cells)
+    return FlightBattery(
+        trace.name,
+        trace.sha256,
+        (series_cells, parallel_cells),
+        trace.duration_s,
+        charge,
+        voltage,
+        fit.current_a / parallel_cells,
+        fit.resistance_ohm * parallel_cells / series_cells,
+        (max(0.0, float(low)), float(high)),
+        fit.rmse_v / series_cells,
+        trace.left_out_ah / parallel_cells,
+    )
 
 
 @dataclass(frozen=True)
 class DurationCheck:
     """The time one flight took between two states of charge, and the time that another flight's battery gives there."""
+
     battery: FlightBattery
-    pack_cells: tuple[int, int]    # in series and in parallel, of the flight tested
-    states_v: tuple[float, float]  # a cell's voltage at the battery's mean current, at the start and at the end
+    pack_cells: tuple[int, int]  # in series and in parallel, of the flight tested
+    states_v: tuple[
+        float, float
+    ]  # a cell's voltage at the battery's mean current, at the start and at the end
     measured_s: float
-    share: float                   # of the flight's time that lies between the two states
-    power_w: float                 # the flight's mean there
-    predicted_s: float             # the battery's time at the flight's own power, moment by moment
+    share: float  # of the flight's time that lies between the two states
+    power_w: float  # the flight's mean there
+    predicted_s: float  # the battery's time at the flight's own power, moment by moment
     chain_power_w: float | None = None
-    chain_s: float | None = None   # the battery's time at that power times the endurance chain's predicted over measured
+    chain_s: float | None = (
+        None  # the battery's time at that power times the endurance chain's predicted over measured
+    )
     chain_refusal: str = ""
 
     @property
@@ -309,7 +381,7 @@ def _states(voltage_v):
     the curve and of the lowest one after it. The ends of a least-squares curve are its least certain points. Before its
     peak the voltage rises, as a cold battery's does while it warms up, and does not show the charge."""
     middles = (voltage_v[1:] + voltage_v[:-1]) / 2
-    middles = middles[min(int(np.argmax(voltage_v)), len(middles) - 1):]
+    middles = middles[min(int(np.argmax(voltage_v)), len(middles) - 1) :]
     return float(middles[0]), float(middles.min())
 
 
@@ -323,8 +395,13 @@ def _charge_at(charge_ah, voltage_v, target_v):
     return float(charge_ah[k - 1] + share * (charge_ah[k] - charge_ah[k - 1]))
 
 
-def check_duration(trace: PackTrace, battery: FlightBattery, series_cells: int, parallel_cells: int,
-                   chain_ratio: float | None = None) -> DurationCheck:
+def check_duration(
+    trace: PackTrace,
+    battery: FlightBattery,
+    series_cells: int,
+    parallel_cells: int,
+    chain_ratio: float | None = None,
+) -> DurationCheck:
     """One flight's time between two states of charge against the battery that another flight measured.
 
     A state of charge is a cell's voltage moved to the battery's mean current by the battery's resistance, so this
@@ -337,18 +414,25 @@ def check_duration(trace: PackTrace, battery: FlightBattery, series_cells: int, 
     """
     _check_series(trace, series_cells)
     charge = trace.charge_ah / parallel_cells
-    moved = trace.voltage_v / series_cells + (trace.current_a / parallel_cells - battery.current_a) * battery.resistance_ohm
+    moved = (
+        trace.voltage_v / series_cells
+        + (trace.current_a / parallel_cells - battery.current_a) * battery.resistance_ohm
+    )
     knots, volts, left_over = _curve(charge, _pieces(charge, trace.duration_s), moved)
     (high, low), (battery_high, battery_low) = _states(volts), _states(battery.voltage_v)
     start, end = min(battery_high, high), max(battery_low, low)
     scatter = max(battery.rmse_v, float(np.sqrt(np.mean(left_over**2))))
     if start - end <= CLEAR_FALL * scatter:
-        raise ValueError(f"The two flights have too little of the battery's charge in common, for voltages that scatter by "
-                         f"{1000 * scatter:.0f} mV around their curves. At {battery.current_a:.2f} A a cell falls from "
-                         f"{high:.2f} to {low:.2f} V in {trace.name}, and from {battery_high:.2f} to {battery_low:.2f} V "
-                         f"in {battery.source_name}.")
+        raise ValueError(
+            f"The two flights have too little of the battery's charge in common, for voltages that scatter by "
+            f"{1000 * scatter:.0f} mV around their curves. At {battery.current_a:.2f} A a cell falls from "
+            f"{high:.2f} to {low:.2f} V in {trace.name}, and from {battery_high:.2f} to {battery_low:.2f} V "
+            f"in {battery.source_name}."
+        )
     own = [_charge_at(knots, volts, state) for state in (start, end)]
-    first, last = (_charge_at(battery.charge_ah, battery.voltage_v, state) for state in (start, end))
+    first, last = (
+        _charge_at(battery.charge_ah, battery.voltage_v, state) for state in (start, end)
+    )
     drawn = np.maximum.accumulate(charge)  # a sensor's noise near zero can step back
     times = np.interp(own, drawn, trace.time_s)
     measured_s = float(times[1] - times[0])
@@ -362,9 +446,14 @@ def check_duration(trace: PackTrace, battery: FlightBattery, series_cells: int, 
         current = battery.give(scale * power, reached)[1]
         low, high = battery.current_range_a
         given = _running(current, moments)[-1]
-        if _running(np.where((low <= current) & (current <= high), 0, current), moments)[-1] > MOST_OUTSIDE * given:
-            raise ValueError(f"Most of the charge would be drawn at currents outside the {low:.2f}–{high:.2f} A per cell of "
-                             f"the flight that measured the battery.")
+        if (
+            _running(np.where((low <= current) & (current <= high), 0, current), moments)[-1]
+            > MOST_OUTSIDE * given
+        ):
+            raise ValueError(
+                f"Most of the charge would be drawn at currents outside the {low:.2f}–{high:.2f} A per cell of "
+                f"the flight that measured the battery."
+            )
         return measured_s * float((last - first) * 3600 / given)
 
     mean, predicted_s = cells * float(_running(power, moments)[-1]) / measured_s, lasts(1)
@@ -374,20 +463,38 @@ def check_duration(trace: PackTrace, battery: FlightBattery, series_cells: int, 
             chain_s = lasts(chain_ratio)
         except ValueError as exc:
             refusal = str(exc)
-    return DurationCheck(battery, (series_cells, parallel_cells), (start, end), measured_s, measured_s / trace.duration_s,
-                         mean, predicted_s, None if chain_ratio is None else mean * chain_ratio, chain_s, refusal)
+    return DurationCheck(
+        battery,
+        (series_cells, parallel_cells),
+        (start, end),
+        measured_s,
+        measured_s / trace.duration_s,
+        mean,
+        predicted_s,
+        None if chain_ratio is None else mean * chain_ratio,
+        chain_s,
+        refusal,
+    )
 
 
 def duration_columns(check: DurationCheck) -> dict:
     """The export columns of a duration check."""
     return {
-        "duration_battery": check.battery.name, "duration_battery_sha256": check.battery.sha256,
-        "duration_battery_fingerprint": check.battery.fingerprint, "duration_battery_version": BATTERY_VERSION,
+        "duration_battery": check.battery.name,
+        "duration_battery_sha256": check.battery.sha256,
+        "duration_battery_fingerprint": check.battery.fingerprint,
+        "duration_battery_version": BATTERY_VERSION,
         "duration_pack": "{}S{}P".format(*check.pack_cells),
-        "duration_state_current_a": check.battery.current_a, "duration_state_start_v": check.states_v[0],
-        "duration_state_end_v": check.states_v[1], "duration_measured_s": check.measured_s,
-        "duration_share_fraction": check.share, "duration_power_w": check.power_w,
-        "duration_predicted_s": check.predicted_s, "duration_error_pct": check.error_pct,
-        "duration_chain_power_w": check.chain_power_w, "duration_chain_s": check.chain_s,
-        "duration_chain_error_pct": check.chain_error_pct, "duration_chain_refusal": check.chain_refusal,
+        "duration_state_current_a": check.battery.current_a,
+        "duration_state_start_v": check.states_v[0],
+        "duration_state_end_v": check.states_v[1],
+        "duration_measured_s": check.measured_s,
+        "duration_share_fraction": check.share,
+        "duration_power_w": check.power_w,
+        "duration_predicted_s": check.predicted_s,
+        "duration_error_pct": check.error_pct,
+        "duration_chain_power_w": check.chain_power_w,
+        "duration_chain_s": check.chain_s,
+        "duration_chain_error_pct": check.chain_error_pct,
+        "duration_chain_refusal": check.chain_refusal,
     }

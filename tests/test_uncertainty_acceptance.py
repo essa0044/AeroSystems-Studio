@@ -51,7 +51,9 @@ class UncertaintyAcceptanceTests(unittest.TestCase):
         self.assertEqual(self.project, original)
         for band in (first.soc_pct, first.temp_c, first.unserved_w):
             self.assertEqual(len(band.p50), len(first.times_min))
-            self.assertTrue(all(low <= mid <= high for low, mid, high in zip(band.p05, band.p50, band.p95)))
+            self.assertTrue(
+                all(low <= mid <= high for low, mid, high in zip(band.p05, band.p50, band.p95))
+            )
 
     def test_capacity_is_top_driver_for_duration_of_outage_example(self):
         ensemble = uncertainty.run_uncertainty(self.project, samples=512, seed=57)

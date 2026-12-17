@@ -6,6 +6,7 @@ A number read with the wrong decimal mark is worse than a rejected file, so the 
 decided once for the whole file, and a file that leaves it in doubt is rejected with the reason.
 Messages name the file when given its name, and otherwise call it "The trace".
 """
+
 import codecs
 import csv
 import io
@@ -28,12 +29,16 @@ def decode(raw, name=None):
         except UnicodeDecodeError:
             raise ValueError(f"{subject} is not valid UTF-16 text. {SAVE_AS_UTF8}") from None
     if b"\x00" in raw[:4096]:
-        raise ValueError(f"{subject} looks like UTF-16 text without a byte-order mark. {SAVE_AS_UTF8}")
+        raise ValueError(
+            f"{subject} looks like UTF-16 text without a byte-order mark. {SAVE_AS_UTF8}"
+        )
     try:
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError as error:
-        raise ValueError(f"{subject} is not UTF-8 text: byte {error.start + 1} is 0x{raw[error.start]:02X}, which "
-                         f"suggests a Windows code page. {SAVE_AS_UTF8}") from None
+        raise ValueError(
+            f"{subject} is not UTF-8 text: byte {error.start + 1} is 0x{raw[error.start]:02X}, which "
+            f"suggests a Windows code page. {SAVE_AS_UTF8}"
+        ) from None
 
 
 def read_header(text, accepts):
@@ -92,17 +97,21 @@ def uses_decimal_comma(delimiter, rows, columns, name=None):
         pass  # the importer reports the line that cannot be read
     if point and comma:
         (line, first), (later, second) = sorted((point, comma), key=lambda found: found[0])
-        raise ValueError(f"{name or 'The trace'} mixes '.' and ',' in its numbers: '{first}' on CSV line {line} and "
-                         f"'{second}' on CSV line {later}. Use one decimal mark throughout, without thousands "
-                         "separators.")
+        raise ValueError(
+            f"{name or 'The trace'} mixes '.' and ',' in its numbers: '{first}' on CSV line {line} and "
+            f"'{second}' on CSV line {later}. Use one decimal mark throughout, without thousands "
+            "separators."
+        )
     if delimiter == ";":
         return True
     if ambiguous and not proven:
         line, column, cell = ambiguous
         place = f"CSV line {line} of {name}" if name else f"CSV line {line}"
-        raise ValueError(f"On {place}, {column} is '{cell}', which could mean {cell.replace(',', '')} or "
-                         f"{cell.replace(',', '.')}. Remove any thousands separators. If the comma is the decimal "
-                         "mark, save the file with semicolons as the separator.")
+        raise ValueError(
+            f"On {place}, {column} is '{cell}', which could mean {cell.replace(',', '')} or "
+            f"{cell.replace(',', '.')}. Remove any thousands separators. If the comma is the decimal "
+            "mark, save the file with semicolons as the separator."
+        )
     return proven
 
 

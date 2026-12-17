@@ -51,11 +51,17 @@ def column(step, name):
 
 def reference_rows(cell, steps):
     """Every sample of the cell's first reference discharge, from its first loaded sample."""
-    number = next(i for i, step in enumerate(steps, start=1) if step.comment.strip() == "reference discharge")
+    number = next(
+        i for i, step in enumerate(steps, start=1) if step.comment.strip() == "reference discharge"
+    )
     time_s, voltage, current, temperature = (
-        column(steps[number - 1], name) for name in ("relativeTime", "voltage", "current", "temperature"))
-    return [f"{cell}-{number},{t - time_s[0]:.2f},{v:.3f},{a:.3f},{c:.5f}"
-            for t, v, a, c in zip(time_s, voltage, current, temperature)]
+        column(steps[number - 1], name)
+        for name in ("relativeTime", "voltage", "current", "temperature")
+    )
+    return [
+        f"{cell}-{number},{t - time_s[0]:.2f},{v:.3f},{a:.3f},{c:.5f}"
+        for t, v, a, c in zip(time_s, voltage, current, temperature)
+    ]
 
 
 def load_runs(steps):
@@ -75,15 +81,25 @@ def load_runs(steps):
 def load_rows(cell, steps):
     rows = []
     for number, run in load_runs(steps)[:LOAD_RUNS]:
-        time_s, voltage, current, temperature = (np.concatenate([column(step, name) for step in run])
-                                                 for name in ("time", "voltage", "current", "temperature"))
+        time_s, voltage, current, temperature = (
+            np.concatenate([column(step, name) for step in run])
+            for name in ("time", "voltage", "current", "temperature")
+        )
         if not np.all(np.diff(time_s) > 0):
             raise SystemExit(f"{cell} step {number}: the samples are not in time order.")
         time_s = time_s - time_s[0]
-        charge = np.concatenate(([0.0], np.cumsum(np.diff(time_s) * (current[1:] + current[:-1]) / 2))) / 3600
-        kept = np.unique(np.append(np.arange(0, time_s.size, KEEP_EVERY), time_s.size - 1))  # and the cutoff
-        rows += [f"{cell},{number},{time_s[i]:.2f},{charge[i]:.5f},{voltage[i]:.3f},{current[i]:.3f},"
-                 f"{temperature[i]:.2f}" for i in kept]
+        charge = (
+            np.concatenate(([0.0], np.cumsum(np.diff(time_s) * (current[1:] + current[:-1]) / 2)))
+            / 3600
+        )
+        kept = np.unique(
+            np.append(np.arange(0, time_s.size, KEEP_EVERY), time_s.size - 1)
+        )  # and the cutoff
+        rows += [
+            f"{cell},{number},{time_s[i]:.2f},{charge[i]:.5f},{voltage[i]:.3f},{current[i]:.3f},"
+            f"{temperature[i]:.2f}"
+            for i in kept
+        ]
     return rows
 
 
@@ -99,7 +115,10 @@ def main(argv=None):
         if cell in OTHER_CELLS:
             cells += reference_rows(cell, steps)
         loads += load_rows(cell, steps)
-    for name, rows in (("measured-battery-cells.csv", cells), ("measured-battery-loads.csv", loads)):
+    for name, rows in (
+        ("measured-battery-cells.csv", cells),
+        ("measured-battery-loads.csv", loads),
+    ):
         raw = ("\n".join(rows) + "\n").encode("ascii")
         (options.out / name).write_bytes(raw)
         print(f"{name}: {len(rows) - 1:,} rows, SHA-256 {hashlib.sha256(raw).hexdigest()}")

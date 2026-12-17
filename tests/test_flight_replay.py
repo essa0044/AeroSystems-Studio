@@ -12,20 +12,20 @@ from aerostudio.flight_replay import FlightReplay, local_track, model_axes, shor
 
 class FlightReplayTests(unittest.TestCase):
     def test_orientation_uses_aviation_signs(self):
-        aft, starboard, up = model_axes(0,0,0)
-        self.assertEqual(aft, (0,-1,0))
-        self.assertEqual(starboard, (1,0,0))
-        self.assertEqual(up, (0,0,1))
-        self.assertAlmostEqual(model_axes(90,0,0)[0][0], -1)
-        self.assertLess(model_axes(0,10,0)[0][2], 0)  # nose-up lowers tail
-        self.assertLess(model_axes(0,0,10)[1][2], 0)  # right bank lowers right wing
-        self.assertAlmostEqual(shortest_angle(359,1,.5) % 360, 0)
+        aft, starboard, up = model_axes(0, 0, 0)
+        self.assertEqual(aft, (0, -1, 0))
+        self.assertEqual(starboard, (1, 0, 0))
+        self.assertEqual(up, (0, 0, 1))
+        self.assertAlmostEqual(model_axes(90, 0, 0)[0][0], -1)
+        self.assertLess(model_axes(0, 10, 0)[0][2], 0)  # nose-up lowers tail
+        self.assertLess(model_axes(0, 0, 10)[1][2], 0)  # right bank lowers right wing
+        self.assertAlmostEqual(shortest_angle(359, 1, 0.5) % 360, 0)
 
     def test_track_scrubbing_and_replay_use_recorded_samples(self):
         app = QApplication.instance() or QApplication([])
         run = run_flight(FlightCase(duration_s=15, power_step=False))
         track = local_track(run.samples)
-        self.assertEqual(track[0], (0,0))
+        self.assertEqual(track[0], (0, 0))
         self.assertGreater(track[-1][1], 700)
         self.assertLess(abs(track[-1][0]), 5)
         widget = FlightReplay()
@@ -33,9 +33,9 @@ class FlightReplayTests(unittest.TestCase):
             widget.set_result(run)
             widget.slider.setValue(6250)
             self.assertEqual(widget.view.index, 6)
-            self.assertAlmostEqual(widget.view.fraction, .25, places=5)
+            self.assertAlmostEqual(widget.view.fraction, 0.25, places=5)
             self.assertIn("Sample 6 s", widget.live.text())
-            widget.resize(600,380)
+            widget.resize(600, 380)
             widget.show()
             app.processEvents()
             self.assertFalse(widget.grab().isNull())
@@ -75,7 +75,13 @@ class FlightReplayTests(unittest.TestCase):
     def test_readout_never_shows_negative_zero_or_360(self):
         app = QApplication.instance() or QApplication([])
         run = run_flight(FlightCase(duration_s=15, power_step=False))
-        first = replace(run.samples[0], vertical_speed_fpm=-0.3, pitch_deg=-0.04, bank_deg=-0.02, heading_deg=359.97)
+        first = replace(
+            run.samples[0],
+            vertical_speed_fpm=-0.3,
+            pitch_deg=-0.04,
+            bank_deg=-0.02,
+            heading_deg=359.97,
+        )
         widget = FlightReplay()
         try:
             widget.set_result(replace(run, samples=(first, *run.samples[1:])))

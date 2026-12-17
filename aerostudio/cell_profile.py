@@ -23,7 +23,9 @@ CENTRAL = 0.1, 0.9  # progress over which the fitted resistance is summarised an
 HEAT_HOLD_PROGRESS = 0.95  # from here on, heat uses the resistance fitted here
 RESISTANCE_TOLERANCE_OHM = 1e-9  # rounding, far below any cell's resistance
 MAX_STEP_RATIO = 5  # a step between samples is a gap when it is longer than this many median steps
-MIN_GAP_SHARE = 0.01  # and than this share of the discharge: a short pause changes nothing that matters
+MIN_GAP_SHARE = (
+    0.01  # and than this share of the discharge: a short pause changes nothing that matters
+)
 
 
 @dataclass(frozen=True, eq=False)

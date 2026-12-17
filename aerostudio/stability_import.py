@@ -31,32 +31,82 @@ from pathlib import Path
 from . import model, stability
 
 MAX_BYTES = 2_000_000
-UNITS = {"m": 1.0, "cm": 0.01, "mm": 0.001, "in": 0.0254, "ft": 0.3048}  # metres per unit, exact by definition
+UNITS = {
+    "m": 1.0,
+    "cm": 0.01,
+    "mm": 0.001,
+    "in": 0.0254,
+    "ft": 0.3048,
+}  # metres per unit, exact by definition
 TOOLS = ("AVL", "VSPAERO")
 METHODS = ("reported", "derived")
 REFERENCE_LABEL = {"AVL": "Xref", "VSPAERO": "Xcg_"}  # the moment reference X each tool prints
 MAX_MACH = 0.3  # above this, compressibility changes the derivatives; Studio's own lattice is incompressible
-MAX_ALPHA_DEG = 10.0  # beyond this, a light aircraft's wing nears stall and linear derivatives stop holding
+MAX_ALPHA_DEG = (
+    10.0  # beyond this, a light aircraft's wing nears stall and linear derivatives stop holding
+)
 MAX_BETA_DEG = 5.0
-REFERENCE_TOLERANCE = 0.05  # reference area, chord and span against the synthetic wing, as a fraction
-NEUTRAL_POINT_TOLERANCE = 0.001  # reported against derived neutral point, as a fraction of the reference chord
+REFERENCE_TOLERANCE = (
+    0.05  # reference area, chord and span against the synthetic wing, as a fraction
+)
+NEUTRAL_POINT_TOLERANCE = (
+    0.001  # reported against derived neutral point, as a fraction of the reference chord
+)
 MAX_TEXT = 300
 _REFUSED = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
 _REQUIRED = ("area", "chord", "span", "xref", "mach", "alpha", "beta", "cl", "cla", "cma")
 
 AVL_HEADER = "Vortex Lattice Output -- Total Forces"  # OUTTOT, FORMAT 201
 AVL_DERIVATIVES = "Stability-axis derivatives..."  # DERMATS, FORMAT 7004
-_AVL_LABELS = {"area": "Sref =", "chord": "Cref =", "span": "Bref =", "xref": "Xref =", "mach": "Mach  =",
-               "alpha": "Alpha =", "beta": "Beta  =", "cl": "CLtot =", "cla": "CLa =", "cma": "Cma =",
-               "xnp": "Neutral point  Xnp ="}
-_AVL_KEYS = {"Sref": "area", "Cref": "chord", "Bref": "span", "Xref": "xref", "Mach": "mach", "Alpha": "alpha",
-             "Beta": "beta", "CLtot": "cl", "CLa": "cla", "Cma": "cma"}
+_AVL_LABELS = {
+    "area": "Sref =",
+    "chord": "Cref =",
+    "span": "Bref =",
+    "xref": "Xref =",
+    "mach": "Mach  =",
+    "alpha": "Alpha =",
+    "beta": "Beta  =",
+    "cl": "CLtot =",
+    "cla": "CLa =",
+    "cma": "Cma =",
+    "xnp": "Neutral point  Xnp =",
+}
+_AVL_KEYS = {
+    "Sref": "area",
+    "Cref": "chord",
+    "Bref": "span",
+    "Xref": "xref",
+    "Mach": "mach",
+    "Alpha": "alpha",
+    "Beta": "beta",
+    "CLtot": "cl",
+    "CLa": "cla",
+    "Cma": "cma",
+}
 _AVL_VALUE = re.compile(r"(?<![\w'])(Sref|Cref|Bref|Xref|Mach|Alpha|Beta|CLtot|CLa|Cma) *= *(\S+)")
 _AVL_NEUTRAL_POINT = re.compile(r"Neutral point +Xnp *= *(\S+)")  # DERMATS, FORMAT 8401
-_VSP_LABELS = {"area": "Sref_", "chord": "Cref_", "span": "Bref_", "xref": "Xcg_", "mach": "Mach_", "alpha": "AoA_",
-               "beta": "Beta_", "cl": "CL (Total)", "cla": "CL (Alpha)", "cma": "CMm (Alpha)", "xnp": "X_np"}
-_VSP_HEADER = {"Sref_": "area", "Cref_": "chord", "Bref_": "span", "Xcg_": "xref", "Mach_": "mach",
-               "AoA_": "alpha", "Beta_": "beta"}
+_VSP_LABELS = {
+    "area": "Sref_",
+    "chord": "Cref_",
+    "span": "Bref_",
+    "xref": "Xcg_",
+    "mach": "Mach_",
+    "alpha": "AoA_",
+    "beta": "Beta_",
+    "cl": "CL (Total)",
+    "cla": "CL (Alpha)",
+    "cma": "CMm (Alpha)",
+    "xnp": "X_np",
+}
+_VSP_HEADER = {
+    "Sref_": "area",
+    "Cref_": "chord",
+    "Bref_": "span",
+    "Xcg_": "xref",
+    "Mach_": "mach",
+    "AoA_": "alpha",
+    "Beta_": "beta",
+}
 
 # These vendor signatures identify a diagnostic only, never a successful import. See docs/design-tool-imports.md.
 _XFLR5_VERSION = re.compile(r"xflr5 v[0-9]+(?:\.[0-9]+)+", re.IGNORECASE)
@@ -91,7 +141,9 @@ class StabilityResult:
     source_name: str
     source_sha256: str
     warnings: tuple[str, ...] = ()
-    result_number: int = 0  # the result's place, from 1, in a file that holds several; 0 when it holds one
+    result_number: int = (
+        0  # the result's place, from 1, in a file that holds several; 0 when it holds one
+    )
 
 
 @dataclass(frozen=True)
@@ -103,13 +155,18 @@ class NeutralPointImport:
 
     @property
     def station_m(self) -> float:
-        return to_station(self.result.neutral_point_x, self.result.length_unit, self.origin_station_m)
+        return to_station(
+            self.result.neutral_point_x, self.result.length_unit, self.origin_station_m
+        )
 
     def source(self) -> str:
         """For example "AVL 3.40, run 'cruise', Xnp 0.84 m", or "AVL 3.40, result 2, run 'climb', Xnp 0.84 m"."""
         r = self.result
-        parts = ([f"{r.tool} {r.tool_version}".strip()] + ([f"result {r.result_number}"] if r.result_number else [])
-                 + ([f"run {r.run_case!r}"] if r.run_case else []))
+        parts = (
+            [f"{r.tool} {r.tool_version}".strip()]
+            + ([f"result {r.result_number}"] if r.result_number else [])
+            + ([f"run {r.run_case!r}"] if r.run_case else [])
+        )
         return ", ".join(parts + [f"Xnp {r.neutral_point_x:g} {r.length_unit}"])
 
 
@@ -118,13 +175,17 @@ def to_station(x: float, unit: str, origin_station_m: float) -> float:
     return origin_station_m + x * UNITS[unit]
 
 
-def derive_neutral_point(reference_x: float, reference_chord: float, cl_alpha: float, cm_alpha: float) -> float:
+def derive_neutral_point(
+    reference_x: float, reference_chord: float, cl_alpha: float, cm_alpha: float
+) -> float:
     """Xnp = Xref − (Cmα/CLα)·cref, as AVL's DERMATS and VSPAERO's CalculateStabilityDerivatives compute it."""
     return reference_x - cm_alpha / cl_alpha * reference_chord
 
 
 def _text(value: str) -> str:
-    return "".join(" " if unicodedata.category(c) in _REFUSED else c for c in value).strip()[:MAX_TEXT]
+    return "".join(" " if unicodedata.category(c) in _REFUSED else c for c in value).strip()[
+        :MAX_TEXT
+    ]
 
 
 def _number(name: str, number: int, label: str, token: str) -> float:
@@ -140,7 +201,9 @@ def _number(name: str, number: int, label: str, token: str) -> float:
 def _numbered(lines, start, stop):
     """(line number, text) for lines[start:stop], made one at a time: a tuple for every line of a file of blank
     lines would take a hundred times the file's size."""
-    return ((index + 1, lines[index]) for index in range(start, len(lines) if stop is None else stop))
+    return (
+        (index + 1, lines[index]) for index in range(start, len(lines) if stop is None else stop)
+    )
 
 
 def _lines(raw, name):
@@ -172,23 +235,34 @@ def _blocks(name, lines):
     if starts := [index for index, text in enumerate(lines) if text.strip() == AVL_HEADER]:
         return "AVL", [(start + 1, start, stop) for start, stop in zip(starts, [*starts[1:], None])]
     if tool := _operating_point_tool(lines):
-        raise ValueError(f"{name}: {tool} operating-point export cannot be used for a neutral-point comparison. "
-                         "The export does not provide complete reference data (reference area, mean aerodynamic chord, span, "
-                         "pitching-moment reference, Mach and derivative conventions). A printed neutral point alone "
-                         "does not establish these values. Export AVL stability derivatives (ST) or a VSPAERO .stab "
-                         "file for the same aircraft and flight condition.")
+        raise ValueError(
+            f"{name}: {tool} operating-point export cannot be used for a neutral-point comparison. "
+            "The export does not provide complete reference data (reference area, mean aerodynamic chord, span, "
+            "pitching-moment reference, Mach and derivative conventions). A printed neutral point alone "
+            "does not establish these values. Export AVL stability derivatives (ST) or a VSPAERO .stab "
+            "file for the same aircraft and flight condition."
+        )
     if not any(line.split()[:1] == ["Sref_"] for line in lines):
-        raise ValueError(f"{name}: unknown format. Studio reads AVL stability-derivative output (the ST command) "
-                         "and VSPAERO .stab files.")
-    banners = [index for index, text in enumerate(lines) if len(text.strip()) >= 20 and set(text.strip()) == {"*"}]
-    return "VSPAERO", [(banner + 1, banner + 1, stop) for banner, stop in zip(banners, [*banners[1:], None])] or [
-        (1, 0, None)]
+        raise ValueError(
+            f"{name}: unknown format. Studio reads AVL stability-derivative output (the ST command) "
+            "and VSPAERO .stab files."
+        )
+    banners = [
+        index
+        for index, text in enumerate(lines)
+        if len(text.strip()) >= 20 and set(text.strip()) == {"*"}
+    ]
+    return "VSPAERO", [
+        (banner + 1, banner + 1, stop) for banner, stop in zip(banners, [*banners[1:], None])
+    ] or [(1, 0, None)]
 
 
 def _read_avl(name, lines, start, stop):
     if not any(text.strip() == AVL_DERIVATIVES for _, text in _numbered(lines, start, stop)):
-        raise ValueError(f"{name}: no {AVL_DERIVATIVES!r} section. Write AVL's stability derivatives with the ST "
-                         "command of its OPER menu.")
+        raise ValueError(
+            f"{name}: no {AVL_DERIVATIVES!r} section. Write AVL's stability derivatives with the ST "
+            "command of its OPER menu."
+        )
     found, title, case = {}, "", ""
     for number, text in _numbered(lines, start, stop):
         stripped = text.strip()
@@ -216,14 +290,20 @@ def _read_vspaero(name, lines, start, stop):
             found.setdefault(_VSP_HEADER[head], (number, tokens[1]))
         elif head == "Coef" and columns is None:
             if "Total" not in tokens or "Alpha" not in tokens:
-                raise ValueError(f"{name}, line {number}: the 'Coef' header has no 'Total' or 'Alpha' column.")
+                raise ValueError(
+                    f"{name}, line {number}: the 'Coef' header has no 'Total' or 'Alpha' column."
+                )
             columns = tokens
         elif head in ("CL", "CMm") and columns is not None:
             if len(tokens) < len(columns):
-                raise ValueError(f"{name}, line {number}: the {head} row has fewer values than the 'Coef' header.")
+                raise ValueError(
+                    f"{name}, line {number}: the {head} row has fewer values than the 'Coef' header."
+                )
             if head == "CL":
                 found.setdefault("cl", (number, tokens[columns.index("Total")]))
-            found.setdefault("cla" if head == "CL" else "cma", (number, tokens[columns.index("Alpha")]))
+            found.setdefault(
+                "cla" if head == "CL" else "cma", (number, tokens[columns.index("Alpha")])
+            )
         elif head == "X_np" and len(tokens) >= 2:
             found.setdefault("xnp", (number, tokens[1]))
     return "", _text(Path(name).stem), found, _VSP_LABELS
@@ -231,50 +311,94 @@ def _read_vspaero(name, lines, start, stop):
 
 def _read_result(name, digest, tool, lines, start, stop):
     """The result in lines[start:stop], checked: refuse, naming the line, what Studio cannot use."""
-    title, case, found, labels = (_read_avl if tool == "AVL" else _read_vspaero)(name, lines, start, stop)
+    title, case, found, labels = (_read_avl if tool == "AVL" else _read_vspaero)(
+        name, lines, start, stop
+    )
     warnings = []
     for key in _REQUIRED:
         if key not in found:
             if key in ("cla", "cma") and "xnp" not in found:
-                raise ValueError(f"{name}: no neutral point ({labels['xnp']!r}) and no {labels[key]!r} line to "
-                                 "derive it from.")
-            raise ValueError(f"{name}: no {labels[key]!r} line." + (
-                " Studio needs both CLα and Cmα." if key in ("cla", "cma") else ""))
+                raise ValueError(
+                    f"{name}: no neutral point ({labels['xnp']!r}) and no {labels[key]!r} line to "
+                    "derive it from."
+                )
+            raise ValueError(
+                f"{name}: no {labels[key]!r} line."
+                + (" Studio needs both CLα and Cmα." if key in ("cla", "cma") else "")
+            )
     v = {key: _number(name, number, labels[key], token) for key, (number, token) in found.items()}
-    for key, what in (("area", "area"), ("chord", "chord"), ("span", "span"), ("cla", "lift slope")):
+    for key, what in (
+        ("area", "area"),
+        ("chord", "chord"),
+        ("span", "span"),
+        ("cla", "lift slope"),
+    ):
         if v[key] <= 0:
-            raise ValueError(f"{name}, line {found[key][0]}: {labels[key]!r} is {v[key]:g}; the {what} must be "
-                             "positive for a neutral point to exist.")
+            raise ValueError(
+                f"{name}, line {found[key][0]}: {labels[key]!r} is {v[key]:g}; the {what} must be "
+                "positive for a neutral point to exist."
+            )
     derived = derive_neutral_point(v["xref"], v["chord"], v["cla"], v["cma"])
     if "xnp" in found:
         neutral, method = v["xnp"], "reported"
         if abs(neutral - derived) > NEUTRAL_POINT_TOLERANCE * v["chord"]:
-            warnings.append(f"Line {found['xnp'][0]}: the reported neutral point {neutral:g} differs from "
-                            f"Xref − (Cmα/CLα)·cref = {derived:.6g} by more than rounding. Check that the file "
-                            "was not edited.")
+            warnings.append(
+                f"Line {found['xnp'][0]}: the reported neutral point {neutral:g} differs from "
+                f"Xref − (Cmα/CLα)·cref = {derived:.6g} by more than rounding. Check that the file "
+                "was not edited."
+            )
     else:
         neutral, method = derived, "derived"
-        warnings.append(f"The file reports no neutral point ({labels['xnp']!r}), so Studio derived "
-                        f"Xnp = Xref − (Cmα/CLα)·cref = {derived:.6g}.")
+        warnings.append(
+            f"The file reports no neutral point ({labels['xnp']!r}), so Studio derived "
+            f"Xnp = Xref − (Cmα/CLα)·cref = {derived:.6g}."
+        )
     if v["mach"] > MAX_MACH:
-        warnings.append(f"Mach {v['mach']:g} is above {MAX_MACH:g}: compressibility changes the derivatives, and "
-                        "Studio's own lattice is incompressible.")
+        warnings.append(
+            f"Mach {v['mach']:g} is above {MAX_MACH:g}: compressibility changes the derivatives, and "
+            "Studio's own lattice is incompressible."
+        )
     if abs(v["alpha"]) > MAX_ALPHA_DEG:
-        warnings.append(f"Alpha {v['alpha']:g}° is beyond ±{MAX_ALPHA_DEG:g}°: linear vortex-lattice derivatives "
-                        "lose validity as the wing nears stall.")
+        warnings.append(
+            f"Alpha {v['alpha']:g}° is beyond ±{MAX_ALPHA_DEG:g}°: linear vortex-lattice derivatives "
+            "lose validity as the wing nears stall."
+        )
     if abs(v["beta"]) > MAX_BETA_DEG:
-        warnings.append(f"Beta {v['beta']:g}° is beyond ±{MAX_BETA_DEG:g}°: the derivatives describe a "
-                        "sideslipping aircraft.")
+        warnings.append(
+            f"Beta {v['beta']:g}° is beyond ±{MAX_BETA_DEG:g}°: the derivatives describe a "
+            "sideslipping aircraft."
+        )
     return StabilityResult(
-        tool, "", title, case, "", v["area"], v["chord"], v["span"], v["xref"], v["mach"], v["alpha"], v["beta"],
-        v["cl"], v["cla"], v["cma"], neutral, method, _text(name), digest, tuple(warnings))
+        tool,
+        "",
+        title,
+        case,
+        "",
+        v["area"],
+        v["chord"],
+        v["span"],
+        v["xref"],
+        v["mach"],
+        v["alpha"],
+        v["beta"],
+        v["cl"],
+        v["cla"],
+        v["cma"],
+        neutral,
+        method,
+        _text(name),
+        digest,
+        tuple(warnings),
+    )
 
 
 def _describe(result, number, count, line):
     """For example "result 2 of 3, run case 'climb', Mach 0.15, alpha 4°, beta 0°, CL 0.415, from line 68"."""
     case = f", run case {result.run_case!r}" if result.run_case else ""
-    return (f"result {number} of {count}{case}, Mach {result.mach:g}, alpha {result.alpha_deg:g}°, "
-            f"beta {result.beta_deg:g}°, CL {result.cl:g}, from line {line}")
+    return (
+        f"result {number} of {count}{case}, Mach {result.mach:g}, alpha {result.alpha_deg:g}°, "
+        f"beta {result.beta_deg:g}°, CL {result.cl:g}, from line {line}"
+    )
 
 
 def results(raw: bytes, name: str) -> tuple[str, ...]:
@@ -302,13 +426,19 @@ def read_stability(raw: bytes, name: str, index: int = 0) -> StabilityResult:
     lines = _lines(raw, name)
     tool, blocks = _blocks(name, lines)
     if not 0 <= index < len(blocks):
-        raise ValueError(f"{name} holds {len(blocks)} result{'s' if len(blocks) > 1 else ''}; there is no result "
-                         f"{index + 1}.")
+        raise ValueError(
+            f"{name} holds {len(blocks)} result{'s' if len(blocks) > 1 else ''}; there is no result "
+            f"{index + 1}."
+        )
     line, start, stop = blocks[index]
     result = _read_result(name, hashlib.sha256(raw).hexdigest(), tool, lines, start, stop)
     if len(blocks) == 1:
         return result
-    held = "AVL outputs" if tool == "AVL" else "cases, one for each Mach number, angle of attack and sideslip"
+    held = (
+        "AVL outputs"
+        if tool == "AVL"
+        else "cases, one for each Mach number, angle of attack and sideslip"
+    )
     warning = f"The file holds {len(blocks)} {held}; Studio read {_describe(result, index + 1, len(blocks), line)}."
     return replace(result, result_number=index + 1, warnings=(warning, *result.warnings))
 
@@ -329,24 +459,39 @@ def reference_warnings(result: StabilityResult, unit: str) -> tuple[str, ...]:
     wing, scale = stability.airframe_wing(), UNITS[unit]
     warnings = []
     for name, value, expected, symbol, what in (
-            ("area", result.reference_area * scale ** 2, wing.area_m2, "m²", "area"),
-            ("chord", result.reference_chord * scale, wing.mac_m, "m", "mean aerodynamic chord"),
-            ("span", result.reference_span * scale, wing.span_m, "m", "span")):
+        ("area", result.reference_area * scale**2, wing.area_m2, "m²", "area"),
+        ("chord", result.reference_chord * scale, wing.mac_m, "m", "mean aerodynamic chord"),
+        ("span", result.reference_span * scale, wing.span_m, "m", "span"),
+    ):
         if (difference := abs(value - expected) / expected) > REFERENCE_TOLERANCE:
-            warnings.append(f"Reference {name} {value:.4g} {symbol} differs from the synthetic wing's {what} "
-                            f"{expected:.4g} {symbol} by {100 * difference:.0f} %, more than "
-                            f"{100 * REFERENCE_TOLERANCE:.0f} %.")
+            warnings.append(
+                f"Reference {name} {value:.4g} {symbol} differs from the synthetic wing's {what} "
+                f"{expected:.4g} {symbol} by {100 * difference:.0f} %, more than "
+                f"{100 * REFERENCE_TOLERANCE:.0f} %."
+            )
     return tuple(warnings)
 
 
 _FIELDS = tuple(item.name for item in fields(StabilityResult)) + ("origin_station_m",)
-_TEXT_FIELDS = ("tool", "tool_version", "title", "run_case", "length_unit", "neutral_point_method", "source_name",
-                "source_sha256")
+_TEXT_FIELDS = (
+    "tool",
+    "tool_version",
+    "title",
+    "run_case",
+    "length_unit",
+    "neutral_point_method",
+    "source_name",
+    "source_sha256",
+)
 _OPTIONAL_FIELDS = ("result_number",)  # written only for a file that holds several results
-_NUMBER_FIELDS = tuple(key for key in _FIELDS if key not in (*_TEXT_FIELDS, *_OPTIONAL_FIELDS, "warnings"))
+_NUMBER_FIELDS = tuple(
+    key for key in _FIELDS if key not in (*_TEXT_FIELDS, *_OPTIONAL_FIELDS, "warnings")
+)
 
 
-def record(result: StabilityResult, unit: str, origin_station_m: float, tool_version: str | None = None) -> dict:
+def record(
+    result: StabilityResult, unit: str, origin_station_m: float, tool_version: str | None = None
+) -> dict:
     """The project field for an import: the result with its chosen unit and version, and the origin's station.
 
     The result's number is written only when its file holds several, so an import from a one-result file saves
@@ -376,16 +521,25 @@ def from_record(data) -> NeutralPointImport:
         if any(unicodedata.category(c) in _REFUSED for c in data[key]):
             raise ValueError(f"{prefix}{key!r} contains a control character.")
     warnings = data["warnings"]
-    if not isinstance(warnings, list) or len(warnings) > 50 or not all(
-            isinstance(item, str) and len(item) <= 1000 for item in warnings):
+    if (
+        not isinstance(warnings, list)
+        or len(warnings) > 50
+        or not all(isinstance(item, str) and len(item) <= 1000 for item in warnings)
+    ):
         raise ValueError(f"{prefix}'warnings' must be a list of text.")
     for key in _NUMBER_FIELDS:
-        if isinstance(data[key], bool) or not isinstance(data[key], (int, float)) or not math.isfinite(data[key]):
+        if (
+            isinstance(data[key], bool)
+            or not isinstance(data[key], (int, float))
+            or not math.isfinite(data[key])
+        ):
             raise ValueError(f"{prefix}{key!r} must be a finite number.")
     if data["tool"] not in TOOLS:
         raise ValueError(f"{prefix}unknown tool {data['tool']!r} ({' or '.join(TOOLS)}).")
     if data["length_unit"] not in UNITS:
-        raise ValueError(f"{prefix}unknown length unit {data['length_unit']!r} ({', '.join(UNITS)}).")
+        raise ValueError(
+            f"{prefix}unknown length unit {data['length_unit']!r} ({', '.join(UNITS)})."
+        )
     if data["neutral_point_method"] not in METHODS:
         raise ValueError(f"{prefix}'neutral_point_method' must be 'reported' or 'derived'.")
     if not re.fullmatch("[0-9a-f]{64}", data["source_sha256"]):
@@ -396,15 +550,27 @@ def from_record(data) -> NeutralPointImport:
     number = data.get("result_number", 1)
     if isinstance(number, bool) or not isinstance(number, int) or number < 1:
         raise ValueError(f"{prefix}'result_number' must be a whole number of at least 1.")
-    values = {key: float(data[key]) if key in _NUMBER_FIELDS else data[key] for key in _FIELDS if key in data}
+    values = {
+        key: float(data[key]) if key in _NUMBER_FIELDS else data[key]
+        for key in _FIELDS
+        if key in data
+    }
     origin = values.pop("origin_station_m")
-    imported = NeutralPointImport(StabilityResult(**{**values, "warnings": tuple(warnings)}), origin)
+    imported = NeutralPointImport(
+        StabilityResult(**{**values, "warnings": tuple(warnings)}), origin
+    )
     if not 0 <= imported.station_m <= model.AIRFRAME_LENGTH_M:
-        raise ValueError(f"{prefix}the neutral point station {imported.station_m:.3f} m is outside the "
-                         f"{model.AIRFRAME_LENGTH_M:g} m airframe.")
+        raise ValueError(
+            f"{prefix}the neutral point station {imported.station_m:.3f} m is outside the "
+            f"{model.AIRFRAME_LENGTH_M:g} m airframe."
+        )
     return imported
 
 
 def project_import(project: model.Project) -> NeutralPointImport | None:
     """The project's imported neutral point, or None when it uses Studio's own lattice."""
-    return None if project.imported_neutral_point is None else from_record(project.imported_neutral_point)
+    return (
+        None
+        if project.imported_neutral_point is None
+        else from_record(project.imported_neutral_point)
+    )

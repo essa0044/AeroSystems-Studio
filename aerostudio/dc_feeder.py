@@ -1,4 +1,5 @@
 """A two-conductor DC feeder with a constant-power regulated load."""
+
 from dataclasses import dataclass
 from math import isfinite, sqrt
 
@@ -38,39 +39,61 @@ def calculate_feeder(case: Feeder) -> FeederResult:
         if not isfinite(value):
             raise ValueError(f"{name} must be finite.")
     if min(case.source_v, case.rail_v, case.area_mm2) <= 0 or min(case.load_w, case.one_way_m) < 0:
-        raise ValueError("Voltages and area must be positive. Demand and route length must be nonnegative.")
+        raise ValueError(
+            "Voltages and area must be positive. Demand and route length must be nonnegative."
+        )
     if not 0 < case.efficiency <= 1 or not 0 < case.allowed_drop_fraction < 0.5:
-        raise ValueError("Use an efficiency above 0 and up to 100%, and a drop budget between 0 and 50%.")
+        raise ValueError(
+            "Use an efficiency above 0 and up to 100%, and a drop budget between 0 and 50%."
+        )
 
     length_factor = 2 * case.one_way_m * COPPER_RESISTIVITY
     resistance = length_factor / case.area_mm2
     input_w = case.load_w / case.efficiency
-    discriminant = case.source_v ** 2 - 4 * resistance * input_w
+    discriminant = case.source_v**2 - 4 * resistance * input_w
     allowed_v = case.source_v * case.allowed_drop_fraction
     minimum_area = length_factor * input_w / (allowed_v * (case.source_v - allowed_v))
     if discriminant < 0:
         # No operating point once R > V²/(4P), that is A < 8ρLP/V². At that limit the input is V/2.
         raise ValueError(
             "The feeder cannot supply this constant-power load: its "
-            f"{resistance:.4g} Ω loop exceeds V²/(4P) = {case.source_v ** 2 / (4 * input_w):.4g} Ω, "
+            f"{resistance:.4g} Ω loop exceeds V²/(4P) = {case.source_v**2 / (4 * input_w):.4g} Ω, "
             "so no operating point exists. An operating point needs at least "
-            f"{4 * length_factor * input_w / case.source_v ** 2:.4g} mm² per conductor, where the converter "
+            f"{4 * length_factor * input_w / case.source_v**2:.4g} mm² per conductor, where the converter "
             f"input falls to V/2 = {case.source_v / 2:.4g} V. The {100 * case.allowed_drop_fraction:g}% "
-            f"drop budget needs at least {minimum_area:.4g} mm² per conductor.")
+            f"drop budget needs at least {minimum_area:.4g} mm² per conductor."
+        )
     # Rationalized low-current root also handles an ideal zero-length feeder.
     amps = 2 * input_w / (case.source_v + sqrt(discriminant))
-    return FeederResult(resistance, amps, case.load_w / case.rail_v, case.source_v - amps * resistance,
-                        amps * case.source_v, amps ** 2 * resistance, input_w - case.load_w, minimum_area)
+    return FeederResult(
+        resistance,
+        amps,
+        case.load_w / case.rail_v,
+        case.source_v - amps * resistance,
+        amps * case.source_v,
+        amps**2 * resistance,
+        input_w - case.load_w,
+        minimum_area,
+    )
 
 
-def export_rows(case: Feeder, result: FeederResult, circuit: str,
-                source_id: str | None = None, load_id: str | None = None) -> list[tuple[str, object]]:
+def export_rows(
+    case: Feeder,
+    result: FeederResult,
+    circuit: str,
+    source_id: str | None = None,
+    load_id: str | None = None,
+) -> list[tuple[str, object]]:
     """CSV rows for one solved branch: identifiers, inputs, assumptions and results.
 
     Each quantity name ends in its unit, as in the other CSV exports. Fractions are 0 to 1.
     """
     rows = [("quantity", "value"), ("circuit", circuit)]
-    rows += [(name, value) for name, value in (("source_id", source_id), ("load_id", load_id)) if value is not None]
+    rows += [
+        (name, value)
+        for name, value in (("source_id", source_id), ("load_id", load_id))
+        if value is not None
+    ]
     return rows + [
         ("source_v", case.source_v),
         ("rail_v", case.rail_v),

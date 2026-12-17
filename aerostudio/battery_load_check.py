@@ -32,9 +32,7 @@ def _trace(points):
         or arr[0, 0] != 0
         or np.any(np.diff(arr[:, 0]) <= 0)
     ):
-        raise ValueError(
-            "Trace must contain finite, strictly increasing times starting at zero"
-        )
+        raise ValueError("Trace must contain finite, strictly increasing times starting at zero")
     return arr
 
 
@@ -45,9 +43,7 @@ def compare_traces(low, high, measured, *, cell=""):
     Predicted capacity and normalized-progress voltage vary linearly with current.
     """
     low, high, measured = map(_trace, (low, high, measured))
-    predicted_s = (
-        (1 - WEIGHT) * low[-1, 0] * LOW_A + WEIGHT * high[-1, 0] * HIGH_A
-    ) / TARGET_A
+    predicted_s = ((1 - WEIGHT) * low[-1, 0] * LOW_A + WEIGHT * high[-1, 0] * HIGH_A) / TARGET_A
     common_s = min(predicted_s, measured[-1, 0])
     # Merge every piecewise-linear breakpoint; integrate squared residual exactly.
     knots = np.unique(

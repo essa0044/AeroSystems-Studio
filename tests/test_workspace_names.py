@@ -1,4 +1,5 @@
 """SHELL-19: workspace names shown in tooltips come from the WORKSPACES registry."""
+
 import os
 import re
 import unittest

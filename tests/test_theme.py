@@ -1,4 +1,5 @@
 """The interface font is an installed family, never Qt's arbitrary fallback (review finding SHELL-13)."""
+
 import os
 import re
 import unittest
@@ -10,7 +11,15 @@ from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFontDatabase, QFontInfo, QPalette, QStyleHints
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QLineEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 from aerostudio import theme
 from aerostudio.theme import UI_FONTS, apply_theme, bearing, button, signed, ui_font
@@ -20,7 +29,12 @@ def luminance(color):
     def channel(value):
         value /= 255
         return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
-    return 0.2126 * channel(color.red()) + 0.7152 * channel(color.green()) + 0.0722 * channel(color.blue())
+
+    return (
+        0.2126 * channel(color.red())
+        + 0.7152 * channel(color.green())
+        + 0.0722 * channel(color.blue())
+    )
 
 
 def contrast(a, b):
@@ -47,9 +61,13 @@ class ThemeFontTests(unittest.TestCase):
         # A named family that is not installed falls back to Tahoma or a symbol font. Painters copy the
         # widget font instead, which follows the theme.
         package = Path(__file__).resolve().parents[1] / "aerostudio"
-        named = [f"{path.name}:{number}" for path in sorted(package.glob("*.py")) if path.name != "theme.py"
-                 for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-                 if re.search(r"QFont\(\s*[\"']", line)]
+        named = [
+            f"{path.name}:{number}"
+            for path in sorted(package.glob("*.py"))
+            if path.name != "theme.py"
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if re.search(r"QFont\(\s*[\"']", line)
+        ]
         self.assertEqual(named, [])
 
     def test_application_font_follows_the_theme(self):
@@ -62,7 +80,6 @@ class ThemeFontTests(unittest.TestCase):
             self.app.setStyle(style)
             self.app.setPalette(palette)
             self.app.setFont(font)
-
 
 
 class ThemeStateTests(unittest.TestCase):
@@ -94,10 +111,14 @@ class ThemeStateTests(unittest.TestCase):
             for role, color in theme.PALETTE.items():
                 with self.subTest(group=group, role=role):
                     self.assertTrue(palette.isBrushSet(group, role))
-                    expected = theme.DISABLED.get(role, color) if group == QPalette.Disabled else color
+                    expected = (
+                        theme.DISABLED.get(role, color) if group == QPalette.Disabled else color
+                    )
                     self.assertEqual(palette.color(group, role).name(), expected)
         for role in (QPalette.Link, QPalette.LinkVisited, QPalette.PlaceholderText):
-            self.assertGreaterEqual(contrast(palette.color(role), palette.color(QPalette.Base)), 4.5)
+            self.assertGreaterEqual(
+                contrast(palette.color(role), palette.color(QPalette.Base)), 4.5
+            )
         with patch.object(QStyleHints, "setColorScheme") as pin:
             apply_theme(self.app)
         pin.assert_called_once_with(Qt.ColorScheme.Light)
@@ -110,11 +131,16 @@ class ThemeStateTests(unittest.TestCase):
             spin = QDoubleSpinBox()
             spin.setValue(12.5)
             return QLineEdit("12.5"), combo, spin, QCheckBox("Include beam self-weight")
+
         for enabled, disabled in zip(widgets(), widgets()):
             disabled.setEnabled(False)
             with self.subTest(widget=type(enabled).__name__):
                 a, b = self.grab(enabled), self.grab(disabled)
-                changed = sum(a.pixel(x, y) != b.pixel(x, y) for x in range(a.width()) for y in range(a.height()))
+                changed = sum(
+                    a.pixel(x, y) != b.pixel(x, y)
+                    for x in range(a.width())
+                    for y in range(a.height())
+                )
                 self.assertGreater(changed, 150)
 
     def test_spin_box_arrows_and_input_outlines_are_visible(self):
@@ -125,9 +151,14 @@ class ThemeStateTests(unittest.TestCase):
             w, h = image.width(), image.height()
 
             def dark_pixels(y0, y1):
-                return sum(contrast(image.pixelColor(x, y), QColor("white")) > 4.5
-                           for x in range(w - 16, w - 5) for y in range(y0, y1))
+                return sum(
+                    contrast(image.pixelColor(x, y), QColor("white")) > 4.5
+                    for x in range(w - 16, w - 5)
+                    for y in range(y0, y1)
+                )
+
             return dark_pixels(3, h // 2 - 1), dark_pixels(h // 2 + 1, h - 3)
+
         up, down = arrows(12.5)
         self.assertGreater(up, 5)
         self.assertGreater(down, 5)
@@ -136,9 +167,10 @@ class ThemeStateTests(unittest.TestCase):
         border = self.grab(QLineEdit()).pixelColor(0, 15)
         self.assertGreaterEqual(contrast(border, QColor("white")), 3)
         box = self.grab(QCheckBox("Option"), 120, 24)
-        outline = max(contrast(box.pixelColor(x, y), QColor("white")) for x in range(18) for y in range(24))
+        outline = max(
+            contrast(box.pixelColor(x, y), QColor("white")) for x in range(18) for y in range(24)
+        )
         self.assertGreaterEqual(outline, 3)
-
 
     def test_buttons_show_keyboard_focus(self):
         # Review finding SHELL-05: focus on primary buttons such as Run scenario changed #11675e to #116960,
@@ -146,7 +178,10 @@ class ThemeStateTests(unittest.TestCase):
         window = QWidget()
         layout = QVBoxLayout(window)
         field = QLineEdit()
-        controls = button("Run scenario", lambda: None, "primary"), button("Export CSV…", lambda: None)
+        controls = (
+            button("Run scenario", lambda: None, "primary"),
+            button("Export CSV…", lambda: None),
+        )
         for widget in (field, *controls):
             layout.addWidget(widget)
         window.show()
@@ -162,9 +197,14 @@ class ThemeStateTests(unittest.TestCase):
                     self.app.processEvents()
                     self.assertTrue(control.hasFocus())
                     after = control.grab().toImage()
-                    self.assertEqual(after.size(), before.size())  # the focus ring does not move the layout
-                    visible = sum(contrast(before.pixelColor(x, y), after.pixelColor(x, y)) > 1.5
-                                  for x in range(before.width()) for y in range(before.height()))
+                    self.assertEqual(
+                        after.size(), before.size()
+                    )  # the focus ring does not move the layout
+                    visible = sum(
+                        contrast(before.pixelColor(x, y), after.pixelColor(x, y)) > 1.5
+                        for x in range(before.width())
+                        for y in range(before.height())
+                    )
                     self.assertGreater(visible, 100)
         finally:
             window.close()

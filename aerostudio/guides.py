@@ -4,6 +4,7 @@ The guides and the files they link to are named by their repository path, such a
 through aerostudio.resources, so that they open in a source checkout, the Windows build and an installed wheel
 (review finding SHELL-08). A link that leaves the repository is ignored.
 """
+
 from collections import Counter
 from pathlib import PurePosixPath
 import posixpath
@@ -11,8 +12,15 @@ import re
 
 from PySide6.QtCore import QSignalBlocker, QUrl
 from PySide6.QtGui import QDesktopServices, QKeySequence, QTextCursor, QTextDocument
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout,
-                               QPushButton, QTextBrowser, QVBoxLayout)
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QHBoxLayout,
+    QPushButton,
+    QTextBrowser,
+    QVBoxLayout,
+)
 
 from . import resources
 
@@ -56,7 +64,9 @@ def show_markdown(browser, text):
     if re.search(r"(?<!\\)(?:\\\\)*<(?!/?sub>)[/!?a-zA-Z]", text):
         features |= QTextDocument.MarkdownNoHTML
     browser.document().setMarkdown(text, features)
-    browser.setTextCursor(QTextCursor(browser.document()))  # Qt scrolls to the cursor when the window first shows
+    browser.setTextCursor(
+        QTextCursor(browser.document())
+    )  # Qt scrolls to the cursor when the window first shows
 
 
 class Guides(QDialog):
@@ -65,8 +75,12 @@ class Guides(QDialog):
         self.resize(760, 580)
         self.setWindowTitle("Engineering guides and data")
         layout = QVBoxLayout(self)
-        self.current = None  # the file shown; None while a message, such as a file not installed, shows
-        self.location = None  # its repository path, such as docs/dc-feeder.md, against which links resolve
+        self.current = (
+            None  # the file shown; None while a message, such as a file not installed, shows
+        )
+        self.location = (
+            None  # its repository path, such as docs/dc-feeder.md, against which links resolve
+        )
         self.history = []  # (repository path, scroll position) of each page that Back returns to
         toolbar = QHBoxLayout()
         layout.addLayout(toolbar)
@@ -108,7 +122,9 @@ class Guides(QDialog):
         try:
             path = resources.path(name)
             content = path.read_text(encoding="utf-8-sig", errors="replace")
-        except OSError as err:  # a file that this copy leaves out (NotInstalled), or one that cannot be read
+        except (
+            OSError
+        ) as err:  # a file that this copy leaves out (NotInstalled), or one that cannot be read
             path, content = None, str(err)
         if remember and self.location is not None and self.location != name:
             self.remember_position()
@@ -117,7 +133,10 @@ class Guides(QDialog):
         self.current, self.location = path, (name if path else None)
         self.back.setEnabled(bool(self.history))
         with QSignalBlocker(self.topics):
-            title = next((title for title, file in GUIDES.items() if name == PurePosixPath("docs", file)), None)
+            title = next(
+                (title for title, file in GUIDES.items() if name == PurePosixPath("docs", file)),
+                None,
+            )
             self.topics.setPlaceholderText(name.name)
             self.topics.setCurrentIndex(self.topics.findText(title) if title and path else -1)
         if path is None:
@@ -182,7 +201,13 @@ class Guides(QDialog):
             # A link is relative to the page's repository path, such as ../examples/… from docs/, so it resolves
             # wherever this copy keeps the files; display() ignores a link that leaves the repository.
             link = target.path()
-            name = posixpath.join(posixpath.dirname(str(self.location)), link) if link else self.location
+            name = (
+                posixpath.join(posixpath.dirname(str(self.location)), link)
+                if link
+                else self.location
+            )
             self.display(name, fragment=target.fragment())
-        elif target.isLocalFile() and (name := resources.relative(target.toLocalFile())) is not None:
+        elif (
+            target.isLocalFile() and (name := resources.relative(target.toLocalFile())) is not None
+        ):
             self.display(name, fragment=target.fragment())  # a file URL inside Studio's own files

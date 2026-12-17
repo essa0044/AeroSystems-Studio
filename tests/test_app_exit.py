@@ -103,13 +103,17 @@ print(f"RESULT: worker thread exited (threads {workers})", flush=True)
 
 def _output(stdout, stderr):
     def text(stream):
-        return stream.decode("utf-8", errors="replace") if isinstance(stream, bytes) else stream or ""
+        return (
+            stream.decode("utf-8", errors="replace") if isinstance(stream, bytes) else stream or ""
+        )
 
     return f"--- child stdout ---\n{text(stdout)}\n--- child stderr ---\n{text(stderr)}"
 
 
-@unittest.skipUnless(sys.platform == "win32" or sys.platform.startswith("linux"),
-                     "the check reads thread state from /proc or the Windows API")
+@unittest.skipUnless(
+    sys.platform == "win32" or sys.platform.startswith("linux"),
+    "the check reads thread state from /proc or the Windows API",
+)
 class AppExitTests(unittest.TestCase):
     """Quitting Studio after a flight leaves no JSBSim worker thread running (review finding SHELL-23)."""
 
@@ -117,10 +121,19 @@ class AppExitTests(unittest.TestCase):
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
         command = [sys.executable, "-X", "faulthandler", "-c", CHILD]
         try:
-            child = subprocess.run(command, cwd=ROOT, env=env, capture_output=True,
-                                   encoding="utf-8", errors="replace", timeout=120)
+            child = subprocess.run(
+                command,
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+            )
         except subprocess.TimeoutExpired as exc:
-            self.fail(f"Studio did not exit within {exc.timeout:g} s.\n{_output(exc.stdout, exc.stderr)}")
+            self.fail(
+                f"Studio did not exit within {exc.timeout:g} s.\n{_output(exc.stdout, exc.stderr)}"
+            )
         details = f"child exit code {child.returncode}\n{_output(child.stdout, child.stderr)}"
         self.assertEqual(child.returncode, 0, details)
         self.assertIn("RESULT: worker thread exited", child.stdout, details)

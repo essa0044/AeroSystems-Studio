@@ -48,35 +48,43 @@ NUMBER = r"[^\s]+"
 class ComputedPoint:
     alpha_deg: float
     cl: float
-    cd: float                 # profile drag coefficient (XFOIL: Squire-Young at the end of the wake)
-    cdp: float | None         # pressure drag coefficient, when the file has the column
-    cm: float                 # quarter-chord pitching moment coefficient
-    xtr_top: float | None     # free-transition location x/c on the upper surface, when the file has it
+    cd: float  # profile drag coefficient (XFOIL: Squire-Young at the end of the wake)
+    cdp: float | None  # pressure drag coefficient, when the file has the column
+    cm: float  # quarter-chord pitching moment coefficient
+    xtr_top: float | None  # free-transition location x/c on the upper surface, when the file has it
     xtr_bottom: float | None  # and on the lower surface
     confidence: float | None = None  # NeuralFoil's own analysis-confidence indicator
 
 
 @dataclass(frozen=True)
 class ImportedPolar:
-    tool: str                   # "XFOIL" or "XFLR5"
-    tool_version: str           # as the file states it, e.g. "6.99" or "6.10.04"
-    airfoil: str                # the "Calculated polar for:" name
-    reynolds: float             # chord Reynolds number, fixed for the whole polar (type 1)
+    tool: str  # "XFOIL" or "XFLR5"
+    tool_version: str  # as the file states it, e.g. "6.99" or "6.10.04"
+    airfoil: str  # the "Calculated polar for:" name
+    reynolds: float  # chord Reynolds number, fixed for the whole polar (type 1)
     mach: float
-    ncrit: float                # e^N amplification ratio (upper surface when XFOIL 6.99 gives one per side)
-    ncrit_bottom: float         # equal to ncrit when the file gives one value
-    xtr_forced_top: float       # forced transition (trip) x/c; 1 means none, so transition is free
+    ncrit: float  # e^N amplification ratio (upper surface when XFOIL 6.99 gives one per side)
+    ncrit_bottom: float  # equal to ncrit when the file gives one value
+    xtr_forced_top: float  # forced transition (trip) x/c; 1 means none, so transition is free
     xtr_forced_bottom: float
-    points: tuple[ComputedPoint, ...]       # in increasing angle
-    alpha_range_deg: tuple[float, float]    # the validity range: the lowest and highest computed angle
+    points: tuple[ComputedPoint, ...]  # in increasing angle
+    alpha_range_deg: tuple[
+        float, float
+    ]  # the validity range: the lowest and highest computed angle
     source_name: str
     sha256: str
     warnings: tuple[str, ...] = ()
 
     def legend(self):
         """The chart's legend entry, e.g. "XFOIL 6.99 · Re 200,000 · Ncrit 9 · computed"."""
-        ncrit = f"{self.ncrit:g}" if self.ncrit == self.ncrit_bottom else f"{self.ncrit:g}/{self.ncrit_bottom:g}"
-        return f"{self.tool} {self.tool_version} · Re {self.reynolds:,.0f} · Ncrit {ncrit} · computed"
+        ncrit = (
+            f"{self.ncrit:g}"
+            if self.ncrit == self.ncrit_bottom
+            else f"{self.ncrit:g}/{self.ncrit_bottom:g}"
+        )
+        return (
+            f"{self.tool} {self.tool_version} · Re {self.reynolds:,.0f} · Ncrit {ncrit} · computed"
+        )
 
 
 def _fail(name, line, problem):
@@ -96,7 +104,9 @@ def _number(name, line, label, text):
 def read_polar(raw: bytes, name: str) -> ImportedPolar:
     """An XFOIL polar save file or an XFLR5 polar text export. Every refusal names the file and the line."""
     if len(raw) > MAX_BYTES:
-        raise ValueError(f"{name} is larger than the {MAX_BYTES // 1_000_000} MB limit for a polar file.")
+        raise ValueError(
+            f"{name} is larger than the {MAX_BYTES // 1_000_000} MB limit for a polar file."
+        )
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -111,13 +121,19 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
     elif match := re.fullmatch(r"flow5 v(\S+)", head):
         tool = "flow5"
         if match.group(1) != "7.59":
-            _fail(name, first + 1, "unverified flow5 version; Studio supports the 7.59 text export.")
+            _fail(
+                name, first + 1, "unverified flow5 version; Studio supports the 7.59 text export."
+            )
     elif match := re.fullmatch(r"XFOIL\s+Version\s+(\S+)", head):
         tool = "XFOIL"
     else:
-        _fail(name, first + 1, "unknown format. Studio reads an XFOIL polar save file, which starts with "
-                               "'XFOIL Version', an XFLR5 polar text export, which starts with 'xflr5 v', "
-                               "or a flow5 7.59 polar text export.")
+        _fail(
+            name,
+            first + 1,
+            "unknown format. Studio reads an XFOIL polar save file, which starts with "
+            "'XFOIL Version', an XFLR5 polar text export, which starts with 'xflr5 v', "
+            "or a flow5 7.59 polar text export.",
+        )
     version, warnings, found = match.group(1), [], {}
     for i in range(first + 1, len(lines)):
         line, words = lines[i], lines[i].split()
@@ -127,8 +143,14 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
         if "Calculated polar for:" in line:
             found["name"] = i
             airfoil = line.split("Calculated polar for:", 1)[1].strip()
-            if re.search(r"(?<!\d)\d+ elements$", airfoil):  # one start per run of digits, not one per digit
-                _fail(name, i + 1, "a multi-element polar. Studio reads single-element airfoil polars.")
+            if re.search(
+                r"(?<!\d)\d+ elements$", airfoil
+            ):  # one start per run of digits, not one per digit
+                _fail(
+                    name,
+                    i + 1,
+                    "a multi-element polar. Studio reads single-element airfoil polars.",
+                )
         elif line.lstrip().startswith("xtrf"):
             found["xtrf"] = i
             trip = re.search(rf"xtrf\s*=\s*({NUMBER})\s*\(top\)\s*({NUMBER})\s*\(bottom\)", line)
@@ -147,8 +169,12 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
                 _fail(name, i + 1, f"Re = {millions:g} e 6 is too large to be a Reynolds number.")
             reynolds = float(round(millions * 1e6))
             if reynolds <= 0:
-                _fail(name, i + 1, "Re = 0, an inviscid polar. Studio compares viscous polars, which have a "
-                                   "Reynolds number.")
+                _fail(
+                    name,
+                    i + 1,
+                    "Re = 0, an inviscid polar. Studio compares viscous polars, which have a "
+                    "Reynolds number.",
+                )
             ncrit = re.search(r"Ncrit\s*=(.*)$", line)
             values = ncrit.group(1).split() if ncrit else []
             if len(values) not in (1, 2):
@@ -161,30 +187,56 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
                 _fail(name, i + 1, "expected the Reynolds-number and Mach-number types.")
             re_type, mach_type = int(types.group(1)), int(types.group(2))
             if re_type != 1:
-                _fail(name, i + 1, f"the Reynolds number varies with CL (type {re_type}), so the polar has no single "
-                                   "Reynolds number. Studio compares fixed-Reynolds-number polars (type 1).")
+                _fail(
+                    name,
+                    i + 1,
+                    f"the Reynolds number varies with CL (type {re_type}), so the polar has no single "
+                    "Reynolds number. Studio compares fixed-Reynolds-number polars (type 1).",
+                )
     else:
-        _fail(name, len(lines), "no column table: expected a line of column names starting with 'alpha'.")
-    for key, expected in (("name", "Calculated polar for:"), ("types", "Reynolds number fixed"),
-                          ("xtrf", "xtrf = … (top) … (bottom)"), ("flow", "Mach = … Re = … e 6 … Ncrit = …")):
+        _fail(
+            name,
+            len(lines),
+            "no column table: expected a line of column names starting with 'alpha'.",
+        )
+    for key, expected in (
+        ("name", "Calculated polar for:"),
+        ("types", "Reynolds number fixed"),
+        ("xtrf", "xtrf = … (top) … (bottom)"),
+        ("flow", "Mach = … Re = … e 6 … Ncrit = …"),
+    ):
         if key not in found:
             _fail(name, table + 1, f"no '{expected}' line before the column table.")
     if mach_type != 1 and mach > 0:
-        warnings.append(f"The Mach number varies with CL (type {mach_type}); {mach:g} is its value at CL = 1.")
+        warnings.append(
+            f"The Mach number varies with CL (type {mach_type}); {mach:g} is its value at CL = 1."
+        )
 
     if tool == "XFOIL":
         columns = tuple(lines[table].split())
         if columns not in XFOIL_COLUMNS:
-            _fail(name, table + 1, f"unexpected columns {' '.join(columns)}. Studio reads XFOIL's default PACC "
-                                   "columns: alpha CL CD CDp CM Top_Xtr Bot_Xtr, and from 6.99 Top_Itr Bot_Itr.")
+            _fail(
+                name,
+                table + 1,
+                f"unexpected columns {' '.join(columns)}. Studio reads XFOIL's default PACC "
+                "columns: alpha CL CD CDp CM Top_Xtr Bot_Xtr, and from 6.99 Top_Itr Bot_Itr.",
+            )
         layouts = {len(columns): columns}
     else:
         header = " ".join(lines[table].split())
         if header != XFLR5_HEADER:
-            reason = ("a fixed-angle (type 4) polar, which sweeps the Reynolds number" if header.split()[1:2] == ["Re"]
-                      else "the CSV export; export the polar as text" if "," in header
-                      else f"unexpected columns {header}")
-            _fail(name, table + 1, f"{reason}. Studio reads {tool}'s text export with the columns {XFLR5_HEADER}.")
+            reason = (
+                "a fixed-angle (type 4) polar, which sweeps the Reynolds number"
+                if header.split()[1:2] == ["Re"]
+                else "the CSV export; export the polar as text"
+                if "," in header
+                else f"unexpected columns {header}"
+            )
+            _fail(
+                name,
+                table + 1,
+                f"{reason}. Studio reads {tool}'s text export with the columns {XFLR5_HEADER}.",
+            )
         layouts = {len(XFLR5_ROW): XFLR5_ROW, len(XFLR5_ROW_NO_TRANSITION): XFLR5_ROW_NO_TRANSITION}
     dashes = table + 1
     if dashes >= len(lines) or not lines[dashes].strip() or set(lines[dashes].strip()) - {"-", " "}:
@@ -197,31 +249,69 @@ def read_polar(raw: bytes, name: str) -> ImportedPolar:
             continue
         columns = layouts.get(len(words))
         if columns is None:
-            _fail(name, i + 1, f"{len(words)} values; the table has {' or '.join(map(str, sorted(layouts)))}.")
-        row = dict(zip(columns, (_number(name, i + 1, label, word) for label, word in zip(columns, words))))
+            _fail(
+                name,
+                i + 1,
+                f"{len(words)} values; the table has {' or '.join(map(str, sorted(layouts)))}.",
+            )
+        row = dict(
+            zip(columns, (_number(name, i + 1, label, word) for label, word in zip(columns, words)))
+        )
         alpha = row["alpha"]
         if alpha in seen:
-            _fail(name, i + 1, f"alpha {alpha:g}° repeats line {seen[alpha]}. A polar has one point per angle.")
+            _fail(
+                name,
+                i + 1,
+                f"alpha {alpha:g}° repeats line {seen[alpha]}. A polar has one point per angle.",
+            )
         if row["CD"] <= 0:
             _fail(name, i + 1, f"CD {row['CD']:g} is not positive.")
         seen[alpha] = i + 1
-        points.append(ComputedPoint(alpha, row["CL"], row["CD"], row.get("CDp"), row.get("CM", row.get("Cm")),
-                                    row.get("Top_Xtr", row.get("Top Xtr")), row.get("Bot_Xtr", row.get("Bot Xtr"))))
+        points.append(
+            ComputedPoint(
+                alpha,
+                row["CL"],
+                row["CD"],
+                row.get("CDp"),
+                row.get("CM", row.get("Cm")),
+                row.get("Top_Xtr", row.get("Top Xtr")),
+                row.get("Bot_Xtr", row.get("Bot Xtr")),
+            )
+        )
     if not points:
         _fail(name, dashes + 1, "the column table has no rows.")
     ordered = sorted(points, key=lambda p: p.alpha_deg)
     if ordered != points:
         warnings.append("The rows are not in increasing angle, so Studio sorted them.")
-    return ImportedPolar(tool, version, airfoil, reynolds, mach, ncrit, ncrit_bottom, xtr_top, xtr_bottom,
-                         tuple(ordered), (ordered[0].alpha_deg, ordered[-1].alpha_deg), name,
-                         hashlib.sha256(raw).hexdigest(), tuple(warnings))
+    return ImportedPolar(
+        tool,
+        version,
+        airfoil,
+        reynolds,
+        mach,
+        ncrit,
+        ncrit_bottom,
+        xtr_top,
+        xtr_bottom,
+        tuple(ordered),
+        (ordered[0].alpha_deg, ordered[-1].alpha_deg),
+        name,
+        hashlib.sha256(raw).hexdigest(),
+        tuple(warnings),
+    )
 
 
 def _read_neuralfoil_bridge(text, raw, name):
     """Read Studio's bridge, not a purported native NeuralFoil file format."""
+
     def label(data, field):
         value = data[field]
-        if not isinstance(value, str) or not value.strip() or len(value) > 160 or not value.isprintable():
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+            or len(value) > 160
+            or not value.isprintable()
+        ):
             raise ValueError(f"{field} must be a short printable name")
         return value
 
@@ -243,27 +333,71 @@ def _read_neuralfoil_bridge(text, raw, name):
         re_value = number(data, "reynolds")
         ncrit = number(data, "n_crit")
         top, bottom = number(data, "xtr_upper"), number(data, "xtr_lower")
-        if (not isinstance(geometry_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", geometry_hash)
-                or re_value <= 0
-                or ncrit <= 0 or not 0 <= top <= 1 or not 0 <= bottom <= 1):
+        if (
+            not isinstance(geometry_hash, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", geometry_hash)
+            or re_value <= 0
+            or ncrit <= 0
+            or not 0 <= top <= 1
+            or not 0 <= bottom <= 1
+        ):
             raise ValueError("invalid metadata")
         points = []
         for row in data["rows"]:
-            values = [number(row, k) for k in ("alpha_deg", "CL", "CD", "CM", "Top_Xtr", "Bot_Xtr", "analysis_confidence")]
+            values = [
+                number(row, k)
+                for k in (
+                    "alpha_deg",
+                    "CL",
+                    "CD",
+                    "CM",
+                    "Top_Xtr",
+                    "Bot_Xtr",
+                    "analysis_confidence",
+                )
+            ]
             if values[2] <= 0 or any(not 0 <= fraction <= 1 for fraction in values[4:]):
                 raise ValueError("invalid output row")
-            points.append(ComputedPoint(values[0], values[1], values[2], None, values[3], values[4], values[5], values[6]))
+            points.append(
+                ComputedPoint(
+                    values[0],
+                    values[1],
+                    values[2],
+                    None,
+                    values[3],
+                    values[4],
+                    values[5],
+                    values[6],
+                )
+            )
         if not points or len({p.alpha_deg for p in points}) != len(points):
             raise ValueError("empty or duplicate angles")
         points.sort(key=lambda p: p.alpha_deg)
-        warning = (f"NeuralFoil analysis confidence ranges from {min(p.confidence for p in points):.3f} "
-                   f"to {max(p.confidence for p in points):.3f}; all rows are retained. "
-                   "Confidence is a model indicator, not a measured error or probability.")
-        return ImportedPolar("NeuralFoil", f"{version} ({model})", airfoil, re_value, 0.0, ncrit, ncrit,
-                             top, bottom, tuple(points), (points[0].alpha_deg, points[-1].alpha_deg), name,
-                             hashlib.sha256(raw).hexdigest(), (warning,
-                             f"Studio bridge; AeroSandbox {aerosandbox_version}; geometry SHA-256 {geometry_hash}. "
-                             "NeuralFoil output is incompressible (Mach 0)."))
+        warning = (
+            f"NeuralFoil analysis confidence ranges from {min(p.confidence for p in points):.3f} "
+            f"to {max(p.confidence for p in points):.3f}; all rows are retained. "
+            "Confidence is a model indicator, not a measured error or probability."
+        )
+        return ImportedPolar(
+            "NeuralFoil",
+            f"{version} ({model})",
+            airfoil,
+            re_value,
+            0.0,
+            ncrit,
+            ncrit,
+            top,
+            bottom,
+            tuple(points),
+            (points[0].alpha_deg, points[-1].alpha_deg),
+            name,
+            hashlib.sha256(raw).hexdigest(),
+            (
+                warning,
+                f"Studio bridge; AeroSandbox {aerosandbox_version}; geometry SHA-256 {geometry_hash}. "
+                "NeuralFoil output is incompressible (Mach 0).",
+            ),
+        )
     except (ValueError, KeyError, TypeError, OverflowError, RecursionError) as exc:
         raise ValueError(f"{name}: invalid Studio NeuralFoil bridge: {exc}") from exc
 
@@ -274,25 +408,30 @@ def load_polar(path) -> ImportedPolar:
     with path.open("rb") as stream:
         raw = stream.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
-        raise ValueError(f"{path.name} is larger than the {MAX_BYTES // 1_000_000} MB limit for a polar file.")
+        raise ValueError(
+            f"{path.name} is larger than the {MAX_BYTES // 1_000_000} MB limit for a polar file."
+        )
     return read_polar(raw, path.name)
 
 
 @dataclass(frozen=True)
 class Difference:
     """Computed minus measured over the compared angles: positive where the computed value is higher."""
+
     mean: float
-    largest: float            # the difference of largest size, with its sign
+    largest: float  # the difference of largest size, with its sign
     largest_alpha_deg: float  # the angle where it occurs (the first, if two are equally large)
 
 
 @dataclass(frozen=True)
 class TunnelComparison:
     reynolds: float
-    tunnel_reynolds: tuple[int, int]                 # the lowest and highest tunnel run
-    bracket: tuple[int, int] | None                  # the runs blended into the measured curve
-    measured_alpha_deg: tuple[float, float] | None   # the measured curve's angles at this Reynolds number
-    alpha_range_deg: tuple[float, float] | None      # the computed angles compared
+    tunnel_reynolds: tuple[int, int]  # the lowest and highest tunnel run
+    bracket: tuple[int, int] | None  # the runs blended into the measured curve
+    measured_alpha_deg: (
+        tuple[float, float] | None
+    )  # the measured curve's angles at this Reynolds number
+    alpha_range_deg: tuple[float, float] | None  # the computed angles compared
     count: int
     cl: Difference | None
     cd: Difference | None
@@ -320,33 +459,56 @@ def compare_with_tunnel(polar: ImportedPolar, runs=None) -> TunnelComparison:
     """
     runs = aero.tunnel_runs() if runs is None else runs
     low, high = runs[0].reynolds, runs[-1].reynolds
-    warnings = [] if mentions_e387(polar.airfoil) else [
-        f"The airfoil name, “{polar.airfoil}”, does not mention E387, so the measured polar may be of another section."]
+    warnings = (
+        []
+        if mentions_e387(polar.airfoil)
+        else [
+            f"The airfoil name, “{polar.airfoil}”, does not mention E387, so the measured polar may be of another section."
+        ]
+    )
     if not low <= polar.reynolds <= high:
-        warnings.insert(0, f"Re {polar.reynolds:,.0f} is outside the tunnel runs, Re {low:,} to {high:,}, "
-                           "so nothing is compared.")
-        return TunnelComparison(polar.reynolds, (low, high), None, None, None, 0, None, None, tuple(warnings))
+        warnings.insert(
+            0,
+            f"Re {polar.reynolds:,.0f} is outside the tunnel runs, Re {low:,} to {high:,}, "
+            "so nothing is compared.",
+        )
+        return TunnelComparison(
+            polar.reynolds, (low, high), None, None, None, 0, None, None, tuple(warnings)
+        )
     curve, (a, b) = aero.polar_curve(polar.reynolds, runs)
     lo, hi = curve[0].alpha_deg, curve[-1].alpha_deg
-    pairs = [(p, aero.section_point(curve, p.alpha_deg)) for p in polar.points if lo <= p.alpha_deg <= hi]
+    pairs = [
+        (p, aero.section_point(curve, p.alpha_deg)) for p in polar.points if lo <= p.alpha_deg <= hi
+    ]
     common = (polar.reynolds, (low, high), (a.reynolds, b.reynolds), (lo, hi))
     if not pairs:
         first, last = polar.alpha_range_deg
-        warnings.insert(0, f"The computed angles, {_deg(first)} to {_deg(last)}, do not overlap the measured angles "
-                           f"at Re {polar.reynolds:,.0f}, {_deg(lo)} to {_deg(hi)}, so nothing is compared.")
+        warnings.insert(
+            0,
+            f"The computed angles, {_deg(first)} to {_deg(last)}, do not overlap the measured angles "
+            f"at Re {polar.reynolds:,.0f}, {_deg(lo)} to {_deg(hi)}, so nothing is compared.",
+        )
         return TunnelComparison(*common, None, 0, None, None, tuple(warnings))
     for start, end in aero.steep_segments(curve):
         if any(start < p.alpha_deg < end for p, _ in pairs):
-            warnings.append(f"Between {_deg(start)} and {_deg(end)} the measured lift or drag changes too fast to "
-                            "interpolate, so the measured side there was never measured.")
+            warnings.append(
+                f"Between {_deg(start)} and {_deg(end)} the measured lift or drag changes too fast to "
+                "interpolate, so the measured side there was never measured."
+            )
 
     def difference(field):
         diffs = [(getattr(p, field) - getattr(m, field), p.alpha_deg) for p, m in pairs]
         largest = max(diffs, key=lambda d: abs(d[0]))
         return Difference(sum(d for d, _ in diffs) / len(diffs), *largest)
 
-    return TunnelComparison(*common, (pairs[0][0].alpha_deg, pairs[-1][0].alpha_deg), len(pairs),
-                            difference("cl"), difference("cd"), tuple(warnings))
+    return TunnelComparison(
+        *common,
+        (pairs[0][0].alpha_deg, pairs[-1][0].alpha_deg),
+        len(pairs),
+        difference("cl"),
+        difference("cd"),
+        tuple(warnings),
+    )
 
 
 def comparison_text(polar: ImportedPolar, c: TunnelComparison) -> str:
@@ -356,10 +518,12 @@ def comparison_text(polar: ImportedPolar, c: TunnelComparison) -> str:
         lo, hi = c.bracket
         runs = f"tunnel run {lo:,}" if lo == hi else f"tunnel runs {lo:,} and {hi:,}"
         first, last = c.alpha_range_deg
-        lines.append(f"Computed − measured at Re {c.reynolds:,.0f} ({runs}), over {c.count} computed angles from "
-                     f"{_deg(first)} to {_deg(last)}: CL mean {_signed(c.cl.mean, 4)}, largest "
-                     f"{_signed(c.cl.largest, 4)} at {_deg(c.cl.largest_alpha_deg)}. CD mean {_signed(c.cd.mean, 5)}, "
-                     f"largest {_signed(c.cd.largest, 5)} at {_deg(c.cd.largest_alpha_deg)}. Positive means the "
-                     f"computed value is higher. {polar.tool} computed {_deg(polar.alpha_range_deg[0])} to "
-                     f"{_deg(polar.alpha_range_deg[1])}, its validity range; the wing study still uses the tunnel data.")
+        lines.append(
+            f"Computed − measured at Re {c.reynolds:,.0f} ({runs}), over {c.count} computed angles from "
+            f"{_deg(first)} to {_deg(last)}: CL mean {_signed(c.cl.mean, 4)}, largest "
+            f"{_signed(c.cl.largest, 4)} at {_deg(c.cl.largest_alpha_deg)}. CD mean {_signed(c.cd.mean, 5)}, "
+            f"largest {_signed(c.cd.largest, 5)} at {_deg(c.cd.largest_alpha_deg)}. Positive means the "
+            f"computed value is higher. {polar.tool} computed {_deg(polar.alpha_range_deg[0])} to "
+            f"{_deg(polar.alpha_range_deg[1])}, its validity range; the wing study still uses the tunnel data."
+        )
     return "\n".join(lines + [f"Warning: {w}" for w in (*polar.warnings, *c.warnings)])

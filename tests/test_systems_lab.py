@@ -1,4 +1,5 @@
 """Systems lab results without a battery (SC-05) and user text shown as text (SHELL-17)."""
+
 import csv
 import json
 import os
@@ -54,8 +55,11 @@ class NoStorageTests(unittest.TestCase):
     def teal_pixels(self, channel):
         self.panel.channel.setCurrentText(channel)
         image = self.panel.plot.grab().toImage()
-        return sum(image.pixel(x, y) == TEAL
-                   for x in range(0, image.width(), 2) for y in range(0, image.height(), 2))
+        return sum(
+            image.pixel(x, y) == TEAL
+            for x in range(0, image.width(), 2)
+            for y in range(0, image.height(), 2)
+        )
 
     def click_chart_at(self, minutes, axis_min):
         """Click the chart where a time axis of axis_min minutes shows the given minute."""
@@ -85,7 +89,9 @@ class NoStorageTests(unittest.TestCase):
             with patch("aerostudio.experiments.ModelInspector") as dialog:
                 self.click_chart_at(minutes, 60)
             dialog.assert_called_once()
-            self.assertAlmostEqual(samples[dialog.call_args.kwargs["sample_index"]].time_min, minutes)
+            self.assertAlmostEqual(
+                samples[dialog.call_args.kwargs["sample_index"]].time_min, minutes
+            )
         self.assertEqual(self.panel.plot.span_min(), 60)
 
     def test_hidden_current_run_cannot_be_opened_from_the_charge_chart(self):
@@ -113,12 +119,16 @@ class NoStorageTests(unittest.TestCase):
     def test_unserved_energy_residue_reads_zero_not_negative_zero(self):
         self.run_project(model.default_project())
         for residue in (-1e-15, 1e-15):
-            self.panel.last = replace(self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=residue))
+            self.panel.last = replace(
+                self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=residue)
+            )
             self.panel.baseline = None
             self.panel.redraw()
             self.assertIn("Unserved energy   0.0 Wh", self.panel.summary.text())
         self.panel.baseline = self.panel.last
-        self.panel.last = replace(self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=1e-15))
+        self.panel.last = replace(
+            self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=1e-15)
+        )
         self.panel.redraw()
         self.assertIn("Unserved +0.0 Wh", self.panel.legend.text())
         self.assertNotIn("-0.0", self.panel.legend.text())
@@ -130,7 +140,9 @@ class NoStorageTests(unittest.TestCase):
         wh = self.panel.last.result.energy_unserved_wh
         self.assertIn(f"Unserved energy   {wh:.1f} Wh", self.panel.summary.text())
         self.panel.baseline = self.panel.last
-        self.panel.last = replace(self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=wh - 5))
+        self.panel.last = replace(
+            self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=wh - 5)
+        )
         self.panel.redraw()
         self.assertIn("Unserved -5.0 Wh", self.panel.legend.text())
 
@@ -146,12 +158,16 @@ class NoStorageTests(unittest.TestCase):
         with_note = plot.grab(note_region).toImage()
         # Hold the chart position fixed so only the warning text changes. Antialiasing can
         # blend every glyph pixel with the background, depending on the platform and font.
-        with patch.object(plot, "hidden_note", return_value=""), patch.object(
-            plot, "chart_rect", return_value=chart_rect
+        with (
+            patch.object(plot, "hidden_note", return_value=""),
+            patch.object(plot, "chart_rect", return_value=chart_rect),
         ):
             without_note = plot.grab(note_region).toImage()
-        changed_pixels = sum(with_note.pixel(x, y) != without_note.pixel(x, y)
-                             for x in range(with_note.width()) for y in range(with_note.height()))
+        changed_pixels = sum(
+            with_note.pixel(x, y) != without_note.pixel(x, y)
+            for x in range(with_note.width())
+            for y in range(with_note.height())
+        )
         self.assertGreater(changed_pixels, 20)
         self.panel.channel.setCurrentText("Bay temperature (°C)")
         self.assertEqual(plot.hidden_note(), "")
@@ -166,7 +182,9 @@ class NoStorageTests(unittest.TestCase):
         self.assertIn("Final charge   N/A (battery capacity is 0 Wh)", self.panel.summary.text())
         self.assertIn("· battery capacity is 0 Wh", self.panel.legend.text())
         self.panel.channel.setCurrentText("Battery charge (%)")
-        self.assertEqual(self.panel.plot.hidden_note(), "Teal run not plotted: battery capacity is 0 Wh")
+        self.assertEqual(
+            self.panel.plot.hidden_note(), "Teal run not plotted: battery capacity is 0 Wh"
+        )
 
     def test_summary_keeps_charge_with_a_battery(self):
         self.run_project(model.default_project())
@@ -301,8 +319,16 @@ class UserTextTests(unittest.TestCase):
                 path.write_text(json.dumps(data), encoding="utf-8")
                 with patch.object(QMessageBox, "exec", answer):
                     window.open_project(path)
-            self.assertEqual(seen, [(f"Component 2 (ID {self.NAME!r}, label 'Backup battery'): Duplicate component ID, "
-                                     "also used by component 1.", Qt.PlainText)])
+            self.assertEqual(
+                seen,
+                [
+                    (
+                        f"Component 2 (ID {self.NAME!r}, label 'Backup battery'): Duplicate component ID, "
+                        "also used by component 1.",
+                        Qt.PlainText,
+                    )
+                ],
+            )
         finally:
             window.deleteLater()
 
@@ -319,18 +345,26 @@ class LateFaultTests(unittest.TestCase):
         try:
             project = model.default_project()
             project.scenario.fault, project.scenario.fault_min = "Generator outage", 1000.0
-            nominal = model.simulate(replace(project, scenario=replace(project.scenario, fault="None")))
+            nominal = model.simulate(
+                replace(project, scenario=replace(project.scenario, fault="None"))
+            )
             panel.bind(project)
             self.assertFalse(panel.fault_warning.isHidden())
             self.assertEqual(panel.fault_warning.textFormat(), Qt.PlainText)
-            self.assertEqual(panel.fault_warning.text(), "Warning: Generator outage at 1000 min is after the run ends "
-                                                         "at 45 min, so it does not happen in this run.")
+            self.assertEqual(
+                panel.fault_warning.text(),
+                "Warning: Generator outage at 1000 min is after the run ends "
+                "at 45 min, so it does not happen in this run.",
+            )
             panel.run()
             self.assertEqual(panel.last.result, nominal)
             self.assertIn("Generator outage at 1000 min (after the run ends)", panel.legend.text())
             late = replace(project.scenario)
-            for change in (lambda: panel.duration.setValue(1000), lambda: panel.fault_at.setValue(15),
-                           lambda: panel.fault.setCurrentText("None")):
+            for change in (
+                lambda: panel.duration.setValue(1000),
+                lambda: panel.fault_at.setValue(15),
+                lambda: panel.fault.setCurrentText("None"),
+            ):
                 project.scenario = replace(late)
                 panel.bind(project)
                 self.assertFalse(panel.fault_warning.isHidden())
@@ -353,8 +387,12 @@ class EditorNameTests(unittest.TestCase):
             project = model.default_project()
             part = project.components[2]
             editor.bind(project, part.id)
-            for typed, kept in (("Avionics bay", "Avionics bay"), ("Zero​width", "Avionics bay"),
-                                ("Bell\aname", "Avionics bay"), ("   ", "Avionics bay")):
+            for typed, kept in (
+                ("Avionics bay", "Avionics bay"),
+                ("Zero​width", "Avionics bay"),
+                ("Bell\aname", "Avionics bay"),
+                ("   ", "Avionics bay"),
+            ):
                 with self.subTest(typed=typed):
                     editor.title.setText(typed)
                     editor.write()
@@ -372,13 +410,19 @@ class EditorNameTests(unittest.TestCase):
             project = model.default_project()
             part = project.components[1]
             editor.bind(project, part.id)
-            self.assertEqual(editor.property_form.labelForField(editor.note).text(), "Source or note")
+            self.assertEqual(
+                editor.property_form.labelForField(editor.note).text(), "Source or note"
+            )
             self.assertTrue(editor.note.toolTip())
             self.assertEqual(editor.note.maxLength(), 240)
             changes = []
             editor.changed.connect(lambda: changes.append(part.override_note))
-            for typed, kept in (("  Datasheet rev. C  ", "Datasheet rev. C"), ("Bell\anote", "Datasheet rev. C"),
-                                ("Bench run, 12 May", "Bench run, 12 May"), ("   ", "")):
+            for typed, kept in (
+                ("  Datasheet rev. C  ", "Datasheet rev. C"),
+                ("Bell\anote", "Datasheet rev. C"),
+                ("Bench run, 12 May", "Bench run, 12 May"),
+                ("   ", ""),
+            ):
                 with self.subTest(typed=typed):
                     editor.note.setText(typed)
                     editor.note.editingFinished.emit()
@@ -424,12 +468,16 @@ class StaticMarginTests(unittest.TestCase):
         editor.install_component("sensor")
         editor.mass.setValue(345)
         # Put the loaded CG just ahead of the neutral point: a positive margin under 5 % MAC.
-        editor.station.setValue(round(((neutral - 0.02 * mac) * 1035 - 690 * model.AIRFRAME_CG_M) / 345, 2))
+        editor.station.setValue(
+            round(((neutral - 0.02 * mac) * 1035 - 690 * model.AIRFRAME_CG_M) / 345, 2)
+        )
         cg = model.mass_properties(editor.project).cg_m
         self.assertTrue(0 < stability.static_margin(cg) < 0.05)
         self.assertIn(shown(cg), editor.static_margin.text())
         self.assertFalse(editor.stability_warning.isHidden())
-        self.assertTrue(editor.stability_warning.text().startswith("Warning: static margin below 5 % MAC"))
+        self.assertTrue(
+            editor.stability_warning.text().startswith("Warning: static margin below 5 % MAC")
+        )
 
         editor.station.setValue(model.AIRFRAME_LENGTH_M)
         cg = model.mass_properties(editor.project).cg_m

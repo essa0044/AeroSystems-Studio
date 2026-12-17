@@ -47,12 +47,20 @@ class FeederPanelTests(unittest.TestCase):
         self.addCleanup(p.deleteLater)
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "feeder.csv"
-            with patch("aerostudio.feeder_panel.QFileDialog.getSaveFileName", return_value=(str(target), "")):
+            with patch(
+                "aerostudio.feeder_panel.QFileDialog.getSaveFileName",
+                return_value=(str(target), ""),
+            ):
                 p.export.click()
             with target.open(encoding="utf-8", newline="") as stream:
                 written = list(csv.reader(stream))
-        self.assertEqual(written, [[str(value) for value in row]
-                                   for row in export_rows(p.case, p.result, "12 V reference bench")])
+        self.assertEqual(
+            written,
+            [
+                [str(value) for value in row]
+                for row in export_rows(p.case, p.result, "12 V reference bench")
+            ],
+        )
         data = dict(written[1:])
         self.assertAlmostEqual(float(data["source_w"]), 12)
         self.assertAlmostEqual(float(data["converter_loss_w"]), 2.38)

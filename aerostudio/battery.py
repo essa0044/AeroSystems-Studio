@@ -7,9 +7,7 @@ from math import isfinite, log
 VICTRON_SOURCE = (
     "https://www.victronenergy.com/upload/documents/Datasheet-AGM-Super-Cycle-battery-EN.pdf"
 )
-CSPOWER_SOURCE = (
-    "https://www.cspbattery.com/uploads/CSPower-CS12-15-Durable-VRLA-AGM-Battery.pdf"
-)
+CSPOWER_SOURCE = "https://www.cspbattery.com/uploads/CSPower-CS12-15-Durable-VRLA-AGM-Battery.pdf"
 CSPOWER_TEMPERATURE_SOURCE = (
     "https://www.cspbattery.com/cspower-cs12-15-durable-vrla-agm-battery-product/"
 )
@@ -49,7 +47,11 @@ class BatteryProfile:
     @property
     def fit_rates(self) -> tuple[BatteryRate, ...]:
         """Points used to fit adjacent rate segments, sorted by current."""
-        return tuple(sorted((rate for rate in self.rates if rate.used_for_fit), key=lambda rate: rate.current_a))
+        return tuple(
+            sorted(
+                (rate for rate in self.rates if rate.used_for_fit), key=lambda rate: rate.current_a
+            )
+        )
 
     @property
     def peukert_exponents(self) -> tuple[float, ...]:
@@ -124,7 +126,9 @@ def battery_profile_for_catalogue_id(catalogue_id: str | None) -> BatteryProfile
 
 
 def _temperature_factor(
-    profile: BatteryProfile, temperature_c: float | None, warnings: list[str],
+    profile: BatteryProfile,
+    temperature_c: float | None,
+    warnings: list[str],
 ) -> float:
     if temperature_c is None:
         return 1.0
@@ -134,20 +138,26 @@ def _temperature_factor(
         return 1.0
     low, high = points[0].temperature_c, points[-1].temperature_c
     if not low <= temperature_c <= high:
-        warnings.append(f"Battery temperature outside the {low:g} to {high:g} °C data range. "
-                        "Capacity factor limited to the nearest boundary.")
+        warnings.append(
+            f"Battery temperature outside the {low:g} to {high:g} °C data range. "
+            "Capacity factor limited to the nearest boundary."
+        )
     bounded_temperature = min(max(temperature_c, low), high)
     for left, right in zip(points, points[1:]):
         if bounded_temperature <= right.temperature_c:
             fraction = (bounded_temperature - left.temperature_c) / (
                 right.temperature_c - left.temperature_c
             )
-            return left.capacity_fraction + fraction * (right.capacity_fraction - left.capacity_fraction)
+            return left.capacity_fraction + fraction * (
+                right.capacity_fraction - left.capacity_fraction
+            )
     return points[-1].capacity_fraction
 
 
 def evaluate_battery(
-    profile: BatteryProfile, current_a: float, temperature_c: float | None = None,
+    profile: BatteryProfile,
+    current_a: float,
+    temperature_c: float | None = None,
 ) -> BatteryEstimate:
     """Estimate delivered charge and duration to the profile's DC cutoff.
 

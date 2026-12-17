@@ -94,7 +94,9 @@ def _draw_plot(painter, area, result, font=None):
     residual_range = max(10, ceil(result.max_error_v * 100) * 10)
     x_axis = charts.Axis(0, duration / divisor, f"Elapsed discharge ({time_unit})")
     y_voltage = charts.Axis(*charts.padded(min(volts), max(volts), 0.04), "Terminal voltage (V)")
-    y_residual = charts.Axis(-residual_range, residual_range, "Predicted − measured (mV)", plus=True)
+    y_residual = charts.Axis(
+        -residual_range, residual_range, "Predicted − measured (mV)", plus=True
+    )
     # The residual plot gets room for two tick spacings, so its negative, zero and positive ticks show even on the
     # report page; a tall area gives it at least 38 % of the height.
     spare = QRectF(0, 0, width, 1000)
@@ -115,7 +117,14 @@ def _draw_plot(painter, area, result, font=None):
     cutoff_line = ((0, lab.CUTOFF_V), (x_axis.hi, lab.CUTOFF_V))
     _line(painter, cutoff_line, lambda t, v: voltage.point(t, v), cutoff, 1.2, Qt.DashLine)
     _line(painter, curves[0], lambda t, v: voltage.point(t / divisor, v), QColor(CHART_TEAL), 2)
-    _line(painter, curves[1], lambda t, v: voltage.point(t / divisor, v), QColor(CHART_AMBER), 2, Qt.DashLine)
+    _line(
+        painter,
+        curves[1],
+        lambda t, v: voltage.point(t / divisor, v),
+        QColor(CHART_AMBER),
+        2,
+        Qt.DashLine,
+    )
     _line(painter, residual_mv, lambda t, v: residual.point(t, v), QColor(CHART_TEAL), 1.6)
     legend = charts.text_row(upper, metrics, 1)
     x = legend.left()
@@ -128,8 +137,11 @@ def _draw_plot(painter, area, result, font=None):
         painter.setPen(QPen(color, 2, style))
         painter.drawLine(QPointF(x, y), QPointF(x + 24, y))
         painter.setPen(QColor(CHART.ink))
-        painter.drawText(QRectF(x + 30, legend.top(), metrics.horizontalAdvance(text) + 4, legend.height()),
-                         Qt.AlignLeft | Qt.AlignVCenter, text)
+        painter.drawText(
+            QRectF(x + 30, legend.top(), metrics.horizontalAdvance(text) + 4, legend.height()),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            text,
+        )
         x += 30 + metrics.horizontalAdvance(text) + 18
     painter.restore()
 
@@ -164,9 +176,14 @@ def write_report(path, result):
     writer.setTitle("Measured battery lab — AeroSystems Studio")
     writer.setCreator(f"AeroSystems Studio {__version__}")
     writer.setResolution(72)
-    writer.setPageLayout(QPageLayout(
-        QPageSize(QPageSize.A4), QPageLayout.Portrait, QMarginsF(12, 12, 12, 12), QPageLayout.Millimeter,
-    ))
+    writer.setPageLayout(
+        QPageLayout(
+            QPageSize(QPageSize.A4),
+            QPageLayout.Portrait,
+            QMarginsF(12, 12, 12, 12),
+            QPageLayout.Millimeter,
+        )
+    )
     painter = QPainter(writer)
     if not painter.isActive():
         del writer
@@ -183,7 +200,9 @@ def write_report(path, result):
         painter.setFont(title_font)
         painter.drawText(QPointF(0, 28), "Measured battery lab")
         painter.setFont(body_font)
-        painter.drawText(QPointF(0, 49), f"AeroSystems Studio {__version__}  /  Lab method v{lab.LAB_VERSION}")
+        painter.drawText(
+            QPointF(0, 49), f"AeroSystems Studio {__version__}  /  Lab method v{lab.LAB_VERSION}"
+        )
 
         def section(title, content, top, height):
             painter.setFont(heading_font)
@@ -191,9 +210,13 @@ def write_report(path, result):
             painter.setFont(body_font)
             painter.drawText(QRectF(0, top + 17, 520, height - 17), Qt.TextWordWrap, content)
 
-        names = "\n".join(f"{role}  {trace.name[:105]} ({trace.temperature})" for role, trace in (
-            ("Baseline", result.baseline), ("Measured", result.measured),
-        ))
+        names = "\n".join(
+            f"{role}  {trace.name[:105]} ({trace.temperature})"
+            for role, trace in (
+                ("Baseline", result.baseline),
+                ("Measured", result.measured),
+            )
+        )
         section("Run inputs", names, 62, 70)
         section("Lab specification", lab.method(result) + " " + lab.bounds(result), 138, 73)
         _draw_plot(painter, QRectF(0, 214, 520, 285), result)
@@ -201,11 +224,17 @@ def write_report(path, result):
         section("Exercise", _prompt(result), 576, 53)
         provenance = (
             "B. Bole, C. Kulkarni and M. Daigle, NASA PCoE Randomized Battery Usage, Part 2. "
-            + lab.SOURCE if result.baseline.source else
-            f"User-supplied CSVs. SHA-256 prefixes: baseline {result.baseline.sha256[:16]}, "
+            + lab.SOURCE
+            if result.baseline.source
+            else f"User-supplied CSVs. SHA-256 prefixes: baseline {result.baseline.sha256[:16]}, "
             f"measurement {result.measured.sha256[:16]}."
         )
-        section("Data source and reproduction", provenance + "\nUse Export run data to share both input traces.", 636, 103)
+        section(
+            "Data source and reproduction",
+            provenance + "\nUse Export run data to share both input traces.",
+            636,
+            103,
+        )
     finally:
         painter.end()
     del writer
@@ -218,7 +247,9 @@ class DischargePlot(QWidget):
         super().__init__()
         self.result = None
         self.setMinimumSize(420, 345)
-        self.setAccessibleName("Discharge voltage and predicted-minus-measured voltage residual over elapsed minutes")
+        self.setAccessibleName(
+            "Discharge voltage and predicted-minus-measured voltage residual over elapsed minutes"
+        )
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -227,7 +258,9 @@ class DischargePlot(QWidget):
                 _draw_plot(painter, QRectF(self.rect()), self.result, charts.chart_font(self))
             else:
                 charts.begin(painter, self)
-                charts.draw_message(painter, QRectF(self.rect()), "Select or import a run to plot its discharge.")
+                charts.draw_message(
+                    painter, QRectF(self.rect()), "Select or import a run to plot its discharge."
+                )
         finally:
             painter.end()
 
@@ -365,12 +398,16 @@ class MeasuredBatteryPanel(QWidget):
         dialog.exec()
 
     def _import_pair(self):
-        baseline, _ = QFileDialog.getOpenFileName(self, "Earlier discharge CSV", "", RECORDING_FILES)
+        baseline, _ = QFileDialog.getOpenFileName(
+            self, "Earlier discharge CSV", "", RECORDING_FILES
+        )
         if not baseline:
             return
         try:
             baseline_trace = lab.load_csv(Path(baseline))
-            measured, _ = QFileDialog.getOpenFileName(self, "Held-out discharge CSV", "", RECORDING_FILES)
+            measured, _ = QFileDialog.getOpenFileName(
+                self, "Held-out discharge CSV", "", RECORDING_FILES
+            )
             if not measured:
                 return
             result = lab.compare(baseline_trace, lab.load_csv(Path(measured)))
@@ -381,7 +418,9 @@ class MeasuredBatteryPanel(QWidget):
         self._display(result)
 
     def _open_run(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open measured battery run", "", "JSON files (*.json)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open measured battery run", "", "JSON files (*.json)"
+        )
         if not path:
             return
         try:
@@ -396,7 +435,9 @@ class MeasuredBatteryPanel(QWidget):
         self._show_feedback(f"Opened {Path(path).name}")
 
     def _export_run(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export run data", "measured-battery.json", "JSON files (*.json)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export run data", "measured-battery.json", "JSON files (*.json)"
+        )
         if path:
             try:
                 out = _save_file(path)
@@ -408,7 +449,9 @@ class MeasuredBatteryPanel(QWidget):
                 self._show_feedback(exc)
 
     def _export_report(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export report", "measured-battery.pdf", "PDF files (*.pdf)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export report", "measured-battery.pdf", "PDF files (*.pdf)"
+        )
         if path:
             try:
                 write_report(path, self.result)

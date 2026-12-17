@@ -4,7 +4,12 @@ from dataclasses import dataclass
 from math import fsum, inf
 from typing import Iterable
 
-from .battery import BatteryEstimate, BatteryProfile, battery_profile_for_catalogue_id, evaluate_battery
+from .battery import (
+    BatteryEstimate,
+    BatteryProfile,
+    battery_profile_for_catalogue_id,
+    evaluate_battery,
+)
 from .catalogue import Spec
 
 
@@ -84,7 +89,9 @@ class BatteryPool:
             if profile is None:
                 ideal_specs.append(spec)
                 continue
-            pack = _Pack(spec.name, spec.capacity_wh, spec.battery_limit_w, profile, spec.capacity_wh)
+            pack = _Pack(
+                spec.name, spec.capacity_wh, spec.battery_limit_w, profile, spec.capacity_wh
+            )
             # Use at least the largest discharge capacity allowed by the low-current
             # boundary for charging. Refilling a fraction cannot supply more bus Wh
             # on a subsequent discharge, even when the discharge rate changes.
@@ -94,8 +101,9 @@ class BatteryPool:
         if ideal_specs:
             rated = fsum(spec.capacity_wh for spec in ideal_specs)
             name = ideal_specs[0].name if len(ideal_specs) == 1 else "Ideal battery pool"
-            self.packs.append(_Pack(name, rated, fsum(spec.battery_limit_w for spec in ideal_specs),
-                                    None, rated))
+            self.packs.append(
+                _Pack(name, rated, fsum(spec.battery_limit_w for spec in ideal_specs), None, rated)
+            )
         self.rated_wh = fsum(pack.rated_wh for pack in self.packs)
         self._last_step = None
 
@@ -107,16 +115,20 @@ class BatteryPool:
 
     def step(self, deficit_w: float) -> BatteryStep:
         discharging = deficit_w > 0
-        limits = tuple(pack.limit_w if (pack.soc > 0 if discharging else pack.soc < 1) else 0.0
-                       for pack in self.packs)
+        limits = tuple(
+            pack.limit_w if (pack.soc > 0 if discharging else pack.soc < 1) else 0.0
+            for pack in self.packs
+        )
         key = (deficit_w, limits)
         if self._last_step is not None and key == self._last_step[0]:
             dispatch, unmet, flow, rates, warnings = self._last_step[1]
         else:
             dispatch, unmet, flow, rates, warnings = self._allocate(deficit_w, limits)
             self._last_step = (key, (dispatch, unmet, flow, rates, warnings))
-        times = tuple(pack.soc / -rate if rate < 0 else (1 - pack.soc) / rate if rate > 0 else inf
-                      for pack, rate in zip(self.packs, rates))
+        times = tuple(
+            pack.soc / -rate if rate < 0 else (1 - pack.soc) / rate if rate > 0 else inf
+            for pack, rate in zip(self.packs, rates)
+        )
         return BatteryStep(dispatch, unmet, flow, rates, times, warnings)
 
     def _allocate(self, deficit_w, limits):
@@ -130,13 +142,27 @@ class BatteryPool:
             estimate = None
             usable_wh = pack.rated_wh
             if power > 0 and pack.profile is not None:
-                estimate = evaluate_battery(pack.profile, power / pack.profile.nominal_voltage_v, self.ambient_c)
+                estimate = evaluate_battery(
+                    pack.profile, power / pack.profile.nominal_voltage_v, self.ambient_c
+                )
                 usable_wh = pack.usable_wh(estimate)
-                warnings.update(dict.fromkeys(f"{pack.name}: {warning}" for warning in estimate.warnings))
+                warnings.update(
+                    dict.fromkeys(f"{pack.name}: {warning}" for warning in estimate.warnings)
+                )
             if power:
-                dispatch.append(BatteryDispatch(pack.name, pack.rated_wh, power, usable_wh, pack.profile, estimate))
+                dispatch.append(
+                    BatteryDispatch(
+                        pack.name, pack.rated_wh, power, usable_wh, pack.profile, estimate
+                    )
+                )
             rates.append(-power / (60 * (usable_wh if power > 0 else pack.recharge_wh)))
-        return tuple(dispatch), max(0.0, deficit_w - total_w), -total_w, tuple(rates), tuple(warnings)
+        return (
+            tuple(dispatch),
+            max(0.0, deficit_w - total_w),
+            -total_w,
+            tuple(rates),
+            tuple(warnings),
+        )
 
     def advance(self, step: BatteryStep, minutes: float) -> None:
         for pack, rate, boundary in zip(self.packs, step.soc_per_min, step.boundary_min):
@@ -146,7 +172,9 @@ class BatteryPool:
                 pack.soc = max(0.0, min(1.0, pack.soc + rate * minutes))
 
 
-def estimate_endurance(batteries: Iterable[Spec], power_w: float, ambient_c: float) -> BatteryEndurance:
+def estimate_endurance(
+    batteries: Iterable[Spec], power_w: float, ambient_c: float
+) -> BatteryEndurance:
     """Time from full until the pool first fails to supply a constant bus deficit."""
     if power_w <= 0:
         return BatteryEndurance(inf, 0.0, (), ())

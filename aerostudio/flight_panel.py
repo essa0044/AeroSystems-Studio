@@ -4,11 +4,34 @@ import csv
 import io
 import logging
 
-from PySide6.QtCore import QIODevice, QObject, QPointF, QRectF, QRunnable, QSaveFile, Qt, QThreadPool, QTimer, Signal, Slot
+from PySide6.QtCore import (
+    QIODevice,
+    QObject,
+    QPointF,
+    QRectF,
+    QRunnable,
+    QSaveFile,
+    Qt,
+    QThreadPool,
+    QTimer,
+    Signal,
+    Slot,
+)
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
-    QPushButton, QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
 )
 
 from .flight import DT_HZ, MODEL_NAME, TRAINERS, FlightCase, FlightResult, run_flight
@@ -75,7 +98,9 @@ def channel_values(result, attribute):
     A direction starts within 180 deg of north and then changes by the shorter way round, so a turn
     through north plots as a smooth line instead of jumping between 0 and 360 deg.
     """
-    values = [getattr(row, attribute) * (100 if attribute in PERCENT else 1) for row in result.samples]
+    values = [
+        getattr(row, attribute) * (100 if attribute in PERCENT else 1) for row in result.samples
+    ]
     if attribute in DIRECTIONS and values:
         continuous = [(values[0] + 180) % 360 - 180]
         for value in values[1:]:
@@ -114,7 +139,9 @@ class _Trace(QWidget):
         low, high = charts.padded(min(values), max(values), 0.07, minimum=2 * resolution)
         xmax = max(result.case.duration_s for result, _ in series)
         x_title, y_title = self.axis_titles()
-        frame = charts.layout(bounds, metrics, charts.Axis(0, xmax, x_title), charts.Axis(low, high, y_title))
+        frame = charts.layout(
+            bounds, metrics, charts.Axis(0, xmax, x_title), charts.Axis(low, high, y_title)
+        )
         charts.draw_axes(painter, frame, metrics)
         for result, color in series:
             path = QPainterPath()
@@ -128,7 +155,7 @@ class _Trace(QWidget):
             painter.drawPath(path)
         rect, cursor = frame.rect, frame.px(self.sample_time)
         painter.setPen(QPen(QColor(CHART.cursor), 1, Qt.PenStyle.DashLine))
-        painter.drawLine(QPointF(cursor,rect.top()), QPointF(cursor,rect.bottom()))
+        painter.drawLine(QPointF(cursor, rect.top()), QPointF(cursor, rect.bottom()))
 
 
 class FlightPanel(QWidget):
@@ -186,7 +213,9 @@ class FlightPanel(QWidget):
         self.speed = self._spin(80, 105, 95, 1, " KCAS")
         self.duration = self._spin(15, 90, 40, 5, " s")
         self.wind = self._spin(0, 15, 0, 1, " kt from 270°")
-        self.wind.setToolTip("A steady wind from 270°, so air moving toward true east, ramps in from 5 to 10 seconds.")
+        self.wind.setToolTip(
+            "A steady wind from 270°, so air moving toward true east, ramps in from 5 to 10 seconds."
+        )
         self.maneuver = QComboBox()
         self.maneuver.addItems(["Throttle reduction", "Hold trim controls"])
         self.loading = QComboBox()
@@ -198,7 +227,9 @@ class FlightPanel(QWidget):
         right.addRow("Loading", self.loading)
         right.addRow("Wind target", self.wind)
         self.wings = QCheckBox("Hold wings level")
-        self.wings.setToolTip("A proportional-integral loop moves the ailerons to keep the bank angle at zero.")
+        self.wings.setToolTip(
+            "A proportional-integral loop moves the ailerons to keep the bank angle at zero."
+        )
         right.addRow("Ailerons", self.wings)
         self.payload_label = QLabel()
         self.payload_label.setWordWrap(True)
@@ -283,7 +314,8 @@ class FlightPanel(QWidget):
         profile = TRAINERS[self.aircraft.currentData()]
         self.aircraft.setToolTip(profile.description)
         for spin, (low, high, default) in (
-            (self.altitude, profile.altitude_ft), (self.speed, profile.airspeed_kcas),
+            (self.altitude, profile.altitude_ft),
+            (self.speed, profile.airspeed_kcas),
         ):
             spin.setRange(low, high)
             spin.setValue(default)
@@ -291,7 +323,9 @@ class FlightPanel(QWidget):
         if not can_load:
             self.cessna_loading_index = self.loading.currentIndex()
         self.loading.setEnabled(can_load)
-        self.loading.setItemText(1, "Empty baggage station" if can_load else "Standard model loading")
+        self.loading.setItemText(
+            1, "Empty baggage station" if can_load else "Standard model loading"
+        )
         self.loading.setCurrentIndex(self.cessna_loading_index if can_load else 1)
         self.wings.setChecked(False)
         self.wings.setEnabled(can_load)
@@ -341,7 +375,9 @@ class FlightPanel(QWidget):
         aircraft = self.aircraft.currentData()
         return FlightCase(
             self.mass_kg if aircraft == MODEL_NAME and self.loading.currentIndex() == 0 else 0,
-            self.altitude.value(), self.speed.value(), self.duration.value(),
+            self.altitude.value(),
+            self.speed.value(),
+            self.duration.value(),
             self.maneuver.currentIndex() == 0,
             self.wind.value(),
             wings_level=aircraft == MODEL_NAME and self.wings.isChecked(),
@@ -372,12 +408,16 @@ class FlightPanel(QWidget):
         if self.job is not None:
             return
         if not ready:
-            self.status.setText("This experiment accepts 0–54 kg. Choose an empty baggage station or revise the installed equipment.")
+            self.status.setText(
+                "This experiment accepts 0–54 kg. Choose an empty baggage station or revise the installed equipment."
+            )
         elif self.result is not None and self.result.case != case:
             self.status.setText("Inputs changed. The chart and CSV refer to completed runs.")
         elif self.result is not None:
             completed = "Comparison complete" if self.is_comparison else "Run complete"
-            self.status.setText(f"{completed} · JSBSim {self.result.engine_version} · {DT_HZ} Hz integration · 1 s samples")
+            self.status.setText(
+                f"{completed} · JSBSim {self.result.engine_version} · {DT_HZ} Hz integration · 1 s samples"
+            )
         else:
             self.status.clear()
 
@@ -390,13 +430,18 @@ class FlightPanel(QWidget):
         if case.wings_level:
             note += " A wings-level hold moves the ailerons; elevator and rudder stay at their trimmed positions."
         elif case.power_step and case.aircraft == MODEL_NAME:
-            note += (" Elevator, ailerons and rudder stay at their trimmed positions. Trim holds right aileron and"
-                     " some rudder against the propeller's torque reaction, so as the torque falls with power the"
-                     " aircraft rolls and yaws into a gentle descending right turn.")
+            note += (
+                " Elevator, ailerons and rudder stay at their trimmed positions. Trim holds right aileron and"
+                " some rudder against the propeller's torque reaction, so as the torque falls with power the"
+                " aircraft rolls and yaws into a gentle descending right turn."
+            )
         else:
             note += " Elevator, ailerons and rudder stay at their trimmed positions."
         if case.crosswind_kt:
-            return note + f" A wind from 270° (toward the east) rises from calm to {case.crosswind_kt} kt between 5 and 10 s."
+            return (
+                note
+                + f" A wind from 270° (toward the east) rises from calm to {case.crosswind_kt} kt between 5 and 10 s."
+            )
         return note + " Wind is calm."
 
     def _start(self):
@@ -419,7 +464,9 @@ class FlightPanel(QWidget):
         self.wings.setChecked(False)
         case = self._case()
         other = next(profile for model, profile in TRAINERS.items() if model != case.aircraft)
-        comparison = FlightCase(aircraft=other.model, altitude_ft=altitude, airspeed_kcas=other.airspeed_kcas[2])
+        comparison = FlightCase(
+            aircraft=other.model, altitude_ft=altitude, airspeed_kcas=other.airspeed_kcas[2]
+        )
         self._launch(case, comparison)
 
     def _run_queued_comparison(self):
@@ -435,8 +482,11 @@ class FlightPanel(QWidget):
         self.job.signals.compared.connect(self._compared)
         self.job.signals.failed.connect(self._failed)
         self._inputs_changed()
-        self.status.setText("Trimming aircraft and integrating flights…" if comparison else
-                            "Trimming aircraft and integrating flight…")
+        self.status.setText(
+            "Trimming aircraft and integrating flights…"
+            if comparison
+            else "Trimming aircraft and integrating flight…"
+        )
         QThreadPool.globalInstance().start(self.job)
 
     @Slot(object)
@@ -453,7 +503,9 @@ class FlightPanel(QWidget):
         self.job = None
         self.export.setEnabled(True)
         self.overlay.setEnabled(self.previous is not None)
-        self.overlay.setText("Overlay comparison aircraft" if comparison else "Overlay previous run")
+        self.overlay.setText(
+            "Overlay comparison aircraft" if comparison else "Overlay previous run"
+        )
         self.replay_aircraft.setVisible(comparison)
         self.replay_aircraft.blockSignals(True)
         self.replay_aircraft.clear()
@@ -485,12 +537,12 @@ class FlightPanel(QWidget):
             f"{s.density_kg_m3:.4f} kg/m³. Dynamic pressure q = ½ρV² = {s.dynamic_pressure_pa:,.0f} Pa. "
             f"The aerodynamic model combines q, geometry and force coefficients. Angle of attack is "
             f"{signed(s.alpha_deg, 2)}° relative to the airflow. Pitch is {signed(s.pitch_deg, 2)}° relative to the horizon.\n\n"
-            f"Throttle command is {100*s.throttle:.1f}%, engine speed is {s.engine_rpm:,.0f} rpm and elevator "
-            f"deflection is {signed(s.elevator_deg, 2)}°. Air flows east at {max(0,s.east_wind_kt):.1f} kt. "
+            f"Throttle command is {100 * s.throttle:.1f}%, engine speed is {s.engine_rpm:,.0f} rpm and elevator "
+            f"deflection is {signed(s.elevator_deg, 2)}°. Air flows east at {max(0, s.east_wind_kt):.1f} kt. "
             f"{TRAINERS[result.case.aircraft].loading_note} The atmosphere is standard.\n\n"
             f"Heading is {bearing(s.heading_deg)}° true and the ground track is {bearing(s.ground_track_deg)}°. "
             f"Sideslip is {signed(s.sideslip_deg, 2)}°, positive when the airflow arrives from the right. The aileron command is "
-            f"{signed(100*s.aileron_cmd_norm)}%, positive rolling right. {self._lateral_note(result)}\n\n"
+            f"{signed(100 * s.aileron_cmd_norm)}%, positive rolling right. {self._lateral_note(result)}\n\n"
             "JSBSim integrates six degrees of freedom at 60 Hz. The camera follows the recorded geographic "
             "position with fixed bearing. The illustrative exterior interpolates pitch, bank and true heading "
             "between one-second samples. The synthetic fields are level at sea level. The inset shows the full "
@@ -501,16 +553,22 @@ class FlightPanel(QWidget):
     def _lateral_note(result):
         case, first = result.case, result.samples[0]
         if case.aircraft != MODEL_NAME:
-            return (f"The Cub's lateral CG is {signed(result.cg_y_in, 2)} in from the centreline. "
-                    f"Trim sets {signed(100*first.aileron_cmd_norm)}% aileron for the initial cruise, "
-                    "and the surface commands stay fixed while JSBSim integrates the response.")
+            return (
+                f"The Cub's lateral CG is {signed(result.cg_y_in, 2)} in from the centreline. "
+                f"Trim sets {signed(100 * first.aileron_cmd_norm)}% aileron for the initial cruise, "
+                "and the surface commands stay fixed while JSBSim integrates the response."
+            )
         if case.wings_level:
-            return ("The wings-level hold moves the ailerons to keep the bank near zero, so a throttle change "
-                    "leaves the heading almost unchanged.")
-        return (f"Trim holds {signed(100*first.aileron_cmd_norm)}% aileron against the propeller's torque reaction, which "
-                f"rolls the aircraft left, and the pilot in the left seat, which puts the CG "
-                f"{abs(result.cg_y_in):.2f} in left of the centreline. The ailerons and rudder stay there, so a "
-                "lower power setting rolls and yaws the aircraft to the right.")
+            return (
+                "The wings-level hold moves the ailerons to keep the bank near zero, so a throttle change "
+                "leaves the heading almost unchanged."
+            )
+        return (
+            f"Trim holds {signed(100 * first.aileron_cmd_norm)}% aileron against the propeller's torque reaction, which "
+            f"rolls the aircraft left, and the pilot in the left seat, which puts the CG "
+            f"{abs(result.cg_y_in):.2f} in left of the centreline. The ailerons and rudder stay there, so a "
+            "lower power setting rolls and yaws the aircraft to the right."
+        )
 
     @Slot(str)
     def _failed(self, message):
@@ -531,8 +589,10 @@ class FlightPanel(QWidget):
         if self.chart.previous:
             summary += "\n" + self._run_summary(self.previous, "Amber trace")
         if self.is_comparison:
-            summary += ("\nBoth runs start at 3,000 ft in calm air. At 5 s both throttle commands drop by "
-                        "15 percentage points from their own trim settings.")
+            summary += (
+                "\nBoth runs start at 3,000 ft in calm air. At 5 s both throttle commands drop by "
+                "15 percentage points from their own trim settings."
+            )
         self.stats.setText(summary)
 
     @staticmethod
@@ -543,21 +603,28 @@ class FlightPanel(QWidget):
         control = "throttle reduction" if case.power_step else "hold trim"
         if case.wings_level:
             control += ", wings level"
-        loading = f"{case.payload_kg:.1f} kg baggage" if case.aircraft == MODEL_NAME else "standard model loading"
+        loading = (
+            f"{case.payload_kg:.1f} kg baggage"
+            if case.aircraft == MODEL_NAME
+            else "standard model loading"
+        )
         return (
             f"{trace} · {TRAINERS[case.aircraft].name} · {loading} · "
             f"{case.altitude_ft:,} ft, {case.airspeed_kcas} KCAS, {control}, {case.crosswind_kt} kt wind from 270° · "
             f"{run.mass_kg:.1f} kg initial gross mass · CG x {signed(run.cg_in)} in from model datum · "
-            f"{case.duration_s} s · Throttle {100*first.throttle:.1f}% → {100*last.throttle:.1f}% · "
-            f"Δ altitude {signed(last.altitude_ft-first.altitude_ft, 0)} ft · "
-            f"Δ airspeed {signed(last.airspeed_kcas-first.airspeed_kcas)} kt · "
-            f"Δ heading {signed(heading[-1]-heading[0])}° · Final bank {signed(last.bank_deg)}°"
+            f"{case.duration_s} s · Throttle {100 * first.throttle:.1f}% → {100 * last.throttle:.1f}% · "
+            f"Δ altitude {signed(last.altitude_ft - first.altitude_ft, 0)} ft · "
+            f"Δ airspeed {signed(last.airspeed_kcas - first.airspeed_kcas)} kt · "
+            f"Δ heading {signed(heading[-1] - heading[0])}° · Final bank {signed(last.bank_deg)}°"
         )
 
     def _export_aircraft(self):
         case = self._case()
         name, _ = QFileDialog.getSaveFileName(
-            self, "Export JSBSim aircraft", f"{case.aircraft.lower()}-jsbsim.zip", "ZIP archives (*.zip)",
+            self,
+            "Export JSBSim aircraft",
+            f"{case.aircraft.lower()}-jsbsim.zip",
+            "ZIP archives (*.zip)",
         )
         if not name:
             return
@@ -573,21 +640,47 @@ class FlightPanel(QWidget):
         if result is None:
             return
         model = result.case.aircraft
-        name, _ = QFileDialog.getSaveFileName(self, "Export flight telemetry", f"{model.lower()}-flight.csv", "CSV files (*.csv)")
+        name, _ = QFileDialog.getSaveFileName(
+            self, "Export flight telemetry", f"{model.lower()}-flight.csv", "CSV files (*.csv)"
+        )
         if not name:
             return
         buffer = io.StringIO(newline="")
         writer = csv.writer(buffer)
         settings = vars(result.case)
         case_headers = [f"case_{name}" for name in settings]
-        writer.writerow(["model", "jsbsim_version", "integration_hz", "gross_mass_kg", "cg_x_in", "cg_y_in",
-                         *case_headers, *vars(result.samples[0])])
+        writer.writerow(
+            [
+                "model",
+                "jsbsim_version",
+                "integration_hz",
+                "gross_mass_kg",
+                "cg_x_in",
+                "cg_y_in",
+                *case_headers,
+                *vars(result.samples[0]),
+            ]
+        )
         for row in result.samples:
-            writer.writerow([model, result.engine_version, DT_HZ, result.mass_kg, result.cg_in, result.cg_y_in,
-                             *settings.values(), *vars(row).values()])
+            writer.writerow(
+                [
+                    model,
+                    result.engine_version,
+                    DT_HZ,
+                    result.mass_kg,
+                    result.cg_in,
+                    result.cg_y_in,
+                    *settings.values(),
+                    *vars(row).values(),
+                ]
+            )
         data = buffer.getvalue().encode("utf-8")
         output = QSaveFile(name)
-        if not output.open(QIODevice.OpenModeFlag.WriteOnly) or output.write(data) != len(data) or not output.commit():
+        if (
+            not output.open(QIODevice.OpenModeFlag.WriteOnly)
+            or output.write(data) != len(data)
+            or not output.commit()
+        ):
             self.status.setText(f"Could not export the flight. {output.errorString()}")
         else:
             self.status.setText(f"Saved flight telemetry to {name}")

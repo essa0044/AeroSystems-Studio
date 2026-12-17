@@ -21,8 +21,12 @@ ROOT = Path(__file__).resolve().parents[1]
 CSV = "time_s,voltage_v,current_a\n0,4.1,1\n30,3.8,1\n60,3.19,1\n"
 PARTIAL = "time_s,voltage_v,current_a,temperature_c\n0,4.1,1,23\n16,3.9,1,24\n41,3.6,1,25\n"
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "measured"
-BENCH_PROVENANCE = ("time_s from 'Time (s)'", "voltage_v measured, from 'Voltage (mV)'",
-                    "current_a measured, from 'Current (mA)'", "temperature_c measured, from 'Temperature (°C)'")
+BENCH_PROVENANCE = (
+    "time_s from 'Time (s)'",
+    "voltage_v measured, from 'Voltage (mV)'",
+    "current_a measured, from 'Current (mA)'",
+    "temperature_c measured, from 'Temperature (°C)'",
+)
 
 
 class MeasuredBatteryTests(unittest.TestCase):
@@ -31,7 +35,9 @@ class MeasuredBatteryTests(unittest.TestCase):
         baseline = traces["3"]
         self.assertEqual(len(baseline.samples), 725)
         self.assertAlmostEqual(baseline.cutoff_s, 7232.95)
-        self.assertEqual(baseline.sha256, "026a2e18fcac2e761143caa2b0653bd90afdaab147f7f6e2e3eea89d15ffe769")
+        self.assertEqual(
+            baseline.sha256, "026a2e18fcac2e761143caa2b0653bd90afdaab147f7f6e2e3eea89d15ffe769"
+        )
         for key, count, cutoff_error, rmse_mv, peak_mv in (
             ("5", 723, 21.51, 4.4, 29.1),
             ("945", 701, 235.99, 31.8, 206.5),
@@ -51,29 +57,42 @@ class MeasuredBatteryTests(unittest.TestCase):
         self.assertEqual(list(traces), ["3", "5", "945", "RW4-3", "RW5-3", "RW6-6"])
         guide = (ROOT / "docs" / "measured-battery-lab.md").read_text(encoding="utf-8")
         for key, count, cutoff_error, rmse_mv in (
-            ("RW4-3", 714, 110.35, 20.6), ("RW5-3", 711, 140.86, 24.5), ("RW6-6", 696, 287.06, 55.7),
+            ("RW4-3", 714, 110.35, 20.6),
+            ("RW5-3", 711, 140.86, 24.5),
+            ("RW6-6", 696, 287.06, 55.7),
         ):
             with self.subTest(run=key):
                 trace = traces[key]
-                self.assertEqual(trace.sha256, "d701ca16ab7a6132da3ee894f444f6ec130c0307822a738df7c06950a4d65cc0")
+                self.assertEqual(
+                    trace.sha256, "d701ca16ab7a6132da3ee894f444f6ec130c0307822a738df7c06950a4d65cc0"
+                )
                 self.assertEqual(len(trace.samples), count)
                 result = lab.compare(traces["3"], trace)
                 self.assertAlmostEqual(result.cutoff_error_s, cutoff_error, delta=0.005)
                 self.assertAlmostEqual(result.rmse_v * 1000, rmse_mv, delta=0.05)
                 self.assertTrue(lab.of_another_cell(result))
                 cell, step = key.split("-")
-                row = (f"| Cell {cell}, step {step} | 120.55 min | {trace.cutoff_s / 60:.2f} min | "
-                       f"{result.cutoff_error_s:+.1f} s | {result.rmse_v * 1000:.1f} mV | {result.bias_v * 1000:+.1f} mV | "
-                       f"{result.max_error_v * 1000:.1f} mV |")
+                row = (
+                    f"| Cell {cell}, step {step} | 120.55 min | {trace.cutoff_s / 60:.2f} min | "
+                    f"{result.cutoff_error_s:+.1f} s | {result.rmse_v * 1000:.1f} mV | {result.bias_v * 1000:+.1f} mV | "
+                    f"{result.max_error_v * 1000:.1f} mV |"
+                )
                 self.assertTrue(row in guide, row)
         other = {"method": lab.OTHER_CELL_METHOD, "bounds": lab.OTHER_CELL_BOUNDS}
         same = {"method": lab.METHOD, "bounds": lab.BOUNDS}
         imported = replace(traces["3"], source="")
-        for baseline, measured, expected in ((traces["3"], traces["RW6-6"], other), (traces["3"], traces["5"], same),
-                                             (traces["3"], traces["945"], same), (traces["RW4-3"], traces["5"], other),
-                                             (imported, replace(traces["5"], source=""), same), (imported, traces["RW4-3"], same)):
+        for baseline, measured, expected in (
+            (traces["3"], traces["RW6-6"], other),
+            (traces["3"], traces["5"], same),
+            (traces["3"], traces["945"], same),
+            (traces["RW4-3"], traces["5"], other),
+            (imported, replace(traces["5"], source=""), same),
+            (imported, traces["RW4-3"], same),
+        ):
             run = json.loads(lab.recipe(lab.compare(baseline, measured)))
-            self.assertEqual({key: run[key] for key in expected}, expected, (baseline.name, measured.name))
+            self.assertEqual(
+                {key: run[key] for key in expected}, expected, (baseline.name, measured.name)
+            )
 
     def test_instructor_values_in_the_lab_guide(self):
         # docs/measured-battery-lab.md, "Instructor values" table and the paragraph below it.
@@ -84,12 +103,22 @@ class MeasuredBatteryTests(unittest.TestCase):
         ):
             with self.subTest(run=key):
                 result = lab.compare(traces["3"], traces[key])
-                self.assertAlmostEqual(result.baseline.cutoff_s / 60, 120.55, delta=0.005)  # Predicted cutoff
-                self.assertAlmostEqual(result.measured.cutoff_s / 60, observed_min, delta=0.005)  # Observed cutoff
-                self.assertAlmostEqual(result.bias_v * 1000, mean_mv, delta=0.05)  # Mean residual, +2.0 / +14.7 mV
+                self.assertAlmostEqual(
+                    result.baseline.cutoff_s / 60, 120.55, delta=0.005
+                )  # Predicted cutoff
+                self.assertAlmostEqual(
+                    result.measured.cutoff_s / 60, observed_min, delta=0.005
+                )  # Observed cutoff
+                self.assertAlmostEqual(
+                    result.bias_v * 1000, mean_mv, delta=0.05
+                )  # Mean residual, +2.0 / +14.7 mV
                 times, residual = zip(*result.residual)
-                for minute, expected_mv in zip((60, 100, 115), residuals_mv):  # "At 60, 100 and 115 minutes"
-                    self.assertAlmostEqual(np.interp(minute * 60, times, residual) * 1000, expected_mv, delta=0.5)
+                for minute, expected_mv in zip(
+                    (60, 100, 115), residuals_mv
+                ):  # "At 60, 100 and 115 minutes"
+                    self.assertAlmostEqual(
+                        np.interp(minute * 60, times, residual) * 1000, expected_mv, delta=0.5
+                    )
 
     def test_csv_validation_and_interpolated_cutoff(self):
         with tempfile.TemporaryDirectory() as work:
@@ -114,9 +143,15 @@ class MeasuredBatteryTests(unittest.TestCase):
 
     def test_error_weighting_on_irregular_samples(self):
         base = lab.Trace("Earlier", (lab.Sample(0, 4.2, 1), lab.Sample(10, 3.2, 1)), "")
-        measured = lab.Trace("Held-out", (
-            lab.Sample(0, 4.2, 1), lab.Sample(2, 3.96, 1), lab.Sample(5, 3.6, 1),
-        ), "")
+        measured = lab.Trace(
+            "Held-out",
+            (
+                lab.Sample(0, 4.2, 1),
+                lab.Sample(2, 3.96, 1),
+                lab.Sample(5, 3.6, 1),
+            ),
+            "",
+        )
         case = lab.compare(base, measured)
         self.assertEqual(case.common_s, 5)
         self.assertAlmostEqual(case.bias_v, 0.05)
@@ -147,7 +182,9 @@ class MeasuredBatteryTests(unittest.TestCase):
             path.write_text(lab.recipe(other), encoding="utf-8")
             self.assertEqual(lab.load_run(path), other)
             # The baseline is RW3's first discharge, whichever run was measured.
-            path.write_text(lab.recipe(lab.compare(traces["RW4-3"], traces["RW5-3"])), encoding="utf-8")
+            path.write_text(
+                lab.recipe(lab.compare(traces["RW4-3"], traces["RW5-3"])), encoding="utf-8"
+            )
             with self.assertRaisesRegex(ValueError, "NASA attribution"):
                 lab.load_run(path)
 
@@ -156,12 +193,18 @@ class MeasuredBatteryTests(unittest.TestCase):
         original = lab.compare(traces["3"], traces["5"])
         payload = json.loads(lab.recipe(original))
         # The credit is copied from docs/third-party-notices.md (without its Markdown emphasis).
-        credit = ("NASA Ames Research Center's Randomized Battery Usage Data Set, Part 2, "
-                  "by Brian Bole, Chetan S. Kulkarni and Matthew Daigle")
-        notices = (ROOT / "docs" / "third-party-notices.md").read_text(encoding="utf-8").replace("*", "")
+        credit = (
+            "NASA Ames Research Center's Randomized Battery Usage Data Set, Part 2, "
+            "by Brian Bole, Chetan S. Kulkarni and Matthew Daigle"
+        )
+        notices = (
+            (ROOT / "docs" / "third-party-notices.md").read_text(encoding="utf-8").replace("*", "")
+        )
         self.assertIn(credit, notices)
-        self.assertEqual(payload["data_source"],
-                         {"credit": credit, "url": lab.SOURCE, "terms": "See docs/third-party-notices.md"})
+        self.assertEqual(
+            payload["data_source"],
+            {"credit": credit, "url": lab.SOURCE, "terms": "See docs/third-party-notices.md"},
+        )
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "run.json"
             path.write_text(json.dumps(payload), encoding="utf-8")
@@ -187,7 +230,11 @@ class MeasuredBatteryTests(unittest.TestCase):
                     path.write_text(json.dumps(payload), encoding="utf-8")
                     with self.assertRaisesRegex(ValueError, message):
                         lab.load_run(path)
-            for value, message in ((True, "numeric samples"), (float("nan"), "non-finite"), (20, "0.95")):
+            for value, message in (
+                (True, "numeric samples"),
+                (float("nan"), "non-finite"),
+                (20, "0.95"),
+            ):
                 with self.subTest(current=value):
                     payload = json.loads(encoded)
                     payload["measured"]["samples"][1]["current_a"] = value
@@ -205,8 +252,10 @@ class MeasuredBatteryTests(unittest.TestCase):
             path = Path(work) / "run.json"
             path.write_text(lab.recipe(original), encoding="utf-8")
             self.assertEqual(lab.load_run(path), original)
-            for name, message in (("x" * 256, "Measurement trace name must contain 1–255 characters."),
-                                  ("bench\u0007run.csv", "Measurement trace name contains a control character.")):
+            for name, message in (
+                ("x" * 256, "Measurement trace name must contain 1–255 characters."),
+                ("bench\u0007run.csv", "Measurement trace name contains a control character."),
+            ):
                 with self.subTest(name=name[-8:]):
                     payload = json.loads(lab.recipe(original))
                     payload["measured"]["name"] = name
@@ -234,19 +283,36 @@ class CsvFormatTests(unittest.TestCase):
         # (time_s, voltage_v, current_a, temperature_c): seconds, volts, amperes and °C
         three = (lab.Sample(0, 4.105, 1.002), lab.Sample(30, 3.8, 1), lab.Sample(60, 3.19, 0.999))
         cases = {
-            "comma-separated UTF-8": ("time_s,voltage_v,current_a\n0,4.105,1.002\n30,3.8,1\n60,3.19,0.999\n", three),
+            "comma-separated UTF-8": (
+                "time_s,voltage_v,current_a\n0,4.105,1.002\n30,3.8,1\n60,3.19,0.999\n",
+                three,
+            ),
             "Excel Unicode Text with decimal commas": (
-                "time_s\tvoltage_v\tcurrent_a\r\n0\t4,105\t1,002\r\n30\t3,8\t1\r\n60\t3,19\t0,999\r\n".encode("utf-16"),
-                three),
+                "time_s\tvoltage_v\tcurrent_a\r\n0\t4,105\t1,002\r\n30\t3,8\t1\r\n60\t3,19\t0,999\r\n".encode(
+                    "utf-16"
+                ),
+                three,
+            ),
             "German CSV UTF-8 with semicolons and decimal commas": (
-                "﻿time_s;voltage_v;current_a\r\n0;4,105;1,002\r\n30;3,8;1\r\n60;3,19;0,999\r\n", three),
-            "semicolons and decimal points": ("time_s;voltage_v;current_a\n0;4.105;1.002\n30;3.8;1\n60;3.19;0.999\n",
-                                              three),
+                "﻿time_s;voltage_v;current_a\r\n0;4,105;1,002\r\n30;3,8;1\r\n60;3,19;0,999\r\n",
+                three,
+            ),
+            "semicolons and decimal points": (
+                "time_s;voltage_v;current_a\n0;4.105;1.002\n30;3.8;1\n60;3.19;0.999\n",
+                three,
+            ),
             "tabs and a byte-order mark": (
-                "﻿time_s\tvoltage_v\tcurrent_a\n0\t4.105\t1.002\n30\t3.8\t1\n60\t3.19\t0.999\n", three),
+                "﻿time_s\tvoltage_v\tcurrent_a\n0\t4.105\t1.002\n30\t3.8\t1\n60\t3.19\t0.999\n",
+                three,
+            ),
             "semicolons with the cell temperature": (
                 "time_s;voltage_v;current_a;temperature_c\n0;4,1;1;23,5\n16;3,9;1;24\n41;3,6;1;25,25\n",
-                (lab.Sample(0, 4.1, 1, 23.5), lab.Sample(16, 3.9, 1, 24), lab.Sample(41, 3.6, 1, 25.25))),
+                (
+                    lab.Sample(0, 4.1, 1, 23.5),
+                    lab.Sample(16, 3.9, 1, 24),
+                    lab.Sample(41, 3.6, 1, 25.25),
+                ),
+            ),
         }
         for name, (data, samples) in cases.items():
             with self.subTest(name):
@@ -255,24 +321,35 @@ class CsvFormatTests(unittest.TestCase):
     def test_a_semicolon_file_with_the_right_header_is_checked_like_any_other(self):
         # It used to be told "CSV header must be time_s,voltage_v,current_a with optional ,temperature_c."
         cases = {
-            "a voltage out of range": ("time_s;voltage_v;current_a\n0;4,1;1\n30;4,5;1\n60;3,19;1\n",
-                                       "trace.csv, row 3 must have 3.00–4.25 V terminal voltage."),
-            "a missing value": ("time_s;voltage_v;current_a\n0;4,1;1\n30;3,8\n60;3,19;1\n",
-                                "CSV row 3 must have 3 fields."),
+            "a voltage out of range": (
+                "time_s;voltage_v;current_a\n0;4,1;1\n30;4,5;1\n60;3,19;1\n",
+                "trace.csv, row 3 must have 3.00–4.25 V terminal voltage.",
+            ),
+            "a missing value": (
+                "time_s;voltage_v;current_a\n0;4,1;1\n30;3,8\n60;3,19;1\n",
+                "CSV row 3 must have 3 fields.",
+            ),
         }
         for name, (data, message) in cases.items():
             with self.subTest(name):
                 self.assertEqual(self.rejection(data), message)
 
     def test_wrong_column_names_are_named(self):
-        needs = ("trace.csv needs the columns time_s, voltage_v and current_a in that order, optionally followed "
-                 "by temperature_c, or columns named with their units, such as Time (s), Voltage (mV) and Current "
-                 "(mA); its header row has ")
+        needs = (
+            "trace.csv needs the columns time_s, voltage_v and current_a in that order, optionally followed "
+            "by temperature_c, or columns named with their units, such as Time (s), Voltage (mV) and Current "
+            "(mA); its header row has "
+        )
         cases = {
             "no units in the names": ("time,voltage,current\n0,4.1,1\n", "time, voltage, current."),
-            "no current in a semicolon file": ("time_s;voltage_v\n0;4,1\n30;3,8\n", "time_s, voltage_v."),
-            "another language in a tab file": ("Zeit (s)\tSpannung (V)\tStrom (A)\n0\t4.1\t1\n",
-                                               "Zeit (s), Spannung (V), Strom (A)."),
+            "no current in a semicolon file": (
+                "time_s;voltage_v\n0;4,1\n30;3,8\n",
+                "time_s, voltage_v.",
+            ),
+            "another language in a tab file": (
+                "Zeit (s)\tSpannung (V)\tStrom (A)\n0\t4.1\t1\n",
+                "Zeit (s), Spannung (V), Strom (A).",
+            ),
             "an empty file": ("", "no column names."),
         }
         for name, (data, found) in cases.items():
@@ -284,15 +361,15 @@ class CsvFormatTests(unittest.TestCase):
         annotated = lab.load_csv(sample)
         rows = [line.split(",") for line in sample.read_text(encoding="utf-8").splitlines()[1:]]
         native = "time_s,voltage_v,current_a,temperature_c\n" + "".join(
-            f"{t},{int(mv) / 1000},{int(ma) / 1000},{c}\n" for t, mv, ma, c in rows)
+            f"{t},{int(mv) / 1000},{int(ma) / 1000},{c}\n" for t, mv, ma, c in rows
+        )
         self.assertEqual(annotated.samples, self.load(native).samples)
         self.assertEqual(annotated.sha256, hashlib.sha256(sample.read_bytes()).hexdigest())
         self.assertEqual(annotated.provenance, BENCH_PROVENANCE)
         self.assertEqual(self.load(native).provenance, ())
         three = (lab.Sample(0, 4.1, 1), lab.Sample(30, 3.8, 1), lab.Sample(60, 3.19, 1))
         for name, data in {
-            "minutes, another order, semicolons and decimal commas":
-                "Voltage (V);current_a;time_min\n4,1;1;0\n3,8;1;0,5\n3,19;1;1\n",
+            "minutes, another order, semicolons and decimal commas": "Voltage (V);current_a;time_min\n4,1;1;0\n3,8;1;0,5\n3,19;1;1\n",
             "the lab's names with Excel's empty columns": "time_s,voltage_v,current_a,,\n0,4.1,1,,\n30,3.8,1,,\n60,3.19,1,,\n",
             "units in brackets and milliseconds": "Time [ms],Voltage [V],Current [mA]\n0,4.1,1000\n30000,3.8,1000\n60000,3.19,1000\n",
         }.items():
@@ -301,18 +378,30 @@ class CsvFormatTests(unittest.TestCase):
 
     def test_recordings_with_units_are_checked_like_any_other(self):
         cases = {
-            "a voltage out of range in mV": ("Time (s),Voltage (mV),Current (mA)\n0,4100,1000\n30,4500,1000\n60,3190,1000\n",
-                                             "trace.csv, row 3 must have 3.00–4.25 V terminal voltage."),
-            "a commanded voltage": ("Time (s),Voltage setpoint (V),Current (A)\n0,4.1,1\n30,3.8,1\n60,3.19,1\n",
-                                    "trace.csv: the lab compares measured voltage, and 'Voltage setpoint (V)' is commanded."),
-            "two voltages": ("Time (s),Cell (V),Pack (V),Current (A)\n0,4.1,4.1,1\n30,3.8,3.8,1\n",
-                             "trace.csv has 2 columns in V: 'Cell (V)', 'Pack (V)'. Keep one."),
-            "a gap": ("Time (s),Voltage (V),Current (A)\n0,4.1,1\n30,,1\n60,3.19,1\n",
-                      "trace.csv needs a reading on every row in 'Voltage (V)', 'Current (A)'."),
-            "a cell that is not a number": ("Time (s),Voltage (V),Current (A)\n0,4.1,1\n30,x,1\n",
-                                            "trace.csv, CSV line 3: 'Voltage (V)' is 'x', which is not a finite number."),
-            "a single row": ("time_s,voltage_v,current_a,,\n0,4.1,1,,\n",
-                             "trace.csv needs at least two rows of readings below its header; it has 1."),
+            "a voltage out of range in mV": (
+                "Time (s),Voltage (mV),Current (mA)\n0,4100,1000\n30,4500,1000\n60,3190,1000\n",
+                "trace.csv, row 3 must have 3.00–4.25 V terminal voltage.",
+            ),
+            "a commanded voltage": (
+                "Time (s),Voltage setpoint (V),Current (A)\n0,4.1,1\n30,3.8,1\n60,3.19,1\n",
+                "trace.csv: the lab compares measured voltage, and 'Voltage setpoint (V)' is commanded.",
+            ),
+            "two voltages": (
+                "Time (s),Cell (V),Pack (V),Current (A)\n0,4.1,4.1,1\n30,3.8,3.8,1\n",
+                "trace.csv has 2 columns in V: 'Cell (V)', 'Pack (V)'. Keep one.",
+            ),
+            "a gap": (
+                "Time (s),Voltage (V),Current (A)\n0,4.1,1\n30,,1\n60,3.19,1\n",
+                "trace.csv needs a reading on every row in 'Voltage (V)', 'Current (A)'.",
+            ),
+            "a cell that is not a number": (
+                "Time (s),Voltage (V),Current (A)\n0,4.1,1\n30,x,1\n",
+                "trace.csv, CSV line 3: 'Voltage (V)' is 'x', which is not a finite number.",
+            ),
+            "a single row": (
+                "time_s,voltage_v,current_a,,\n0,4.1,1,,\n",
+                "trace.csv needs at least two rows of readings below its header; it has 1.",
+            ),
         }
         for name, (data, message) in cases.items():
             with self.subTest(name):
@@ -322,8 +411,10 @@ class CsvFormatTests(unittest.TestCase):
         """Each bundled run, saved on its own as a student would save it, gives the bundled samples."""
         raw = lab.DATA.read_bytes()
         # The checksum and sample counts quoted in docs/measured-battery-lab.md
-        self.assertEqual(hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest(),
-                         "026a2e18fcac2e761143caa2b0653bd90afdaab147f7f6e2e3eea89d15ffe769")
+        self.assertEqual(
+            hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest(),
+            "026a2e18fcac2e761143caa2b0653bd90afdaab147f7f6e2e3eea89d15ffe769",
+        )
         header, *lines = raw.decode("ascii").splitlines()
         self.assertEqual(header, "run,time_s,voltage_v,current_a,temperature_c")
         traces = lab.reference_traces()
@@ -338,15 +429,20 @@ class CsvFormatTests(unittest.TestCase):
             self.assertEqual((len(rows), len(traces[run].samples)), (count, count))
             for name, (separator, mark, encoding) in formats.items():
                 with self.subTest(run=run, format=name):
-                    table = [header.split(",")[1:], *([cell.replace(".", mark) for cell in row] for row in rows)]
+                    table = [
+                        header.split(",")[1:],
+                        *([cell.replace(".", mark) for cell in row] for row in rows),
+                    ]
                     text = "".join(separator.join(row) + "\r\n" for row in table)
                     self.assertEqual(self.load(text.encode(encoding)).samples, traces[run].samples)
 
     def test_a_semicolon_file_uses_one_decimal_mark(self):
         """With decimal commas, 3.800 may mean 3800, so a file that mixes marks is rejected (review finding SC-17)."""
-        self.assertEqual(self.rejection("time_s;voltage_v;current_a\n0;4,1;1\n30;3.8;1\n60;3,19;1\n"),
-                         "trace.csv mixes '.' and ',' in its numbers: '4,1' on CSV line 2 and '3.8' on CSV line 3. "
-                         "Use one decimal mark throughout, without thousands separators.")
+        self.assertEqual(
+            self.rejection("time_s;voltage_v;current_a\n0;4,1;1\n30;3.8;1\n60;3,19;1\n"),
+            "trace.csv mixes '.' and ',' in its numbers: '4,1' on CSV line 2 and '3.8' on CSV line 3. "
+            "Use one decimal mark throughout, without thousands separators.",
+        )
 
 
 class MeasuredBatteryPanelTests(unittest.TestCase):
@@ -362,16 +458,23 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             heldout = Path(work) / "heldout.csv"
             heldout.write_text(PARTIAL, encoding="utf-8")
-            with patch("PySide6.QtWidgets.QFileDialog.getOpenFileName", side_effect=[
-                (str(EXAMPLES / "bench-discharge.csv"), ""), (str(heldout), ""),
-            ]):
+            with patch(
+                "PySide6.QtWidgets.QFileDialog.getOpenFileName",
+                side_effect=[
+                    (str(EXAMPLES / "bench-discharge.csv"), ""),
+                    (str(heldout), ""),
+                ],
+            ):
                 panel._import_pair()
-        self.assertEqual(panel.run_details.text().splitlines(), [
-            "User-supplied runs",
-            "Baseline  bench-discharge.csv · cell sensor 24.00 to 28.50 °C",
-            "    " + "; ".join(BENCH_PROVENANCE),
-            "Measured  heldout.csv · cell sensor 23.00 to 25.00 °C",
-        ])
+        self.assertEqual(
+            panel.run_details.text().splitlines(),
+            [
+                "User-supplied runs",
+                "Baseline  bench-discharge.csv · cell sensor 24.00 to 28.50 °C",
+                "    " + "; ".join(BENCH_PROVENANCE),
+                "Measured  heldout.csv · cell sensor 23.00 to 25.00 °C",
+            ],
+        )
 
     def test_select_import_and_export(self):
         panel = MeasuredBatteryPanel()
@@ -395,25 +498,37 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
             heldout = Path(work) / "heldout.csv"
             earlier.write_text(CSV, encoding="utf-8")
             heldout.write_text(PARTIAL, encoding="utf-8")
-            with patch("PySide6.QtWidgets.QFileDialog.getOpenFileName", side_effect=[
-                (str(earlier), ""), (str(heldout), ""),
-            ]):
+            with patch(
+                "PySide6.QtWidgets.QFileDialog.getOpenFileName",
+                side_effect=[
+                    (str(earlier), ""),
+                    (str(heldout), ""),
+                ],
+            ):
                 panel._import_pair()
             self.assertEqual(panel.result.measured.name, heldout.name)
             self.assertIsNone(panel.result.measured.cutoff_s)
             self.assertIn("measured cutoff unobserved", panel.result_details.text())
-            with patch("PySide6.QtWidgets.QFileDialog.getOpenFileName", side_effect=[
-                (str(earlier), ""), (str(earlier), ""),
-            ]):
+            with patch(
+                "PySide6.QtWidgets.QFileDialog.getOpenFileName",
+                side_effect=[
+                    (str(earlier), ""),
+                    (str(earlier), ""),
+                ],
+            ):
                 panel._import_pair()
             self.assertEqual(panel.result.measured.name, heldout.name)
             self.assertIn("distinct", panel.feedback.text())
             self.assertTrue(panel.bounds.text().startswith("One cell, "))
             data = Path(work) / "run.json"
             report = Path(work) / "lab.pdf"
-            with patch("PySide6.QtWidgets.QFileDialog.getSaveFileName", side_effect=[
-                (str(data), ""), (str(report), ""),
-            ]):
+            with patch(
+                "PySide6.QtWidgets.QFileDialog.getSaveFileName",
+                side_effect=[
+                    (str(data), ""),
+                    (str(report), ""),
+                ],
+            ):
                 panel._export_run()
                 panel._export_report()
             payload = json.loads(data.read_text(encoding="utf-8"))
@@ -425,7 +540,9 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
 
             imported = panel.result
             panel.runs.setCurrentIndex(0)
-            with patch("PySide6.QtWidgets.QFileDialog.getOpenFileName", return_value=(str(data), "")):
+            with patch(
+                "PySide6.QtWidgets.QFileDialog.getOpenFileName", return_value=(str(data), "")
+            ):
                 panel._open_run()
                 self.assertEqual(panel.result, imported)
                 self.assertEqual(panel.runs.currentIndex(), -1)
@@ -448,12 +565,23 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
 
         traces = lab.reference_traces()
         for key, texts in (
-            ("RW4-3", (f"{lab.OTHER_CELL_METHOD} {lab.OTHER_CELL_BOUNDS}", measured_battery_panel.OTHER_CELL_PROMPT)),
+            (
+                "RW4-3",
+                (
+                    f"{lab.OTHER_CELL_METHOD} {lab.OTHER_CELL_BOUNDS}",
+                    measured_battery_panel.OTHER_CELL_PROMPT,
+                ),
+            ),
             ("945", (f"{lab.METHOD} {lab.BOUNDS}", measured_battery_panel.NASA_PROMPT)),
         ):
             drawn.clear()
-            with tempfile.TemporaryDirectory() as work, patch.object(measured_battery_panel, "QPainter", Spy):
-                measured_battery_panel.write_report(str(Path(work) / "lab.pdf"), lab.compare(traces["3"], traces[key]))
+            with (
+                tempfile.TemporaryDirectory() as work,
+                patch.object(measured_battery_panel, "QPainter", Spy),
+            ):
+                measured_battery_panel.write_report(
+                    str(Path(work) / "lab.pdf"), lab.compare(traces["3"], traces[key])
+                )
             for text in texts:
                 self.assertIn(text, drawn, key)
 
@@ -465,11 +593,17 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
             earlier, heldout = Path(work) / "earlier.txt", Path(work) / "heldout.txt"
             earlier.write_bytes(CSV.replace(",", "\t").encode("utf-16"))
             heldout.write_bytes(PARTIAL.replace(",", "\t").encode("utf-16"))
-            with patch("PySide6.QtWidgets.QFileDialog.getOpenFileName", side_effect=[
-                (str(earlier), ""), (str(heldout), ""),
-            ]) as choose:
+            with patch(
+                "PySide6.QtWidgets.QFileDialog.getOpenFileName",
+                side_effect=[
+                    (str(earlier), ""),
+                    (str(heldout), ""),
+                ],
+            ) as choose:
                 panel._import_pair()
         self.assertEqual(choose.call_count, 2)
         for call in choose.call_args_list:
             self.assertIn("*.txt", call.args[3])
-        self.assertEqual((panel.result.baseline.name, panel.result.measured.name), ("earlier.txt", "heldout.txt"))
+        self.assertEqual(
+            (panel.result.baseline.name, panel.result.measured.name), ("earlier.txt", "heldout.txt")
+        )

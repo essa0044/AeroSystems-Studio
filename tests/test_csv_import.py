@@ -3,6 +3,7 @@
 The module was covered only through the trade-study and measured-battery importers. These tests call it
 directly, with each number written with its unit in the column name.
 """
+
 import csv
 import io
 import time
@@ -20,17 +21,23 @@ def accepts_time_and_temperature(names):
 
 def decimal_comma(delimiter, body, columns=COLUMNS, name=None):
     """uses_decimal_comma for the rows of body, which follows the header row."""
-    return uses_decimal_comma(delimiter, csv.reader(io.StringIO(body, newline=""), delimiter=delimiter), columns, name)
+    return uses_decimal_comma(
+        delimiter, csv.reader(io.StringIO(body, newline=""), delimiter=delimiter), columns, name
+    )
 
 
 class DecodeTests(unittest.TestCase):
     def test_utf8_with_and_without_a_byte_order_mark(self):
-        self.assertEqual(decode("time_s,temp_c\n0,21.5\n".encode("utf-8")), "time_s,temp_c\n0,21.5\n")
+        self.assertEqual(
+            decode("time_s,temp_c\n0,21.5\n".encode("utf-8")), "time_s,temp_c\n0,21.5\n"
+        )
         self.assertEqual(decode(b"\xef\xbb\xbftime_s,temp_c"), "time_s,temp_c")  # BOM removed
 
     def test_utf16_with_a_byte_order_mark_in_either_byte_order(self):
         # Excel's "Unicode Text" is UTF-16 little-endian with a BOM and tab separators.
-        self.assertEqual(decode("time_s\ttemp_c\n0\t21,5".encode("utf-16")), "time_s\ttemp_c\n0\t21,5")
+        self.assertEqual(
+            decode("time_s\ttemp_c\n0\t21,5".encode("utf-16")), "time_s\ttemp_c\n0\t21,5"
+        )
         self.assertEqual(decode(b"\xfe\xff\x00t\x00_\x00s"), "t_s")  # big-endian
 
     def test_empty_input_decodes_to_empty_text(self):
@@ -40,21 +47,29 @@ class DecodeTests(unittest.TestCase):
     def test_truncated_utf16_is_rejected_with_how_to_save_it(self):
         with self.assertRaises(ValueError) as caught:
             decode(b"\xff\xfeh")  # half a code unit
-        self.assertEqual(str(caught.exception),
-                         "The trace is not valid UTF-16 text. Save it as CSV UTF-8 and import it again.")
+        self.assertEqual(
+            str(caught.exception),
+            "The trace is not valid UTF-16 text. Save it as CSV UTF-8 and import it again.",
+        )
 
     def test_utf16_without_a_byte_order_mark_is_recognised_by_its_nul_bytes(self):
         with self.assertRaises(ValueError) as caught:
             decode(b"t\x00_\x00s\x00")
-        self.assertEqual(str(caught.exception), "The trace looks like UTF-16 text without a byte-order mark. "
-                                                f"{csv_import.SAVE_AS_UTF8}")
+        self.assertEqual(
+            str(caught.exception),
+            "The trace looks like UTF-16 text without a byte-order mark. "
+            f"{csv_import.SAVE_AS_UTF8}",
+        )
 
     def test_windows_code_page_names_the_byte_that_fails(self):
         # 0xE9 is "é" in Windows-1252; it is the fourth byte of "café".
         with self.assertRaises(ValueError) as caught:
             decode(b"caf\xe9")
-        self.assertEqual(str(caught.exception), "The trace is not UTF-8 text: byte 4 is 0xE9, which suggests a "
-                                                f"Windows code page. {csv_import.SAVE_AS_UTF8}")
+        self.assertEqual(
+            str(caught.exception),
+            "The trace is not UTF-8 text: byte 4 is 0xE9, which suggests a "
+            f"Windows code page. {csv_import.SAVE_AS_UTF8}",
+        )
 
     def test_messages_name_the_file_when_given_its_name(self):
         for raw in (b"caf\xe9", b"\xff\xfeh", b"a\x00b\x00"):
@@ -72,10 +87,14 @@ class ReadHeaderTests(unittest.TestCase):
                 reader, found, names = read_header(text, accepts_time_and_temperature)
                 self.assertEqual(found, delimiter)
                 self.assertEqual(names, ["time_s", "temp_c"])
-                self.assertEqual(next(reader), ["0", "21"])  # the reader is positioned past the header
+                self.assertEqual(
+                    next(reader), ["0", "21"]
+                )  # the reader is positioned past the header
 
     def test_blank_lines_before_the_header_and_padding_in_names_are_skipped(self):
-        reader, delimiter, names = read_header("\n ; \n time_s ; temp_c \n0;21\n", accepts_time_and_temperature)
+        reader, delimiter, names = read_header(
+            "\n ; \n time_s ; temp_c \n0;21\n", accepts_time_and_temperature
+        )
         self.assertEqual((delimiter, names), (";", ["time_s", "temp_c"]))
         self.assertEqual(next(reader), ["0", "21"])
 
@@ -90,7 +109,9 @@ class ReadHeaderTests(unittest.TestCase):
 
         _, delimiter, _ = read_header("a;b\n", accepts)
         self.assertEqual(delimiter, ";")
-        self.assertEqual(seen, [1, 2])  # comma gave one column, semicolon two, and tab was never tried
+        self.assertEqual(
+            seen, [1, 2]
+        )  # comma gave one column, semicolon two, and tab was never tried
 
     def test_nothing_accepted_returns_the_widest_header(self):
         reader, delimiter, names = read_header("x;y;z\n1;2;3\n", lambda names: False)
@@ -116,7 +137,9 @@ class DecimalCommaTests(unittest.TestCase):
     def test_semicolon_files_use_decimal_commas_whatever_they_hold(self):
         self.assertTrue(decimal_comma(";", "0;21,5\n"))
         self.assertTrue(decimal_comma(";", "0;21\n"))  # no decimal mark at all
-        self.assertTrue(decimal_comma(";", "0;n/a\n"))  # cells that are not numbers are left to the importer
+        self.assertTrue(
+            decimal_comma(";", "0;n/a\n")
+        )  # cells that are not numbers are left to the importer
 
     def test_tab_files_with_points_or_integers_do_not(self):
         self.assertFalse(decimal_comma("\t", "0\t21.5\n"))
@@ -146,7 +169,9 @@ class DecimalCommaTests(unittest.TestCase):
         for delimiter in (";", "\t"):
             with self.subTest(delimiter=delimiter):
                 start = time.perf_counter()
-                self.assertTrue(decimal_comma(delimiter, f"0{delimiter}{'9' * 20_000}x\n1{delimiter}21,5\n"))
+                self.assertTrue(
+                    decimal_comma(delimiter, f"0{delimiter}{'9' * 20_000}x\n1{delimiter}21,5\n")
+                )
                 self.assertLess(time.perf_counter() - start, 0.5)
 
     def test_the_number_pattern_accepts_one_decimal_mark_at_most(self):
@@ -161,16 +186,20 @@ class DecimalCommaTests(unittest.TestCase):
         for delimiter in (";", "\t"):
             with self.subTest(delimiter=repr(delimiter)), self.assertRaises(ValueError) as caught:
                 decimal_comma(delimiter, f"0{delimiter}21.5\n1{delimiter}22,5\n")
-            self.assertEqual(str(caught.exception),
-                             "The trace mixes '.' and ',' in its numbers: '21.5' on CSV line 1 and '22,5' on CSV "
-                             "line 2. Use one decimal mark throughout, without thousands separators.")
+            self.assertEqual(
+                str(caught.exception),
+                "The trace mixes '.' and ',' in its numbers: '21.5' on CSV line 1 and '22,5' on CSV "
+                "line 2. Use one decimal mark throughout, without thousands separators.",
+            )
 
     def test_the_mixed_message_lists_the_earlier_line_first_and_names_the_file(self):
         with self.assertRaises(ValueError) as caught:
             decimal_comma(";", "0;22,5\n1;21.5\n", name="bench.csv")
-        self.assertEqual(str(caught.exception),
-                         "bench.csv mixes '.' and ',' in its numbers: '22,5' on CSV line 1 and '21.5' on CSV line "
-                         "2. Use one decimal mark throughout, without thousands separators.")
+        self.assertEqual(
+            str(caught.exception),
+            "bench.csv mixes '.' and ',' in its numbers: '22,5' on CSV line 1 and '21.5' on CSV line "
+            "2. Use one decimal mark throughout, without thousands separators.",
+        )
 
     def test_a_thousands_looking_comma_beside_a_point_is_mixed(self):
         with self.assertRaises(ValueError) as caught:
@@ -182,16 +211,21 @@ class DecimalCommaTests(unittest.TestCase):
         # than a rejected file, so a tab-separated file with no other evidence is refused with the reason.
         with self.assertRaises(ValueError) as caught:
             decimal_comma("\t", "0\t4,125\n")
-        self.assertEqual(str(caught.exception),
-                         "On CSV line 1, temp_c is '4,125', which could mean 4125 or 4.125. Remove any thousands "
-                         "separators. If the comma is the decimal mark, save the file with semicolons as the "
-                         "separator.")
+        self.assertEqual(
+            str(caught.exception),
+            "On CSV line 1, temp_c is '4,125', which could mean 4125 or 4.125. Remove any thousands "
+            "separators. If the comma is the decimal mark, save the file with semicolons as the "
+            "separator.",
+        )
 
     def test_the_ambiguous_comma_message_names_the_file_and_the_first_such_line(self):
         with self.assertRaises(ValueError) as caught:
             decimal_comma("\t", "0\t21\n1\t1,234\n2\t5,678\n", name="bench.csv")
-        self.assertTrue(str(caught.exception).startswith("On CSV line 2 of bench.csv, temp_c is '1,234', which "
-                                                         "could mean 1234 or 1.234."))
+        self.assertTrue(
+            str(caught.exception).startswith(
+                "On CSV line 2 of bench.csv, temp_c is '1,234', which could mean 1234 or 1.234."
+            )
+        )
 
     def test_the_ambiguous_pattern_boundaries(self):
         pattern = csv_import.AMBIGUOUS_COMMA
@@ -235,7 +269,14 @@ class ReadingTests(unittest.TestCase):
             reading("21,5", False)
 
     def test_other_cells_raise_value_error(self):
-        for cell, decimal in (("1,5,5", True), ("1.5,5", True), ("1,5.5", True), ("abc", True), ("", True), ("  ", False)):
+        for cell, decimal in (
+            ("1,5,5", True),
+            ("1.5,5", True),
+            ("1,5.5", True),
+            ("abc", True),
+            ("", True),
+            ("  ", False),
+        ):
             with self.subTest(cell=cell), self.assertRaises(ValueError):
                 reading(cell, decimal)
 

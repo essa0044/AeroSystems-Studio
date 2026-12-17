@@ -25,6 +25,7 @@ LEAST_LOAD_A = 0.4  # below the smallest load: leaves out the moments without lo
 @dataclass(frozen=True, eq=False)
 class LoadRun:
     """One discharge from a full charge under random loads, each held for 5 min, to the 3.20 V cutoff under load."""
+
     cell: str
     step: int  # of its first load, one-based as in MATLAB
     time_s: np.ndarray
@@ -41,6 +42,7 @@ class LoadRun:
 @dataclass(frozen=True)
 class LoadCheck:
     """A run's voltage predicted from the 1.00 A curve and a resistance; errors are predicted minus measured."""
+
     run: LoadRun
     resistance_ohm: float
     bias_v: float
@@ -70,8 +72,15 @@ def _at_load(run, curve):
     """At each compared sample: I - 1 A, the voltage at 1.00 A for the same charge, the measured one and the time held."""
     kept = _compared(run, curve)
     reference = np.interp(run.charge_ah, curve.charge_ah, curve.voltage_v)
-    return tuple(values[kept] for values in (run.current_a - curve.current_a, reference, run.voltage_v,
-                                             np.gradient(run.time_s)))
+    return tuple(
+        values[kept]
+        for values in (
+            run.current_a - curve.current_a,
+            reference,
+            run.voltage_v,
+            np.gradient(run.time_s),
+        )
+    )
 
 
 def fitted_resistance_ohm(runs, curve=None) -> float:
@@ -109,8 +118,13 @@ def check(run, resistance_ohm, curve=None) -> LoadCheck:
             k = below[0]
             charge = np.interp(target, curve.voltage_v[[k, k - 1]], curve.charge_ah[[k, k - 1]])
         charge = max(drawn, charge)
-    return LoadCheck(run, resistance_ohm, float(np.average(error, weights=held)),
-                     sqrt(float(np.average(error**2, weights=held))), float(charge - drawn))
+    return LoadCheck(
+        run,
+        resistance_ohm,
+        float(np.average(error, weights=held)),
+        sqrt(float(np.average(error**2, weights=held))),
+        float(charge - drawn),
+    )
 
 
 @lru_cache(maxsize=None)
@@ -119,7 +133,10 @@ def checks(cell) -> tuple[LoadCheck, ...]:
     runs = load_runs()[cell]
     if cell != REFERENCE_CELL:
         return tuple(check(run, endurance.CELL_RESISTANCE_OHM) for run in runs)
-    return tuple(check(run, fitted_resistance_ohm([other for other in runs if other is not run])) for run in runs)
+    return tuple(
+        check(run, fitted_resistance_ohm([other for other in runs if other is not run]))
+        for run in runs
+    )
 
 
 def errors(cell) -> dict[str, float]:
@@ -128,6 +145,8 @@ def errors(cell) -> dict[str, float]:
     time = [result.run.cutoff_s for result in found]
     drawn = [result.run.charge_ah[-1] for result in found]
     return {
-        "load_voltage_rmse_mv": 1000 * sqrt(float(np.average([result.rmse_v**2 for result in found], weights=time))),
-        "load_charge_error_percent": 100 * float(sum(result.charge_error_ah for result in found) / sum(drawn)),
+        "load_voltage_rmse_mv": 1000
+        * sqrt(float(np.average([result.rmse_v**2 for result in found], weights=time))),
+        "load_charge_error_percent": 100
+        * float(sum(result.charge_error_ah for result in found) / sum(drawn)),
     }

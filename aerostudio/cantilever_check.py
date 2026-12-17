@@ -19,9 +19,7 @@ class Result:
 def equivalent_modulus_pa():
     """Equivalent EI of the P-oriented laminate, using published assumed properties."""
     core, glue, outer = 1.15, 1.20, 2.00  # distance from mid-plane, mm
-    e_mpa = (
-        9600 * core**3 + 1000 * (glue**3 - core**3) + 420 * (outer**3 - glue**3)
-    ) / outer**3
+    e_mpa = (9600 * core**3 + 1000 * (glue**3 - core**3) + 420 * (outer**3 - glue**3)) / outer**3
     return e_mpa * 1e6
 
 
@@ -29,11 +27,7 @@ def held_out_check(path=DATA):
     """Predict P-orientation run 2 from geometry and literature stiffness, not run 1."""
     with Path(path).open(encoding="utf-8-sig", newline="") as handle:
         row = next(
-            (
-                r
-                for r in csv.DictReader(handle)
-                if r["run"] == "2" and r["orientation"] == "P"
-            ),
+            (r for r in csv.DictReader(handle) if r["run"] == "2" and r["orientation"] == "P"),
             None,
         )
     if row is None:

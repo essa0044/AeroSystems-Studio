@@ -8,7 +8,13 @@ from math import fsum, inf, isclose
 from .battery_pool import BatteryEndurance, estimate_endurance
 from .catalogue import Spec
 from .model import (
-    LOAD_BUSES, LOAD_PHASES, LOAD_TIME_BANDS, Component, Project, effective_spec, validate,
+    LOAD_BUSES,
+    LOAD_PHASES,
+    LOAD_TIME_BANDS,
+    Component,
+    Project,
+    effective_spec,
+    validate,
 )
 
 
@@ -56,16 +62,24 @@ class LoadAnalysis:
 def failure_sources(project: Project) -> tuple[Component, ...]:
     """Return enabled generators and batteries in installation order."""
     validate(project)
-    return tuple(part for part in project.components
-                 if part.enabled and effective_spec(part).role in SUPPLY_ROLES)
+    return tuple(
+        part
+        for part in project.components
+        if part.enabled and effective_spec(part).role in SUPPLY_ROLES
+    )
 
 
-def _allocate_loads(installed: list[tuple[Component, Spec]], phase: str, band: str, state: str,
-                    available_w: float) -> tuple[LoadResult, ...]:
+def _allocate_loads(
+    installed: list[tuple[Component, Spec]], phase: str, band: str, state: str, available_w: float
+) -> tuple[LoadResult, ...]:
     band_index = LOAD_TIME_BANDS.index(band)
-    active = [(part, spec) for part, spec in installed
-              if (spec.role == "load" or spec.power_w > 0) and phase in part.load_phases
-              and LOAD_TIME_BANDS.index(part.load_time_band) >= band_index]
+    active = [
+        (part, spec)
+        for part, spec in installed
+        if (spec.role == "load" or spec.power_w > 0)
+        and phase in part.load_phases
+        and LOAD_TIME_BANDS.index(part.load_time_band) >= band_index
+    ]
     # Stable sorting preserves installation order for equal priorities.
     active.sort(key=lambda entry: (entry[0].load_bus != "essential", entry[0].load_priority))
 
@@ -84,19 +98,35 @@ def _allocate_loads(installed: list[tuple[Component, Spec]], phase: str, band: s
             served_w = combined
         else:
             shortfall = requested
-        loads.append(LoadResult(part.id, part.label, part.load_bus, part.load_priority,
-                                requested, served, shed, shortfall))
+        loads.append(
+            LoadResult(
+                part.id,
+                part.label,
+                part.load_bus,
+                part.load_priority,
+                requested,
+                served,
+                shed,
+                shortfall,
+            )
+        )
     return tuple(loads)
 
 
 def _bus_totals(bus: str, loads: tuple[LoadResult, ...]) -> BusResult:
     rows = [load for load in loads if load.bus == bus]
-    return BusResult(bus, fsum(row.requested_w for row in rows), fsum(row.served_w for row in rows),
-                     fsum(row.shed_w for row in rows), fsum(row.shortfall_w for row in rows))
+    return BusResult(
+        bus,
+        fsum(row.requested_w for row in rows),
+        fsum(row.served_w for row in rows),
+        fsum(row.shed_w for row in rows),
+        fsum(row.shortfall_w for row in rows),
+    )
 
 
-def analyze_loads(project: Project, phase: str, band: str, state: str,
-                  failed_source_id: str | None = None) -> LoadAnalysis:
+def analyze_loads(
+    project: Project, phase: str, band: str, state: str, failed_source_id: str | None = None
+) -> LoadAnalysis:
     """Evaluate one phase, duration band and supply state at installed ratings.
 
     Shorter bands include longer loads. Non-emergency cases connect both buses
@@ -112,9 +142,11 @@ def analyze_loads(project: Project, phase: str, band: str, state: str,
     retained loads need no battery power.
     """
     validate(project)
-    for value, options, name in ((phase, LOAD_PHASES, "flight phase"),
-                                 (band, LOAD_TIME_BANDS, "time band"),
-                                 (state, LOAD_STATES, "load state")):
+    for value, options, name in (
+        (phase, LOAD_PHASES, "flight phase"),
+        (band, LOAD_TIME_BANDS, "time band"),
+        (state, LOAD_STATES, "load state"),
+    ):
         if value not in options:
             raise ValueError(f"Unknown {name}: {value!r}.")
 
@@ -139,13 +171,28 @@ def analyze_loads(project: Project, phase: str, band: str, state: str,
     if band == "continuous":
         if not any(bus.shortfall_w > 0 for bus in buses):
             if battery_used_w > 0:
-                battery_endurance = estimate_endurance(batteries, battery_used_w, project.scenario.ambient_c)
+                battery_endurance = estimate_endurance(
+                    batteries, battery_used_w, project.scenario.ambient_c
+                )
                 endurance = battery_endurance.endurance_min
             else:
                 endurance = inf
-        if state == "emergency" and any(load.requested_w > 0 and load.bus == "essential" for load in loads):
+        if state == "emergency" and any(
+            load.requested_w > 0 and load.bus == "essential" for load in loads
+        ):
             target_met = endurance is not None and endurance >= project.emergency_target_min
         if state == "normal" and generation_w > 0:
             utilization = 100 * fsum(bus.requested_w for bus in buses) / generation_w
-    return LoadAnalysis(loads, buses, generation_w, battery_limit_w, generation_used_w, battery_used_w,
-                        endurance, project.emergency_target_min, target_met, utilization, battery_endurance)
+    return LoadAnalysis(
+        loads,
+        buses,
+        generation_w,
+        battery_limit_w,
+        generation_used_w,
+        battery_used_w,
+        endurance,
+        project.emergency_target_min,
+        target_met,
+        utilization,
+        battery_endurance,
+    )

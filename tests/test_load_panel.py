@@ -49,9 +49,12 @@ class LoadPanelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "schedule.json"
             model.save_project(self.project, path)
-            saved = next(part for part in model.load_project(path).components if part.id == sensor.id)
-        self.assertEqual((saved.load_bus, saved.load_priority, saved.load_time_band),
-                         ("essential", 2, "5min"))
+            saved = next(
+                part for part in model.load_project(path).components if part.id == sensor.id
+            )
+        self.assertEqual(
+            (saved.load_bus, saved.load_priority, saved.load_time_band), ("essential", 2, "5min")
+        )
         self.assertNotIn("cruise", saved.load_phases)
 
     def test_case_controls_show_source_failure_and_emergency_results(self):

@@ -137,21 +137,35 @@ PLAN_FILE_VERSION = 1  # PlanMasterController.h line 119
 MISSION_VERSION = 2  # MissionController.h line 467
 GEOFENCE_VERSION = 2  # GeoFenceController.h line 118
 RALLY_POINTS_VERSION = 2  # RallyPointController.h line 69
-GROUND_STATION = "AeroSystems Studio"  # the program that wrote the file; QGroundControl accepts any name
-ALTITUDE_FRAME_RELATIVE = 1  # QGroundControlQmlGlobal::AltitudeFrameRelative, QGroundControlQmlGlobal.h line 55
+GROUND_STATION = (
+    "AeroSystems Studio"  # the program that wrote the file; QGroundControl accepts any name
+)
+ALTITUDE_FRAME_RELATIVE = (
+    1  # QGroundControlQmlGlobal::AltitudeFrameRelative, QGroundControlQmlGlobal.h line 55
+)
 # MAVLink at c409cf69 (sources in the module docstring).
 MAV_AUTOPILOT_ARDUPILOTMEGA = 3  # minimal.xml line 16
 MAV_TYPE_FIXED_WING = 1  # minimal.xml line 76
 MAV_FRAME_GLOBAL_RELATIVE_ALT = 3  # common.xml line 238
 MAV_CMD_NAV_WAYPOINT = 16  # common.xml line 1134
 # ArduPilot Plane-4.7.3 SITL (sources in the module docstring).
-SITL_SUFFIX = "-sitl-wind.parm"  # written beside the plan; .parm as sim_vehicle.py's own parameter files
+SITL_SUFFIX = (
+    "-sitl-wind.parm"  # written beside the plan; .parm as sim_vehicle.py's own parameter files
+)
 SITL_WIND_PROFILE_NONE = 1  # SIM_WIND_T: 0 square law, 1 none, 2 linear (SITL.cpp line 301)
 SITL_FAULT_PREFIX = "sitl-fault-"
 SITL_CLEAR_FAULTS = SITL_FAULT_PREFIX + "clear.parm"
-SITL_THROTTLE_MASK = 1 << 2  # SIM_ENGINE_FAIL counts servo outputs from bit 0: output 3 is the throttle
-STEADY_WINDS = ("Calm", "Steady crosswind")  # survey.py's winds that are the same at every time and place
-_CHANGES = {"Variable wind": "changes with time", "Sheared crosswind": "changes with east position across the area"}
+SITL_THROTTLE_MASK = (
+    1 << 2
+)  # SIM_ENGINE_FAIL counts servo outputs from bit 0: output 3 is the throttle
+STEADY_WINDS = (
+    "Calm",
+    "Steady crosswind",
+)  # survey.py's winds that are the same at every time and place
+_CHANGES = {
+    "Variable wind": "changes with time",
+    "Sheared crosswind": "changes with east position across the area",
+}
 
 
 def _line_ends(plan, anchor):
@@ -194,11 +208,17 @@ def qgc_plan(plan: MissionPlan, anchor) -> dict:
         "geoFence": {"circles": [], "polygons": [], "version": GEOFENCE_VERSION},
         "groundStation": GROUND_STATION,
         "mission": {
-            "cruiseSpeed": float(plan.case.airspeed_mps),  # m/s, true airspeed: QGroundControl's time estimate
+            "cruiseSpeed": float(
+                plan.case.airspeed_mps
+            ),  # m/s, true airspeed: QGroundControl's time estimate
             "firmwareType": MAV_AUTOPILOT_ARDUPILOTMEGA,
             "globalPlanAltitudeMode": ALTITUDE_FRAME_RELATIVE,
             "items": items,
-            "plannedHomePosition": [anchor[0], anchor[1], 0.0],  # degrees, degrees, m above sea level: unknown
+            "plannedHomePosition": [
+                anchor[0],
+                anchor[1],
+                0.0,
+            ],  # degrees, degrees, m above sea level: unknown
             "vehicleType": MAV_TYPE_FIXED_WING,
             "version": MISSION_VERSION,
         },
@@ -233,10 +253,17 @@ def sitl_wind(wind):
             f"The {wind} {_CHANGES.get(wind, 'is not steady')}, which ArduPilot SITL cannot represent: SIM_WIND_SPD "
             "and SIM_WIND_DIR set one wind speed and direction, the same at every place and time, varied only "
             "with height above ground (SIM_WIND_T) and by random turbulence (SIM_WIND_TURB). Choose Calm or "
-            "Steady crosswind to export SITL wind parameters.")
+            "Steady crosswind to export SITL wind parameters."
+        )
     speed, direction = wind_from(*wind_mps(wind, 0.0, 0.0))
-    return (("SIM_WIND_SPD", speed), ("SIM_WIND_DIR", direction), ("SIM_WIND_DIR_Z", 0.0),
-            ("SIM_WIND_T", SITL_WIND_PROFILE_NONE), ("SIM_WIND_TURB", 0.0), ("SIM_THML_SCENARI", 0))
+    return (
+        ("SIM_WIND_SPD", speed),
+        ("SIM_WIND_DIR", direction),
+        ("SIM_WIND_DIR_Z", 0.0),
+        ("SIM_WIND_T", SITL_WIND_PROFILE_NONE),
+        ("SIM_WIND_TURB", 0.0),
+        ("SIM_THML_SCENARI", 0),
+    )
 
 
 def _number(value):
@@ -280,16 +307,34 @@ def sitl_faults(case):
     The last entry, "clear", ends them all."""
     engine = "SIM_ENGINE_MUL", "SIM_ENGINE_FAIL"
     return (
-        ("engine-stopped", "The engine gives no thrust.", tuple(zip(engine, (0, SITL_THROTTLE_MASK)))),
-        ("half-throttle", "The engine gets half of the throttle that the autopilot commands.",
-         tuple(zip(engine, (.5, SITL_THROTTLE_MASK)))),
-        ("airspeed-stuck", f"The airspeed sensor reads {_number(case.airspeed_mps)} m/s, the plan's airspeed, at any speed.",
-         (("SIM_ARSPD_FAIL", case.airspeed_mps),)),
+        (
+            "engine-stopped",
+            "The engine gives no thrust.",
+            tuple(zip(engine, (0, SITL_THROTTLE_MASK))),
+        ),
+        (
+            "half-throttle",
+            "The engine gets half of the throttle that the autopilot commands.",
+            tuple(zip(engine, (0.5, SITL_THROTTLE_MASK))),
+        ),
+        (
+            "airspeed-stuck",
+            f"The airspeed sensor reads {_number(case.airspeed_mps)} m/s, the plan's airspeed, at any speed.",
+            (("SIM_ARSPD_FAIL", case.airspeed_mps),),
+        ),
         ("gps-lost", "The satellite receiver has no position fix.", (("SIM_GPS1_ENABLE", 0),)),
         ("rc-lost", "The radio control receiver gets no signal.", (("SIM_RC_FAIL", 1),)),
-        ("clear", "Every fault of these files ends.",
-         (("SIM_ENGINE_FAIL", 0), ("SIM_ENGINE_MUL", 0), ("SIM_ARSPD_FAIL", 0), ("SIM_GPS1_ENABLE", 1),
-          ("SIM_RC_FAIL", 0))),
+        (
+            "clear",
+            "Every fault of these files ends.",
+            (
+                ("SIM_ENGINE_FAIL", 0),
+                ("SIM_ENGINE_MUL", 0),
+                ("SIM_ARSPD_FAIL", 0),
+                ("SIM_GPS1_ENABLE", 1),
+                ("SIM_RC_FAIL", 0),
+            ),
+        ),
     )
 
 
@@ -297,13 +342,22 @@ def sitl_fault_files(case) -> dict[str, str]:
     """The text of each fault's ArduPilot SITL parameter file, by file name."""
     files = {}
     for name, what, parameters in sitl_faults(case):
-        lines = ["# ArduPilot SITL fault for a survey mission, written by AeroSystems Studio.", f"# {what}",
-                 "# For the simulator only. Load it in flight at MAVProxy's prompt: param load FILE"]
+        lines = [
+            "# ArduPilot SITL fault for a survey mission, written by AeroSystems Studio.",
+            f"# {what}",
+            "# For the simulator only. Load it in flight at MAVProxy's prompt: param load FILE",
+        ]
         if SITL_FAULT_PREFIX + name + ".parm" != SITL_CLEAR_FAULTS:
-            lines += ["# Do not load it at the start, because SITL would then take off with the fault.",
-                      f"# SITL stores the fault, also for its next start: {SITL_CLEAR_FAULTS} ends it."]
+            lines += [
+                "# Do not load it at the start, because SITL would then take off with the fault.",
+                f"# SITL stores the fault, also for its next start: {SITL_CLEAR_FAULTS} ends it.",
+            ]
         if any(parameter == "SIM_ENGINE_FAIL" and value for parameter, value in parameters):
-            lines.append("# SIM_ENGINE_FAIL 4 is servo output 3, the throttle of SITL's plane with one engine.")
-        files[f"{SITL_FAULT_PREFIX}{name}.parm"] = "\n".join(
-            lines + [f"{parameter} {_number(value)}" for parameter, value in parameters]) + "\n"
+            lines.append(
+                "# SIM_ENGINE_FAIL 4 is servo output 3, the throttle of SITL's plane with one engine."
+            )
+        files[f"{SITL_FAULT_PREFIX}{name}.parm"] = (
+            "\n".join(lines + [f"{parameter} {_number(value)}" for parameter, value in parameters])
+            + "\n"
+        )
     return files

@@ -15,9 +15,7 @@ class BatteryLoadCheckTests(unittest.TestCase):
 
     def test_reject_invalid_traces(self):
         with self.assertRaises(ValueError):
-            check.compare_traces(
-                [(0, 4), (0, 2.5)], [(0, 4), (5, 2.5)], [(0, 4), (10, 2.5)]
-            )
+            check.compare_traces([(0, 4), (0, 2.5)], [(0, 4), (5, 2.5)], [(0, 4), (10, 2.5)])
 
     def test_four_measured_cells(self):
         results = check.all_checks()

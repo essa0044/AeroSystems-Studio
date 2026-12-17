@@ -63,12 +63,26 @@ WIND_CYCLE_S = {"Variable wind": 180.0}
 # far east of the origin without reaching it. Bump WIND_LAW_VERSION whenever a
 # wind law in _wind changes. Scenario files of schema 2 record it through
 # model_parameters(); schema 1 files predate it and carry no model settings.
-WIND_PEAK_EAST_MPS = {"Calm": 0.0, "Steady crosswind": 6.0, "Variable wind": 8.0,
-                      "Sheared crosswind": 8.0}
+WIND_PEAK_EAST_MPS = {
+    "Calm": 0.0,
+    "Steady crosswind": 6.0,
+    "Variable wind": 8.0,
+    "Sheared crosswind": 8.0,
+}
 WIND_LAW_VERSION = 1
-COMPARISON_COLUMNS = ("strategy", "aircraft", "time_s", "east_m", "north_m", "heading_deg",
-                      "wind_east_mps", "wind_north_mps", "cross_track_m",
-                      "aircraft_peak_cross_track_m", "aircraft_rms_cross_track_m")
+COMPARISON_COLUMNS = (
+    "strategy",
+    "aircraft",
+    "time_s",
+    "east_m",
+    "north_m",
+    "heading_deg",
+    "wind_east_mps",
+    "wind_north_mps",
+    "cross_track_m",
+    "aircraft_peak_cross_track_m",
+    "aircraft_rms_cross_track_m",
+)
 
 
 @dataclass(frozen=True)
@@ -117,8 +131,10 @@ class SurveyResult:
     @property
     def track_rms_cross_track_m(self) -> tuple[float, ...]:
         """RMS lane error of each aircraft in m over its own samples, including t = 0."""
-        return tuple(sqrt(sum(s.cross_track_m ** 2 for s in track.samples) / len(track.samples))
-                     for track in self.tracks)
+        return tuple(
+            sqrt(sum(s.cross_track_m**2 for s in track.samples) / len(track.samples))
+            for track in self.tracks
+        )
 
 
 @dataclass(frozen=True)
@@ -131,7 +147,9 @@ class LaneMetrics:
     final_m: float
     time_outside_s: float
     settling_time_s: float | None
-    inside_since_s: float | None  # when the error last entered the tolerance; None if outside at the end
+    inside_since_s: (
+        float | None
+    )  # when the error last entered the tolerance; None if outside at the end
     mean_ground_speed_mps: float
     along_track_m: float
 
@@ -151,8 +169,11 @@ def model_parameters():
 def _validate(case):
     if not isinstance(case, SurveyCase):
         raise ValueError("Expected a survey case.")
-    for selected, options, label in ((case.strategy, STRATEGIES, "strategy"),
-                                     (case.wind, WINDS, "wind"), (case.layout, LAYOUTS, "layout")):
+    for selected, options, label in (
+        (case.strategy, STRATEGIES, "strategy"),
+        (case.wind, WINDS, "wind"),
+        (case.layout, LAYOUTS, "layout"),
+    ):
         if selected not in options:
             raise ValueError(f"Unknown survey {label}: {selected!r}")
     if type(case.duration_s) is not int or not 10 <= case.duration_s <= 300:
@@ -195,7 +216,9 @@ def wind_mps(preset, time_s, east_m):
     return _wind(preset, time_s, east_m)
 
 
-def lane_velocity(strategy, airspeed_mps, wind_cross_mps, wind_along_mps, cross_track_m, response_heading):
+def lane_velocity(
+    strategy, airspeed_mps, wind_cross_mps, wind_along_mps, cross_track_m, response_heading
+):
     """Ground velocity and heading of one steering strategy on a lane, in the lane's own frame.
 
     The frame is the module's northbound lane: along the lane is "north" and cross-track
@@ -214,18 +237,32 @@ def lane_velocity(strategy, airspeed_mps, wind_cross_mps, wind_along_mps, cross_
         heading_rate = (_crab_angle(wind_cross_mps, airspeed_mps) - heading) / HEADING_RESPONSE_S
     else:
         heading = response_heading
-        command = _crab_angle(wind_cross_mps, airspeed_mps) + atan2(-cross_track_m, LINE_LOOKAHEAD_M)
+        command = _crab_angle(wind_cross_mps, airspeed_mps) + atan2(
+            -cross_track_m, LINE_LOOKAHEAD_M
+        )
         limit = radians(MAX_TURN_RATE_DEG_S)
         heading_rate = max(-limit, min(limit, (command - heading) / HEADING_RESPONSE_S))
-    cross_speed = 0.0 if strategy == "Wind correction" else airspeed_mps * sin(heading) + wind_cross_mps
+    cross_speed = (
+        0.0 if strategy == "Wind correction" else airspeed_mps * sin(heading) + wind_cross_mps
+    )
     along_speed = airspeed_mps * cos(heading) + wind_along_mps
     return cross_speed, along_speed, heading_rate, heading
 
 
 def _motion(case, t, east_m, response_heading, lane_east_m=0.0):
     wind_east, wind_north = _wind(case.wind, t, east_m)
-    return (*lane_velocity(case.strategy, case.airspeed_mps, wind_east, wind_north, east_m - lane_east_m,
-                           response_heading), wind_east, wind_north)
+    return (
+        *lane_velocity(
+            case.strategy,
+            case.airspeed_mps,
+            wind_east,
+            wind_north,
+            east_m - lane_east_m,
+            response_heading,
+        ),
+        wind_east,
+        wind_north,
+    )
 
 
 def _substeps(case, t, state, first, lane_east_m):
@@ -241,8 +278,9 @@ def _substeps(case, t, state, first, lane_east_m):
     for k in range(round(STEP_S / dt)):
         if k:
             ve, vn, dh, *_ = _motion(case, t + k * dt, east, heading, lane_east_m)
-        next_ve, next_vn, next_dh, *_ = _motion(case, t + (k + 1) * dt, east + dt * ve,
-                                                heading + dt * dh, lane_east_m)
+        next_ve, next_vn, next_dh, *_ = _motion(
+            case, t + (k + 1) * dt, east + dt * ve, heading + dt * dh, lane_east_m
+        )
         steps = (0.5 * (ve + next_ve) * dt, 0.5 * (vn + next_vn) * dt, 0.5 * (dh + next_dh) * dt)
         east, north, heading = east + steps[0], north + steps[1], heading + steps[2]
         for collected, step in zip(increments, steps):
@@ -255,11 +293,23 @@ def _track(case, number, start_east, start_north):
     samples = []
     for t in range(case.duration_s + 1):
         ve, vn, dh, h, we, wn = _motion(case, t, east, response_heading, start_east)
-        samples.append(SurveySample(t, east, north, degrees(h) % 360, we, wn, case.airspeed_mps,
-                                    hypot(ve, vn), east - start_east))
+        samples.append(
+            SurveySample(
+                t,
+                east,
+                north,
+                degrees(h) % 360,
+                we,
+                wn,
+                case.airspeed_mps,
+                hypot(ve, vn),
+                east - start_east,
+            )
+        )
         if t < case.duration_s and case.strategy == "Line tracking":
             east, north, response_heading = _substeps(
-                case, t, (east, north, response_heading), (ve, vn, dh), start_east)
+                case, t, (east, north, response_heading), (ve, vn, dh), start_east
+            )
         elif t < case.duration_s:
             # Heun integration with dt = 1 s. Sample the predicted wind separately
             # for each aircraft so a lateral gradient can affect lane spacing.
@@ -280,7 +330,9 @@ def run_survey(case: SurveyCase) -> SurveyResult:
 
     tracks = tuple(_track(case, i, *start) for i, start in enumerate(starts, start=1))
     errors = [s.cross_track_m for track in tracks for s in track.samples]
-    return SurveyResult(case, tracks, max(map(abs, errors)), sqrt(sum(e*e for e in errors) / len(errors)))
+    return SurveyResult(
+        case, tracks, max(map(abs, errors)), sqrt(sum(e * e for e in errors) / len(errors))
+    )
 
 
 def compare_strategies(case: SurveyCase) -> dict[str, SurveyResult]:
@@ -311,7 +363,9 @@ def settling_dwell_s(wind):
     return max(SETTLE_DWELL_S, WIND_CYCLE_S.get(wind, 0.0))
 
 
-def lane_metrics(track: SurveyTrack, tolerance_m: float, dwell_s: float = SETTLE_DWELL_S) -> LaneMetrics:
+def lane_metrics(
+    track: SurveyTrack, tolerance_m: float, dwell_s: float = SETTLE_DWELL_S
+) -> LaneMetrics:
     """Peak, RMS and final lane error, time outside the tolerance and settling time.
 
     RMS uses every sample including t = 0. Tolerance crossings are interpolated
@@ -330,16 +384,23 @@ def lane_metrics(track: SurveyTrack, tolerance_m: float, dwell_s: float = SETTLE
         raise ValueError("The settling dwell must be a time of zero or more seconds.")
     samples = track.samples
     errors = [s.cross_track_m for s in samples]
-    spans = [span for a, b in zip(samples, samples[1:])
-             for span in _outside(a.time_s, a.cross_track_m, b.time_s, b.cross_track_m, tolerance_m)]
+    spans = [
+        span
+        for a, b in zip(samples, samples[1:])
+        for span in _outside(a.time_s, a.cross_track_m, b.time_s, b.cross_track_m, tolerance_m)
+    ]
     inside_since = None
     if abs(errors[-1]) <= tolerance_m:
         inside_since = max((end for _, end in spans), default=float(samples[0].time_s))
-    settled = inside_since is not None and (not spans or samples[-1].time_s - inside_since >= dwell_s)
+    settled = inside_since is not None and (
+        not spans or samples[-1].time_s - inside_since >= dwell_s
+    )
     settling = inside_since if settled else None
     duration = samples[-1].time_s - samples[0].time_s
-    distance = fsum(0.5 * (a.groundspeed_mps + b.groundspeed_mps) * (b.time_s - a.time_s)
-                    for a, b in zip(samples, samples[1:]))
+    distance = fsum(
+        0.5 * (a.groundspeed_mps + b.groundspeed_mps) * (b.time_s - a.time_s)
+        for a, b in zip(samples, samples[1:])
+    )
     return LaneMetrics(
         tolerance_m=float(tolerance_m),
         peak_abs_m=max(map(abs, errors)),
@@ -358,9 +419,23 @@ def comparison_rows(results: dict[str, SurveyResult]):
 
     The last two columns repeat that aircraft's own peak and RMS lane error on every row.
     """
-    return [(strategy, track.name, s.time_s, s.east_m, s.north_m, s.heading_deg,
-             s.wind_east_mps, s.wind_north_mps, s.cross_track_m, peak, rms)
-            for strategy, result in results.items()
-            for track, peak, rms in zip(result.tracks, result.track_max_cross_track_m,
-                                        result.track_rms_cross_track_m)
-            for s in track.samples]
+    return [
+        (
+            strategy,
+            track.name,
+            s.time_s,
+            s.east_m,
+            s.north_m,
+            s.heading_deg,
+            s.wind_east_mps,
+            s.wind_north_mps,
+            s.cross_track_m,
+            peak,
+            rms,
+        )
+        for strategy, result in results.items()
+        for track, peak, rms in zip(
+            result.tracks, result.track_max_cross_track_m, result.track_rms_cross_track_m
+        )
+        for s in track.samples
+    ]

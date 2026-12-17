@@ -36,7 +36,15 @@ from .catalogue import CATALOG, Spec
 # holds its fields, so one without either still saves as 2 (saved_fields()).
 SCHEMA_VERSION = 4
 LOAD_BUSES = ("main", "essential")
-LOAD_PHASES = ("ground", "engine_start", "taxi", "takeoff_climb", "cruise", "approach_landing", "emergency")
+LOAD_PHASES = (
+    "ground",
+    "engine_start",
+    "taxi",
+    "takeoff_climb",
+    "cruise",
+    "approach_landing",
+    "emergency",
+)
 LOAD_TIME_BANDS = ("5s", "5min", "continuous")
 DEFAULT_EMERGENCY_TARGET_MIN = 30.0
 MIN_EMERGENCY_TARGET_MIN = 0.1
@@ -92,7 +100,9 @@ class Component:
     load_priority: int = 3
     load_phases: tuple[str, ...] = LOAD_PHASES
     load_time_band: str = "continuous"
-    override_note: str = ""  # where installed values come from, such as a datasheet (review finding SC-08)
+    override_note: str = (
+        ""  # where installed values come from, such as a datasheet (review finding SC-08)
+    )
 
 
 @dataclass
@@ -165,8 +175,15 @@ def make_component(kind: str) -> Component:
         raise ValueError(f"Unknown component type: {kind!r}")
     spec = CATALOG[kind]
     bus, priority = _default_load_assignment(kind)
-    return Component(uuid4().hex, kind, spec.name, spec.station_m, enabled=spec.connected_by_default,
-                     load_bus=bus, load_priority=priority)
+    return Component(
+        uuid4().hex,
+        kind,
+        spec.name,
+        spec.station_m,
+        enabled=spec.connected_by_default,
+        load_bus=bus,
+        load_priority=priority,
+    )
 
 
 def _default_load_assignment(kind: str) -> tuple[str, int]:
@@ -178,7 +195,10 @@ def _default_load_assignment(kind: str) -> tuple[str, int]:
 
 
 def default_project() -> Project:
-    parts = [make_component(kind) for kind in ("generator", "battery", "avionics", "sensor", "radio", "cooling")]
+    parts = [
+        make_component(kind)
+        for kind in ("generator", "battery", "avionics", "sensor", "radio", "cooling")
+    ]
     return Project("Survey aircraft", parts)
 
 
@@ -190,14 +210,19 @@ def check_name(value, label, max_length=160):
     """Raise ValueError unless a project file would accept the name; the editor and name dialog use it too (SC-07)."""
     if not isinstance(value, str) or not value.strip() or len(value) > max_length:
         raise ValueError(f"{label} must contain 1–{max_length} characters.")
-    if not value.isprintable() and any(unicodedata.category(c) in _REFUSED_CATEGORIES for c in value):
+    if not value.isprintable() and any(
+        unicodedata.category(c) in _REFUSED_CATEGORIES for c in value
+    ):
         raise ValueError(f"{label} contains a control character.")
 
 
 def _component_name(index: int, identifier, label) -> str:
     """Name a component in an error by its place in the list, its ID and its label (review finding SC-07)."""
-    names = [f"{key} {(text if len(text) <= 80 else text[:79] + '…')!r}"
-             for key, text in (("ID", identifier), ("label", label)) if isinstance(text, str)]
+    names = [
+        f"{key} {(text if len(text) <= 80 else text[:79] + '…')!r}"
+        for key, text in (("ID", identifier), ("label", label))
+        if isinstance(text, str)
+    ]
     return f"Component {index}" + (f" ({', '.join(names)})" if names else "")
 
 
@@ -237,8 +262,12 @@ def validate(project: Project) -> None:
     if not isinstance(project, Project):
         raise ValueError("Expected an aircraft project.")
     check_name(project.name, "Project name")
-    _number(project.emergency_target_min, "Emergency endurance target (min)", MIN_EMERGENCY_TARGET_MIN,
-            MAX_EMERGENCY_TARGET_MIN)
+    _number(
+        project.emergency_target_min,
+        "Emergency endurance target (min)",
+        MIN_EMERGENCY_TARGET_MIN,
+        MAX_EMERGENCY_TARGET_MIN,
+    )
     if not isinstance(project.components, list) or len(project.components) > 500:
         raise ValueError("The component list must contain at most 500 installations.")
     identifiers = {}
@@ -251,7 +280,10 @@ def validate(project: Project) -> None:
             raise ValueError(f"{_component_name(index, part.id, part.label)}: {exc}") from exc
         identifiers[part.id] = index
     if project.imported_neutral_point is not None:
-        from .stability_import import from_record  # deferred: stability_import builds on this module
+        from .stability_import import (
+            from_record,
+        )  # deferred: stability_import builds on this module
+
         from_record(project.imported_neutral_point)
     scene = project.scenario
     if not isinstance(scene, Scenario):
@@ -276,9 +308,12 @@ def _validate_component(part: Component, identifiers: dict[str, int]) -> None:
         raise ValueError(f"Unknown load bus: {part.load_bus!r}")
     if type(part.load_priority) is not int or not 1 <= part.load_priority <= 3:
         raise ValueError("Load priority must be an integer from 1 to 3.")
-    if (not isinstance(part.load_phases, tuple) or len(part.load_phases) > len(LOAD_PHASES)
-            or any(phase not in LOAD_PHASES for phase in part.load_phases)
-            or len(set(part.load_phases)) != len(part.load_phases)):
+    if (
+        not isinstance(part.load_phases, tuple)
+        or len(part.load_phases) > len(LOAD_PHASES)
+        or any(phase not in LOAD_PHASES for phase in part.load_phases)
+        or len(set(part.load_phases)) != len(part.load_phases)
+    ):
         raise ValueError("Load phases must be distinct known flight phases.")
     if part.load_time_band not in LOAD_TIME_BANDS:
         raise ValueError(f"Unknown load time band: {part.load_time_band!r}")
@@ -302,8 +337,10 @@ def _mass_properties(components: list[Component], specs: list[Spec]) -> MassProp
     cg = moment / mass
     # Transfer the empty-airframe inertia to the installed CG and add equipment
     # as point masses at their installation stations.
-    inertia = AIRFRAME_MASS_KG * (AIRFRAME_PITCH_RADIUS_M**2 + (AIRFRAME_CG_M - cg)**2)
-    inertia += sum(spec.mass_kg * (part.station_m - cg)**2 for part, spec in zip(components, specs))
+    inertia = AIRFRAME_MASS_KG * (AIRFRAME_PITCH_RADIUS_M**2 + (AIRFRAME_CG_M - cg) ** 2)
+    inertia += sum(
+        spec.mass_kg * (part.station_m - cg) ** 2 for part, spec in zip(components, specs)
+    )
 
     forward_margin = cg - CG_FORWARD_LIMIT_M
     aft_margin = CG_AFT_LIMIT_M - cg
@@ -335,7 +372,9 @@ def analyze(project: Project) -> Metrics:
             demand += spec.power_w
             generation += spec.supply_w
             capacity += spec.capacity_wh
-    return Metrics(properties.mass_kg, properties.cg_m, demand, generation, generation - demand, capacity)
+    return Metrics(
+        properties.mass_kg, properties.cg_m, demand, generation, generation - demand, capacity
+    )
 
 
 @dataclass(frozen=True)
@@ -352,12 +391,19 @@ def bus_state(specs: list[Spec], fault: str) -> BusState:
     """Aggregate the enabled equipment after applying the named scenario fault."""
     active = [s for s in specs if not (fault == "Cooling failure" and s.cooling_w_k > 0)]
     generation = 0.0 if fault == "Generator outage" else sum(s.supply_w for s in active)
-    return BusState(sum(s.power_w for s in active), generation,
-                    sum(s.heat_fraction * s.power_w for s in active), sum(s.cooling_w_k for s in active))
+    return BusState(
+        sum(s.power_w for s in active),
+        generation,
+        sum(s.heat_fraction * s.power_w for s in active),
+        sum(s.cooling_w_k for s in active),
+    )
 
 
 def battery_flow(
-    bus: BusState, charge: float, battery_limit: float, capacity: float,
+    bus: BusState,
+    charge: float,
+    battery_limit: float,
+    capacity: float,
 ) -> tuple[float, float]:
     """Return battery power (positive charging) and unmet demand, both in watts.
 
@@ -386,7 +432,8 @@ def temperature_after(temp, ambient, heat, conductance, seconds, thermal_capacit
         thermal_capacity_j_k = THERMAL_CAPACITY_J_K
     equilibrium = ambient + heat / conductance
     return equilibrium + (temp - equilibrium) * math.exp(
-        -conductance * seconds / thermal_capacity_j_k)
+        -conductance * seconds / thermal_capacity_j_k
+    )
 
 
 def model_inputs(project: Project, *, legacy: bool = False) -> dict:
@@ -400,19 +447,43 @@ def model_inputs(project: Project, *, legacy: bool = False) -> dict:
     equipment = []
     for part in project.components:
         spec = effective_spec(part)
-        equipment.append({"kind": part.kind, "connected": part.enabled, "station_m": float(part.station_m),
-                          "role": spec.role, **{key: float(getattr(spec, key)) for key in (
-                              "mass_kg", "power_w", "supply_w", "capacity_wh", "battery_limit_w",
-                              "heat_fraction", "cooling_w_k")}})
+        equipment.append(
+            {
+                "kind": part.kind,
+                "connected": part.enabled,
+                "station_m": float(part.station_m),
+                "role": spec.role,
+                **{
+                    key: float(getattr(spec, key))
+                    for key in (
+                        "mass_kg",
+                        "power_w",
+                        "supply_w",
+                        "capacity_wh",
+                        "battery_limit_w",
+                        "heat_fraction",
+                        "cooling_w_k",
+                    )
+                },
+            }
+        )
         if not legacy and part.enabled and (profile := installed_profile(spec)) is not None:
             equipment[-1]["battery_profile"] = asdict(profile)
     return {
         "solver_version": 1 if legacy else SOLVER_VERSION,
-        "constants": {"airframe_mass_kg": float(AIRFRAME_MASS_KG), "airframe_cg_m": float(AIRFRAME_CG_M),
-                      "thermal_capacity_j_k": float(THERMAL_CAPACITY_J_K),
-                      "passive_cooling_w_k": float(PASSIVE_COOLING_W_K), "sample_step_min": float(SAMPLE_STEP_MIN)},
-        "scenario": {"duration_min": float(scene.duration_min), "ambient_c": float(scene.ambient_c),
-                     "fault": scene.fault, "fault_min": float(scene.fault_min)},
+        "constants": {
+            "airframe_mass_kg": float(AIRFRAME_MASS_KG),
+            "airframe_cg_m": float(AIRFRAME_CG_M),
+            "thermal_capacity_j_k": float(THERMAL_CAPACITY_J_K),
+            "passive_cooling_w_k": float(PASSIVE_COOLING_W_K),
+            "sample_step_min": float(SAMPLE_STEP_MIN),
+        },
+        "scenario": {
+            "duration_min": float(scene.duration_min),
+            "ambient_c": float(scene.ambient_c),
+            "fault": scene.fault,
+            "fault_min": float(scene.fault_min),
+        },
         "equipment": equipment,
     }
 
@@ -426,7 +497,9 @@ def simulate(project: Project) -> Run:
 
 def sample_times(scene: Scenario) -> tuple[float, ...]:
     """Return the common time grid for a validated scenario, before battery events."""
-    times = {index * SAMPLE_STEP_MIN for index in range(math.ceil(scene.duration_min / SAMPLE_STEP_MIN))}
+    times = {
+        index * SAMPLE_STEP_MIN for index in range(math.ceil(scene.duration_min / SAMPLE_STEP_MIN))
+    }
     times.add(scene.duration_min)
     if scene.fault != "None" and scene.fault_min <= scene.duration_min:
         times.add(scene.fault_min)
@@ -434,7 +507,10 @@ def sample_times(scene: Scenario) -> tuple[float, ...]:
 
 
 def simulate_resolved(
-    scene: Scenario, specs: list[Spec], thermal_capacity_j_k: float, passive_cooling_w_k: float,
+    scene: Scenario,
+    specs: list[Spec],
+    thermal_capacity_j_k: float,
+    passive_cooling_w_k: float,
 ) -> Run:
     """Solve a validated scenario with enabled equipment and positive bay constants."""
     if any(installed_profile(spec) is not None for spec in specs):
@@ -443,7 +519,10 @@ def simulate_resolved(
 
 
 def _simulate_ideal(
-    scene: Scenario, specs: list[Spec], thermal_capacity_j_k: float, passive_cooling_w_k: float,
+    scene: Scenario,
+    specs: list[Spec],
+    thermal_capacity_j_k: float,
+    passive_cooling_w_k: float,
 ) -> Run:
     """Keep the original ideal storage path for synthetic packs and historical replay."""
     normal = bus_state(specs, "None")
@@ -479,7 +558,9 @@ def _simulate_ideal(
                 time_to_limit = 60 * (capacity - charge) / rate_w
             duration = min(duration, time_to_limit)
             _, heat, conductance = thermal_terms(bus, missing_w, passive_cooling_w_k)
-            temp = temperature_after(temp, scene.ambient_c, heat, conductance, duration * 60, thermal_capacity_j_k)
+            temp = temperature_after(
+                temp, scene.ambient_c, heat, conductance, duration * 60, thermal_capacity_j_k
+            )
             peak = max(peak, temp)
             unserved_wh += missing_w * duration / 60
             if duration == time_to_limit:
@@ -497,7 +578,10 @@ def _simulate_ideal(
 
 
 def _simulate_profiled(
-    scene: Scenario, specs: list[Spec], thermal_capacity_j_k: float, passive_cooling_w_k: float,
+    scene: Scenario,
+    specs: list[Spec],
+    thermal_capacity_j_k: float,
+    passive_cooling_w_k: float,
 ) -> Run:
     normal = bus_state(specs, "None")
     failed = bus_state(specs, scene.fault)
@@ -528,7 +612,9 @@ def _simulate_profiled(
             if duration > 0:
                 warnings.update(dict.fromkeys(step.warnings))
             _, heat, conductance = thermal_terms(bus, step.unmet_w, passive_cooling_w_k)
-            temp = temperature_after(temp, scene.ambient_c, heat, conductance, duration * 60, thermal_capacity_j_k)
+            temp = temperature_after(
+                temp, scene.ambient_c, heat, conductance, duration * 60, thermal_capacity_j_k
+            )
             peak = max(peak, temp)
             unserved_wh += step.unmet_w * duration / 60
             pool.advance(step, duration)
@@ -571,7 +657,9 @@ def project_fingerprint(project: Project) -> str:
 
     Study bundles record it as the project hash. Unlike the model fingerprint, renaming a part changes it.
     """
-    return hashlib.sha256(json.dumps(saved_fields(project)[1], sort_keys=True).encode()).hexdigest()[:10]
+    return hashlib.sha256(
+        json.dumps(saved_fields(project)[1], sort_keys=True).encode()
+    ).hexdigest()[:10]
 
 
 def save_project(project: Project, path: str | Path) -> None:
@@ -583,21 +671,42 @@ def save_project(project: Project, path: str | Path) -> None:
 
 
 _V1_COMPONENT_FIELDS = (
-    "id", "kind", "label", "station_m", "enabled", "mass_kg", "power_w", "generation_w", "capacity_wh",
+    "id",
+    "kind",
+    "label",
+    "station_m",
+    "enabled",
+    "mass_kg",
+    "power_w",
+    "generation_w",
+    "capacity_wh",
 )
-_V2_COMPONENT_FIELDS = (*_V1_COMPONENT_FIELDS, "load_bus", "load_priority", "load_phases", "load_time_band")
+_V2_COMPONENT_FIELDS = (
+    *_V1_COMPONENT_FIELDS,
+    "load_bus",
+    "load_priority",
+    "load_phases",
+    "load_time_band",
+)
 
 
 def legacy_project_data(project: Project) -> dict | None:
     """Return the version 1 project identity if its migrated worksheet defaults still match and it has no notes."""
-    if (project.emergency_target_min != DEFAULT_EMERGENCY_TARGET_MIN or project.imported_neutral_point is not None
-            or any(part.override_note != "" for part in project.components)):
+    if (
+        project.emergency_target_min != DEFAULT_EMERGENCY_TARGET_MIN
+        or project.imported_neutral_point is not None
+        or any(part.override_note != "" for part in project.components)
+    ):
         return None
     parts = []
     for part in project.components:
         bus, priority = _default_load_assignment(part.kind)
-        if (part.load_bus != bus or part.load_priority != priority or part.load_phases != LOAD_PHASES
-                or part.load_time_band != "continuous"):
+        if (
+            part.load_bus != bus
+            or part.load_priority != priority
+            or part.load_phases != LOAD_PHASES
+            or part.load_time_band != "continuous"
+        ):
             return None
         parts.append({key: getattr(part, key) for key in _V1_COMPONENT_FIELDS})
     return {"name": project.name, "components": parts, "scenario": asdict(project.scenario)}
@@ -611,10 +720,16 @@ def _load_component(data: dict, version: int, index: int) -> Component:
     available = {1: set(_V1_COMPONENT_FIELDS), 2: set(_V2_COMPONENT_FIELDS)}.get(version, known)
     if unknown := data.keys() - available:
         key = min(unknown, key=str)
-        problem = (f"Field {key!r} is not available in schema {version}." if key in known
-                   else f"Unknown field {key!r}.")
+        problem = (
+            f"Field {key!r} is not available in schema {version}."
+            if key in known
+            else f"Unknown field {key!r}."
+        )
         raise ValueError(f"{name}: {problem}")
-    if missing := {item.name for item in fields(Component) if item.default is MISSING} - data.keys():
+    if (
+        missing := {item.name for item in fields(Component) if item.default is MISSING}
+        - data.keys()
+    ):
         raise ValueError(f"{name}: Missing field {min(missing)!r}.")
     values = data.copy()
     if isinstance(values.get("load_phases"), list):
@@ -640,24 +755,42 @@ def load_project(path: str | Path) -> Project:
 
 def project_from_data(data) -> Project:
     """Build a validated project from project-file content, migrating schema 1. The data is not modified."""
-    if isinstance(data, dict) and data.get("type") == "aerostudio.survey":  # scenarios are .json too (SHELL-21)
-        raise ValueError("This file is a survey scenario, not an aircraft project. "
-                         "Open it in the Survey flight workspace with Scenario → Open survey scenario…")
+    if (
+        isinstance(data, dict) and data.get("type") == "aerostudio.survey"
+    ):  # scenarios are .json too (SHELL-21)
+        raise ValueError(
+            "This file is a survey scenario, not an aircraft project. "
+            "Open it in the Survey flight workspace with Scenario → Open survey scenario…"
+        )
     if not isinstance(data, dict) or type(data.get("schema_version")) is not int:
         raise ValueError("Unsupported project file version.")
     version = data["schema_version"]
     if version > SCHEMA_VERSION:
-        raise ValueError(f"This project file has schema version {version}, newer than this Studio reads "
-                         f"(1 to {SCHEMA_VERSION}). Open it in a newer version of Studio.")
+        raise ValueError(
+            f"This project file has schema version {version}, newer than this Studio reads "
+            f"(1 to {SCHEMA_VERSION}). Open it in a newer version of Studio."
+        )
     if version < 1:
-        raise ValueError(f"This project file has schema version {version}, older than this Studio reads "
-                         f"(1 to {SCHEMA_VERSION}).")
+        raise ValueError(
+            f"This project file has schema version {version}, older than this Studio reads "
+            f"(1 to {SCHEMA_VERSION})."
+        )
     required = {"schema_version", "name", "components", "scenario"}
-    optional = {"emergency_target_min": 2, "imported_neutral_point": 4}  # field: the first schema with it
-    if unknown := data.keys() - required - {key for key, first in optional.items() if version >= first}:
+    optional = {
+        "emergency_target_min": 2,
+        "imported_neutral_point": 4,
+    }  # field: the first schema with it
+    if (
+        unknown := data.keys()
+        - required
+        - {key for key, first in optional.items() if version >= first}
+    ):
         key = min(unknown, key=str)
-        raise ValueError(f"Project field {key!r} is not available in schema {version}." if key in optional
-                         else f"Unknown project field {key!r}.")
+        raise ValueError(
+            f"Project field {key!r} is not available in schema {version}."
+            if key in optional
+            else f"Unknown project field {key!r}."
+        )
     if not required <= data.keys():
         raise ValueError("Project must specify a name, components, and a scenario.")
     if not isinstance(data["components"], list) or len(data["components"]) > 500:
@@ -666,9 +799,15 @@ def project_from_data(data) -> Project:
         raise ValueError("The scenario must be an object.")
     if unknown := data["scenario"].keys() - {item.name for item in fields(Scenario)}:
         raise ValueError(f"Unknown scenario field {min(unknown, key=str)!r}.")
-    parts = [_load_component(part, version, index) for index, part in enumerate(data["components"], 1)]
-    project = Project(data["name"], parts, Scenario(**data["scenario"]),
-                      emergency_target_min=data.get("emergency_target_min", DEFAULT_EMERGENCY_TARGET_MIN),
-                      imported_neutral_point=copy.deepcopy(data.get("imported_neutral_point")))
+    parts = [
+        _load_component(part, version, index) for index, part in enumerate(data["components"], 1)
+    ]
+    project = Project(
+        data["name"],
+        parts,
+        Scenario(**data["scenario"]),
+        emergency_target_min=data.get("emergency_target_min", DEFAULT_EMERGENCY_TARGET_MIN),
+        imported_neutral_point=copy.deepcopy(data.get("imported_neutral_point")),
+    )
     validate(project)
     return project

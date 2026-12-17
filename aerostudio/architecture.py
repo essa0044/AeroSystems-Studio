@@ -3,8 +3,14 @@
 from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QPushButton, QScrollArea,
-    QSizePolicy, QVBoxLayout, QWidget,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
 )
 
 from . import model
@@ -31,7 +37,11 @@ class _Node(QPushButton):
         self.title = part.label
         self.detail = _rating(part)
         self.setAccessibleName(f"Edit {part.label}, {self.detail}")
-        self.setToolTip(plain_tooltip(f"{part.label}\n{self.detail}\nOpen in {WORKSPACES_BY_KEY[DEFAULT_WORKSPACE].label}"))
+        self.setToolTip(
+            plain_tooltip(
+                f"{part.label}\n{self.detail}\nOpen in {WORKSPACES_BY_KEY[DEFAULT_WORKSPACE].label}"
+            )
+        )
         self.setCursor(Qt.PointingHandCursor)
         self.setMinimumHeight(53)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
@@ -44,7 +54,12 @@ class _Node(QPushButton):
 
     def _refresh(self, width):
         def shorten(line):
-            return self.fontMetrics().elidedText(line, Qt.ElideRight, max(10, width - 32)).replace("&", "&&")
+            return (
+                self.fontMetrics()
+                .elidedText(line, Qt.ElideRight, max(10, width - 32))
+                .replace("&", "&&")
+            )
+
         self.setText(shorten(self.title) + "\n" + shorten(self.detail))
 
     def resizeEvent(self, event):
@@ -93,13 +108,17 @@ class ArchitecturePanel(QWidget):
         self.signature = None
 
     def bind(self, project: model.Project):
-        signature = tuple((c.id, c.kind, c.label, c.enabled, c.power_w, c.generation_w, c.capacity_wh)
-                          for c in project.components)
+        signature = tuple(
+            (c.id, c.kind, c.label, c.enabled, c.power_w, c.generation_w, c.capacity_wh)
+            for c in project.components
+        )
         if self.signature == signature:
             return
         self.signature = signature
         budget = model.analyze(project)
-        margin_w = round(budget.margin_w) or 0  # a margin that rounds to zero shows no sign and no warning (SC-06)
+        margin_w = (
+            round(budget.margin_w) or 0
+        )  # a margin that rounds to zero shows no sign and no warning (SC-06)
         body = QWidget()
         layout = QVBoxLayout(body)
         layout.setContentsMargins(0, 0, 4, 0)
@@ -164,7 +183,9 @@ class ArchitecturePanel(QWidget):
             disconnected, detached = card()
             layout.addWidget(disconnected)
             detached.addWidget(label(f"Disconnected equipment ({len(offline)})", "section"))
-            detached.addWidget(label("These installations contribute mass and draw no bus power.", "muted"))
+            detached.addWidget(
+                label("These installations contribute mass and draw no bus power.", "muted")
+            )
             grid = QGridLayout()
             grid.setColumnStretch(0, 1)
             grid.setColumnStretch(1, 1)

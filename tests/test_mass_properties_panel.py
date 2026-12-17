@@ -24,15 +24,26 @@ class MassPropertiesPanelTests(unittest.TestCase):
         self.editor.bind(self.project)
 
     def readouts(self):
-        return (self.editor.metrics[0].text(), self.editor.metrics[1].text(),
-                self.editor.cg_margin.text(), self.editor.pitch_inertia.text())
+        return (
+            self.editor.metrics[0].text(),
+            self.editor.metrics[1].text(),
+            self.editor.cg_margin.text(),
+            self.editor.pitch_inertia.text(),
+        )
 
     def test_installed_mass_properties_follow_live_inspector_changes(self):
         self.assertIn("Forward limit 2.85 m", self.editor.cg_limits.text())
         self.assertIn("Aft limit 3.45 m", self.editor.cg_limits.text())
         empty = self.readouts()
-        self.assertEqual(empty, ("690.0 kg", "3.150 m", "CG margin +0.300 m · inside limits",
-                                 "Pitch inertia 1,552.5 kg·m²"))
+        self.assertEqual(
+            empty,
+            (
+                "690.0 kg",
+                "3.150 m",
+                "CG margin +0.300 m · inside limits",
+                "Pitch inertia 1,552.5 kg·m²",
+            ),
+        )
 
         self.editor.install_component("sensor")
         self.assertNotEqual(self.readouts(), empty)

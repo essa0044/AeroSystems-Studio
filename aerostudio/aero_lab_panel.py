@@ -9,9 +9,24 @@ from math import degrees, pi
 from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-    QFileDialog, QFrame, QGridLayout, QHeaderView, QHBoxLayout, QLabel, QPushButton,
-    QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHeaderView,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
 from . import __version__, aero_lab as aero, charts, polar_import
@@ -21,13 +36,20 @@ from .flight_power_panel import FlightPowerCard
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 from .theme import caption as caption_for  # the field loop below names its captions "caption"
 
-STEEP_FILL = QColor(*CHART_SHADE)      # translucent coral over angles that cannot be interpolated
-ROOT_LIMIT_COLOR = QColor(CHART_LIMIT)  # dashed line at the highest wing CL with the root inside the data
-IMPORTED_COLOR = "#6a4fb0"  # violet dashed line: an imported XFOIL or XFLR5 polar, computed, not measured
+STEEP_FILL = QColor(*CHART_SHADE)  # translucent coral over angles that cannot be interpolated
+ROOT_LIMIT_COLOR = QColor(
+    CHART_LIMIT
+)  # dashed line at the highest wing CL with the root inside the data
+IMPORTED_COLOR = (
+    "#6a4fb0"  # violet dashed line: an imported XFOIL or XFLR5 polar, computed, not measured
+)
 Y_TITLES = {"cl": "Lift coefficient, cl", "cd": "Profile drag coefficient, cd"}  # dimensionless
 OUTSIDE_MESSAGE = "Choose a condition inside the measured envelope."
 NO_DATA_MESSAGE = "The wind-tunnel data could not be loaded."
-HOLDOUT_RE, HOLDOUT_ALPHA_DEG = 199604, 4.15  # the bundled run left out of the inspector's hold-out check
+HOLDOUT_RE, HOLDOUT_ALPHA_DEG = (
+    199604,
+    4.15,
+)  # the bundled run left out of the inspector's hold-out check
 SA7035_HOLDOUT_RE, SA7035_HOLDOUT_ALPHA_DEG = 150_142, 3.81
 
 
@@ -52,7 +74,9 @@ class PolarPlot(QWidget):
         self.result = None
         self.outside = None  # an aero.OutsideData whose measured polar stays in view (review finding ENG-AERO-6)
         self.empty_message = OUTSIDE_MESSAGE  # shown while there is nothing to draw
-        self.imported = None  # a polar_import.ImportedPolar drawn over the measured polar (roadmap 4.3)
+        self.imported = (
+            None  # a polar_import.ImportedPolar drawn over the measured polar (roadmap 4.3)
+        )
         self.field = "cl"
         self.setMinimumSize(250, 195)
         self.setAccessibleName("Wind-tunnel coefficient versus effective angle")
@@ -85,7 +109,10 @@ class PolarPlot(QWidget):
             room = 0.04 * (max(hi, alpha) - min(lo, alpha))
             lo, hi = min(lo, alpha - room), max(hi, alpha + room)
         if self.imported is not None:
-            lo, hi = min(lo, self.imported.alpha_range_deg[0]), max(hi, self.imported.alpha_range_deg[1])
+            lo, hi = (
+                min(lo, self.imported.alpha_range_deg[0]),
+                max(hi, self.imported.alpha_range_deg[1]),
+            )
         return lo, hi
 
     def axes(self):
@@ -98,7 +125,9 @@ class PolarPlot(QWidget):
         if shown is None:
             return charts.Axis(0.0, 1.0, x_title), charts.Axis(0.0, 1.0, y_title)
         imported = self.imported.points if self.imported is not None else ()
-        values = [getattr(point, self.field) for point in (*shown.curve, *self.measured(), *imported)]
+        values = [
+            getattr(point, self.field) for point in (*shown.curve, *self.measured(), *imported)
+        ]
         lo, hi = charts.padded(min(0, min(values)), max(values), 0.07, minimum=0.001)
         if self.field == "cd":
             lo = 0.0
@@ -111,17 +140,25 @@ class PolarPlot(QWidget):
             return ""
         if o.polar is not None and o.reynolds_outside:
             low, high = o.reynolds_range
-            return (f"Re {o.reynolds:,.0f} is outside the imported polar's Re {o.polar.reynolds:,.0f} ± "
-                    f"{aero.POLAR_REYNOLDS_TOLERANCE:.0%}, {low:,.0f} to {high:,.0f}. The polar is shown, not used.")
+            return (
+                f"Re {o.reynolds:,.0f} is outside the imported polar's Re {o.polar.reynolds:,.0f} ± "
+                f"{aero.POLAR_REYNOLDS_TOLERANCE:.0%}, {low:,.0f} to {high:,.0f}. The polar is shown, not used."
+            )
         if o.polar is not None:
-            return (f"Requested {o.alpha_deg:.2f}° is outside the imported polar's angles: "
-                    f"{o.curve[0].alpha_deg:g}° to {o.curve[-1].alpha_deg:g}°.")
+            return (
+                f"Requested {o.alpha_deg:.2f}° is outside the imported polar's angles: "
+                f"{o.curve[0].alpha_deg:g}° to {o.curve[-1].alpha_deg:g}°."
+            )
         if o.reynolds_outside:
             low, high = o.reynolds_range
-            return (f"Re {o.reynolds:,.0f} is outside the measured runs, Re {low:,} to {high:,}. "
-                    f"The nearest run, Re {o.bracket[0].reynolds:,}, is shown.")
-        return (f"Requested {o.alpha_deg:.2f}° is outside the measured angles at Re {o.reynolds:,.0f}: "
-                f"{o.curve[0].alpha_deg:g}° to {o.curve[-1].alpha_deg:g}°.")
+            return (
+                f"Re {o.reynolds:,.0f} is outside the measured runs, Re {low:,} to {high:,}. "
+                f"The nearest run, Re {o.bracket[0].reynolds:,}, is shown."
+            )
+        return (
+            f"Requested {o.alpha_deg:.2f}° is outside the measured angles at Re {o.reynolds:,.0f}: "
+            f"{o.curve[0].alpha_deg:g}° to {o.curve[-1].alpha_deg:g}°."
+        )
 
     def note_rows(self, metrics):
         """Rows of text the note takes above the plot at this width: none, or one to three."""
@@ -134,15 +171,23 @@ class PolarPlot(QWidget):
 
     def area(self):
         metrics = charts.metrics(self)
-        return charts.plot_rect(QRectF(self.rect()), metrics, self.axes()[1], self.note_rows(metrics))
+        return charts.plot_rect(
+            QRectF(self.rect()), metrics, self.axes()[1], self.note_rows(metrics)
+        )
 
     def mousePressEvent(self, event):
         shown = self.shown()
-        if shown is not None and event.button() == Qt.LeftButton and self.area().contains(event.position()):
+        if (
+            shown is not None
+            and event.button() == Qt.LeftButton
+            and self.area().contains(event.position())
+        ):
             area, (lo, hi) = self.area(), self.angle_range()
             angle = lo + (hi - lo) * (event.position().x() - area.left()) / area.width()
             # A click beyond the measured angles picks the nearest of them.
-            self.picked_angle.emit(min(max(angle, shown.curve[0].alpha_deg), shown.curve[-1].alpha_deg))
+            self.picked_angle.emit(
+                min(max(angle, shown.curve[0].alpha_deg), shown.curve[-1].alpha_deg)
+            )
         super().mousePressEvent(event)
 
     def paintEvent(self, event):
@@ -156,8 +201,10 @@ class PolarPlot(QWidget):
             frame = charts.fit(QRectF(self.rect()), self.area(), *self.axes())
             bounds = frame.rect
             charts.draw_axes(p, frame, metrics)
+
             def project(point):
                 return frame.point(point.alpha_deg, getattr(point, self.field))
+
             lo, hi = frame.x.lo, frame.x.hi
             first, last = r.curve[0].alpha_deg, r.curve[-1].alpha_deg
             for run, color in zip(dict.fromkeys(r.bracket), (CHART_AMBER, CHART_GREY)):
@@ -165,8 +212,11 @@ class PolarPlot(QWidget):
                 p.setBrush(Qt.NoBrush)
                 for point in run.points:
                     if first <= point.alpha_deg <= last:
-                        p.drawEllipse(project(point),3.0,3.0)
-            for start, end in r.steep_ranges:  # unreliable interpolation (review finding ENG-AERO-3)
+                        p.drawEllipse(project(point), 3.0, 3.0)
+            for (
+                start,
+                end,
+            ) in r.steep_ranges:  # unreliable interpolation (review finding ENG-AERO-3)
                 left, right = frame.px(start), frame.px(end)
                 p.fillRect(QRectF(left, bounds.top(), right - left, bounds.height()), STEEP_FILL)
             if self.result is not None and self.field == "cl":
@@ -178,7 +228,9 @@ class PolarPlot(QWidget):
                 path.lineTo(project(point))
             # a measured run, not a polar at this Re
             nearest_run = self.result is None and r.reynolds_outside and r.polar is None
-            p.setPen(QPen(QColor(CHART_AMBER), 1.4) if nearest_run else QPen(QColor(CHART_TEAL), 2.4))
+            p.setPen(
+                QPen(QColor(CHART_AMBER), 1.4) if nearest_run else QPen(QColor(CHART_TEAL), 2.4)
+            )
             p.drawPath(path)
             if self.imported is not None:  # a computed polar, in its own style (roadmap 4.3)
                 overlay = QPainterPath(project(self.imported.points[0]))
@@ -190,8 +242,8 @@ class PolarPlot(QWidget):
             if self.result is not None:
                 loc = project(r.operating_point)
                 p.setBrush(Qt.white)  # the legend's "White point"
-                p.setPen(QPen(QColor(CHART.title),2))
-                p.drawEllipse(loc,5,5)
+                p.setPen(QPen(QColor(CHART.title), 2))
+                p.drawEllipse(loc, 5, 5)
                 return
             # The requested point is outside the data: mark its angle, evaluate nothing, and say why.
             if r.alpha_deg is not None:
@@ -201,8 +253,11 @@ class PolarPlot(QWidget):
             rows = self.note_rows(metrics)
             top, bottom = (charts.text_row(QRectF(self.rect()), metrics, row) for row in (1, rows))
             p.setPen(QColor(CHART.title))
-            p.drawText(QRectF(top.left(), top.top(), top.width(), bottom.bottom() - top.top()),
-                       Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, self.note())
+            p.drawText(
+                QRectF(top.left(), top.top(), top.width(), bottom.bottom() - top.top()),
+                Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap,
+                self.note(),
+            )
         finally:
             p.end()
 
@@ -210,11 +265,11 @@ class PolarPlot(QWidget):
 FIELDS = [
     ("altitude_m", "Geopotential altitude", 0, 11000, 0, 250, " m"),
     ("speed_m_s", "True airspeed", 1, 120, 2, 1, " m/s"),
-    ("effective_alpha_deg", "Effective section angle", -10, 18, 2, .25, " °"),
-    ("chord_m", "Wing chord", .02, 2, 3, .01, " m"),
-    ("area_m2", "Wing planform area", .01, 20, 3, .05, " m²"),
-    ("mass_kg", "Supported mass", .01, 100, 2, .25, " kg"),
-    ("span_efficiency", "Span efficiency", .50, 1, 2, .01, ""),
+    ("effective_alpha_deg", "Effective section angle", -10, 18, 2, 0.25, " °"),
+    ("chord_m", "Wing chord", 0.02, 2, 3, 0.01, " m"),
+    ("area_m2", "Wing planform area", 0.01, 20, 3, 0.05, " m²"),
+    ("mass_kg", "Supported mass", 0.01, 100, 2, 0.25, " kg"),
+    ("span_efficiency", "Span efficiency", 0.50, 1, 2, 0.01, ""),
 ]
 
 
@@ -225,7 +280,7 @@ class AeroLabPanel(QWidget):
         self.inputs = {}
         self.defaults = aero.WingCase()
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0,0,0,0)
+        outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -233,7 +288,7 @@ class AeroLabPanel(QWidget):
         body = QWidget()
         scroll.setWidget(body)
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(0,0,5,0)
+        layout.setContentsMargins(0, 0, 5, 0)
         layout.setSpacing(9)
         controls, section = card()
         layout.addWidget(controls)
@@ -247,26 +302,29 @@ class AeroLabPanel(QWidget):
         reset = QPushButton("Reset")
         reset.clicked.connect(self.reset)
         top.addWidget(reset)
-        self.credit = label("Wind-tunnel measurements produced by the UIUC Low-Speed Airfoil Test Program · Volume 3 · Clean E387 (C)", "muted")
+        self.credit = label(
+            "Wind-tunnel measurements produced by the UIUC Low-Speed Airfoil Test Program · Volume 3 · Clean E387 (C)",
+            "muted",
+        )
         self.credit.setWordWrap(True)
         section.addWidget(self.credit)
         grid = QGridLayout()
         section.addLayout(grid)
-        for i,(name,caption,lo,hi,precision,step,unit) in enumerate(FIELDS):
+        for i, (name, caption, lo, hi, precision, step, unit) in enumerate(FIELDS):
             spin = QDoubleSpinBox()
             spin.setDecimals(precision)
-            spin.setRange(lo,hi)
+            spin.setRange(lo, hi)
             spin.setSingleStep(step)
             spin.setSuffix(unit)
-            spin.setValue(getattr(self.defaults,name))
+            spin.setValue(getattr(self.defaults, name))
             spin.setKeyboardTracking(False)
             spin.setAccessibleName(caption)
             self.inputs[name] = spin
-            col,row = i % 4, (i // 4)*2
-            grid.addWidget(label(caption,"muted"),row,col)
-            grid.addWidget(spin,row+1,col)
+            col, row = i % 4, (i // 4) * 2
+            grid.addWidget(label(caption, "muted"), row, col)
+            grid.addWidget(spin, row + 1, col)
         plots, chart = card()
-        layout.addWidget(plots,1)
+        layout.addWidget(plots, 1)
         toolbar = QHBoxLayout()
         chart.addLayout(toolbar)
         self.polar_title = label("Measured section polar", "section")
@@ -281,15 +339,19 @@ class AeroLabPanel(QWidget):
         self.export = QPushButton("Export polar CSV…")
         self.export.clicked.connect(self.export_curve)
         toolbar.addWidget(self.export)
-        actions = QHBoxLayout()  # the toolbar's second row, so the polar buttons do not widen the page
+        actions = (
+            QHBoxLayout()
+        )  # the toolbar's second row, so the polar buttons do not widen the page
         chart.addLayout(actions)
         # The section data of the study and the endurance card, shown while a polar is imported (roadmap 4.1, 4.3).
         self.section = QComboBox()
         self.section.addItems([aero.TUNNEL_SECTION, aero.IMPORTED_SECTION])
         self.section.setAccessibleName("Section data")
-        self.section.setToolTip("The section polar the wing study and the endurance chain use. An imported polar is "
-                                f"computed, not measured, and is used within ±{aero.POLAR_REYNOLDS_TOLERANCE:.0%} of "
-                                "its Reynolds number.")
+        self.section.setToolTip(
+            "The section polar the wing study and the endurance chain use. An imported polar is "
+            f"computed, not measured, and is used within ±{aero.POLAR_REYNOLDS_TOLERANCE:.0%} of "
+            "its Reynolds number."
+        )
         self.section.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.section.setMinimumContentsLength(12)  # the choice must not widen the page
         self.section_caption = caption_for("Section data", self.section)
@@ -298,8 +360,10 @@ class AeroLabPanel(QWidget):
             actions.addWidget(widget)
         actions.addStretch(1)
         self.import_polar = QPushButton("Import polar…")  # roadmap 4.3; docs/polar-imports.md
-        self.import_polar.setToolTip("Overlay an XFOIL, XFLR5, flow5 7.59 or Studio NeuralFoil bridge polar, computed, "
-                                     "on the measured polar and compare them.")
+        self.import_polar.setToolTip(
+            "Overlay an XFOIL, XFLR5, flow5 7.59 or Studio NeuralFoil bridge polar, computed, "
+            "on the measured polar and compare them."
+        )
         self.import_polar.clicked.connect(self.import_computed_polar)
         actions.addWidget(self.import_polar)
         self.clear_polar = QPushButton("Clear polar")
@@ -307,7 +371,7 @@ class AeroLabPanel(QWidget):
         self.clear_polar.clicked.connect(self.clear_computed_polar)
         actions.addWidget(self.clear_polar)
         self.plot = PolarPlot()
-        chart.addWidget(self.plot,1)
+        chart.addWidget(self.plot, 1)
         self.plot.picked_angle.connect(self.pick_angle)
         self.legend = label("", "muted")
         self.legend.setWordWrap(True)
@@ -322,13 +386,17 @@ class AeroLabPanel(QWidget):
         self.metrics = []
         readings = QGridLayout()
         chart.addLayout(readings)
-        for i,title in enumerate(("Wing lift", "Wing drag", "Lift minus weight","Wing lift / drag","Speed margin")):
-            readings.addWidget(label(title,"muted"),0,i)
-            reading = label("—","metric")
+        for i, title in enumerate(
+            ("Wing lift", "Wing drag", "Lift minus weight", "Wing lift / drag", "Speed margin")
+        ):
+            readings.addWidget(label(title, "muted"), 0, i)
+            reading = label("—", "metric")
             self.metrics.append(reading)
-            readings.addWidget(reading,1,i)
-        self.metrics[-1].setToolTip("Speed over the lowest level-lift speed for this mass at which the root "
-                                    "section stays inside the lift data. Below 1, level flight is not supported.")
+            readings.addWidget(reading, 1, i)
+        self.metrics[-1].setToolTip(
+            "Speed over the lowest level-lift speed for this mass at which the root "
+            "section stays inside the lift data. Below 1, level flight is not supported."
+        )
         self.condition = label()
         self.condition.setTextFormat(Qt.PlainText)  # it can quote a line of a damaged data file
         self.condition.setWordWrap(True)
@@ -341,11 +409,17 @@ class AeroLabPanel(QWidget):
         self.notes.setVisible(False)
         self.inspector.toggled.connect(self.notes.setVisible)
         chart.addWidget(self.notes)
-        self.endurance = EnduranceCard(self.case())  # roadmap 4.1; it follows the wing inputs in update_case()
+        self.endurance = EnduranceCard(
+            self.case()
+        )  # roadmap 4.1; it follows the wing inputs in update_case()
         layout.addWidget(self.endurance)
-        self.flight_power = FlightPowerCard(self.endurance)  # roadmap 6.1; it follows the chain's inputs
+        self.flight_power = FlightPowerCard(
+            self.endurance
+        )  # roadmap 6.1; it follows the chain's inputs
         layout.addWidget(self.flight_power)
-        self.design_sweep = DesignSweepCard(self.endurance)  # roadmap 6.4; it varies the chain's inputs
+        self.design_sweep = DesignSweepCard(
+            self.endurance
+        )  # roadmap 6.4; it varies the chain's inputs
         layout.addWidget(self.design_sweep)
         for spin in self.inputs.values():
             spin.valueChanged.connect(self.update_case)
@@ -361,9 +435,9 @@ class AeroLabPanel(QWidget):
             self.mode.setCurrentIndex(0)
         with QSignalBlocker(self.section):  # the measured study: the tunnel data
             self.section.setCurrentIndex(0)
-        for name,spin in self.inputs.items():
+        for name, spin in self.inputs.items():
             with QSignalBlocker(spin):
-                spin.setValue(getattr(self.defaults,name))
+                spin.setValue(getattr(self.defaults, name))
         self.update_case()
 
     def section_polar(self):
@@ -371,8 +445,10 @@ class AeroLabPanel(QWidget):
         return self.plot.imported if self.section.currentIndex() == 1 else None
 
     def case(self):
-        return aero.WingCase(**{name:spin.value() for name,spin in self.inputs.items()},
-                             balance_lift=self.mode.currentIndex()==1)
+        return aero.WingCase(
+            **{name: spin.value() for name, spin in self.inputs.items()},
+            balance_lift=self.mode.currentIndex() == 1,
+        )
 
     def pick_angle(self, angle):
         self.mode.setCurrentIndex(0)
@@ -405,9 +481,11 @@ class AeroLabPanel(QWidget):
         combo.setAccessibleName("Tunnel Reynolds number")
         layout.addWidget(caption_for("&Run", combo))
         layout.addWidget(combo)
-        table = QTableWidget(0,3)
+        table = QTableWidget(0, 3)
         table.setAccessibleName("Measured airfoil coefficients")
-        table.setHorizontalHeaderLabels(["Section angle (°)", "Lift coefficient", "Mean drag coefficient"])
+        table.setHorizontalHeaderLabels(
+            ["Section angle (°)", "Lift coefficient", "Mean drag coefficient"]
+        )
         table.verticalHeader().hide()
         table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
@@ -420,9 +498,12 @@ class AeroLabPanel(QWidget):
                 return
             points = runs[index].points
             table.setRowCount(len(points))
-            for i,point in enumerate(points):
-                for j,v in enumerate((f"{point.alpha_deg:.2f}",f"{point.cl:.3f}",f"{point.cd:.4f}")):
-                    table.setItem(i,j,QTableWidgetItem(v))
+            for i, point in enumerate(points):
+                for j, v in enumerate(
+                    (f"{point.alpha_deg:.2f}", f"{point.cl:.3f}", f"{point.cd:.4f}")
+                ):
+                    table.setItem(i, j, QTableWidgetItem(v))
+
         def select_airfoil(index):
             nonlocal runs
             if index == 0:
@@ -435,7 +516,9 @@ class AeroLabPanel(QWidget):
                 reynolds, alpha = SA7035_HOLDOUT_RE, SA7035_HOLDOUT_ALPHA_DEG
                 url = "https://m-selig.ae.illinois.edu/pd/pub/lsat/vol3/SA7035.DRG"
                 initial_re = reynolds
-            credit.setText(f"UIUC Low-Speed Airfoil Test Program · Volume 3 · Model built by {builder}")
+            credit.setText(
+                f"UIUC Low-Speed Airfoil Test Program · Volume 3 · Model built by {builder}"
+            )
             source.setText(
                 f'<a href="{url}">{path.name} source</a> · '
                 f'<a href="{aero.DATA_URL}">UIUC distribution terms</a>'
@@ -500,8 +583,9 @@ class AeroLabPanel(QWidget):
 
         The study and the endurance card keep the tunnel data until Section data, shown from now on, chooses the polar.
         """
-        filename, _ = QFileDialog.getOpenFileName(self, "Import polar", "",
-                                                  "Polar files (*.txt *.dat *.pol *.json);;All files (*)")
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Import polar", "", "Polar files (*.txt *.dat *.pol *.json);;All files (*)"
+        )
         if not filename:
             return
         try:
@@ -522,7 +606,9 @@ class AeroLabPanel(QWidget):
         self.clear_polar.setEnabled(True)
         for widget in (self.section_caption, self.section):
             widget.setVisible(True)
-        if self.section_polar() is not None:  # the study already uses an imported polar: solve with the new one
+        if (
+            self.section_polar() is not None
+        ):  # the study already uses an imported polar: solve with the new one
             self.update_case()
             return
         self.set_legend(self.legend_base)
@@ -547,93 +633,144 @@ class AeroLabPanel(QWidget):
 
     def outside_legend(self, outside):
         """What the polar shows beside a requested point outside the data (review finding ENG-AERO-6)."""
-        marker = "" if outside.alpha_deg is None else f" · Dashed line at the requested {outside.alpha_deg:.2f}°"
+        marker = (
+            ""
+            if outside.alpha_deg is None
+            else f" · Dashed line at the requested {outside.alpha_deg:.2f}°"
+        )
         if marker and not outside.reynolds_outside:
             marker += ", outside the measured angles, so nothing is evaluated there"
-        shaded = (" Shaded angles: lift or drag changes too fast between measured angles to interpolate."
-                  if outside.steep_ranges else "")
+        shaded = (
+            " Shaded angles: lift or drag changes too fast between measured angles to interpolate."
+            if outside.steep_ranges
+            else ""
+        )
         if outside.polar is not None:
             polar = outside.polar
-            return (f"Teal line: the imported polar, {polar.tool} {polar.tool_version} at Re {polar.reynolds:,.0f}, "
-                    f"computed, not measured{marker}.{shaded}")
+            return (
+                f"Teal line: the imported polar, {polar.tool} {polar.tool_version} at Re {polar.reynolds:,.0f}, "
+                f"computed, not measured{marker}.{shaded}"
+            )
         if outside.reynolds_outside:
-            return (f"Amber line and circles: the nearest measured run, Re {outside.bracket[0].reynolds:,}{marker}. "
-                    f"No polar is interpolated outside the runs.{shaded}")
+            return (
+                f"Amber line and circles: the nearest measured run, Re {outside.bracket[0].reynolds:,}{marker}. "
+                f"No polar is interpolated outside the runs.{shaded}"
+            )
         a, b = outside.bracket
-        measurement = (f"Measured run {a.reynolds:,} (amber circles)." if a == b else
-                       f"Measured runs {a.reynolds:,} (amber circles) and {b.reynolds:,} (gray circles).")
+        measurement = (
+            f"Measured run {a.reynolds:,} (amber circles)."
+            if a == b
+            else f"Measured runs {a.reynolds:,} (amber circles) and {b.reynolds:,} (gray circles)."
+        )
         return f"Teal line at Re {outside.reynolds:,.0f}{marker} · {measurement}{shaded}"
 
     def update_case(self, *_):
         case, polar = self.case(), self.section_polar()
         self.endurance.set_wing(case, polar)
-        self.polar_title.setText("Measured section polar" if polar is None else "Imported section polar (computed)")
+        self.polar_title.setText(
+            "Measured section polar" if polar is None else "Imported section polar (computed)"
+        )
         self.inputs["effective_alpha_deg"].setEnabled(not case.balance_lift)
-        self.plot.field = "cl" if self.channel.currentIndex()==0 else "cd"
-        refs = (f'<a href="{aero.DATA_URL}">UIUC source data and distribution terms</a> · '
-                f'<a href="{aero.ATMOS_URL}">1976 U.S. Standard Atmosphere</a> · '
-                '<a href="https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/">NASA induced drag</a>')
+        self.plot.field = "cl" if self.channel.currentIndex() == 0 else "cd"
+        refs = (
+            f'<a href="{aero.DATA_URL}">UIUC source data and distribution terms</a> · '
+            f'<a href="{aero.ATMOS_URL}">1976 U.S. Standard Atmosphere</a> · '
+            '<a href="https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/">NASA induced drag</a>'
+        )
         try:  # a missing or malformed data file leaves the lab unavailable, not Studio (review finding ENG-AERO-7)
             aero.tunnel_runs()
         except (OSError, ValueError) as exc:
-            self.clear_result(f"The E387 wind-tunnel data could not be loaded, so the wing study cannot run. {exc}",
-                              f"The lab reads the UIUC measurements from {aero.DATA_FILE.name} in Studio's "
-                              "aerostudio/data/uiuc_e387 folder. Restore that file from a Studio release.",
-                              refs, NO_DATA_MESSAGE)
+            self.clear_result(
+                f"The E387 wind-tunnel data could not be loaded, so the wing study cannot run. {exc}",
+                f"The lab reads the UIUC measurements from {aero.DATA_FILE.name} in Studio's "
+                "aerostudio/data/uiuc_e387 folder. Restore that file from a Studio release.",
+                refs,
+                NO_DATA_MESSAGE,
+            )
             self.tunnel_data.setEnabled(False)
             return
         self.tunnel_data.setEnabled(True)
         try:
             r = aero.solve(case, polar)
         except ValueError as exc:
-            coverage = ("E387 test coverage spans Reynolds numbers 59,885–458,992. "
-                        "Reset restores a measured-domain study.")
+            coverage = (
+                "E387 test coverage spans Reynolds numbers 59,885–458,992. "
+                "Reset restores a measured-domain study."
+            )
             if polar is not None:
-                coverage = (f"The imported polar is used from Re {polar.reynolds * (1 - aero.POLAR_REYNOLDS_TOLERANCE):,.0f} "
-                            f"to {polar.reynolds * (1 + aero.POLAR_REYNOLDS_TOLERANCE):,.0f} and inside its angles. "
-                            "Choose the tunnel data under Section data, or Reset, for the measured study.")
+                coverage = (
+                    f"The imported polar is used from Re {polar.reynolds * (1 - aero.POLAR_REYNOLDS_TOLERANCE):,.0f} "
+                    f"to {polar.reynolds * (1 + aero.POLAR_REYNOLDS_TOLERANCE):,.0f} and inside its angles. "
+                    "Choose the tunnel data under Section data, or Reset, for the measured study."
+                )
             outside = exc if isinstance(exc, aero.OutsideData) else None
-            self.clear_result(str(exc), coverage if outside is None else self.outside_legend(outside) + " " + coverage,
-                              "Measurements support interpolation only inside their overlapping angle ranges.<br>"+refs,
-                              outside=outside)
+            self.clear_result(
+                str(exc),
+                coverage if outside is None else self.outside_legend(outside) + " " + coverage,
+                "Measurements support interpolation only inside their overlapping angle ranges.<br>"
+                + refs,
+                outside=outside,
+            )
             return
         self.result = self.plot.result = r
         self.plot.outside = None
         self.plot.update()
         self.export.setEnabled(True)
         if polar is None:
-            a,b = r.bracket
-            measurement = (f"Measured run {a.reynolds:,} (amber circles)." if a == b else
-                           f"Measured runs {a.reynolds:,} (amber circles) and {b.reynolds:,} (gray circles).")
+            a, b = r.bracket
+            measurement = (
+                f"Measured run {a.reynolds:,} (amber circles)."
+                if a == b
+                else f"Measured runs {a.reynolds:,} (amber circles) and {b.reynolds:,} (gray circles)."
+            )
         else:
-            measurement = (f"Teal line: the imported polar, {polar.tool} {polar.tool_version} at Re "
-                           f"{polar.reynolds:,.0f}, computed, not measured; no tunnel data are used.")
-        shaded = (" Shaded angles: lift or drag changes too fast between measured angles to interpolate."
-                  if r.steep_ranges else "")
+            measurement = (
+                f"Teal line: the imported polar, {polar.tool} {polar.tool_version} at Re "
+                f"{polar.reynolds:,.0f}, computed, not measured; no tunnel data are used."
+            )
+        shaded = (
+            " Shaded angles: lift or drag changes too fast between measured angles to interpolate."
+            if r.steep_ranges
+            else ""
+        )
         if self.plot.field == "cl":
             shaded += " Dashed line: the highest wing lift coefficient that keeps the root section inside the data."
-        self.set_legend(f"Teal line at Re {r.reynolds:,.0f} · White point at {r.operating_point.alpha_deg:.2f}° · "
-                        + measurement + shaded)
+        self.set_legend(
+            f"Teal line at Re {r.reynolds:,.0f} · White point at {r.operating_point.alpha_deg:.2f}° · "
+            + measurement
+            + shaded
+        )
         drag = r.profile_drag_n + r.induced_drag_n
-        for metric,value in zip(self.metrics,(f"{r.lift_n:.1f} N",f"{drag:.2f} N",
-                                              f"{r.lift_n-r.weight_n:+.1f} N",f"{r.lift_n/drag:.1f}",
-                                              f"{r.speed_margin:.2f}")):
+        for metric, value in zip(
+            self.metrics,
+            (
+                f"{r.lift_n:.1f} N",
+                f"{drag:.2f} N",
+                f"{r.lift_n - r.weight_n:+.1f} N",
+                f"{r.lift_n / drag:.1f}",
+                f"{r.speed_margin:.2f}",
+            ),
+        ):
             metric.setText(value)
         warning = ""
         if r.steep_range:
             start, end = r.steep_range
-            warning = (f"Unmeasured regime change: {r.operating_point.alpha_deg:.2f}° lies between the measured angles "
-                       f"{start:g}° and {end:g}°, where lift or drag changes too fast to interpolate. At low Reynolds "
-                       "numbers a laminar separation bubble can collapse there, and the real value may depend on "
-                       "whether the angle is rising or falling.\n")
+            warning = (
+                f"Unmeasured regime change: {r.operating_point.alpha_deg:.2f}° lies between the measured angles "
+                f"{start:g}° and {end:g}°, where lift or drag changes too fast to interpolate. At low Reynolds "
+                "numbers a laminar separation bubble can collapse there, and the real value may depend on "
+                "whether the angle is rising or falling.\n"
+            )
         if r.root_beyond_data:
-            warning += (f"Root beyond the data: on this rectangular wing the root section runs "
-                        f"{r.loading.root_cl_ratio:.3f} times the wing CL, at cl {r.root_cl:.3f}, above the highest lift "
-                        f"coefficient in the data at this Reynolds number, {r.cl_max_data:.3f}. The root may be stalled, "
-                        "so the measurements do not support this wing lift.\n")
+            warning += (
+                f"Root beyond the data: on this rectangular wing the root section runs "
+                f"{r.loading.root_cl_ratio:.3f} times the wing CL, at cl {r.root_cl:.3f}, above the highest lift "
+                f"coefficient in the data at this Reynolds number, {r.cl_max_data:.3f}. The root may be stalled, "
+                "so the measurements do not support this wing lift.\n"
+            )
         self.condition.setText(
-            warning +
-            f"Air density {r.atmosphere.density_kg_m3:.4f} kg/m³   ·   Dynamic pressure {r.q_pa:.1f} Pa   ·   "
+            warning
+            + f"Air density {r.atmosphere.density_kg_m3:.4f} kg/m³   ·   Dynamic pressure {r.q_pa:.1f} Pa   ·   "
             f"Mach {r.mach:.3f}   ·   Aspect ratio {r.aspect_ratio:.2f}   ·   Estimated wing incidence to flow {r.geometric_alpha_deg:+.2f}°   ·   "
             f"End-of-data speed for this mass {r.end_of_data_speed_m_s:.2f} m/s"
         )
@@ -680,13 +817,15 @@ class AeroLabPanel(QWidget):
             "Interpolation between tested conditions introduces uncertainty. Where lift rises faster than "
             f"{aero.STEEP_LIFT_SLOPE_PER_DEG:g} per degree, or drag changes by more than half, between measured angles, "
             "the plot shades the range: the flow regime changes there, as when the laminar separation bubble collapses "
-            "at Re 59,885 between 7.11° and 8.29°.<br><br>"+refs
+            "at Re 59,885 between 7.11° and 8.29°.<br><br>" + refs
         )
 
     def export_curve(self):
         if not self.result:
             return
-        filename,_ = QFileDialog.getSaveFileName(self,"Export wing polar","e387-wing-polar.csv","CSV (*.csv)")
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Export wing polar", "e387-wing-polar.csv", "CSV (*.csv)"
+        )
         if not filename:
             return
         r = self.result
@@ -696,32 +835,103 @@ class AeroLabPanel(QWidget):
         conditions = asdict(case)
         # Provenance on every row, each name with its unit; Mach number, aspect ratio and Reynolds numbers are
         # dimensionless (review finding ENG-AERO-8).
-        writer.writerow(["source","section","row_type","reynolds","q_pa",*conditions,"sample_alpha_deg",
-                         "section_cl","section_cd","wing_lift_n","profile_drag_n","induced_drag_n",
-                         "inside_steep_segment","root_section_cl","geometric_alpha_deg","air_density_kg_m3",
-                         "dynamic_viscosity_pa_s","temperature_k","mach_number","aspect_ratio",
-                         "lower_run_reynolds","upper_run_reynolds","studio_version","data_file","data_sha256",
-                         "section_data","section_polar_reynolds"])
+        writer.writerow(
+            [
+                "source",
+                "section",
+                "row_type",
+                "reynolds",
+                "q_pa",
+                *conditions,
+                "sample_alpha_deg",
+                "section_cl",
+                "section_cd",
+                "wing_lift_n",
+                "profile_drag_n",
+                "induced_drag_n",
+                "inside_steep_segment",
+                "root_section_cl",
+                "geometric_alpha_deg",
+                "air_density_kg_m3",
+                "dynamic_viscosity_pa_s",
+                "temperature_k",
+                "mach_number",
+                "aspect_ratio",
+                "lower_run_reynolds",
+                "upper_run_reynolds",
+                "studio_version",
+                "data_file",
+                "data_sha256",
+                "section_data",
+                "section_polar_reynolds",
+            ]
+        )
         atm, polar = r.atmosphere, r.polar
         if polar is None:
-            (lower, upper), source, section = r.bracket, "UIUC Low-Speed Airfoil Test Program, volume 3", "E387 (C)"
-            data = [lower.reynolds, upper.reynolds, __version__, aero.DATA_FILE.name, aero.data_sha256(),
-                    aero.TUNNEL_SECTION, ""]
+            (lower, upper), source, section = (
+                r.bracket,
+                "UIUC Low-Speed Airfoil Test Program, volume 3",
+                "E387 (C)",
+            )
+            data = [
+                lower.reynolds,
+                upper.reynolds,
+                __version__,
+                aero.DATA_FILE.name,
+                aero.data_sha256(),
+                aero.TUNNEL_SECTION,
+                "",
+            ]
         else:  # an imported polar: computed, at one Reynolds number, with no tunnel runs behind it
             source, section = f"{polar.tool} {polar.tool_version}, computed", polar.airfoil
-            data = ["", "", __version__, polar.source_name, polar.sha256, aero.IMPORTED_SECTION, polar.reynolds]
-        provenance = [atm.density_kg_m3, atm.viscosity_pa_s, atm.temperature_k, r.mach, r.aspect_ratio, *data]
-        rows = [("operating_point",r.operating_point), *(("polar_knot",p) for p in r.curve)]
-        for row_type,p in rows:
-            qs = r.q_pa*case.area_m2
-            writer.writerow([source,section,row_type,r.reynolds,r.q_pa,
-                             *conditions.values(),p.alpha_deg,p.cl,p.cd,qs*p.cl,qs*p.cd,
-                             qs*p.cl**2/(pi*case.span_efficiency*r.aspect_ratio),
-                             any(lo < p.alpha_deg < hi for lo, hi in r.steep_ranges),
-                             r.loading.root_cl_ratio*p.cl,
-                             p.alpha_deg + degrees(p.cl/(pi*r.aspect_ratio*case.span_efficiency)),  # as solve() does
-                             *provenance])
+            data = [
+                "",
+                "",
+                __version__,
+                polar.source_name,
+                polar.sha256,
+                aero.IMPORTED_SECTION,
+                polar.reynolds,
+            ]
+        provenance = [
+            atm.density_kg_m3,
+            atm.viscosity_pa_s,
+            atm.temperature_k,
+            r.mach,
+            r.aspect_ratio,
+            *data,
+        ]
+        rows = [("operating_point", r.operating_point), *(("polar_knot", p) for p in r.curve)]
+        for row_type, p in rows:
+            qs = r.q_pa * case.area_m2
+            writer.writerow(
+                [
+                    source,
+                    section,
+                    row_type,
+                    r.reynolds,
+                    r.q_pa,
+                    *conditions.values(),
+                    p.alpha_deg,
+                    p.cl,
+                    p.cd,
+                    qs * p.cl,
+                    qs * p.cd,
+                    qs * p.cl**2 / (pi * case.span_efficiency * r.aspect_ratio),
+                    any(lo < p.alpha_deg < hi for lo, hi in r.steep_ranges),
+                    r.loading.root_cl_ratio * p.cl,
+                    p.alpha_deg
+                    + degrees(
+                        p.cl / (pi * r.aspect_ratio * case.span_efficiency)
+                    ),  # as solve() does
+                    *provenance,
+                ]
+            )
         payload = buffer.getvalue().encode("utf-8")
         output = QSaveFile(filename)
-        if not output.open(QIODevice.WriteOnly) or output.write(payload)!=len(payload) or not output.commit():
+        if (
+            not output.open(QIODevice.WriteOnly)
+            or output.write(payload) != len(payload)
+            or not output.commit()
+        ):
             self.condition.setText(f"Export failed. {output.errorString()}")

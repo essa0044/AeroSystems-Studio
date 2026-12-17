@@ -44,6 +44,7 @@ def bearing(degrees, pad=False):
 @dataclass(frozen=True)
 class ChartStyle:
     """Colours around a chart's data: surface, grid, plot frame and zero line, tick labels, axis titles, cursor."""
+
     background: str
     grid: str
     frame: str
@@ -57,9 +58,9 @@ class ChartStyle:
 CHART = ChartStyle("#ffffff", "#dce6e8", "#9fb1b8", "#46616a", "#172d37", "#46616a")
 CHART_DARK = ChartStyle("#122430", "#29414d", "#5d7682", "#c4d2da", "#c4d2da", "#d2dfe5")
 # Series colours on the light style, named as the chart captions describe them; each reaches 3:1 on white.
-CHART_TEAL = "#087b73"   # the current run or selected case
+CHART_TEAL = "#087b73"  # the current run or selected case
 CHART_AMBER = "#bc6b29"  # a baseline, previous run or measurement
-CHART_GREY = "#7d949f"   # other cases and a second measured run
+CHART_GREY = "#7d949f"  # other cases and a second measured run
 CHART_LIMIT = "#c85a6e"  # dashed limit lines
 CHART_SHADE = (236, 120, 92, 60)  # translucent coral over ranges the data cannot support
 
@@ -105,26 +106,48 @@ def card():
     return frame, layout
 
 
-ASSETS = Path(__file__).with_name("assets")  # spin-box arrows and the checkbox tick, found as "aerostudio:<name>"
+ASSETS = Path(__file__).with_name(
+    "assets"
+)  # spin-box arrows and the checkbox tick, found as "aerostudio:<name>"
 
 # Every role is set in every colour group, so nothing is taken from the operating system's colour scheme
 # (review finding SHELL-06): under Windows dark mode the old partial palette kept pale cyan links on white.
 # Link and placeholder text reach 6.4:1 and 4.8:1 on white.
 PALETTE = {
-    QPalette.Window: "#eff3f5", QPalette.WindowText: "#172d37", QPalette.Base: "#ffffff",
-    QPalette.AlternateBase: "#f3f6f7", QPalette.Text: "#172d37", QPalette.PlaceholderText: "#62767e",
-    QPalette.Button: "#ffffff", QPalette.ButtonText: "#172d37", QPalette.BrightText: "#ffffff",
-    QPalette.Highlight: "#127267", QPalette.HighlightedText: "#ffffff", QPalette.Accent: "#127267",
-    QPalette.Link: "#0f6b62", QPalette.LinkVisited: "#5a4a86", QPalette.ToolTipBase: "#ffffff",
-    QPalette.ToolTipText: "#152d38", QPalette.Light: "#ffffff", QPalette.Midlight: "#e4ebed",
-    QPalette.Mid: "#b3c2c7", QPalette.Dark: "#7f949b", QPalette.Shadow: "#3f5359",
+    QPalette.Window: "#eff3f5",
+    QPalette.WindowText: "#172d37",
+    QPalette.Base: "#ffffff",
+    QPalette.AlternateBase: "#f3f6f7",
+    QPalette.Text: "#172d37",
+    QPalette.PlaceholderText: "#62767e",
+    QPalette.Button: "#ffffff",
+    QPalette.ButtonText: "#172d37",
+    QPalette.BrightText: "#ffffff",
+    QPalette.Highlight: "#127267",
+    QPalette.HighlightedText: "#ffffff",
+    QPalette.Accent: "#127267",
+    QPalette.Link: "#0f6b62",
+    QPalette.LinkVisited: "#5a4a86",
+    QPalette.ToolTipBase: "#ffffff",
+    QPalette.ToolTipText: "#152d38",
+    QPalette.Light: "#ffffff",
+    QPalette.Midlight: "#e4ebed",
+    QPalette.Mid: "#b3c2c7",
+    QPalette.Dark: "#7f949b",
+    QPalette.Shadow: "#3f5359",
 }
 # Disabled controls get muted text and a tinted field (SHELL-03). QPalette.setColor without a colour group
 # used to copy the enabled colours into the Disabled group, so disabled inputs looked editable.
 DISABLED = {
-    QPalette.WindowText: "#8a9ba1", QPalette.Text: "#8a9ba1", QPalette.ButtonText: "#8a9ba1",
-    QPalette.PlaceholderText: "#a9b6ba", QPalette.Base: "#f1f4f5", QPalette.Button: "#eef2f3",
-    QPalette.Highlight: "#9db8b4", QPalette.Link: "#8a9ba1", QPalette.LinkVisited: "#8a9ba1",
+    QPalette.WindowText: "#8a9ba1",
+    QPalette.Text: "#8a9ba1",
+    QPalette.ButtonText: "#8a9ba1",
+    QPalette.PlaceholderText: "#a9b6ba",
+    QPalette.Base: "#f1f4f5",
+    QPalette.Button: "#eef2f3",
+    QPalette.Highlight: "#9db8b4",
+    QPalette.Link: "#8a9ba1",
+    QPalette.LinkVisited: "#8a9ba1",
 }
 
 
@@ -132,7 +155,11 @@ def theme_palette():
     palette = QPalette()
     for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
         for role, color in PALETTE.items():
-            palette.setColor(group, role, QColor(DISABLED.get(role, color) if group == QPalette.Disabled else color))
+            palette.setColor(
+                group,
+                role,
+                QColor(DISABLED.get(role, color) if group == QPalette.Disabled else color),
+            )
     return palette
 
 

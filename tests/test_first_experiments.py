@@ -27,13 +27,20 @@ class FirstExperimentTests(unittest.TestCase):
         button.click()
 
     def test_startup_routes_new_sessions_and_project_files(self):
-        for args, key in (([], "home"), (["aircraft.json"], "configuration"),
-                          (["--workspace", "trainer"], "trainer")):
-            with (self.subTest(args=args), patch("PySide6.QtWidgets.QApplication") as app,
-                  patch("aerostudio.window.Studio") as studio, patch("aerostudio.theme.apply_theme"),
-                  patch("aerostudio.crashes.install_crash_handler"),
-                  patch("aerostudio.crashes.install_log_handler"),
-                  patch.object(cli.sys, "argv", ["aerostudio", *args])):
+        for args, key in (
+            ([], "home"),
+            (["aircraft.json"], "configuration"),
+            (["--workspace", "trainer"], "trainer"),
+        ):
+            with (
+                self.subTest(args=args),
+                patch("PySide6.QtWidgets.QApplication") as app,
+                patch("aerostudio.window.Studio") as studio,
+                patch("aerostudio.theme.apply_theme"),
+                patch("aerostudio.crashes.install_crash_handler"),
+                patch("aerostudio.crashes.install_log_handler"),
+                patch.object(cli.sys, "argv", ["aerostudio", *args]),
+            ):
                 screen = app.return_value.primaryScreen.return_value.availableGeometry.return_value
                 screen.width.return_value, screen.height.return_value = 1200, 800
                 cli.main()

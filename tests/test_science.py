@@ -65,8 +65,11 @@ class InspectorTests(unittest.TestCase):
                 expected = model.project_fingerprint(project)
                 self.assertEqual(expected == "627cf921b1", not note)  # recorded before schema 3
                 d = self.open(project)
-                context = next(label.text() for label in d.findChildren(QLabel)
-                               if "Current configuration preview" in label.text())
+                context = next(
+                    label.text()
+                    for label in d.findChildren(QLabel)
+                    if "Current configuration preview" in label.text()
+                )
                 self.assertIn(f"{project.name} · {expected}", context)
                 self.assertEqual(Experiment.capture(project).fingerprint, expected)
 
@@ -82,9 +85,9 @@ class InspectorTests(unittest.TestCase):
         self.assertEqual(d.slider.maximum(), len(run.samples) - 1)
         d.depth_tabs.setCurrentIndex(2)
         self.assertIn("176.75 Wh", d.browser.toPlainText())
-        expected = f"{run.samples[d.slider.value()+1].temp_c:.3f}".rstrip("0").rstrip(".")
+        expected = f"{run.samples[d.slider.value() + 1].temp_c:.3f}".rstrip("0").rstrip(".")
         self.assertIn(f"{expected} °C", d.browser.toPlainText())
-        d.slider.setValue(next(i for i,s in enumerate(run.samples) if not s.soc_pct))
+        d.slider.setValue(next(i for i, s in enumerate(run.samples) if not s.soc_pct))
         self.assertIn("390 W", d.browser.toPlainText())
         self.assertIn("no usable stored energy", d.browser.toPlainText())
         d.slider.setValue(d.slider.maximum())
@@ -99,7 +102,9 @@ class InspectorTests(unittest.TestCase):
         d = self.open(project, mode="bus")
         self.assertFalse(d.time_controls.isVisible())
         self.assertIn("static budget figures", d.browser.toPlainText())
-        self.assertTrue(any("Current configuration preview" in label.text() for label in d.findChildren(QLabel)))
+        self.assertTrue(
+            any("Current configuration preview" in label.text() for label in d.findChildren(QLabel))
+        )
         d.depth_tabs.setCurrentIndex(2)
         self.assertIn("Storage capacity is zero", d.browser.toPlainText())
 
@@ -134,8 +139,10 @@ class InspectorTests(unittest.TestCase):
             self.assertIn("Static margin", text)
             self.assertIn(result, text)
             self.assertIn(f"{_n(neutral)} m", text)
-        self.assertIn(f"SM = (xNP − xCG) / c̄ = ({_n(neutral)} − {_n(model.AIRFRAME_CG_M)}) m / {_n(mac)} m = {result}",
-                      text)
+        self.assertIn(
+            f"SM = (xNP − xCG) / c̄ = ({_n(neutral)} − {_n(model.AIRFRAME_CG_M)}) m / {_n(mac)} m = {result}",
+            text,
+        )
         self.assertIn("vortex-lattice", text)
         self.assertIn("static margin by", text)
 
@@ -156,7 +163,6 @@ class InspectorTests(unittest.TestCase):
                 self.assertIn(f"Signed margin {margin}", display)
                 self.assertIn(inertia, display)
 
-
     def test_cooling_failure_uses_actual_fan_state(self):
         project = model.default_project()
         project.scenario.fault = "Cooling failure"
@@ -173,12 +179,17 @@ class InspectorTests(unittest.TestCase):
         project = model.default_project()
         project.scenario.fault, project.scenario.fault_min = "Generator outage", 1000.0
         d = self.open(project, run=model.simulate(project))
-        context = next(label.text() for label in d.findChildren(QLabel) if "Run snapshot" in label.text())
+        context = next(
+            label.text() for label in d.findChildren(QLabel) if "Run snapshot" in label.text()
+        )
         self.assertIn("\nGenerator outage at 1,000 min (after the run ends) · 45 min · ", context)
         self.assertTrue(d.fault_warning.isVisible())
         self.assertEqual(d.fault_warning.textFormat(), Qt.PlainText)
-        self.assertEqual(d.fault_warning.text(), "Warning: Generator outage at 1,000 min is after the run ends at "
-                                                 "45 min, so it does not happen in this run. The run has no fault sample.")
+        self.assertEqual(
+            d.fault_warning.text(),
+            "Warning: Generator outage at 1,000 min is after the run ends at "
+            "45 min, so it does not happen in this run. The run has no fault sample.",
+        )
         self.assertEqual(d.slider.value(), 0)
         self.assertIn("At 0 min · Nominal", d.browser.toPlainText())
         project.scenario.fault_min = 45.0  # the last sample, so inside the run

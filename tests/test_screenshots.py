@@ -3,6 +3,7 @@
 The script runs in its own process, as a contributor or the Windows check runs it. It applies the Studio theme
 to its application, so running it inside the shared suite application would restyle every later test's widgets.
 """
+
 import importlib.util
 import os
 import subprocess
@@ -34,8 +35,14 @@ class ScreenshotTests(unittest.TestCase):
         cls.folder = tempfile.TemporaryDirectory()
         cls.out = Path(cls.folder.name)
         env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
-        cls.process = subprocess.run([sys.executable, str(SCRIPT), "--out", str(cls.out)], cwd=ROOT, env=env,
-                                 capture_output=True, text=True, timeout=180)
+        cls.process = subprocess.run(
+            [sys.executable, str(SCRIPT), "--out", str(cls.out)],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -44,8 +51,10 @@ class ScreenshotTests(unittest.TestCase):
     def test_the_script_writes_every_shot_and_names_the_font(self):
         self.assertEqual(self.process.returncode, 0, self.process.stderr)
         lines = self.process.stdout.splitlines()
-        self.assertEqual([line for line in lines if line.startswith("wrote ")],
-                         [f"wrote {self.out / name}" for name in self.shots])
+        self.assertEqual(
+            [line for line in lines if line.startswith("wrote ")],
+            [f"wrote {self.out / name}" for name in self.shots],
+        )
         self.assertRegex(lines[-1], r"^UI font: \S")
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), sorted(self.shots))
 
@@ -54,7 +63,11 @@ class ScreenshotTests(unittest.TestCase):
         image = QImage(str(self.out / name))
         self.assertFalse(image.isNull())
         self.assertEqual((image.width(), image.height()), self.shots[name][1])
-        colours = {image.pixel(x, y) for x in range(0, image.width(), 7) for y in range(0, image.height(), 7)}
+        colours = {
+            image.pixel(x, y)
+            for x in range(0, image.width(), 7)
+            for y in range(0, image.height(), 7)
+        }
         self.assertGreater(len(colours), 50)
 
     def test_airfoil_lab_shot_has_its_size_and_content(self):

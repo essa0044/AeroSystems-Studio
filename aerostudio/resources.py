@@ -14,6 +14,7 @@ SHELL-08). ``path()`` finds them where this copy of Studio keeps them:
 A path that leaves the repository raises ValueError, and a file that this copy leaves out, such as ``tests/data``
 in a wheel, raises ``NotInstalled``. No file outside these places is opened. This module does not import Qt.
 """
+
 import errno
 import os
 import posixpath
@@ -43,7 +44,9 @@ class NotInstalled(FileNotFoundError):
 def checkout() -> bool:
     """True when Studio runs from its repository, which keeps pyproject.toml beside the package."""
     try:
-        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8")).get("project")
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8")).get(
+            "project"
+        )
     except (OSError, ValueError):
         return False
     return isinstance(project, dict) and project.get("name") == DISTRIBUTION
@@ -61,8 +64,14 @@ def licences() -> Path | None:
         if Path(distribution.locate_file(PACKAGE.name)).resolve() != PACKAGE:
             continue  # another copy of Studio, elsewhere on sys.path
         files = distribution.files or ()
-        record = next((file for file in files if file.name == "METADATA" and file.parent.name.endswith(".dist-info")),
-                      None)
+        record = next(
+            (
+                file
+                for file in files
+                if file.name == "METADATA" and file.parent.name.endswith(".dist-info")
+            ),
+            None,
+        )
         if record is not None:
             return Path(record.locate()).resolve().parent / "licenses"
     return None
@@ -90,7 +99,12 @@ def repository_path(name) -> PurePosixPath:
     """
     text = posixpath.normpath(str(name).replace("\\", "/"))
     steps = text.split("/")
-    if text == "." or text.startswith("/") or steps[0] == ".." or any(":" in step for step in steps):
+    if (
+        text == "."
+        or text.startswith("/")
+        or steps[0] == ".."
+        or any(":" in step for step in steps)
+    ):
         raise ValueError(f"{name} is not a path inside the repository")
     return PurePosixPath(text)
 
@@ -113,7 +127,9 @@ def path(name) -> Path:
             if found.exists() and _inside(found, place):
                 return found
     if bundle() is None and checkout():
-        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(ROOT.joinpath(*name.parts)))
+        raise FileNotFoundError(
+            errno.ENOENT, os.strerror(errno.ENOENT), str(ROOT.joinpath(*name.parts))
+        )
     raise NotInstalled(name)
 
 

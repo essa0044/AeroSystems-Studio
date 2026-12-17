@@ -43,10 +43,14 @@ class UncertaintyTests(unittest.TestCase):
         project.components[4].enabled = False
         assumptions = assumptions_for(project)
         bases = {item.basis for item in assumptions}
-        self.assertEqual(bases, {"manufacturer", "derived", "assumed", "synthetic", "instance override"})
+        self.assertEqual(
+            bases, {"manufacturer", "derived", "assumed", "synthetic", "instance override"}
+        )
         overrides = [item for item in assumptions if item.basis == "instance override"]
-        self.assertEqual([(item.key, item.nominal, item.lower, item.upper) for item in overrides],
-                         [("power_w", 100, 75, 125)])
+        self.assertEqual(
+            [(item.key, item.nominal, item.lower, item.upper) for item in overrides],
+            [("power_w", 100, 75, 125)],
+        )
         self.assertTrue(all(item.component_id != project.components[4].id for item in assumptions))
         self.assertTrue(all(item.lower >= 0 for item in assumptions_for(project, scale=3)))
         self.assertTrue(all(item.upper <= 1 for item in assumptions if item.key == "heat_fraction"))
@@ -67,14 +71,27 @@ class UncertaintyTests(unittest.TestCase):
     def test_outcomes_name_their_units_for_records_and_the_panel(self):
         study = run_uncertainty(default_project(), samples=4)
         self.assertEqual(tuple(study.outcomes), tuple(OUTCOMES))
-        self.assertEqual({key: unit for key, (_, unit) in OUTCOMES.items()},
-                         {"time_to_empty_min": "min", "peak_temp_c": "°C", "energy_unserved_wh": "Wh",
-                          "final_soc_pct": "%"})
+        self.assertEqual(
+            {key: unit for key, (_, unit) in OUTCOMES.items()},
+            {
+                "time_to_empty_min": "min",
+                "peak_temp_c": "°C",
+                "energy_unserved_wh": "Wh",
+                "final_soc_pct": "%",
+            },
+        )
         self.assertIs(type(ENSEMBLE_VERSION), int)
         self.assertGreaterEqual(ENSEMBLE_VERSION, 1)
 
     def test_study_inputs_must_be_finite_and_bounded(self):
-        for options in ({"samples": 0}, {"samples": 1025}, {"samples": True}, {"scale": -1},
-                        {"scale": float("nan")}, {"scale": 3.1}, {"seed": "0"}):
+        for options in (
+            {"samples": 0},
+            {"samples": 1025},
+            {"samples": True},
+            {"scale": -1},
+            {"scale": float("nan")},
+            {"scale": 3.1},
+            {"seed": "0"},
+        ):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 run_uncertainty(default_project(), **options)

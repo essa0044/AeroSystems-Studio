@@ -10,15 +10,15 @@ class BatteryEvidenceTests(unittest.TestCase):
         for profile in BATTERY_PROFILES:
             with self.subTest(profile=profile.id):
                 self.assertIs(battery_profile_for_catalogue_id(profile.id), profile)
-        for catalogue_id in (None, '', 'battery', 'unknown'):
+        for catalogue_id in (None, "", "battery", "unknown"):
             self.assertIsNone(battery_profile_for_catalogue_id(catalogue_id))
 
     def test_reproduces_fit_ratings_and_checks_unused_points(self):
         expected_held_out_h = {
-            'victron_agm_15ah': 9.9715211948,
-            'victron_agm_25ah': 9.7488025602,
-            'victron_agm_38ah': 9.9832099078,
-            'cspower_cs12_15': 7.9807824967,
+            "victron_agm_15ah": 9.9715211948,
+            "victron_agm_25ah": 9.7488025602,
+            "victron_agm_38ah": 9.9832099078,
+            "cspower_cs12_15": 7.9807824967,
         }
         for profile in BATTERY_PROFILES:
             for rate in profile.rates:
@@ -35,14 +35,25 @@ class BatteryEvidenceTests(unittest.TestCase):
         for profile in BATTERY_PROFILES:
             with self.subTest(profile=profile.id):
                 # The shipped rates are declared in ascending current, so sorting changes no result.
-                self.assertEqual(profile.fit_rates, tuple(rate for rate in profile.rates if rate.used_for_fit))
+                self.assertEqual(
+                    profile.fit_rates, tuple(rate for rate in profile.rates if rate.used_for_fit)
+                )
                 reversed_profile = replace(profile, rates=profile.rates[::-1])
                 self.assertEqual(reversed_profile.peukert_exponents, profile.peukert_exponents)
-                fit_range = [(fit[0].current_a, fit[-1].current_a)
-                             for fit in (reversed_profile.fit_rates, profile.fit_rates)]
+                fit_range = [
+                    (fit[0].current_a, fit[-1].current_a)
+                    for fit in (reversed_profile.fit_rates, profile.fit_rates)
+                ]
                 self.assertEqual(fit_range[0], fit_range[1])
-                for current in (0, *(rate.current_a for rate in profile.rates), 2 * profile.rates[-1].current_a):
-                    self.assertEqual(evaluate_battery(reversed_profile, current), evaluate_battery(profile, current))
+                for current in (
+                    0,
+                    *(rate.current_a for rate in profile.rates),
+                    2 * profile.rates[-1].current_a,
+                ):
+                    self.assertEqual(
+                        evaluate_battery(reversed_profile, current),
+                        evaluate_battery(profile, current),
+                    )
 
     def test_rate_shapes_and_out_of_range_bounds(self):
         for profile in BATTERY_PROFILES:
@@ -66,7 +77,7 @@ class BatteryEvidenceTests(unittest.TestCase):
                 self.assertFalse(idle.warnings)
 
     def test_temperature_uses_pack_specific_data_and_limit(self):
-        cspower = battery_profile_for_catalogue_id('cspower_cs12_15')
+        cspower = battery_profile_for_catalogue_id("cspower_cs12_15")
         for temperature, minutes in ((-15, 390), (0, 510), (12.5, 555), (25, 600), (40, 612)):
             with self.subTest(temperature=temperature):
                 estimate = evaluate_battery(cspower, 1.38, temperature)
@@ -74,9 +85,11 @@ class BatteryEvidenceTests(unittest.TestCase):
                 self.assertFalse(estimate.warnings)
         for extreme, boundary in ((-40, -15), (50, 40)):
             estimate = evaluate_battery(cspower, 1.38, extreme)
-            self.assertEqual(estimate.runtime_h, evaluate_battery(cspower, 1.38, boundary).runtime_h)
+            self.assertEqual(
+                estimate.runtime_h, evaluate_battery(cspower, 1.38, boundary).runtime_h
+            )
             self.assertTrue(estimate.warnings)
-        victron = battery_profile_for_catalogue_id('victron_agm_15ah')
+        victron = battery_profile_for_catalogue_id("victron_agm_15ah")
         self.assertIsNone(victron.reference_temperature_c)
         self.assertFalse(victron.temperature_points)
         cold = evaluate_battery(victron, 1.4, 0)

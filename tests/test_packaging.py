@@ -1,4 +1,5 @@
 """pyproject.toml agrees with requirements.txt and with the package (roadmap 1.7)."""
+
 import importlib
 import posixpath
 import re
@@ -26,11 +27,18 @@ def numbers(version):
 
 def pins():
     lines = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
-    return {normal(m["name"]): m["version"] for m in map(PIN.fullmatch, (x.strip() for x in lines if x.strip())) if m}
+    return {
+        normal(m["name"]): m["version"]
+        for m in map(PIN.fullmatch, (x.strip() for x in lines if x.strip()))
+        if m
+    }
 
 
 def bounds():
-    return {normal(m["name"]): m["version"] for m in (BOUND.fullmatch(d) for d in PROJECT["project"]["dependencies"])}
+    return {
+        normal(m["name"]): m["version"]
+        for m in (BOUND.fullmatch(d) for d in PROJECT["project"]["dependencies"])
+    }
 
 
 def shipped():
@@ -67,7 +75,9 @@ class PackagingTests(unittest.TestCase):
     def test_dependencies_name_the_same_packages_as_requirements(self):
         self.assertTrue(pins())
         self.assertEqual(set(bounds()), set(pins()))
-        self.assertEqual(len(bounds()), len(PROJECT["project"]["dependencies"]))  # each is a plain lower bound
+        self.assertEqual(
+            len(bounds()), len(PROJECT["project"]["dependencies"])
+        )  # each is a plain lower bound
 
     def test_each_pin_satisfies_its_lower_bound(self):
         for name, pin in pins().items():
@@ -76,13 +86,19 @@ class PackagingTests(unittest.TestCase):
 
     def test_name_python_version_and_licence(self):
         project = PROJECT["project"]
-        self.assertEqual((project["name"], project["requires-python"]), ("aerosystems-studio", ">=3.12"))
+        self.assertEqual(
+            (project["name"], project["requires-python"]), ("aerosystems-studio", ">=3.12")
+        )
         self.assertEqual(project["dynamic"], ["version"])
-        self.assertEqual(PROJECT["tool"]["setuptools"]["dynamic"]["version"], {"attr": "aerostudio.__version__"})
+        self.assertEqual(
+            PROJECT["tool"]["setuptools"]["dynamic"]["version"], {"attr": "aerostudio.__version__"}
+        )
         self.assertRegex(importlib.import_module("aerostudio").__version__, r"^\d+\.\d+\.\d+$")
         self.assertEqual(project["license-files"], ["LICENSE"])
         self.assertTrue((ROOT / "LICENSE").is_file())
-        self.assertNotIn("classifiers", project)  # no OSI licence classifier for an all-rights-reserved licence
+        self.assertNotIn(
+            "classifiers", project
+        )  # no OSI licence classifier for an all-rights-reserved licence
         self.assertNotIn("ruff", PROJECT.get("tool", {}))  # ruff.toml stays in charge
 
     def test_the_gui_entry_point_resolves(self):
@@ -104,12 +120,23 @@ class PackagingTests(unittest.TestCase):
         # and LICENSE in the wheel's .dist-info/licenses (review finding SHELL-08)
         setuptools = PROJECT["tool"]["setuptools"]
         folders = setuptools["package-dir"]
-        self.assertEqual(folders, {f"aerostudio.{package}": folder for folder, package in resources.PACKAGED.items()})
+        self.assertEqual(
+            folders,
+            {f"aerostudio.{package}": folder for folder, package in resources.PACKAGED.items()},
+        )
         self.assertLessEqual(set(folders), set(setuptools["packages"]))
         wheel = shipped()
         self.assertLessEqual({f"docs/{file}" for file in GUIDES.values()}, wheel)
-        self.assertLessEqual({"examples/battery-temperature-bench.json", "examples/measured/bench-discharge.csv",
-                              "aerostudio/model.py", "aerostudio/data/equipment.json", "LICENSE"}, wheel)
+        self.assertLessEqual(
+            {
+                "examples/battery-temperature-bench.json",
+                "examples/measured/bench-discharge.csv",
+                "aerostudio/model.py",
+                "aerostudio/data/equipment.json",
+                "LICENSE",
+            },
+            wheel,
+        )
         self.assertLessEqual({*tutor.GUIDES, tutor.MANIFEST}, wheel)
         self.assertEqual([name for name in wheel if name.startswith("tests/")], [])
         self.assertEqual(PROJECT["project"]["license-files"], ["LICENSE"])
@@ -120,9 +147,15 @@ class PackagingTests(unittest.TestCase):
         self.assertIn("LICENSE", links)
         self.assertEqual(sorted(name for name in links if not (ROOT / name).exists()), [])
         # The files that the guide viewer shows, by the rule in Guides.display()
-        shown = {name for name in links if (ROOT / name).is_file()
-                 and (Path(name).name == "LICENSE" or Path(name).suffix.lower() in READABLE)}
-        self.assertEqual(sorted(name for name in shown - wheel if not name.startswith("tests/")), [])
+        shown = {
+            name
+            for name in links
+            if (ROOT / name).is_file()
+            and (Path(name).name == "LICENSE" or Path(name).suffix.lower() in READABLE)
+        }
+        self.assertEqual(
+            sorted(name for name in shown - wheel if not name.startswith("tests/")), []
+        )
 
 
 if __name__ == "__main__":

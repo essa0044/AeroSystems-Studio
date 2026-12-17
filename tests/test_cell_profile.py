@@ -37,7 +37,10 @@ def cell_discharge(current, seed=None, step_s=None, resistance=CELL_RESISTANCE_O
     time = step * np.arange(int(duration / step) + 2)
     s = time / duration
     tail = 1 - (np.maximum(0, s - 0.95) / 0.05) ** 2
-    volts = CELL_CUTOFF_V + (4.15 - 0.40 * s - 0.25 * s**2 - current * resistance - CELL_CUTOFF_V) * tail
+    volts = (
+        CELL_CUTOFF_V
+        + (4.15 - 0.40 * s - 0.25 * s**2 - current * resistance - CELL_CUTOFF_V) * tail
+    )
     amps = np.full(time.shape, float(current))
     if seed is not None:
         rng = np.random.default_rng([seed, current])
@@ -56,21 +59,29 @@ def write_cell_discharge(path, current):
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(["Time (s)", "Voltage (V)", "Current (A)", "Notes"])
         for i, (time, volts, amps) in enumerate(cell_discharge(current, CELL_SEED)):
-            note = ("synthetic, not measured: made by cell_discharge() in tests/test_cell_profile.py from a resistance "
-                    "of 0.060 ohm and capacities to 3.00 V of 2.10 Ah at 1 A, 2.06 Ah at 2 A and 1.94 Ah at 4 A, with "
-                    "seeded noise" if i == 0 else "")
+            note = (
+                "synthetic, not measured: made by cell_discharge() in tests/test_cell_profile.py from a resistance "
+                "of 0.060 ohm and capacities to 3.00 V of 2.10 Ah at 1 A, 2.06 Ah at 2 A and 1.94 Ah at 4 A, with "
+                "seeded noise"
+                if i == 0
+                else ""
+            )
             writer.writerow([f"{time:.0f}", f"{volts:.3f}", f"{amps:.3f}", note])
 
 
 def dataset(current, keep=lambda time: True, **changes):
     rows = [row for row in cell_discharge(current, **changes) if keep(row[0])]
-    text = "\n".join(["Time (s),Voltage (V),Current (A)", *(f"{t!r},{v!r},{i!r}" for t, v, i in rows)])
+    text = "\n".join(
+        ["Time (s),Voltage (V),Current (A)", *(f"{t!r},{v!r},{i!r}" for t, v, i in rows)]
+    )
     return measured_import.read_csv(text.encode(), f"cell-{current}.csv")
 
 
 def samples():
-    return [measured_import.read_csv(cell_path(current).read_bytes(), cell_path(current).name)
-            for current in CELL_LOADS]
+    return [
+        measured_import.read_csv(cell_path(current).read_bytes(), cell_path(current).name)
+        for current in CELL_LOADS
+    ]
 
 
 def sample_profile():
@@ -91,8 +102,12 @@ class FitTests(unittest.TestCase):
         central = fitted.progress <= 0.94
         np.testing.assert_allclose(fitted.resistance_ohm[central], 0.060, atol=1e-6)
         s = fitted.progress[central]
-        np.testing.assert_allclose(fitted.voltage(3)[central], 4.15 - 0.40 * s - 0.25 * s**2 - 0.18, atol=1e-5)
-        self.assertAlmostEqual(float(fitted.capacity(3)), 2.00, places=6)  # halfway from 2.06 to 1.94 Ah
+        np.testing.assert_allclose(
+            fitted.voltage(3)[central], 4.15 - 0.40 * s - 0.25 * s**2 - 0.18, atol=1e-5
+        )
+        self.assertAlmostEqual(
+            float(fitted.capacity(3)), 2.00, places=6
+        )  # halfway from 2.06 to 1.94 Ah
         self.assertEqual(fitted.warnings, ())
         for outside in (0.9, 4.1):
             with self.assertRaisesRegex(ValueError, "fitted 1–4 A"):
@@ -122,7 +137,9 @@ class FitTests(unittest.TestCase):
         # The check does not see the recording it predicts.
         pair = cell_profile.fit_datasets([data[1], data[4]], CELL_CUTOFF_V)
         self.assertEqual(cell_profile.predict_withheld(pair, fitted.runs[1]), check)
-        self.assertNotEqual(cell_profile.predict_withheld(fitted, fitted.runs[1]).rmse_v, check.rmse_v)
+        self.assertNotEqual(
+            cell_profile.predict_withheld(fitted, fitted.runs[1]).rmse_v, check.rmse_v
+        )
         self.assertIn("2.00 A withheld: time to cutoff −24.0 s (−0.65 %", fitted.check_text)
 
     def test_four_recordings_withhold_both_interior_loads(self):
@@ -149,10 +166,16 @@ class FitTests(unittest.TestCase):
 
     def test_a_non_positive_resistance_is_refused(self):
         cases = (  # 0.05 V at 2 A cancels the resistance exactly
-            (0.2, "The recording at the higher current holds the higher voltage: the fitted resistance is −150.0 mΩ, .*"
-                  "must be positive"),
-            (0.05, "The recordings hold the same voltage at every current: the fitted resistance is zero to within "
-                   "0.05 mΩ, .*must be positive"),
+            (
+                0.2,
+                "The recording at the higher current holds the higher voltage: the fitted resistance is −150.0 mΩ, .*"
+                "must be positive",
+            ),
+            (
+                0.05,
+                "The recordings hold the same voltage at every current: the fitted resistance is zero to within "
+                "0.05 mΩ, .*must be positive",
+            ),
         )
         for shift, message in cases:
             with self.subTest(shift=shift), self.assertRaisesRegex(ValueError, message):
@@ -165,7 +188,9 @@ class FitTests(unittest.TestCase):
         self.assertEqual(fitted.resistance_ohm[fitted.progress < 0.29].max(), 0)
         (warning,) = fitted.warnings
         self.assertRegex(warning, r"resistance is negative over 2\d % .* set to zero there")
-        volts = odd.voltage_v + np.where(np.arange(101) == 40, 0.06, 0)  # one sample: 1 of the 321 points
+        volts = odd.voltage_v + np.where(
+            np.arange(101) == 40, 0.06, 0
+        )  # one sample: 1 of the 321 points
         fitted = cell_profile._fit([self.run_at(1), replace(odd, voltage_v=volts)], 3.0, "spike")
         (warning,) = fitted.warnings
         self.assertIn("is negative over less than 1 % of the range", warning)
@@ -173,28 +198,52 @@ class FitTests(unittest.TestCase):
     def test_a_higher_load_that_delivers_more_charge_is_warned_about(self):
         fitted = cell_profile._fit([self.run_at(1), self.run_at(2, capacity=2.1)], 3.0, "warm")
         (warning,) = fitted.warnings
-        self.assertIn("The 2.00 A recording delivered 2.100 Ah, more than the 2.000 Ah at 1.00 A", warning)
-        self.assertEqual(cell_profile._fit([self.run_at(1), self.run_at(2)], 3.0, "equal").warnings, ())
+        self.assertIn(
+            "The 2.00 A recording delivered 2.100 Ah, more than the 2.000 Ah at 1.00 A", warning
+        )
+        self.assertEqual(
+            cell_profile._fit([self.run_at(1), self.run_at(2)], 3.0, "equal").warnings, ()
+        )
 
     def test_a_gap_between_samples_is_warned_about(self):
-        one, two = dataset(1, step_s=30), dataset(2, step_s=30)  # the 4 A recording reaches the cutoff at 1,746 s
-        self.assertEqual(cell_profile.fit_datasets([one, two, dataset(4, step_s=30)], CELL_CUTOFF_V).warnings, ())
+        one, two = (
+            dataset(1, step_s=30),
+            dataset(2, step_s=30),
+        )  # the 4 A recording reaches the cutoff at 1,746 s
+        self.assertEqual(
+            cell_profile.fit_datasets([one, two, dataset(4, step_s=30)], CELL_CUTOFF_V).warnings, ()
+        )
         cases = (
-            (lambda time: not 1470 < time < 1770,
-             "cell-4.csv has no samples from 1,470 to 1,770 s, a gap of 300 s where the median step is 30 s. The cutoff "
-             "falls inside the gap, so its time is uncertain by up to 300 s, which carries into the fitted capacity."),
-            (lambda time: not (300 < time < 480 or 600 < time < 810),  # the longest gap; 180 s is the other
-             "cell-4.csv has no samples from 600 to 810 s, a gap of 210 s where the median step is 30 s. The voltage and "
-             "the current are interpolated across the gap, so the fit is uncertain there."),
-            (lambda time: not (300 < time < 900 or 1590 < time < 1770),  # the cutoff comes before a longer gap
-             "cell-4.csv has no samples from 1,590 to 1,770 s, a gap of 180 s where the median step is 30 s. The cutoff "
-             "falls inside the gap, so its time is uncertain by up to 180 s, which carries into the fitted capacity."),
+            (
+                lambda time: not 1470 < time < 1770,
+                "cell-4.csv has no samples from 1,470 to 1,770 s, a gap of 300 s where the median step is 30 s. The cutoff "
+                "falls inside the gap, so its time is uncertain by up to 300 s, which carries into the fitted capacity.",
+            ),
+            (
+                lambda time: (
+                    not (300 < time < 480 or 600 < time < 810)
+                ),  # the longest gap; 180 s is the other
+                "cell-4.csv has no samples from 600 to 810 s, a gap of 210 s where the median step is 30 s. The voltage and "
+                "the current are interpolated across the gap, so the fit is uncertain there.",
+            ),
+            (
+                lambda time: (
+                    not (300 < time < 900 or 1590 < time < 1770)
+                ),  # the cutoff comes before a longer gap
+                "cell-4.csv has no samples from 1,590 to 1,770 s, a gap of 180 s where the median step is 30 s. The cutoff "
+                "falls inside the gap, so its time is uncertain by up to 180 s, which carries into the fitted capacity.",
+            ),
         )
         for keep, message in cases:
-            fitted = cell_profile.fit_datasets([one, two, dataset(4, keep, step_s=30)], CELL_CUTOFF_V)
+            fitted = cell_profile.fit_datasets(
+                [one, two, dataset(4, keep, step_s=30)], CELL_CUTOFF_V
+            )
             self.assertEqual(fitted.warnings, (message,))
         # Five steps in one, and a gap after the cutoff (3.50 V, reached at 1,240 s), are no reason to doubt the fit.
-        for keep, cutoff in ((lambda time: not 300 < time < 450, 3.0), (lambda time: not 1500 < time < 1740, 3.5)):
+        for keep, cutoff in (
+            (lambda time: not 300 < time < 450, 3.0),
+            (lambda time: not 1500 < time < 1740, 3.5),
+        ):
             fitted = cell_profile.fit_datasets([one, two, dataset(4, keep, step_s=30)], cutoff)
             self.assertEqual(fitted.warnings, ())
         # Short steps keep their decimals.
@@ -203,22 +252,43 @@ class FitTests(unittest.TestCase):
             times = np.r_[np.arange(1800), np.arange(1800 + pause, 3600)]
             self.assertEqual(len(cell_profile._gap_warnings("hour.csv", times)), count, pause)
         (warning,) = cell_profile._gap_warnings("fast.csv", np.r_[np.arange(0, 2, 0.5), 10, 10.5])
-        self.assertIn("from 1.50 to 10.00 s, a gap of 8.50 s where the median step is 0.50 s", warning)
+        self.assertIn(
+            "from 1.50 to 10.00 s, a gap of 8.50 s where the median step is 0.50 s", warning
+        )
 
     def test_refusals_say_what_is_wrong(self):
         fit = cell_profile.fit_datasets
         one, four = dataset(1), dataset(4)
-        ramp = measured_import.read_csv(b"Time (s),Voltage (V),Current (A)\n0,4,1\n60,3.5,1.2\n120,2.9,1.4\n", "ramp.csv")
+        ramp = measured_import.read_csv(
+            b"Time (s),Voltage (V),Current (A)\n0,4,1\n60,3.5,1.2\n120,2.9,1.4\n", "ramp.csv"
+        )
         volts_only = measured_import.read_csv(b"Time (s),Voltage (V)\n0,4\n60,3.5\n", "volts.csv")
-        charge = measured_import.read_csv(b"Time (s),Voltage (V),Current (A)\n0,4,-1\n60,3.5,-1\n120,2.9,-1\n", "sign.csv")
+        charge = measured_import.read_csv(
+            b"Time (s),Voltage (V),Current (A)\n0,4,-1\n60,3.5,-1\n120,2.9,-1\n", "sign.csv"
+        )
         cases = (
             (([one], 3.0), "Select 2 to 8 .* not 1"),
-            (([one, four], 2.0), r"cell-1.csv: the discharge stops at 2\.\d\d V and does not reach the 2.00 V cutoff"),
+            (
+                ([one, four], 2.0),
+                r"cell-1.csv: the discharge stops at 2\.\d\d V and does not reach the 2.00 V cutoff",
+            ),
             (([one, four], 4.09), r"cell-1.csv: the loaded voltage is 4.09 V at the start"),
-            (([one, one], 3.0), "cell-1.csv and cell-1.csv were recorded at 1.000 and 1.000 A.* 0.05 A apart"),
-            (([one, ramp], 3.0), r"ramp.csv: the current runs from 1 to 1.37 A .* within 5 % of its median, 1.2 A"),
-            (([one, volts_only], 3.0), "volts.csv: supply one measured voltage and one measured current"),
-            (([one, charge], 3.0), "sign.csv: .* positive on discharge. The file holds .* -1.00 to -1.00 A"),
+            (
+                ([one, one], 3.0),
+                "cell-1.csv and cell-1.csv were recorded at 1.000 and 1.000 A.* 0.05 A apart",
+            ),
+            (
+                ([one, ramp], 3.0),
+                r"ramp.csv: the current runs from 1 to 1.37 A .* within 5 % of its median, 1.2 A",
+            ),
+            (
+                ([one, volts_only], 3.0),
+                "volts.csv: supply one measured voltage and one measured current",
+            ),
+            (
+                ([one, charge], 3.0),
+                "sign.csv: .* positive on discharge. The file holds .* -1.00 to -1.00 A",
+            ),
             (([one, four], float("nan")), "cutoff between 1 and 5 V"),
         )
         for arguments, message in cases:
@@ -228,12 +298,20 @@ class FitTests(unittest.TestCase):
     def test_registered_cells_use_the_same_withheld_check(self):
         checks = cell_profile.dmegc_checks()
         self.assertEqual([check.cell for check in checks], [f"Exp25_R{i}" for i in (1, 2, 3, 4)])
-        self.assertEqual([round(check.cutoff_error_s, 2) for check in checks], [32.31, 26.29, 24.95, 46.90])
-        self.assertEqual([round(1000 * check.rmse_v, 2) for check in checks], [22.08, 16.83, 16.63, 29.13])
+        self.assertEqual(
+            [round(check.cutoff_error_s, 2) for check in checks], [32.31, 26.29, 24.95, 46.90]
+        )
+        self.assertEqual(
+            [round(1000 * check.rmse_v, 2) for check in checks], [22.08, 16.83, 16.63, 29.13]
+        )
         profile = cell_profile.dmegc_profile()
         self.assertEqual(profile.withheld, checks[:1])
-        self.assertEqual(checks[0], cell_profile.predict_withheld(
-            profile, cell_profile._dmegc_runs()["Exp25_R1", "1C"], "Exp25_R1"))
+        self.assertEqual(
+            checks[0],
+            cell_profile.predict_withheld(
+                profile, cell_profile._dmegc_runs()["Exp25_R1", "1C"], "Exp25_R1"
+            ),
+        )
 
 
 class SampleTests(unittest.TestCase):
@@ -255,7 +333,9 @@ class SampleTests(unittest.TestCase):
         for run, (capacity, _) in zip(profile.runs, CELL_LOADS.values(), strict=True):
             self.assertAlmostEqual(run.charge_ah[-1], capacity, delta=0.01)
         self.assertEqual(profile.warnings, ())
-        guide = (Path(__file__).resolve().parents[1] / "docs" / "cell-profile.md").read_text(encoding="utf-8")
+        guide = (Path(__file__).resolve().parents[1] / "docs" / "cell-profile.md").read_text(
+            encoding="utf-8"
+        )
         (check,) = profile.withheld
         for figure in (
             f"{1000 * profile.mid_resistance_ohm:.1f} mΩ",
@@ -280,10 +360,19 @@ class ChainTests(unittest.TestCase):
     def test_currents_outside_the_recordings_are_refused(self):
         profile = cell_profile.dmegc_profile()
         for power in (4, 80):
-            with self.subTest(power), self.assertRaisesRegex(endurance.Refused, r"outside the fitted 1.30–5.20 A") as caught:
+            with (
+                self.subTest(power),
+                self.assertRaisesRegex(
+                    endurance.Refused, r"outside the fitted 1.30–5.20 A"
+                ) as caught,
+            ):
                 endurance.profile_discharge(power, 4, 1, profile)
-            self.assertFalse(caught.exception.outside)  # a limit of the cells, as the RW3 cell's 4.0 A is
-        with self.assertRaisesRegex(endurance.Refused, r"give 250.00 W, more than the fitted cell sustains"):
+            self.assertFalse(
+                caught.exception.outside
+            )  # a limit of the cells, as the RW3 cell's 4.0 A is
+        with self.assertRaisesRegex(
+            endurance.Refused, r"give 250.00 W, more than the fitted cell sustains"
+        ):
             endurance.profile_discharge(1000, 4, 1, profile)
 
     def test_heat_holds_the_resistance_over_the_last_five_per_cent(self):
@@ -292,15 +381,19 @@ class ChainTests(unittest.TestCase):
         self.assertAlmostEqual(at, 0.0487, places=4)
         self.assertLess(profile.resistance_ohm[-1], 1e-9)
         np.testing.assert_allclose(profile.heat_resistance([0.95, 0.97, 1.0]), at)
-        np.testing.assert_allclose(profile.heat_resistance(profile.progress[:380]), profile.resistance_ohm[:380])
+        np.testing.assert_allclose(
+            profile.heat_resistance(profile.progress[:380]), profile.resistance_ohm[:380]
+        )
         case = generic_case(cell_profile=profile)
         for speed, heat_w, peak_c in ((15, 6.16, 24.50), (18, 10.44, 29.72), (20, 15.41, 35.00)):
             chain = endurance.chain(case, speed)
             self.assertAlmostEqual(chain.value("Bay heat at cutoff"), heat_w, delta=0.005)
             self.assertAlmostEqual(chain.peak_bay_temperature_c, peak_c, delta=0.005)
             current = chain.value("Cell current at cutoff")
-            self.assertAlmostEqual(chain.value("Bay heat at cutoff") - chain.value("Controller loss"),
-                                   12 * current**2 * at)
+            self.assertAlmostEqual(
+                chain.value("Bay heat at cutoff") - chain.value("Controller loss"),
+                12 * current**2 * at,
+            )
         self.assertIn("48.7 mΩ at 95 %", chain.step("Bay heat at cutoff").source)
         self.assertIn("2.50 V cutoff", chain.step("Endurance").source)
 
@@ -308,11 +401,16 @@ class ChainTests(unittest.TestCase):
         """4S of a cell cut off at 2.50 V leaves 10.00 V, not the 12.80 V of the NASA RW3 cutoff."""
         case = generic_case(cell_profile=cell_profile.dmegc_profile(), parallel_cells=2)
         chain = endurance.chain(case, 16)
-        self.assertAlmostEqual(chain.value("Controller duty at cutoff"), chain.value("Motor voltage") / 10.0)
+        self.assertAlmostEqual(
+            chain.value("Controller duty at cutoff"), chain.value("Motor voltage") / 10.0
+        )
         self.assertIn("4 × 2.50 V", chain.step("Controller duty at cutoff").source)
         low_kv = replace(case, motor_kv_rpm_per_v=450)
-        with self.assertRaisesRegex(endurance.Refused, r"needs 11.04 V, more than the 10.00 V the pack holds at its "
-                                                       r"cutoff \(duty 1.10\)"):
+        with self.assertRaisesRegex(
+            endurance.Refused,
+            r"needs 11.04 V, more than the 10.00 V the pack holds at its "
+            r"cutoff \(duty 1.10\)",
+        ):
             endurance.chain(low_kv, 16)
 
     def test_the_motor_keeps_its_own_resistance(self):
@@ -320,12 +418,16 @@ class ChainTests(unittest.TestCase):
         with_cell, without = endurance.chain(case, 15), endurance.chain(generic_case(), 15)
         for name in ("Motor current", "Motor voltage", "Pack power"):
             self.assertEqual(with_cell.value(name), without.value(name))
-        row = next(csv.DictReader(endurance.sweep_csv(case, endurance.sweep(case, [15])).splitlines()))
+        row = next(
+            csv.DictReader(endurance.sweep_csv(case, endurance.sweep(case, [15])).splitlines())
+        )
         self.assertEqual(float(row["motor_resistance_ohm"]), endurance.MOTOR_RESISTANCE_OHM)
 
     def export(self, profile):
         case = generic_case(cell_profile=profile)
-        return next(csv.DictReader(endurance.sweep_csv(case, endurance.sweep(case, [15])).splitlines()))
+        return next(
+            csv.DictReader(endurance.sweep_csv(case, endurance.sweep(case, [15])).splitlines())
+        )
 
     def test_export_names_the_recordings_and_the_withheld_results(self):
         profile = sample_profile()
@@ -333,8 +435,12 @@ class ChainTests(unittest.TestCase):
         self.assertEqual(row["battery_run"], "Your cell, 3 recordings")
         self.assertEqual(row["battery_fit_fingerprint"], profile.fingerprint)
         self.assertEqual(float(row["cutoff_v"]), 3.0)
-        self.assertEqual(row["battery_source_files"], " | ".join(cell_path(i).name for i in CELL_LOADS))
-        files = " | ".join(hashlib.sha256(cell_path(i).read_bytes()).hexdigest() for i in CELL_LOADS)
+        self.assertEqual(
+            row["battery_source_files"], " | ".join(cell_path(i).name for i in CELL_LOADS)
+        )
+        files = " | ".join(
+            hashlib.sha256(cell_path(i).read_bytes()).hexdigest() for i in CELL_LOADS
+        )
         self.assertEqual((row["battery_data_sha256"], row["battery_source_sha256"]), (files, files))
         (check,) = profile.withheld
         self.assertEqual(float(row["battery_withheld_current_a"]), check.current_a)
@@ -344,8 +450,14 @@ class ChainTests(unittest.TestCase):
         self.assertEqual(float(row["battery_heat_held_resistance_ohm"]), profile.heat_resistance(1))
 
     def test_export_joins_several_withheld_loads_and_leaves_none_empty(self):
-        columns = ("battery_withheld_current_a", "battery_withheld_cutoff_error_s", "battery_withheld_voltage_rmse_mv")
-        four = cell_profile._fit([FitTests.run_at(current) for current in (1, 2, 3, 4)], 3.0, "four")
+        columns = (
+            "battery_withheld_current_a",
+            "battery_withheld_cutoff_error_s",
+            "battery_withheld_voltage_rmse_mv",
+        )
+        four = cell_profile._fit(
+            [FitTests.run_at(current) for current in (1, 2, 3, 4)], 3.0, "four"
+        )
         row = self.export(four)
         self.assertEqual(row[columns[0]], "2.0 | 3.0")
         self.assertTrue(all(len(row[name].split(" | ")) == 2 for name in columns))
@@ -358,24 +470,48 @@ class ChainTests(unittest.TestCase):
 # place of an assumed 0.08, changed only the starting current, endurance, range, bay heat, bay temperature and texts.
 MAIN_TEXT_SHA256 = "5a3520b168477458983d6337a889742b050707cd9a868ee5b67695766f16d5d9"
 MAIN_SUMS = {
-    "air_density_kg_m3": 25.72500038061, "wing_lift_coefficient": 12.01994908513,
-    "wing_profile_drag_n": 16.0372112396, "induced_drag_n": 15.44978889322, "parasite_drag_n": 21.71833157133,
-    "thrust_n": 53.20533170415, "power_required_w": 891.2942614429, "advance_ratio": 14.18648652461,
-    "thrust_coefficient": 0.8460669175506, "power_coefficient": 0.8607455229683,
-    "propeller_speed_rpm": 101865.2386011, "propeller_efficiency_fraction": 13.73433243996,
-    "shaft_power_w": 1398.772834617, "shaft_torque_n_m": 2.677387232249, "motor_current_a": 208.8627347251,
-    "motor_voltage_v": 166.4080429027, "motor_input_power_w": 1702.505007594,
-    "motor_efficiency_fraction": 17.23031925783, "controller_duty_at_cutoff_fraction": 13.00062835177,
-    "pack_power_w": 1792.110534309, "controller_loss_w": 89.60552671546, "cell_current_at_start_a": 37.43688770204,
-    "cell_current_at_cutoff_a": 46.6695451643, "endurance_min": 1421.687931097, "range_km": 1313.916952787,
-    "ambient_temperature_c": 315, "bay_heat_at_cutoff_w": 256.8480991366, "peak_bay_temperature_c": 747.1956305366,
+    "air_density_kg_m3": 25.72500038061,
+    "wing_lift_coefficient": 12.01994908513,
+    "wing_profile_drag_n": 16.0372112396,
+    "induced_drag_n": 15.44978889322,
+    "parasite_drag_n": 21.71833157133,
+    "thrust_n": 53.20533170415,
+    "power_required_w": 891.2942614429,
+    "advance_ratio": 14.18648652461,
+    "thrust_coefficient": 0.8460669175506,
+    "power_coefficient": 0.8607455229683,
+    "propeller_speed_rpm": 101865.2386011,
+    "propeller_efficiency_fraction": 13.73433243996,
+    "shaft_power_w": 1398.772834617,
+    "shaft_torque_n_m": 2.677387232249,
+    "motor_current_a": 208.8627347251,
+    "motor_voltage_v": 166.4080429027,
+    "motor_input_power_w": 1702.505007594,
+    "motor_efficiency_fraction": 17.23031925783,
+    "controller_duty_at_cutoff_fraction": 13.00062835177,
+    "pack_power_w": 1792.110534309,
+    "controller_loss_w": 89.60552671546,
+    "cell_current_at_start_a": 37.43688770204,
+    "cell_current_at_cutoff_a": 46.6695451643,
+    "endurance_min": 1421.687931097,
+    "range_km": 1313.916952787,
+    "ambient_temperature_c": 315,
+    "bay_heat_at_cutoff_w": 256.8480991366,
+    "peak_bay_temperature_c": 747.1956305366,
 }
 
 
 def sweep_fingerprint(text):
     rows = list(csv.DictReader(text.splitlines()))
-    sums = {name: sum(float(row[name]) for row in rows if row[name]) for name in map(endurance.column, endurance.UNITS)}
-    rest = [[name, *(row[name] for row in rows)] for name in rows[0] if name not in sums and name != "studio_version"]
+    sums = {
+        name: sum(float(row[name]) for row in rows if row[name])
+        for name in map(endurance.column, endurance.UNITS)
+    }
+    rest = [
+        [name, *(row[name] for row in rows)]
+        for name in rows[0]
+        if name not in sums and name != "studio_version"
+    ]
     rest.append(list(rows[0]))
     return sums, hashlib.sha256(repr(rest).encode()).hexdigest()
 
@@ -408,18 +544,28 @@ class CardTests(unittest.TestCase):
         from PySide6.QtWidgets import QFileDialog, QInputDialog
 
         with ExitStack() as stack:
-            stack.enter_context(patch.object(QFileDialog, "getOpenFileNames", return_value=(list(map(str, paths)), "")))
-            asked = stack.enter_context(patch.object(QInputDialog, "getDouble", return_value=(cutoff, confirmed)))
+            stack.enter_context(
+                patch.object(
+                    QFileDialog, "getOpenFileNames", return_value=(list(map(str, paths)), "")
+                )
+            )
+            asked = stack.enter_context(
+                patch.object(QInputDialog, "getDouble", return_value=(cutoff, confirmed))
+            )
             self.card.load_cell.click()
         return asked
 
     def choices(self):
-        return [self.card.battery_choice.itemText(i) for i in range(self.card.battery_choice.count())]
+        return [
+            self.card.battery_choice.itemText(i) for i in range(self.card.battery_choice.count())
+        ]
 
     def test_bundled_fit_shows_its_registered_check(self):
         self.assertEqual(self.choices(), ["NASA RW3 reference", "DMEGC R1 measured fit"])
         self.assertIsNone(self.card.case().cell_profile)
-        self.assertIn("moved to other currents by the 0.120 Ω that it showed", self.card.battery_note.text())
+        self.assertIn(
+            "moved to other currents by the 0.120 Ω that it showed", self.card.battery_note.text()
+        )
         self.card.battery_choice.setCurrentIndex(1)
         lines = self.card.battery_note.text().splitlines()
         self.assertIn("median fitted resistance 37.8 mΩ", lines[0])
@@ -436,15 +582,22 @@ class CardTests(unittest.TestCase):
         self.assertEqual(len(lines), 2)  # no warnings
         self.assertIn(f"fit fingerprint {sample_profile().fingerprint[:12]}…", lines[0])
         self.assertNotIn("SHA-256", lines[0])  # it is no file's hash
-        self.assertIn("; recordings: cell-discharge-1a.csv, cell-discharge-2a.csv, cell-discharge-4a.csv.", lines[0])
+        self.assertIn(
+            "; recordings: cell-discharge-1a.csv, cell-discharge-2a.csv, cell-discharge-4a.csv.",
+            lines[0],
+        )
         self.assertIn(sample_profile().withheld[0].text, lines[1])
         self.assertNotEqual(self.card.chain.endurance_min, before)
         self.load([cell_path(1), cell_path(4)])
         self.load([cell_path(i) for i in CELL_LOADS], cutoff=3.2)
-        self.assertEqual(self.choices()[2:], ["Your cell, 3 recordings", "Your cell, 2 recordings",
-                                              "Your cell, 3 recordings (2)"])
+        self.assertEqual(
+            self.choices()[2:],
+            ["Your cell, 3 recordings", "Your cell, 2 recordings", "Your cell, 3 recordings (2)"],
+        )
         self.load([cell_path(i) for i in CELL_LOADS])  # known: chosen again, not added again
-        self.assertEqual((self.card.battery_choice.currentIndex(), self.card.battery_choice.count()), (2, 5))
+        self.assertEqual(
+            (self.card.battery_choice.currentIndex(), self.card.battery_choice.count()), (2, 5)
+        )
         self.card.battery_choice.setCurrentIndex(0)
         self.assertIsNone(self.card.case().cell_profile)
         self.assertEqual(self.card.chain.endurance_min, before)
@@ -454,11 +607,16 @@ class CardTests(unittest.TestCase):
         self.load([cell_path(i) for i in CELL_LOADS])
         best = self.card.result.best_endurance_speed_m_s
         self.assertEqual(self.card.table.rowCount(), 0)
-        self.assertRegex(self.card.status.text(), f"outside the fitted .* Press Best endurance speed for {best:.1f} m/s.$")
+        self.assertRegex(
+            self.card.status.text(),
+            f"outside the fitted .* Press Best endurance speed for {best:.1f} m/s.$",
+        )
         self.card.best.click()
         self.assertGreater(self.card.table.rowCount(), 0)
         self.assertNotIn("Press", self.card.status.text())
-        self.card.inputs["motor_kv_rpm_per_v"].setValue(50)  # no airspeed is flown, so there is none to point to
+        self.card.inputs["motor_kv_rpm_per_v"].setValue(
+            50
+        )  # no airspeed is flown, so there is none to point to
         self.assertIn("The motor needs", self.card.status.text())
         self.assertNotIn("Press", self.card.status.text())
 
@@ -466,8 +624,11 @@ class CardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "warm.csv"
             rows = cell_discharge(4, capacity=2.2)
-            path.write_text("Time (s),Voltage (V),Current (A)\n" + "".join(f"{t},{v},{i}\n" for t, v, i in rows),
-                            encoding="utf-8")
+            path.write_text(
+                "Time (s),Voltage (V),Current (A)\n"
+                + "".join(f"{t},{v},{i}\n" for t, v, i in rows),
+                encoding="utf-8",
+            )
             self.load([cell_path(1), path])
         lines = self.card.battery_note.text().splitlines()
         self.assertIn("add a third recording", lines[1])
@@ -492,8 +653,12 @@ class CardTests(unittest.TestCase):
                 with self.subTest(message):
                     self.load(*arguments)
                     self.assertIn(message, self.card.status.text())
-                    self.assertTrue(self.card.status.text().endswith("The cell profile is unchanged."))
-                    self.assertEqual((self.card.case(), self.choices(), self.card.battery_note.text()), before)
+                    self.assertTrue(
+                        self.card.status.text().endswith("The cell profile is unchanged.")
+                    )
+                    self.assertEqual(
+                        (self.card.case(), self.choices(), self.card.battery_note.text()), before
+                    )
 
     def test_export_holds_the_chosen_cell(self):
         from PySide6.QtWidgets import QFileDialog

@@ -18,8 +18,19 @@ from aerostudio import endurance, endurance_panel, measured_import, polar_import
 from aerostudio.aero_lab import G, WingCase, atmosphere, solve
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.endurance import (
-    CellCurve, EnduranceCase, Refused, bay_temperature_c, chain, constant_power_discharge, controller_point,
-    corrected_cell_voltage_v, drag, motor_point, propeller_point, read_uiuc_propeller, sweep,
+    CellCurve,
+    EnduranceCase,
+    Refused,
+    bay_temperature_c,
+    chain,
+    constant_power_discharge,
+    controller_point,
+    corrected_cell_voltage_v,
+    drag,
+    motor_point,
+    propeller_point,
+    read_uiuc_propeller,
+    sweep,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,12 +41,14 @@ STAND_SWEEP = ROOT / "examples" / "measured" / "thrust-stand-sweep.csv"
 # 0.085 ohm and 0.70 A, a 0.30 m propeller with static CT0 0.115 and CP0 0.050, at ISA sea level.
 STAND_TRUE = {"kv": 760.0, "rm": 0.085, "i0": 0.70, "ct0": 0.115, "cp0": 0.050, "diameter": 0.30}
 STAND_NOISE = (0.005, 0.002, 0.01, 0.05, 5.0)  # standard deviations: kgf, N·m, V, A, rpm
-STAND_DECIMALS = (4, 4, 3, 3, 0)               # as the file prints them
+STAND_DECIMALS = (4, 4, 3, 3, 0)  # as the file prints them
 STAND_SEED = 4387
 HEADER = b"   J       CT       CP       eta\n"
-ROWS = (b"0.2000   0.1000   0.0500   0.4000\n"
-        b"0.4000   0.0800   0.0450   0.7111\n"
-        b"0.6000   0.0400   0.0350   0.6857\n")
+ROWS = (
+    b"0.2000   0.1000   0.0500   0.4000\n"
+    b"0.4000   0.0800   0.0450   0.7111\n"
+    b"0.6000   0.0400   0.0350   0.6857\n"
+)
 
 
 def stand_sweep(seed=None):
@@ -56,7 +69,13 @@ def stand_sweep(seed=None):
         qa, qb, qc = a * t["rm"] / kt, 2 * pi * kt, t["i0"] * t["rm"] - supply
         n = (-qb + sqrt(qb * qb - 4 * qa * qc)) / (2 * qa)
         torque = a * n * n
-        row = [t["ct0"] * rho * n * n * diameter**4 / 9.80665, torque, supply, torque / kt + t["i0"], 60 * n]
+        row = [
+            t["ct0"] * rho * n * n * diameter**4 / 9.80665,
+            torque,
+            supply,
+            torque / kt + t["i0"],
+            60 * n,
+        ]
         if rng is not None:
             row = [value + rng.normal(0, sigma) for value, sigma in zip(row, STAND_NOISE)]
         rows.append(row)
@@ -67,18 +86,41 @@ def write_stand_sweep(path):
     """Write the synthetic sweep in an RCbenchmark-style layout (used once to make the example)."""
     with open(path, "w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
-        writer.writerow(["Time (s)", "ESC signal (µs)", "Thrust (kgf)", "Torque (N·m)", "Voltage (V)", "Current (A)",
-                         "Motor Optical Speed (RPM)", "Notes"])
+        writer.writerow(
+            [
+                "Time (s)",
+                "ESC signal (µs)",
+                "Thrust (kgf)",
+                "Torque (N·m)",
+                "Voltage (V)",
+                "Current (A)",
+                "Motor Optical Speed (RPM)",
+                "Notes",
+            ]
+        )
         for step, row in enumerate(stand_sweep(STAND_SEED)):
-            note = ("synthetic, not measured: full throttle with the supply stepped; made by stand_sweep() in "
-                    "tests/test_endurance.py from Kv 760 rpm/V, Rm 0.085 ohm, I0 0.70 A, D 0.30 m, CT0 0.115, "
-                    "CP0 0.050 at ISA sea level, with seeded noise" if step == 0 else "")
-            writer.writerow([f"{step:.1f}", "2000", *(f"{value:.{d}f}" for value, d in zip(row, STAND_DECIMALS)), note])
+            note = (
+                "synthetic, not measured: full throttle with the supply stepped; made by stand_sweep() in "
+                "tests/test_endurance.py from Kv 760 rpm/V, Rm 0.085 ohm, I0 0.70 A, D 0.30 m, CT0 0.115, "
+                "CP0 0.050 at ISA sea level, with seeded noise"
+                if step == 0
+                else ""
+            )
+            writer.writerow(
+                [
+                    f"{step:.1f}",
+                    "2000",
+                    *(f"{value:.{d}f}" for value, d in zip(row, STAND_DECIMALS)),
+                    note,
+                ]
+            )
 
 
 def stand_fit(**changes):
     raw = STAND_SWEEP.read_bytes()
-    return endurance.fit_thrust_stand(measured_import.read_csv(raw, STAND_SWEEP.name), **{"diameter_m": 0.30, **changes})
+    return endurance.fit_thrust_stand(
+        measured_import.read_csv(raw, STAND_SWEEP.name), **{"diameter_m": 0.30, **changes}
+    )
 
 
 def flat_curve(voltage_v=3.7, charge_ah=2.0):
@@ -91,13 +133,18 @@ class DragTests(unittest.TestCase):
         result = drag(wing, 15.0, 0.006)
         solved = solve(replace(wing, speed_m_s=15.0, balance_lift=True))
         rho = atmosphere(0).density_kg_m3
-        q = .5 * rho * 15.0**2
-        lift_coefficient = 3.5 * G / (q * .40)
+        q = 0.5 * rho * 15.0**2
+        lift_coefficient = 3.5 * G / (q * 0.40)
         self.assertAlmostEqual(result.profile_drag_n, solved.profile_drag_n, places=12)
-        self.assertAlmostEqual(result.induced_drag_n, q * .40 * lift_coefficient**2 / (pi * .85 * 10), places=7)
-        self.assertAlmostEqual(result.parasite_drag_n, q * .006, places=12)
-        self.assertAlmostEqual(result.total_drag_n,
-                               result.profile_drag_n + result.induced_drag_n + result.parasite_drag_n, places=12)
+        self.assertAlmostEqual(
+            result.induced_drag_n, q * 0.40 * lift_coefficient**2 / (pi * 0.85 * 10), places=7
+        )
+        self.assertAlmostEqual(result.parasite_drag_n, q * 0.006, places=12)
+        self.assertAlmostEqual(
+            result.total_drag_n,
+            result.profile_drag_n + result.induced_drag_n + result.parasite_drag_n,
+            places=12,
+        )
         self.assertAlmostEqual(result.lift_coefficient, lift_coefficient, places=7)
 
     def test_a_speed_outside_the_data_is_refused_not_extrapolated(self):
@@ -114,11 +161,19 @@ class DragTests(unittest.TestCase):
 
     def test_invalid_wing_inputs_are_input_errors_not_outside_the_data(self):
         # aero_lab.solve() refuses these at every speed; the chain checks them once, up front, and names the input.
-        for changes, words in (({"span_efficiency": 1.2}, "span efficiency"), ({"altitude_m": 12000.0}, "altitude"),
-                               ({"mass_kg": -1.0}, "supported mass"), ({"area_m2": 0.1}, "aspect ratio")):
+        for changes, words in (
+            ({"span_efficiency": 1.2}, "span efficiency"),
+            ({"altitude_m": 12000.0}, "altitude"),
+            ({"mass_kg": -1.0}, "supported mass"),
+            ({"area_m2": 0.1}, "aspect ratio"),
+        ):
             wing = replace(WingCase(), **changes)
             case = EnduranceCase(wing=wing)
-            for call, args in ((sweep, (case,)), (chain, (case, 15.0)), (drag, (wing, 15.0, 0.006))):
+            for call, args in (
+                (sweep, (case,)),
+                (chain, (case, 15.0)),
+                (drag, (wing, 15.0, 0.006)),
+            ):
                 with self.subTest(changes=changes, call=call.__name__):
                     with self.assertRaises(ValueError) as caught:
                         call(*args)
@@ -134,8 +189,8 @@ class DragTests(unittest.TestCase):
 class PropellerTests(unittest.TestCase):
     def test_generic_propeller_follows_its_documented_formula(self):
         ct, cp = endurance.GENERIC_PROPELLER.coefficients(0.5)
-        self.assertAlmostEqual(ct, 0.11 * (1 - (0.5 / 0.85)**2), places=12)
-        self.assertAlmostEqual(cp, 0.06 * (1 - 0.5 * (0.5 / 0.85)**2), places=12)
+        self.assertAlmostEqual(ct, 0.11 * (1 - (0.5 / 0.85) ** 2), places=12)
+        self.assertAlmostEqual(cp, 0.06 * (1 - 0.5 * (0.5 / 0.85) ** 2), places=12)
         self.assertEqual(endurance.GENERIC_PROPELLER.advance_ratio_range, (0.10, 0.80))
         self.assertEqual(endurance.GENERIC_PROPELLER.basis, "assumed")
 
@@ -145,11 +200,15 @@ class PropellerTests(unittest.TestCase):
         c = thrust / (rho * speed**2 * diameter**2)
         j = sqrt(0.11 / (c + 0.11 / 0.85**2))
         n = speed / (j * diameter)
-        ct, cp = 0.11 * (1 - (j / 0.85)**2), 0.06 * (1 - 0.5 * (j / 0.85)**2)
+        ct, cp = 0.11 * (1 - (j / 0.85) ** 2), 0.06 * (1 - 0.5 * (j / 0.85) ** 2)
         point = propeller_point(endurance.GENERIC_PROPELLER, thrust, speed, diameter, rho)
         self.assertAlmostEqual(point.advance_ratio, j, places=9)
         self.assertAlmostEqual(point.speed_rpm, 60 * n, places=5)
-        self.assertAlmostEqual(rho * (point.speed_rpm / 60)**2 * diameter**4 * point.thrust_coefficient, thrust, places=9)
+        self.assertAlmostEqual(
+            rho * (point.speed_rpm / 60) ** 2 * diameter**4 * point.thrust_coefficient,
+            thrust,
+            places=9,
+        )
         self.assertAlmostEqual(point.shaft_power_w, rho * n**3 * diameter**5 * cp, places=6)
         self.assertAlmostEqual(point.torque_n_m, point.shaft_power_w / (2 * pi * n), places=9)
         self.assertAlmostEqual(point.efficiency, j * ct / cp, places=9)
@@ -171,8 +230,13 @@ class PropellerTests(unittest.TestCase):
         point = propeller_point(table, 2.0, 10.0, 0.30, 1.225)
         self.assertTrue(0.4 <= point.advance_ratio <= 0.6)
         n = point.speed_rpm / 60
-        self.assertAlmostEqual(1.225 * n**2 * 0.30**4 * table.coefficients(point.advance_ratio)[0], 2.0, places=9)
-        for thrust, words in ((1.0, "above"), (30.0, "below")):  # 1 N needs J beyond 0.6; 30 N, J below 0.2
+        self.assertAlmostEqual(
+            1.225 * n**2 * 0.30**4 * table.coefficients(point.advance_ratio)[0], 2.0, places=9
+        )
+        for thrust, words in (
+            (1.0, "above"),
+            (30.0, "below"),
+        ):  # 1 N needs J beyond 0.6; 30 N, J below 0.2
             with self.subTest(thrust=thrust), self.assertRaises(Refused) as caught:
                 propeller_point(table, thrust, 10.0, 0.30, 1.225)
             self.assertIn(words, str(caught.exception))
@@ -180,26 +244,50 @@ class PropellerTests(unittest.TestCase):
     def test_no_point_beats_the_momentum_theory_limit(self):
         # An actuator disk of the same thrust, speed and diameter: eta_i = 2 / (1 + sqrt(1 + Tc)), Tc = 8 CT / (pi J^2).
         def ideal(result):
-            return 2 / (1 + sqrt(1 + 8 * result.value("Thrust coefficient") / (pi * result.value("Advance ratio")**2)))
+            return 2 / (
+                1
+                + sqrt(
+                    1
+                    + 8
+                    * result.value("Thrust coefficient")
+                    / (pi * result.value("Advance ratio") ** 2)
+                )
+            )
 
         fit = stand_fit()
-        for case, highest in ((EnduranceCase(), 0.81), (EnduranceCase(motor_fit=fit, propeller=fit.propeller()), 0.76)):
+        for case, highest in (
+            (EnduranceCase(), 0.81),
+            (EnduranceCase(motor_fit=fit, propeller=fit.propeller()), 0.76),
+        ):
             result = sweep(case)
-            ratios = [p.chain.value("Propeller efficiency") / ideal(p.chain) for p in result.points if p.chain]
+            ratios = [
+                p.chain.value("Propeller efficiency") / ideal(p.chain)
+                for p in result.points
+                if p.chain
+            ]
             self.assertLess(max(ratios), highest)  # 0.809 and 0.753 of the limit, both at 11.5 m/s
             self.assertFalse([p.refusal for p in result.points if "momentum" in p.refusal])
         # The fit's former scaling, the measured CT0 and CP0 on the generic J0 0.85, peaks at 0.930.
-        unphysical = replace(endurance.GENERIC_PROPELLER, static_thrust_coefficient=fit.static_thrust_coefficient,
-                             static_power_coefficient=fit.static_power_coefficient)
+        unphysical = replace(
+            endurance.GENERIC_PROPELLER,
+            static_thrust_coefficient=fit.static_thrust_coefficient,
+            static_power_coefficient=fit.static_power_coefficient,
+        )
         case = EnduranceCase(motor_fit=fit, propeller=unphysical)
         with self.assertRaises(Refused) as caught:
             chain(case, 11.5)
-        self.assertFalse(caught.exception.outside)  # a refusal of the model, not of the data's range
-        self.assertIn("exceeds the momentum-theory limit 0.913 at J 0.60: the propeller model is not physical here",
-                      str(caught.exception))
+        self.assertFalse(
+            caught.exception.outside
+        )  # a refusal of the model, not of the data's range
+        self.assertIn(
+            "exceeds the momentum-theory limit 0.913 at J 0.60: the propeller model is not physical here",
+            str(caught.exception),
+        )
         rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [11.5])).splitlines()))
         self.assertEqual(rows[0]["status"], "refused")
-        table = read_uiuc_propeller(HEADER + b"0.4 0.10 0.04 1.0\n0.6 0.08 0.04 1.2\n", "unphysical.txt")
+        table = read_uiuc_propeller(
+            HEADER + b"0.4 0.10 0.04 1.0\n0.6 0.08 0.04 1.2\n", "unphysical.txt"
+        )
         with self.assertRaisesRegex(Refused, "exceeds the momentum-theory limit"):
             propeller_point(table, 3.0, 10.0, 0.30, 1.225)
 
@@ -213,7 +301,9 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(table.power_coefficient, (0.05, 0.045, 0.035))
         self.assertEqual(table.sha256, hashlib.sha256(raw).hexdigest())
         self.assertEqual(table.basis, "measured")
-        self.assertEqual(read_uiuc_propeller(raw.replace(b"\n", b"\r\n"), "t").advance_ratio, table.advance_ratio)
+        self.assertEqual(
+            read_uiuc_propeller(raw.replace(b"\n", b"\r\n"), "t").advance_ratio, table.advance_ratio
+        )
 
     def test_refusals_name_the_line(self):
         cases = (
@@ -223,7 +313,10 @@ class ReaderTests(unittest.TestCase):
             (HEADER + b"0.2 0.1 abc 0.4\n", "line 2: 'abc' is not a number"),
             (HEADER + b"0.2 0.1 nan 0.4\n", "line 2: 'nan' is not a number"),
             (HEADER + b"-0.2 0.1 0.05 -0.4\n", "line 2: the advance ratio J must not be negative"),
-            (HEADER + b"0.4 0.08 0.045 0.7111\n0.2 0.1 0.05 0.4\n", "line 3: J 0.2 does not increase"),
+            (
+                HEADER + b"0.4 0.08 0.045 0.7111\n0.2 0.1 0.05 0.4\n",
+                "line 3: J 0.2 does not increase",
+            ),
             (HEADER + b"0.2 0.1 0 0\n", "line 2: the power coefficient CP must be positive"),
             (HEADER + b"0.2 0.1 0.05 0.9\n", "line 2: eta 0.9 disagrees with J·CT/CP = 0.4000"),
             (HEADER + b"0.2 0.1 0.05 0.4\n", "needs at least two rows"),
@@ -255,7 +348,9 @@ class MotorControllerBatteryTests(unittest.TestCase):
         self.assertAlmostEqual(point.current_a, current, places=12)
         self.assertAlmostEqual(point.voltage_v, voltage, places=12)
         self.assertAlmostEqual(point.voltage_v, 5000 / 700 + current * 0.10, places=12)
-        self.assertAlmostEqual(point.efficiency, 0.10 * 2 * pi * 5000 / 60 / (voltage * current), places=12)
+        self.assertAlmostEqual(
+            point.efficiency, 0.10 * 2 * pi * 5000 / 60 / (voltage * current), places=12
+        )
 
     def test_controller_duty_and_refusal(self):
         point = controller_point(6.4, 48.0, 0.95, 12.8)
@@ -279,7 +374,9 @@ class MotorControllerBatteryTests(unittest.TestCase):
 
     def test_no_correction_at_exactly_one_ampere(self):
         self.assertEqual(corrected_cell_voltage_v(3.9, 1.0, 0.08), 3.9)
-        self.assertAlmostEqual(corrected_cell_voltage_v(3.9, 2.5, 0.08), 3.9 - 1.5 * 0.08, places=12)
+        self.assertAlmostEqual(
+            corrected_cell_voltage_v(3.9, 2.5, 0.08), 3.9 - 1.5 * 0.08, places=12
+        )
         result = constant_power_discharge(8 * 3.7 * 1.0, 4, 2, flat_curve(), resistance_ohm=0.08)
         np.testing.assert_allclose(result.cell_voltage_v, 3.7, rtol=1e-12)
         np.testing.assert_allclose(result.cell_current_a, 1.0, rtol=1e-12)
@@ -293,11 +390,15 @@ class MotorControllerBatteryTests(unittest.TestCase):
         self.assertTrue(result.cutoff_reached)
         self.assertAlmostEqual(result.cell_voltage_v[-1], 3.2, places=12)
         np.testing.assert_allclose(result.cell_voltage_v * current * 12, 60.0, rtol=1e-12)
-        np.testing.assert_allclose(result.cell_voltage_v, measured - (current - 1.0) * 0.12, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(
+            result.cell_voltage_v, measured - (current - 1.0) * 0.12, rtol=0, atol=1e-12
+        )
         # dt = dq / I: the time is the charge integrated over the current, sample by sample.
-        np.testing.assert_allclose(np.diff(result.time_s),
-                                   np.diff(result.charge_ah) * 3600 * (1 / current[1:] + 1 / current[:-1]) / 2,
-                                   rtol=1e-3)
+        np.testing.assert_allclose(
+            np.diff(result.time_s),
+            np.diff(result.charge_ah) * 3600 * (1 / current[1:] + 1 / current[:-1]) / 2,
+            rtol=1e-3,
+        )
         self.assertLess(result.endurance_s, 12 * 7.46 / 60.0 * 3600)
 
     def test_a_cell_current_above_the_maximum_is_refused(self):
@@ -325,26 +426,52 @@ class ChainTests(unittest.TestCase):
         rho = atmosphere(0).density_kg_m3
         n, diameter, cells = v("Propeller speed") / 60, case.propeller_diameter_m, 12
         self.assertAlmostEqual(v("Air density"), rho, places=12)
-        self.assertAlmostEqual(v("Thrust"), v("Wing profile drag") + v("Induced drag") + v("Parasite drag"), places=12)
+        self.assertAlmostEqual(
+            v("Thrust"), v("Wing profile drag") + v("Induced drag") + v("Parasite drag"), places=12
+        )
         self.assertAlmostEqual(v("Power required"), v("Thrust") * 15.0, places=12)
         self.assertAlmostEqual(v("Advance ratio"), 15.0 / (n * diameter), places=12)
-        self.assertAlmostEqual(rho * n**2 * diameter**4 * v("Thrust coefficient"), v("Thrust"), places=9)
-        self.assertAlmostEqual(v("Shaft power"), rho * n**3 * diameter**5 * v("Power coefficient"), places=9)
-        self.assertAlmostEqual(v("Propeller efficiency"), v("Power required") / v("Shaft power"), places=9)
+        self.assertAlmostEqual(
+            rho * n**2 * diameter**4 * v("Thrust coefficient"), v("Thrust"), places=9
+        )
+        self.assertAlmostEqual(
+            v("Shaft power"), rho * n**3 * diameter**5 * v("Power coefficient"), places=9
+        )
+        self.assertAlmostEqual(
+            v("Propeller efficiency"), v("Power required") / v("Shaft power"), places=9
+        )
         kt = 60 / (2 * pi * case.motor_kv_rpm_per_v)
-        self.assertAlmostEqual(v("Motor current"), v("Shaft torque") / kt + case.motor_no_load_current_a, places=9)
-        self.assertAlmostEqual(v("Motor voltage"), 2 * pi * n * kt + v("Motor current") * case.motor_resistance_ohm,
-                               places=9)
-        self.assertAlmostEqual(v("Motor efficiency"), v("Shaft power") / v("Motor input power"), places=12)
-        self.assertAlmostEqual(v("Controller duty at cutoff"), v("Motor voltage") / (4 * 3.2), places=12)
-        self.assertAlmostEqual(v("Pack power"), v("Motor input power") / case.controller_efficiency, places=12)
-        self.assertAlmostEqual(v("Controller loss"), v("Pack power") - v("Motor input power"), places=12)
-        self.assertAlmostEqual(v("Cell current at cutoff"), v("Pack power") / (cells * 3.2), places=12)
+        self.assertAlmostEqual(
+            v("Motor current"), v("Shaft torque") / kt + case.motor_no_load_current_a, places=9
+        )
+        self.assertAlmostEqual(
+            v("Motor voltage"),
+            2 * pi * n * kt + v("Motor current") * case.motor_resistance_ohm,
+            places=9,
+        )
+        self.assertAlmostEqual(
+            v("Motor efficiency"), v("Shaft power") / v("Motor input power"), places=12
+        )
+        self.assertAlmostEqual(
+            v("Controller duty at cutoff"), v("Motor voltage") / (4 * 3.2), places=12
+        )
+        self.assertAlmostEqual(
+            v("Pack power"), v("Motor input power") / case.controller_efficiency, places=12
+        )
+        self.assertAlmostEqual(
+            v("Controller loss"), v("Pack power") - v("Motor input power"), places=12
+        )
+        self.assertAlmostEqual(
+            v("Cell current at cutoff"), v("Pack power") / (cells * 3.2), places=12
+        )
         self.assertGreater(v("Cell current at cutoff"), v("Cell current at start"))
         self.assertAlmostEqual(v("Range"), 15.0 * v("Endurance") * 60 / 1000, places=12)
         self.assertAlmostEqual(v("Ambient temperature"), 15.0, places=9)
-        self.assertAlmostEqual(v("Bay heat at cutoff"),
-                               cells * v("Cell current at cutoff")**2 * 0.12 + v("Controller loss"), places=12)
+        self.assertAlmostEqual(
+            v("Bay heat at cutoff"),
+            cells * v("Cell current at cutoff") ** 2 * 0.12 + v("Controller loss"),
+            places=12,
+        )
         delivered_wh = v("Pack power") * v("Endurance") / 60
         self.assertTrue(0.9 * cells * 7.46 < delivered_wh < cells * 7.46)
         self.assertGreater(v("Peak bay temperature"), v("Ambient temperature"))
@@ -356,14 +483,25 @@ class ChainTests(unittest.TestCase):
         basis = {step.name: step.basis for step in result.steps}
         self.assertLessEqual(set(basis.values()), set(endurance.BASES))
         self.assertEqual(set(basis.values()), {"measured", "model", "assumed"})
-        expected = {"Wing profile drag": "measured", "Induced drag": "model", "Parasite drag": "assumed",
-                    "Advance ratio": "assumed", "Motor current": "assumed", "Pack power": "assumed",
-                    "Endurance": "measured", "Peak bay temperature": "assumed", "Air density": "model"}
+        expected = {
+            "Wing profile drag": "measured",
+            "Induced drag": "model",
+            "Parasite drag": "assumed",
+            "Advance ratio": "assumed",
+            "Motor current": "assumed",
+            "Pack power": "assumed",
+            "Endurance": "measured",
+            "Peak bay temperature": "assumed",
+            "Air density": "model",
+        }
         self.assertEqual({name: basis[name] for name in expected}, expected)
         self.assertIn("E387", result.step("Wing profile drag").source)
         self.assertIn("lifting line", result.step("Induced drag").source)
         for name in ("Endurance", "Cell current at start", "Cell current at cutoff"):
-            self.assertIn("measured at 1.00 A, corrected by the cell's measured resistance", result.step(name).source)
+            self.assertIn(
+                "measured at 1.00 A, corrected by the cell's measured resistance",
+                result.step(name).source,
+            )
         self.assertEqual(result.step("Endurance").unit, "min")
         self.assertEqual(result.step("Range").unit, "km")
 
@@ -376,7 +514,7 @@ class ChainTests(unittest.TestCase):
 
     def test_best_endurance_is_the_least_pack_power_not_always_the_least_power_required(self):
         speeds = [8 + 0.5 * i for i in range(33)]
-        light = EnduranceCase(wing=WingCase(area_m2=.16, mass_kg=1.2), parasite_drag_area_m2=0.0)
+        light = EnduranceCase(wing=WingCase(area_m2=0.16, mass_kg=1.2), parasite_drag_area_m2=0.0)
         for case in (EnduranceCase(), light):
             result = sweep(case, speeds)
             flown = [p for p in result.points if p.chain is not None]
@@ -386,11 +524,18 @@ class ChainTests(unittest.TestCase):
                 self.assertGreater(result.best_range_speed_m_s, result.best_endurance_speed_m_s)
                 best = max(flown, key=lambda p: p.chain.range_km)
                 self.assertEqual(result.best_range_speed_m_s, best.speed_m_s)
-                for point in flown:  # pack power = power required / (propeller x motor x controller efficiency)
+                for point in (
+                    flown
+                ):  # pack power = power required / (propeller x motor x controller efficiency)
                     v = point.chain.value
                     self.assertAlmostEqual(
-                        v("Pack power") * v("Propeller efficiency") * v("Motor efficiency") * case.controller_efficiency,
-                        v("Power required"), places=9)
+                        v("Pack power")
+                        * v("Propeller efficiency")
+                        * v("Motor efficiency")
+                        * case.controller_efficiency,
+                        v("Power required"),
+                        places=9,
+                    )
         # The light wing needs the least aerodynamic power near 16 m/s, where its power required is flat. Its 0.30 m
         # propeller is lightly loaded there and runs towards its zero-thrust advance ratio, so the propeller efficiency
         # falls faster with speed than the power required: the battery lasts longest at the slowest speed in the data.
@@ -399,19 +544,33 @@ class ChainTests(unittest.TestCase):
         best = sweep(light, speeds).best_endurance_speed_m_s
         self.assertGreaterEqual(least_power - best, 4.0)
         self.assertEqual(best, min(chains))
-        self.assertLess(chains[best].value("Power required"), 1.15 * chains[least_power].value("Power required"))
-        self.assertGreater(chains[best].value("Propeller efficiency"),
-                           1.5 * chains[least_power].value("Propeller efficiency"))
+        self.assertLess(
+            chains[best].value("Power required"), 1.15 * chains[least_power].value("Power required")
+        )
+        self.assertGreater(
+            chains[best].value("Propeller efficiency"),
+            1.5 * chains[least_power].value("Propeller efficiency"),
+        )
 
     def test_the_default_case_matches_the_worked_example_in_the_guide(self):
         result = sweep(EnduranceCase())
         chains = {p.speed_m_s: p.chain for p in result.points if p.chain is not None}
         self.assertEqual((min(chains), max(chains)), (11.5, 21.5))
-        self.assertEqual((result.best_endurance_speed_m_s, result.best_range_speed_m_s), (11.5, 12.0))
+        self.assertEqual(
+            (result.best_endurance_speed_m_s, result.best_range_speed_m_s), (11.5, 12.0)
+        )
         guide = (ROOT / "docs" / "endurance.md").read_text(encoding="utf-8")
         quoted = [f"{chains[11.5].endurance_min:.1f} min", f"{chains[12.0].range_km:.1f} km"]
-        for name, decimals in (("Thrust", 2), ("Power required", 2), ("Shaft power", 2), ("Motor input power", 2),
-                               ("Pack power", 2), ("Endurance", 1), ("Range", 1), ("Peak bay temperature", 1)):
+        for name, decimals in (
+            ("Thrust", 2),
+            ("Power required", 2),
+            ("Shaft power", 2),
+            ("Motor input power", 2),
+            ("Pack power", 2),
+            ("Endurance", 1),
+            ("Range", 1),
+            ("Peak bay temperature", 1),
+        ):
             step = chains[15.0].step(name)
             quoted.append(f"{step.value:.{decimals}f} {step.unit}")
         self.assertEqual(quoted[:2], ["110.5 min", "76.5 km"])
@@ -422,14 +581,18 @@ class ChainTests(unittest.TestCase):
         # The chain's values before the section-data choice and the thrust-stand fit existed, but for the cell's resistance:
         # measured at 0.12 ohm since, in place of an assumed 0.08.
         result = chain(EnduranceCase(), 15.0)
-        for name, before in (("Endurance", 79.01840251219396), ("Range", 71.11656226097456),
-                             ("Peak bay temperature", 28.635739031332086), ("Wing profile drag", 0.7014538357664551)):
+        for name, before in (
+            ("Endurance", 79.01840251219396),
+            ("Range", 71.11656226097456),
+            ("Peak bay temperature", 28.635739031332086),
+            ("Wing profile drag", 0.7014538357664551),
+        ):
             self.assertAlmostEqual(result.value(name) / before, 1, places=12)
         self.assertEqual(chain(EnduranceCase(section_polar=None, motor_fit=None), 15.0), result)
         # The plain generic propeller passes the momentum-theory check, so the default sweep is as before it.
         best = sweep(EnduranceCase())
         flown = {p.speed_m_s: p.chain for p in best.points if p.chain}
-        self.assertEqual(sorted(flown), [11.5 + .5 * i for i in range(21)])
+        self.assertEqual(sorted(flown), [11.5 + 0.5 * i for i in range(21)])
         self.assertEqual((best.best_endurance_speed_m_s, best.best_range_speed_m_s), (11.5, 12.0))
         self.assertAlmostEqual(flown[11.5].endurance_min / 110.46230433911302, 1, places=12)
         self.assertAlmostEqual(flown[12.0].range_km / 76.54580320937316, 1, places=12)
@@ -445,7 +608,9 @@ class ChainTests(unittest.TestCase):
         result = sweep(case)
         flown = [p for p in result.points if p.chain]
         self.assertEqual((flown[0].speed_m_s, flown[-1].speed_m_s), (11.5, 20.5))
-        self.assertEqual((result.best_endurance_speed_m_s, result.best_range_speed_m_s), (11.5, 13.5))
+        self.assertEqual(
+            (result.best_endurance_speed_m_s, result.best_range_speed_m_s), (11.5, 13.5)
+        )
         self.assertAlmostEqual(point.endurance_min, 87.7450225663, places=8)
         exported = next(csv.DictReader(endurance.sweep_csv(case, result).splitlines()))
         self.assertEqual(exported["propeller_low_sweep_sha256"], table.low.sha256)
@@ -458,7 +623,9 @@ class ChainTests(unittest.TestCase):
     def test_external_apc_sweep_checks_the_rpm_interpolation(self):
         path = ROOT / "validation-source-intake" / "uiuc-apc-12in" / "apce_12x8_0623od_3997.txt"
         measured = endurance.read_uiuc_propeller(path.read_bytes(), path.name)
-        self.assertEqual(measured.sha256, "a18b101c6977b68b746dcc941bb3f101da7996f82be398b5830a35bb0d921a79")
+        self.assertEqual(
+            measured.sha256, "a18b101c6977b68b746dcc941bb3f101da7996f82be398b5830a35bb0d921a79"
+        )
         table = endurance.apc_reference_propeller()
         lo, hi = table.advance_ratio_range
         residuals = []
@@ -468,20 +635,29 @@ class ChainTests(unittest.TestCase):
                 _, coefficients = table.bracket(speed, table.diameter_m)
                 residuals.append(np.subtract(coefficients(j), measured.coefficients(j)))
         self.assertEqual(len(residuals), 9)
-        np.testing.assert_allclose(np.sqrt(np.mean(np.square(residuals), axis=0)),
-                                   [0.0030901148724, 0.0017282307952], rtol=0, atol=1e-12)
+        np.testing.assert_allclose(
+            np.sqrt(np.mean(np.square(residuals), axis=0)),
+            [0.0030901148724, 0.0017282307952],
+            rtol=0,
+            atol=1e-12,
+        )
 
     def test_an_imported_polar_makes_the_profile_drag_a_model_step(self):
         polar = polar_import.load_polar(XFOIL_SAMPLE)
-        tunnel, computed = chain(EnduranceCase(), 15.0), chain(EnduranceCase(section_polar=polar), 15.0)
+        tunnel, computed = (
+            chain(EnduranceCase(), 15.0),
+            chain(EnduranceCase(section_polar=polar), 15.0),
+        )
         step = computed.step("Wing profile drag")
         self.assertEqual(step.basis, "model")
         self.assertTrue(step.source.startswith("Computed by XFOIL 6.99 at Re 200,000"), step.source)
         self.assertIn(polar.sha256[:12], step.source)
         self.assertEqual(tunnel.step("Wing profile drag").basis, "measured")
         self.assertIn("UIUC E387 tunnel data", tunnel.step("Wing profile drag").source)
-        self.assertEqual([s.basis for s in computed.steps if s.name != "Wing profile drag"],
-                         [s.basis for s in tunnel.steps if s.name != "Wing profile drag"])
+        self.assertEqual(
+            [s.basis for s in computed.steps if s.name != "Wing profile drag"],
+            [s.basis for s in tunnel.steps if s.name != "Wing profile drag"],
+        )
         wing = solve(WingCase(balance_lift=True), polar)
         self.assertAlmostEqual(step.value, wing.profile_drag_n, places=12)
         case = EnduranceCase(section_polar=polar)
@@ -491,10 +667,14 @@ class ChainTests(unittest.TestCase):
         refused = next(point for point in result.points if point.speed_m_s == 13.0)
         self.assertTrue(refused.outside)
         self.assertIn("Re 200,000", refused.refusal)
-        for case, section, file, sha in ((case, "Imported polar (computed)", XFOIL_SAMPLE.name, polar.sha256),
-                                         (EnduranceCase(), "UIUC E387 tunnel data (measured)", "E387C.DRG", None)):
+        for case, section, file, sha in (
+            (case, "Imported polar (computed)", XFOIL_SAMPLE.name, polar.sha256),
+            (EnduranceCase(), "UIUC E387 tunnel data (measured)", "E387C.DRG", None),
+        ):
             rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [15.0])).splitlines()))
-            self.assertEqual((rows[0]["section_data"], rows[0]["airfoil_data_file"]), (section, file))
+            self.assertEqual(
+                (rows[0]["section_data"], rows[0]["airfoil_data_file"]), (section, file)
+            )
             if sha:
                 self.assertEqual(rows[0]["airfoil_data_sha256"], sha)
                 self.assertEqual(rows[0]["wing_profile_drag_n_basis"], "model")
@@ -505,69 +685,119 @@ class ChainTests(unittest.TestCase):
         rows = list(csv.reader(endurance.sweep_csv(case, result).splitlines()))
         header = rows[0]
         self.assertEqual(len(rows), 3)
-        for column in ("airspeed_m_s", "endurance_min", "range_km", "peak_bay_temperature_c", "shaft_power_w",
-                       "propeller_speed_rpm", "motor_efficiency_fraction", "parasite_drag_area_m2",
-                       "propeller_sha256", "battery_data_sha256", "airfoil_data_sha256", "endurance_min_basis"):
+        for column in (
+            "airspeed_m_s",
+            "endurance_min",
+            "range_km",
+            "peak_bay_temperature_c",
+            "shaft_power_w",
+            "propeller_speed_rpm",
+            "motor_efficiency_fraction",
+            "parasite_drag_area_m2",
+            "propeller_sha256",
+            "battery_data_sha256",
+            "airfoil_data_sha256",
+            "endurance_min_basis",
+        ):
             self.assertIn(column, header)
         refused, flown = (dict(zip(header, row)) for row in rows[1:])
         self.assertEqual(refused["status"], "outside")
         self.assertEqual(refused["endurance_min"], "")
         self.assertEqual(flown["status"], "flown")
-        self.assertAlmostEqual(float(flown["endurance_min"]), result.points[1].chain.endurance_min, places=9)
+        self.assertAlmostEqual(
+            float(flown["endurance_min"]), result.points[1].chain.endurance_min, places=9
+        )
         self.assertEqual(flown["endurance_min_basis"], "measured")
 
 
 class SeveralMotorsTests(unittest.TestCase):
     def test_two_motors_share_the_thrust_and_the_battery_by_hand(self):
-        case, speed = EnduranceCase(motors=2, propeller_diameter_m=.25), 15.0
+        case, speed = EnduranceCase(motors=2, propeller_diameter_m=0.25), 15.0
         v = chain(case, speed).value
         one = chain(replace(case, motors=1), speed).value
         self.assertEqual(v("Thrust"), one("Thrust"))
         rho, thrust = atmosphere(0).density_kg_m3, v("Thrust") / 2
         n, kt = v("Propeller speed") / 60, 60 / (2 * pi * 700)
-        self.assertAlmostEqual(rho * n**2 * .25**4 * .11 * (1 - (speed / (n * .25) / .85)**2), thrust, places=9)
-        shaft = rho * n**3 * .25**5 * .06 * (1 - .5 * (speed / (n * .25) / .85)**2)
-        current = shaft / (2 * pi * n) / kt + .6
-        electric = (2 * pi * n * kt + current * .1) * current
-        for step, expected in (("Shaft power", shaft), ("Motor current", current), ("Motor input power", electric),
-                               ("Pack power", 2 * electric / .95), ("Controller loss", 2 * electric * (1 / .95 - 1)),
-                               ("Cell current at cutoff", 2 * electric / .95 / (12 * 3.2))):
+        self.assertAlmostEqual(
+            rho * n**2 * 0.25**4 * 0.11 * (1 - (speed / (n * 0.25) / 0.85) ** 2), thrust, places=9
+        )
+        shaft = rho * n**3 * 0.25**5 * 0.06 * (1 - 0.5 * (speed / (n * 0.25) / 0.85) ** 2)
+        current = shaft / (2 * pi * n) / kt + 0.6
+        electric = (2 * pi * n * kt + current * 0.1) * current
+        for step, expected in (
+            ("Shaft power", shaft),
+            ("Motor current", current),
+            ("Motor input power", electric),
+            ("Pack power", 2 * electric / 0.95),
+            ("Controller loss", 2 * electric * (1 / 0.95 - 1)),
+            ("Cell current at cutoff", 2 * electric / 0.95 / (12 * 3.2)),
+        ):
             self.assertAlmostEqual(v(step), expected, places=9, msg=step)
-        self.assertAlmostEqual(v("Bay heat at cutoff"), 12 * v("Cell current at cutoff")**2 * .12
-                               + v("Controller loss"), places=9)
+        self.assertAlmostEqual(
+            v("Bay heat at cutoff"),
+            12 * v("Cell current at cutoff") ** 2 * 0.12 + v("Controller loss"),
+            places=9,
+        )
 
     def test_motors_on_the_same_total_disk_area_differ_only_by_their_scale(self):
         """Two propellers of D/√2 have the disk area of one of D: the same J·CT/CP, so the same shaft power in all."""
         one = chain(EnduranceCase(), 15.0).value
-        two = chain(EnduranceCase(motors=2, propeller_diameter_m=.3 / sqrt(2)), 15.0).value
+        two = chain(EnduranceCase(motors=2, propeller_diameter_m=0.3 / sqrt(2)), 15.0).value
         self.assertAlmostEqual(two("Advance ratio"), one("Advance ratio"), places=12)
         self.assertAlmostEqual(2 * two("Shaft power"), one("Shaft power"), places=9)
 
     def test_the_sources_say_which_steps_are_for_one_motor(self):
         source = {step.name: step.source for step in chain(EnduranceCase(motors=2), 15.0).steps}
-        self.assertEqual(source["Thrust"], "Level flight: T = D, profile + induced + parasite, shared by 2 propellers")
+        self.assertEqual(
+            source["Thrust"],
+            "Level flight: T = D, profile + induced + parasite, shared by 2 propellers",
+        )
         self.assertIn("Root of T / 2 = ", source["Advance ratio"])
         for step in ("Shaft power", "Shaft torque", "Motor input power"):
             self.assertTrue(source[step].endswith(", for one of 2 motors"), step)
-        self.assertEqual(source["Pack power"], "2 × motor input power / controller efficiency 0.95 assumed")
+        self.assertEqual(
+            source["Pack power"], "2 × motor input power / controller efficiency 0.95 assumed"
+        )
         self.assertEqual(source["Controller loss"], "Pack power − 2 × motor input power")
         fitted = chain(EnduranceCase(motors=2, motor_fit=stand_fit()), 15.0)
-        self.assertTrue(fitted.step("Pack power").source.startswith("2 × motor input power, controller efficiency 1"))
-        self.assertFalse([step.name for step in chain(EnduranceCase(), 15.0).steps if " motors" in step.source
-                          or " × motor" in step.source or "propellers" in step.source])
+        self.assertTrue(
+            fitted.step("Pack power").source.startswith(
+                "2 × motor input power, controller efficiency 1"
+            )
+        )
+        self.assertFalse(
+            [
+                step.name
+                for step in chain(EnduranceCase(), 15.0).steps
+                if " motors" in step.source
+                or " × motor" in step.source
+                or "propellers" in step.source
+            ]
+        )
 
     def test_the_number_of_motors_is_checked_and_exported(self):
         for motors in (0, -1, 1.5, 2.0, endurance.MAX_MOTORS + 1, float("nan"), "2", None):
-            with self.subTest(motors=motors), self.assertRaisesRegex(ValueError, "whole number from 1 to 8") as caught:
+            with (
+                self.subTest(motors=motors),
+                self.assertRaisesRegex(ValueError, "whole number from 1 to 8") as caught,
+            ):
                 chain(EnduranceCase(motors=motors), 15.0)
             self.assertNotIsInstance(caught.exception, Refused)
-        with self.assertRaisesRegex(Refused, r"^[^.]+\.0 m/s, 0\.29 N .*, for each of 8 propellers\. The data are not ex"):
+        with self.assertRaisesRegex(
+            Refused, r"^[^.]+\.0 m/s, 0\.29 N .*, for each of 8 propellers\. The data are not ex"
+        ):
             chain(EnduranceCase(motors=8), 15.0)
-        apc = EnduranceCase(motors=4, propeller=endurance.apc_reference_propeller(), propeller_diameter_m=.3048,
-                            parallel_cells=8)
-        self.assertIn("shaft-speed range, for each of 4 propellers.", endurance_panel.summary(sweep(apc)))
+        apc = EnduranceCase(
+            motors=4,
+            propeller=endurance.apc_reference_propeller(),
+            propeller_diameter_m=0.3048,
+            parallel_cells=8,
+        )
+        self.assertIn(
+            "shaft-speed range, for each of 4 propellers.", endurance_panel.summary(sweep(apc))
+        )
         with self.assertRaisesRegex(Refused, r"requires its 0\.3048 m diameter\.$"):
-            chain(replace(apc, propeller_diameter_m=.25), 15.0)
+            chain(replace(apc, propeller_diameter_m=0.25), 15.0)
         case = EnduranceCase(motors=2)
         rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [15.0])).splitlines()))
         self.assertEqual((rows[0]["motors_count"], list(rows[0])[-1]), ("2", "motors_count"))
@@ -592,7 +822,9 @@ class EnduranceCardTests(unittest.TestCase):
 
     def column(self, title):
         table = self.card.table
-        index = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())].index(title)
+        index = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())].index(
+            title
+        )
         return [table.item(row, index).text() for row in range(table.rowCount())]
 
     def test_card_builds_updates_and_exports(self):
@@ -609,13 +841,17 @@ class EnduranceCardTests(unittest.TestCase):
         self.panel.inputs["mass_kg"].setValue(4.0)  # a wing input the card reads
         heavy = card.chain.endurance_min
         self.assertLess(heavy, endurance_before)
-        self.panel.inputs["speed_m_s"].setValue(20.0)  # the wing study's own speed does not touch the card
+        self.panel.inputs["speed_m_s"].setValue(
+            20.0
+        )  # the wing study's own speed does not touch the card
         self.assertEqual(card.chain.speed_m_s, 15.0)
         card.inputs["parallel_cells"].setValue(4)
         self.assertGreater(card.chain.endurance_min, heavy)
         card.inputs["motors"].setValue(2)
         self.assertEqual(card.case().motors, 2)
-        self.assertIn("2 × motor input power / controller efficiency 0.95 assumed", self.column("Source"))
+        self.assertIn(
+            "2 × motor input power / controller efficiency 0.95 assumed", self.column("Source")
+        )
         card.inputs["motors"].setValue(1)
         card.chain_speed.setValue(40.0)
         self.assertIsNone(card.chain)
@@ -684,23 +920,40 @@ class ThrustStandTests(unittest.TestCase):
         rows = list(csv.reader(STAND_SWEEP.read_text(encoding="utf-8").splitlines()))
         self.assertIn("synthetic, not measured", rows[1][-1])
         for row, model in zip(rows[1:], stand_sweep(), strict=True):
-            for text, expected, sigma, decimals in zip(row[2:7], model, STAND_NOISE, STAND_DECIMALS):
+            for text, expected, sigma, decimals in zip(
+                row[2:7], model, STAND_NOISE, STAND_DECIMALS
+            ):
                 self.assertLess(abs(float(text) - expected), 5 * sigma + 0.5 * 10.0**-decimals)
 
     def test_the_fit_recovers_the_constants_the_sample_was_made_from(self):
         fit = stand_fit()
         true = STAND_TRUE
-        self.assertEqual((fit.source_name, fit.sha256), (STAND_SWEEP.name, hashlib.sha256(STAND_SWEEP.read_bytes()).hexdigest()))
+        self.assertEqual(
+            (fit.source_name, fit.sha256),
+            (STAND_SWEEP.name, hashlib.sha256(STAND_SWEEP.read_bytes()).hexdigest()),
+        )
         self.assertEqual(fit.rows, 19)
-        self.assertEqual(fit.columns, ("Thrust (kgf)", "Torque (N·m)", "Motor Optical Speed (RPM)", "Voltage (V)",
-                                       "Current (A)"))
+        self.assertEqual(
+            fit.columns,
+            (
+                "Thrust (kgf)",
+                "Torque (N·m)",
+                "Motor Optical Speed (RPM)",
+                "Voltage (V)",
+                "Current (A)",
+            ),
+        )
         self.assertLess(abs(fit.kv_rpm_per_v / true["kv"] - 1), 0.01)
         self.assertLess(abs(fit.resistance_ohm / true["rm"] - 1), 0.10)
-        self.assertLess(abs(fit.no_load_current_a - true["i0"]), 0.15)  # the least certain: docs/endurance.md
+        self.assertLess(
+            abs(fit.no_load_current_a - true["i0"]), 0.15
+        )  # the least certain: docs/endurance.md
         self.assertLess(abs(fit.static_thrust_coefficient / true["ct0"] - 1), 0.01)
         self.assertLess(abs(fit.static_power_coefficient / true["cp0"] - 1), 0.01)
         self.assertAlmostEqual(fit.density_kg_m3, 1.2250, places=4)  # ISA sea level by default
-        self.assertEqual((fit.temperature_c, fit.pressure_pa, fit.diameter_m), (15.0, 101325.0, 0.30))
+        self.assertEqual(
+            (fit.temperature_c, fit.pressure_pa, fit.diameter_m), (15.0, 101325.0, 0.30)
+        )
         self.assertLess(fit.voltage_residual_v, 3 * STAND_NOISE[2] + 0.02)
         self.assertLess(fit.current_residual_a, 3 * STAND_NOISE[3] + 0.05)
         self.assertGreater(fit.thrust_residual_n, 0)
@@ -712,15 +965,28 @@ class ThrustStandTests(unittest.TestCase):
         self.assertEqual(fit.warnings, ())
         thin = stand_fit(temperature_c=35.0, pressure_pa=95000.0)  # rho = p / (R T)
         self.assertAlmostEqual(thin.density_kg_m3, 95000.0 / (287.05287 * 308.15), places=12)
-        self.assertAlmostEqual(thin.static_thrust_coefficient * thin.density_kg_m3,
-                               fit.static_thrust_coefficient * fit.density_kg_m3, places=12)
+        self.assertAlmostEqual(
+            thin.static_thrust_coefficient * thin.density_kg_m3,
+            fit.static_thrust_coefficient * fit.density_kg_m3,
+            places=12,
+        )
         self.assertEqual(thin.kv_rpm_per_v, fit.kv_rpm_per_v)
         wide = stand_fit(diameter_m=0.33)  # CT0 scales as 1/D^4 and CP0 as 1/D^5
-        self.assertAlmostEqual(wide.static_thrust_coefficient * 0.33**4, fit.static_thrust_coefficient * 0.30**4, places=12)
-        self.assertAlmostEqual(wide.static_power_coefficient * 0.33**5, fit.static_power_coefficient * 0.30**5, places=12)
+        self.assertAlmostEqual(
+            wide.static_thrust_coefficient * 0.33**4,
+            fit.static_thrust_coefficient * 0.30**4,
+            places=12,
+        )
+        self.assertAlmostEqual(
+            wide.static_power_coefficient * 0.33**5,
+            fit.static_power_coefficient * 0.30**5,
+            places=12,
+        )
 
     def test_refusals_name_the_problem(self):
-        missing = measured_import.read_csv(b"Time (s),Thrust (N),Voltage (V),Current (A)\n0,1,10,2\n1,2,11,3\n", "partial.csv")
+        missing = measured_import.read_csv(
+            b"Time (s),Thrust (N),Voltage (V),Current (A)\n0,1,10,2\n1,2,11,3\n", "partial.csv"
+        )
         with self.assertRaises(ValueError) as caught:
             endurance.fit_thrust_stand(missing, 0.30)
         self.assertIn("partial.csv", str(caught.exception))
@@ -729,13 +995,17 @@ class ThrustStandTests(unittest.TestCase):
         ramp = measured_import.import_file(ROOT / "examples" / "measured" / "thrust-stand.csv")
         with self.assertRaisesRegex(ValueError, "full throttle"):
             endurance.fit_thrust_stand(ramp, 0.30)
-        for changes, message in (({"diameter_m": 0.0}, "diameter"), ({"temperature_c": 90.0}, "temperature"),
-                                 ({"pressure_pa": 5000.0}, "pressure")):
+        for changes, message in (
+            ({"diameter_m": 0.0}, "diameter"),
+            ({"temperature_c": 90.0}, "temperature"),
+            ({"pressure_pa": 5000.0}, "pressure"),
+        ):
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 stand_fit(**changes)
         few = measured_import.read_csv(
             b"Time (s),Thrust (N),Torque (N.m),RPM (rpm),Voltage (V),Current (A)\n0,0,0,0,10,0.1\n1,1,0.01,3000,8,3\n",
-            "few.csv")
+            "few.csv",
+        )
         with self.assertRaisesRegex(ValueError, "at least three"):
             endurance.fit_thrust_stand(few, 0.30)
 
@@ -744,8 +1014,10 @@ class ThrustStandTests(unittest.TestCase):
         propeller = fit.propeller()
         self.assertEqual(propeller.name, "Generic propeller (assumed shape, measured static point)")
         self.assertEqual((propeller.basis, propeller.sha256), ("assumed", fit.sha256))
-        self.assertEqual((propeller.static_thrust_coefficient, propeller.static_power_coefficient),
-                         (fit.static_thrust_coefficient, fit.static_power_coefficient))
+        self.assertEqual(
+            (propeller.static_thrust_coefficient, propeller.static_power_coefficient),
+            (fit.static_thrust_coefficient, fit.static_power_coefficient),
+        )
         self.assertIn("assumed shape, measured static point", propeller.label)
         # The pitch is scaled so that the generic peak efficiency stays: J0' = 0.85 (0.11/0.06) / (CT0/CP0).
         scale = (0.11 / 0.06) / (fit.static_thrust_coefficient / fit.static_power_coefficient)
@@ -757,8 +1029,10 @@ class ThrustStandTests(unittest.TestCase):
         self.assertIn("pitch", propeller.label)
 
         def peak(prop):
-            return max(j * prop.coefficients(j)[0] / prop.coefficients(j)[1]
-                       for j in np.linspace(*prop.advance_ratio_range, 2001))
+            return max(
+                j * prop.coefficients(j)[0] / prop.coefficients(j)[1]
+                for j in np.linspace(*prop.advance_ratio_range, 2001)
+            )
 
         self.assertAlmostEqual(peak(propeller), peak(endurance.GENERIC_PROPELLER), places=9)
         self.assertAlmostEqual(peak(endurance.GENERIC_PROPELLER), 0.742, places=3)
@@ -770,32 +1044,56 @@ class ThrustStandTests(unittest.TestCase):
             self.assertEqual(step.basis, "measured")
             self.assertIn(STAND_SWEEP.name, step.source)
             self.assertIn(fit.sha256[:12], step.source)
-        expected = motor_point(v("Shaft torque"), v("Propeller speed"), fit.kv_rpm_per_v, fit.no_load_current_a,
-                               fit.resistance_ohm)
+        expected = motor_point(
+            v("Shaft torque"),
+            v("Propeller speed"),
+            fit.kv_rpm_per_v,
+            fit.no_load_current_a,
+            fit.resistance_ohm,
+        )
         self.assertAlmostEqual(v("Motor current"), expected.current_a, places=12)
         self.assertAlmostEqual(v("Motor voltage"), expected.voltage_v, places=12)
         j = v("Advance ratio")
-        self.assertAlmostEqual(v("Thrust coefficient"), fit.static_thrust_coefficient * (1 - (j / (0.85 * scale))**2),
-                               places=12)
+        self.assertAlmostEqual(
+            v("Thrust coefficient"),
+            fit.static_thrust_coefficient * (1 - (j / (0.85 * scale)) ** 2),
+            places=12,
+        )
         self.assertEqual(result.step("Thrust coefficient").basis, "assumed")
-        self.assertIn("assumed shape, measured static point", result.step("Thrust coefficient").source)
+        self.assertIn(
+            "assumed shape, measured static point", result.step("Thrust coefficient").source
+        )
         self.assertEqual(result.warnings, ())  # inside the fitted currents and rpm
         narrow = chain(replace(case, motor_fit=replace(fit, current_range_a=(20.0, 28.0))), 15.0)
-        self.assertTrue(any("outside the thrust-stand fit" in w for w in narrow.warnings), narrow.warnings)
+        self.assertTrue(
+            any("outside the thrust-stand fit" in w for w in narrow.warnings), narrow.warnings
+        )
         resized = chain(replace(case, propeller_diameter_m=0.35), 15.0)
-        self.assertTrue(any("measured at D 0.300 m" in w for w in resized.warnings), resized.warnings)
-        table = read_uiuc_propeller(EXAMPLE.read_bytes(), EXAMPLE.name)  # a loaded table stays as it is
+        self.assertTrue(
+            any("measured at D 0.300 m" in w for w in resized.warnings), resized.warnings
+        )
+        table = read_uiuc_propeller(
+            EXAMPLE.read_bytes(), EXAMPLE.name
+        )  # a loaded table stays as it is
         with_table = chain(EnduranceCase(motor_fit=fit, propeller=table), 15.0)
         self.assertEqual(with_table.step("Advance ratio").basis, "measured")
         self.assertEqual(with_table.step("Motor current").basis, "measured")
         rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [15.0])).splitlines()))
-        self.assertEqual((rows[0]["motor_basis"], rows[0]["motor_fit_file"], rows[0]["motor_fit_sha256"]),
-                         ("measured", STAND_SWEEP.name, fit.sha256))
+        self.assertEqual(
+            (rows[0]["motor_basis"], rows[0]["motor_fit_file"], rows[0]["motor_fit_sha256"]),
+            ("measured", STAND_SWEEP.name, fit.sha256),
+        )
         self.assertEqual(float(rows[0]["motor_kv_rpm_per_v"]), fit.kv_rpm_per_v)
         self.assertEqual(rows[0]["propeller_sha256"], fit.sha256)
-        self.assertEqual(float(rows[0]["propeller_static_thrust_coefficient"]), fit.static_thrust_coefficient)
+        self.assertEqual(
+            float(rows[0]["propeller_static_thrust_coefficient"]), fit.static_thrust_coefficient
+        )
         self.assertEqual(rows[0]["motor_current_a_basis"], "measured")
-        default = list(csv.DictReader(endurance.sweep_csv(EnduranceCase(), sweep(EnduranceCase(), [15.0])).splitlines()))
+        default = list(
+            csv.DictReader(
+                endurance.sweep_csv(EnduranceCase(), sweep(EnduranceCase(), [15.0])).splitlines()
+            )
+        )
         self.assertEqual((default[0]["motor_basis"], default[0]["motor_fit_file"]), ("assumed", ""))
 
     def test_a_fit_counts_the_controller_losses_once(self):
@@ -807,33 +1105,60 @@ class ThrustStandTests(unittest.TestCase):
         self.assertEqual(v("Pack power"), v("Motor input power"))
         self.assertEqual(v("Controller loss"), 0.0)
         self.assertIn("inside the fitted Rm and I0", result.step("Pack power").source)
-        self.assertAlmostEqual(v("Bay heat at cutoff"),
-                               12 * v("Cell current at cutoff")**2 * endurance.CELL_RESISTANCE_OHM, places=12)
+        self.assertAlmostEqual(
+            v("Bay heat at cutoff"),
+            12 * v("Cell current at cutoff") ** 2 * endurance.CELL_RESISTANCE_OHM,
+            places=12,
+        )
         self.assertIn("motor's fitted losses", result.step("Bay heat at cutoff").source)
-        self.assertEqual(chain(replace(case, controller_efficiency=0.8), 15.0), result)  # the input is not used
+        self.assertEqual(
+            chain(replace(case, controller_efficiency=0.8), 15.0), result
+        )  # the input is not used
         rows = list(csv.DictReader(endurance.sweep_csv(case, sweep(case, [15.0])).splitlines()))
         self.assertEqual(float(rows[0]["controller_efficiency_fraction"]), 1.0)
-        self.assertAlmostEqual(float(rows[0]["propeller_zero_thrust_advance_ratio"]),
-                               case.propeller.zero_thrust_advance_ratio, places=12)
+        self.assertAlmostEqual(
+            float(rows[0]["propeller_zero_thrust_advance_ratio"]),
+            case.propeller.zero_thrust_advance_ratio,
+            places=12,
+        )
         assumed = chain(EnduranceCase(), 15.0)
-        self.assertAlmostEqual(assumed.value("Controller loss"), assumed.value("Pack power") * 0.05, places=9)
+        self.assertAlmostEqual(
+            assumed.value("Controller loss"), assumed.value("Pack power") * 0.05, places=9
+        )
 
     def test_the_fitted_case_matches_the_worked_example_in_the_guide(self):
         fit = stand_fit()
         result = sweep(EnduranceCase(motor_fit=fit, propeller=fit.propeller()))
         chains = {p.speed_m_s: p.chain for p in result.points if p.chain is not None}
         self.assertEqual((min(chains), max(chains)), (11.5, 20.5))
-        self.assertEqual((result.best_endurance_speed_m_s, result.best_range_speed_m_s), (11.5, 11.5))
-        self.assertFalse([speed for speed, flown in chains.items() if flown.warnings])  # inside the fitted range
+        self.assertEqual(
+            (result.best_endurance_speed_m_s, result.best_range_speed_m_s), (11.5, 11.5)
+        )
+        self.assertFalse(
+            [speed for speed, flown in chains.items() if flown.warnings]
+        )  # inside the fitted range
         at15, best = chains[15.0], chains[11.5]
-        quoted = [f"{at15.value('Motor current'):.3f} A at {at15.value('Propeller speed'):,.0f} rpm",
-                  f"J {at15.value('Advance ratio'):.3f}", f"efficiency is {at15.value('Propeller efficiency'):.3f}",
-                  f"lasts {at15.endurance_min:.1f} min against 79.0 min",
-                  f"best endurance is {best.endurance_min:.1f} min at 11.5 m/s",
-                  f"best range {best.range_km:.1f} km at 11.5 m/s", f"J0 is {fit.propeller().zero_thrust_advance_ratio:.3f}"]
-        self.assertEqual(quoted, ["9.625 A at 5,186 rpm", "J 0.578", "efficiency is 0.570", "lasts 70.7 min against 79.0 min",
-                                  "best endurance is 110.0 min at 11.5 m/s", "best range 75.9 km at 11.5 m/s",
-                                  "J0 is 0.679"])
+        quoted = [
+            f"{at15.value('Motor current'):.3f} A at {at15.value('Propeller speed'):,.0f} rpm",
+            f"J {at15.value('Advance ratio'):.3f}",
+            f"efficiency is {at15.value('Propeller efficiency'):.3f}",
+            f"lasts {at15.endurance_min:.1f} min against 79.0 min",
+            f"best endurance is {best.endurance_min:.1f} min at 11.5 m/s",
+            f"best range {best.range_km:.1f} km at 11.5 m/s",
+            f"J0 is {fit.propeller().zero_thrust_advance_ratio:.3f}",
+        ]
+        self.assertEqual(
+            quoted,
+            [
+                "9.625 A at 5,186 rpm",
+                "J 0.578",
+                "efficiency is 0.570",
+                "lasts 70.7 min against 79.0 min",
+                "best endurance is 110.0 min at 11.5 m/s",
+                "best range 75.9 km at 11.5 m/s",
+                "J0 is 0.679",
+            ],
+        )
         guide = (ROOT / "docs" / "endurance.md").read_text(encoding="utf-8")
         for text in quoted:
             self.assertIn(text, guide)
@@ -858,8 +1183,10 @@ class ThrustStandCardTests(unittest.TestCase):
         self.app.processEvents()
 
     def fit(self, path):
-        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")), \
-                patch.object(endurance_panel.ThrustStandDialog, "exec", return_value=QDialog.Accepted):
+        with (
+            patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")),
+            patch.object(endurance_panel.ThrustStandDialog, "exec", return_value=QDialog.Accepted),
+        ):
             self.card.fit_stand.click()
 
     def test_fit_and_clear(self):
@@ -872,13 +1199,20 @@ class ThrustStandCardTests(unittest.TestCase):
         self.fit(STAND_SWEEP)
         fit = card.motor_fit
         self.assertIsNotNone(fit)
-        self.assertEqual((fit.diameter_m, fit.temperature_c, fit.pressure_pa), (0.30, 15.0, 101325.0))
-        self.assertEqual(card.propeller_choice.currentText(), "Generic propeller (assumed shape, measured static point)")
+        self.assertEqual(
+            (fit.diameter_m, fit.temperature_c, fit.pressure_pa), (0.30, 15.0, 101325.0)
+        )
+        self.assertEqual(
+            card.propeller_choice.currentText(),
+            "Generic propeller (assumed shape, measured static point)",
+        )
         self.assertEqual(card.chain.step("Motor current").basis, "measured")
         self.assertTrue(card.clear_fit.isEnabled())
         self.assertFalse(card.inputs["motor_kv_rpm_per_v"].isEnabled())
         self.assertEqual(card.inputs["motor_kv_rpm_per_v"].value(), round(fit.kv_rpm_per_v))
-        controller = card.inputs["controller_efficiency"]  # the fitted Rm and I0 hold the controller's losses
+        controller = card.inputs[
+            "controller_efficiency"
+        ]  # the fitted Rm and I0 hold the controller's losses
         self.assertFalse(controller.isEnabled())
         self.assertEqual(controller.value(), 1.0)
         self.assertIn("inside the fitted Rm and I0", controller.toolTip())

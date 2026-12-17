@@ -29,10 +29,18 @@ class CatalogueTests(unittest.TestCase):
 
     def test_misspelt_evidence_status_is_rejected(self):
         # Review finding SC-04: "manufactuer" used to load, and its value then skipped the source check.
-        record = {"id": "typo", "name": "Typo", "category": "Test", "role": "load", "source": "family",
-                  "description": "A record with a misspelt status.",
-                  "fields": {"mass_kg": [1.0, "manufactuer", "Datasheet mass."]}}
-        with self.assertRaisesRegex(ValueError, "typo: unknown evidence status 'manufactuer' for mass_kg"):
+        record = {
+            "id": "typo",
+            "name": "Typo",
+            "category": "Test",
+            "role": "load",
+            "source": "family",
+            "description": "A record with a misspelt status.",
+            "fields": {"mass_kg": [1.0, "manufactuer", "Datasheet mass."]},
+        }
+        with self.assertRaisesRegex(
+            ValueError, "typo: unknown evidence status 'manufactuer' for mass_kg"
+        ):
             catalogue._assemble(record, {"family": ("Datasheet", "https://example.com/datasheet")})
 
     def test_generation_storage_and_zero_ratings_round_trip(self):
@@ -45,14 +53,14 @@ class CatalogueTests(unittest.TestCase):
         self.assertAlmostEqual(model.effective_spec(payload).mass_kg, 0.0034)
         p = model.Project("Survey bench", [source, storage, payload])
         self.assertEqual(model.analyze(p).battery_wh, 180)
-        self.assertAlmostEqual(model.analyze(p).load_w, .095)
+        self.assertAlmostEqual(model.analyze(p).load_w, 0.095)
         source.generation_w, storage.capacity_wh = 15, 60
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bench.json"
             model.save_project(p, path)
             self.assertEqual(model.load_project(path), p)
         source.generation_w, storage.capacity_wh = 0, 0
-        self.assertAlmostEqual(model.simulate(p).samples[0].unserved_w, .095)
+        self.assertAlmostEqual(model.simulate(p).samples[0].unserved_w, 0.095)
 
     def test_legacy_and_conditions(self):
         self.assertEqual(provenance("generator").fields["supply_w"].status, "synthetic")

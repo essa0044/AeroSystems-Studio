@@ -47,8 +47,10 @@ class UncertaintyPanelTests(unittest.TestCase):
 
     def test_outcome_selector_uses_the_shared_outcome_units(self):
         self.assertIs(uncertainty_panel.OUTCOMES, uncertainty.OUTCOMES)
-        self.assertEqual([self.panel.outcome.itemData(index) for index in range(self.panel.outcome.count())],
-                         list(uncertainty.OUTCOMES))
+        self.assertEqual(
+            [self.panel.outcome.itemData(index) for index in range(self.panel.outcome.count())],
+            list(uncertainty.OUTCOMES),
+        )
         self.assertEqual(self.panel.outcome.itemText(0), "Time to empty (min)")
 
     def test_outage_evidence_censoring_and_ranked_measurement(self):
@@ -139,11 +141,18 @@ class UncertaintyPanelTests(unittest.TestCase):
         self.assertTrue(panel.fault_warning.isHidden())
         scene.fault, scene.fault_min = "Generator outage", 1000.0
         panel.refresh_status()
-        self.assertTrue(panel.scenario_context.text().endswith("Generator outage at 1000 min (after the run ends)"))
+        self.assertTrue(
+            panel.scenario_context.text().endswith(
+                "Generator outage at 1000 min (after the run ends)"
+            )
+        )
         self.assertFalse(panel.fault_warning.isHidden())
         self.assertEqual(panel.fault_warning.textFormat(), Qt.TextFormat.PlainText)
-        self.assertEqual(panel.fault_warning.text(), "Warning: Generator outage at 1000 min is after the run ends at "
-                                                     "45 min, so it does not happen in any run of the ensemble.")
+        self.assertEqual(
+            panel.fault_warning.text(),
+            "Warning: Generator outage at 1000 min is after the run ends at "
+            "45 min, so it does not happen in any run of the ensemble.",
+        )
         scene.fault_min = 45.0
         panel.refresh_status()
         self.assertTrue(panel.scenario_context.text().endswith("Generator outage at 45 min"))

@@ -1,4 +1,5 @@
 """Values typed into the Configuration inspector survive Save and Close (review finding SHELL-01)."""
+
 import os
 import tempfile
 import unittest

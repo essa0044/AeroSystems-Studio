@@ -71,11 +71,21 @@ class Trainer:
 
 TRAINERS = {
     MODEL_NAME: Trainer(
-        MODEL_NAME, "Cessna 172P", "Tricycle-gear trainer", (2000, 6000, 4000), (80, 105, 95), 4,
+        MODEL_NAME,
+        "Cessna 172P",
+        "Tricycle-gear trainer",
+        (2000, 6000, 4000),
+        (80, 105, 95),
+        4,
         "The left-seat pilot weighs 180 lb and the two tanks start with 200 lb of fuel in total.",
     ),
     "J3Cub": Trainer(
-        "J3Cub", "Piper J-3 Cub", "Tailwheel trainer", (2500, 3500, 3000), (60, 67, 65), None,
+        "J3Cub",
+        "Piper J-3 Cub",
+        "Tailwheel trainer",
+        (2500, 3500, 3000),
+        (60, 67, 65),
+        None,
         "The centreline pilot weighs 137.22 lb and the tank starts with 65 lb of fuel.",
     ),
 }
@@ -143,7 +153,9 @@ class WingsLevelHold:
     def command(self, bank_deg):
         error_deg = -bank_deg  # the target is wings level, 0 deg of bank
         integral = self.integral_deg_s + error_deg / DT_HZ
-        raw = self.trim_command + BANK_HOLD_KP_PER_DEG * error_deg + BANK_HOLD_KI_PER_DEG_S * integral
+        raw = (
+            self.trim_command + BANK_HOLD_KP_PER_DEG * error_deg + BANK_HOLD_KI_PER_DEG_S * integral
+        )
         if -AILERON_LIMIT_NORM <= raw <= AILERON_LIMIT_NORM:
             self.integral_deg_s = integral  # conditional integration prevents wind-up
         return max(-AILERON_LIMIT_NORM, min(AILERON_LIMIT_NORM, raw))
@@ -190,8 +202,12 @@ def run_flight(case: FlightCase) -> FlightResult:
         raise ValueError("The reference experiment accepts 0 to 54 kg at the baggage station.")
     low_alt, high_alt, _ = profile.altitude_ft
     low_speed, high_speed, _ = profile.airspeed_kcas
-    if not (low_alt <= case.altitude_ft <= high_alt and low_speed <= case.airspeed_kcas <= high_speed):
-        raise ValueError(f"Choose {low_alt:,}–{high_alt:,} ft and {low_speed}–{high_speed} KCAS for level cruise trim.")
+    if not (
+        low_alt <= case.altitude_ft <= high_alt and low_speed <= case.airspeed_kcas <= high_speed
+    ):
+        raise ValueError(
+            f"Choose {low_alt:,}–{high_alt:,} ft and {low_speed}–{high_speed} KCAS for level cruise trim."
+        )
     if case.wings_level and case.aircraft != MODEL_NAME:
         raise ValueError("The wings-level controller is calibrated for the Cessna 172P only.")
     if type(case.duration_s) is not int or not (15 <= case.duration_s <= 90):
@@ -202,18 +218,24 @@ def run_flight(case: FlightCase) -> FlightResult:
     try:
         import jsbsim
     except ImportError as exc:
-        raise RuntimeError("Install the project's JSBSim dependency to run the reference flight.") from exc
+        raise RuntimeError(
+            "Install the project's JSBSim dependency to run the reference flight."
+        ) from exc
 
     fdm = jsbsim.FGFDMExec(str(Path(jsbsim.__file__).resolve().parent))
     fdm.set_debug_level(0)
     if not fdm.load_model(profile.model):
-        raise RuntimeError(f"Unable to load {profile.name} ({profile.model}) from the JSBSim installation.")
+        raise RuntimeError(
+            f"Unable to load {profile.name} ({profile.model}) from the JSBSim installation."
+        )
     fdm.disable_output()
     fdm.set_dt(1 / DT_HZ)
     # The upstream model has a 180 lb pilot at y=-14 in (left seat), two 100 lb
     # fuel loads, and an empty baggage point mass (index 4) at x=95 in, y=0 in, z=24 in.
     if profile.baggage_pointmass is not None:
-        fdm[f"inertia/pointmass-weight-lbs[{profile.baggage_pointmass}]"] = case.payload_kg / KG_PER_LB
+        fdm[f"inertia/pointmass-weight-lbs[{profile.baggage_pointmass}]"] = (
+            case.payload_kg / KG_PER_LB
+        )
     fdm["ic/h-sl-ft"] = case.altitude_ft
     fdm["ic/terrain-elevation-ft"] = 0
     fdm["ic/lat-geod-deg"] = 37
@@ -227,7 +249,9 @@ def run_flight(case: FlightCase) -> FlightResult:
     try:
         fdm.do_trim(1)  # JSBSim full trim, including the lateral axes
     except RuntimeError as exc:
-        raise ValueError("Level-flight trim did not converge. Try a lower speed or altitude.") from exc
+        raise ValueError(
+            "Level-flight trim did not converge. Try a lower speed or altitude."
+        ) from exc
 
     throttle = fdm["fcs/throttle-cmd-norm"]
     hold = WingsLevelHold(fdm["fcs/aileron-cmd-norm"]) if case.wings_level else None

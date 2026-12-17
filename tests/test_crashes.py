@@ -177,7 +177,9 @@ class WorkerLogTests(unittest.TestCase):
 
     def test_errors_logged_with_a_traceback_reach_the_crash_log_once(self):
         self.assertIs(crashes.install_log_handler(), self.handler)
-        self.assertEqual([type(h) for h in logging.getLogger("aerostudio").handlers], [type(self.handler)])
+        self.assertEqual(
+            [type(h) for h in logging.getLogger("aerostudio").handlers], [type(self.handler)]
+        )
         log = logging.getLogger("aerostudio.study_panel")
         log.error("An error without a traceback")
         try:
@@ -197,9 +199,14 @@ class WorkerLogTests(unittest.TestCase):
 
     def test_unexpected_worker_failures_say_where_the_traceback_was_saved(self):
         messages = []
-        jobs = (("aerostudio.study_panel.run_study", study_panel._Job(None, None, 1)),
-                ("aerostudio.uncertainty_panel.run_uncertainty", uncertainty_panel._Job(1, None, (8, 1, 1.0))),
-                ("aerostudio.predictions.rerun", prediction_panel._Rerun(1, None)))
+        jobs = (
+            ("aerostudio.study_panel.run_study", study_panel._Job(None, None, 1)),
+            (
+                "aerostudio.uncertainty_panel.run_uncertainty",
+                uncertainty_panel._Job(1, None, (8, 1, 1.0)),
+            ),
+            ("aerostudio.predictions.rerun", prediction_panel._Rerun(1, None)),
+        )
         pool = QThreadPool()
         for target, job in jobs:
             job.signals.done.connect(lambda serial, result, error: messages.append(error))
@@ -208,28 +215,40 @@ class WorkerLogTests(unittest.TestCase):
                 pool.waitForDone()
         self.app.processEvents()
 
-        expected = f"An unexpected solver error occurred. Crash log saved locally to {self.log_path}."
+        expected = (
+            f"An unexpected solver error occurred. Crash log saved locally to {self.log_path}."
+        )
         self.assertEqual(messages, [expected] * 3)
-        self.assertEqual(self.log_path.read_text(encoding="utf-8").count("KeyError: 'ambient_c'"), 3)
+        self.assertEqual(
+            self.log_path.read_text(encoding="utf-8").count("KeyError: 'ambient_c'"), 3
+        )
 
     def test_a_failed_reproduction_check_says_where_the_traceback_was_saved(self):
         panel = prediction_panel.PredictionPanel()
         self.addCleanup(panel.deleteLater)
         with patch("aerostudio.predictions.reproduction_plan", side_effect=KeyError("seed")):
             panel._check_reproduction()
-        self.assertEqual(panel.reproduction.text(), "Studio could not check whether this prediction reproduces. "
-                         f"Crash log saved locally to {self.log_path}.")
+        self.assertEqual(
+            panel.reproduction.text(),
+            "Studio could not check whether this prediction reproduces. "
+            f"Crash log saved locally to {self.log_path}.",
+        )
         self.assertIn("KeyError: 'seed'", self.log_path.read_text(encoding="utf-8"))
 
     def test_flight_worker_logs_an_unexpected_failure_and_keeps_its_message(self):
         failures = []
         job = flight_panel._FlightJob(None)
         job.signals.failed.connect(failures.append)
-        for error in (KeyError("pitch_deg"), ValueError("Choose a whole number of seconds between 15 and 90.")):
+        for error in (
+            KeyError("pitch_deg"),
+            ValueError("Choose a whole number of seconds between 15 and 90."),
+        ):
             with patch("aerostudio.flight_panel.run_flight", side_effect=error):
                 job.run()
 
-        self.assertEqual(failures, ["'pitch_deg'", "Choose a whole number of seconds between 15 and 90."])
+        self.assertEqual(
+            failures, ["'pitch_deg'", "Choose a whole number of seconds between 15 and 90."]
+        )
         log = self.log_path.read_text(encoding="utf-8")
         self.assertIn("aerostudio.flight_panel: Trainer flight worker failed", log)
         self.assertIn("KeyError: 'pitch_deg'", log)

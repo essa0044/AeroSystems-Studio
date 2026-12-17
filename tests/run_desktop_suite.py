@@ -1,4 +1,5 @@
 """Run unittest discovery with one Qt application for the desktop test session."""
+
 import gc
 import os
 import sys

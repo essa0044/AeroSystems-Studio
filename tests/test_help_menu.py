@@ -35,8 +35,11 @@ class HelpMenuTests(unittest.TestCase):
         self.addCleanup(self.window.deleteLater)
 
     def help_actions(self):
-        menu = next(action.menu() for action in self.window.menuBar().actions()
-                    if action.text().replace("&", "") == "Help")
+        menu = next(
+            action.menu()
+            for action in self.window.menuBar().actions()
+            if action.text().replace("&", "") == "Help"
+        )
         return {action.text(): action for action in menu.actions()}
 
     def test_f1_opens_guide_for_current_workspace(self):
@@ -48,6 +51,7 @@ class HelpMenuTests(unittest.TestCase):
 
     def test_licences_and_about_dialogs_open_from_help(self):
         contents = []
+
         def capture():
             dialog = self.app.activeModalWidget()
             if isinstance(dialog, Guides):
@@ -68,12 +72,14 @@ class HelpMenuTests(unittest.TestCase):
 
     def test_ask_the_guides_opens_from_help_and_gives_up_its_request_at_the_end(self):
         seen = []
+
         def look():
             dialog = self.app.activeModalWidget()
             seen.append((type(dialog), dialog.windowTitle(), dialog.parent()))
             dialog.job = Mock()
             QDialog.done(dialog, 0)  # ends exec() as quitting does, without AskGuides.done()
             seen.append(dialog)
+
         QTimer.singleShot(0, look)
         self.help_actions()["Ask the guides…"].trigger()
         self.assertEqual(seen[0], (AskGuides, "Ask the guides", self.window))
@@ -93,7 +99,11 @@ class HelpMenuTests(unittest.TestCase):
         guides = Guides("Ask the guides")
         self.addCleanup(guides.deleteLater)
         self.addCleanup(guides.close)
-        for part in ("what-studio-checks", "which-guides-it-quotes", "ask-a-question"):  # the first before it shows
+        for part in (
+            "what-studio-checks",
+            "which-guides-it-quotes",
+            "ask-a-question",
+        ):  # the first before it shows
             guides.focus_fragment(part)
             guides.show()
             self.app.processEvents()
@@ -101,9 +111,14 @@ class HelpMenuTests(unittest.TestCase):
 
     def test_text_after_an_html_tag_is_shown(self):
         browser = QTextBrowser()
-        show_markdown(browser, "## One\n\nMade by <tool> <version>.\n\n| A | B |\n|---|---|\n| x<br>y | z |\n\n## Two\n\nEnd.")
-        self.assertEqual(browser.toPlainText().split("\n"),
-                         ["One", "Made by <tool> <version>.", "A", "B", "x y", "z", "", "Two", "End."])
+        show_markdown(
+            browser,
+            "## One\n\nMade by <tool> <version>.\n\n| A | B |\n|---|---|\n| x<br>y | z |\n\n## Two\n\nEnd.",
+        )
+        self.assertEqual(
+            browser.toPlainText().split("\n"),
+            ["One", "Made by <tool> <version>.", "A", "B", "x y", "z", "", "Two", "End."],
+        )
         # A tag's bracket that a backslash makes plain text is no tag
         show_markdown(browser, r"Is a\<b\>? I<sub>y</sub> = hb³/12")
         self.assertEqual(browser.toPlainText(), "Is a<b>? Iy = hb³/12")
@@ -111,7 +126,9 @@ class HelpMenuTests(unittest.TestCase):
     def test_a_repeated_heading_is_found_by_its_number(self):
         guides = Guides("First experiments")
         self.addCleanup(guides.deleteLater)
-        show_markdown(guides.reader, "# A\n\n## Same\n\nfirst\n\n## Same\n\nsecond\n\n## Same\n\nthird")
+        show_markdown(
+            guides.reader, "# A\n\n## Same\n\nfirst\n\n## Same\n\nsecond\n\n## Same\n\nthird"
+        )
         for fragment, text in (("same", "first"), ("same-1", "second"), ("same-2", "third")):
             self.assertTrue(guides.focus_section(fragment, fragment=True))
             self.assertEqual(guides.reader.textCursor().block().next().text(), text)
@@ -120,11 +137,13 @@ class HelpMenuTests(unittest.TestCase):
     def test_survey_guide_opens_at_its_science_section(self):
         self.window.show_workspace("survey")
         observed = []
+
         def capture():
             dialog = self.app.activeModalWidget()
             if isinstance(dialog, Guides):
                 observed.append(dialog.reader.textCursor().block().text())
                 dialog.accept()
+
         QTimer.singleShot(0, capture)
         self.window.open_guides()
         self.assertEqual(observed, ["Survey flight"])
@@ -133,23 +152,35 @@ class HelpMenuTests(unittest.TestCase):
         # A wheel keeps docs/ and examples/ inside the package (pyproject.toml), so a guide's links resolve
         # through aerostudio.resources by repository path, not beside the guide's file (review finding SHELL-08)
         site = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        package, licences = site / "aerostudio", site / "aerosystems_studio-1.0.dist-info" / "licenses"
-        copies = {"docs/model-evidence.md": package / "_docs" / "model-evidence.md",
-                  "docs/dc-feeder.md": package / "_docs" / "dc-feeder.md",
-                  "examples/two-bus-survey.json": package / "_examples" / "two-bus-survey.json",
-                  "aerostudio/model.py": package / "model.py", "LICENSE": licences / "LICENSE"}
+        package, licences = (
+            site / "aerostudio",
+            site / "aerosystems_studio-1.0.dist-info" / "licenses",
+        )
+        copies = {
+            "docs/model-evidence.md": package / "_docs" / "model-evidence.md",
+            "docs/dc-feeder.md": package / "_docs" / "dc-feeder.md",
+            "examples/two-bus-survey.json": package / "_examples" / "two-bus-survey.json",
+            "aerostudio/model.py": package / "model.py",
+            "LICENSE": licences / "LICENSE",
+        }
         for name, copy in copies.items():
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, copy)
         guide_page = copies["docs/model-evidence.md"]
-        with (patch.object(resources, "ROOT", site), patch.object(resources, "PACKAGE", package),
-              patch.object(resources, "checkout", return_value=False),
-              patch.object(resources, "licences", return_value=licences)):
+        with (
+            patch.object(resources, "ROOT", site),
+            patch.object(resources, "PACKAGE", package),
+            patch.object(resources, "checkout", return_value=False),
+            patch.object(resources, "licences", return_value=licences),
+        ):
             guide = Guides("Model evidence", self.window)
             self.addCleanup(guide.deleteLater)
             self.assertEqual(guide.current, guide_page)
-            for link, name in (("../examples/two-bus-survey.json", "examples/two-bus-survey.json"),
-                               ("../aerostudio/model.py", "aerostudio/model.py"), ("../LICENSE", "LICENSE")):
+            for link, name in (
+                ("../examples/two-bus-survey.json", "examples/two-bus-survey.json"),
+                ("../aerostudio/model.py", "aerostudio/model.py"),
+                ("../LICENSE", "LICENSE"),
+            ):
                 with self.subTest(link=link):
                     guide.follow(QUrl(link))
                     self.assertEqual(guide.current, copies[name])
@@ -159,11 +190,17 @@ class HelpMenuTests(unittest.TestCase):
                     self.assertEqual(guide.current, guide_page)
             # The wheel leaves out the tests, so their files show a message in the page's place
             guide.follow(QUrl("../tests/data/pyulog/LICENSE"))
-            self.assertEqual(guide.reader.toPlainText(),
-                             "tests/data/pyulog/LICENSE is not installed with this copy of AeroSystems Studio.")
+            self.assertEqual(
+                guide.reader.toPlainText(),
+                "tests/data/pyulog/LICENSE is not installed with this copy of AeroSystems Studio.",
+            )
             self.assertIsNone(guide.current)
-            self.assertIsNone(guide.location)  # the message is no page, so it never enters the history
-            self.assertEqual(guide.topics.currentIndex(), -1)  # so any guide can be chosen, this one included
+            self.assertIsNone(
+                guide.location
+            )  # the message is no page, so it never enters the history
+            self.assertEqual(
+                guide.topics.currentIndex(), -1
+            )  # so any guide can be chosen, this one included
             self.assertTrue(guide.back.isEnabled())
             guide.back.click()  # Back leaves the message for the guide
             self.assertEqual(guide.current, guide_page)
@@ -176,7 +213,9 @@ class HelpMenuTests(unittest.TestCase):
             self.assertEqual(guide.current, copies["docs/dc-feeder.md"])
             self.assertEqual([str(name) for name, _ in guide.history], ["docs/model-evidence.md"])
             guide.back.click()
-            self.assertEqual((guide.current, guide.topics.currentText()), (guide_page, "Model evidence"))
+            self.assertEqual(
+                (guide.current, guide.topics.currentText()), (guide_page, "Model evidence")
+            )
             self.assertFalse(guide.back.isEnabled())
             guide.follow(QUrl("../tests/data/pyulog/LICENSE"))
             guide.topics.setCurrentIndex(guide.topics.findText("Model evidence"))
@@ -197,10 +236,19 @@ class HelpMenuTests(unittest.TestCase):
             opened.append(file)
             return real_open(file, *args, **kwargs)
 
-        links = ("../../outside.md", "../" * 40 + "outside.md", "..\\..\\outside.md",  # above the repository
-                 "/etc/hosts", "./D:/outside.md", "./dc-feeder.md:hidden",  # absolute, or a drive in a later step
-                 "//server/share/outside.md", "file://server/share/outside.md",  # a network share
-                 "file:../outside.md", outside.as_uri(), "C:/Windows/win.ini")  # files outside Studio's own
+        links = (
+            "../../outside.md",
+            "../" * 40 + "outside.md",
+            "..\\..\\outside.md",  # above the repository
+            "/etc/hosts",
+            "./D:/outside.md",
+            "./dc-feeder.md:hidden",  # absolute, or a drive in a later step
+            "//server/share/outside.md",
+            "file://server/share/outside.md",  # a network share
+            "file:../outside.md",
+            outside.as_uri(),
+            "C:/Windows/win.ini",
+        )  # files outside Studio's own
         with patch.object(io, "open", record), patch.object(QDesktopServices, "openUrl") as browse:
             for link in links:
                 with self.subTest(link=link):
@@ -208,8 +256,14 @@ class HelpMenuTests(unittest.TestCase):
                     self.assertEqual((guide.current, guide.reader.toPlainText()), (page, text))
                     self.assertEqual(guide.history, [])
         browse.assert_not_called()
-        self.assertEqual([file for file in opened if not isinstance(file, int)
-                          and not Path(file).resolve().is_relative_to(ROOT)], [])
+        self.assertEqual(
+            [
+                file
+                for file in opened
+                if not isinstance(file, int) and not Path(file).resolve().is_relative_to(ROOT)
+            ],
+            [],
+        )
         guide.follow(QUrl("../LICENSE"))  # a link inside the repository still opens
         self.assertEqual(guide.current, ROOT / "LICENSE")
 
@@ -222,4 +276,6 @@ class HelpMenuTests(unittest.TestCase):
             with self.subTest(link=link):
                 self.assertTrue(resources.path(link.removeprefix("../")).exists())
                 guide.follow(QUrl(link))
-                self.assertEqual((guide.current, guide.reader.toPlainText(), guide.history), (page, text, []))
+                self.assertEqual(
+                    (guide.current, guide.reader.toPlainText(), guide.history), (page, text, [])
+                )

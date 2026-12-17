@@ -2,22 +2,40 @@
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QBoxLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea,
-                               QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QBoxLayout,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QScrollArea,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .theme import ASSETS, button, card, label
 
 
 EXPERIMENTS = (
-    ("trainer", "Trainer flight",
-     "Reduce throttle in both trainers and compare how the Cessna 172P and Piper J-3 Cub respond.",
-     "Compare trainers"),
-    ("crosswind", "Crosswind survey",
-     "Fly four steering methods through the same crosswind and compare how closely they hold a survey lane.",
-     "Compare steering methods"),
-    ("cold", "Cold-battery endurance",
-     "See how a 0 °C pack changes emergency runtime for a 16.56 W load.",
-     "Check battery endurance"),
+    (
+        "trainer",
+        "Trainer flight",
+        "Reduce throttle in both trainers and compare how the Cessna 172P and Piper J-3 Cub respond.",
+        "Compare trainers",
+    ),
+    (
+        "crosswind",
+        "Crosswind survey",
+        "Fly four steering methods through the same crosswind and compare how closely they hold a survey lane.",
+        "Compare steering methods",
+    ),
+    (
+        "cold",
+        "Cold-battery endurance",
+        "See how a 0 °C pack changes emergency runtime for a 16.56 W load.",
+        "Check battery endurance",
+    ),
 )
 
 
@@ -32,9 +50,13 @@ class _Preview(QLabel):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.setPixmap(self.source.scaled(
-            event.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-        ))
+        self.setPixmap(
+            self.source.scaled(
+                event.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
 
 
 class HomePanel(QWidget):
@@ -102,10 +124,16 @@ class HomePanel(QWidget):
     def _arrange(self):
         width = self.width() - 20  # leave room for the scroll bar and outer margins
         tile_width = max(235, *(tile.minimumSizeHint().width() for tile in self.tiles))
-        columns = max(1, min(3, (width + self.grid.spacing()) // (tile_width + self.grid.spacing())))
-        actions_width = sum(control.minimumSizeHint().width() for control in self.action_buttons) + 48
+        columns = max(
+            1, min(3, (width + self.grid.spacing()) // (tile_width + self.grid.spacing()))
+        )
+        actions_width = (
+            sum(control.minimumSizeHint().width() for control in self.action_buttons) + 48
+        )
         self.action_row.setDirection(
-            QBoxLayout.Direction.LeftToRight if width >= actions_width else QBoxLayout.Direction.TopToBottom
+            QBoxLayout.Direction.LeftToRight
+            if width >= actions_width
+            else QBoxLayout.Direction.TopToBottom
         )
         if columns == self.columns:
             return

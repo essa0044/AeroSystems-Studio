@@ -200,7 +200,9 @@ def _series(rows, shared, selected, columns, time_unit):
                 first = active
             previous_time = None
             if len(seen) > 1 and selected is None:
-                raise ValueError("the workbook has multiple data series; pass series= with its Data Series number.")
+                raise ValueError(
+                    "the workbook has multiple data series; pass series= with its Data Series number."
+                )
             continue
         if selected is not None and active != selected:
             continue
@@ -224,8 +226,17 @@ def _series(rows, shared, selected, columns, time_unit):
     return selected if selected is not None else first, row_count, readings
 
 
-_READ_ERRORS = (zipfile.BadZipFile, ET.ParseError, UnicodeError, KeyError, RuntimeError,
-                NotImplementedError, zlib.error, ValueError, OSError)
+_READ_ERRORS = (
+    zipfile.BadZipFile,
+    ET.ParseError,
+    UnicodeError,
+    KeyError,
+    RuntimeError,
+    NotImplementedError,
+    zlib.error,
+    ValueError,
+    OSError,
+)
 
 
 def _layout(raw, name):
@@ -276,7 +287,15 @@ def read_vdas_xlsx(raw: bytes, name: str, *, series: int | None = None) -> Datas
         else:
             skipped.append(name_in_sheet)
     return Dataset(
-        name, hashlib.sha256(raw).hexdigest(), "vdas-xlsx", 1, tuple(signals),
-        (("worksheet", "Data"), ("data_series", str(selected)), ("rows", str(row_count)),
-         ("skipped_columns_or_groups", tuple(skipped))),
+        name,
+        hashlib.sha256(raw).hexdigest(),
+        "vdas-xlsx",
+        1,
+        tuple(signals),
+        (
+            ("worksheet", "Data"),
+            ("data_series", str(selected)),
+            ("rows", str(row_count)),
+            ("skipped_columns_or_groups", tuple(skipped)),
+        ),
     )

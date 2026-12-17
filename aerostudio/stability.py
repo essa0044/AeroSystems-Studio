@@ -19,7 +19,9 @@ import numpy as np
 
 from . import model
 
-SPANWISE_PANELS = 32  # strips across each surface's whole span; even, so that a strip edge lies on the centreline
+SPANWISE_PANELS = (
+    32  # strips across each surface's whole span; even, so that a strip edge lies on the centreline
+)
 CHORDWISE_PANELS = 8
 LOW_MARGIN = 0.05  # fraction of the wing MAC below which the Configuration workspace warns
 SPACINGS = ("cosine", "uniform")
@@ -71,16 +73,22 @@ class Aerodynamics:
 
     lift_slope_per_rad: float  # dC_L/dα of the whole configuration
     neutral_point_m: float  # station about which dC_m/dα is zero
-    surface_lift_slopes_per_rad: tuple[float, ...]  # each surface's dC_L/dα on its own area, among the others
+    surface_lift_slopes_per_rad: tuple[
+        float, ...
+    ]  # each surface's dC_L/dα on its own area, among the others
     zero_alpha_lift: float  # C_L with the datum at zero angle of attack, from the incidences
-    neutral_point_moment: float  # C_m about the neutral point, nose up positive; the same at every angle
+    neutral_point_moment: (
+        float  # C_m about the neutral point, nose up positive; the same at every angle
+    )
     reference_area_m2: float
     reference_chord_m: float
     panels: int
 
     def moment_slope_per_rad(self, station_m: float) -> float:
         """dC_m/dα about a station, nose up positive; negative (stable) for a station ahead of the neutral point."""
-        return -self.lift_slope_per_rad * (self.neutral_point_m - station_m) / self.reference_chord_m
+        return (
+            -self.lift_slope_per_rad * (self.neutral_point_m - station_m) / self.reference_chord_m
+        )
 
 
 @dataclass(frozen=True)
@@ -99,7 +107,9 @@ class TailVolumeEstimate:
 def _lattice(surface: Surface, spanwise: int, chordwise: int, spacing: str):
     """Bound-vortex ends, control points, strip widths and panel areas of one surface, panel by panel."""
     if spanwise < 2 or spanwise % 2 or chordwise < 1:
-        raise ValueError("A lattice needs an even number of spanwise strips and at least one chordwise panel.")
+        raise ValueError(
+            "A lattice needs an even number of spanwise strips and at least one chordwise panel."
+        )
     if spacing not in SPACINGS:
         raise ValueError(f"Unknown spanwise spacing: {spacing}")
     half = surface.span_m / 2
@@ -114,25 +124,36 @@ def _lattice(surface: Surface, spanwise: int, chordwise: int, spacing: str):
     tan_sweep = math.tan(math.radians(surface.le_sweep_deg))
 
     def chord(y):
-        return surface.root_chord_m + (surface.tip_chord_m - surface.root_chord_m) * np.abs(y) / half
+        return (
+            surface.root_chord_m + (surface.tip_chord_m - surface.root_chord_m) * np.abs(y) / half
+        )
 
     def points(y, fractions):
         x = surface.le_station_m + np.abs(y)[:, None] * tan_sweep + chord(y)[:, None] * fractions
-        return np.stack(np.broadcast_arrays(x, y[:, None], surface.height_m), axis=-1).reshape(-1, 3)
+        return np.stack(np.broadcast_arrays(x, y[:, None], surface.height_m), axis=-1).reshape(
+            -1, 3
+        )
 
     panels = np.arange(chordwise)
     quarter, three_quarter = (panels + 0.25) / chordwise, (panels + 0.75) / chordwise
     widths = np.diff(edges)
     areas = widths * chord((edges[:-1] + edges[1:]) / 2) / chordwise
-    return (points(edges[:-1], quarter), points(edges[1:], quarter), points(middles, three_quarter),
-            np.repeat(widths, chordwise), np.repeat(areas, chordwise))
+    return (
+        points(edges[:-1], quarter),
+        points(edges[1:], quarter),
+        points(middles, three_quarter),
+        np.repeat(widths, chordwise),
+        np.repeat(areas, chordwise),
+    )
 
 
 def _trailing(r, length):
     """Upwash from a unit vortex running from the origin of r to +x infinity (Biot–Savart, semi-infinite)."""
-    across = r[..., 1]**2 + r[..., 2]**2
+    across = r[..., 1] ** 2 + r[..., 2] ** 2
     with np.errstate(divide="ignore", invalid="ignore"):
-        return np.where(across > _ON_LINE, r[..., 1] * (1 + r[..., 0] / length) / (4 * np.pi * across), 0.0)
+        return np.where(
+            across > _ON_LINE, r[..., 1] * (1 + r[..., 0] / length) / (4 * np.pi * across), 0.0
+        )
 
 
 def _upwash(points, starts, ends):
@@ -142,9 +163,12 @@ def _upwash(points, starts, ends):
     """
     blocks = []
     for first in range(0, len(points), _BLOCK):
-        p = points[first:first + _BLOCK, None, :]
+        p = points[first : first + _BLOCK, None, :]
         r1, r2 = p - starts[None], p - ends[None]
-        n1, n2 = np.sqrt(np.einsum("ijk,ijk->ij", r1, r1)), np.sqrt(np.einsum("ijk,ijk->ij", r2, r2))
+        n1, n2 = (
+            np.sqrt(np.einsum("ijk,ijk->ij", r1, r1)),
+            np.sqrt(np.einsum("ijk,ijk->ij", r2, r2)),
+        )
         cross = np.cross(r1, r2)
         cross2 = np.einsum("ijk,ijk->ij", cross, cross)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -154,8 +178,13 @@ def _upwash(points, starts, ends):
     return np.concatenate(blocks)
 
 
-def solve(surfaces, *, spanwise: int = SPANWISE_PANELS, chordwise: int = CHORDWISE_PANELS,
-          spacing: str = "cosine") -> Aerodynamics:
+def solve(
+    surfaces,
+    *,
+    spanwise: int = SPANWISE_PANELS,
+    chordwise: int = CHORDWISE_PANELS,
+    spacing: str = "cosine",
+) -> Aerodynamics:
     """Solve one lattice of all the surfaces; the first is the reference for coefficients."""
     return _solve(tuple(surfaces), spanwise, chordwise, spacing)
 
@@ -168,7 +197,9 @@ def _solve(surfaces, spanwise, chordwise, spacing):
     incidence = np.radians([surface.incidence_deg for surface in surfaces])[owner]
     # Flow tangency with a unit freestream: induced upwash + (α + incidence) = 0 at every control point.
     # Column 0 is the response to one radian of angle of attack; column 1 to the incidences at zero angle.
-    gamma = np.linalg.solve(_upwash(controls, starts, ends), -np.column_stack((np.ones(len(owner)), incidence)))
+    gamma = np.linalg.solve(
+        _upwash(controls, starts, ends), -np.column_stack((np.ones(len(owner)), incidence))
+    )
     lift = gamma * widths[:, None]  # Kutta–Joukowski, ρ V Γ Δy at ρ = V = 1, so C_L = 2 Σ Γ Δy / S
     stations = (starts[:, 0] + ends[:, 0]) / 2
     reference = surfaces[0]
@@ -177,15 +208,26 @@ def _solve(surfaces, spanwise, chordwise, spacing):
     return Aerodynamics(
         lift_slope_per_rad=float(2 * lift[:, 0].sum() / area),
         neutral_point_m=neutral,
-        surface_lift_slopes_per_rad=tuple(float(2 * lift[owner == index, 0].sum() / surface.area_m2)
-                                          for index, surface in enumerate(surfaces)),
+        surface_lift_slopes_per_rad=tuple(
+            float(2 * lift[owner == index, 0].sum() / surface.area_m2)
+            for index, surface in enumerate(surfaces)
+        ),
         zero_alpha_lift=float(2 * lift[:, 1].sum() / area),
         neutral_point_moment=float(2 * lift[:, 1] @ (neutral - stations) / (area * chord)),
-        reference_area_m2=area, reference_chord_m=chord, panels=len(owner))
+        reference_area_m2=area,
+        reference_chord_m=chord,
+        panels=len(owner),
+    )
 
 
-def downwash_gradient(wing: Surface, tail: Surface, *, spanwise: int = SPANWISE_PANELS,
-                      chordwise: int = CHORDWISE_PANELS, spacing: str = "cosine") -> float:
+def downwash_gradient(
+    wing: Surface,
+    tail: Surface,
+    *,
+    spanwise: int = SPANWISE_PANELS,
+    chordwise: int = CHORDWISE_PANELS,
+    spacing: str = "cosine",
+) -> float:
     """dε/dα at the tail: the wing-alone lattice's downwash angle per radian, averaged over the tail panels by area."""
     starts, ends, controls, _, _ = _lattice(wing, spanwise, chordwise, spacing)
     gamma = np.linalg.solve(_upwash(controls, starts, ends), -np.ones(len(controls)))
@@ -193,15 +235,34 @@ def downwash_gradient(wing: Surface, tail: Surface, *, spanwise: int = SPANWISE_
     return float(-(_upwash(points, starts, ends) @ gamma) @ areas / areas.sum())
 
 
-def tail_volume_estimate(wing: Surface, tail: Surface, *, efficiency: float = 1.0, **lattice) -> TailVolumeEstimate:
+def tail_volume_estimate(
+    wing: Surface, tail: Surface, *, efficiency: float = 1.0, **lattice
+) -> TailVolumeEstimate:
     """Neutral point from the tail-volume formula, with slopes, centres and downwash from isolated lattices."""
     alone_wing, alone_tail = solve([wing], **lattice), solve([tail], **lattice)
     downwash = downwash_gradient(wing, tail, **lattice)
-    volume = tail.area_m2 * (alone_tail.neutral_point_m - alone_wing.neutral_point_m) / (wing.area_m2 * wing.mac_m)
-    neutral = alone_wing.neutral_point_m + efficiency * volume * (
-        alone_tail.lift_slope_per_rad / alone_wing.lift_slope_per_rad) * (1 - downwash) * wing.mac_m
-    return TailVolumeEstimate(alone_wing.lift_slope_per_rad, alone_tail.lift_slope_per_rad, downwash,
-                              alone_wing.neutral_point_m, alone_tail.neutral_point_m, volume, neutral)
+    volume = (
+        tail.area_m2
+        * (alone_tail.neutral_point_m - alone_wing.neutral_point_m)
+        / (wing.area_m2 * wing.mac_m)
+    )
+    neutral = (
+        alone_wing.neutral_point_m
+        + efficiency
+        * volume
+        * (alone_tail.lift_slope_per_rad / alone_wing.lift_slope_per_rad)
+        * (1 - downwash)
+        * wing.mac_m
+    )
+    return TailVolumeEstimate(
+        alone_wing.lift_slope_per_rad,
+        alone_tail.lift_slope_per_rad,
+        downwash,
+        alone_wing.neutral_point_m,
+        alone_tail.neutral_point_m,
+        volume,
+        neutral,
+    )
 
 
 def helmbold_lift_slope(aspect_ratio: float) -> float:
@@ -211,14 +272,27 @@ def helmbold_lift_slope(aspect_ratio: float) -> float:
 
 def airframe_wing() -> Surface:
     """The synthetic airframe's assumed wing (model.py)."""
-    return Surface(model.WING_SPAN_M, model.WING_ROOT_CHORD_M, model.WING_TIP_CHORD_M, model.WING_LE_SWEEP_DEG,
-                   model.WING_LE_STATION_M, model.WING_INCIDENCE_DEG)
+    return Surface(
+        model.WING_SPAN_M,
+        model.WING_ROOT_CHORD_M,
+        model.WING_TIP_CHORD_M,
+        model.WING_LE_SWEEP_DEG,
+        model.WING_LE_STATION_M,
+        model.WING_INCIDENCE_DEG,
+    )
 
 
 def airframe_tail() -> Surface:
     """The synthetic airframe's assumed horizontal tail (model.py)."""
-    return Surface(model.HTAIL_SPAN_M, model.HTAIL_ROOT_CHORD_M, model.HTAIL_TIP_CHORD_M, model.HTAIL_LE_SWEEP_DEG,
-                   model.HTAIL_LE_STATION_M, model.HTAIL_INCIDENCE_DEG, model.HTAIL_HEIGHT_M)
+    return Surface(
+        model.HTAIL_SPAN_M,
+        model.HTAIL_ROOT_CHORD_M,
+        model.HTAIL_TIP_CHORD_M,
+        model.HTAIL_LE_SWEEP_DEG,
+        model.HTAIL_LE_STATION_M,
+        model.HTAIL_INCIDENCE_DEG,
+        model.HTAIL_HEIGHT_M,
+    )
 
 
 def airframe() -> Aerodynamics:
@@ -237,7 +311,7 @@ def static_margin(cg_m: float, neutral_point_m: float | None = None) -> float:
 
 
 def margin_status(margin: float) -> str:
-    """"unstable" below zero, "low" below LOW_MARGIN and "stable" otherwise."""
+    """ "unstable" below zero, "low" below LOW_MARGIN and "stable" otherwise."""
     if margin < 0 and not math.isclose(margin, 0.0, abs_tol=1e-12):
         return "unstable"
     return "low" if margin < LOW_MARGIN else "stable"
@@ -256,17 +330,19 @@ VALIDATION_LATTICES = ((8, 2), (16, 4), (32, 8), (64, 16))
 def geometry_table() -> str:
     """The assumed wing and tail as a Markdown table."""
     wing, tail = airframe_wing(), airframe_tail()
-    rows = (("Span (m)", lambda s: f"{s.span_m:.2f}"),
-            ("Root chord (m)", lambda s: f"{s.root_chord_m:.2f}"),
-            ("Tip chord (m)", lambda s: f"{s.tip_chord_m:.2f}"),
-            ("Leading-edge sweep (°)", lambda s: f"{s.le_sweep_deg:.1f}"),
-            ("Root leading-edge station (m aft of the nose)", lambda s: f"{s.le_station_m:.2f}"),
-            ("Incidence to the datum (°)", lambda s: f"{s.incidence_deg:+.1f}"),
-            ("Height above the wing plane (m)", lambda s: f"{s.height_m:.2f}"),
-            ("Area (m²)", lambda s: f"{s.area_m2:.2f}"),
-            ("Aspect ratio", lambda s: f"{s.aspect_ratio:.2f}"),
-            ("Mean aerodynamic chord (m)", lambda s: f"{s.mac_m:.3f}"),
-            ("MAC leading-edge station (m)", lambda s: f"{s.mac_le_station_m:.3f}"))
+    rows = (
+        ("Span (m)", lambda s: f"{s.span_m:.2f}"),
+        ("Root chord (m)", lambda s: f"{s.root_chord_m:.2f}"),
+        ("Tip chord (m)", lambda s: f"{s.tip_chord_m:.2f}"),
+        ("Leading-edge sweep (°)", lambda s: f"{s.le_sweep_deg:.1f}"),
+        ("Root leading-edge station (m aft of the nose)", lambda s: f"{s.le_station_m:.2f}"),
+        ("Incidence to the datum (°)", lambda s: f"{s.incidence_deg:+.1f}"),
+        ("Height above the wing plane (m)", lambda s: f"{s.height_m:.2f}"),
+        ("Area (m²)", lambda s: f"{s.area_m2:.2f}"),
+        ("Aspect ratio", lambda s: f"{s.aspect_ratio:.2f}"),
+        ("Mean aerodynamic chord (m)", lambda s: f"{s.mac_m:.3f}"),
+        ("MAC leading-edge station (m)", lambda s: f"{s.mac_le_station_m:.3f}"),
+    )
     lines = ["| Assumed value | Wing | Horizontal tail |", "| --- | ---: | ---: |"]
     lines += [f"| {name} | {cell(wing)} | {cell(tail)} |" for name, cell in rows]
     return "\n".join(lines)
@@ -278,46 +354,75 @@ def validation_report() -> str:
     rectangle, tapered = solve([RECTANGLE]), solve([TAPERED])
     bertin = solve([BERTIN_WING], spanwise=8, chordwise=1, spacing="uniform").lift_slope_per_rad
     lines = ["| Check | Lattice | Reference | Difference |", "| --- | ---: | ---: | ---: |"]
-    for name, result in (("Rectangular wing, aspect ratio 8", rectangle),
-                         ("Tapered wing, aspect ratio 8, taper ratio 0.4", tapered)):
-        lines.append(f"| {name}: lift-curve slope | {result.lift_slope_per_rad:.3f} /rad | {helmbold:.3f} /rad, "
-                     f"Helmbold | {100 * (result.lift_slope_per_rad / helmbold - 1):+.1f} % |")
-    lines += [f"| Rectangular wing, aspect ratio 8: aerodynamic centre | {100 * rectangle.neutral_point_m:.2f} % "
-              f"chord | 25.00 % chord | {100 * rectangle.neutral_point_m - 25:+.2f} % chord |",
-              f"| Bertin and Cummings' swept wing, 8 × 1 uniform panels: lift-curve slope | {bertin:.3f} /rad | "
-              f"{BERTIN_SLOPE_PER_RAD:.3f} /rad, published lattice | {100 * (bertin / BERTIN_SLOPE_PER_RAD - 1):+.2f} % |",
-              "", "| Panels per surface (spanwise × chordwise) | Rectangle: lift-curve slope (/rad) | "
-              "Rectangle: aerodynamic centre (% chord) | Airframe: neutral point (m) |", "| --- | ---: | ---: | ---: |"]
+    for name, result in (
+        ("Rectangular wing, aspect ratio 8", rectangle),
+        ("Tapered wing, aspect ratio 8, taper ratio 0.4", tapered),
+    ):
+        lines.append(
+            f"| {name}: lift-curve slope | {result.lift_slope_per_rad:.3f} /rad | {helmbold:.3f} /rad, "
+            f"Helmbold | {100 * (result.lift_slope_per_rad / helmbold - 1):+.1f} % |"
+        )
+    lines += [
+        f"| Rectangular wing, aspect ratio 8: aerodynamic centre | {100 * rectangle.neutral_point_m:.2f} % "
+        f"chord | 25.00 % chord | {100 * rectangle.neutral_point_m - 25:+.2f} % chord |",
+        f"| Bertin and Cummings' swept wing, 8 × 1 uniform panels: lift-curve slope | {bertin:.3f} /rad | "
+        f"{BERTIN_SLOPE_PER_RAD:.3f} /rad, published lattice | {100 * (bertin / BERTIN_SLOPE_PER_RAD - 1):+.2f} % |",
+        "",
+        "| Panels per surface (spanwise × chordwise) | Rectangle: lift-curve slope (/rad) | "
+        "Rectangle: aerodynamic centre (% chord) | Airframe: neutral point (m) |",
+        "| --- | ---: | ---: | ---: |",
+    ]
     surfaces = (airframe_wing(), airframe_tail())
     for spanwise, chordwise in VALIDATION_LATTICES:
         wing = solve([RECTANGLE], spanwise=spanwise, chordwise=chordwise)
         neutral = solve(surfaces, spanwise=spanwise, chordwise=chordwise).neutral_point_m
-        default = " (default)" if (spanwise, chordwise) == (SPANWISE_PANELS, CHORDWISE_PANELS) else ""
-        lines.append(f"| {spanwise} × {chordwise}{default} | {wing.lift_slope_per_rad:.4f} | "
-                     f"{100 * wing.neutral_point_m:.3f} | {neutral:.4f} |")
-    lines += ["", "| Leading-edge sweep of the rectangle (°) | Aerodynamic centre (m aft of the root leading edge) | "
-              "Quarter chord of the MAC (m) |", "| --- | ---: | ---: |"]
+        default = (
+            " (default)" if (spanwise, chordwise) == (SPANWISE_PANELS, CHORDWISE_PANELS) else ""
+        )
+        lines.append(
+            f"| {spanwise} × {chordwise}{default} | {wing.lift_slope_per_rad:.4f} | "
+            f"{100 * wing.neutral_point_m:.3f} | {neutral:.4f} |"
+        )
+    lines += [
+        "",
+        "| Leading-edge sweep of the rectangle (°) | Aerodynamic centre (m aft of the root leading edge) | "
+        "Quarter chord of the MAC (m) |",
+        "| --- | ---: | ---: |",
+    ]
     for sweep in (0, 15, 30):
         wing = replace(RECTANGLE, le_sweep_deg=sweep)
-        lines.append(f"| {sweep} | {solve([wing]).neutral_point_m:.3f} | {wing.mac_le_station_m + wing.mac_m / 4:.3f} |")
+        lines.append(
+            f"| {sweep} | {solve([wing]).neutral_point_m:.3f} | {wing.mac_le_station_m + wing.mac_m / 4:.3f} |"
+        )
     estimate, lattice, mac = tail_volume_estimate(*surfaces), airframe(), surfaces[0].mac_m
-    lines += ["", "| Synthetic airframe | Value |", "| --- | ---: |",
-              f"| Wing alone: lift-curve slope a_w (/rad) | {estimate.wing_lift_slope_per_rad:.3f} |",
-              f"| Tail alone, on its own area: lift-curve slope a_t (/rad) | {estimate.tail_lift_slope_per_rad:.3f} |",
-              f"| Downwash gradient at the tail, dε/dα | {estimate.downwash_gradient:.3f} |",
-              f"| Wing aerodynamic centre x_ac,w (m) | {estimate.wing_ac_m:.3f} |",
-              f"| Tail aerodynamic centre x_ac,t (m) | {estimate.tail_ac_m:.3f} |",
-              f"| Tail volume V_H = S_t (x_ac,t − x_ac,w) / (S c̄) | {estimate.tail_volume:.3f} |",
-              f"| Neutral point, tail-volume estimate with η = 1 (m) | {estimate.neutral_point_m:.3f} |",
-              f"| Same estimate with the wing-and-tail slope in place of a_w (m) | {estimate.wing_ac_m + (
-                  estimate.neutral_point_m - estimate.wing_ac_m) * estimate.wing_lift_slope_per_rad
-                  / lattice.lift_slope_per_rad:.3f} |",
-              f"| Neutral point, wing and tail in one lattice (m) | {lattice.neutral_point_m:.3f} |",
-              f"| Lattice minus estimate (% MAC) | {100 * (lattice.neutral_point_m - estimate.neutral_point_m) / mac:+.1f} |",
-              f"| Wing and tail: lift-curve slope on the wing area (/rad) | {lattice.lift_slope_per_rad:.3f} |",
-              "", "| Loading | CG (m aft of the nose) | Static margin (% MAC) |", "| --- | ---: | ---: |"]
-    for name, cg in (("Forward CG limit", model.CG_FORWARD_LIMIT_M), ("Empty airframe", model.AIRFRAME_CG_M),
-                     ("Aft CG limit", model.CG_AFT_LIMIT_M)):
+    lines += [
+        "",
+        "| Synthetic airframe | Value |",
+        "| --- | ---: |",
+        f"| Wing alone: lift-curve slope a_w (/rad) | {estimate.wing_lift_slope_per_rad:.3f} |",
+        f"| Tail alone, on its own area: lift-curve slope a_t (/rad) | {estimate.tail_lift_slope_per_rad:.3f} |",
+        f"| Downwash gradient at the tail, dε/dα | {estimate.downwash_gradient:.3f} |",
+        f"| Wing aerodynamic centre x_ac,w (m) | {estimate.wing_ac_m:.3f} |",
+        f"| Tail aerodynamic centre x_ac,t (m) | {estimate.tail_ac_m:.3f} |",
+        f"| Tail volume V_H = S_t (x_ac,t − x_ac,w) / (S c̄) | {estimate.tail_volume:.3f} |",
+        f"| Neutral point, tail-volume estimate with η = 1 (m) | {estimate.neutral_point_m:.3f} |",
+        f"| Same estimate with the wing-and-tail slope in place of a_w (m) | {
+            estimate.wing_ac_m
+            + (estimate.neutral_point_m - estimate.wing_ac_m)
+            * estimate.wing_lift_slope_per_rad
+            / lattice.lift_slope_per_rad:.3f} |",
+        f"| Neutral point, wing and tail in one lattice (m) | {lattice.neutral_point_m:.3f} |",
+        f"| Lattice minus estimate (% MAC) | {100 * (lattice.neutral_point_m - estimate.neutral_point_m) / mac:+.1f} |",
+        f"| Wing and tail: lift-curve slope on the wing area (/rad) | {lattice.lift_slope_per_rad:.3f} |",
+        "",
+        "| Loading | CG (m aft of the nose) | Static margin (% MAC) |",
+        "| --- | ---: | ---: |",
+    ]
+    for name, cg in (
+        ("Forward CG limit", model.CG_FORWARD_LIMIT_M),
+        ("Empty airframe", model.AIRFRAME_CG_M),
+        ("Aft CG limit", model.CG_AFT_LIMIT_M),
+    ):
         lines.append(f"| {name} | {cg:.2f} | {100 * static_margin(cg):.1f} |")
     return "\n".join(lines)
 

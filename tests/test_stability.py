@@ -10,7 +10,9 @@ from aerostudio.stability import Surface
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RECTANGLE = Surface(span_m=8.0, root_chord_m=1.0, tip_chord_m=1.0, le_sweep_deg=0.0, le_station_m=0.0)
+RECTANGLE = Surface(
+    span_m=8.0, root_chord_m=1.0, tip_chord_m=1.0, le_sweep_deg=0.0, le_station_m=0.0
+)
 
 
 class LatticeValidationTests(unittest.TestCase):
@@ -26,29 +28,41 @@ class LatticeValidationTests(unittest.TestCase):
         self.assertLess(result.lift_slope_per_rad, tapered)
         self.assertLess(tapered, helmbold)
         self.assertLess(abs(result.lift_slope_per_rad / helmbold - 1), 0.07)
-        self.assertLess(abs(result.neutral_point_m - 0.25 * RECTANGLE.mac_m), 0.01 * RECTANGLE.mac_m)
+        self.assertLess(
+            abs(result.neutral_point_m - 0.25 * RECTANGLE.mac_m), 0.01 * RECTANGLE.mac_m
+        )
 
     def test_reproduces_the_published_swept_wing_lattice(self):
         """Bertin and Cummings' worked example: AR 5, 45° sweep, four uniform strips a side, one panel deep."""
-        result = stability.solve([stability.BERTIN_WING], spanwise=8, chordwise=1, spacing="uniform")
+        result = stability.solve(
+            [stability.BERTIN_WING], spanwise=8, chordwise=1, spacing="uniform"
+        )
         self.assertLess(abs(result.lift_slope_per_rad / stability.BERTIN_SLOPE_PER_RAD - 1), 0.001)
 
     def test_results_converge_as_the_lattice_doubles(self):
         lattices = ((8, 2), (16, 4), (32, 8), (64, 16))
         wings = [stability.solve([RECTANGLE], spanwise=s, chordwise=c) for s, c in lattices]
-        for values, last_change in (([w.lift_slope_per_rad for w in wings], 1e-3 * wings[-1].lift_slope_per_rad),
-                                    ([w.neutral_point_m for w in wings], 1e-3 * RECTANGLE.mac_m)):
+        for values, last_change in (
+            ([w.lift_slope_per_rad for w in wings], 1e-3 * wings[-1].lift_slope_per_rad),
+            ([w.neutral_point_m for w in wings], 1e-3 * RECTANGLE.mac_m),
+        ):
             changes = [abs(b - a) for a, b in zip(values, values[1:])]
             self.assertEqual(changes, sorted(changes, reverse=True), values)
             self.assertLess(changes[-1], last_change, values)
         surfaces = (stability.airframe_wing(), stability.airframe_tail())
-        points = [stability.solve(surfaces, spanwise=s, chordwise=c).neutral_point_m for s, c in lattices[:3]]
+        points = [
+            stability.solve(surfaces, spanwise=s, chordwise=c).neutral_point_m
+            for s, c in lattices[:3]
+        ]
         self.assertLess(abs(points[2] - points[1]), abs(points[1] - points[0]), points)
         self.assertLess(abs(points[2] - points[1]), 0.005 * stability.airframe_wing().mac_m, points)
         self.assertEqual(stability.airframe().neutral_point_m, points[2])
 
     def test_sweep_moves_the_aerodynamic_centre_aft(self):
-        centres = [stability.solve([replace(RECTANGLE, le_sweep_deg=sweep)]).neutral_point_m for sweep in (0, 15, 30)]
+        centres = [
+            stability.solve([replace(RECTANGLE, le_sweep_deg=sweep)]).neutral_point_m
+            for sweep in (0, 15, 30)
+        ]
         self.assertEqual(centres, sorted(centres))
         self.assertGreater(centres[1] - centres[0], 0.3)
 
@@ -58,16 +72,36 @@ class LatticeValidationTests(unittest.TestCase):
         downwash = stability.downwash_gradient(wing, tail)
         # DATCOM's empirical low-speed gradient, 4.44 (K_A K_λ K_H √cos Λ_c/4)^1.19, as an independent check.
         arm = alone_tail.neutral_point_m - alone_wing.neutral_point_m
-        quarter_sweep = math.atan(math.tan(math.radians(wing.le_sweep_deg))
-                                  - (wing.root_chord_m - wing.tip_chord_m) / (2 * wing.span_m))
-        factors = ((1 / wing.aspect_ratio - 1 / (1 + wing.aspect_ratio**1.7))
-                   * (10 - 3 * wing.tip_chord_m / wing.root_chord_m) / 7
-                   * (1 - tail.height_m / wing.span_m) / (2 * arm / wing.span_m) ** (1 / 3))
-        self.assertLess(abs(downwash - 4.44 * (factors * math.sqrt(math.cos(quarter_sweep))) ** 1.19), 0.1)
-        volume = tail.area_m2 * (alone_tail.neutral_point_m - alone_wing.neutral_point_m) / (wing.area_m2 * wing.mac_m)
-        estimate = alone_wing.neutral_point_m + 1.0 * volume * (
-            alone_tail.lift_slope_per_rad / alone_wing.lift_slope_per_rad) * (1 - downwash) * wing.mac_m
-        self.assertAlmostEqual(stability.tail_volume_estimate(wing, tail).neutral_point_m, estimate, places=12)
+        quarter_sweep = math.atan(
+            math.tan(math.radians(wing.le_sweep_deg))
+            - (wing.root_chord_m - wing.tip_chord_m) / (2 * wing.span_m)
+        )
+        factors = (
+            (1 / wing.aspect_ratio - 1 / (1 + wing.aspect_ratio**1.7))
+            * (10 - 3 * wing.tip_chord_m / wing.root_chord_m)
+            / 7
+            * (1 - tail.height_m / wing.span_m)
+            / (2 * arm / wing.span_m) ** (1 / 3)
+        )
+        self.assertLess(
+            abs(downwash - 4.44 * (factors * math.sqrt(math.cos(quarter_sweep))) ** 1.19), 0.1
+        )
+        volume = (
+            tail.area_m2
+            * (alone_tail.neutral_point_m - alone_wing.neutral_point_m)
+            / (wing.area_m2 * wing.mac_m)
+        )
+        estimate = (
+            alone_wing.neutral_point_m
+            + 1.0
+            * volume
+            * (alone_tail.lift_slope_per_rad / alone_wing.lift_slope_per_rad)
+            * (1 - downwash)
+            * wing.mac_m
+        )
+        self.assertAlmostEqual(
+            stability.tail_volume_estimate(wing, tail).neutral_point_m, estimate, places=12
+        )
         lattice = stability.airframe()
         self.assertGreater(lattice.neutral_point_m, alone_wing.neutral_point_m)
         self.assertLess(abs(lattice.neutral_point_m - estimate), 0.10 * wing.mac_m)
@@ -75,7 +109,9 @@ class LatticeValidationTests(unittest.TestCase):
     def test_incidence_sets_trim_but_not_the_neutral_point(self):
         wing, tail = stability.airframe_wing(), stability.airframe_tail()
         steeper = stability.solve([wing, replace(tail, incidence_deg=tail.incidence_deg - 1)])
-        self.assertAlmostEqual(steeper.neutral_point_m, stability.airframe().neutral_point_m, places=12)
+        self.assertAlmostEqual(
+            steeper.neutral_point_m, stability.airframe().neutral_point_m, places=12
+        )
         self.assertGreater(steeper.neutral_point_moment, stability.airframe().neutral_point_moment)
 
     def test_lattice_rejects_an_odd_strip_count(self):
@@ -104,7 +140,9 @@ class AirframeMarginTests(unittest.TestCase):
         part.station_m = 6.5
         after = model.mass_properties(project)
         shift = after.cg_m - before.cg_m
-        self.assertAlmostEqual(shift, model.effective_spec(part).mass_kg * 4.5 / after.mass_kg, places=12)
+        self.assertAlmostEqual(
+            shift, model.effective_spec(part).mass_kg * 4.5 / after.mass_kg, places=12
+        )
         self.assertGreater(shift, 0)
         fall = stability.static_margin(before.cg_m) - stability.static_margin(after.cg_m)
         self.assertAlmostEqual(fall, shift / stability.airframe_wing().mac_m, places=12)
@@ -113,7 +151,9 @@ class AirframeMarginTests(unittest.TestCase):
         guide = (ROOT / "docs" / "static-margin.md").read_text(encoding="utf-8")
         self.assertIn(stability.geometry_table(), guide)
         self.assertIn(stability.validation_report(), guide)
-        self.assertIn("static-margin.md", (ROOT / "docs" / "mass-properties.md").read_text(encoding="utf-8"))
+        self.assertIn(
+            "static-margin.md", (ROOT / "docs" / "mass-properties.md").read_text(encoding="utf-8")
+        )
 
 
 if __name__ == "__main__":
