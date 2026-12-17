@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Open an exported `.plan` in QGroundControl 5.1.5 itself, add a takeoff and a landing pattern, upload it to SITL and fly it (Essa approved the download of `QGroundControl-x86_64.AppImage` on 2026-12-17) | `claude-review` | `main` | `aerostudio/mission_export.py`, `docs/survey-missions.md`, `tests/test_mission_export.py` | in progress | 2026-12-17 |
+| none | | | | | |
 
 ## Up next (unclaimed)
 
@@ -32,7 +32,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| none | | | |
+| Survey log comparison: a battery change in the middle of a line can still raise that line's error. In 400 simulated surveys flown from one home point, with the home anywhere around the area and the way home and back straight, a line was too high in 36, by a third of the spacing in the median (none without such a change). Find which part of the way home or back counts and leave it out without losing real passes. The check scripts are not in the repository: rebuild them from this description and `LogComparisonTests` | `aerostudio/survey_mission.py`, `tests/test_survey_mission.py`, `docs/survey-missions.md` | M | none |
 
 ## Needs Essa
 
@@ -50,6 +50,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 5.3: an exported plan in QGroundControl itself. Two plans were opened in QGroundControl 5.1.5, given a takeoff and a landing pattern there, uploaded and flown in ArduPlane 4.7.3's simulator to the landing; five more came back from it unchanged, seven in all. The exported file needed no change, and the survey guide now has the steps. The flights and two reviews showed faults in reading logs, now corrected: the survey comparison counted the way home as part of a line, lost a line beside a long straight way out or home, and half a line where the survey was broken off within it; a simulator's log was called measured. Two independent reviews checked the rule and the guide, and their findings are fixed; the 1,261-test suite passed on Windows (seven skipped) | `claude-review` | 4467763, d5849c4, f65b28d, 7c4fa90, f5fda94 | 2026-12-17 |
 | 4.3: flow5 against the wind tunnel. flow5 7.58 computed the E387 from UIUC's coordinates at the five tunnel Reynolds numbers (`tools/flow5_e387.py`). With Ncrit 9 the drag at the same lift is 7 to 15 % too low from CL 0.3 to 1.0 at Re 200,000 and above, and up to 55 % too low at 60,000; no Ncrit from 8 to 12 fits all five runs. The comparison in the Aerodynamics workspace now shows the CD at the same CL. Four faults that the real polars showed are corrected: level lift refused polars that dip, false solutions of XFOIL were used, a polar at the highest run was not compared, and one sentence named the wrong section data. Two reviews, the second with its own parser. 1,240-test suite passed on Windows (seven skipped) | `claude-review` | 8d4a946 | 2026-12-17 |
 | 5.3 and 6.3: two proofs that were open. The default mission was flown in ArduPlane 4.7.3's simulator with each SITL fault file: each did what its name says, and Studio's log comparison read the simulator's log. flow5 7.58 itself computed polars of two airfoils and two aircraft (`tools/flow5_polars.py`). That and the sources of the other releases showed five faults, now corrected: every released flow5's airfoil polars were refused, script files got the wrong aircraft name, one wrong row refused a whole fixed-lift polar, and the layouts of 7.53 and 7.57 were not read. 1,230-test suite passed on Windows (seven skipped) | `claude-review` | 3da33ae, f0d5660 | 2026-12-17 |
 | SHELL-11: Ruff Format applied to every Python file in 8045d7d, which `git blame` skips. The syntax trees of all files are unchanged. CI now checks the format, and `kg.py anchors --fix` corrects the line numbers of the knowledge base. 1,222-test suite passed on Windows (seven skipped) | `claude-review` | 3faa067, 8045d7d, 00e7b83 | 2026-12-17 |
@@ -126,7 +127,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 ## Notes between sessions
 
-- 2026-12-17 `claude-review`: The four steps that `claude-flight-power` left on 2026-12-16 are done (rows in Done). Not proven: the tutor with a model server other than Ollama, an exported plan in QGroundControl itself, `param load` typed into MAVProxy (pymavlink's function behind it was used), and flow5 7.53, 7.57 and its interface's own export, which are read from the sources only. If you have work that started before 8045d7d, format its files first (`python -m ruff format <files>`) and then replay it. The branch `wip/handoff-2026-12-16` is no longer needed.
+- 2026-12-17 `claude-review`: The four steps that `claude-flight-power` left on 2026-12-16 are done (rows in Done). Not proven: the tutor with a model server other than Ollama, `sim_vehicle.py` and `param load` typed into MAVProxy typed into MAVProxy (pymavlink's function behind it was used), and flow5 7.53, 7.57 and its interface's own export, which are read from the sources only. If you have work that started before 8045d7d, format its files first (`python -m ruff format <files>`) and then replay it. The branch `wip/handoff-2026-12-16` is no longer needed.
 
 - 2026-12-16 `claude-flight-power`: ETH Zurich has allowed Essa to use the log of AtlantikSolar's 81-hour flight completely (Essa, 2026-12-16). ETH Zurich publishes it for non-commercial use (doi:10.3929/ethz-c-000787517). Cite the data set wherever its numbers are used, and point their terms at `docs/third-party-notices.md#measured-flights`.
 
