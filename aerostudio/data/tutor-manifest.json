@@ -192,16 +192,17 @@
 {"id": "trainer-flight#compare-the-throttle-step", "path": "docs/trainer-flight.md", "heading": "Compare the throttle step", "sha256": "aad20636ec4ce225b1c4e035eaca8cb069f5a03e82ab273c5ddd587f67eef7fa"},
 {"id": "trainer-flight#export-a-jsbsim-aircraft", "path": "docs/trainer-flight.md", "heading": "Export a JSBSim aircraft", "sha256": "d204fcfde9e1c1719123d7e60b30d81745bb0911395d48e0c069e675a116f609"},
 {"id": "trainer-flight#model-scope", "path": "docs/trainer-flight.md", "heading": "Model scope", "sha256": "ad8b93f3550085e521ada4bf220762835777e462f0cf9b67c5771bc4e0a008ca"},
-{"id": "survey-missions#survey-missions-coverage-gaps-and-energy-roadmap-item-44", "path": "docs/survey-missions.md", "heading": "Survey missions: coverage, gaps and energy (roadmap item 4.4)", "sha256": "695c82925f4a0b5a5ff5854fd8d3c83dfcfd9ea9c444b35f40b7252195b3e8aa"},
-{"id": "survey-missions#use-it", "path": "docs/survey-missions.md", "heading": "Use it", "sha256": "e7bc6b9259ffd33eac665516af9b8cdb745ea9d1e778b9eb5ff382fe5eb5b427"},
+{"id": "survey-missions#survey-missions-coverage-gaps-and-energy-roadmap-item-44", "path": "docs/survey-missions.md", "heading": "Survey missions: coverage, gaps and energy (roadmap item 4.4)", "sha256": "29e7cdb7e4a71e153c599ffaf07ca8d4dbb5d71964f109244ad5da08e8c442cf"},
+{"id": "survey-missions#use-it", "path": "docs/survey-missions.md", "heading": "Use it", "sha256": "e70653fa4a977eb5ff3234ccb0a2ee5f169465595bdd740387a4db0b0d5f7207"},
 {"id": "survey-missions#the-model", "path": "docs/survey-missions.md", "heading": "The model", "sha256": "8b75bd254d5ce88d9ca25aa0685b0de253132fc83ce34c3a78ded7d725b28706"},
 {"id": "survey-missions#worked-example", "path": "docs/survey-missions.md", "heading": "Worked example", "sha256": "2f8237b6ef87b3501d7e280d583317b669002c297a08beb150939d19e89a820b"},
 {"id": "survey-missions#scenario-files", "path": "docs/survey-missions.md", "heading": "Scenario files", "sha256": "43ef42f1c8d476775248bc9ffb9d2cdd054b483608612c654c999f34730d5495"},
 {"id": "survey-missions#compare-with-a-flight-log", "path": "docs/survey-missions.md", "heading": "Compare with a flight log", "sha256": "4309f74bc44ec23badedde0925a99eaf6994cc4d27669d0029521811c8114653"},
 {"id": "survey-missions#worked-example-the-sample-log", "path": "docs/survey-missions.md", "heading": "Worked example: the sample log", "sha256": "2b417156fedec3848d0046a0e41e6399d4e3ee1ee721ab920f2e6e5a25cf73df"},
 {"id": "survey-missions#csv-columns", "path": "docs/survey-missions.md", "heading": "CSV columns", "sha256": "67ae3670681aa32ee25895c954d02c9a8bde27c8ec47c43e941544d20aee9b7a"},
-{"id": "survey-missions#export-to-qgroundcontrol-and-sitl", "path": "docs/survey-missions.md", "heading": "Export to QGroundControl and SITL", "sha256": "6f6baf81afff0ea58e435d054829c2a6d139abe25267ec64391373288cb8c986"},
-{"id": "survey-missions#what-the-simulator-showed", "path": "docs/survey-missions.md", "heading": "What the simulator showed", "sha256": "23d3df671af6d355553fd5508c985d6f47b9bbb607611e35969d084a0c0201a1"},
+{"id": "survey-missions#export-to-qgroundcontrol-and-sitl", "path": "docs/survey-missions.md", "heading": "Export to QGroundControl and SITL", "sha256": "667b63af8b4e42c40d18d07aaf6c942c9bc111cdeedc2e014cd4be57cbc9053a"},
+{"id": "survey-missions#fly-the-plan-with-qgroundcontrol-and-sitl", "path": "docs/survey-missions.md", "heading": "Fly the plan with QGroundControl and SITL", "sha256": "bd6b16c6de04478ba30b3e327694611fb52239826bcb564cd10ab023c1281b94"},
+{"id": "survey-missions#what-the-simulator-showed", "path": "docs/survey-missions.md", "heading": "What the simulator showed", "sha256": "a93db9520e7b5b1e275c0702c560be40ff9efa1b5d16bd72a24eb83a32d5d15a"},
 {"id": "survey-missions#assumptions-and-limits", "path": "docs/survey-missions.md", "heading": "Assumptions and limits", "sha256": "f32356f369a816fbe6bb5384df99930ca35ad317507327867c7b99673e524029"},
-{"id": "survey-missions#what-the-tests-check", "path": "docs/survey-missions.md", "heading": "What the tests check", "sha256": "2cfc64bceb2d86909b8378fd1f3efb761b3fb9cb99ff1f1abdcecb5412d73113"}
+{"id": "survey-missions#what-the-tests-check", "path": "docs/survey-missions.md", "heading": "What the tests check", "sha256": "87c80f4e36a5785a98d1950c8f2fe08a72d101a01663fdd076e2671a54a64802"}
 ]}

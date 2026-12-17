@@ -4,7 +4,8 @@ A planning aid, not a flight-ready mission. plan_json() writes the planned lines
 survey_mission.MissionPlan as a QGroundControl .plan file for an ArduPilot fixed-wing aircraft, and
 sitl_wind_parameters() writes the case's steady wind as ArduPilot SITL parameters. Open the plan in
 QGroundControl, add a takeoff and a landing, and check every altitude against the terrain and the airspace
-before any flight. The guide is docs/survey-missions.md.
+before any flight. The guide is docs/survey-missions.md; it has the steps for QGroundControl 5.1.5, in which
+exported plans were opened, completed, uploaded and flown in SITL on 2026-12-17.
 
 What is exported. A MAV_CMD_NAV_WAYPOINT at each line's run-in start and another at its run-out end, line
 by line in the plan's flight order, so the aircraft flies each line from its run-in start to its run-out
@@ -79,8 +80,10 @@ Sources, each at the release named, with line numbers at that release:
   replaced from terrain data); Settings/App.SettingsGroup.json lines 46-57 (the cruise speed estimates
   mission times and does not change the flight speed); Settings/AppSettings.h line 101 (the extension
   "plan"); MissionManager/MavCmdInfoCommon.json lines 28-69 (a waypoint's hold, acceptance radius, pass
-  radius and yaw default to 0, 0, 0 and NaN) and FirmwarePlugin/APM/APM-MavCmdInfoFixedWing.json lines 8-10
-  (for an ArduPilot plane QGroundControl shows only the acceptance radius).
+  radius and yaw default to 0, 0, 0 and NaN). QGroundControl's editor shows none of the four for an ArduPilot
+  plane: MissionCommandTree.cc lines 99-115 and MissionCommandUIInfo.cc lines 177-182 join the lists of hidden
+  parameters in MavCmdInfoFixedWing.json and in FirmwarePlugin/APM/APM-MavCmdInfoCommon.json and
+  APM-MavCmdInfoFixedWing.json (line 10 of each).
 - MAVLink, github.com/mavlink/mavlink at c409cf690454db6d3e004bd14173bc6c7ff1e0ff, the commit QGroundControl
   v5.1.5 builds with (cmake/CustomOptions.cmake lines 123-126). message_definitions/v1.0/minimal.xml line 16
   (MAV_AUTOPILOT_ARDUPILOTMEGA = 3) and line 76 (MAV_TYPE_FIXED_WING = 1); common.xml line 238
