@@ -5,6 +5,8 @@
   python kg.py query <text>     nodes whose id (else summary) contains <text>, with in/out edges;
                                 rebuilds graph.json first when it is missing or stale
   python kg.py stats            node and edge counts by type / rel
+  python kg.py anchors [--fix]  line anchors here that no longer match the symbol they name, exits 1 if any;
+                                --fix corrects them. Run it after moving code
 
 Structural part (from ast): mod/cls/fn/const/test nodes; defines, imports, tests, calls, reads edges.
 "calls"/"reads" = module-level use of another aerostudio module's function/class (calls) or constant (reads).
@@ -14,6 +16,7 @@ graph.json is generated; do not edit or commit it.
 import ast
 import json
 import os
+import re
 from collections import Counter
 import sys
 from datetime import date
@@ -212,6 +215,76 @@ def stats():
     print("meta:", graph["meta"])
 
 
+# A line anchor in the other files here: `model.py:76 SOLVER_VERSION` anywhere, or `:76 SOLVER_VERSION` in the card or
+# table row of its module. A file named without a line sets the module for the anchors after it.
+ANCHOR = re.compile(
+    r"(?:(?P<file>\w+)\.py)?(?<=[`y]):(?P<line>\d+)(?:-\d+)? (?P<name>[A-Za-z_][\w.]*)"
+    r"|(?P<alone>\w+)\.py(?!:)"
+)
+OWNER = re.compile(r"### \w+ — `aerostudio/(\w+)\.py`|\| `(\w+)` \(\d+")
+
+
+def _lines(module):
+    """Where a module defines each name: functions, classes, methods (also as Class.method), constants and fields."""
+    found = {}
+
+    def visit(body, prefix=""):
+        for node in body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                for name in {node.name, prefix + node.name}:
+                    found.setdefault(name, []).append(node.lineno)
+                visit(node.body, f"{node.name}." if isinstance(node, ast.ClassDef) else prefix)
+            elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                    for item in ast.walk(target):
+                        if isinstance(item, ast.Name):
+                            found.setdefault(item.id, []).append(node.lineno)
+            else:
+                visit([item for item in ast.iter_child_nodes(node) if isinstance(item, ast.stmt)], prefix)
+
+    visit(ast.parse((ROOT / "aerostudio" / f"{module}.py").read_text(encoding="utf-8")).body)
+    return found
+
+
+def anchors(fix=False):
+    """Compare each line anchor with the symbol it names; where a name occurs more than once, with the nearest."""
+    modules = {path.stem: _lines(path.stem) for path in (ROOT / "aerostudio").glob("*.py")}
+    total, stale, unknown = 0, [], []
+    for path in sorted(KB.glob("*.md")):
+        if path.name == "BOARD.md":  # its notes keep the lines of their day
+            continue
+        text = path.read_text(encoding="utf-8")
+        new, owner = [], None
+        for number, line in enumerate(text.split("\n"), 1):
+            if line.startswith(("#", "|")):
+                owner = (found := OWNER.match(line)) and (found[1] or found[2])
+            module = owner
+
+            def correct(match):
+                nonlocal module, total
+                module = match["alone"] or match["file"] or module
+                if match["alone"] or module not in modules:
+                    return match[0]
+                total += 1
+                name, old = match["name"], int(match["line"])
+                places = modules[module].get(name) or modules[module].get(name.rpartition(".")[2])
+                where = f"{path.name}:{number}: {module}.py:{old} {name}"
+                if not places:
+                    unknown.append(where)
+                    return match[0]
+                place = min(places, key=lambda line: abs(line - old))
+                if place != old:
+                    stale.append(f"{where} is at {place}")
+                return match[0].replace(f":{old}", f":{place}", 1)
+
+            new.append(ANCHOR.sub(correct, line))
+        if fix and "\n".join(new) != text:
+            path.write_text("\n".join(new), encoding="utf-8", newline="\n")
+    print("\n".join([*unknown, *([] if fix else stale)]))
+    print(f"{total} anchors, {len(stale)} {'corrected' if fix else 'stale'}, {len(unknown)} without a symbol")
+    return 1 if unknown or (stale and not fix) else 0
+
+
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command == "build":
@@ -224,5 +297,7 @@ if __name__ == "__main__":
             os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
     elif command == "stats":
         stats()
+    elif command == "anchors":
+        sys.exit(anchors(fix="--fix" in sys.argv[2:]))
     else:
         sys.exit(__doc__)

@@ -8,8 +8,8 @@
 - Subprocess tests: `test_app_exit` (a child Studio runs a flight and quits; checks that the JSBSim worker thread has exited; skipped unless win32 or linux), `test_predictions.ReproductionTests.test_rerun_is_bit_identical_in_another_process`, and `test_studies` (the CLI).
 
 ## 2. Fixtures and patterns
-- No shared fixtures module, apart from `tests/aircraft_polar_files.py` (polar files in each tool's layout). Each GUI test builds `Studio()` or a panel in `setUp`, shows it and calls `processEvents()`. `tearDown` closes it with `confirm_changes` patched, then `deleteLater()` and `processEvents()` (e.g. `tests/test_desktop_integration.py:21-30`).
-- Real-dialog pattern: `tests/test_project_dialogs.py:32 setUp()` turns every unexpected QMessageBox/QInputDialog/QFileDialog call into an AssertionError. `tests/test_prediction_panel.py:46 Dialogs` wraps `exec()` for custom dialogs. `PanelTestCase.show()` (`:97`) waits for `panel.job is None` on cleanup.
+- No shared fixtures module, apart from `tests/aircraft_polar_files.py` (polar files in each tool's layout). Each GUI test builds `Studio()` or a panel in `setUp`, shows it and calls `processEvents()`. `tearDown` closes it with `confirm_changes` patched, then `deleteLater()` and `processEvents()` (e.g. `tests/test_desktop_integration.py`).
+- Real-dialog pattern: `tests/test_project_dialogs.py:32 setUp()` turns every unexpected QMessageBox/QInputDialog/QFileDialog call into an AssertionError. `tests/test_prediction_panel.py:46 Dialogs` wraps `exec()` for custom dialogs. `PanelTestCase.show()` waits for `panel.job is None` on cleanup.
 - Temporary files use `tempfile.TemporaryDirectory()` with `addCleanup`. Example projects are under `examples/`.
 - Workers: tests wait with `QThreadPool.globalInstance().waitForDone()` or a polling `wait_until` (test_prediction_panel). `test_uncertainty_panel.wait_for_ensemble` and the flight wait in `test_desktop_integration` poll with a `QTimer` and stop it in a `finally` before asserting: a timer left running once turned a failed wait into a segfault.
 
