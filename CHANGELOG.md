@@ -32,6 +32,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Fixed
 
+- **Survey flight-log comparison (4.4).** The way home from the last line no longer counts on a line that it runs beside. In a flight in ArduPlane's simulator it had raised the largest error on line 3 from 28.5 to 136.5 m, and the time on that line from 92.4 to 160.0 s. The fixes of an aircraft parked at the field no longer count on a line either. A line flown twice still counts twice. [Compare with a flight log](docs/survey-missions.md#compare-with-a-flight-log)
 - **Real flow5 polars at low Reynolds numbers (4.3).** Level lift refused a whole imported polar when its lift did not rise from the very first angle, as with a negative stall. It now takes the lowest angle that gives the lift. **Import polar…** leaves out rows with less drag than a flat plate in laminar flow, which are false solutions of XFOIL, and names their angles. A polar at the highest tunnel run, whose Reynolds number the file rounds up to 459,000, is now compared. [Polar imports](docs/polar-imports.md)
 - The comparison under the Aerodynamics chart said that the wing study uses the tunnel data even when **Section data** was set to the imported polar.
 - **Airfoil polars from flow5 (4.3).** **Import polar…** refused the files of all released versions of flow5, because it accepted only the unreleased 7.59. It now reads the text polars of every flow5 from 7.53 on, checked with files that flow5 7.58 itself computed. [Polar formats](docs/polar-imports.md#flow5-airfoil-polar-text)

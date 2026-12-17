@@ -22,6 +22,7 @@ from aerostudio.survey_mission import (
     footprint_width_m,
     legs_csv,
     log_comparison_csv,
+    log_positions,
     mission_case_from_settings,
     mission_settings,
     plan_frame,
@@ -364,6 +365,29 @@ class ScenarioSettingsTests(unittest.TestCase):
                 anchor_from_settings(settings)
 
 
+def legs(*points, step=24.27):
+    """Fixes every `step` m along straight legs through the points, the first and last included."""
+    fixes = [points[0]]
+    for start, end in zip(points, points[1:]):
+        count = max(1, round(hypot(end[0] - start[0], end[1] - start[1]) / step))
+        fixes += [
+            (start[0] + (end[0] - start[0]) * k / count, start[1] + (end[1] - start[1]) * k / count)
+            for k in range(1, count + 1)
+        ]
+    return fixes
+
+
+def parked(across, along, seconds=600):
+    """A receiver at rest: its position wanders by a few metres, over some seconds to minutes."""
+    return [
+        (
+            across + 3 * sin(t / 41) + 1.5 * sin(t / 7) + 0.4 * sin(1.9 * t),
+            along + 3 * sin(t / 37 + 1) + 1.5 * sin(t / 6 + 2) + 0.4 * sin(2.3 * t),
+        )
+        for t in range(seconds)
+    ]
+
+
 class LogComparisonTests(unittest.TestCase):
     """Compare with flight log…: measured fixes against the plan and the simulated flight."""
 
@@ -550,6 +574,126 @@ class LogComparisonTests(unittest.TestCase):
             [""] * 5 + ["0"],
         )
         self.assertEqual(rows[-1][LOG_COLUMNS.index("excluded_turn_count")], "51")
+
+    def compare_sample(self, before=(), after=(), line_3_across=397.0):
+        """The sample compared with its plan, with more fixes before and after its own, one a second.
+
+        The added fixes are (across, along) points in m. The sample flies line 3 at 397 m across, 3 m right of it."""
+        times, east, north, origin = log_positions(import_file(SAMPLE))
+        across, along = plan_frame(MissionCase(), ANCHOR, origin, east, north)
+        across = np.where(np.abs(across - 397.0) < 1, line_3_across, across)
+        points = [*before, *zip(across.tolist(), along.tolist()), *after]
+        end = len(before) + times[-1] + 1
+        seconds = [
+            *range(len(before)),
+            *(len(before) + times),
+            *(end + k for k in range(len(after))),
+        ]
+        log = position_log(  # lines at 000°: across is east, along is north
+            [float(second) for second in seconds],
+            [float(point[0]) for point in points],
+            [float(point[1]) for point in points],
+        )
+        comparison = compare_log(self.default_result, log, ANCHOR)
+        # Every fix is counted once: on a line, or with the reason why it is on none.
+        total = comparison.total
+        self.assertEqual(
+            total.logged_fixes
+            + total.excluded_turn
+            + total.excluded_outside
+            + total.excluded_unmatched,
+            len(points),
+        )
+        return comparison
+
+    def assert_same_lines(self, comparison, expected, numbers=(1, 2, 3, 4, 5)):
+        for item, plain in zip(comparison.lines, expected.lines):
+            if item.line_number in numbers:
+                self.assertEqual(item.logged_fixes, plain.logged_fixes, item.line_number)
+                for name in ("logged_max_m", "logged_rms_m", "logged_mean_m", "logged_time_s"):
+                    self.assertAlmostEqual(
+                        getattr(item, name), getattr(plain, name), places=6, msg=item.line_number
+                    )
+
+    def test_the_ways_out_and_home_and_a_parked_aircraft_count_on_no_line(self):
+        # ArduPlane's simulator flew the exported plan with a landing added in QGroundControl (17 December 2026).
+        # Its way home ran 74 m beside line 3, flown the same way, and counted there: an error of 136.5 m instead
+        # of 28.5 m, and 160 s on the line instead of 92 s. A parked receiver's wander made short runs on line 1.
+        self.default_result = fly_mission(MissionCase())
+        plain = self.compare_sample()
+        self.assertEqual([item.logged_fixes for item in plain.lines], [92, 92, 87, 92, 92])
+        up, down = (564.66, 1700.0), (79.66, -700.0)  # straight on after line 4 and before line 1
+        landing = legs(up, (800.0, 1700.0), (800.0, 500.0), (390.0, 500.0))  # in to line 3's centre
+        for name, before, after in (
+            ("home beside line 3", [], legs(up, (474.0, 1700.0), (450.0, 40.0), (0.0, 0.0))),
+            ("home across line 2", [], legs(up, (564.0, 1750.0), (0.0, 0.0))),
+            ("home all along line 3", [], legs(up, (462.0, 1700.0), (462.0, -900.0))),
+            ("out beside line 4", legs((640.0, -600.0), (640.0, 0.0), (200.0, -700.0), down), []),
+            ("parked at the anchor", [*parked(0.0, 0.0), *legs((0.0, -700.0), down)], []),
+            ("parked by line 1", [*parked(60.0, 100.0), *legs((60.0, -700.0), down)], []),
+            ("parked after the landing", [], [*landing, *parked(390.0, 500.0)]),
+        ):
+            with self.subTest(name):
+                comparison = self.compare_sample(before, after)
+                self.assert_same_lines(comparison, plain)
+                self.assertTrue(np.array_equal(comparison.coverage.covered, plain.coverage.covered))
+
+    def test_short_pieces_of_a_line_between_dropouts_count(self):
+        # A fix every 0.2 s, with 2 s lost after every third: each piece is 9.7 m long, half of the shortest straight
+        # run. Together they still make up two whole lines.
+        result = fly_mission(MissionCase())
+        plan = result.plan
+        low = -plan.capture_margin_m - plan.run_in_m
+        high = low + plan.line_length_m
+        one, two = plan.lines[:2]  # flown northward, then southward
+        path = legs(
+            (one.across_m, low),
+            (one.across_m, high),
+            (two.across_m, high),
+            (two.across_m, low),
+            step=4.854,
+        )
+        kept = [k for k in range(len(path)) if k % 13 < 3]
+        log = position_log(
+            [0.2 * k for k in kept], [path[k][0] for k in kept], [path[k][1] for k in kept]
+        )
+        comparison = compare_log(result, log, ANCHOR)
+        on_a_line = plan.line_length_m / 4.854  # steps of 0.2 s
+        self.assertGreater(comparison.dropouts, 2 * on_a_line / 13)
+        for line in (one, two):
+            item = comparison.lines[line.number - 1]
+            self.assertAlmostEqual(item.logged_fixes, on_a_line * 3 / 13, delta=4)
+            # The time before a line's first fix and after its last is lost, up to 2.2 s at each end.
+            self.assertAlmostEqual(item.logged_time_s, on_a_line * 0.2, delta=5)
+            self.assertAlmostEqual(item.logged_max_m, 0.0, places=6)
+
+    def test_a_line_flown_again_counts_again(self):
+        # The sample's dropout on line 3 leaves a gap. Line 3 (across 400 m, flown southward) flown again closes it.
+        self.default_result = fly_mission(MissionCase())
+        plain = self.compare_sample()
+        self.assertAlmostEqual(plain.coverage.coverage_percent, 98.21, delta=0.01)
+
+        def line_3_again(across):
+            return legs((564.66, 1700.0), (across, 1700.0), (across, -700.0))
+
+        again = self.compare_sample(after=line_3_again(405.0))
+        self.assert_same_lines(again, plain, (1, 2, 4, 5))
+        self.assertAlmostEqual(again.lines[2].logged_fixes, 87 + 92, delta=1)
+        self.assertAlmostEqual(again.lines[2].logged_max_m, 5.0, places=6)
+        self.assertEqual(again.coverage.coverage_percent, 100.0)
+        # 60 m off, more than a quarter of the 161.7 m spacing, it does not: the nearer pass counts alone...
+        self.assert_same_lines(self.compare_sample(after=line_3_again(460.0)), plain)
+        # ... and so it does when the first pass was the one 60 m off.
+        astray = self.compare_sample(line_3_across=460.0)
+        self.assertAlmostEqual(astray.lines[2].logged_max_m, 60.0, delta=0.01)
+        replaced = self.compare_sample(after=line_3_again(405.0), line_3_across=460.0)
+        self.assertAlmostEqual(replaced.lines[2].logged_fixes, 92, delta=1)
+        self.assertAlmostEqual(replaced.lines[2].logged_max_m, 5.0, places=6)
+        # The dropout cuts line 3 in two. Both pieces count, however far off, and a way home nearer to the line's
+        # centre takes neither away: it runs beside a part of the line only.
+        self.assertEqual(astray.lines[2].logged_fixes, 87)
+        home = legs((564.66, 1700.0), (350.0, 1700.0), (350.0, 40.0), (0.0, 0.0))
+        self.assert_same_lines(self.compare_sample(after=home, line_3_across=460.0), astray)
 
     def test_refusals(self):
         result = fly_mission(CASE)

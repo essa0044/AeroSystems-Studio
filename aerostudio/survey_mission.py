@@ -48,15 +48,16 @@ Flight logs. compare_log() sets a log's measured position fixes beside the plan 
 flight. The anchor is the latitude and longitude of the plan's origin: the area's start-left corner
 (across 0, along 0), which is the south-west corner for lines heading 000 deg true. Each fix's east
 and north from the log's origin are moved by measured_import.east_north() from the anchor to that
-origin, then turned by the line heading into across and along. A fix belongs to the nearest planned
-line when it lies within half the line spacing of it and between the line's run-in start and
-run-out end; per line the logged maximum, RMS and mean cross-track error (right of the planned
-direction positive) and the time between consecutive fixes on the line stand beside the simulated
-line's. Coverage sweeps the plan's footprint along the fixes on each line, between the capture
-margins, square to the logged track (GPS fixes carry no yaw, so crab is unknown), and does not sweep
-across a dropout: an interval over LOG_DROPOUT_FACTOR times the log's median interval. Then the
-same raster as the simulated flight gives coverage, gaps and achieved sidelap. The footprint keeps
-the plan's height above ground: logged altitude is not used.
+origin, then turned by the line heading into across and along. The log's straight runs go to the
+nearest planned lines flown their way, and a line keeps its runs' fixes between its run-in start and
+run-out end. A way out or home beside a line that was flown belongs to none (_match_lines). Per line
+the logged maximum, RMS and mean cross-track error (right of the planned direction positive) and the
+time between consecutive fixes on the line stand beside the simulated line's. Coverage sweeps the
+plan's footprint along the fixes on each line, between the capture margins, square to the logged
+track (GPS fixes carry no yaw, so crab is unknown), and does not sweep across a dropout: an interval
+over LOG_DROPOUT_FACTOR times the log's median interval. Then the same raster as the simulated
+flight gives coverage, gaps and achieved sidelap. The footprint keeps the plan's height above
+ground: logged altitude is not used.
 """
 
 import csv
@@ -863,9 +864,16 @@ LOG_DROPOUT_FACTOR = (
 LOG_STRAIGHT_DEG = (
     45.0  # a course within this of the line axis is straight; a run matches lines flown its way
 )
+LOG_MIN_RUN_M = (
+    20.0  # a pass is at least this long: the fixes of a parked aircraft wander by metres
+)
+LOG_REPEAT_SPACINGS = (
+    0.25  # every pass this near a line's centre, in line spacings, counts on it: see _match_lines
+)
 LOG_EDGE_TOLERANCE_M = (
     0.1  # this close past a line's run-in start or run-out end still counts: see _within_line
 )
+NO_LINE, IN_TURN = -1, -2  # a fix on a straight run beside no line, and one on no straight run
 LOG_COLUMNS = (
     "line_number",
     "logged_fixes_count",
@@ -1013,10 +1021,10 @@ def _straight_runs(across, along, dropout):
     against it (way -1).
 
     A fix's course runs from the fix before it to the fix after it, never across a dropout. Consecutive fixes that
-    move the same way along the lines, with no dropout between them, make one pass: a turn of 90° or more reverses
-    the course's along part and so ends it. A pass's run goes from its first to its last fix whose course lies within
-    LOG_STRAIGHT_DEG of the line axis, so a steep intercept inside it stays on it. Fixes outside every run are in a
-    turn."""
+    move the same way along the lines, with no dropout between them, make one stretch: a turn of 90° or more reverses
+    the course's along part and so ends it. A stretch's run goes from its first to its last fix whose course lies
+    within LOG_STRAIGHT_DEG of the line axis, so a steep intercept inside it stays on it. Fixes outside every run are
+    in a turn."""
     count = len(across)
     index = np.arange(count)
     piece = np.concatenate([[0], np.cumsum(dropout)])
@@ -1036,6 +1044,52 @@ def _straight_runs(across, along, dropout):
         if len(found):
             runs.append((first + int(found[0]), first + int(found[-1]) + 1, int(way[first])))
     return runs
+
+
+def _match_lines(plan, across, along, dropout):
+    """The line each fix of a log belongs to, as its index in the flight order: NO_LINE on a straight run beside no
+    line, IN_TURN in a turn or parked.
+
+    A run goes to the line flown its way whose centre is nearest the run's median across, within half the line
+    spacing. Runs on one line with only a dropout between them are one pass of it. A pass that moves less than
+    LOG_MIN_RUN_M along the lines is none: a parked aircraft's fixes wander to and fro. One whose median distance from
+    its line is within LOG_REPEAT_SPACINGS counts, every time the line is flown. One farther off counts, the longest
+    first, unless more than half of its fixes lie beside another pass of the line: then it is the way out or home, or
+    a worse attempt, beside a line that was flown."""
+    centres = np.array([line.across_m for line in plan.lines])
+    ways = np.array([1 if line.outbound else -1 for line in plan.lines])
+    owner = np.full(len(along), IN_TURN)
+    passes = []  # [line, first fix, end]
+    for first, end, way in _straight_runs(across, along, dropout):
+        distance = np.where(ways == way, np.abs(centres - np.median(across[first:end])), np.inf)
+        line = int(distance.argmin()) if distance.min() <= plan.spacing_m / 2 else NO_LINE
+        owner[first:end] = line
+        if passes and passes[-1][0] == line and dropout[passes[-1][2] - 1 : first].any():
+            passes[-1][2] = end
+        else:
+            passes.append([line, first, end])
+    flown = [[] for _ in plan.lines]  # the stretches of each line that its passes cover
+    far = []  # the passes far from their line: its index, their fixes and those fixes' along on it
+    for line, first, end in passes:
+        fixes = first + np.flatnonzero(owner[first:end] == line)
+        if np.ptp(along[fixes]) < LOG_MIN_RUN_M:
+            owner[fixes] = IN_TURN
+            continue
+        beside = along[fixes][_within_line(plan, along[fixes])]
+        if line == NO_LINE or not len(beside):
+            continue
+        away = np.median(np.abs(across[fixes] - centres[line]))
+        if away <= LOG_REPEAT_SPACINGS * plan.spacing_m:
+            flown[line].append((beside.min(), beside.max()))
+        else:
+            far.append((line, fixes, beside))
+    for line, fixes, beside in sorted(far, key=lambda item: -np.ptp(item[2])):
+        again = np.any([(low <= beside) & (beside <= high) for low, high in flown[line]], axis=0)
+        if 2 * np.count_nonzero(again) > len(beside):
+            owner[fixes] = NO_LINE
+        else:
+            flown[line].append((beside.min(), beside.max()))
+    return owner
 
 
 def _log_swaths(plan, across, along, line_of, sweep):
@@ -1093,10 +1147,10 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
     """Compare a flight log's measured position fixes with the planned lines and the simulated flight.
 
     Fixes go to lines by flight sequence, not by position alone. The log splits into straight runs at its turns
-    (_straight_runs), and each run goes to the line flown its way whose centre is nearest the run's median across,
-    within half the line spacing; otherwise it is unmatched. A line keeps its runs' fixes between its run-in start
-    and run-out end, and its simulated columns use the same window (_within_line), so a perfect log of the simulated
-    flight gives the simulated numbers. Each line counts the fixes it left out, and why.
+    (_straight_runs), and each run goes to the nearest line flown its way or to none (_match_lines). A line keeps its
+    runs' fixes between its run-in start and run-out end, and its simulated columns use the same window
+    (_within_line), so a perfect log of the simulated flight gives the simulated numbers. Each line counts the fixes
+    it left out, and why.
 
     anchor: the plan's origin as (latitude, longitude) in degrees; None takes the log's origin."""
     plan, case = result.plan, result.plan.case
@@ -1120,19 +1174,9 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
     dropout = dt > LOG_DROPOUT_FACTOR * (float(np.median(positive)) if len(positive) else 0.0)
     centres = np.array([line.across_m for line in plan.lines])
     ways = np.array([1 if line.outbound else -1 for line in plan.lines])
-    owner = np.full(len(times), -1)  # the line each fix's run went to
-    in_run = np.zeros(len(times), bool)
-    unmatched = 0
-    for first, end, way in _straight_runs(across, along, dropout):
-        in_run[first:end] = True
-        distance = np.where(ways == way, np.abs(centres - np.median(across[first:end])), np.inf)
-        nearest = int(distance.argmin())
-        if distance[nearest] <= plan.spacing_m / 2:
-            owner[first:end] = nearest
-        else:
-            unmatched += end - first
+    owner = _match_lines(plan, across, along, dropout)
     inside = _within_line(plan, along)
-    line_of = np.where(inside, owner, -1)
+    line_of = np.where(inside, owner, NO_LINE)
     count = int((line_of >= 0).sum())
     if count < LOG_MIN_FIXES:
         raise ValueError(
@@ -1146,7 +1190,7 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
     turn_line = np.where(
         later < len(times), owner[np.minimum(later, len(times) - 1)], owner[owner >= 0][-1]
     )
-    turns = np.bincount(turn_line[~in_run], minlength=len(plan.lines))
+    turns = np.bincount(turn_line[owner == IN_TURN], minlength=len(plan.lines))
     outside = np.bincount(owner[(owner >= 0) & ~inside], minlength=len(plan.lines))
     on = np.maximum(line_of, 0)
     signed = (across - centres[on]) * ways[on]
@@ -1182,7 +1226,7 @@ def compare_log(result: MissionResult, dataset, anchor=None) -> LogComparison:
         fsum(item.logged_time_s for item in lines),
         turns.sum(),
         outside.sum(),
-        unmatched,
+        np.count_nonzero(owner == NO_LINE),
     )
     coverage = _coverage(plan, _log_swaths(plan, across, along, line_of, stay & ~dropout))
     points = list(zip(across.tolist(), along.tolist()))
