@@ -200,7 +200,7 @@
 {"id": "survey-missions#worked-example-the-sample-log", "path": "docs/survey-missions.md", "heading": "Worked example: the sample log", "sha256": "2b417156fedec3848d0046a0e41e6399d4e3ee1ee721ab920f2e6e5a25cf73df"},
 {"id": "survey-missions#csv-columns", "path": "docs/survey-missions.md", "heading": "CSV columns", "sha256": "67ae3670681aa32ee25895c954d02c9a8bde27c8ec47c43e941544d20aee9b7a"},
 {"id": "survey-missions#export-to-qgroundcontrol-and-sitl", "path": "docs/survey-missions.md", "heading": "Export to QGroundControl and SITL", "sha256": "6f6baf81afff0ea58e435d054829c2a6d139abe25267ec64391373288cb8c986"},
-{"id": "survey-missions#what-the-simulator-showed", "path": "docs/survey-missions.md", "heading": "What the simulator showed", "sha256": "f4375623f2da77da668b91f3f96f8585acf42047b7ca9bc98e74d2ae0f967397"},
+{"id": "survey-missions#what-the-simulator-showed", "path": "docs/survey-missions.md", "heading": "What the simulator showed", "sha256": "23d3df671af6d355553fd5508c985d6f47b9bbb607611e35969d084a0c0201a1"},
 {"id": "survey-missions#assumptions-and-limits", "path": "docs/survey-missions.md", "heading": "Assumptions and limits", "sha256": "7857f00f9872c1e89248cb25dff98ed182faace2e3b49039d28820b2008ab7a7"},
 {"id": "survey-missions#what-the-tests-check", "path": "docs/survey-missions.md", "heading": "What the tests check", "sha256": "3ebfbc684c04271caa0adce3ee9ffbfb650636dfab9a90079a16c091ace6958b"}
 ]}

@@ -250,7 +250,7 @@ On 17 December 2026 the default mission was flown in ArduPlane 4.7.3's simulator
 | --- | --- |
 | engine stopped | The autopilot commanded full throttle and the aircraft glided at 9 to 10 m/s indicated, near its lowest airspeed (`AIRSPEED_MIN`, 10 m/s). The height fell from 200 to 128 m. In a run without the clearing file it hit the ground after 110 s, still in AUTO |
 | half throttle | The throttle command rose from 57 to 100 %. The mission went on at 22 to 23 m/s indicated, at most 8 m too low |
-| airspeed stuck | The sensor read 25 m/s, 1 m/s more than the autopilot wanted, so the autopilot cut the throttle from 57 to 21 %. The true airspeed fell from 26 to 16 m/s |
+| airspeed stuck | The sensor read 25 m/s, 1 m/s more than the autopilot wanted, so the autopilot cut the throttle from 57 % to between 13 and 47 %. The true airspeed fell from 26 m/s to between 15 and 20 m/s, 17 m/s on average |
 | GPS lost | The mission went on. The estimated position was up to 8.3 m wrong, against 4.5 m before the fault |
 | radio link lost | The short failsafe came after 1.2 s and the long one after 5 s. With the default settings the mission went on; with `FS_LONG_ACTN` 1 the aircraft returned to launch, and went on returning when the link was back |
 
