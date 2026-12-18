@@ -22,6 +22,9 @@ import io
 import json
 from dataclasses import dataclass, field, replace
 from math import fsum, isfinite
+from numbers import Real
+
+import numpy as np
 
 from . import __version__, endurance
 from .survey_mission import INPUT_RANGES, MissionResult
@@ -112,15 +115,30 @@ class MissionEnergy:
         return found
 
 
-def _plain(value):
-    return value.item() if hasattr(value, "item") else str(value)
+def _real(value):
+    """A number that is not a bool: Python's or numpy's."""
+    return isinstance(value, (Real, np.integer, np.floating)) and not isinstance(
+        value, (bool, np.bool_)
+    )
+
+
+def _canonical(value):
+    """Every number as a float, so that 0 and 0.0 (equal designs) give the same JSON; -0.0 as 0.0."""
+    if _real(value):
+        return float(value) + 0.0
+    if isinstance(value, np.bool_):
+        return bool(value)
+    return value if isinstance(value, (str, bool, type(None))) else str(value)
 
 
 def design_fingerprint(design: endurance.EnduranceCase) -> str:
     """SHA-256 of the canonical JSON of the design's case columns, Studio's version left out: the same design keeps
-    its fingerprint from one release to the next."""
-    columns = {k: v for k, v in endurance.case_columns(design).items() if k != "studio_version"}
-    text = json.dumps(columns, sort_keys=True, separators=(",", ":"), default=_plain)
+    its fingerprint from one release to the next. Numbers are written as floats, so a design whose columns compare
+    equal has the same fingerprint whether a value came in as an int or a float."""
+    columns = {
+        k: _canonical(v) for k, v in endurance.case_columns(design).items() if k != "studio_version"
+    }
+    text = json.dumps(columns, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -139,13 +157,28 @@ def shared_range(flown):
     return (low, high) if low <= high else None
 
 
-def describe_ranges(flown, reason=""):
-    """The design's flown range, the survey's and the shared one, in a sentence or two."""
+def turn_range(design: endurance.EnduranceCase, load_factor: float):
+    """flown_range() of the design at a lift of load_factor times its weight, as in a level turn at the bank limit."""
+    return flown_range(_turn_design(design, load_factor))
+
+
+def describe_ranges(flown, reason="", turns=None):
+    """The design's flown range, the survey's and the shared one, in a sentence or two. turns is (bank_deg,
+    load_factor, turn_flown, turn_reason) for a mission with turns: a turn at the bank limit may fly a narrower range
+    than level flight, so the speeds to set are those where both fly."""
     survey = f"the survey flies from {SURVEY_SPEEDS_MPS[0]:g} to {SURVEY_SPEEDS_MPS[1]:g} m/s"
     if flown is None:
         return f"The design flies at no airspeed, and {survey}. {reason}"
-    shared = shared_range(flown)
     text = f"The design flies from {flown[0]:.1f} to {flown[1]:.1f} m/s, and {survey}"
+    if turns is None:
+        shared = shared_range(flown)
+    else:
+        bank, n, turn_flown, turn_reason = turns
+        at_bank = f"in a turn at the {bank:g}° bank limit (n = {n:.3f})"
+        if turn_flown is None:
+            return f"{text}, but {at_bank} it flies at no airspeed: choose a smaller bank limit. {turn_reason}"
+        text += f"; {at_bank} it flies from {turn_flown[0]:.1f} to {turn_flown[1]:.1f} m/s"
+        shared = shared_range((max(flown[0], turn_flown[0]), min(flown[1], turn_flown[1])))
     if shared is None:
         return f"{text}: these ranges do not overlap, so change the design in Aerodynamics."
     return f"{text}: set the true airspeed between {shared[0]:.1f} and {shared[1]:.1f} m/s."
@@ -180,22 +213,27 @@ def mission_energy(
         raise ValueError("Expected a flown survey mission.")
     if not isinstance(design, endurance.EnduranceCase):
         raise ValueError("Expected a design of the Electric endurance chain.")
-    if type(auxiliary_power_w) not in (int, float) or not isfinite(auxiliary_power_w):
+    if not _real(auxiliary_power_w) or not isfinite(auxiliary_power_w):
         raise ValueError("The auxiliary load must be a finite number of watts.")
     if auxiliary_power_w < 0:
         raise ValueError("The auxiliary load must be zero or more watts.")
     aux = float(auxiliary_power_w)
     plan = result.plan
     speed, bank, n = plan.case.airspeed_mps, plan.case.max_bank_deg, plan.load_factor
+    has_turns = any(leg.kind == "Turn" for leg in result.legs)
+
+    def ranges():
+        flown, reason = flown_range(design)
+        turns = (bank, n, *turn_range(design, n)) if has_turns else None
+        return describe_ranges(flown, reason, turns)
+
     try:
         level = endurance.chain(design, speed)
     except endurance.Refused as exc:
-        flown, reason = flown_range(design)
         raise EnergyRefused(
             f"The {CHAIN_SOURCE} refuses this design at the mission's true airspeed of {speed:.1f} m/s: {exc} "
-            f"{describe_ranges(flown, reason)}"
+            f"{ranges()}"
         ) from None
-    has_turns = any(leg.kind == "Turn" for leg in result.legs)
     turn = None
     if has_turns:
         try:
@@ -203,7 +241,8 @@ def mission_energy(
         except endurance.Refused as exc:
             raise EnergyRefused(
                 f"A turn at the {bank:g}° bank limit needs a lift of n = {n:.3f} times the weight at {speed:.1f} m/s, "
-                f"and the {CHAIN_SOURCE} refuses it: {exc} Choose a smaller bank limit or a higher airspeed."
+                f"and the {CHAIN_SOURCE} refuses it: {exc} {ranges()} A smaller bank limit brings the turns' range "
+                f"closer to level flight's."
             ) from None
     level_w = level.value("Pack power") + aux
     turn_w = None if turn is None else turn.value("Pack power") + aux

@@ -1301,7 +1301,7 @@ class MissionPanelTests(unittest.TestCase):
         self.assertFalse(m.export_button.isEnabled())
         summary = m.summary.text()
         self.assertTrue(summary.startswith("The mission could not be flown."))
-        self.assertIn("between 15.0 and 20.5 m/s", summary)
+        self.assertIn("between 15.0 and 20.0 m/s", summary)  # the turns end it at 20.0
         m.inputs["airspeed_mps"].setValue(15.0)
         m.inputs["height_above_ground_m"].setValue(60.0)
         m.inputs["area_width_m"].setValue(2000.0)
@@ -1329,7 +1329,41 @@ class MissionPanelTests(unittest.TestCase):
 
         panel = AeroLabPanel()
         try:
-            self.assertEqual(panel.endurance.case(), desktop_design())
+            card = panel.endurance.case()
+            self.assertEqual(card, desktop_design())
+            # Equal designs share a fingerprint, whether a number came from a spin box (a float) or code (an int).
+            self.assertEqual(
+                mission_energy.design_fingerprint(card),
+                mission_energy.design_fingerprint(desktop_design()),
+            )
+        finally:
+            panel.deleteLater()
+
+    def test_a_design_that_aerodynamics_refuses_is_not_taken(self):
+        m = self.mission
+        designs = [desktop_design()]
+        self.panel.set_design_source(lambda: designs[0])
+        self.choose_chain()
+        good = m.design
+        self.assertIsNotNone(good)
+        designs[0] = replace(desktop_design(), series_cells=0)
+        m.take_design_button.click()  # no traceback out of the slot
+        self.assertIs(m.design, good)
+        text = m.design_text.text()
+        self.assertIn("cannot be taken", text)
+        self.assertIn("whole numbers", text)  # the chain's own reason
+        self.assertIn("The design taken before is kept.", text)
+        # With no design yet, the line says so and Fly mission asks for one.
+        panel = SurveyPanel()
+        try:
+            panel.set_design_source(lambda: replace(desktop_design(), motors=0))
+            panel.mission.source_choice.setCurrentText(mission_energy.CHAIN_SOURCE)
+            self.assertIsNone(panel.mission.design)
+            self.assertIn("cannot be taken", panel.mission.design_text.text())
+            self.assertIn("There is no design yet.", panel.mission.design_text.text())
+            panel.mission.fly_button.click()
+            self.assertIsNone(panel.mission.result)
+            self.assertIn("Take design from Aerodynamics", panel.mission.summary.text())
         finally:
             panel.deleteLater()
 

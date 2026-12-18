@@ -7,6 +7,8 @@ from dataclasses import replace
 from math import cos, radians
 from pathlib import Path
 
+import numpy as np
+
 from aerostudio import __version__, cell_profile, endurance, measured_import
 from aerostudio import mission_energy as me
 from aerostudio.survey_mission import (
@@ -140,12 +142,39 @@ class MissionEnergyTests(unittest.TestCase):
         self.assertIn("25.0 m/s", text)
         self.assertIn("The design flies from 11.5 to 20.5 m/s", text)
         self.assertIn("the survey flies from 15 to 75 m/s", text)
-        self.assertIn("set the true airspeed between 15.0 and 20.5 m/s", text)
+        # A turn at the 30° bank limit flies from 12.5 to 20.0 m/s, so the speeds to set end at 20.0 m/s.
+        self.assertIn(
+            "in a turn at the 30° bank limit (n = 1.155) it flies from 12.5 to 20.0 m/s", text
+        )
+        self.assertIn("set the true airspeed between 15.0 and 20.0 m/s", text)
         self.assertIn("APC", text)  # the chain's own reason
         self.assertIsInstance(caught.exception, ValueError)
 
+    def test_the_top_of_the_level_range_is_refused_for_the_turns(self):
+        # Level flight reaches 20.5 m/s, but a 30° turn has no propeller operating point there.
+        level = endurance.chain(self.design, 20.5)
+        self.assertGreater(level.value("Pack power"), 0)
+        with self.assertRaises(me.EnergyRefused) as caught:
+            me.mission_energy(fly_mission(MissionCase(airspeed_mps=20.5)), self.design)
+        text = str(caught.exception)
+        self.assertIn("30° bank limit needs a lift of n = 1.155", text)
+        self.assertIn("APC", text)  # the chain's own reason
+        self.assertIn("set the true airspeed between 15.0 and 20.0 m/s", text)
+        self.assertNotIn("higher airspeed", text)
+        e = me.mission_energy(fly_mission(MissionCase(airspeed_mps=20.0)), self.design)
+        self.assertFalse(e.insufficient)
+        # Without turns, the level range alone is named.
+        self.assertIn("between 15.0 and 20.5 m/s", me.describe_ranges((11.5, 20.5)))
+
     def test_ranges_that_do_not_overlap_say_so(self):
         self.assertIn("do not overlap", me.describe_ranges((6.0, 12.0)))
+        self.assertIn(
+            "do not overlap", me.describe_ranges((11.5, 20.5), "", (30, 1.155, (6.0, 12.0), ""))
+        )
+        self.assertIn(
+            "flies at no airspeed: choose a smaller bank limit",
+            me.describe_ranges((11.5, 20.5), "", (60, 2.0, None, "")),
+        )
         self.assertIsNone(me.shared_range((6.0, 12.0)))
         self.assertEqual(me.shared_range((11.5, 20.5)), (15.0, 20.5))
 
@@ -197,11 +226,18 @@ class MissionEnergyTests(unittest.TestCase):
         self.assertIn(profile.label, f.row("Usable energy").source)
 
     def test_the_auxiliary_load_must_be_a_finite_number_not_below_zero(self):
-        for value in (-1.0, float("nan"), float("inf"), "5"):
+        for value in (-1.0, float("nan"), float("inf"), "5", True, np.float64("nan")):
             with self.subTest(value=value), self.assertRaises(ValueError) as caught:
                 me.mission_energy(self.result, self.design, value)
             self.assertIn("auxiliary load", str(caught.exception))
             self.assertNotIsInstance(caught.exception, me.EnergyRefused)
+
+    def test_a_numpy_auxiliary_load_is_a_number(self):
+        for value in (np.float64(3.0), np.int64(3), 3):
+            with self.subTest(value=value):
+                e = me.mission_energy(self.result, self.design, value)
+                self.assertEqual(e.auxiliary_power_w, 3.0)
+                self.assertIsInstance(e.auxiliary_power_w, float)
 
     def test_an_auxiliary_load_beyond_the_cells_is_refused(self):
         with self.assertRaises(me.EnergyRefused) as caught:
@@ -218,7 +254,12 @@ class MissionEnergyTests(unittest.TestCase):
         self.assertIn("n = 2.000", text)
         self.assertIn("15.0 m/s", text)
         self.assertIn("wing data", text)  # the chain's reason
-        self.assertIn("smaller bank limit or a higher airspeed", text)
+        # The speeds where both level flight and the 60° turns fly, and the smaller bank limit.
+        self.assertIn(
+            "in a turn at the 60° bank limit (n = 2.000) it flies from 16.0 to 18.5 m/s", text
+        )
+        self.assertIn("set the true airspeed between 16.0 and 18.5 m/s", text)
+        self.assertIn("A smaller bank limit", text)
 
     def test_energy_csv_has_units_the_fingerprint_and_the_assumptions(self):
         e = self.energy
@@ -247,6 +288,14 @@ class MissionEnergyTests(unittest.TestCase):
     def test_the_fingerprint_follows_the_design(self):
         a = me.design_fingerprint(self.design)
         self.assertEqual(a, me.design_fingerprint(desktop_design()))
+        # Canonical: an int and an equal float (a spin box's 0.0 altitude) give the same fingerprint.
+        floats = replace(self.design, wing=replace(self.design.wing, altitude_m=0.0))
+        ints = replace(self.design, wing=replace(self.design.wing, altitude_m=0))
+        self.assertEqual(floats, ints)
+        self.assertEqual(me.design_fingerprint(floats), me.design_fingerprint(ints))
+        self.assertEqual(me.design_fingerprint(floats), a)
+        numpy = replace(self.design, wing=replace(self.design.wing, mass_kg=np.float64(3.5)))
+        self.assertEqual(me.design_fingerprint(numpy), a)
         self.assertNotEqual(a, me.design_fingerprint(replace(self.design, parallel_cells=4)))
         self.assertEqual(len(a), 64)
 

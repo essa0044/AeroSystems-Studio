@@ -201,15 +201,15 @@
 {"id": "survey-missions#worked-example-the-sample-log", "path": "docs/survey-missions.md", "heading": "Worked example: the sample log", "sha256": "2b417156fedec3848d0046a0e41e6399d4e3ee1ee721ab920f2e6e5a25cf73df"},
 {"id": "survey-missions#csv-columns", "path": "docs/survey-missions.md", "heading": "CSV columns", "sha256": "67ae3670681aa32ee25895c954d02c9a8bde27c8ec47c43e941544d20aee9b7a"},
 {"id": "survey-missions#energy-from-the-electric-endurance-chain", "path": "docs/survey-missions.md", "heading": "Energy from the Electric endurance chain", "sha256": "5a3b6ea128ac3a11677b06543b8102c3dc79ec3dc0f15d2839caac35c3889f7b"},
-{"id": "survey-missions#use-it-1", "path": "docs/survey-missions.md", "heading": "Use it", "sha256": "9a2e4c730106769f955d1b23a8bd513d37cf674f22e785ca32f9452bd9d36f40"},
+{"id": "survey-missions#use-it-1", "path": "docs/survey-missions.md", "heading": "Use it", "sha256": "a859dba517353d18d67cbc9e866831d946597197dedfd0f9bc36e8fd3b3cba52"},
 {"id": "survey-missions#the-equations", "path": "docs/survey-missions.md", "heading": "The equations", "sha256": "0e6040ebee540645b90aa5918167c6d3fae6462842557a7476011d3c170e2d2c"},
 {"id": "survey-missions#assumptions", "path": "docs/survey-missions.md", "heading": "Assumptions", "sha256": "ce1a59e69b265f847b688adb503acb3ebb175b28130920ae240a8061dcd2b445"},
-{"id": "survey-missions#worked-example-1", "path": "docs/survey-missions.md", "heading": "Worked example", "sha256": "ee09f22cec395f52ed79785dfb2e96b216bd01aa41b4827c8e7d9489d0902bc3"},
-{"id": "survey-missions#energy-csv-columns", "path": "docs/survey-missions.md", "heading": "Energy CSV columns", "sha256": "65b2a1e69cd9373e3167220a2e0839879783b39e3fd6cbe001557a8af37f41e4"},
+{"id": "survey-missions#worked-example-1", "path": "docs/survey-missions.md", "heading": "Worked example", "sha256": "0320680079582c4c42ea0b274ae6fdffa0e7c1f3f410b0b331f5525b3576ea83"},
+{"id": "survey-missions#energy-csv-columns", "path": "docs/survey-missions.md", "heading": "Energy CSV columns", "sha256": "58ab1f72414f78251d2e5da124c53da6d9df4e8178432f3de1185cd0df7d7388"},
 {"id": "survey-missions#limits", "path": "docs/survey-missions.md", "heading": "Limits", "sha256": "94059a017b665b66c6a958e372942d20ae63db77a903e63df20dec137627761b"},
 {"id": "survey-missions#export-to-qgroundcontrol-and-sitl", "path": "docs/survey-missions.md", "heading": "Export to QGroundControl and SITL", "sha256": "ebb321c27460ae67204e306eb9b54a677f58f19e6cb5c52309b84f66bc1192c3"},
 {"id": "survey-missions#fly-the-plan-with-qgroundcontrol-and-sitl", "path": "docs/survey-missions.md", "heading": "Fly the plan with QGroundControl and SITL", "sha256": "c9743c8d499091884a605a36ffc6985c8d2a55ededaac256d1592f62bc8bed6a"},
 {"id": "survey-missions#what-the-simulator-showed", "path": "docs/survey-missions.md", "heading": "What the simulator showed", "sha256": "44e020b9621e9b841944bacb068bef289f892d9ea2ff869efcf4be6b9a1145e6"},
 {"id": "survey-missions#assumptions-and-limits", "path": "docs/survey-missions.md", "heading": "Assumptions and limits", "sha256": "cf15f3df7c0bf67fcb50b0d18f521ab4b3b81233dcc034b397ea62be0eb39a1e"},
-{"id": "survey-missions#what-the-tests-check", "path": "docs/survey-missions.md", "heading": "What the tests check", "sha256": "ee5729f925c6a537bfc612287eae31a4408ffcba46ce5425919aa14980654ac8"}
+{"id": "survey-missions#what-the-tests-check", "path": "docs/survey-missions.md", "heading": "What the tests check", "sha256": "876b1d76ecbf8ff68ca1db2df875b0b91adcd49b13593782b57fa12922159077"}
 ]}

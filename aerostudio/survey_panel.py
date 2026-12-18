@@ -1295,12 +1295,22 @@ class _MissionSection(QWidget):
         """Take design from Aerodynamics: a snapshot of its design, which later changes there do not follow."""
         if self.design_source is None:
             return
-        design = self.design_source()
-        flown, reason = mission_energy.flown_range(design)
-        self.design = design
-        self.design_text.setText(
-            _design_text(design, flown, reason, mission_energy.design_fingerprint(design))
-        )
+        try:
+            design = self.design_source()
+            flown, reason = mission_energy.flown_range(design)
+            text = _design_text(design, flown, reason, mission_energy.design_fingerprint(design))
+        except (ValueError, OSError) as exc:  # as the Aerodynamics card itself refuses the design
+            kept = (
+                "The design taken before is kept."
+                if self.design is not None
+                else "There is no design yet."
+            )
+            self.design_text.setText(
+                f"The design in Aerodynamics cannot be taken: {exc} Change it there, then take it again. {kept}"
+            )
+        else:
+            self.design = design
+            self.design_text.setText(text)
         self.design_text.show()
         self._replan()
 
