@@ -42,7 +42,8 @@ they leave a gap.
 Energy. E = P t. Lines and the straight part of a turn use the cruise power. Arcs at the bank limit
 use P = P_cruise (1 + k_i (n^2 - 1)) with n = 1 / cos(phi_max): at the same airspeed the induced
 drag, a share k_i of the cruise drag, grows with n^2. Cruise power and k_i are assumptions entered
-by the user, not data of a particular aircraft.
+by the user, not data of a particular aircraft. Each turn leg keeps its time at the bank limit as
+MissionLeg.bank_time_s, so mission_energy can price the turns with the Electric endurance chain instead (7.3).
 
 Flight logs. compare_log() sets a log's measured position fixes beside the plan and the simulated
 flight. The anchor is the latitude and longitude of the plan's origin: the area's start-left corner
@@ -169,6 +170,9 @@ class MissionLeg:
     mean_power_w: float
     energy_wh: float
     peak_cross_track_m: float | None  # lines only
+    # A turn's time at the bank limit, in s (0 on a line and in legs read from a file). Not in LEG_COLUMNS and not
+    # compared, so legs and their CSV stay as before; mission_energy prices it at the turn's power.
+    bank_time_s: float = field(default=0.0, compare=False)
 
 
 @dataclass(frozen=True)
@@ -715,6 +719,7 @@ def fly_mission(case: MissionCase) -> MissionResult:
                     energy * 3600 / duration if duration else plan.turn_power_w,
                     energy,
                     None,
+                    arc_s,
                 )
             )
             paths.append(FlownPath("Turn", turn.to_line, turn_points))
@@ -744,7 +749,7 @@ def legs_csv(legs) -> str:
         writer.writerow(
             [
                 "" if value is None else value
-                for value in (getattr(leg, f.name) for f in fields(leg))
+                for value in (getattr(leg, name) for name in LEG_COLUMNS)
             ]
         )
     return text.getvalue()
