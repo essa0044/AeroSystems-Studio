@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| none | | | | | |
+| Tutor: an optional choice on first start that needs Ollama (owner, 2026-12-18) | claude-review | main | aerostudio/home_panel.py, help_menu.py, tutor_panel.py, tutor.py, a new settings module, tools/windows/package_smoke.py, tools/screenshots.py, docs/tutor.md, README.md, docs/windows-download.md, CHANGELOG.md, their tests and cards | in progress | 2026-12-18 |
 
 ## Up next (unclaimed)
 
