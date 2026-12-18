@@ -804,6 +804,20 @@
    "path": "",
    "line": 0,
    "summary": "Studio's files by repository path (docs/x.md, examples/x.json, LICENSE): Windows build _MEIPASS, else checkout, else wheel _docs/_examples/.dist-info/licenses"
+  },
+  {
+   "id": "item:7.1",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Save, reopen and replay Aerodynamics experiments"
+  },
+  {
+   "id": "item:7.2",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Freeze a model, calibrate on flight A and score flight B"
   }
  ],
  "edges": [
@@ -1715,6 +1729,51 @@
   {
    "from": "doc:docs/survey-missions.md",
    "to": "mod:aerostudio.mission_export",
+   "rel": "documents"
+  },
+  {
+   "from": "mod:aerostudio.aero_experiment",
+   "to": "item:7.1",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.aero_codec",
+   "to": "item:7.1",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.aero_controls",
+   "to": "item:7.1",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.aero_experiment_panel",
+   "to": "item:7.1",
+   "rel": "implements"
+  },
+  {
+   "from": "doc:docs/flight-power.md",
+   "to": "item:7.1",
+   "rel": "documents"
+  },
+  {
+   "from": "mod:aerostudio.flight_validation",
+   "to": "item:7.2",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.aero_experiment_panel",
+   "to": "item:7.2",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.flight_power",
+   "to": "item:7.2",
+   "rel": "implements"
+  },
+  {
+   "from": "doc:docs/flight-power.md",
+   "to": "item:7.2",
    "rel": "documents"
   }
  ]

@@ -1,0 +1,227 @@
+"""Freeze an aircraft, calibrate its extra drag on flight A and test both models on flight B."""
+
+import re
+from dataclasses import dataclass, replace
+from math import isfinite
+
+from . import endurance, flight_power, measured_flights
+from .flight_power import FlightLog, PointTable, PowerCheck, Settings
+
+
+@dataclass(frozen=True)
+class Validation:
+    case: endurance.EnduranceCase
+    settings: Settings
+    aircraft: str = ""  # the bundled flight that supplied the aircraft, or the user's own inputs
+    first: PowerCheck | None = None
+    baseline: PowerCheck | None = None
+    predicted: PowerCheck | None = None
+
+
+def _bundled(key):
+    if not isinstance(key, str) or key not in measured_flights.BUILDERS:
+        raise ValueError(f"Unknown bundled flight {key!r}.")
+    return measured_flights.flight(key)
+
+
+def freeze(case: endurance.EnduranceCase, settings: Settings, aircraft: str = "") -> Validation:
+    """Retain the immutable inputs, before either flight is scored."""
+    if aircraft != "" and _bundled(aircraft).case != case:
+        raise ValueError("The frozen aircraft does not match the selected bundled flight.")
+    if not isfinite(case.parasite_drag_area_m2) or case.parasite_drag_area_m2 < 0:
+        raise ValueError("The parasite drag area must be zero or a positive finite value.")
+    if case.aircraft_polar is None:
+        endurance.check_wing(case.wing)
+    else:
+        endurance.check_flight(case.wing)
+    return Validation(case, settings, aircraft)
+
+
+def _check_source(record, log, aircraft):
+    if not isinstance(log.source_sha256, str) or not re.fullmatch(
+        r"[a-fA-F0-9]{64}", log.source_sha256
+    ):
+        raise ValueError("The flight needs a SHA-256 hash of its source.")
+    digest = log.source_sha256.lower()
+    if record.first and digest == record.first.log.source_sha256.lower():
+        raise ValueError("Flights A and B have the same source. Choose a different flight for B.")
+    if (aircraft == "") != (record.aircraft == ""):
+        raise ValueError("A bundled flight and a flight of your own cannot be mixed.")
+    if aircraft == "":
+        if any(digest == item.log.source_sha256 for item in measured_flights.flights()):
+            raise ValueError(
+                "Choose this bundled flight from the Flight list with its own aircraft."
+            )
+        return
+    source = _bundled(aircraft)
+    if digest != source.log.source_sha256:
+        raise ValueError("The source does not match the selected bundled flight.")
+    if source.case != record.case:
+        raise ValueError("Choose a flight of the same aircraft as the frozen prediction.")
+    if record.first:
+        # The dawn and nights tables are different extracts of one ETH Zurich log.
+        if {aircraft, record.aircraft} == {"atlantiksolar-dawn", "atlantiksolar-nights"}:
+            raise ValueError("Dawn and the three nights are part of the same 81-hour flight.")
+    elif aircraft != record.aircraft:
+        raise ValueError(
+            "Use the bundled flight selected when freezing the prediction for flight A."
+        )
+
+
+def calibrate(record: Validation, log: FlightLog | PointTable, aircraft: str = "") -> Validation:
+    """Fit the extra drag area once, on at least two distinct supported airspeeds."""
+    if record.first:
+        raise ValueError("Flight A is already fitted. Freeze a new prediction to start again.")
+    _check_source(record, log, aircraft)
+    first = flight_power.check(
+        log, record.case, record.settings, max_points=flight_power.MOST_POINTS
+    )
+    if first.fitted_drag_area_m2 is None:
+        raise ValueError(f"Flight A could not calibrate the model. {first.fit_refusal}")
+    if len({p.airspeed_m_s for p in first.points if p.predicted_power_w is not None}) < 2:
+        raise ValueError("Flight A needs at least two distinct airspeeds with a prediction.")
+    return replace(record, first=first)
+
+
+def test_flight(record: Validation, log: FlightLog | PointTable, aircraft: str = "") -> Validation:
+    """Predict B at its logged conditions. Neither model is fitted to any part of B."""
+    if record.first is None or record.first.fitted_drag_area_m2 is None:
+        raise ValueError("Fit flight A before testing flight B.")
+    if record.predicted:
+        raise ValueError("Flight B is already tested. Freeze a new prediction to start again.")
+    _check_source(record, log, aircraft)
+    calibrated = replace(record.case, parasite_drag_area_m2=record.first.fitted_drag_area_m2)
+
+    def predict(case):
+        return flight_power.check(
+            log, case, record.settings, fit=False, max_points=flight_power.MOST_POINTS
+        )
+
+    baseline, predicted = predict(record.case), predict(calibrated)
+    if not any(
+        before.error_w is not None and after.error_w is not None
+        for before, after in zip(baseline.points, predicted.points, strict=True)
+    ):
+        reason = next(
+            (p.refusal for check in (baseline, predicted) for p in check.points if p.refusal),
+            "There are no points to score.",
+        )
+        raise ValueError("Flight B has no airspeed that both models can predict. " + reason)
+    return replace(record, baseline=baseline, predicted=predicted)
+
+
+def _bias_pct(check):
+    """As in measured_flights.errors, relative to mean measured power on the scored points."""
+    total_w = sum(p.measured_power_w for p in check.points if p.error_w is not None)
+    return 100 * check.bias_w / (total_w / check.count)
+
+
+def _score(label, check):
+    return (
+        f"{label} · {check.count} of {len(check.points)} points · "
+        f"bias {check.bias_w:+.2f} W ({_bias_pct(check):+.1f}%) · RMSE {check.rmse_w:.2f} W"
+    )
+
+
+def summary(record: Validation, *, include_test_scores=True) -> str:
+    """The three stages in plain text, with the scope of each reported error."""
+    lines = [
+        f"Frozen drag area {record.case.parasite_drag_area_m2:.5f} m² · "
+        f"avionics {record.settings.avionics_power_w:g} W"
+    ]
+    first = record.first
+    if first is None:
+        lines.append("Choose flight A to fit the drag area. Keep flight B separate for testing.")
+        return "\n".join(lines)
+    lines.append(_score("Flight A, original", first))
+    lines.append(
+        f"Fit on A · {first.fitted_drag_area_m2:.5f} m² · RMSE {first.fitted_rmse_w:.2f} W on "
+        f"{first.fitted_count} points"
+    )
+    withheld = f"{first.withheld_rmse_w:.2f} W" if first.withheld_count else "unavailable"
+    lines.append(
+        f"One point withheld at a time on A · RMSE {withheld} "
+        f"({first.withheld_count} of {first.count}). This tests only flight A."
+    )
+    if record.predicted:
+        before, after = record.baseline, record.predicted
+        if include_test_scores:
+            lines.append(_score("Flight B, original", before))
+            lines.append(_score("Flight B, fit from A", after))
+        if any(bool(p.refusal) != bool(q.refusal) for p, q in zip(before.points, after.points)):
+            lines.append("The two B scores cover different points. Check the refused airspeeds.")
+        speeds = [p.airspeed_m_s for p in first.points if p.error_w is not None]
+        low, high = min(speeds), max(speeds)
+        outside = sum(
+            not low <= p.airspeed_m_s <= high for p in after.points if p.error_w is not None
+        )
+        if outside:
+            lines.append(
+                f"B points outside the speeds fitted on A "
+                f"({low:.2f} to {high:.2f} m/s) · {outside} of {after.count}"
+            )
+    else:
+        lines.append("Choose a different flight B to test both models without refitting.")
+    lines.append(
+        "Bias is predicted minus measured. The fit can absorb propulsion and other errors."
+    )
+    if not record.aircraft:
+        lines.append("Confirm the files represent separate flights of the same aircraft.")
+    for label, check in (("A", first), ("B", record.predicted)):
+        if check and check.log.simulator:
+            lines.append(f"Flight {label} is simulated by {check.log.simulator}.")
+    return "\n".join(lines)
+
+
+def _result(check):
+    if check is None:
+        return None
+    return {
+        "source_sha256": check.log.source_sha256,
+        "importer": check.log.importer,
+        "importer_version": check.log.importer_version,
+        "simulator": check.log.simulator,
+        "drag_area_m2": check.case.parasite_drag_area_m2,
+        "count": check.count,
+        "bias_w": check.bias_w,
+        "bias_pct": _bias_pct(check),
+        "rmse_w": check.rmse_w,
+        "fitted_drag_area_m2": check.fitted_drag_area_m2,
+        "fitted_rmse_w": check.fitted_rmse_w,
+        "fitted_count": check.fitted_count,
+        "withheld_rmse_w": check.withheld_rmse_w,
+        "withheld_count": check.withheld_count,
+        "warnings": list(check.warnings),
+        "points": [
+            {
+                "airspeed_m_s": p.airspeed_m_s,
+                "altitude_m": p.altitude_m,
+                "climb_m_s": p.climb_m_s,
+                # The chain uses an unlimited voltage for a table without this measurement.
+                "voltage_v": p.voltage_v if isfinite(p.voltage_v) else None,
+                "windows": p.count,
+                "measured_power_w": p.measured_power_w,
+                "predicted_power_w": p.predicted_power_w,
+                "error_w": p.error_w,
+                "error_pct": p.error_pct,
+                "refusal": p.refusal,
+                "fitted_power_w": p.fitted_power_w,
+                "fitted_error_w": p.fitted_error_w,
+                "withheld_drag_area_m2": p.withheld_drag_area_m2,
+                "withheld_power_w": p.withheld_power_w,
+                "withheld_error_w": p.withheld_error_w,
+                "withheld_refusal": p.withheld_refusal,
+            }
+            for p in check.points
+        ],
+    }
+
+
+def results(record: Validation) -> dict:
+    """JSON-ready scores alongside the experiment's frozen inputs and replayable source files."""
+    return {
+        "check_version": flight_power.CHECK_VERSION,
+        "first": _result(record.first),
+        "baseline": _result(record.baseline),
+        "predicted": _result(record.predicted),
+    }

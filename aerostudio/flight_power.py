@@ -817,11 +817,17 @@ def steady_windows(log: FlightLog, settings: Settings = Settings()) -> tuple[Win
     return _scan(log, settings)[0]
 
 
-def speed_groups(windows, band_m_s) -> list[tuple[Window, ...]]:
+def speed_groups(windows, band_m_s, *, max_points=None) -> list[tuple[Window, ...]]:
     """The windows grouped by airspeed, slowest first. A group that spans more than the band is split at its largest
     gap, the first of equal gaps, until none does."""
     waiting, groups = [sorted(windows, key=lambda window: window.airspeed_m_s)], []
     while waiting:
+        # Even before all splits, each waiting group will add at least one point.
+        if max_points is not None and len(groups) + len(waiting) > max_points:
+            raise ValueError(
+                f"This check allows at most {max_points} airspeed groups. "
+                "Check the airspeed units or choose a wider airspeed band."
+            )
         group = waiting.pop()
         speeds = np.array([window.airspeed_m_s for window in group])
         if speeds[-1] - speeds[0] <= band_m_s + ROUNDING:
@@ -1124,7 +1130,7 @@ def _withhold(case, points, conditions, avionics_power_w):
     return results
 
 
-def _log_points(log, settings):
+def _log_points(log, settings, max_points):
     """The speed points of a log's steady windows, or a ValueError that says why it has none."""
     windows, excluded = _scan(log, settings)
     if not windows:
@@ -1139,27 +1145,44 @@ def _log_points(log, settings):
             f"No steady window of {settings.window_s} s was found in the {log.duration_s:,} s searched. "
             f"Most windows were excluded by {limit}: {count:,} of {total:,}. {advice}"
         )
-    return [_point(group) for group in speed_groups(windows, settings.airspeed_band_m_s)]
+    return [
+        _point(group)
+        for group in speed_groups(windows, settings.airspeed_band_m_s, max_points=max_points)
+    ]
 
 
 def check(
-    log: FlightLog | PointTable, case: endurance.EnduranceCase, settings: Settings = Settings()
+    log: FlightLog | PointTable,
+    case: endurance.EnduranceCase,
+    settings: Settings = Settings(),
+    *,
+    fit: bool = True,
+    max_points: int | None = None,
 ) -> PowerCheck:
     """Measured against predicted battery power at each airspeed flown, the fitted drag area and its withheld errors.
 
     Errors are predicted minus measured. A point that endurance.py refuses keeps the reason and is left out of the
     statistics and the fit. A log without a steady window, or an invalid input of the case, is a ValueError. Of the
     settings, a table of points uses only the avionics power: its rows were averaged before Studio read them.
+    With fit=False a held-out flight never enters the fitter. max_points limits the work before prediction and
+    the repeated fits, including the splitting of a log into airspeed groups.
     """
     avionics = settings.avionics_power_w
-    flown = _table_points(log, case) if isinstance(log, PointTable) else _log_points(log, settings)
+    if isinstance(log, PointTable):
+        if max_points is not None and len(log.windows) > max_points:
+            raise ValueError(f"This check allows at most {max_points} steady points.")
+        flown = _table_points(log, case)
+    else:
+        flown = _log_points(log, settings, max_points)
     results = [_predict(case, point, avionics) for point in flown]
     points = [point for point, at in results if at is not None]
     conditions = [at for _, at in results if at is not None]
     refused = [point for point, at in results if at is None]
     errors = [point.error_w for point in points]
-    area, fit_refusal = None, "No airspeed has a prediction, so there is nothing to fit."
-    if points:
+    area, fit_refusal = None, ""
+    if fit and not points:
+        fit_refusal = "No airspeed has a prediction, so there is nothing to fit."
+    elif fit:
         area, fit_refusal = _fit(
             case, conditions, [point.measured_power_w for point in points], avionics
         )
@@ -1174,9 +1197,9 @@ def check(
             f"The table does not give every altitude. The check uses {case.wing.altitude_m:,.0f} m there, the "
             f"altitude of the aircraft's inputs."
         )
-    if len(points) > 1:
+    if fit and len(points) > 1:
         points = _withhold(case, points, conditions, avionics)
-    elif points:
+    elif fit and points:
         warnings.append(
             "Only one airspeed has a prediction, so the fit is not checked: there is no withheld error."
         )

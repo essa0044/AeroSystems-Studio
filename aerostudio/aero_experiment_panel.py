@@ -1,0 +1,482 @@
+"""Save a complete Aerodynamics workspace and preserve a separate, frozen flight test."""
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QAbstractItemView,
+    QCheckBox,
+    QGridLayout,
+    QHeaderView,
+    QTableWidget,
+    QTableWidgetItem,
+    QFileDialog,
+    QHBoxLayout,
+    QMessageBox,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from . import (
+    aero_codec,
+    aero_controls,
+    aero_experiment as ex,
+    flight_power,
+    flight_validation as fv,
+)
+from . import measured_flights, measured_import
+from .flight_power_panel import LOG_FILES, _breakable
+from .theme import card, label
+
+
+FILE_FILTER = "Aerodynamics experiment (*.aero)"
+# These two documented flights have the same airframe and different recording sessions.
+PAIRS = {"atlantiksolar-curve": "atlantiksolar-dawn", "atlantiksolar-dawn": "atlantiksolar-curve"}
+
+
+def _text():
+    widget = label()
+    widget.setWordWrap(True)
+    widget.setTextFormat(Qt.PlainText)
+    widget.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
+    return widget
+
+
+def _own(check):
+    if check.measured:
+        return check.own[1], check.own[2]
+    return check.log, check.check_settings()
+
+
+def _flight_data(check):
+    log, settings = _own(check)
+    return {
+        "own": ex.flight_source(log),
+        "own_settings": aero_codec.encode(settings),
+        "selected": ex.flight_source(check.log, check.measured.key) if check.measured else None,
+        "settings": aero_codec.encode(check.check_settings()),
+    }
+
+
+def _restore_flight(check, data):
+    ex.fields(data, "own own_settings selected settings")
+    own_log, key = None, ""
+    if data["own"] is not None:
+        own_log, own_key = ex.read_source(data["own"])
+        if own_key:
+            raise ValueError("A bundled flight cannot replace the user's own flight.")
+    if data["selected"] is not None:
+        _, key = ex.read_source(data["selected"])
+        if not key:
+            raise ValueError("No bundled flight was selected.")
+    own_settings = aero_codec.decode(data["own_settings"], flight_power.Settings)
+    settings = aero_codec.decode(data["settings"], flight_power.Settings)
+    check.restore_comparison(own_log, own_settings, key, settings)
+
+
+def _results(panel):
+    return ex.outcomes(
+        panel.result,
+        panel.endurance.chain,
+        panel.endurance.result,
+        panel.design_sweep.result,
+        panel.flight_power.result,
+    )
+
+
+class ExperimentBar(QWidget):
+    """The file controls stay above the scroll area. The validation controls sit by the flight log."""
+
+    opened = Signal(object)
+
+    def __init__(self, panel):
+        super().__init__(panel)
+        self.panel = panel
+        self.check = panel.flight_power
+        self.record = None
+        self.path = None
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
+        outer.addLayout(row)
+        row.addWidget(label("Aerodynamics experiment", "section"), 1)
+        self.jump = QPushButton("Flight test")
+        self.jump.clicked.connect(self.show_test)
+        row.addWidget(self.jump)
+        self.open_button = QPushButton("Open experiment…")
+        self.open_button.clicked.connect(self.open_dialog)
+        row.addWidget(self.open_button)
+        self.save_button = QPushButton("Save experiment…")
+        self.save_button.setProperty("role", "primary")
+        self.save_button.clicked.connect(self.save)
+        row.addWidget(self.save_button)
+        self.message = _text()
+        self.message.setText(
+            "Save the wing, chain, sweep and flight test together in an .aero file. Aircraft projects are separate."
+        )
+        outer.addWidget(self.message)
+        panel.layout().insertWidget(0, self)
+        self.scroll_area = panel.layout().itemAt(1).widget()
+        body = self.scroll_area.widget().layout()
+        self.frame, layout = card()
+        body.insertWidget(body.indexOf(panel.design_sweep), self.frame)
+        layout.addWidget(label("Independent flight test", "section"))
+        intro = label(
+            "Freeze the model and settings from Flight power check. Fit the extra drag area on flight A, then test on a separate flight B of the same aircraft. Edits above leave this prediction unchanged.",
+            "muted",
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        row = QHBoxLayout()
+        layout.addLayout(row)
+        self.freeze_button = QPushButton("Freeze prediction")
+        self.freeze_button.clicked.connect(self.freeze)
+        self.fit_button = QPushButton("Fit current flight as A")
+        self.fit_button.clicked.connect(self.fit)
+        self.test_button = QPushButton("Test on flight B…")
+        self.test_button.clicked.connect(self.test_second)
+        self.clear_button = QPushButton("Clear test")
+        self.clear_button.clicked.connect(self.clear_test)
+        for button in (self.freeze_button, self.fit_button, self.test_button, self.clear_button):
+            row.addWidget(button)
+        row.addStretch(1)
+        self.comparison = QWidget()
+        grid = QGridLayout(self.comparison)
+        grid.setContentsMargins(0, 4, 0, 4)
+        self.original = label("", "metric")
+        self.calibrated = label("", "metric")
+        self.before = label()
+        self.after = label()
+        for i, (name, value, note) in enumerate(
+            (
+                ("Flight B · Original prediction", self.original, self.before),
+                ("Flight B · Calibrated on A", self.calibrated, self.after),
+            )
+        ):
+            grid.setColumnStretch(i, 1)
+            grid.addWidget(label(name, "muted"), 0, i)
+            grid.addWidget(value, 1, i)
+            note.setWordWrap(True)
+            grid.addWidget(note, 2, i)
+        layout.addWidget(self.comparison)
+        self.score = _text()
+        layout.addWidget(self.score)
+        self.details = QCheckBox("Show flight B power and errors at each airspeed")
+        layout.addWidget(self.details)
+        self.points = QTableWidget(0, 6)
+        self.points.setAccessibleName("Flight B measured power and prediction errors")
+        self.points.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.points.setHorizontalHeaderLabels(
+            (
+                "Airspeed\n(m/s)",
+                "Measured\n(W)",
+                "Original\n(W)",
+                "Original error\n(W)",
+                "Fit from A\n(W)",
+                "Fit error\n(W)",
+            )
+        )
+        self.points.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.points.verticalHeader().hide()
+        self.points.setMinimumHeight(190)
+        self.details.toggled.connect(self.points.setVisible)
+        layout.addWidget(self.points)
+        self.problem = _text()
+        layout.addWidget(self.problem)
+        self._display(None)
+        self._mark_saved()
+
+    def show_test(self):
+        # Put the flight selector first, with the direct link to the test underneath.
+        self.scroll_area.verticalScrollBar().setValue(self.frame.y())
+        if self.record is None and self.check.log is None:
+            self.scroll_area.verticalScrollBar().setValue(self.check.y())
+
+    def _show_scores(self, record):
+        tested = record is not None and record.predicted is not None
+        self.comparison.setVisible(tested)
+        self.details.setVisible(tested)
+        self.details.setChecked(False)
+        self.points.hide()
+        self.points.setRowCount(0)
+        if not tested:
+            return
+        scores = fv.results(record)
+        for key, metric, note in (
+            ("baseline", self.original, self.before),
+            ("predicted", self.calibrated, self.after),
+        ):
+            score = scores[key]
+            metric.setText(f"{score['rmse_w']:.2f} W RMSE")
+            note.setText(
+                f"Bias {score['bias_w']:+.2f} W ({score['bias_pct']:+.1f}%) · {score['count']} of {len(score['points'])} speeds"
+            )
+        self.points.setRowCount(len(record.baseline.points))
+        for row, (before, after) in enumerate(
+            zip(record.baseline.points, record.predicted.points, strict=True)
+        ):
+            values = (
+                before.airspeed_m_s,
+                before.measured_power_w,
+                before.predicted_power_w,
+                before.error_w,
+                after.predicted_power_w,
+                after.error_w,
+            )
+            for column, number in enumerate(values):
+                text = (
+                    "Refused"
+                    if number is None
+                    else f"{number:+.2f}"
+                    if column in (3, 5)
+                    else f"{number:.2f}"
+                )
+                item = QTableWidgetItem(text)
+                item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                self.points.setItem(row, column, item)
+
+    def _display(self, record):
+        frozen = ex.prediction(record) if record is not None else None
+        self._show_scores(record)
+        self.record = record
+        self.problem.clear()
+        self.problem.hide()
+        self.freeze_button.setEnabled(record is None)
+        self.fit_button.setEnabled(record is not None and record.first is None)
+        self.test_button.setEnabled(
+            record is not None and record.first is not None and record.predicted is None
+        )
+        self.clear_button.setEnabled(record is not None)
+        self.test_button.setText("Test on flight B…")
+        if record is None:
+            self.score.setText(
+                "For a worked example, select the AtlantikSolar speed sweep above, freeze it, fit A and test on the dawn flight."
+            )
+            return
+        names = []
+        if record.aircraft in PAIRS:
+            key = PAIRS[record.aircraft]
+            self.test_button.setText(
+                "Test on dawn flight" if key.endswith("dawn") else "Test on speed sweep"
+            )
+        for stage, check in (("A", record.first), ("B", record.predicted)):
+            if check:
+                names.append(
+                    f"{stage} · {check.log.source_name} · SHA-256 {check.log.source_sha256[:12]}"
+                )
+        proof = f"Prediction {ex.prediction_id(frozen)[:16]} · {len(frozen['level_power'])} reference speeds"
+        details = [fv.summary(record, include_test_scores=False), proof, *names]
+        if record.predicted:
+            for title, check in (("original", record.baseline), ("fit from A", record.predicted)):
+                details.extend(
+                    f"B ({title}) · {p.airspeed_m_s:g} m/s · {p.refusal}"
+                    for p in check.points
+                    if p.refusal
+                )
+            warnings = dict.fromkeys((*record.baseline.warnings, *record.predicted.warnings))
+            details.extend(f"Flight B · {warning}" for warning in warnings)
+        self.score.setText(_breakable("\n".join(details)))
+
+    def _notice(self, text):
+        self.problem.setText(_breakable(text))
+        self.problem.show()
+
+    def _commit_inputs(self):
+        for spin in self.panel.findChildren(QAbstractSpinBox):
+            if spin.hasFocus():
+                spin.interpretText()
+
+    def _advance(self, step):
+        self._commit_inputs()
+        QGuiApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self._display(step())
+        except (OSError, ValueError, ArithmeticError) as error:
+            self._notice(str(error))
+        else:
+            self.message.setText(
+                "The flight test has changed. Save the experiment to keep the prediction and its evidence."
+            )
+        finally:
+            QGuiApplication.restoreOverrideCursor()
+
+    def freeze(self):
+        key = self.check.flight.currentData()
+        if key and key not in PAIRS:
+            self._notice(
+                "The independent test needs two flights of the same aircraft. Choose the AtlantikSolar speed sweep or dawn flight, or use your own aircraft."
+            )
+            return
+        self._advance(lambda: fv.freeze(self.check.case(), self.check.check_settings(), key))
+
+    def fit(self):
+        if self.check.log is None:
+            self._notice("Use Compare with flight log… above to open flight A.")
+            return
+        self._advance(
+            lambda: fv.calibrate(self.record, self.check.log, self.check.flight.currentData())
+        )
+
+    def test_second(self):
+        if self.record.aircraft:
+            key = PAIRS[self.record.aircraft]
+            self._advance(
+                lambda: fv.test_flight(self.record, measured_flights.flight(key).log, key)
+            )
+            return
+        filename, _ = QFileDialog.getOpenFileName(self, "Test on flight B", "", LOG_FILES)
+        if not filename:
+            return
+
+        def test():
+            try:
+                dataset = measured_import.import_file(filename)
+            except measured_import.NoTimeColumn:
+                path = Path(filename)
+                log = flight_power.read_points(path.read_bytes(), path.name)
+            else:
+                log, _ = self.check._read(dataset)
+            return fv.test_flight(self.record, log)
+
+        self._advance(test)
+
+    def clear_test(self):
+        if (
+            QMessageBox.question(
+                self,
+                "Clear flight test?",
+                "Remove the frozen prediction and its scores from this workspace? Saved files stay unchanged.",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            == QMessageBox.Yes
+        ):
+            self._display(None)
+            self.message.setText("Flight test cleared. The live comparison is unchanged.")
+
+    def _inputs(self):
+        # Avoid re-encoding a long recording on every close. Imported signals are immutable.
+        log, settings = _own(self.check)
+        return ex.fingerprint(
+            {
+                "controls": aero_controls.capture(self.panel),
+                "aircraft": self.check.flight.currentData(),
+                "settings": aero_codec.encode(self.check.check_settings()),
+                "own_settings": aero_codec.encode(settings),
+                "source": None if log is None else [log.source_sha256, log.airspeed_choice.name],
+            }
+        )
+
+    def _mark_saved(self):
+        self.saved_inputs = self._inputs()
+        self.saved_record = self.record
+
+    def dirty(self):
+        self._commit_inputs()
+        try:
+            return self.record is not self.saved_record or self._inputs() != self.saved_inputs
+        except ValueError:
+            # Unsupported inputs must not prevent the user from discarding edits and closing.
+            return True
+
+    def confirm_changes(self, opening=None):
+        if not self.dirty():
+            return True
+        answer = QMessageBox.question(
+            self,
+            "Save Aerodynamics experiment?",
+            "The Aerodynamics experiment has unsaved changes. Save it before continuing?",
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
+            QMessageBox.Save,
+        )
+        if answer == QMessageBox.Save and self.save():
+            # A staged copy of the file just overwritten is stale. Keep the newly saved workspace.
+            return opening is None or self.path.resolve() != opening.resolve()
+        return answer == QMessageBox.Discard
+
+    def save(self):
+        self._commit_inputs()
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Save Aerodynamics experiment", str(self.path or "experiment.aero"), FILE_FILTER
+        )
+        if not filename:
+            return False
+        path = Path(filename)
+        QGuiApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            if self.check.dataset is not None and self.check.log is None:
+                raise ValueError("Select a usable airspeed signal before saving.")
+            if self.check.result and len(self.check.result.points) > flight_power.MOST_POINTS:
+                raise ValueError("Choose a wider airspeed band to save at most 40 speed groups.")
+            data = {
+                "controls": aero_controls.capture(self.panel),
+                "flight": _flight_data(self.check),
+                "validation": ex.validation_data(self.record),
+                "results": _results(self.panel),
+            }
+            ex.save(path, data)
+        except (OSError, ValueError, ArithmeticError) as error:
+            self.message.setText(_breakable(f"Could not save the experiment. {error}"))
+            return False
+        finally:
+            QGuiApplication.restoreOverrideCursor()
+        self.path = path
+        self._mark_saved()
+        self.message.setText(
+            _breakable(
+                f"Saved {path.name}. The experiment includes selected flight signals and source names."
+            )
+        )
+        return True
+
+    def restore(self, path):
+        data = ex.load(path)
+        aero_controls.restore(self.panel, data["controls"])
+        _restore_flight(self.check, data["flight"])
+        record = ex.restore_validation(data["validation"])
+        if record and record.aircraft and record.aircraft not in PAIRS:
+            raise ValueError("The frozen aircraft has no matching pair of flights.")
+        ex.verify(data["results"], _results(self.panel))
+        self._display(record)
+        self.path = path
+        self._mark_saved()
+        self.message.setText(
+            _breakable(f"Opened {path.name}. Recomputed results match the saved experiment.")
+        )
+
+    def open_dialog(self):
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Open Aerodynamics experiment", "", FILE_FILTER
+        )
+        if not filename:
+            return
+        # Construct off screen. A parse, model or verification failure never edits the live widgets.
+        fresh = type(self.panel)()
+        QGuiApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            fresh.experiment.restore(Path(filename))
+        except (
+            OSError,
+            ValueError,
+            ArithmeticError,
+            TypeError,
+            KeyError,
+            IndexError,
+            RecursionError,
+        ) as error:
+            fresh.deleteLater()
+            self.message.setText(
+                _breakable(
+                    f"Could not open the experiment. {error} The current experiment is unchanged."
+                )
+            )
+            return
+        finally:
+            QGuiApplication.restoreOverrideCursor()
+        if not self.confirm_changes(Path(filename)):
+            fresh.deleteLater()
+            return
+        self.opened.emit(fresh)

@@ -496,6 +496,7 @@ class FlightPowerCard(QWidget):
         self.dataset = self.log = (
             None  # the imported log, and its signals at the chosen airspeed or a table of points
         )
+        self.replaying = False
         self.measured = None  # the measured flight shown, or None for the user's own
         self.own = (
             None,
@@ -557,6 +558,13 @@ class FlightPowerCard(QWidget):
         )
         self.open_button.clicked.connect(self.open_log)
         open_row.addWidget(self.open_button)
+        self.preflight = QPushButton("Prediction settings…")
+        self.preflight.setToolTip(
+            "Set avionics power and flight window limits before freezing a prediction."
+        )
+        self.preflight.clicked.connect(lambda: self.settings_box.show())
+        self.preflight.clicked.connect(self.preflight.hide)
+        open_row.addWidget(self.preflight)
         self.airspeed = QComboBox()
         self.airspeed.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.airspeed.setMinimumContentsLength(14)  # a long signal name must not widen the page
@@ -650,6 +658,9 @@ class FlightPowerCard(QWidget):
         self.endurance.changed.connect(self.update_check)
 
     def _hide_all(self):
+        self.preflight.show()
+        for spin in self.settings.values():
+            spin.setEnabled(True)
         for widget in (
             self.status,
             self.settings_box,
@@ -701,8 +712,35 @@ class FlightPowerCard(QWidget):
         else:
             self.update_check()
 
+    def restore_comparison(self, own_log, own_settings, key, settings):
+        """Reopen only the selected aircraft signals. Other raw telemetry stays in the source file."""
+        self.replaying = True
+        try:
+            self._set_settings(own_settings)
+            if self.check_settings() != own_settings:
+                raise ValueError("The saved flight settings are outside the desktop inputs.")
+            self.log = own_log
+            if key:
+                index = self.flight.findData(key)
+                if index < 1:
+                    raise ValueError("The saved flight is not available.")
+                with QSignalBlocker(self.flight):
+                    self.flight.setCurrentIndex(index)
+                self.select_flight()
+                self._set_settings(settings)
+            if self.check_settings() != settings:
+                raise ValueError("The saved comparison settings cannot be restored.")
+            if self.log is not None:
+                self._show_inputs()
+                self.update_check()
+            elif own_settings != flight_power.Settings():
+                self.preflight.click()
+        finally:
+            self.replaying = False
+
     def _show_inputs(self):
         """Show the widgets that the flight has a use for."""
+        self.preflight.hide()
         for widget in (self.settings_box, self.chart):
             widget.show()
         for widget in (self.airspeed, self.airspeed_caption):
@@ -813,7 +851,9 @@ class FlightPowerCard(QWidget):
             return
         QGuiApplication.setOverrideCursor(Qt.WaitCursor)  # twenty airspeeds can take half a second
         try:
-            result = flight_power.check(*inputs)
+            result = flight_power.check(
+                *inputs, max_points=flight_power.MOST_POINTS if self.replaying else None
+            )
         except (
             OSError,
             ValueError,

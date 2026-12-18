@@ -129,8 +129,15 @@ class Studio(QMainWindow):
             act.triggered.connect(lambda checked=False, fn=slot: fn())
             if shortcut:
                 act.setShortcut(shortcut)
+            if shortcut == QKeySequence.Save:
+                self.save_project_action = act
             menu.addAction(act)
             self.addAction(act)
+        self.experiment_action = QAction("Save experiment…", self)
+        self.experiment_action.setShortcut(QKeySequence.Save)
+        self.experiment_action.triggered.connect(lambda: self.aero.experiment.save())
+        self.addAction(self.experiment_action)
+        menu.addAction(self.experiment_action)
         top.addWidget(menu_button)
         self.save_button = button("Save", self.save, "primary")
         self.save_button.setToolTip(
@@ -147,6 +154,7 @@ class Studio(QMainWindow):
         self.library = LibraryPanel()
         self.studies = StudyPanel()
         self.aero = AeroLabPanel()
+        self.aero.experiment.opened.connect(self.replace_experiment)
         self.structures = StructurePanel()
         self.uncertainty = UncertaintyPanel()
         self.loads = LoadPanel()
@@ -175,7 +183,8 @@ class Studio(QMainWindow):
         self.project_changed.connect(self.feeder.bind)
         self.architecture.selected.connect(self.inspect_part)
         self.experiments.open_survey.connect(lambda: self.show_workspace("survey"))
-        self.survey.set_design_source(self.aero.endurance.case)  # Battery power from (7.3)
+        # Resolve the current panel at capture time. Opening an experiment replaces the old panel.
+        self.survey.set_design_source(lambda: self.aero.endurance.case())
         self.uncertainty.prediction_saved.connect(self.open_prediction)
         self.library.install_requested.connect(self.install_from_library)
         self.bind(self.project)
@@ -219,9 +228,26 @@ class Studio(QMainWindow):
         self.caption.setText(workspace.caption)
         self.details_button.setVisible(workspace.inspector_mode is not None)
         self.save_button.setVisible(workspace.saveable)
+        # Keep Save project explicit in the menu. In Aerodynamics the keyboard shortcut saves the experiment.
+        self.save_project_action.setShortcut(
+            QKeySequence() if panel is self.aero else QKeySequence.Save
+        )
+        self.experiment_action.setVisible(panel is self.aero)
         self.refresh_title()
         if workspace.rebind_on_show:
             panel.bind(self.project)
+
+    def replace_experiment(self, panel):
+        """Install a verified experiment at the same stack index, leaving the aircraft project alone."""
+        old = self.aero
+        index = self.pages.indexOf(old)
+        self._workspace_by_panel[panel] = self._workspace_by_panel.pop(old)
+        self.pages.removeWidget(old)
+        old.deleteLater()
+        self.aero = panel
+        panel.experiment.opened.connect(self.replace_experiment)
+        self.pages.insertWidget(index, panel)
+        self.show_workspace("aerodynamics")
 
     def start_experiment(self, key):
         if key == "trainer":
@@ -378,7 +404,11 @@ class Studio(QMainWindow):
 
     def closeEvent(self, event):
         # Report text lives only in reconciliation bundles, so the Reconciliation workspace asks about it as well
-        if self.confirm_changes() and self.reconciliation.confirm_report():
+        if (
+            self.confirm_changes()
+            and self.reconciliation.confirm_report()
+            and self.aero.experiment.confirm_changes()
+        ):
             self.reconciliation.stop_work()  # its re-runs and bundle checks must not outlive the window
             event.accept()
         else:

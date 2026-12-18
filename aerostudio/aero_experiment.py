@@ -1,0 +1,266 @@
+"""Versioned, self-contained Aerodynamics experiments (roadmap 7.1 and 7.2).
+
+A checksum catches accidental edits. It is not a signature or proof of when a prediction was made.
+The independent flight test has a separate fingerprint that is unchanged when evidence is added.
+"""
+
+import hashlib
+import json
+from math import inf, isclose
+from pathlib import Path
+
+from . import __version__, aero_codec, endurance, flight_power, flight_validation, measured_flights
+from .atomic_file import atomic_write
+
+FORMAT = "aerostudio.aerodynamics.v1"
+MAX_BYTES = 64 * 1024 * 1024
+
+
+def _bytes(value):
+    return json.dumps(
+        value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+
+
+def fingerprint(value):
+    return hashlib.sha256(_bytes(value)).hexdigest()
+
+
+def fields(data, keys):
+    if not isinstance(data, dict) or set(data) != set(keys.split()):
+        raise ValueError(f"Unexpected fields in the experiment. Expected {keys}.")
+    return data
+
+
+def _unique(pairs):
+    items = dict(pairs)
+    if len(items) != len(pairs):
+        raise ValueError("A field occurs twice in the experiment.")
+    return items
+
+
+def _invalid_number(value):
+    raise ValueError("A number in the experiment is not finite.")
+
+
+def _size(n):
+    if n > MAX_BYTES:
+        raise ValueError("This experiment exceeds the 64 MiB limit.")
+
+
+def save(path, data):
+    body = {"format": FORMAT, "studio": __version__, "data": data}
+    raw = _bytes({**body, "sha256": fingerprint(body)}) + b"\n"
+    _size(len(raw))
+    with atomic_write(path) as output:
+        output.write(raw)
+
+
+def load(path):
+    with Path(path).open("rb") as source:
+        raw = source.read(MAX_BYTES + 1)
+    _size(len(raw))
+    try:
+        body = json.loads(
+            raw.decode("utf-8-sig"), object_pairs_hook=_unique, parse_constant=_invalid_number
+        )
+        fields(body, "format studio data sha256")
+        if body["format"] != FORMAT or not isinstance(body["studio"], str):
+            raise ValueError("This file is not a supported Aerodynamics experiment version.")
+        checksum = body.pop("sha256")
+        if fingerprint(body) != checksum:
+            raise ValueError("The experiment checksum does not match. The file may have changed.")
+        return fields(body["data"], "controls flight validation results")
+    except (RecursionError, OverflowError, UnicodeError, json.JSONDecodeError) as error:
+        raise ValueError("The file is not valid UTF-8 experiment JSON.") from error
+
+
+def _matches(a, b):
+    if type(a) is dict:
+        return type(b) is dict and a.keys() == b.keys() and all(_matches(a[k], b[k]) for k in a)
+    if type(a) in (tuple, list):
+        return (
+            type(b) in (tuple, list)
+            and len(a) == len(b)
+            and all(_matches(x, y) for x, y in zip(a, b))
+        )
+    if type(a) in (int, float) and type(b) in (int, float):
+        return isclose(a, b, abs_tol=1e-9, rel_tol=1e-9)
+    return type(a) is type(b) and a == b
+
+
+def verify(saved, current):
+    if not _matches(saved, current):
+        raise ValueError(
+            "The current model cannot reproduce the saved experiment. Check the Studio version and data sources."
+        )
+
+
+def flight_source(log, aircraft=""):
+    """Keep the one-second signals or table actually used. Bundled flights are pinned to their source."""
+    if log is None:
+        return None
+    return {
+        "aircraft": aircraft,
+        "sha256": log.source_sha256,
+        "log": None if aircraft else aero_codec.encode(log),
+    }
+
+
+def read_source(data):
+    fields(data, "aircraft sha256 log")
+    key = data["aircraft"]
+    if not isinstance(key, str) or (key and key not in measured_flights.BUILDERS):
+        raise ValueError("Unknown aircraft in the experiment.")
+    if key:
+        if data["log"] is not None:
+            raise ValueError("A bundled flight cannot replace its own data.")
+        log = measured_flights.flight(key).log
+    else:
+        raw = data["log"]
+        if not isinstance(raw, dict):
+            raise ValueError("The experiment is missing its flight data.")
+        cls = flight_power.FlightLog if raw.get("type") == "FlightLog" else flight_power.PointTable
+        log = aero_codec.decode(raw, cls)
+    if log.source_sha256 != data["sha256"]:
+        raise ValueError("The flight source has changed since this experiment was saved.")
+    return log, key
+
+
+def level_power(case, settings):
+    """Reference curve at the frozen altitude and zero climb, before flight voltage is known.
+
+    As for a table without battery voltage, no voltage limit is imposed. The scored flights
+    use each observed condition and its own voltage when available.
+    """
+    points = []
+    for speed in endurance.SWEEP_SPEEDS_M_S:
+        try:
+            power = flight_power.battery_power_w(
+                case,
+                speed,
+                case.wing.altitude_m,
+                0.0,
+                inf,
+                case.parasite_drag_area_m2,
+                settings.avionics_power_w,
+            )
+        except endurance.Refused:
+            continue
+        points.append({"airspeed_m_s": speed, "power_w": float(power)})
+    return points
+
+
+def prediction(record):
+    return {
+        "aircraft": record.aircraft,
+        "case": aero_codec.encode(record.case),
+        "settings": aero_codec.encode(record.settings),
+        "check_version": flight_power.CHECK_VERSION,
+        "level_power": level_power(record.case, record.settings),
+    }
+
+
+def prediction_id(frozen):
+    """Fingerprint model inputs only. The reference powers are checked with a numerical tolerance."""
+    return fingerprint({k: v for k, v in frozen.items() if k != "level_power"})
+
+
+def _evidence(check, bundled):
+    if check is None:
+        return None
+    key = ""
+    if bundled:
+        key = next(
+            (
+                f.key
+                for f in measured_flights.flights()
+                if f.log.source_sha256 == check.log.source_sha256
+            ),
+            "",
+        )
+        if not key:
+            raise ValueError("The bundled flight source cannot be identified.")
+    return flight_source(check.log, key)
+
+
+def validation_data(record):
+    if record is None:
+        return None
+    frozen = prediction(record)
+    return {
+        "prediction": frozen,
+        "prediction_sha256": prediction_id(frozen),
+        "first": _evidence(record.first, record.aircraft),
+        "second": _evidence(record.baseline, record.aircraft),
+        "scores": flight_validation.results(record),
+    }
+
+
+def restore_validation(data):
+    if data is None:
+        return None
+    fields(data, "prediction prediction_sha256 first second scores")
+    frozen = fields(data["prediction"], "aircraft case settings check_version level_power")
+    if (
+        prediction_id(frozen) != data["prediction_sha256"]
+        or frozen["check_version"] != flight_power.CHECK_VERSION
+    ):
+        raise ValueError("The frozen prediction or its model version has changed.")
+    if not isinstance(frozen["aircraft"], str):
+        raise ValueError("Invalid prediction aircraft.")
+    case = aero_codec.decode(frozen["case"], endurance.EnduranceCase)
+    settings = aero_codec.decode(frozen["settings"], flight_power.Settings)
+    record = flight_validation.freeze(case, settings, frozen["aircraft"])
+    verify(frozen["level_power"], level_power(case, settings))
+    if data["first"] is not None:
+        record = flight_validation.calibrate(record, *read_source(data["first"]))
+    if data["second"] is not None:
+        record = flight_validation.test_flight(record, *read_source(data["second"]))
+    verify(data["scores"], flight_validation.results(record))
+    return record
+
+
+def performance(chain):
+    if chain is None:
+        return None
+    return {
+        "speed_m_s": chain.speed_m_s,
+        "pack_power_w": chain.value("Pack power"),
+        "endurance_min": chain.endurance_min,
+        "range_km": chain.range_km,
+        "peak_bay_temperature_c": chain.peak_bay_temperature_c,
+    }
+
+
+def outcomes(wing, chain, sweep, grid, check):
+    """Quantities to recompute before replacing a workspace. Missing points stay missing."""
+    return {
+        "wing": None
+        if wing is None
+        else {
+            "lift_n": wing.lift_n,
+            "profile_drag_n": wing.profile_drag_n,
+            "induced_drag_n": wing.induced_drag_n,
+        },
+        "chain": performance(chain),
+        "sweep": None if sweep is None else [performance(p.chain) for p in sweep.points],
+        "designs": None if grid is None else [performance(d.chain) for d in grid.designs],
+        "comparison": None
+        if check is None
+        else {
+            "bias_w": check.bias_w,
+            "rmse_w": check.rmse_w,
+            "fitted_drag_area_m2": check.fitted_drag_area_m2,
+            "withheld_rmse_w": check.withheld_rmse_w,
+            "points": [
+                {
+                    "speed_m_s": p.airspeed_m_s,
+                    "measured_w": p.measured_power_w,
+                    "predicted_w": p.predicted_power_w,
+                    "withheld_w": p.withheld_power_w,
+                }
+                for p in check.points
+            ],
+        },
+    }

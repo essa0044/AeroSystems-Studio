@@ -694,6 +694,7 @@ class EnduranceCard(QWidget):
         choice.addWidget(self.load_propeller)
         grid.addLayout(choice, 1, 0, 1, 4)
         self.propeller_note = label("", "muted")
+        self.propeller_note.setTextFormat(Qt.PlainText)  # a propeller table names its file
         self.propeller_note.setWordWrap(True)
         grid.addWidget(self.propeller_note, 2, 0, 1, 4)
         for i, (name, text, lo, hi, decimals, step, suffix, tip) in enumerate(FIELDS):
@@ -1039,6 +1040,10 @@ class EnduranceCard(QWidget):
         except ValueError as exc:
             self.status.setText(f"{exc} The propeller is unchanged.")
             return
+        self.propeller_choice.setCurrentIndex(self.add_propeller(table))
+
+    def add_propeller(self, table):
+        """Offer a measured propeller under Propeller and return its index."""
         index = next(
             (
                 i
@@ -1052,7 +1057,7 @@ class EnduranceCard(QWidget):
             self.propeller_choice.addItem(table.name)
             index = len(self.propellers) - 1
             self.propeller_choice.setItemData(index, table.label, Qt.ToolTipRole)
-        self.propeller_choice.setCurrentIndex(index)
+        return index
 
     def fit_thrust_stand(self):
         """Read a thrust-stand CSV through measured_import.read_csv, ask for the diameter and air, and fit."""

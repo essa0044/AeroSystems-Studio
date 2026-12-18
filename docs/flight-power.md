@@ -8,6 +8,30 @@ The **Flight** list at the top of the card starts with **Your own flight** and a
 
 The calculation is in `aerostudio/flight_power.py`, the battery's in `aerostudio/flight_battery.py` and the card in `aerostudio/flight_power_panel.py`. The sample logs of the worked examples are synthetic.
 
+## Save and reopen an experiment
+
+In **Aerodynamics**, choose **Save experiment…** or press Ctrl+S. Choose **Open experiment…** in the same workspace to reopen the `.aero` file. **Project → Save project** saves the aircraft project separately. Studio asks about unsaved experiment changes before replacing the workspace or quitting.
+
+The experiment keeps the wing, section overlay, active whole-aircraft polar, propeller, thrust-stand fit, cell or flight battery, operating point, design sweep inputs and flight comparison. A completed design sweep runs again. Inactive propeller and battery choices and the selected cell of the grid are session history. To use the reopened design in **Survey flight**, choose **Take design from Aerodynamics**. Any design already taken there stays fixed until you take a new one.
+
+**Before sharing**, remember that the file includes source names, hashes, imported model data and the selected signals for your own flights. This includes the last log under **Your own flight** even when a bundled flight is on screen. Studio keeps one-second records or rows of steady points. To change to another airspeed signal, reopen the original log. Bundled flights are identified by their key and source hash. The file limit is 64 MiB. An experiment can compare up to 40 groups of airspeeds per flight.
+
+Studio checks the version, SHA-256 checksum, input structure, sources and calculated results in a separate workspace before replacing the current one. An incompatible file or a result it cannot reproduce leaves the current experiment in place. The checksum detects accidental changes. Someone who edits the file can also recalculate the checksum.
+
+## Test a prediction on a second flight
+
+Use **Flight test** at the top of **Aerodynamics** to reach the flight controls. The **Flight power check** above the independent test is a live comparison. It can change as you edit the aircraft. The **Independent flight test** keeps its own inputs and scores.
+
+1. For a worked example, select **AtlantikSolar, speeds of 7.4 to 13.5 m/s** in **Flight**. For your own aircraft, enter its design in the endurance chain, keep **Your own flight** selected and use **Prediction settings…** to set avionics power and window limits before opening a log.
+2. Choose **Freeze prediction**. To keep evidence of a prediction before the flight, save a copy now and keep its prediction identifier separately. Freezing after looking at the data is useful for practice but does not demonstrate a prediction made in advance.
+3. For your own aircraft, open the first flight with **Compare with flight log…**. Choose **Fit current flight as A**. At least two distinct supported airspeeds are needed. The test fits only the extra drag area and keeps the original prediction. The error with one point left out at a time still describes flight A.
+4. Choose **Test on dawn flight** for the example, or **Test on flight B…** and choose a separate log or table of the same aircraft. The original model and the model calibrated on A both use B's observed conditions. Neither model is fitted to B. Compare the number of speeds, bias and RMSE, then expand the power table to see the individual errors. At least one speed must be supported by both predictions.
+5. Save the experiment again to keep both flights. Reopen it and check the same scores. **Clear test** removes the frozen record from the workspace and leaves the live comparison alone.
+
+For [ETH Zurich's AtlantikSolar](#atlantiksolar), the fit on 16 of 20 speeds changes the extra drag area from 0.01160 to about 0.00342 m². On the seven dawn speeds, mean power bias falls from +13.7% to +2.6% and RMSE from 6.97 W to 2.89 W. Reversing the flights gives −3.5% bias on the 16 supported speeds. The fitted area can absorb errors in the propeller and other inputs.
+
+The prediction identifier covers the model and settings. The saved reference curve uses level flight at the entered altitude and omits the voltage limit because the log is still unknown. Scoring uses the flight's actual conditions where supplied. A different file hash alone cannot establish that two recordings come from different flights. Check the aircraft, instrumentation, airspeed signal and test conditions yourself. A second export of the same flight is not independent.
+
 ## What the log needs
 
 The log needs an airspeed, an altitude, and the battery's voltage and current. Roll is optional, but without it turns are not excluded. A ground speed does not replace the airspeed, because it includes the wind. A CSV with this header works:

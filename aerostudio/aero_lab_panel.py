@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__, aero_lab as aero, charts, polar_import
+from .aero_experiment_panel import ExperimentBar
 from .design_sweep_panel import DesignSweepCard
 from .endurance_panel import EnduranceCard
 from .flight_power_panel import FlightPowerCard
@@ -427,6 +428,7 @@ class AeroLabPanel(QWidget):
         self.channel.currentIndexChanged.connect(self.update_case)
         self.section.currentIndexChanged.connect(self.update_case)
         self.update_case()
+        self.experiment = ExperimentBar(self)
 
     def reset(self):
         # Leave level-lift mode first and restore every input before solving once; otherwise each
@@ -595,6 +597,10 @@ class AeroLabPanel(QWidget):
             self.comparison.setText(f"The polar was not imported. {exc}{kept}")
             self.comparison.setVisible(True)
             return
+        self.apply_computed_polar(polar)
+
+    def apply_computed_polar(self, polar):
+        """Show an imported section, either from the importer or a saved experiment."""
         try:
             summary = polar_import.comparison_text(polar, polar_import.compare_with_tunnel(polar))
         except (OSError, ValueError) as exc:  # the tunnel data could not be loaded

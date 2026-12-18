@@ -2,6 +2,10 @@
 
 The lab links a standard atmosphere, a flight condition, measured airfoil coefficients and a finite-wing estimate. Its default case represents a small rectangular model-aircraft wing. At sea level, 15 m/s, 0.20 m chord, 0.40 m² planform area, 3.50 kg supported mass, span efficiency 0.85 and effective angle 4°, it estimates 42.17 N lift, 1.97 N wing drag and +7.84 N lift above weight.
 
+## Aerodynamics experiments
+
+Use **Save experiment…** to keep the wing, propulsion inputs, design sweep and flight comparison in one `.aero` file. **Flight test** takes you to the controls for freezing a prediction and testing it on a second flight. [Save and reopen an experiment](flight-power.md#save-and-reopen-an-experiment) · [Test a prediction on a second flight](flight-power.md#test-a-prediction-on-a-second-flight)
+
 ## Wind-tunnel measurements
 
 The **UIUC Low-Speed Airfoil Test Program** produced the original clean Eppler E387 (C) wind-tunnel data. J. Robertson built this test article. The five runs at average chord Reynolds numbers 59,885, 99,744, 199,604, 299,856 and 458,992 supply 76 measured rows. Each row gives effective section angle in degrees, section lift coefficient, average section drag coefficient and the contributing spanwise drag measurements. Studio reads the first three columns and retains the original rows for inspection.
