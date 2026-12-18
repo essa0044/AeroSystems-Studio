@@ -1079,7 +1079,8 @@ def _before_way(path):
 
     path holds each fix's offset from the line's centre and its along, both in line spacings. The way starts at the
     last bend: the fix over LOG_BEND_SPACINGS from the straight line between the bend before it and the path's end.
-    It leaves the line at a slope over LOG_WAY_SLOPE, so a slow drift, or a survey beside a wrong anchor, is no way."""
+    It leads away from the line, by as far as it moves across from the bend, so a way across the line counts whole, and
+    at a slope over LOG_WAY_SLOPE, so a slow drift, or a survey beside a wrong anchor, is no way."""
     bend = 0
     while True:
         across, along = (path[bend:] - path[bend]).T
@@ -1088,7 +1089,8 @@ def _before_way(path):
         if away.max() <= LOG_BEND_SPACINGS:
             break
         bend += int(away.argmax())
-    off = abs(path[-1, 0]) - abs(path[bend, 0])
+    end, turn = path[-1, 0], path[bend, 0]
+    off = abs(end - turn) if abs(end) > abs(turn) else 0.0
     steep = off > LOG_WAY_SLOPE * abs(path[-1, 1] - path[bend, 1])
     return bend + 1 if bend and steep and off > LOG_BEND_SPACINGS else len(path)
 
@@ -1099,14 +1101,23 @@ def _flown_on_line(path, begun, goes_on, area):
     path is as for _before_way(), with along on the line's way, and area holds the along of the area's two edges on
     that way. Nothing is left out at the start of a pass that has begun as planned, after the line before, because its
     turn may end late, nor at the end of one that goes_on as planned. A way into the line that ends before the area
-    stays too, like the run-in of any other line."""
+    stays too, like the run-in of any other line. Offsets count from where the line was flown, the median of the
+    fixes within half a spacing of its centre, when three quarters of those lie within LOG_BEND_SPACINGS of it: so a
+    line flown to one side leaves as much room for a way as one flown on its centre, and one that drifts across its
+    half spacing, flown at no one offset, keeps its centre. A way out that begins past the area stays only if it
+    lies within half a spacing of both up to the run-out end, like the run-out of any other line."""
+    beside = path[np.abs(path[:, 0]) <= 0.5, 0]
+    middle = np.median(beside)
+    flown = middle if np.percentile(np.abs(beside - middle), 75) <= LOG_BEND_SPACINGS else 0.0
+    leaves = max(abs(path[-1, 0]), abs(path[-1, 0] - flown)) > 0.5  # the pass ends off the line
+    path = path - (flown, 0.0)
     near = np.flatnonzero(np.abs(path[:, 0]) <= 0.5)
     came, left = int(near[0]), int(near[-1])
     start, stop = 0, len(path)
     if not goes_on:
         ahead = path[came : left + 2]
         count = _before_way(ahead)
-        if count < len(ahead) and (left + 1 < len(path) or path[came + count - 1, 1] < area[1]):
+        if count < len(ahead) and (leaves or path[came + count - 1, 1] < area[1]):
             stop = came + count
     if not begun:
         back = path[max(came - 1, 0) : stop][::-1]
@@ -1163,39 +1174,52 @@ def _line_passes(plan, times, across, along, dropout):
     return owner, passes
 
 
-def _follows_plan(plan, times, passes):
-    """Whether each pass, and one after the last, comes after the pass before it as planned: on the plan's next line,
-    and within the time that two circles at the plan's radius and twice the way across to that line take."""
-    follows = [False] * (len(passes) + 1)
-    for number in range(1, len(passes)):
-        (line, fixes), (next_line, next_fixes) = passes[number - 1 : number + 1]
-        if next_line == line + 1:
-            turn = plan.turns[line]
-            pause_m = plan.case.airspeed_mps * (times[next_fixes[0]] - times[fixes[-1]])
-            follows[number] = pause_m <= 2 * (2 * pi * turn.radius_m + turn.span_m)
-    return follows
+def _follows_plan(plan, times, passes, counted):
+    """For each pass, whether it has begun as planned and whether it goes on as planned: whether the counted pass
+    before it lies on the plan's line before, and the counted pass after it on the next line, each within the time
+    that two circles at the plan's radius and twice the way across to that line take."""
+
+    def next_line(earlier, later):
+        (line, fixes), (following, later_fixes) = earlier, later
+        if following != line + 1:
+            return False
+        turn = plan.turns[line]
+        pause_m = plan.case.airspeed_mps * (times[later_fixes[0]] - times[fixes[-1]])
+        return pause_m <= 2 * (2 * pi * turn.radius_m + turn.span_m)
+
+    order = sorted(counted)
+    begun, goes_on = [], []
+    for number, item in enumerate(passes):
+        before = [k for k in order if k < number]
+        after = [k for k in order if k > number]
+        begun.append(bool(before) and next_line(passes[before[-1]], item))
+        goes_on.append(bool(after) and next_line(item, passes[after[0]]))
+    return begun, goes_on
 
 
 def _match_lines(plan, times, across, along, dropout):
     """The line each fix of a log belongs to, as its index in the flight order: NO_LINE on a straight run beside no
     line, IN_TURN in a turn or parked.
 
-    The passes of lines (_line_passes) are judged (_judge_passes) until each follows only passes of their lines. A
-    way home that crosses the plan's line before is no pass of it, so the way back after it was not flown as planned.
-    A worse attempt at a line that does not count is still a pass of it."""
+    The passes of lines (_line_passes) are judged (_judge_passes) again until the passes that count stay the same or
+    repeat, and every pass is judged each time, so each follows only passes of their lines. A way home that crosses the plan's line before is no pass of it, so the way
+    back after it was not flown as planned. A worse attempt at a line that does not count is still a pass of it."""
     owner, passes = _line_passes(plan, times, across, along, dropout)
-    while True:
-        judged, refused = _judge_passes(plan, times, owner.copy(), passes, across, along)
-        if not refused:
-            return judged
-        for number in refused:
-            owner[passes[number][1]] = NO_LINE
-        passes = [item for number, item in enumerate(passes) if number not in refused]
+    counted, seen = set(range(len(passes))), []
+    for _ in range(len(passes) + 1):  # the passes that count repeat long before that
+        judged, refused = _judge_passes(plan, times, owner.copy(), passes, across, along, counted)
+        now = set(range(len(passes))) - set(refused)
+        if now == counted or now in seen:
+            break
+        seen.append(counted)
+        counted = now
+    return judged
 
 
-def _judge_passes(plan, times, owner, passes, across, along):
+def _judge_passes(plan, times, owner, passes, across, along, counted):
     """Which fixes of the passes count on their lines, marked in owner as for _match_lines(), and which passes are none
-    of their lines: the numbers of those that are too short, lie off the line or lead across it.
+    of their lines: the numbers of those that are too short, lie off the line or lead across it. Each pass follows
+    the counted passes around it (_follows_plan).
 
     A pass that follows the plan's line before, and is followed by the next one, was flown as planned.
     It counts as it is: a turn may end late, and wind may carry the aircraft off its line. Elsewhere the survey was
@@ -1209,7 +1233,7 @@ def _judge_passes(plan, times, owner, passes, across, along):
     every other pass with three quarters of its fixes within LOG_REPEAT_SPACINGS of its line, because lines are flown
     again. One farther off counts only if at most half of its fixes lie beside a pass of the line that counts already.
     Otherwise it is the way out or home, or a worse attempt."""
-    follows = _follows_plan(plan, times, passes)
+    begun_as_planned, goes_on_as_planned = _follows_plan(plan, times, passes, counted)
     inside = _within_line(plan, along)
     edges = np.array([-plan.capture_margin_m, plan.case.area_length_m + plan.capture_margin_m])
     found = []  # each pass: its line and fixes, the along and the offset of those flown on it,
@@ -1222,10 +1246,12 @@ def _judge_passes(plan, times, owner, passes, across, along):
         offset = (across[within] - plan.lines[line].across_m) / plan.spacing_m
         path = np.column_stack((offset, way * along[within] / plan.spacing_m))
         area = np.sort(way * edges) / plan.spacing_m
-        begun, goes_on = follows[number : number + 2]
+        begun, goes_on = begun_as_planned[number], goes_on_as_planned[number]
+        first = not any(k < number for k in counted)
+        last = not any(k > number for k in counted)
         part = _flown_on_line(path, begun, goes_on, area)
-        as_planned = (begun or number == line == 0) and (
-            goes_on or (number == len(passes) - 1 and line == len(plan.lines) - 1)
+        as_planned = (begun or (first and line == 0)) and (
+            goes_on or (last and line == len(plan.lines) - 1)
         )
         leads = not as_planned and _leads_across(offset)
         beside = path[np.abs(offset) <= 0.5, 1]

@@ -197,12 +197,12 @@
 {"id": "survey-missions#the-model", "path": "docs/survey-missions.md", "heading": "The model", "sha256": "8b75bd254d5ce88d9ca25aa0685b0de253132fc83ce34c3a78ded7d725b28706"},
 {"id": "survey-missions#worked-example", "path": "docs/survey-missions.md", "heading": "Worked example", "sha256": "2f8237b6ef87b3501d7e280d583317b669002c297a08beb150939d19e89a820b"},
 {"id": "survey-missions#scenario-files", "path": "docs/survey-missions.md", "heading": "Scenario files", "sha256": "43ef42f1c8d476775248bc9ffb9d2cdd054b483608612c654c999f34730d5495"},
-{"id": "survey-missions#compare-with-a-flight-log", "path": "docs/survey-missions.md", "heading": "Compare with a flight log", "sha256": "9daf67fc9122ddbf58964a3962063b1fd18994ca5b9ac41f4da6a2e878a59dcc"},
+{"id": "survey-missions#compare-with-a-flight-log", "path": "docs/survey-missions.md", "heading": "Compare with a flight log", "sha256": "7018ba132c58d3ace279f6d66538f28af64936d211735bfc7d66305a0a453cac"},
 {"id": "survey-missions#worked-example-the-sample-log", "path": "docs/survey-missions.md", "heading": "Worked example: the sample log", "sha256": "2b417156fedec3848d0046a0e41e6399d4e3ee1ee721ab920f2e6e5a25cf73df"},
 {"id": "survey-missions#csv-columns", "path": "docs/survey-missions.md", "heading": "CSV columns", "sha256": "67ae3670681aa32ee25895c954d02c9a8bde27c8ec47c43e941544d20aee9b7a"},
 {"id": "survey-missions#export-to-qgroundcontrol-and-sitl", "path": "docs/survey-missions.md", "heading": "Export to QGroundControl and SITL", "sha256": "667b63af8b4e42c40d18d07aaf6c942c9bc111cdeedc2e014cd4be57cbc9053a"},
 {"id": "survey-missions#fly-the-plan-with-qgroundcontrol-and-sitl", "path": "docs/survey-missions.md", "heading": "Fly the plan with QGroundControl and SITL", "sha256": "da5bca70a8e40c62951b6438b59ca5f5fd4fda5fc4e43ad70501fe6bd2919be0"},
 {"id": "survey-missions#what-the-simulator-showed", "path": "docs/survey-missions.md", "heading": "What the simulator showed", "sha256": "8c1bd0b81ef4f077bfebe2544425a387c98e85c255e5ebfded899c76e618169e"},
-{"id": "survey-missions#assumptions-and-limits", "path": "docs/survey-missions.md", "heading": "Assumptions and limits", "sha256": "f504c28ade7fdab9ce5c91cfcb2ea74052211ab647e8ce99d7ba9f1e1b3c26ef"},
-{"id": "survey-missions#what-the-tests-check", "path": "docs/survey-missions.md", "heading": "What the tests check", "sha256": "050808349744bd200a369898c5fd6d759c2da6229018eae58666f149cead56f0"}
+{"id": "survey-missions#assumptions-and-limits", "path": "docs/survey-missions.md", "heading": "Assumptions and limits", "sha256": "4c43c6a963a98f7c5faf591798050428e60a618c14cc0283bbe3292b09b4475c"},
+{"id": "survey-missions#what-the-tests-check", "path": "docs/survey-missions.md", "heading": "What the tests check", "sha256": "5f854f0828f6e6418bc08bfd34fce5752d026fe533628cea530976da77a5a892"}
 ]}

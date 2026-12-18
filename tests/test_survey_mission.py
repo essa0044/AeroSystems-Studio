@@ -4,7 +4,7 @@ import re
 import itertools
 import unittest
 from dataclasses import replace
-from math import cos, degrees, hypot, radians, sin, tan
+from math import copysign, cos, degrees, hypot, radians, sin, tan
 from pathlib import Path
 
 import numpy as np
@@ -722,6 +722,95 @@ class LogComparisonTests(unittest.TestCase):
                     self.assertAlmostEqual(
                         item.logged_max_m, abs(offsets[index]) * plan.spacing_m, delta=0.5
                     )
+
+    def test_a_way_home_from_a_line_flown_to_one_side_is_left_out(self):
+        # Every line is flown 0.4 or 0.47 spacing to one side. A battery change in the middle of a line flies straight
+        # home at 14° to it, ahead or behind, towards the far side of the line's centre or the near side, and back to
+        # where it broke off. Each way is measured from its bend, and looked for until it lies a whole spacing off, so
+        # each is left out whole, and each line keeps the fixes of the same flight without a battery change.
+        result = fly_mission(MissionCase())
+        plan, middle = result.plan, result.plan.case.area_length_m / 2
+        reach = plan.run_in_m + 20.0
+        sideways = 1500.0 * tan(radians(14.0))
+
+        def line(index, side, low=-reach, high=plan.case.area_length_m + reach):
+            across = plan.lines[index].across_m + side * plan.spacing_m
+            ends = [(across, low), (across, high)]
+            return ends if plan.lines[index].outbound else ends[::-1]
+
+        def compare(points):
+            fixes = legs(*points)
+            east, north = zip(*fixes)
+            return compare_log(result, position_log(range(len(fixes)), east, north), ANCHOR)
+
+        whole = {}
+        for side in (0.4, -0.4, 0.47, -0.47):
+            flown = compare(
+                [point for index in range(len(plan.lines)) for point in line(index, side)]
+            )
+            whole[side] = {item.line_number: item.logged_fixes for item in flown.lines}
+        cases = itertools.product(
+            (0.4, -0.4, 0.47, -0.47), ("ahead", "behind"), (-1, 1), range(len(plan.lines))
+        )
+        for side, where, towards, broken in cases:
+            with self.subTest(
+                side=side, home=where, towards="near" if towards > 0 else "far", broken=broken + 1
+            ):
+                way = 1 if plan.lines[broken].outbound else -1
+                across = plan.lines[broken].across_m + side * plan.spacing_m
+                home = (
+                    across + towards * copysign(sideways, side),
+                    middle + way * (1500.0 if where == "ahead" else -1500.0),
+                )
+                points = [point for index in range(broken) for point in line(index, side)]
+                points += (
+                    line(broken, side, high=middle) if way > 0 else line(broken, side, low=middle)
+                )
+                points.append(home)
+                points += (
+                    line(broken, side, low=middle) if way > 0 else line(broken, side, high=middle)
+                )
+                points += [
+                    point
+                    for index in range(broken + 1, len(plan.lines))
+                    for point in line(index, side)
+                ]
+                for item in compare(points).lines:
+                    self.assertAlmostEqual(item.logged_max_m, abs(side) * plan.spacing_m, delta=0.5)
+                    self.assertLessEqual(abs(item.logged_fixes - whole[side][item.line_number]), 3)
+
+    def test_a_line_that_drifts_ever_farther_off_counts_whole(self):
+        # Held on its heading in a sheared crosswind, the aircraft drifts ever faster off its first line, by over a
+        # spacing, and reaches no other line. That drift is not a way out of the line but how the line was flown, so
+        # all of it counts. A line flown at no one offset keeps its centre: the band in which a way is looked for
+        # does not move along with the drift.
+        for width, length, height, sidelap, airspeed, bank in (
+            (800.0, 1000.0, 300.0, 30.0, 15.0, 45.0),
+            (300.0, 300.0, 200.0, 10.0, 15.0, 30.0),
+            (800.0, 300.0, 300.0, 60.0, 25.0, 45.0),
+        ):
+            with self.subTest(width=width, length=length, airspeed=airspeed):
+                case = MissionCase(
+                    area_width_m=width,
+                    area_length_m=length,
+                    height_above_ground_m=height,
+                    sidelap_percent=sidelap,
+                    airspeed_mps=airspeed,
+                    max_bank_deg=bank,
+                    wind="Sheared crosswind",
+                    strategy="Heading hold",
+                    line_heading_deg=37.0,
+                )
+                result = fly_mission(case)
+                comparison = compare_log(result, flown_log(result), ANCHOR)
+                first = next(
+                    item
+                    for item in comparison.lines
+                    if item.line_number == result.plan.lines[0].number
+                )
+                self.assertGreater(first.simulated_max_m, result.plan.spacing_m)
+                self.assertAlmostEqual(first.logged_max_m, first.simulated_max_m, delta=0.5)
+                self.assertAlmostEqual(first.logged_rms_m, first.simulated_rms_m, delta=0.5)
 
     def test_a_survey_broken_off_within_a_line_and_taken_up_again_counts_as_flown(self):
         # A battery change 500 m into the area. The way home leads straight on from the line, and the way out straight
