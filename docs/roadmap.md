@@ -165,6 +165,22 @@ Direction set by the owner on 15 December 2026. Aerodynamics tools stop at the p
 
 All five are implemented. A speed sweep of an aircraft whose own propeller was measured would test 6.1 without stand-in data ([wanted datasets](datasets.md#wanted-datasets)). Claims are on the [board](knowledge-base/BOARD.md).
 
+### Phase 7 — Integrated aircraft experiments
+
+The aim is to let a student take an electric aircraft from a design choice through a prediction, a calibration flight and an independent test. A classmate should be able to repeat the comparison offline. Keep the aircraft project and the Aerodynamics experiment distinct until their airframes and inputs can be shared explicitly. Track assignments on the [board](knowledge-base/BOARD.md).
+
+| Work | What the user can do | Acceptance check |
+| --- | --- | --- |
+| **7.1 Save and reopen an Aerodynamics experiment.** | Keep the wing, aerodynamic and propulsion data, battery fits, operating point, sweep, flight comparison, units and sources in a versioned file. Recompute results on opening it. | Open in a fresh session without the original imported files. Compare inputs, results and source hashes. A damaged or incompatible file leaves the current work intact. |
+| **7.2 Test a prediction on a second flight.** | Freeze the original model and comparison settings, fit the extra drag area on flight A and score both versions on flight B. Keep the original and calibrated scores side by side. | Reproduce the AtlantikSolar transfer between the speed sweep and dawn flight in both directions. Refuse the same source twice. Changing B cannot change the fitted area. Reopening retains both scores. |
+| **7.3 Carry the design into Survey flight.** | Evaluate a selected design at the mission airspeed. Estimate power, energy per leg, usable pack energy and reserve. Mark assumptions for turns and auxiliary loads. | Check a constant-speed leg against power times duration. Reject speeds outside the shared range and flag insufficient energy. |
+| **7.4 Constrained design optimisation.** | Choose an objective and limits for temperature, current, mass and range. Show the best feasible design and why others fail. | Compare with an exhaustive small sweep. A sweep with every case above a chosen limit reports no feasible design. |
+| **7.5 Shared electric aircraft.** | Carry compatible mass, propulsion, battery and equipment inputs between workspaces with units and provenance. Retain the distinct reference aircraft. | Change a load once and check that all linked calculations reflect it. Reopen earlier project and experiment formats without silently changing their meaning. |
+| **7.6 Engineering report.** | Export assumptions, original prediction, measurements, calibration, independent errors and remaining limitations in a readable report with reproducible inputs. | A classmate can recover the numbers and distinguish measurements, predictions, fitted values and excluded points. |
+| **7.7 Independent validation and first use.** | Add documented measurements, prioritising a speed sweep with the aircraft's own measured propeller. Run the clean Windows trial from 1.7. | Register a withheld measurement with terms, ranges and hashes. Record the build and time for a first-time user to complete the exercises. |
+
+Start **7.1 and 7.2 together** so the file format preserves the prediction before any fit. Use the existing endurance and flight-power models. Treat a drag fit as an empirical correction that can absorb errors in propulsion and other inputs.
+
 ## Decisions for the owner
 
 1. **Integration.** Done on 13 December 2026: `main` was fast-forwarded to e75715c, which holds Phase 1 and every earlier branch, and everyone now works from it. The owner chose to mark 4711275 with v0.3.0 as a reviewed historical version. The first release is v0.4.0 after a passing CI run and release evidence. [Release decision](next-steps.md#decisions-for-the-owner)
