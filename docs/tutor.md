@@ -13,16 +13,39 @@ If the guides hold too little of the question, Studio says **Not covered** and s
 
 Studio keeps no record of your questions.
 
+## Set up the tutor
+
+The tutor lets a language model on your computer explain the excerpts. It is optional, and it needs [Ollama](https://ollama.com), a free program that runs such models on your computer. Studio installs neither Ollama nor a model, and the excerpts answer without them.
+
+The first time Studio starts, its Home page asks **Set up the tutor?** The question is a card on the page, so Studio starts as usual and you can answer later. **Not now** hides it, and Studio does not ask again. You can change your answer at any time in **Help → Set up the tutor…**.
+
+1. Install Ollama from [ollama.com](https://ollama.com) and start it.
+2. In a terminal, such as Command Prompt or PowerShell on Windows, pull the model that this guide reports on: `ollama pull qwen3:1.7b`.
+3. Select **Set up the tutor…** on the Home page, or open **Help → Set up the tutor…**. Studio looks for Ollama at `http://127.0.0.1:11434` and says what it found:
+   - **Studio cannot reach Ollama on this computer.** Install Ollama, start it and pull the model, then select **Check again**. If something answers at that address, but not as Ollama does, another program may be using it: close that program and start Ollama.
+   - **Ollama is running, but it has no model that can explain the excerpts.** Pull the model, then select **Check again**.
+   - **Ollama is running with 2 models that can explain the excerpts**, or however many it found. Choose one under **Model**. The list marks `qwen3:1.7b` as recommended.
+4. Select **Use the tutor**.
+
+**Don't use the tutor** turns it off. **Close** leaves your answer as it was.
+
+To look, Studio sends one GET request to Ollama's `/api/tags` on your computer, without a proxy, and waits at most 5 s. Nothing else is sent. Studio does not offer models that write no text, such as those for embeddings, or models whose names have more than 200 characters. Nor does it offer models that Ollama runs on another computer, such as its cloud models: a question to them would leave your computer. Studio does not start, stop or change Ollama, and it pulls no model.
+
+Studio keeps your answer and the model's name in a settings file of its own: `%APPDATA%\AeroSystems Studio\settings.ini` on Windows, and `~/.config/AeroSystems Studio/settings.ini` on Linux and macOS. The Windows download, the launcher and a pip install all use this file. The environment variable `AEROSTUDIO_SETTINGS` names another file instead. Studio's tests and checks use it, so that they never read or change yours.
+
 ## Ask a model to explain the excerpts
 
-This is optional, and it is off each time the window opens. You need a model server: a program on your computer such as Ollama, or an online service with your own key. Studio installs no model and no server.
+This needs the tutor set up with Ollama. Until then, **Ask a model to explain the excerpts** is unavailable, and the window says where to set the tutor up. Once it is set up, the box is selected each time the window opens, with the **Interface** Ollama, its address on your computer and the model that you chose. Clear the box to see the excerpts alone.
 
-1. Select **Ask a model to explain the excerpts**.
-2. Choose the **Interface**: the OpenAI-compatible chat completions that Ollama and other servers offer, or Anthropic's Messages API.
-3. Type the **Server address**, or leave it empty for the address shown in grey. For the OpenAI-compatible interface that is Ollama's own on your computer, `http://127.0.0.1:11434/v1`.
-4. Type the name of the **Model**.
-5. If the server needs a key, store it in an environment variable before you start Studio, and type the variable's name, not the key. Studio reads the key for each request. It does not store, show or log it.
-6. For a server outside your computer, select **Send the next question and its excerpts to a server outside this computer**. The box clears after each question. Without it, nothing is sent. The address must start with `https://`.
+1. Type a question and press Enter or select **Ask**. The excerpts appear at once, and the model's explanation above them when it is ready.
+2. To ask another of Ollama's models for a while, type its name under **Model**. The window forgets it when it closes. **Help → Set up the tutor…** changes the model that it starts with.
+
+The **Interface** list keeps two interfaces that nobody has tried with a real server: **Another OpenAI-compatible server (not tried)** and **Anthropic Messages API (not tried)**. Their rules were tested against stand-ins only. With them:
+
+- Type the **Server address**, or leave it empty for the address shown in grey: Ollama's `http://127.0.0.1:11434/v1` for an OpenAI-compatible server, `https://api.anthropic.com` for Anthropic's API.
+- Type the name of the **Model**.
+- If the server needs a key, store it in an environment variable before you start Studio, and type the variable's name, not the key. Studio reads the key for each request. It does not store, show or log it.
+- For a server outside your computer, select **Send the next question and its excerpts to a server outside this computer**. The box clears after each question. Without it, nothing is sent. The address must start with `https://`.
 
 Studio sends the model's name, the question, the excerpts and a fixed instruction, and nothing else. It does not follow redirects, waits at most 120 s and reads at most 256 kB. The excerpts appear at once. While the model works you can read them, ask another question or close the window. The last two give up the request.
 
@@ -55,7 +78,7 @@ python -m aerostudio.tutor "What does RMSE mean?" --model qwen3:1.7b
 python -m aerostudio.tutor "What does RMSE mean?" --model NAME --provider anthropic --key-variable ANTHROPIC_API_KEY --allow-remote
 ```
 
-`--server` gives another address. `--allow-remote` holds for that one command.
+`--server` gives another address. `--allow-remote` holds for that one command. The command line does not read the answer of Set up the tutor: `--model` names the model each time.
 
 | Exit status | Meaning |
 | --- | --- |

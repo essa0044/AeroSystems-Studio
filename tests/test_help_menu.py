@@ -2,6 +2,8 @@ import io
 import os
 import shutil
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -13,9 +15,10 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QTextBrowser
 
-from aerostudio import __version__, resources
+from aerostudio import __version__, resources, settings, tutor
 from aerostudio.guides import Guides, show_markdown
 from aerostudio.tutor_panel import AskGuides
+from aerostudio.tutor_setup import TutorSetup
 from aerostudio.window import Studio
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +30,7 @@ class HelpMenuTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        self.enterContext(settings.temporary())  # the tutor has not been asked about
         self.window = Studio()
         self.window.show()
         self.window.activateWindow()
@@ -84,6 +88,53 @@ class HelpMenuTests(unittest.TestCase):
         self.help_actions()["Ask the guides…"].trigger()
         self.assertEqual(seen[0], (AskGuides, "Ask the guides", self.window))
         seen[1].job.cancelled.set.assert_called_once_with()
+
+    def test_set_up_the_tutor_follows_ask_the_guides_and_answers_the_home_page(self):
+        names = list(self.help_actions())
+        self.assertEqual(names[names.index("Ask the guides…") + 1], "Set up the tutor…")
+        self.window.show_workspace("home")
+        self.assertTrue(self.window.home.tutor_card.isVisible())
+        # The answer reaches the Home page from any workspace
+        self.window.show_workspace("structures")
+        seen = []
+
+        def answer():
+            dialog = self.app.activeModalWidget()
+            seen.append((type(dialog), dialog.windowTitle(), dialog.parent()))
+            deadline = time.monotonic() + 10
+            while dialog.job is not None and time.monotonic() < deadline:
+                self.app.processEvents()
+            dialog.use_button.click()
+
+        with patch.object(tutor, "ollama_models", return_value=tutor.Ollama(("test-model",))):
+            QTimer.singleShot(0, answer)
+            self.help_actions()["Set up the tutor…"].trigger()
+        self.assertEqual(seen, [(TutorSetup, "Set up the tutor", self.window)])
+        self.assertEqual(settings.tutor(), (settings.OLLAMA, "test-model"))
+        self.window.show_workspace("home")
+        self.assertTrue(self.window.home.tutor_card.isHidden())
+
+    def test_set_up_the_tutor_gives_up_its_check_at_the_end(self):
+        started, jobs = threading.Event(), []
+
+        def slow(address=None, cancelled=None):
+            started.set()
+            cancelled.wait(10)
+            raise tutor.TutorError("The request was cancelled.")
+
+        def end():
+            dialog = self.app.activeModalWidget()
+            started.wait(5)
+            jobs.append(dialog.job)
+            QDialog.done(dialog, 0)  # ends exec() as quitting does, without TutorSetup.done()
+
+        with patch.object(tutor, "ollama_models", slow):
+            QTimer.singleShot(0, end)
+            self.help_actions()["Set up the tutor…"].trigger()
+        (job,) = jobs
+        self.assertTrue(job.cancelled.is_set())
+        self.assertTrue(job.ended.is_set())  # its worker has ended with the window
+        self.assertEqual(settings.tutor(), (settings.UNANSWERED, ""))
 
     def test_a_guide_opens_at_its_start(self):
         guides = Guides("Ask the guides")

@@ -4,6 +4,9 @@
 2. Download the Windows x64 ZIP from the run summary or **Artifacts**. Its name includes the Studio version and the first 12 characters of the Git commit. The run summary also reports the ZIP's SHA-256 hash.
 3. Use **Extract All** and open the extracted folder. Double-click **AeroSystems Studio.exe**. Studio runs offline and includes Python and its dependencies. Keep the executable and the `_internal` folder together.
 4. Open **Project → Open project…** to try a JSON file in the extracted **Examples** folder. Use **Project → Save project as…** to keep your own copy. Open **Help → Workspace guide** for the relevant offline instructions in each workspace.
+5. Optional: the Home page asks once whether to set up the tutor, which lets a language model on your computer explain the excerpts that **Help → Ask the guides…** quotes. It needs [Ollama](https://ollama.com), which you install yourself. Select **Not now** to use Studio without it, or follow [Set up the tutor](tutor.md#set-up-the-tutor). You can change your answer later in **Help → Set up the tutor…**.
+
+Studio keeps your answer in `%APPDATA%\AeroSystems Studio\settings.ini`. All copies of Studio on your Windows account share this one answer, whatever their version and whether they run from a ZIP, the launcher or a pip install.
 
 The Windows x64 build is an unsigned portable application. Keep each version in its own folder so you can select the version you want to run. The **Build information.txt** file records the exact source commit.
 

@@ -2,7 +2,8 @@
 
     python tools/screenshots.py [--out DIR] [--only NAME ...] [--font-dir DIR]
 
-Runs on Qt's offscreen platform, needs no network and writes only the PNG files in --out (default docs/).
+Runs on Qt's offscreen platform, needs no network and writes only the PNG files in --out (default docs/). The window
+uses a new settings file, never the user's own (aerostudio/settings.py).
 For release images that show the font Windows users see, use the Windows check's
 `readme-screenshots-windows` artifact (see CONTRIBUTING.md).
 """
@@ -112,7 +113,11 @@ def main(argv=None):
             "QT_QPA_FONTDIR", str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts")
         )
     sys.path.insert(0, str(ROOT))
-    written, family = render(args.only or list(SHOTS), args.out)
+    from aerostudio import settings
+
+    # A new settings file, so that the user's own is never read or written
+    with settings.temporary():
+        written, family = render(args.only or list(SHOTS), args.out)
     for path in written:
         print(f"wrote {path}")
     print(f"UI font: {family}")

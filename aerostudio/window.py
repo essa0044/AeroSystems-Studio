@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __version__, model, resources
+from . import __version__, model, resources, tutor_setup
 from .architecture import ArchitecturePanel
 from .aero_lab_panel import AeroLabPanel
 from .editor import Editor
@@ -164,6 +164,7 @@ class Studio(QMainWindow):
         self.experiments.changed.connect(self.changed)
         self.loads.changed.connect(self.changed)
         self.home.launch.connect(self.start_experiment)
+        self.home.tutor_requested.connect(self.set_up_tutor)
         self.flight.aircraft_changed.connect(self.refresh_title)
         self.project_changed.connect(self.update_payload)
         self.project_changed.connect(self.experiments.redraw)
@@ -266,6 +267,11 @@ class Studio(QMainWindow):
         if workspace.guide_section:
             dialog.focus_section(workspace.guide_section)
         dialog.exec()
+
+    def set_up_tutor(self):
+        """Help → Set up the tutor… and the Home page's question. The answer is kept in Studio's settings."""
+        tutor_setup.run_setup(self)
+        self.home.show_tutor_question()
 
     def inspect_model(self):
         mode = self.current_workspace.inspector_mode or "bus"

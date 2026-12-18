@@ -18,6 +18,9 @@ def install_help_menu(window):
     guides.triggered.connect(window.open_guides)
     ask = help_menu.addAction("Ask the guides…")
     ask.triggered.connect(lambda: _ask_guides(window))
+    # Where the Home page's answer about the tutor is changed later
+    tutor = help_menu.addAction("Set up the tutor…")
+    tutor.triggered.connect(window.set_up_tutor)
     licences = help_menu.addAction("Licences and notices")
     licences.triggered.connect(lambda: Guides("Licences and notices", window).exec())
     help_menu.addSeparator()

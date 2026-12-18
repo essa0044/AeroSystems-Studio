@@ -28,7 +28,7 @@ The headless systems interface runs the same electrical and thermal model as the
 - **Aerodynamics** combines a standard-atmosphere model with 76 measured lift and drag points across five wind-tunnel runs. Explore an Eppler E387 section, solve for level lift, and export a force estimate within the data envelope. [Measurements, terms and interpolation accuracy](docs/aerodynamics-data.md) The endurance chain flies the wing through a propeller, motor, controller and measured cells, labelling each step measured, model or assumed: the default measured APC case lasts 114.5 min at 11.5 m/s. The flight power check compares its battery power with your own flight log and [measures the battery that flew](docs/flight-power.md#the-battery-in-the-flight), so that another flight tests the endurance too. It also shows [four measured flights](docs/flight-power.md#measured-flights) of two documented aircraft. **Import polar…** overlays an XFOIL or XFLR5 polar on the tunnel data. [Endurance chain](docs/endurance.md) · [Polar imports](docs/polar-imports.md)
 - **Structures** uses a manual tip mass or an installed component on a laboratory cantilever. Explore the effects of section depth, material stiffness and self-weight on deflection and root stress. The lab reports the safety factor against each material's sourced yield stress and checks deep, narrow sections for lateral-torsional buckling. [Material data and reference case](docs/structures-data.md)
 
-Press **F1** for the current workspace’s guide. **Help → Ask the guides…** answers a question with excerpts copied from 28 of Studio’s guides, each with a link to its section, without a network or a language model ([Ask the guides](docs/tutor.md)). The **Help** menu also lists installed versions and opens the [third-party notices](docs/third-party-notices.md). For the evidence behind the workspaces, see the [model evidence register](docs/model-evidence.md) and [user feedback behind the workspaces](docs/research-notes.md).
+Press **F1** for the current workspace’s guide. **Help → Ask the guides…** answers a question with excerpts copied from 28 of Studio’s guides, each with a link to its section, without a network or a language model ([Ask the guides](docs/tutor.md)). If you set up the optional tutor, which needs Ollama, a language model on your computer also explains the excerpts. The **Help** menu also lists installed versions and opens the [third-party notices](docs/third-party-notices.md). For the evidence behind the workspaces, see the [model evidence register](docs/model-evidence.md) and [user feedback behind the workspaces](docs/research-notes.md).
 
 ![Airfoil laboratory showing measured E387 lift coefficients and the interpolated wing estimate](docs/airfoil-lab.png)
 
@@ -48,6 +48,8 @@ python -m aerostudio
 ```
 
 Initial dependency installation requires internet access. Once installed, the workspaces run offline. To open directly in a flying view, use `python -m aerostudio --workspace trainer` or `python -m aerostudio --workspace survey` in the project environment.
+
+The first time Studio starts, however you installed it, its Home page asks whether to set up the tutor. This step is optional. The tutor needs [Ollama](https://ollama.com), which you install yourself, and a model such as `qwen3:1.7b`. Select **Not now** to use Studio without it, and change your answer later in **Help → Set up the tutor…**. [Set up the tutor](docs/tutor.md#set-up-the-tutor)
 
 ## Watch and compare flights
 

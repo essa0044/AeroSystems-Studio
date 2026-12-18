@@ -85,7 +85,8 @@ jobs:
           python -X faulthandler -m coverage run tests/run_desktop_suite.py
           python -m coverage report
   # Build the wheel and install it in a fresh virtual environment. Then, from outside the checkout, open every
-  # guide and each of its local links, the licence and the cold-battery example (review finding SHELL-08).
+  # guide and each of its local links, the licence and the cold-battery example (review finding SHELL-08), and
+  # check that the Home page asks whether to set up the tutor, in a new settings file.
   wheel:
     runs-on: ubuntu-24.04
     env:
@@ -104,7 +105,7 @@ jobs:
           # The wheel's own dependencies, at the versions that requirements.txt pins and the other jobs test
           "$RUNNER_TEMP/venv/bin/python" -m pip install -c requirements.txt "$RUNNER_TEMP"/wheel/*.whl
           test -x "$RUNNER_TEMP/venv/bin/aerosystems-studio"
-      - name: Open the guides, their links, the licence and the example from the installed wheel
+      - name: Open the guides, their links, the licence, the example and the Home page from the installed wheel
         working-directory: ${{ runner.temp }}
         timeout-minutes: 5
         run: |
@@ -116,7 +117,7 @@ jobs:
           from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool, QUrl
           from PySide6.QtWidgets import QApplication
 
-          from aerostudio import resources
+          from aerostudio import resources, settings
           from aerostudio.guides import GUIDES, READABLE, Guides
           from aerostudio.window import Studio
 
@@ -146,11 +147,15 @@ jobs:
                       left_out.add(name)
                   else:
                       assert guide.current == resources.path(name) and guide.current.is_relative_to(site), (title, link)
-          window = Studio()
-          window.start_experiment("cold")  # reads examples/battery-temperature-bench.json
-          assert window.project.scenario.ambient_c == 0 and window.current_workspace.key == "loads"
+          with settings.temporary():  # a new settings file, never the runner's own
+              window = Studio()
+              # Installed with pip, Studio asks about the tutor as the ZIP and the launcher do
+              assert window.home.tutor_card.isVisibleTo(window.home), "the Home page does not ask about the tutor"
+              window.start_experiment("cold")  # reads examples/battery-temperature-bench.json
+              assert window.project.scenario.ambient_c == 0 and window.current_workspace.key == "loads"
           print(f"{len(GUIDES)} guides and their {links} local links open from {site}, apart from the test files "
-                f"{sorted(left_out)}; the licence is {licence}; the cold-battery case opened {window.project.name!r}")
+                f"{sorted(left_out)}; the licence is {licence}; the cold-battery case opened {window.project.name!r}; "
+                "the Home page asks about the tutor")
           # Retire the windows while Qt still runs, as tests/run_desktop_suite.py does
           guide.deleteLater()
           window.deleteLater()

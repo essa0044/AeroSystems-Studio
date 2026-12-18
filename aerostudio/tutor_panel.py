@@ -1,4 +1,8 @@
-"""The window Ask the guides: a question, the excerpts that answer it and, when asked for, a model's explanation."""
+"""The window Ask the guides: a question, the excerpts that answer it and, when asked for, a model's explanation.
+
+A model can be asked only once the tutor is set up with Ollama (Help → Set up the tutor…, aerostudio/tutor_setup.py).
+The window then starts with Ollama, its own address and the chosen model. The other interfaces stay, as not tried.
+"""
 
 import logging
 import re
@@ -21,15 +25,22 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import tutor
+from . import settings, tutor
 from .crashes import unexpected_error_message
 from .guides import Guides, show_markdown
 from .theme import button, caption, label
 
+# The owner's decision of 18 December 2026: Set up the tutor and the guides offer Ollama, and the other interfaces
+# stay, labelled as not tried. Only Ollama has been tried (docs/tutor.md).
 INTERFACES = {
-    "OpenAI-compatible, such as Ollama": "openai",
-    "Anthropic Messages API": "anthropic",
+    "Ollama": "openai",
+    "Another OpenAI-compatible server (not tried)": "openai",
+    "Anthropic Messages API (not tried)": "anthropic",
 }
+NOT_SET_UP = (
+    "To let a language model explain the excerpts, set up the tutor in Help → Set up the tutor… "
+    "It needs Ollama."
+)
 
 SOURCE = "Open in the guide:"  # before each excerpt's link
 
@@ -120,10 +131,21 @@ class AskGuides(QDialog):
 
         self.use_model = QCheckBox("Ask a model to explain the excerpts")
         layout.addWidget(self.use_model)
+        self.setup_note = label(NOT_SET_UP, "muted")
+        self.setup_note.setWordWrap(True)
+        layout.addWidget(self.setup_note)
         self.model_part = self._model_part()
         self.model_part.hide()
         self.use_model.toggled.connect(self.model_part.setVisible)
         layout.addWidget(self.model_part)
+        state, model = settings.tutor()
+        # Ollama is the first interface, and its own address the default
+        if state == settings.OLLAMA:
+            self.model.setText(model)
+            self.use_model.setChecked(True)
+            self.setup_note.hide()
+        else:
+            self.use_model.setEnabled(False)
 
         self.status = label()
         self.status.setWordWrap(True)
@@ -183,8 +205,8 @@ class AskGuides(QDialog):
             return
         show_markdown(self.answer, markdown(response))
         self._say("")
-        if not self.use_model.isChecked():
-            return
+        if not (self.use_model.isEnabled() and self.use_model.isChecked()):
+            return  # the box is unavailable until the tutor is set up
         provider = tutor.Provider(
             self.model.text(),
             self.interface.currentData(),

@@ -3,8 +3,9 @@
 The packaged build's --package-smoke check (tools/windows/package_smoke.py) runs only inside the frozen
 Windows application. This is its source counterpart for CI on every platform. It opens the two-bus example in
 Survey flight, as `python -m aerostudio examples/two-bus-survey.json --workspace survey` does, shows every
-workspace and quits. It fails if start-up raises, the window does not open as asked, or an exception reaches
-Studio's crash handler, which in offscreen runs only logs it.
+workspace and quits. It fails if start-up raises, the window does not open as asked, the Home page does not ask
+about the tutor, or an exception reaches Studio's crash handler, which in offscreen runs only logs it. Studio reads
+and writes a new settings file, never the user's own.
 """
 
 import os
@@ -22,7 +23,7 @@ def main():
     sys.path.insert(0, str(ROOT))
     from PySide6.QtCore import QTimer
 
-    from aerostudio import __version__
+    from aerostudio import __version__, settings
     from aerostudio import __main__ as studio
     from aerostudio.workspaces import WORKSPACES
 
@@ -49,6 +50,10 @@ def main():
                     window.show_workspace(workspace.key)
                     app.processEvents()
                     assert window.pages.currentWidget().isVisible(), workspace.key
+                # A new settings file: the Home page asks whether to set up the tutor
+                assert window.home.tutor_card.isVisibleTo(window.home), (
+                    "no question about the tutor"
+                )
             except Exception:
                 traceback.print_exc()
                 app.exit(1)
@@ -62,7 +67,8 @@ def main():
 
         QTimer.singleShot(0, check)
 
-    status = studio.main(on_ready=on_ready)
+    with settings.temporary():
+        status = studio.main(on_ready=on_ready)
     if errors:
         print(
             f"{len(errors)} exception(s) reached Studio's crash handler; see the tracebacks above.",

@@ -24,7 +24,7 @@ from PySide6.QtCore import Qt, QThreadPool
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from aerostudio import resources, tutor
+from aerostudio import resources, settings, tutor
 from aerostudio.guides import Guides
 from aerostudio.tutor_panel import AskGuides, _Explain, markdown
 
@@ -1162,12 +1162,22 @@ class WindowTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        self.enterContext(settings.temporary())  # the tutor is not set up until a test sets it up
+        self.open()
+
+    def open(self):
         self.dialog = AskGuides()
         self.addCleanup(self.dialog.deleteLater)
         self.addCleanup(self.dialog.close)
         self.dialog.show()
         self.dialog.activateWindow()
         self.app.processEvents()
+
+    def set_up_tutor(self, model="test-model"):
+        """Set the tutor up with Ollama and a model, as Help → Set up the tutor… does, and open a new window."""
+        settings.set_tutor(settings.OLLAMA, model)
+        self.dialog.close()
+        self.open()
 
     def ask(self, question):
         self.dialog.question.setText(question)
@@ -1257,9 +1267,86 @@ class WindowTests(unittest.TestCase):
             self.assertTrue(self.dialog.status.isVisible())
             self.assertIn(message, self.dialog.status.text())
 
-    def test_no_model_is_asked_unless_it_is_switched_on(self):
-        self.assertFalse(self.dialog.use_model.isChecked())
+    def test_without_the_tutor_the_excerpts_answer_and_no_model_can_be_asked(self):
+        for answer in (None, settings.DECLINED):
+            if answer:
+                settings.set_tutor(answer)
+                self.dialog.close()
+                self.open()
+            with self.subTest(answer=answer):
+                use_model, note = self.dialog.use_model, self.dialog.setup_note
+                self.assertFalse(use_model.isEnabled())
+                self.assertFalse(use_model.isChecked())
+                self.assertTrue(self.dialog.model_part.isHidden())
+                self.assertTrue(note.isVisible())
+                self.assertEqual(
+                    note.text(),
+                    "To let a language model explain the excerpts, set up the tutor in Help → Set up the "
+                    "tutor… It needs Ollama.",
+                )
+                use_model.click()  # an unavailable box does not change
+                self.assertFalse(use_model.isChecked())
+                with mock.patch.object(tutor, "explain") as explain:
+                    self.assertIn("Open in the guide", self.ask(self.QUESTION))
+                    use_model.setChecked(True)  # not even when a program ticks the box
+                    self.assertIn("Open in the guide", self.ask(self.QUESTION))
+                    QThreadPool.globalInstance().waitForDone()
+                    explain.assert_not_called()
+                self.assertTrue(self.dialog.status.isHidden())
+
+    def test_with_the_tutor_set_up_the_window_starts_with_ollama_and_its_model(self):
+        self.set_up_tutor("qwen3:1.7b")
+        dialog = self.dialog
+        self.assertTrue(dialog.use_model.isEnabled())
+        self.assertTrue(dialog.use_model.isChecked())
+        self.assertTrue(dialog.model_part.isVisible())
+        self.assertTrue(dialog.setup_note.isHidden())
+        self.assertEqual(
+            (dialog.interface.currentText(), dialog.interface.currentData()), ("Ollama", "openai")
+        )
+        self.assertEqual(dialog.address.text(), "")
+        self.assertEqual(dialog.address.placeholderText(), "http://127.0.0.1:11434/v1")
+        self.assertEqual(dialog.model.text(), "qwen3:1.7b")
+        self.assertEqual(dialog.key_variable.text(), "")
+        self.assertFalse(dialog.allow_remote.isChecked())
+        # The other interfaces stay, labelled as not tried
+        interfaces = [
+            (dialog.interface.itemText(index), dialog.interface.itemData(index))
+            for index in range(dialog.interface.count())
+        ]
+        self.assertEqual(
+            interfaces,
+            [
+                ("Ollama", "openai"),
+                ("Another OpenAI-compatible server (not tried)", "openai"),
+                ("Anthropic Messages API (not tried)", "anthropic"),
+            ],
+        )
+        providers = []
+
+        def explain(response, provider, cancelled):
+            providers.append(provider)
+            return replace(response, explanation=tutor.Explanation(provider.model, reason="Off."))
+
+        with mock.patch.object(tutor, "explain", explain):
+            for index in range(dialog.interface.count()):
+                dialog.interface.setCurrentIndex(index)
+                self.ask(self.QUESTION)
+                self.wait(lambda: self.dialog.status.isHidden())
+        self.assertEqual(
+            providers,
+            [
+                tutor.Provider("qwen3:1.7b", "openai"),
+                tutor.Provider("qwen3:1.7b", "openai"),
+                tutor.Provider("qwen3:1.7b", "anthropic"),
+            ],
+        )
+        self.assertEqual(dialog.address.placeholderText(), "https://api.anthropic.com")
+
+    def test_no_model_is_asked_when_the_box_is_cleared(self):
+        self.set_up_tutor()
         self.assertFalse(self.dialog.allow_remote.isChecked())
+        self.dialog.use_model.click()
         self.assertTrue(self.dialog.model_part.isHidden())
         with mock.patch.object(tutor, "explain") as explain:
             self.ask(self.QUESTION)
@@ -1272,8 +1359,7 @@ class WindowTests(unittest.TestCase):
         first = tutor.ask(self.QUESTION).excerpts[0].id
         reply = f"RMSE is the root of the mean squared error [{first}]."
         asked, released = self.serve(reply)
-        self.dialog.use_model.click()
-        self.dialog.model.setText("test-model")
+        self.set_up_tutor()
         excerpts = self.ask(self.QUESTION)
         self.assertTrue(asked.wait(5))
         self.assertIn(first, excerpts)
@@ -1297,8 +1383,8 @@ class WindowTests(unittest.TestCase):
         self.assertAlmostEqual(place(), before, delta=1)
 
     def test_the_permission_for_a_remote_server_holds_for_one_question(self):
-        self.dialog.use_model.click()
-        self.dialog.interface.setCurrentIndex(1)
+        self.set_up_tutor()
+        self.dialog.interface.setCurrentIndex(self.dialog.interface.findData("anthropic"))
         self.assertEqual(self.dialog.address.placeholderText(), "https://api.anthropic.com")
         self.dialog.model.setText("some-model")
         self.dialog.key_variable.setText("SOME_KEY")
@@ -1328,8 +1414,7 @@ class WindowTests(unittest.TestCase):
 
     def test_a_request_is_given_up_by_a_new_question_and_by_closing(self):
         asked, _ = self.serve("Late [x#y].")  # never released before the end of the test
-        self.dialog.use_model.click()
-        self.dialog.model.setText("test-model")
+        self.set_up_tutor()
         self.ask(self.QUESTION)
         self.assertTrue(asked.wait(5))
         old = self.dialog.job
@@ -1357,7 +1442,7 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(answers, [False])
 
     def test_an_unexpected_error_in_a_request_is_reported(self):
-        self.dialog.use_model.click()
+        self.set_up_tutor()
         with (
             mock.patch.object(tutor, "explain", side_effect=RuntimeError("broken")),
             self.assertLogs("aerostudio.tutor_panel", "ERROR"),

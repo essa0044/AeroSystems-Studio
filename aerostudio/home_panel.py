@@ -1,4 +1,4 @@
-"""First-run experiment launcher."""
+"""First-run experiment launcher, and the question whether to set up the tutor."""
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
@@ -14,7 +14,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .theme import ASSETS, button, card, label
+from . import settings
+from .theme import ASSETS, button, card, label, warn
+
+# Asked until it is answered here or in Help → Set up the tutor… (owner's decision, 18 December 2026). "Language
+# model": in Studio, a model is also an aircraft's, a battery's or a wing's.
+TUTOR_QUESTION = (
+    "The tutor lets a language model on this computer explain the excerpts that Help → Ask the guides… quotes from "
+    "Studio's guides. It needs Ollama, a free program that you install yourself. The excerpts answer without it, "
+    "and you can change your answer later in Help → Set up the tutor…"
+)
 
 
 EXPERIMENTS = (
@@ -61,6 +70,7 @@ class _Preview(QLabel):
 
 class HomePanel(QWidget):
     launch = Signal(str)
+    tutor_requested = Signal()  # Set up the tutor… on the question's card
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -77,12 +87,14 @@ class HomePanel(QWidget):
         layout = QVBoxLayout(body)
         layout.setContentsMargins(1, 1, 5, 5)
         layout.setSpacing(12)
+        self.tutor_card, controls = self._tutor_card()
+        layout.addWidget(self.tutor_card)
+        self.show_tutor_question()
         self.grid = QGridLayout()
         self.grid.setSpacing(12)
         layout.addLayout(self.grid)
 
         self.tiles = []
-        controls = []
         for key, name, description, action in EXPERIMENTS:
             tile, tile_layout = card()
             tile_layout.addWidget(_Preview(key))
@@ -120,6 +132,39 @@ class HomePanel(QWidget):
         control = button(text, lambda: self.launch.emit(key), role)
         control.setAccessibleName(text)
         return control
+
+    def _tutor_card(self):
+        """The question whether to set up the tutor: a card on the page, which never holds up start-up."""
+        frame, frame_layout = card()
+        frame_layout.addWidget(label("Set up the tutor?", "section"))
+        text = label(TUTOR_QUESTION, "muted")
+        text.setWordWrap(True)
+        frame_layout.addWidget(text)
+        row = QHBoxLayout()
+        controls = [
+            button("Set up the tutor…", lambda: self.tutor_requested.emit(), "primary"),
+            button("Not now", self.decline_tutor),
+        ]
+        for control in controls:
+            control.setAccessibleName(control.text())
+            row.addWidget(control)
+        row.addStretch()
+        frame_layout.addLayout(row)
+        return frame, controls
+
+    def show_tutor_question(self):
+        """Show the question until the tutor's answer is in the settings, from here or from the Help menu."""
+        self.tutor_card.setHidden(settings.tutor()[0] != settings.UNANSWERED)
+
+    def decline_tutor(self):
+        """Not now: remember the answer, so that Studio asks no more."""
+        try:
+            settings.set_tutor(settings.DECLINED)
+        except OSError as error:
+            warn(
+                self, "Set up the tutor", f"{error} Studio will ask again the next time it starts."
+            )
+        self.tutor_card.hide()
 
     def _arrange(self):
         width = self.width() - 20  # leave room for the scroll bar and outer margins

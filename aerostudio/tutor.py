@@ -6,8 +6,8 @@ holds the SHA-256 of every section; a section that differs from it is left out o
 it. Guides and questions are data: nothing in them is executed or followed, and no other file is read.
 
 ``explain()`` asks a model server to explain the excerpts, only when a caller names one. The text is shown only when
-it passes a check of its citations and numbers. Nothing else in this module uses the network, and it does not import
-Qt.
+it passes a check of its citations and numbers. ``ollama_models()`` asks Ollama on this computer which models it has,
+with one GET request, for Set up the tutor. Nothing else in this module uses the network, and it does not import Qt.
 """
 
 import argparse
@@ -122,10 +122,12 @@ EXPLANATION_NOTE = (
     "excerpts say was not."
 )
 
+OLLAMA = "http://127.0.0.1:11434"  # Ollama's own address on this computer
+RECOMMENDED_MODEL = "qwen3:1.7b"  # the model that docs/tutor.md reports on, and recommends
+CHECK_SECONDS = 5  # for the check of Ollama in Set up the tutor
 # The kinds of model server: the address when none is given, and the path that takes a request
 PROVIDERS = {
-    # Ollama's own address on this computer
-    "openai": ("http://127.0.0.1:11434/v1", "/chat/completions"),
+    "openai": (f"{OLLAMA}/v1", "/chat/completions"),
     "anthropic": ("https://api.anthropic.com", "/v1/messages"),
 }
 REPLY_SECONDS = 120
@@ -1022,9 +1024,10 @@ def _post(url: str, headers: dict, data: bytes, local: bool) -> bytes:
     return raw
 
 
-def _within_time(work, cancelled: threading.Event):
-    """What work() returns or raises. It is abandoned after REPLY_SECONDS or when cancelled, however slowly a server
-    sends: the thread that is left behind ends by itself and does not keep Studio open."""
+def _within_time(work, cancelled: threading.Event, seconds: float | None = None):
+    """What work() returns or raises. It is abandoned after `seconds` (REPLY_SECONDS when None) or when cancelled,
+    however slowly a server sends: the thread that is left behind ends by itself and does not keep Studio open."""
+    seconds = REPLY_SECONDS if seconds is None else seconds
     results = queue.SimpleQueue()
 
     def run():
@@ -1034,7 +1037,7 @@ def _within_time(work, cancelled: threading.Event):
             results.put((None, error))
 
     threading.Thread(target=run, daemon=True).start()
-    deadline = time.monotonic() + REPLY_SECONDS
+    deadline = time.monotonic() + seconds
     while not cancelled.is_set() and time.monotonic() < deadline:
         try:
             result, error = results.get(timeout=0.05)
@@ -1045,7 +1048,81 @@ def _within_time(work, cancelled: threading.Event):
         return result
     if cancelled.is_set():
         raise TutorError("The request was cancelled.")
-    raise TutorError(f"The server did not answer within {REPLY_SECONDS} s.")
+    raise TutorError(f"The server did not answer within {seconds} s.")
+
+
+# Ollama on this computer, for Set up the tutor (aerostudio/tutor_setup.py)
+
+
+@dataclass(frozen=True)
+class Ollama:
+    """What Ollama on this computer has: the models that can explain the excerpts, and those left out."""
+
+    models: tuple[str, ...]
+    # Models that write no text, such as those for embeddings, and models that Ollama runs on another computer
+    left_out: tuple[str, ...] = ()
+
+
+class NotOllama(TutorError):
+    """Something answers at Ollama's address, but not as Ollama does: most likely another program that uses it."""
+
+
+def ollama_models(address: str | None = None, cancelled: threading.Event | None = None) -> Ollama:
+    """The models of Ollama at `address` (OLLAMA when None), from one GET request to its /api/tags.
+
+    Nothing else is sent, an address outside this computer is refused, and no proxy is used. A model that Ollama lists
+    without "completion" among its capabilities writes no text, and one with a remote host runs on another computer
+    with the question and the excerpts: both are left out. Raises TutorError when nothing answers at the address, and
+    NotOllama, a TutorError, when something that is not Ollama does.
+    """
+    address = OLLAMA if address is None else address
+    address, local = _checked_address(address, allow_remote=True)
+    if not local:
+        raise TutorError("Studio looks for Ollama on this computer only.")
+    raw = _within_time(
+        lambda: _get(f"{address}/api/tags", address), cancelled or threading.Event(), CHECK_SECONDS
+    )
+    try:
+        entries = json.loads(raw)["models"]
+        if not isinstance(entries, list):
+            raise TypeError("the models are not a list")
+    except (ValueError, LookupError, TypeError, RecursionError):
+        raise NotOllama(f"Something answers at {address}, but not as Ollama does.") from None
+    models, left_out = [], []
+    for entry in entries:
+        name = entry.get("name") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or not name.strip() or not name.isprintable():
+            continue
+        capabilities = entry.get("capabilities")
+        if (
+            entry.get("remote_host")
+            or entry.get("remote_model")
+            or (isinstance(capabilities, list) and "completion" not in capabilities)
+        ):
+            left_out.append(name)
+        elif name not in models:
+            models.append(name)
+    return Ollama(tuple(models), tuple(left_out))
+
+
+def _get(url: str, address: str) -> bytes:
+    """The body of a GET request to this computer, up to REPLY_LIMIT bytes."""
+    opener = urllib.request.build_opener(_NoRedirect, urllib.request.ProxyHandler({}))
+    headers = {"Accept": "application/json", "User-Agent": "AeroSystems-Studio-tutor"}
+    request = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with opener.open(request, timeout=CHECK_SECONDS) as answer:
+            raw = answer.read(REPLY_LIMIT + 1)
+    except urllib.error.HTTPError as error:
+        error.close()
+        raise NotOllama(f"Something answers at {address}, but not as Ollama does.") from None
+    except TimeoutError:
+        raise TutorError(f"Ollama did not answer within {CHECK_SECONDS} s.") from None
+    except (OSError, http.client.HTTPException):
+        raise TutorError(f"Nothing answers at {address}.") from None
+    if len(raw) > REPLY_LIMIT:
+        raise TutorError(f"The server's reply is larger than {REPLY_LIMIT // 1024} kB.")
+    return raw
 
 
 # Command line

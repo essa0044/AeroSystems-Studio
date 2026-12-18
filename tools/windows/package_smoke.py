@@ -80,7 +80,7 @@ def _check(window, bundle, report):
 
 
 def _check_tutor(window):
-    """The tutor quotes the build's own guides, and shows a model's text that passes its check."""
+    """The tutor quotes the build's own guides and, once set up, shows a model's text that passes its check."""
     import json
     import socket
     import threading
@@ -89,13 +89,21 @@ def _check_tutor(window):
 
     from PySide6.QtWidgets import QApplication
 
-    from aerostudio import tutor
+    from aerostudio import settings, tutor
     from aerostudio.tutor_panel import AskGuides
 
     question = "What does RMSE mean?"
     response = tutor.ask(question)
     assert response.excerpts and not response.left_out, response.left_out
     best = response.excerpts[0]
+    assert window.home.tutor_card.isVisibleTo(window.home), (
+        "the Home page does not ask about the tutor"
+    )
+    ask = AskGuides(window)
+    assert not ask.use_model.isEnabled(), "a model can be asked before the tutor is set up"
+    ask.close()
+    # As Set up the tutor does, in the settings file that run() made for this check
+    settings.set_tutor(settings.OLLAMA, "stand-in")
 
     server = socket.create_server(("127.0.0.1", 0))  # stands in for a model server on this computer
 
@@ -114,10 +122,9 @@ def _check_tutor(window):
 
     threading.Thread(target=answer, daemon=True).start()
     ask = AskGuides(window)
+    assert ask.use_model.isChecked() and ask.model.text() == "stand-in", ask.model.text()
     ask.question.setText(question)
-    ask.use_model.setChecked(True)
     ask.address.setText(f"http://127.0.0.1:{server.getsockname()[1]}/v1")
-    ask.model.setText("stand-in")
     ask.ask_button.click()
     assert best.heading in ask.answer.toPlainText(), ask.status.text()
     deadline = time.monotonic() + 20
@@ -135,6 +142,7 @@ def run():
     try:
         from PySide6.QtCore import QTimer
 
+        from aerostudio import settings
         from aerostudio.__main__ import main
 
         assert getattr(sys, "frozen", False), "Run the packaged .exe"
@@ -154,7 +162,8 @@ def run():
 
             QTimer.singleShot(0, verify)
 
-        return main(on_ready=on_ready)
+        with settings.temporary():  # a new settings file, never the user's own
+            return main(on_ready=on_ready)
     except Exception:
         report.write_text(traceback.format_exc(), encoding="utf-8")
         return 1
