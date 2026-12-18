@@ -13,7 +13,7 @@ by name:
   7.53 has underscores for the spaces in its headings, and 7.57 leaves out the line break after them. A script run
   (flow5 -s, io::exportAllWPolars in flow5-io.cpp) writes the properties of the analysis above the same text; they
   end with the number of data points. Files that flow5 7.58 itself wrote were read on 2026-12-17
-  (tools/flow5_polars.py);
+  (tools/flow5_polars.py), and files of 7.53 and 7.57 on 2026-12-18;
 * VSPAERO of OpenVSP 3.35.0 to 3.41.1 (one header line, with CL) and VSPAERO 7.2.2 of OpenVSP 3.57.1 at
   db456f703b28991c9fe269a393a297ef12c030aa (two banner lines, with CLo, CLi and CLtot).
 
