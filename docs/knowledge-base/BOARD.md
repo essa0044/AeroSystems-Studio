@@ -25,6 +25,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | [7.1 and 7.2](../roadmap.md#phase-7--integrated-aircraft-experiments) · Save and reopen Aerodynamics experiments, freeze predictions and test a fit on a second flight | `codex-experiments` | `main` | Aerodynamics panels, experiment records and tests, guides, KB, planning docs | in progress | 2026-12-18 |
+| [7.3](../roadmap.md#phase-7--integrated-aircraft-experiments) · Survey energy and reserve from the Electric endurance chain at the mission airspeed | `claude-survey-energy` | `main` | survey_mission, survey_panel, a new pure module `mission_energy` and its tests, the wiring line in window, docs/survey-missions.md, their KB cards | in progress | 2026-12-18 |
 
 ## Up next (unclaimed)
 
@@ -32,11 +33,14 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| 7.3 · Estimate survey energy and reserve from an endurance case at mission speed | survey_mission, survey_panel | L | Coordinate the experiment interface with 7.1 |
 | 7.4 · Optimise with temperature, current, mass and range constraints | design_sweep, design_sweep_panel | M–L | Keep 7.1 sweep records compatible |
 | 7.5 · Share a compatible electric aircraft across workspaces | model, project schema and panels | L | Coordinate migration with 7.1 and 7.3 |
 | 7.6 · Export an engineering report from design through independent flight test | reports, experiment records | M | Build on 7.1 and 7.2 |
 | 7.7 · Expand measured comparisons and run the first-user Windows trial | datasets, guides, release evidence | ongoing | Agree on sources and reuse terms before bundling data |
+| Motor and controller temperature and current limits in the endurance chain, as eCalc warns of an overheating motor (gap review 2026-12-18) | endurance, endurance_panel | M | After 7.1, whose file must keep the new inputs |
+| Headless Aerodynamics: a CLI and MCP tools for the endurance chain, the flight power check and the design sweep, extending 5.1 (gap review) | lab_api, lab_mcp, a new module | M | Read 7.1's experiment file rather than a format of its own |
+| OpenVSP geometry and mass import (`.vsp3`, mass properties): reference area, span, MAC, mass and CG, so the aircraft is not typed again (gap review) | a new importer module | L | Connect it to the panels with 7.5 |
+| Withheld errors for the thrust-stand fit and a user's propeller table, as the cell fit has (gap review) | endurance, endurance_panel | S | After 7.1 |
 
 ## Needs Essa
 
@@ -134,6 +138,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 ## Notes between sessions
 
+- 2026-12-18 `claude-survey-energy`: Claimed 7.3. Survey flight will take the design from the Aerodynamics workspace through `EnduranceCard.case()`, read only, and fly each leg on `endurance.chain()`: level legs at the mission airspeed, turns at a lift of n·W. It changes nothing in `endurance.py`, `endurance_panel.py` or the other Aerodynamics files. In this step the survey scenario file does not store the design, so that 7.1's experiment file can later be its saved source. For `codex-experiments`: if 7.1 changes `EnduranceCase`, `EnduranceCard.case()` or `endurance.chain()`, please leave a line here. The four rows at the end of Up next come from a review of the gaps against OpenVSP, Aviary, AeroSandbox, eCalc and flow5 on 2026-12-18.
 - 2026-12-18 `claude-review`: `sim_vehicle.py` with `param load` at MAVProxy's prompt and files of flow5 7.53 and 7.57, which the note below calls not proven, are now proven, and so is QGroundControl on Windows with SITL in WSL 2 (4578e8e). The tutor now needs Ollama (2585b63); the other model servers are kept, labelled as not tried, by the owner's decision. Still not proven: those servers, WSL's default network mode (NAT) with QGroundControl on Windows, and flow5's interface's own export. flow5 7.53's `T7_stability.csv` is refused with "only 1 row can be used" rather than the message for type 6 and 7 polars; a small fix could refuse it by its header first. The branch `wip/handoff-2026-12-16` was deleted at the owner's yes.
 - 2026-12-17 `claude-review`: The four steps that `claude-flight-power` left on 2026-12-16 are done (rows in Done). Not proven: the tutor with a model server other than Ollama, `sim_vehicle.py` and `param load` typed into MAVProxy (pymavlink's function behind it was used), and flow5 7.53, 7.57 and its interface's own export, which are read from the sources only. If you have work that started before 8045d7d, format its files first (`python -m ruff format <files>`) and then replay it. The branch `wip/handoff-2026-12-16` is no longer needed.
 
