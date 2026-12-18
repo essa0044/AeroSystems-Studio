@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| none | | | | | |
+| [7.1 and 7.2](../roadmap.md#phase-7--integrated-aircraft-experiments) · Save and reopen Aerodynamics experiments, freeze predictions and test a fit on a second flight | `codex-experiments` | `main` | Aerodynamics panels, experiment records and tests, guides, KB, planning docs | in progress | 2026-12-18 |
 
 ## Up next (unclaimed)
 
@@ -32,7 +32,11 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| none | | | |
+| 7.3 · Estimate survey energy and reserve from an endurance case at mission speed | survey_mission, survey_panel | L | Coordinate the experiment interface with 7.1 |
+| 7.4 · Optimise with temperature, current, mass and range constraints | design_sweep, design_sweep_panel | M–L | Keep 7.1 sweep records compatible |
+| 7.5 · Share a compatible electric aircraft across workspaces | model, project schema and panels | L | Coordinate migration with 7.1 and 7.3 |
+| 7.6 · Export an engineering report from design through independent flight test | reports, experiment records | M | Build on 7.1 and 7.2 |
+| 7.7 · Expand measured comparisons and run the first-user Windows trial | datasets, guides, release evidence | ongoing | Agree on sources and reuse terms before bundling data |
 
 ## Needs Essa
 
