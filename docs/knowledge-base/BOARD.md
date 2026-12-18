@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| none | | | | | |
+| Survey log comparison: a battery change in the middle of a line can still raise that line's error (36 of 400 simulated surveys flown from one home point, by a third of the spacing in the median). Leave out what counts of the way home or back without losing real passes | `claude-review` | `main` | `aerostudio/survey_mission.py`, `tests/test_survey_mission.py`, `docs/survey-missions.md` | in progress | 2026-12-18 |
 
 ## Up next (unclaimed)
 
@@ -32,7 +32,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| Survey log comparison: a battery change in the middle of a line can still raise that line's error. In 400 simulated surveys flown from one home point, with the home anywhere around the area and the way home and back straight, a line was too high in 36, by a third of the spacing in the median (none without such a change). Find which part of the way home or back counts and leave it out without losing real passes. The check scripts are not in the repository: rebuild them from this description and `LogComparisonTests` | `aerostudio/survey_mission.py`, `tests/test_survey_mission.py`, `docs/survey-missions.md` | M | none |
+| none | | | |
 
 ## Needs Essa
 
