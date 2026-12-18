@@ -179,6 +179,8 @@ The aim is to let a student take an electric aircraft from a design choice throu
 | **7.6 Engineering report.** | Export assumptions, original prediction, measurements, calibration, independent errors and remaining limitations in a readable report with reproducible inputs. | A classmate can recover the numbers and distinguish measurements, predictions, fitted values and excluded points. |
 | **7.7 Independent validation and first use.** | Add documented measurements, prioritising a speed sweep with the aircraft's own measured propeller. Run the clean Windows trial from 1.7. | Register a withheld measurement with terms, ranges and hashes. Record the build and time for a first-time user to complete the exercises. |
 
+Survey energy from the endurance chain (7.3) is implemented. **Battery power from** in Survey flight prices each leg of a flown mission with a design taken from Aerodynamics: level power from the chain at the mission's true airspeed, turn power from the chain at n times the weight, an assumed auxiliary load, the usable pack energy at the mission's mean power, and the reserve. The default design at 15 m/s needs 60.09 W level and 67.04 W in 30° turns; the default mission takes 12.58 Wh of 87.84 Wh usable, a reserve of 75.26 Wh (85.7 %, 75.1 min). The default 25 m/s is refused, since the design flies 11.5 to 20.5 m/s, and a 2,000 m by 3,000 m area at 60 m runs out on leg 37, 87.4 min in. See [the guide](survey-missions.md#energy-from-the-electric-endurance-chain).
+
 Start **7.1 and 7.2 together** so the file format preserves the prediction before any fit. Use the existing endurance and flight-power models. Treat a drag fit as an empirical correction that can absorb errors in propulsion and other inputs.
 
 ## Decisions for the owner

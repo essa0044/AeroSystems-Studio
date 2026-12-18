@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
 
-from aerostudio import __version__
+from aerostudio import __version__, mission_energy
 from aerostudio.measured_import import import_file
 from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES, model_parameters
 from aerostudio.survey_mission import (
@@ -30,6 +30,7 @@ from aerostudio.survey_mission import (
 )
 from aerostudio.survey_panel import BAND_EDGE, BAND_FILL, CHART_BACKGROUND, MISSION_GAP, SurveyPanel
 from aerostudio.theme import sized_font
+from tests.test_mission_energy import desktop_design
 
 
 SAMPLE = Path(__file__).parent.parent / "examples" / "measured" / "survey-mission-flown.gpx"
@@ -1192,3 +1193,156 @@ class MissionPanelTests(unittest.TestCase):
             )
             self.assertTrue(path.exists())
             self.assertTrue((Path(folder) / "survey-sitl-wind.parm").exists())
+
+    # Battery power from the Electric endurance chain (roadmap item 7.3).
+
+    def choose_chain(self):
+        self.mission.source_choice.setCurrentText(mission_energy.CHAIN_SOURCE)
+
+    def test_battery_power_from_starts_with_the_assumed_cruise_power(self):
+        m = self.mission
+        self.assertEqual(
+            [m.source_choice.itemText(i) for i in range(m.source_choice.count())],
+            [mission_energy.ASSUMED_SOURCE, mission_energy.CHAIN_SOURCE],
+        )
+        self.assertEqual(m.source_choice.currentText(), mission_energy.ASSUMED_SOURCE)
+        for control in (m.inputs["cruise_power_w"], m.inputs["induced_drag_fraction"]):
+            self.assertTrue(control.isEnabled())
+        self.assertFalse(m.auxiliary.isEnabled())
+        self.assertIn("against 600 W in cruise", m.plan_text.text())
+        for control in (m.source_choice, m.auxiliary, m.take_design_button):
+            self.assertTrue(control.accessibleName())
+            self.assertTrue(control.toolTip())
+        self.assertEqual(m.auxiliary.value(), 0.0)
+        self.assertEqual(m.auxiliary.suffix(), " W")
+
+    def test_the_chain_disables_the_assumed_inputs_and_needs_a_design_source(self):
+        m = self.mission
+        self.choose_chain()
+        for control in (m.inputs["cruise_power_w"], m.inputs["induced_drag_fraction"]):
+            self.assertFalse(control.isEnabled())
+            self.assertIn(mission_energy.CHAIN_SOURCE, control.toolTip())
+        self.assertTrue(m.auxiliary.isEnabled())
+        # Built alone, the panel has no Aerodynamics workspace to take a design from.
+        self.assertFalse(m.take_design_button.isEnabled())
+        self.assertIn("Aerodynamics", m.take_design_button.toolTip())
+        self.assertNotIn("600 W", m.plan_text.text())
+        self.assertNotIn("cruise", m.plan_text.text())
+        m.fly_button.click()
+        self.assertIsNone(m.result)
+        self.assertIn("Take design from Aerodynamics", m.summary.text())
+        self.assertEqual(m.legs_table.rowCount(), 0)
+        self.assertFalse(m.export_button.isEnabled())
+
+    def test_a_design_taken_from_aerodynamics_prices_the_mission(self):
+        m = self.mission
+        designs = [desktop_design()]
+        self.panel.set_design_source(lambda: designs[0])
+        self.choose_chain()
+        self.assertTrue(m.take_design_button.isEnabled())
+        m.take_design_button.click()
+        fingerprint = mission_energy.design_fingerprint(designs[0])
+        text = m.design_text.text()
+        for part in ("APC", "4S3P", "3.5 kg", "11.5 to 20.5 m/s", fingerprint[:12]):
+            self.assertIn(part, text)
+        m.inputs["airspeed_mps"].setValue(15.0)
+        m.auxiliary.setValue(5.0)
+        m.fly_button.click()
+        energy = m.energy
+        self.assertIsNotNone(energy)
+        self.assertEqual(energy.auxiliary_power_w, 5.0)
+        self.assertEqual(energy.design_sha256, fingerprint)
+        summary = m.summary.text()
+        self.assertIn(f"usable {energy.usable_energy_wh:.1f} Wh", summary)
+        self.assertIn(f"reserve {energy.reserve_wh:.1f} Wh", summary)
+        self.assertIn(f"{100 * energy.reserve_fraction:.1f} %", summary)
+        self.assertIn(f"{energy.reserve_min:.1f} min", summary)
+        self.assertIn(f"{energy.required_energy_wh:.1f} Wh", summary)
+        self.assertNotIn(f"{m.result.total_energy_wh:.1f} Wh", summary)
+        self.assertNotIn("Warning", summary)
+        rows = len(energy.legs)
+        self.assertEqual(m.legs_table.rowCount(), rows + 1)
+        self.assertEqual(m.legs_table.item(0, 7).text(), f"{energy.legs[0].mean_power_w:,.0f}")
+        self.assertEqual(m.legs_table.item(0, 8).text(), f"{energy.legs[0].energy_wh:.2f}")
+        self.assertEqual(m.legs_table.item(rows, 8).text(), f"{energy.required_energy_wh:.2f}")
+        self.assertNotIn("600", m.plan_text.text())
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "energy.csv"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                m.export_button.click()
+            self.assertEqual(path.read_bytes().decode("utf-8"), mission_energy.energy_csv(energy))
+        # The snapshot does not follow later changes in Aerodynamics: take it again to update.
+        designs[0] = replace(desktop_design(), parallel_cells=4)
+        m.fly_button.click()
+        self.assertEqual(m.energy.design_sha256, fingerprint)
+        m.take_design_button.click()
+        self.assertIsNone(m.result)  # a new design clears the flight
+        m.fly_button.click()
+        self.assertNotEqual(m.energy.design_sha256, fingerprint)
+        self.assertIn("4S4P", m.design_text.text())
+        # Back to the assumed cruise power: today's numbers and legs CSV.
+        m.source_choice.setCurrentText(mission_energy.ASSUMED_SOURCE)
+        m.fly_button.click()
+        self.assertIsNone(m.energy)
+        self.assertIn(f"{m.result.total_energy_wh:.1f} Wh", m.summary.text())
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "legs.csv"
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                m.export_button.click()
+            self.assertEqual(read_legs_csv(path.read_text(encoding="utf-8")), m.result.legs)
+
+    def test_an_airspeed_outside_the_design_is_refused_and_a_short_pack_is_flagged(self):
+        m = self.mission
+        self.panel.set_design_source(desktop_design)
+        self.choose_chain()  # takes the design when there is none yet
+        self.assertIn("SHA-256", m.design_text.text())
+        m.fly_button.click()  # 22 m/s from setUp
+        self.assertIsNone(m.result)
+        self.assertFalse(m.export_button.isEnabled())
+        summary = m.summary.text()
+        self.assertTrue(summary.startswith("The mission could not be flown."))
+        self.assertIn("between 15.0 and 20.5 m/s", summary)
+        m.inputs["airspeed_mps"].setValue(15.0)
+        m.inputs["height_above_ground_m"].setValue(60.0)
+        m.inputs["area_width_m"].setValue(2000.0)
+        m.inputs["area_length_m"].setValue(3000.0)
+        m.fly_button.click()
+        self.assertTrue(m.energy.insufficient)
+        self.assertIn("\nWarning: Insufficient energy", m.summary.text())
+        self.assertIn(f"leg {m.energy.shortfall_leg}", m.summary.text())
+
+    def test_scenarios_do_not_keep_the_chain(self):
+        m = self.mission
+        self.panel.set_design_source(desktop_design)
+        self.choose_chain()
+        with TemporaryDirectory() as folder:
+            path, data = self.save(folder)
+            self.assertIn(mission_energy.CHAIN_SOURCE, self.panel.file_status.text())
+            self.assertIn("not saved", self.panel.file_status.text())
+            self.assertNotIn("auxiliary", json.dumps(data))
+            self.open(path)
+        self.assertEqual(m.source_choice.currentText(), mission_energy.ASSUMED_SOURCE)
+        self.assertTrue(m.inputs["cruise_power_w"].isEnabled())
+
+    def test_the_cards_default_design_is_the_guides(self):
+        from aerostudio.aero_lab_panel import AeroLabPanel
+
+        panel = AeroLabPanel()
+        try:
+            self.assertEqual(panel.endurance.case(), desktop_design())
+        finally:
+            panel.deleteLater()
+
+    def test_the_window_gives_survey_flight_the_aerodynamics_design(self):
+        from aerostudio.window import Studio
+
+        window = Studio()
+        try:
+            mission = window.survey.mission
+            mission.source_choice.setCurrentText(mission_energy.CHAIN_SOURCE)
+            self.assertTrue(mission.take_design_button.isEnabled())
+            self.assertEqual(mission.design, window.aero.endurance.case())
+        finally:
+            with patch.object(window, "confirm_changes", return_value=True):
+                window.close()
+            window.deleteLater()

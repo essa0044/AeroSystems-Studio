@@ -124,6 +124,14 @@ class MissionEnergyTests(unittest.TestCase):
         self.assertEqual(e.shortfall, "")
         self.assertEqual(e.row("Usable energy").basis, "measured")
         self.assertEqual(e.design_sha256[:12], me.design_fingerprint(self.design)[:12])
+        self.assertAlmostEqual(e.line_energy_wh, 11.51, places=2)
+        self.assertAlmostEqual(e.turn_energy_wh, 1.07, places=2)
+        turns = [leg for leg in e.legs if leg.kind == "Turn"]
+        self.assertAlmostEqual(sum(leg.bank_time_s for leg in turns), 37.7, places=1)
+        self.assertAlmostEqual(sum(leg.time_s for leg in turns), 59.6, places=1)
+        self.assertAlmostEqual(self.result.total_distance_m / 1000, 10.48, places=2)
+        self.assertAlmostEqual(self.result.total_energy_wh, 125.7, places=1)  # the assumed 600 W
+        self.assertAlmostEqual(self.design.wing.mass_kg * e.load_factor, 4.04, places=2)
 
     def test_the_default_missions_airspeed_is_refused_with_the_ranges(self):
         with self.assertRaises(me.EnergyRefused) as caught:
@@ -158,6 +166,10 @@ class MissionEnergyTests(unittest.TestCase):
         self.assertAlmostEqual(e.required_energy_wh, 196.5, places=1)
         self.assertAlmostEqual(e.usable_energy_wh, 87.8, places=1)
         self.assertEqual(e.shortfall_leg, 37)
+        self.assertEqual(len(e.legs), 2 * 41 - 1)
+        self.assertAlmostEqual(e.mean_power_w, 60.31, places=2)
+        self.assertAlmostEqual(e.reserve_wh, -108.7, places=1)
+        self.assertIn("leg 37 (line 37), 87.4 min into the mission", e.shortfall)
         self.assertAlmostEqual(e.shortfall_time_s / 60, 87.4, places=1)
 
     def test_usable_energy_is_the_batterys_discharge_at_the_mean_power(self):

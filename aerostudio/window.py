@@ -175,6 +175,7 @@ class Studio(QMainWindow):
         self.project_changed.connect(self.feeder.bind)
         self.architecture.selected.connect(self.inspect_part)
         self.experiments.open_survey.connect(lambda: self.show_workspace("survey"))
+        self.survey.set_design_source(self.aero.endurance.case)  # Battery power from (7.3)
         self.uncertainty.prediction_saved.connect(self.open_prediction)
         self.library.install_requested.connect(self.install_from_library)
         self.bind(self.project)

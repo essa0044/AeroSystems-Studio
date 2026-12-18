@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __version__, charts
+from . import __version__, charts, endurance, mission_energy
 from .survey import (
     COMPARISON_COLUMNS,
     HEADING_RESPONSE_S,
@@ -722,25 +722,74 @@ def _coverage_image(covered, block):
     return QImage(rgba.data, bx, by, 4 * bx, QImage.Format.Format_RGBA8888).copy()
 
 
-def _plan_text(plan):
+def _plan_text(plan, chain=False):
+    """The plan in two lines. With the Electric endurance chain the assumed cruise and turn power are left out."""
     case, count = plan.case, len(plan.lines)
+    power = (
+        f"the {mission_energy.CHAIN_SOURCE} gives the power once the mission is flown"
+        if chain
+        else f"{plan.turn_power_w:,.0f} W against {case.cruise_power_w:,.0f} W in cruise"
+    )
     return (
         f"Footprint {plan.footprint_m:.1f} m  ·  line spacing {plan.spacing_m:.1f} m  ·  turn radius "
         f"{plan.turn_radius_m:.1f} m, so 2R = {2 * plan.turn_radius_m:.1f} m  ·  {count} line{'s' * (count > 1)}: "
         f"{plan.pattern}\nEach line is {plan.line_length_m:,.0f} m: the area, a {plan.capture_margin_m:.0f} m camera "
         f"margin and a {plan.run_in_m:.0f} m run-in with the camera off at each end  ·  turns at "
-        f"{case.max_bank_deg:g}° bank: n = {plan.load_factor:.3f}, {plan.turn_power_w:,.0f} W against "
-        f"{case.cruise_power_w:,.0f} W in cruise"
+        f"{case.max_bank_deg:g}° bank: n = {plan.load_factor:.3f}, {power}"
     )
 
 
-def _mission_summary(result):
+def _mission_summary(result, energy=None):
+    """Coverage, time, distance and energy; with the Electric endurance chain its energy, usable energy and reserve."""
     text = _coverage_text(result.coverage)
-    return (
+    total, lines, turns = (
+        (result.total_energy_wh, result.line_energy_wh, result.turn_energy_wh)
+        if energy is None
+        else (energy.required_energy_wh, energy.line_energy_wh, energy.turn_energy_wh)
+    )
+    summary = (
         f"{text[0].upper()}{text[1:]}\n{len(result.plan.lines)} lines and "
         f"{len(result.plan.turns)} turns  ·  {result.total_time_s / 60:.1f} min  ·  "
-        f"{result.total_distance_m / 1000:.2f} km over the ground  ·  {result.total_energy_wh:.1f} Wh "
-        f"({result.line_energy_wh:.1f} Wh on lines, {result.turn_energy_wh:.1f} Wh in turns)"
+        f"{result.total_distance_m / 1000:.2f} km over the ground  ·  {total:.1f} Wh "
+        f"({lines:.1f} Wh on lines, {turns:.1f} Wh in turns)"
+    )
+    if energy is None:
+        return summary
+    turn = (
+        ""
+        if energy.turn_power_w is None
+        else f", turns {energy.turn_power_w:.1f} W at n = {energy.load_factor:.3f}"
+    )
+    summary += (
+        f"\n{mission_energy.CHAIN_SOURCE}: level {energy.level_power_w:.1f} W{turn}, auxiliary load "
+        f"{energy.auxiliary_power_w:g} W assumed  ·  usable {energy.usable_energy_wh:.1f} Wh at the mean "
+        f"{energy.mean_power_w:.1f} W  ·  reserve {energy.reserve_wh:.1f} Wh, {100 * energy.reserve_fraction:.1f} %, "
+        f"{energy.reserve_min:.1f} min of level flight"
+    )
+    warnings = ([energy.shortfall] if energy.insufficient else []) + list(energy.warnings)
+    if warnings:
+        summary += "\nWarning: " + "\n".join(warnings)
+    return summary
+
+
+def _design_text(design, flown, reason, fingerprint):
+    """One line for a design taken from Aerodynamics: what it is, the speeds it flies and its fingerprint."""
+    columns = endurance.case_columns(design)
+    motor = (
+        f"motor fitted to {columns['motor_fit_file']}"
+        if columns["motor_fit_file"]
+        else f"assumed motor of {columns['motor_kv_rpm_per_v']:,.0f} rpm/V"
+    )
+    motors = "" if design.motors == 1 else f"{design.motors} × "
+    speeds = (
+        f"flies {flown[0]:.1f} to {flown[1]:.1f} m/s"
+        if flown
+        else f"flies at no airspeed: {endurance.first_sentence(reason)}"
+    )
+    return (
+        f"Design from Aerodynamics: {motors}{columns['propeller']}, {motor}, {design.series_cells}S"
+        f"{design.parallel_cells}P, {design.wing.mass_kg:g} kg, {columns['battery_run']}  ·  {speeds}  ·  "
+        f"SHA-256 {fingerprint[:12]}. It does not follow later changes there: take it again to update."
     )
 
 
@@ -1008,6 +1057,12 @@ class _MissionSection(QWidget):
     def __init__(self):
         super().__init__()
         self.plan = self.result = self.dataset = self.comparison = None
+        self.energy = (
+            None  # mission_energy.MissionEnergy of the flight, with the Electric endurance chain
+        )
+        self.design = self.design_source = (
+            None  # the design taken from Aerodynamics, and where from
+        )
         self.anchor_set = False
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -1060,6 +1115,7 @@ class _MissionSection(QWidget):
             grid.setColumnStretch(i % 3, 1)
             self.inputs[name] = control
         box.addLayout(grid)
+        self._add_energy_controls(box)
         self.plan_text = label("", "muted")
         self.plan_text.setWordWrap(True)
         box.addWidget(self.plan_text)
@@ -1117,6 +1173,135 @@ class _MissionSection(QWidget):
         header.setStretchLastSection(True)
         box.addWidget(self.legs_table)
         self._add_log_controls(box)
+        self._apply_source()
+        self._replan()
+
+    ASSUMED_TIP = (
+        "Not used: the {source} gives the battery power from the design taken from Aerodynamics. Choose {assumed} in "
+        "Battery power from to use this assumption."
+    )
+
+    def _add_energy_controls(self, box):
+        """Battery power from, the auxiliary load, Take design from Aerodynamics and the design's line (7.3)."""
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(3)
+        chain, assumed = mission_energy.CHAIN_SOURCE, mission_energy.ASSUMED_SOURCE
+        self.source_choice = QComboBox()
+        self.source_choice.addItems(mission_energy.SOURCES)
+        self.source_choice.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.source_choice.setMinimumContentsLength(12)  # the longer choice must not widen the page
+        self.source_choice.setAccessibleName("Mission battery power from")
+        self.source_choice.setToolTip(
+            f"{assumed}: the cruise power and kᵢ entered above. {chain}: the battery power of the design taken from "
+            f"the Aerodynamics workspace, at the mission's true airspeed, with turns at the bank limit's load factor."
+        )
+        self.source_choice.currentIndexChanged.connect(self._source_changed)
+        self.auxiliary = QDoubleSpinBox()
+        self.auxiliary.setDecimals(1)
+        self.auxiliary.setRange(0.0, 10_000.0)
+        self.auxiliary.setSuffix(" W")
+        self.auxiliary.setKeyboardTracking(False)
+        self.auxiliary.setAccessibleName("Mission auxiliary load, assumed")
+        self.auxiliary.setToolTip(
+            f"A constant battery load besides propulsion, such as the camera, autopilot and radio, added to the "
+            f"{chain}'s power in level flight and in turns. Assumed."
+        )
+        self.auxiliary.valueChanged.connect(self._replan)
+        self.take_design_button = button("Take design from Aerodynamics", self.take_design)
+        self.take_design_button.setAccessibleName("Take design from Aerodynamics")
+        for column, (title, control) in enumerate(
+            (
+                ("Battery power from", self.source_choice),
+                ("Auxiliary load, assumed", self.auxiliary),
+            )
+        ):
+            caption = label(title, "muted")
+            caption.setBuddy(control)
+            grid.addWidget(caption, 0, column)
+            grid.addWidget(control, 1, column)
+            grid.setColumnStretch(column, 1)
+        grid.setColumnStretch(2, 1)
+        box.addLayout(grid)
+        take = QHBoxLayout()  # its own row: the plain name is long and must not widen the page
+        take.addWidget(self.take_design_button)
+        take.addStretch(1)
+        box.addLayout(take)
+        self.design_text = label("", "muted")
+        self.design_text.setTextFormat(Qt.TextFormat.PlainText)
+        self.design_text.setWordWrap(True)
+        self.design_text.hide()
+        box.addWidget(self.design_text)
+
+    def uses_chain(self):
+        return self.source_choice.currentText() == mission_energy.CHAIN_SOURCE
+
+    def set_design_source(self, source):
+        """A callable that returns the Aerodynamics workspace's current design as an endurance.EnduranceCase."""
+        self.design_source = source
+        self._apply_source()
+
+    def _apply_source(self):
+        """Enable the inputs that the chosen source uses, and say why the others are not."""
+        chain = self.uses_chain()
+        tip = self.ASSUMED_TIP.format(
+            source=mission_energy.CHAIN_SOURCE, assumed=mission_energy.ASSUMED_SOURCE
+        )
+        for name, default in (
+            (
+                "cruise_power_w",
+                "Battery power on the lines and in the straight part of a turn, assumed.",
+            ),
+            (
+                "induced_drag_fraction",
+                "The induced share of cruise drag kᵢ, which raises the power in a turn with n², assumed.",
+            ),
+        ):
+            self.inputs[name].setEnabled(not chain)
+            self.inputs[name].setToolTip(tip if chain else default)
+        self.auxiliary.setEnabled(chain)
+        take = self.take_design_button
+        if self.design_source is None:
+            take.setEnabled(False)
+            take.setToolTip(
+                "No Aerodynamics workspace is connected to this Survey flight panel, so there is no design to take. "
+                "Open Survey flight in Studio's window."
+            )
+        else:
+            take.setEnabled(chain)
+            take.setToolTip(
+                f"Take the {mission_energy.CHAIN_SOURCE}'s current design from the Aerodynamics workspace. Later "
+                "changes there are not followed: take it again to update."
+                if chain
+                else f"Choose {mission_energy.CHAIN_SOURCE} in Battery power from to take a design."
+            )
+        self.design_text.setVisible(chain)
+        if chain and self.design is None:
+            self.design_text.setText(
+                "No design yet: Take design from Aerodynamics to price the mission with the "
+                f"{mission_energy.CHAIN_SOURCE}."
+            )
+
+    def _source_changed(self, *_):
+        self._apply_source()
+        if self.uses_chain() and self.design is None and self.design_source is not None:
+            self.take_design()  # it replans
+        else:
+            self._replan()
+
+    def take_design(self):
+        """Take design from Aerodynamics: a snapshot of its design, which later changes there do not follow."""
+        if self.design_source is None:
+            return
+        design = self.design_source()
+        flown, reason = mission_energy.flown_range(design)
+        self.design = design
+        self.design_text.setText(
+            _design_text(design, flown, reason, mission_energy.design_fingerprint(design))
+        )
+        self.design_text.show()
         self._replan()
 
     def _add_log_controls(self, box):
@@ -1192,6 +1377,9 @@ class _MissionSection(QWidget):
     def set_inputs(self, case, anchor=None):
         """Show a scenario's mission inputs and anchor (None: not set). A loaded flight log is closed."""
         self.dataset = None
+        with QSignalBlocker(self.source_choice):  # scenarios do not keep the chain (7.3)
+            self.source_choice.setCurrentText(mission_energy.ASSUMED_SOURCE)
+        self._apply_source()
         for name, control in self.inputs.items():
             with QSignalBlocker(control):
                 if isinstance(control, QComboBox):
@@ -1225,7 +1413,7 @@ class _MissionSection(QWidget):
 
     def _replan(self, *_):
         """Plan from the inputs; a changed input clears the flight, and a plan the model refuses explains why."""
-        self.result = None
+        self.result = self.energy = None
         self.export_button.setEnabled(False)
         self.file_status.hide()
         self._fill_legs(None)
@@ -1242,7 +1430,7 @@ class _MissionSection(QWidget):
             self.summary.setText("")
             self.map.set_mission(None, message=str(exc))
             return
-        self.plan_text.setText(_plan_text(self.plan))
+        self.plan_text.setText(_plan_text(self.plan, self.uses_chain()))
         self.fly_button.setEnabled(True)
         self.log_button.setEnabled(True)
         self.export_plan_button.setEnabled(True)
@@ -1251,13 +1439,22 @@ class _MissionSection(QWidget):
         self.map.set_mission(self.plan)
 
     def fly(self):
+        if self.uses_chain() and self.design is None:
+            self.summary.setText(
+                f"The mission could not be flown. Take design from Aerodynamics first: the "
+                f"{mission_energy.CHAIN_SOURCE} needs a design for the battery power."
+            )
+            return
+        energy = None
         try:
             result = fly_mission(self.mission_case())
+            if self.uses_chain():
+                energy = mission_energy.mission_energy(result, self.design, self.auxiliary.value())
         except ValueError as exc:
             self.summary.setText(f"The mission could not be flown. {exc}")
             return
-        self.result = result
-        self.summary.setText(_mission_summary(result))
+        self.result, self.energy = result, energy
+        self.summary.setText(_mission_summary(result, energy))
         self._fill_legs(result)
         self.export_button.setEnabled(True)
         self.map.set_mission(result.plan, result)
@@ -1390,6 +1587,9 @@ class _MissionSection(QWidget):
                 table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth() + 4
             )
             return
+        # With the Electric endurance chain its power and energy replace the assumed ones.
+        priced = result.legs if self.energy is None else self.energy.legs
+        total_wh = result.total_energy_wh if self.energy is None else self.energy.required_energy_wh
         rows = [
             (
                 str(leg.leg_number),
@@ -1399,11 +1599,11 @@ class _MissionSection(QWidget):
                 f"{leg.ground_speed_mps:.1f}",
                 f"{leg.ground_distance_m:,.0f}",
                 f"{leg.time_s:.1f}",
-                f"{leg.mean_power_w:,.0f}",
-                f"{leg.energy_wh:.2f}",
+                f"{price.mean_power_w:,.0f}",
+                f"{price.energy_wh:.2f}",
                 "" if leg.peak_cross_track_m is None else f"{leg.peak_cross_track_m:.1f}",
             )
-            for leg in result.legs
+            for leg, price in zip(result.legs, priced, strict=True)
         ]
         peaks = [
             leg.peak_cross_track_m for leg in result.legs if leg.peak_cross_track_m is not None
@@ -1418,8 +1618,8 @@ class _MissionSection(QWidget):
                 f"{result.total_distance_m / time_s:.1f}",
                 f"{result.total_distance_m:,.0f}",
                 f"{time_s:.1f}",
-                f"{result.total_energy_wh * 3600 / time_s:,.0f}",
-                f"{result.total_energy_wh:.2f}",
+                f"{total_wh * 3600 / time_s:,.0f}",
+                f"{total_wh:.2f}",
                 f"{max(peaks):.1f}",
             )
         )
@@ -1446,12 +1646,17 @@ class _MissionSection(QWidget):
     def export_legs(self):
         if self.result is None:
             return
+        energy = self.energy  # with the Electric endurance chain, its energy per leg and the design
         name, _ = QFileDialog.getSaveFileName(
-            self, "Export survey mission legs", "survey-mission-legs.csv", "CSV (*.csv)"
+            self,
+            "Export survey mission legs",
+            "survey-mission-energy.csv" if energy else "survey-mission-legs.csv",
+            "CSV (*.csv)",
         )
         if not name:
             return
-        payload = legs_csv(self.result.legs).encode("utf-8")
+        text = legs_csv(self.result.legs) if energy is None else mission_energy.energy_csv(energy)
+        payload = text.encode("utf-8")
         output = QSaveFile(name)
         if (
             not output.open(QIODevice.OpenModeFlag.WriteOnly)
@@ -2164,7 +2369,17 @@ class SurveyPanel(QWidget):
         ):
             self._file_message(f"Could not save scenario. {output.errorString()}")
             return
-        self._file_message(f"Saved {Path(name).name}.")
+        message = f"Saved {Path(name).name}."
+        if self.mission.uses_chain():
+            message += (
+                f" The {mission_energy.CHAIN_SOURCE}, its design and the auxiliary load are not saved in the scenario: "
+                f"it opens with the {mission_energy.ASSUMED_SOURCE.lower()}."
+            )
+        self._file_message(message)
+
+    def set_design_source(self, source):
+        """Give Survey flight the Aerodynamics workspace's design, for Battery power from (7.3)."""
+        self.mission.set_design_source(source)
 
     def open_scenario(self):
         name, _ = QFileDialog.getOpenFileName(

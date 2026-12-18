@@ -8,7 +8,8 @@ The **Survey mission** section of the **Survey flight** workspace plans a lawnmo
 - Flight logs: `compare_log()`, `plan_frame()`, `log_comparison_csv()` in the same module set a log's GPS fixes, read by `measured_import.import_file()`, beside the plan and the simulated flight ([below](#compare-with-a-flight-log)).
 - Scenario files: `mission_settings()`, `mission_case_from_settings()` and `anchor_from_settings()` ([below](#scenario-files)).
 - Export: `aerostudio/mission_export.py` (`plan_json()`, `sitl_wind_parameters()`) writes the plan for QGroundControl and the wind for ArduPilot SITL, with `measured_import.lat_lon()` for the positions ([below](#export-to-qgroundcontrol-and-sitl)).
-- Tests: `tests/test_survey_mission.py` (model), `tests/test_mission_export.py` (export) and `MissionPanelTests` in `tests/test_survey_panel.py`.
+- Energy from a design: `aerostudio/mission_energy.py` (`mission_energy()`, `energy_csv()`) prices the flown legs with the Electric endurance chain of the **Aerodynamics** workspace ([below](#energy-from-the-electric-endurance-chain), roadmap item 7.3).
+- Tests: `tests/test_survey_mission.py` (model), `tests/test_mission_export.py` (export), `tests/test_mission_energy.py` (energy from a design) and `MissionPanelTests` in `tests/test_survey_panel.py`.
 
 ## Use it
 
@@ -21,8 +22,9 @@ The **Survey mission** section of the **Survey flight** workspace plans a lawnmo
 Changing any input clears the flight, so the summary, table and CSV always match the inputs shown.
 
 6. **Compare with flight log…** under the legs table loads a GPS track and sets it beside the plan and the simulated flight (flying the mission first if needed). The panel names the file and its SHA-256, and states that the positions are measured GPS fixes, or names the [simulator that they come from](measured-data.md#flight-logs), while the plan and the simulated flight are a model. The plan view draws the logged track as a white dotted line, with a legend entry, broken where the log has a dropout. A summary gives the logged and simulated coverage, and a table gives, per line, the simulated and logged cross-track error and time on the line. **Export log comparison CSV…** saves it. A changed input clears the comparison but keeps the log, and **Fly mission** compares it again.
-7. The **Scenario** menu's **Save survey scenario…** and **Open survey scenario…** keep the mission inputs and the anchor with the lane experiment ([below](#scenario-files)).
-8. **Export QGroundControl plan and SITL wind…**, under **Fly mission**, writes the planned lines as a QGroundControl plan for an ArduPilot plane and the steady wind as ArduPilot SITL parameters. It is a planning aid, not a flight-ready mission ([below](#export-to-qgroundcontrol-and-sitl)).
+7. **Battery power from** chooses where the power comes from: **Assumed cruise power**, the inputs above, or **Electric endurance chain**, the design of the **Aerodynamics** workspace ([below](#energy-from-the-electric-endurance-chain)).
+8. The **Scenario** menu's **Save survey scenario…** and **Open survey scenario…** keep the mission inputs and the anchor with the lane experiment ([below](#scenario-files)).
+9. **Export QGroundControl plan and SITL wind…**, under **Fly mission**, writes the planned lines as a QGroundControl plan for an ArduPilot plane and the steady wind as ArduPilot SITL parameters. It is a planning aid, not a flight-ready mission ([below](#export-to-qgroundcontrol-and-sitl)).
 
 ## The model
 
@@ -189,6 +191,75 @@ The fixes on the lines and the three kinds left out add up to the log's fixes. T
 
 `leg_number`, `kind` (`Line` or `Turn`), `line_number` (the line flown, or the line a turn leads to), `direction` (a line's heading such as `090°`, or a turn such as `U-turn left`), `heading_deg`, `ground_speed_mps`, `ground_distance_m`, `time_s`, `mean_power_w`, `energy_wh` and `peak_cross_track_m` (empty for turns). Every physical column names its unit. Numbers keep every digit, so `read_legs_csv()` reads a file back to the same legs. Totals are sums of the columns.
 
+## Energy from the Electric endurance chain
+
+The cruise power and kᵢ above are assumptions. **Battery power from** can take the power from a design instead: the **Electric endurance chain** of the **Aerodynamics** workspace, with its drag, propeller, motor, controller and battery ([endurance.md](endurance.md)). Roadmap item 7.3; the model is `aerostudio/mission_energy.py`.
+
+### Use it
+
+1. In **Aerodynamics**, set up the design in the **Electric endurance chain** card. Its chart shows the airspeeds that it flies.
+2. In **Survey flight**, under **Survey mission**, choose **Electric endurance chain** in **Battery power from**. The first time, the section takes the design from **Aerodynamics**. **Take design from Aerodynamics** takes it again.
+3. A line under the button describes the design: the propeller, the motor, the cells in series and in parallel, the mass, the battery, the airspeeds it flies and the first 12 hex digits of its SHA-256. The section keeps this snapshot. A later change in **Aerodynamics** is not followed: take the design again to use it.
+4. **Cruise power, assumed** and **Induced share kᵢ, assumed** are disabled, and their tooltips say why. **Auxiliary load, assumed** adds a constant load, such as the camera, autopilot and radio, in W.
+5. Set **True airspeed** inside the speeds that the design flies, and press **Fly mission**. The legs table's **Mean power (W)** and **Energy (Wh)** columns and the summary now come from the chain. The summary adds the level and turn power, the usable battery energy and the reserve in Wh, in percent of the usable energy and in minutes of level flight.
+6. **Export legs CSV…** writes the energy file described [below](#energy-csv-columns) while the chain is selected, and the legs file otherwise.
+
+A speed that the design does not fly, a turn that the wing cannot hold and a load beyond the cells are refused in the summary, with what to change. A mission that needs more energy than the battery gives is flown, and the summary says **Warning: Insufficient energy**, with the leg where the battery runs out.
+
+### The equations
+
+V is the mission's true airspeed, φ the bank limit and n = 1 / cos φ. The chain gives the battery's power for propulsion, its pack power, at one airspeed.
+
+- Level power: P_level = pack power at V + P_aux.
+- Turn power: P_turn = pack power at V for a lift of n times the weight + P_aux. The design's wing mass is multiplied by n, so the chain finds its own drag at that lift. This replaces the kᵢ law.
+- A line leg, its run-in included: E = P_level t.
+- A turn leg: E = P_turn t_bank + P_level (t − t_bank), where t_bank is its time at the bank limit and the rest is its straight part.
+- Required energy: the sum over the legs. Mean battery power: P_mean = E_required / t_total.
+- Usable energy: the design's battery discharged at P_mean to its end, its cutoff or, for a battery measured in flight, the end of that flight. It uses the same battery paths as the chain: the NASA RW3 cells, a fitted cell profile or a battery measured in flight. Its basis is that of the chain's **Endurance** step.
+- Reserve: E_usable − E_required, in Wh; as a fraction of E_usable; and in minutes of level flight, reserve / P_level.
+
+If E_required is above E_usable, the energy is insufficient. The summary names the leg, and the time into the mission, where the energy used so far passes the usable energy, assuming the leg's own mean power over the leg.
+
+The battery is also discharged at P_level and at P_turn. If its cells cannot give either, the mission is refused with the cells' own reason.
+
+### Assumptions
+
+- Turns are level at a lift of n times the weight, with no other cost of the bank.
+- The usable energy is that of one constant-power discharge at the mission's mean battery power.
+- The chain's air is the standard atmosphere at the design's altitude, not at the mission's height.
+- Wind changes the leg times, not the airspeed.
+- No climb, takeoff or landing: the mission starts on its first line at height.
+- The auxiliary load is constant.
+
+### Worked example
+
+The **Aerodynamics** workspace's default design: the measured APC Thin Electric 12×8 propeller, the assumed motor of 700 rpm/V, 4S3P NASA RW3 cells and a 3.5 kg wing. It flies from 11.5 to 20.5 m/s. The survey flies from 15 to 75 m/s, so the two share 15 to 20.5 m/s. The mission's default 25 m/s is outside the design, and is refused: "The design flies from 11.5 to 20.5 m/s, and the survey flies from 15 to 75 m/s: set the true airspeed between 15.0 and 20.5 m/s."
+
+Set **True airspeed** to 15 m/s and leave the other inputs at their defaults. The plan has 5 lines and 4 turns, flown in 12.5 min over 10.48 km.
+
+- Level power: 60.09 W, the chain's pack power at 15 m/s.
+- Turn power: 67.04 W, the chain at 15 m/s for a lift of n = 1.155 times the weight, as for a 4.04 kg aircraft.
+- The turns spend 37.7 s of their 59.6 s at the bank limit.
+- Required energy: 12.58 Wh, 11.51 Wh on the lines and 1.07 Wh in the turns. Mean battery power: 60.44 W.
+- Usable energy: 87.84 Wh, the RW3 cells discharged at 60.44 W to their 3.20 V cutoff (measured).
+- Reserve: 75.26 Wh, 85.7 % of the usable energy, or 75.1 min of level flight at 60.09 W.
+
+With **Assumed cruise power**, the same flight takes 125.7 Wh: the default 600 W suits a larger aircraft than this 3.5 kg design.
+
+A mission that runs out: the same design and airspeed over an area 2,000 m wide and 3,000 m long, from 60 m above ground. The plan has 41 lines in a skip pattern, flown in 195.5 min. It needs 196.5 Wh, and at its mean power of 60.31 W the battery gives 87.8 Wh. The summary warns: "It runs out on leg 37 (line 37), 87.4 min into the mission." The reserve is −108.7 Wh.
+
+`tests/test_mission_energy.py` checks these numbers, and `MissionPanelTests` checks that the card's default design is the one used here.
+
+### Energy CSV columns
+
+One row per leg: `leg_number`, `kind`, `line_number`, `direction`, `ground_distance_m`, `time_s`, `bank_time_s`, `mean_power_w`, `energy_wh` and `cumulative_energy_wh`. Then, the same on every row: `power_source`, `energy_version`, `airspeed_true_mps`, `bank_limit_deg`, `turn_load_factor`, `level_power_w`, `turn_power_w`, `auxiliary_power_w`, `mission_mean_power_w`, `total_time_s`, `required_energy_wh`, `line_energy_wh`, `turn_energy_wh`, `usable_energy_wh`, `reserve_wh`, `reserve_fraction`, `reserve_min`, `insufficient_energy`, `shortfall_leg_number`, `shortfall_time_s`, `design_min_airspeed_mps` and `design_max_airspeed_mps` (the design's flown range), the basis and source of each of the level power, turn power, auxiliary load, required energy, usable energy and reserve, the chain's `warnings`, the `assumptions`, `design_sha256`, the design's inputs and data as `design_` followed by the [endurance export](endurance.md)'s column name, and `studio_version`. `design_sha256` is the SHA-256 of the design's columns as canonical JSON, without Studio's version, so the same design keeps it from one release to the next.
+
+### Limits
+
+- The source, the design and the auxiliary load are not saved in the survey scenario file. Saving with the chain selected says so; opening a scenario selects **Assumed cruise power** again.
+- No climb, takeoff, landing or loiter, and no energy for the way to the area and back.
+- One design at a time, taken as a snapshot.
+
 ## Export to QGroundControl and SITL
 
 **Export QGroundControl plan and SITL wind…**, under **Fly mission**, writes the planned lines as a QGroundControl plan for an ArduPilot fixed-wing aircraft, and the steady wind as ArduPilot SITL parameters in a file beside it. **The export is a planning aid, not a flight-ready mission.** Open the plan in QGroundControl, add a takeoff and a landing, and check every altitude against the terrain and the airspace before any flight. You can [fly it in the simulator first](#fly-the-plan-with-qgroundcontrol-and-sitl).
@@ -304,7 +375,7 @@ In these flights, too, `arduplane` was started directly. A script uploaded the p
 - Turns are fixed manoeuvres in the air mass, with no guidance to the next line. Their drift is left for the line steering to remove, inside a camera-off run-in of 20 s at the airspeed. That is 2.5 of the steering's 8 s heading time constants, a teaching assumption like the lab's own steering constants. Linearised, line tracking's error decays inside an envelope exp(−t / 16 s) at any airspeed.
 - Steering on lines uses the survey lab's methods and constants: 8 s heading response, 150 m lookahead and a 3°/s limit, with perfect knowledge of the local wind ([model evidence](model-evidence.md)).
 - The wind fields are the lab's prescribed fields, centred on the area. A field whose peak is not below the airspeed is refused.
-- The power figures are assumptions. Turn power follows only the induced-drag growth with n²; there is no propulsion, payload or battery model.
+- With **Assumed cruise power**, the power figures are assumptions: turn power follows only the induced-drag growth with n², and there is no propulsion, payload or battery model. With the **Electric endurance chain**, the assumptions are those [above](#assumptions).
 - At most 60 lines. Every input has the limits listed in `survey_mission.INPUT_RANGES`, which the panel's spin boxes share.
 - Flight-log comparison: GPS fixes carry the receiver's error, typically a few metres for a standalone receiver, which is the size of the bias in the sample: treat cross-track differences of that order with care, and know your receiver. The footprint uses the plan's height above ground: there is no height-above-ground correction from the logged altitude or terrain. Positions use a local plane (`measured_import.east_north()`), exact at its origin; chaining the anchor's plane and the log's moves points by a few centimetres over a 1 km area. Crab is unknown from fixes, so the logged footprint is square to the track. Fixes go to lines by straight runs, whatever their height or speed. Something else that is straight, such as part of an orbit or a taxi over the area, can therefore count on a line flown its way: always with three quarters of its fixes within a quarter of the spacing, and within half a spacing over a stretch of the line that no other pass covers. A way out or home that meets a line at less than about 6° is not told from the line and counts on it. A battery change in the middle of a line can still raise that line's error: in 400 simulated surveys flown from one home point, part of the way home or back counted on the line in 27, by 0.15 of the spacing in the median. In 25 of those, the line's error rose by less than a tenth of the spacing, or home lay within 6° of the line, seen from where the survey broke off. A survey without one, or with the change between two lines, had no line wrong. If the lines are flown in another order than the plan's, each still counts, but a way out or home that runs nearer to a line can then take the place of a pass more than a quarter of the spacing off. Where a turn ends past a line's run-in start, its last straight seconds count on that line, while the simulated line starts where the turn ended.
 
@@ -336,6 +407,15 @@ In these flights, too, `arduplane` was started directly. A script uploaded the p
 - the plan file is strict JSON with the keys, versions and numbers that QGroundControl v5.1.5 and MAVLink give, and holds waypoints only;
 - a wind toward east gives `SIM_WIND_DIR` 270, one toward north 180, toward west 90 and toward south 0, with the speed in m/s, and SITL's own formula gives the wind back; a direction a hair below 0° is written as 0, not 360; Calm and the Steady crosswind give the six parameters, written with up to six decimals; the file is ASCII and reads as SITL's parameter reader reads it (comment lines, names of up to 16 characters, lines of up to 98 characters) and says how to start SITL at the anchor (`--custom-location`); the Variable wind and the Sheared crosswind are refused with the reason, and an unknown wind field is refused.
 
+`tests/test_mission_energy.py`:
+- a line leg's energy is its power times its duration, and the level power is the chain's pack power plus the auxiliary load;
+- the turn power is the chain at n times the weight and is above the level power; a turn leg's energy is the turn power over its bank time and the level power over the rest; the assumed source's numbers are unchanged;
+- the default 25 m/s is refused with the design's range, the survey's and the shared one; a mission too large for the pack is flagged and names its leg and time;
+- the usable energy is the battery's own discharge at the mean power, with the RW3 cells and with a cell profile fitted to `examples/measured/cell-discharge-1a.csv`, `-2a.csv` and `-4a.csv`;
+- a negative or non-finite auxiliary load, a load beyond the cells and a 60° turn that the wing cannot hold at 15 m/s are refused;
+- the energy CSV has a unit on every physical column and carries the fingerprint, the version and the assumptions; the legs, their equality and their CSV are unchanged;
+- the worked example's numbers.
+
 `MissionPanelTests` in `tests/test_survey_panel.py`:
 - fly a mission from the panel and check the summary, the legs table with its Total row, the plan view and the CSV export;
 - a changed input clears the flight;
@@ -347,4 +427,5 @@ In these flights, too, `arduplane` was started directly. A script uploaded the p
 - **Compare with flight log…** loads the sample, sets the anchor from the first log, names the file and SHA-256, draws the track with its legend entry, fills the table and exports the CSV; a changed input clears the comparison and **Fly mission** compares again;
 - each refusal explains itself in the panel, and the comparison does not widen the page beyond its other cards;
 - **Export QGroundControl plan and SITL wind…** writes both files for the default scenario with an anchor, without a flight; for the Variable wind it writes the plan and says why there is no SITL file, in a line that wraps instead of widening the page; it is disabled when the model refuses the plan;
+- **Battery power from** starts with **Assumed cruise power**; the chain disables the assumed inputs with a reason, and **Take design from Aerodynamics** is disabled without a design source; a design taken from a source prices the mission, its summary and table, and the energy export; a later change is not followed until the design is taken again; a speed outside the design is refused and a short pack flagged; saving a scenario says that the chain is not saved, and opening one selects the assumed power again; the card's default design is the guide's, and Studio's window connects the two workspaces;
 - without an anchor it opens no file dialog, says under the anchor's fields how to set the anchor, with the fields and the request in view and the cursor in **Anchor latitude, north +**, and the request goes once the anchor is entered; a cancelled dialog writes nothing; an anchor at a pole is refused with the reason; a file that cannot be written is reported, and the plan, the flight, the inputs and the anchor are kept.
