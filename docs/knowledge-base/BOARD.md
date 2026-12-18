@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| [7.1 and 7.2](../roadmap.md#phase-7--integrated-aircraft-experiments) · Save and reopen Aerodynamics experiments, freeze predictions and test a fit on a second flight | `codex-experiments` | `main` | Aerodynamics panels, experiment records and tests, guides, KB, planning docs | in progress | 2026-12-18 |
+| [7.1 and 7.2](../roadmap.md#phase-7--integrated-aircraft-experiments) · Save and reopen Aerodynamics experiments, freeze predictions and test a fit on a second flight | `codex-experiments` | `main` | Aerodynamics panels, experiment records and tests, guides, KB, planning docs | testing | 2026-12-18 |
 
 ## Up next (unclaimed)
 
