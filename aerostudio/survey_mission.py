@@ -1098,14 +1098,14 @@ def _before_way(path):
 def _flown_on_line(path, begun, goes_on, area):
     """Which fixes of a pass were flown on its line, as a slice: a straight way out of the line or into it is left out.
 
-    path is as for _before_way(), with along on the line's way, and area holds the along of the area's two edges on
-    that way. Nothing is left out at the start of a pass that has begun as planned, after the line before, because its
+    path is as for _before_way(), with along on the line's way, and area holds the along of the area's two edges, with
+    their capture margins, on that way. Nothing is left out at the start of a pass that has begun as planned, after the line before, because its
     turn may end late, nor at the end of one that goes_on as planned. A way into the line that ends before the area
     stays too, like the run-in of any other line. Offsets count from where the line was flown, the median of the
     fixes within half a spacing of its centre, when three quarters of those lie within LOG_BEND_SPACINGS of it: so a
     line flown to one side leaves as much room for a way as one flown on its centre, and one that drifts across its
-    half spacing, flown at no one offset, keeps its centre. A way out that begins past the area stays only if it
-    lies within half a spacing of both up to the run-out end, like the run-out of any other line."""
+    half spacing, flown at no one offset, keeps its centre. A way out that begins past the area stays only if the
+    pass ends within half a spacing of both, like the run-out of any other line."""
     beside = path[np.abs(path[:, 0]) <= 0.5, 0]
     middle = np.median(beside)
     flown = middle if np.percentile(np.abs(beside - middle), 75) <= LOG_BEND_SPACINGS else 0.0
@@ -1201,15 +1201,20 @@ def _match_lines(plan, times, across, along, dropout):
     """The line each fix of a log belongs to, as its index in the flight order: NO_LINE on a straight run beside no
     line, IN_TURN in a turn or parked.
 
-    The passes of lines (_line_passes) are judged (_judge_passes) again until the passes that count stay the same or
-    repeat, and every pass is judged each time, so each follows only passes of their lines. A way home that crosses the plan's line before is no pass of it, so the way
+    The passes of lines (_line_passes) are judged (_judge_passes) again until the passes that count stay the same, and
+    every pass is judged each time, so each follows only passes of their lines. Where they go round instead, as in a
+    log that zigzags over the area, only the passes that count every time do. A way home that crosses the plan's line before is no pass of it, so the way
     back after it was not flown as planned. A worse attempt at a line that does not count is still a pass of it."""
     owner, passes = _line_passes(plan, times, across, along, dropout)
     counted, seen = set(range(len(passes))), []
     for _ in range(len(passes) + 1):  # the passes that count repeat long before that
         judged, refused = _judge_passes(plan, times, owner.copy(), passes, across, along, counted)
         now = set(range(len(passes))) - set(refused)
-        if now == counted or now in seen:
+        if now == counted:
+            break
+        if now in seen:  # they go round: only those that count every time do
+            counted = set.intersection(*seen[seen.index(now) :], counted)
+            judged, _ = _judge_passes(plan, times, owner.copy(), passes, across, along, counted)
             break
         seen.append(counted)
         counted = now

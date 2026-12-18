@@ -812,6 +812,35 @@ class LogComparisonTests(unittest.TestCase):
                 self.assertAlmostEqual(first.logged_max_m, first.simulated_max_m, delta=0.5)
                 self.assertAlmostEqual(first.logged_rms_m, first.simulated_rms_m, delta=0.5)
 
+    def test_a_log_whose_passes_go_round_counts_only_those_that_count_every_time(self):
+        # A log that zigzags over the area, one of a review's random logs. Judged again and again, the passes that
+        # count go round between two sets, one with a pass that gives line 3 its 66 fixes and one without. Only the
+        # passes that count in both do: line 3 counts nothing, and line 5 keeps its fixes.
+        result = fly_mission(MissionCase())
+        fixes = legs(
+            (195.4, 1419.5),
+            (-71.8, -151.5),
+            (499.6, 578.8),
+            (806.6, 41.1),
+            (962.4, 816.5),
+            (665.2, 678.4),
+            (-3.7, 652.2),
+            (1020.1, -663.9),
+            (162.4, 39.6),
+            (56.8, 1151.4),
+            (607.7, -377.3),
+            (686.4, 1408.3),
+            (-208.5, -654.6),
+            (542.2, 1414.3),
+            (470.4, 514.5),
+        )
+        east, north = zip(*fixes)
+        comparison = compare_log(result, position_log(range(len(fixes)), east, north), ANCHOR)
+        lines = {item.line_number: item for item in comparison.lines}
+        self.assertEqual(lines[3].logged_fixes, 0)
+        self.assertEqual(lines[5].logged_fixes, 73)
+        self.assertAlmostEqual(lines[5].logged_max_m, 114.6, delta=0.1)
+
     def test_a_survey_broken_off_within_a_line_and_taken_up_again_counts_as_flown(self):
         # A battery change 500 m into the area. The way home leads straight on from the line, and the way out straight
         # into it. Each makes one straight run with the part of the line that was flown, and only that part counts.
