@@ -6,7 +6,6 @@ import io
 from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker, Qt
 from PySide6.QtWidgets import (
     QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -18,11 +17,12 @@ from PySide6.QtWidgets import (
 
 from .dc_feeder import Feeder, calculate_feeder, export_rows
 from .model import effective_spec
+from .number_box import NumberBox
 from .theme import button, caption, card, label, warn
 
 
 def _quantity(low, high, value, suffix, decimals=2):
-    spin = QDoubleSpinBox()
+    spin = NumberBox()
     spin.setDecimals(decimals)
     spin.setRange(low, high)
     spin.setValue(value)

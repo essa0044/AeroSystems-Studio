@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
-    QDoubleSpinBox,
     QFrame,
     QGridLayout,
     QHeaderView,
@@ -22,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from . import model
 from .load_analysis import CONTINUOUS_UTILIZATION_GUIDELINE_PCT, analyze_loads, failure_sources
+from .number_box import NumberBox
 from .theme import caption, card, label
 
 
@@ -208,7 +208,7 @@ class LoadPanel(QWidget):
         self.band = _combo("Case time band", BANDS.items())
         self.state = _combo("Electrical state", STATES.items())
         self.failed_source = _combo("Failed source")
-        self.ambient = QDoubleSpinBox()
+        self.ambient = NumberBox()
         self.ambient.setAccessibleName("Ambient temperature")
         self.ambient.setRange(-80, 80)
         self.ambient.setSuffix(" °C")
@@ -251,7 +251,7 @@ class LoadPanel(QWidget):
         self.bus = _combo("Load bus", BUSES.items())
         self.priority = _combo("Load priority", ((1, "1 · Highest"), (2, "2"), (3, "3 · Lowest")))
         self.load_band = _combo("Load time band", BANDS.items())
-        self.target = QDoubleSpinBox()
+        self.target = NumberBox()
         self.target.setAccessibleName("Emergency endurance target")
         self.target.setDecimals(1)
         self.target.setRange(model.MIN_EMERGENCY_TARGET_MIN, model.MAX_EMERGENCY_TARGET_MIN)

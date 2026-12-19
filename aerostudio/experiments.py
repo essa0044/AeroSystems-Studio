@@ -9,7 +9,6 @@ from PySide6.QtCore import QIODevice, QRectF, QSaveFile, QSignalBlocker, Qt, Sig
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
@@ -20,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import charts, model
+from .number_box import NumberBox
 from .theme import CHART, CHART_AMBER, CHART_TEAL, button, caption, card, label, signed, warn
 from .viewport import AircraftViewport
 from .science import ModelInspector, fixed
@@ -290,7 +290,7 @@ class Experiments(QWidget):
 
     @staticmethod
     def spin(lo, hi, suffix):
-        spin = QDoubleSpinBox()
+        spin = NumberBox()
         spin.setDecimals(2)
         spin.setRange(lo, hi)
         spin.setSuffix(suffix)

@@ -17,7 +17,6 @@ from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
@@ -31,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import charts, flight_battery, flight_power, measured_flights, measured_import
+from .number_box import NumberBox
 from .theme import CHART, CHART_AMBER, CHART_TEAL, caption, card, label, signed
 
 LOG_FILES = "Flight logs (*.csv *.ulg *.bin);;All files (*)"
@@ -582,7 +582,7 @@ class FlightPowerCard(QWidget):
         grid.setContentsMargins(0, 0, 0, 0)
         defaults = flight_power.Settings()
         for i, (name, text, lo, hi, decimals, step, suffix, tip) in enumerate(SETTINGS):
-            spin = QSpinBox() if decimals is None else QDoubleSpinBox()
+            spin = QSpinBox() if decimals is None else NumberBox()
             if decimals is not None:
                 spin.setDecimals(decimals)
             spin.setRange(lo, hi)

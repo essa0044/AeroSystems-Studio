@@ -14,6 +14,7 @@ from .aero_codec import decode, encode
 from .aero_experiment import fields, verify, upgrade_controls
 from .design_sweep_panel import speed_choices
 from .endurance_panel import FIT_FIELDS, _flight_independent
+from .number_box import NumberBox
 
 
 def capture(panel):
@@ -100,7 +101,7 @@ def _check_chain(card, data, case):
     if case.motor_fit is not None:
         fields(assumed, " ".join(FIT_FIELDS))
         # A fit keeps its full precision in the case. The four disabled boxes show rounded values.
-        display = QDoubleSpinBox()
+        display = NumberBox()
         for name, value in zip(FIT_FIELDS, (*endurance.motor_constants(case), 1.0)):
             spin = card.inputs[name]
             _check_number(spin, assumed[name])

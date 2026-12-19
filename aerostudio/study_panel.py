@@ -11,7 +11,6 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -27,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import charts, crashes, model
+from .number_box import NumberBox
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
 from .theme import (
@@ -272,7 +272,7 @@ class StudyPanel(QWidget):
 
     @staticmethod
     def spin(lo, hi, value, suffix):
-        spin = QDoubleSpinBox()
+        spin = NumberBox()
         spin.setRange(lo, hi)
         spin.setValue(value)
         spin.setSuffix(suffix)

@@ -9,7 +9,6 @@ from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
@@ -24,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from . import design_sweep
 from .endurance_panel import optional_limit, optional_value
+from .number_box import NumberBox
 from .theme import button, caption, card, label, plain_tooltip
 
 
@@ -286,7 +286,7 @@ class DesignSweepCard(QWidget):
         self.invalidate()
 
     def _mass_field(self, name, value, highest, decimals, step, suffix, tip):
-        spin = QDoubleSpinBox()
+        spin = NumberBox()
         spin.setDecimals(decimals)
         spin.setRange(0, highest)
         spin.setSingleStep(step)

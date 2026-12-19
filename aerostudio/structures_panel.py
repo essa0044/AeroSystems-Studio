@@ -8,7 +8,6 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -20,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__, charts, model
+from .number_box import NumberBox
 from .structures import MATERIALS, SAFETY_THRESHOLD, solve
 from .theme import CHART_GREY, CHART_TEAL, card, label
 
@@ -185,7 +185,7 @@ class StructurePanel(QWidget):
 
     @staticmethod
     def _spin(lo, hi, value, suffix, decimals=1):
-        spin = QDoubleSpinBox()
+        spin = NumberBox()
         spin.setDecimals(decimals)
         spin.setRange(lo, hi)
         spin.setValue(value)

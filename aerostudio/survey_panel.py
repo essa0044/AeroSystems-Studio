@@ -28,7 +28,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -48,6 +47,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__, charts, endurance, mission_energy, electric_aircraft as electric
+from .number_box import NumberBox
 from .survey import (
     COMPARISON_COLUMNS,
     HEADING_RESPONSE_S,
@@ -1110,7 +1110,7 @@ class _MissionSection(QWidget):
                 control.setCurrentText(getattr(defaults, name))
                 control.currentIndexChanged.connect(self._replan)
             else:
-                control = QDoubleSpinBox()
+                control = NumberBox()
                 control.setDecimals(detail)
                 control.setRange(*limits[name])
                 control.setValue(getattr(defaults, name))
@@ -1209,7 +1209,7 @@ class _MissionSection(QWidget):
             f"the Aerodynamics workspace, at the mission's true airspeed, with turns at the bank limit's load factor."
         )
         self.source_choice.currentIndexChanged.connect(self._source_changed)
-        self.auxiliary = QDoubleSpinBox()
+        self.auxiliary = NumberBox()
         self.auxiliary.setDecimals(4)
         self.auxiliary.setRange(0.0, 10_000.0)
         self.auxiliary.setSuffix(" W")
@@ -1408,7 +1408,7 @@ class _MissionSection(QWidget):
         for column, (title, limit) in enumerate(
             (("Anchor latitude, north +", 90.0), ("Anchor longitude, east +", 180.0))
         ):
-            control = QDoubleSpinBox()
+            control = NumberBox()
             control.setDecimals(ANCHOR_DECIMALS)
             control.setRange(-limit, limit)
             control.setSuffix("°")
@@ -2088,7 +2088,7 @@ class SurveyPanel(QWidget):
 
     @staticmethod
     def _spin(low, high, value, suffix, decimal=False):
-        s = QDoubleSpinBox() if decimal else QSpinBox()
+        s = NumberBox() if decimal else QSpinBox()
         if decimal:
             s.setDecimals(3)
         s.setRange(low, high)

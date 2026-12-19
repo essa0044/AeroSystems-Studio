@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
-    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
@@ -25,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from . import model, stability, stability_import
 from .library_panel import LibraryPanel
+from .number_box import NumberBox
 from .theme import button, card, label
 from .viewport import AircraftViewport
 
@@ -85,7 +85,7 @@ class NeutralPointDialog(QDialog):
         if result.length_unit in stability_import.UNITS:
             self.unit.setCurrentText(result.length_unit)
             self.unit.setEnabled(False)
-        self.offset = QDoubleSpinBox()
+        self.offset = NumberBox()
         self.offset.setDecimals(3)
         self.offset.setRange(-100, 100)
         self.offset.setSingleStep(0.01)
@@ -313,7 +313,7 @@ class Editor(QWidget):
 
     @staticmethod
     def measure(lo, hi, suffix):
-        spin = QDoubleSpinBox()
+        spin = NumberBox()
         spin.setDecimals(2)
         spin.setRange(lo, hi)
         spin.setSingleStep(0.1 if suffix == " m" else 1)

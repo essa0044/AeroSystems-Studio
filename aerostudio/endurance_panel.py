@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
-    QDoubleSpinBox,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
@@ -42,6 +41,7 @@ from . import (
 )
 from .drag_coefficients import MAX_REFERENCE, ORIGINS, DragCoefficients
 from .flight_battery import FlightBattery
+from .number_box import NumberBox
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
 CONTROLLER_TIP = "Assumed: the pack supplies the motor's input power divided by this."
@@ -179,7 +179,7 @@ def _number(value):
     return f"{value:,.0f}" if abs(value) >= 1000 else f"{value:.4g}"
 
 
-class _OptionalLimit(QDoubleSpinBox):
+class _OptionalLimit(NumberBox):
     """Clear the entire selection to turn the limit off, even far from its minimum."""
 
     def keyPressEvent(self, event):
@@ -432,7 +432,7 @@ class ThrustStandDialog(QDialog):
                 ),
             )
         ):
-            spin = QDoubleSpinBox()
+            spin = NumberBox()
             spin.setDecimals(decimals)
             spin.setRange(lo, hi)
             spin.setSingleStep(step)
@@ -500,7 +500,7 @@ class AircraftPolarDialog(QDialog):
 
     @staticmethod
     def _field(grid, row, text, value, lo, hi, decimals, step, suffix):
-        spin = QDoubleSpinBox()
+        spin = NumberBox()
         spin.setDecimals(decimals)
         spin.setRange(lo, hi)
         spin.setSingleStep(step)
@@ -731,7 +731,7 @@ class EnduranceCard(QWidget):
         self.propeller_note.setWordWrap(True)
         grid.addWidget(self.propeller_note, 2, 0, 1, 4)
         for i, (name, text, lo, hi, decimals, step, suffix, tip) in enumerate(FIELDS):
-            spin = QSpinBox() if decimals is None else QDoubleSpinBox()
+            spin = QSpinBox() if decimals is None else NumberBox()
             if decimals is not None:
                 spin.setDecimals(decimals)
             spin.setRange(lo, hi)
@@ -806,7 +806,7 @@ class EnduranceCard(QWidget):
         layout.addWidget(self.summary)
         speed_row = QHBoxLayout()
         layout.addLayout(speed_row)
-        self.chain_speed = QDoubleSpinBox()
+        self.chain_speed = NumberBox()
         self.chain_speed.setDecimals(1)
         self.chain_speed.setRange(1, 60)
         self.chain_speed.setSingleStep(0.5)
@@ -879,7 +879,7 @@ class EnduranceCard(QWidget):
         self.drive_inputs = {}
         for row, device in enumerate(("motor", "controller"), 1):
             name = device.title()
-            resistance = QDoubleSpinBox()
+            resistance = NumberBox()
             resistance.setDecimals(2)
             resistance.setRange(0.01, 100)
             resistance.setSingleStep(0.1)

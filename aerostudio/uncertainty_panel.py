@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QDialog,
-    QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -34,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import charts, crashes, model, predictions
+from .number_box import NumberBox
 from .theme import (
     CHART_AMBER,
     CHART_GREY,
@@ -380,7 +380,7 @@ class UncertaintyPanel(QWidget):
         self.samples = QSpinBox()
         self.samples.setRange(MIN_SAMPLES, MAX_SAMPLES)
         self.samples.setValue(DEFAULT_SAMPLES)
-        self.spread = QDoubleSpinBox()
+        self.spread = NumberBox()
         self.spread.setRange(0, MAX_SCALE)
         self.spread.setSingleStep(0.25)
         self.spread.setValue(1)

@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
-    QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -34,6 +33,7 @@ from .aero_experiment_panel import ExperimentBar
 from .design_sweep_panel import DesignSweepCard
 from .endurance_panel import EnduranceCard
 from .flight_power_panel import FlightPowerCard
+from .number_box import NumberBox
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 from .theme import caption as caption_for  # the field loop below names its captions "caption"
 
@@ -312,7 +312,7 @@ class AeroLabPanel(QWidget):
         grid = QGridLayout()
         section.addLayout(grid)
         for i, (name, caption, lo, hi, precision, step, unit) in enumerate(FIELDS):
-            spin = QDoubleSpinBox()
+            spin = NumberBox()
             spin.setDecimals(precision)
             spin.setRange(lo, hi)
             spin.setSingleStep(step)
