@@ -15,6 +15,7 @@ import csv
 import io
 import json
 import math
+import os
 import random
 import re
 import tempfile
@@ -367,13 +368,87 @@ def parse_assignment(data, path) -> Assignment:
     )
 
 
-def load_assignment(path) -> Assignment:
+def read_assignment_data(path):
+    """An assignment file's parsed JSON, read within the size limit, before any of its fields is checked."""
     raw = _read(path, MAX_SPEC_BYTES, "The assignment file")
     try:
-        data = json.loads(raw.decode("utf-8-sig"))
+        return json.loads(raw.decode("utf-8-sig"))
     except (ValueError, RecursionError) as exc:
         raise ValueError("The assignment file must contain valid UTF-8 JSON.") from exc
-    return parse_assignment(data, path)
+
+
+def load_assignment(path) -> Assignment:
+    return parse_assignment(read_assignment_data(path), path)
+
+
+def parameter_paths(project) -> dict[str, str]:
+    """The parameter paths an assignment can give for this aircraft, with their units: the scenario's, then each
+    component's mass and station and each rating it has (an installed power, generation or capacity above 0)."""
+    paths = {f"scenario.{field}": unit for field, unit in SCENARIO_UNITS.items()}
+    for part in project.components:
+        spec = model.effective_spec(part)
+        for field, unit in COMPONENT_UNITS.items():
+            if field in ("mass_kg", "station_m") or getattr(spec, _EFFECTIVE[field]) > 0:
+                paths[f"components.{part.id}.{field}"] = unit
+    return paths
+
+
+def parameter_unit(path) -> str:
+    """The unit of a parameter path's quantity, or "" for text that names none."""
+    if not isinstance(path, str):
+        return ""
+    group, identifier, field = _split(path)
+    if group == "scenario":
+        return SCENARIO_UNITS.get(field, "")
+    if group == "components" and identifier:
+        return COMPONENT_UNITS.get(field, "")
+    return ""
+
+
+def aircraft_reference(aircraft, spec) -> str:
+    """How an assignment saved at `spec` names its aircraft: the path relative to the assignment, with forward slashes,
+    which Windows reads too."""
+    try:
+        relative = os.path.relpath(Path(aircraft).resolve(), Path(spec).resolve().parent)
+    except ValueError:  # Windows: another drive
+        raise ValueError(
+            "Save the assignment on the same drive as its aircraft: it names the aircraft by a path relative to "
+            "itself."
+        ) from None
+    return Path(relative).as_posix()
+
+
+def assignment_text(data) -> str:
+    """Assignment content as JSON laid out as the examples are, with one line for each parameter and tolerance."""
+
+    def dumps(value):
+        return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+    fields = []
+    for key, value in data.items():
+        if key == "parameters" and isinstance(value, list) and value:
+            text = "[\n" + ",\n".join(f"    {dumps(item)}" for item in value) + "\n  ]"
+        elif key == "tolerances" and isinstance(value, dict) and value:
+            lines = (f"    {dumps(name)}: {dumps(entry)}" for name, entry in value.items())
+            text = "{\n" + ",\n".join(lines) + "\n  }"
+        else:
+            text = dumps(value)
+        fields.append(f"  {dumps(key)}: {text}")
+    return "{\n" + ",\n".join(fields) + "\n}\n"
+
+
+def save_assignment(data, path) -> Assignment:
+    """Check assignment content as load_assignment() reads it from `path`, then write it there atomically. Content
+    that the grader would refuse is not written, and the refusal names the field."""
+    assignment = parse_assignment(data, path)
+    if Path(path).resolve() == assignment.aircraft_path.resolve():
+        raise ValueError("Save the assignment under another name: this file is its aircraft.")
+    raw = assignment_text(data).encode("utf-8")
+    if len(raw) > MAX_SPEC_BYTES:
+        raise ValueError(f"The assignment file exceeds {MAX_SPEC_BYTES // 1_000_000} MB.")
+    with atomic_write(path) as handle:
+        handle.write(raw)
+    return assignment
 
 
 # Roster and per-student parameters -----------------------------------------------------------------------------
@@ -987,11 +1062,12 @@ def _grade_file(assignment, student, values, entry):
     return report
 
 
-def grade(assignment, students, folder) -> list[Row]:
+def grade(assignment, students, folder, progress=None) -> list[Row]:
     """Check every file in `folder` against its student's values and a re-run. Files start with the student ID.
 
     A deliverable is missing when no file of the student's is graded as it, so a study bundle does not stand in
-    for a reconciliation bundle.
+    for a reconciliation bundle. `progress`, if given, is called before each file with the number of files graded so
+    far, the number to grade and the file's name; an exception it raises stops grading and reaches the caller.
     """
     folder = Path(folder)
     owners, unknown = {}, []
@@ -1001,10 +1077,13 @@ def grade(assignment, students, folder) -> list[Row]:
             continue
         owner = next((student for student in longest_first if entry.name.startswith(student)), None)
         (owners.setdefault(owner, []) if owner else unknown).append(entry)
-    rows = []
+    rows, graded, total = [], 0, sum(len(files) for files in owners.values())
     for student in students:
         files, values, kinds = owners.get(student, []), assigned_values(assignment, student), set()
         for entry in files:
+            if progress is not None:
+                progress(graded, total, entry.name)
+            graded += 1
             report = _grade_file(assignment, student, values, entry)
             kinds.add(report.kind)
             rows += report
@@ -1054,6 +1133,20 @@ def summarise(rows, students) -> list[dict]:
     return lines
 
 
+def report_paths(output, spec, roster, assignment, submissions) -> tuple[Path, Path]:
+    """The report's path and its summary's, OUT-summary.csv beside OUT.csv. Refuses a path that would replace an
+    input: the assignment, the roster, the aircraft or a file in the submissions folder."""
+    output = Path(output)
+    summary = output.with_name(f"{output.stem}-summary.csv")
+    inputs = {
+        Path(path).resolve()
+        for path in (spec, roster, assignment.aircraft_path, *Path(submissions).iterdir())
+    }
+    if output.resolve() in inputs or summary.resolve() in inputs:
+        raise ValueError("Choose a report path distinct from the inputs.")
+    return output, summary
+
+
 def write_report(rows, path):
     _write_csv(path, COLUMNS, (astuple(row) for row in rows))
 
@@ -1097,18 +1190,7 @@ def main(argv=None):
             return
         if not args.submissions.is_dir():
             raise ValueError(f"The submissions folder {args.submissions} does not exist.")
-        summary = args.output.with_name(f"{args.output.stem}-summary.csv")
-        inputs = {
-            path.resolve()
-            for path in (
-                args.spec,
-                args.roster,
-                assignment.aircraft_path,
-                *args.submissions.iterdir(),
-            )
-        }
-        if args.output.resolve() in inputs or summary.resolve() in inputs:
-            raise ValueError("Choose a report path distinct from the inputs.")
+        _, summary = report_paths(args.output, args.spec, args.roster, assignment, args.submissions)
         rows = grade(assignment, students, args.submissions)
         lines = summarise(rows, students)
         write_report(rows, args.output)

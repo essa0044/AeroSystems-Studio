@@ -40,6 +40,7 @@ GUIDES = {
     "Systems uncertainty": "uncertainty.md",
     "Prediction records": "prediction-records.md",
     "Reconciliation report": "reconciliation-report.md",
+    "Assignments and grading": "grader.md",
     "Electrical loads": "electrical-loads.md",
     "Battery performance": "battery-data.md",
     "Model evidence": "model-evidence.md",

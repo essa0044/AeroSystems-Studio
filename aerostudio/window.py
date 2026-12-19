@@ -26,6 +26,7 @@ from .experiments import Experiments
 from .flight_panel import FlightPanel
 from .feeder_panel import FeederPanel
 from .home_panel import HomePanel
+from .instructor_panel import InstructorPanel
 from .measured_battery_panel import MeasuredBatteryPanel
 from .prediction_panel import PredictionPanel
 from .reconciliation_panel import ReconciliationPanel
@@ -167,6 +168,7 @@ class Studio(QMainWindow):
         self.measured_battery = MeasuredBatteryPanel(self)
         self.predictions = PredictionPanel()
         self.reconciliation = ReconciliationPanel()
+        self.instructor = InstructorPanel()
         self._workspace_by_panel = {}
         for workspace in WORKSPACES:
             panel = getattr(self, workspace.panel)
@@ -458,8 +460,10 @@ class Studio(QMainWindow):
             self.confirm_changes()
             and self.reconciliation.confirm_report()
             and self.aero.experiment.confirm_changes()
+            and self.instructor.confirm_assignment()
         ):
             self.reconciliation.stop_work()  # its re-runs and bundle checks must not outlive the window
+            self.instructor.stop_work()  # nor may grading
             event.accept()
         else:
             event.ignore()

@@ -6,6 +6,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Added
 
+- **[Instructor workspace](docs/grader.md#in-studio-the-instructor-workspace) (8.3).** Write an assignment in a form, import a roster, give each student their aircraft and grade a folder of submissions in the background, without editing JSON or using the command line. For the same assignment, roster and submissions, the exported report and summary match the command line's byte for byte, and the summary tells missing, malformed and mismatched submissions apart.
 - **[Measurement checks](docs/measurement-checks.md) (7.7).** Compare three Southampton flights, hold out two UIUC propeller runs, check NTNU voltage response, compare ETH battery and bus monitors, repeat MIT discharges and score a second TU Delft recording.
 
 - **[Cyclone drive comparison](docs/cyclone.md) (7.7).** Check the same propeller, motor and controller in the tunnel and in flight, with independent power errors and a per-second CSV. The TU Delft data cover one controller.

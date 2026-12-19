@@ -167,9 +167,9 @@ Across those six rows the root mean square errors are **0.004836 in thrust coeff
 
 ## Workspaces without a measured comparison
 
-A workspace has a measured comparison when a dataset with `measured` evidence and a withheld condition lists it. Today that is Aerodynamics (the E387 polars, the NASA cell in the endurance chain and the measured flights of the flight power check), Measured battery, and Structures (static deflection of a poplar cantilever). These workspaces have none yet: **Configuration**, **Architecture**, **Systems lab**, **Trainer flight**, **Survey flight**, **Equipment library**, **Trade studies**, **Uncertainty**, **Electrical loads**, **DC feeder**, **Predictions** and **Reconciliation**.
+A workspace has a measured comparison when a dataset with `measured` evidence and a withheld condition lists it. Today that is Aerodynamics (the E387 polars, the NASA cell in the endurance chain and the measured flights of the flight power check), Measured battery, and Structures (static deflection of a poplar cantilever). These workspaces have none yet: **Configuration**, **Architecture**, **Systems lab**, **Trainer flight**, **Survey flight**, **Equipment library**, **Trade studies**, **Uncertainty**, **Electrical loads**, **DC feeder**, **Predictions**, **Reconciliation** and **Instructor**.
 
-Systems lab, Electrical loads, Trade studies and Uncertainty report errors against manufacturer ratings withheld from the battery fits, not against measurements. Survey flight compares a flight log with its plan, Trade studies compares bench CSV files, Predictions compares measurements with a frozen prediction and Reconciliation compares them across test conditions, but Studio bundles no measured data for any of them.
+Systems lab, Electrical loads, Trade studies and Uncertainty report errors against manufacturer ratings withheld from the battery fits, not against measurements. Survey flight compares a flight log with its plan, Trade studies compares bench CSV files, Predictions compares measurements with a frozen prediction and Reconciliation compares them across test conditions, but Studio bundles no measured data for any of them. Instructor compares students' submissions with re-runs of them, not with measurements.
 
 ## Wanted datasets
 

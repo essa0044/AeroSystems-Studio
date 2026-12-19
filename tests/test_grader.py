@@ -254,6 +254,84 @@ class AssignmentTest(unittest.TestCase):
                     self.assertEqual(grader.load_assignment(path).deliverables, tuple(deliverables))
 
 
+class SavedAssignmentTest(unittest.TestCase):
+    """What the Instructor workspace (8.3) uses to save an assignment: the grader's own checks and the examples'
+    layout."""
+
+    def test_an_example_saved_again_is_byte_for_byte_the_same(self):
+        for path in sorted((ROOT / "examples").glob("assignment-*.json")):
+            with self.subTest(example=path.name), tempfile.TemporaryDirectory() as folder:
+                target = Path(folder) / path.name
+                shutil.copy(ROOT / "examples" / "survey-generator-outage.json", folder)
+                saved = grader.save_assignment(grader.read_assignment_data(path), target)
+                self.assertEqual(target.read_bytes(), path.read_bytes())
+                self.assertEqual(saved, grader.load_assignment(target))
+
+    def test_content_the_grader_refuses_is_not_written(self):
+        data = grader.read_assignment_data(EXAMPLE)
+        data["parameters"][1]["high"] = 4000
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copy(ROOT / "examples" / "survey-generator-outage.json", folder)
+            target = Path(folder) / "spec.json"
+            with self.assertRaisesRegex(ValueError, r"Parameter 2 .*'high' is outside"):
+                grader.save_assignment(data, target)
+            self.assertFalse(target.exists())
+            aircraft = Path(folder) / "survey-generator-outage.json"
+            before = aircraft.read_bytes()
+            data["parameters"][1]["high"] = 30
+            with self.assertRaisesRegex(ValueError, "this file is its aircraft"):
+                grader.save_assignment(data, aircraft)
+            self.assertEqual(aircraft.read_bytes(), before)
+
+    def test_the_aircraft_is_named_relative_to_the_assignment_with_forward_slashes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            aircraft = root / "aircraft" / "a.json"
+            self.assertEqual(
+                grader.aircraft_reference(aircraft, root / "aircraft" / "s.json"), "a.json"
+            )
+            self.assertEqual(
+                grader.aircraft_reference(aircraft, root / "class" / "week 1" / "s.json"),
+                "../../aircraft/a.json",
+            )
+
+    def test_parameter_paths_offer_each_rating_the_aircraft_has_with_its_unit(self):
+        project = grader.load_assignment(EXAMPLE).aircraft
+        paths = grader.parameter_paths(project)
+        self.assertEqual(
+            list(paths)[:3], ["scenario.ambient_c", "scenario.fault_min", "scenario.duration_min"]
+        )
+        self.assertEqual(paths["components.battery-01.capacity_wh"], "Wh")
+        self.assertEqual(paths["components.avionics-01.power_w"], "W")
+        self.assertNotIn("components.avionics-01.capacity_wh", paths)  # it stores no energy
+        for part in project.components:
+            self.assertEqual(paths[f"components.{part.id}.station_m"], "m")
+        for path, unit in paths.items():
+            self.assertEqual(grader.parameter_unit(path), unit)
+        for path in ("scenario.colour", "components.x", "wing.span_m", "", None):
+            self.assertEqual(grader.parameter_unit(path), "")
+
+    def test_progress_is_told_of_each_file_and_can_stop_grading(self):
+        assignment = grader.load_assignment(EXAMPLE)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("s1-a.json", "s1-b.json", "s2-a.json", "zz.json", ".hidden"):
+                (root / name).write_bytes(b"{}")
+            seen = []
+            rows = grader.grade(assignment, ("s1", "s2"), root, lambda *args: seen.append(args))
+            self.assertEqual(seen, [(0, 3, "s1-a.json"), (1, 3, "s1-b.json"), (2, 3, "s2-a.json")])
+            self.assertEqual(rows, grader.grade(assignment, ("s1", "s2"), root))
+
+            def stop(graded, total, name):
+                if graded == 1:
+                    raise KeyboardInterrupt
+
+            with patch.object(grader, "_grade_file", wraps=grader._grade_file) as graded:
+                with self.assertRaises(KeyboardInterrupt):
+                    grader.grade(assignment, ("s1", "s2"), root, stop)
+            self.assertEqual(graded.call_count, 1)
+
+
 class ReconciliationBundleTest(unittest.TestCase):
     """Five students hand in reconciliation bundles: genuine (s1); a re-run mismatch and an edited bias (s2); s1's
     bundle (s3); only a study bundle (s4); a truncated bundle and a file that is no ZIP (s5)."""

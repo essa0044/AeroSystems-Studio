@@ -205,6 +205,8 @@ Test whether Studio saves instructors preparation and marking time, and whether 
 | **8.8 Institutional distribution.** | Review evaluation terms, deploy a signed build to a managed lab and operate offline. | Obtain the owner's commercial and third-party licence review, verify the signature, deployment, upgrade and removal on a clean machine, and provide institutional support and data-handling notes. |
 | **8.9 Three paid pilots.** | Use Studio in a real course with a defined exercise and support agreement. | Count three paid institutional pilots only after payment is confirmed. Capture use, support time, lecturer feedback and renewal decisions privately. Publish only agreed summaries. |
 
+**The [Instructor workspace](grader.md#in-studio-the-instructor-workspace) (8.3) is implemented.** It saves an assignment only when the grader accepts it, assigns and grades from the saved files as the command line does, and grades in the background. Its report and summary match the headless grader's byte for byte. It distinguishes missing, malformed and mismatched submissions. Grading `.aero` experiments (8.4) remains.
+
 The pilot goals are targets. There is no assumption that a department will buy, that a proposed price is viable, or that a successful software test establishes aircraft accuracy.
 
 ## Decisions for the owner

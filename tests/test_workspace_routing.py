@@ -50,6 +50,7 @@ class WorkspaceRoutingTests(unittest.TestCase):
                 False,
                 "Reconciliation report",
             ),
+            ("Instructor", "instructor", "instructor", None, False, "Assignments and grading"),
         )
         self.assertEqual(list(window.nav_by_key), [row[1] for row in expected])
         for label, key, attr, mode, can_save, guide in expected:

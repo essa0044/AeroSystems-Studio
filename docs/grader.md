@@ -1,6 +1,6 @@
 # Grader and lab bundles
 
-Give each student their own aircraft parameters, collect their study bundles, prediction records and reconciliation bundles, and re-run every submission headlessly. The grader writes a report with one row per check and a summary with one row per student. It runs from the command line and needs no window:
+Give each student their own aircraft parameters, collect their study bundles, prediction records and reconciliation bundles, and re-run every submission headlessly. The grader writes a report with one row per check and a summary with one row per student. The **Instructor** workspace does all of this in Studio, without editing JSON ([below](#in-studio-the-instructor-workspace)). The grader also runs from the command line and needs no window:
 
 ```
 python -m aerostudio.grader assign SPEC ROSTER.csv OUT_DIR
@@ -8,6 +8,19 @@ python -m aerostudio.grader grade SPEC ROSTER.csv SUBMISSIONS_DIR OUT.csv
 ```
 
 Run it from the repository root in the project environment, as you would the study runner. Paths inside the assignment file are relative to that file, not to the folder you run from. The worked example below uses [`examples/assignment-outage.json`](../examples/assignment-outage.json). Its numbers come from Studio 0.3.0 with solver version 2. [Section 6](#6-reconciliation-bundles) grades reconciliation bundles with [`examples/assignment-reconciliation.json`](../examples/assignment-reconciliation.json). [Grader code](../aerostudio/grader.py)
+
+## In Studio: the Instructor workspace
+
+Open **Instructor** in the Engineering group. It writes the same files as the command line, and for the same assignment, roster and submissions its report and summary are the same, byte for byte. The sections below explain each step and file.
+
+1. **Assignment.** Select **Open assignment…** to show an existing file in the form, or fill in a new one: a **Title**, the **Base aircraft** from **Choose aircraft…**, a **Seed**, one line for each parameter with its **Low**, **High** and **Step**, the **Deliverables** to hand in and one line for each tolerance. Each parameter and tolerance shows its unit. While the form holds something the grader would refuse, the note under it gives the grader's reason, for example `Parameter 1 (scenario.fault_min): 'high' is outside what the aircraft accepts.`, and **Save assignment** stays unavailable. The saved file names the aircraft by a path relative to itself, so save it on the same drive as the aircraft. A file that the grader refuses still opens, with the reason, so that you can put it right in the form.
+2. **Students.** **Import roster…** reads a CSV file with a `student_id` column and lists each student's values. **Assign to folder…** writes each student's aircraft and `assignment.csv` into a folder of your choice, and the table then shows `assignment.csv`. Send each student their own file.
+3. **Grading.** **Grade submissions…** re-runs and checks every file in a folder. Grading runs in the background: **Stop grading** stops it before the next file. The summary has one row per student, and one for files that name no student, with the number of `pass`, `mismatch`, `missing` and `error` checks and the result. Select a row to see that student's checks. A damaged file is an `error` row with the reason, an edited number a `mismatch` row and a missing deliverable a `missing` row.
+4. **Export report…** writes the report, such as `report.csv`, and `report-summary.csv` beside it. Studio refuses a path that would replace the assignment, the roster, the aircraft or a submission.
+
+**Assign to folder…** and **Grade submissions…** read the saved assignment and the roster from their files, as the command line does. If the form has unsaved changes, Studio asks to save them first. If the file has changed since Studio opened or saved it, Studio refuses and asks you to open it again. Closing Studio asks about an unsaved assignment and stops grading before the next file.
+
+The form offers each parameter as a range with a step. The `aerostudio.assignment.v1` format has no list of choices.
 
 ## 1. Write the assignment
 

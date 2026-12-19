@@ -184,5 +184,15 @@ WORKSPACES = (
         guide_topic="Reconciliation report",
         identity="Evidence   /   Reconciliation report",
     ),
+    Workspace(
+        "instructor",
+        "instructor",
+        "ENGINEERING",
+        "Instructor",
+        "Assignments and grading",
+        "Give each student their own aircraft values, then re-run and check what they hand in",
+        guide_topic="Assignments and grading",
+        identity="Teaching   /   Assignments and grading",
+    ),
 )
 WORKSPACES_BY_KEY = {workspace.key: workspace for workspace in WORKSPACES}
