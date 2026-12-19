@@ -1,6 +1,7 @@
 """Decimal inputs read a point or a comma as the decimal mark, and never drop one silently."""
 
 import os
+import random
 import re
 import unittest
 from pathlib import Path
@@ -37,11 +38,15 @@ class ReadingTests(unittest.TestCase):
         self.check(",", ".", {"16.5": "16,5", "0.125": "0,125", "1.2345": "1,2345"})
 
     def test_the_systems_own_decimal_mark_is_unchanged(self):
-        self.check(".", ",", {"16.5": "16.5", "1.225": "1.225", "1500": "1500", "": "", "-": "-"})
+        self.check(
+            ".",
+            ",",
+            {"16.5": "16.5", "1.225": "1.225", "1500": "1500", "": "", "-": "-", "1.5.2": "1.5.2"},
+        )
         self.check(",", ".", {"16,5": "16,5", "1,225": "1,225"})
 
     def test_a_mark_that_may_separate_thousands_has_no_reading(self):
-        self.check(".", ",", {"1,500": None, "-12,000": None, "1,5,2": None, "1.5.2": None})
+        self.check(".", ",", {"1,500": None, "-12,000": None, "1,5,2": None})
         self.check(",", ".", {"1.225": None, "250.000": None})
 
     def test_a_comma_is_a_decimal_mark_where_it_separates_nothing(self):
@@ -56,9 +61,9 @@ class ReadingTests(unittest.TestCase):
                 {
                     "1,234.5": f"1234{decimal}5",
                     "1.234,5": f"1234{decimal}5",
-                    "1,234,567": "1234567",
-                    "1.234.567": "1234567",
+                    f"1{group}234{group}567": "1234567",
                     "12,34.5": None,
+                    "0,123.5": None,
                 },
             )
 
@@ -158,6 +163,54 @@ class NumberBoxTests(unittest.TestCase):
             QTest.qWait(10)
         self.assertIn("1,500 can mean 1500 or 1.5", QToolTip.text())
         QToolTip.hideText()
+
+    def test_a_repeated_decimal_mark_is_refused_as_it_is_typed(self):
+        for locale in (ENGLISH, GERMAN):
+            mark = locale.decimalPoint()
+            for text in (f"16{mark}{mark}5", f"16{mark}5{mark}"):
+                with self.subTest(text):
+                    self.assertEqual(self.enter(self.box(locale), text), 16.5)
+
+    def test_ordinary_entries_behave_as_in_qt(self):
+        rng = random.Random(20261219)
+        keys = {
+            "\r": Qt.Key.Key_Return,
+            "^": Qt.Key.Key_Up,
+            "<": Qt.Key.Key_Backspace,
+            "x": Qt.Key.Key_Delete,
+            "h": Qt.Key.Key_Home,
+            "e": Qt.Key.Key_End,
+        }
+        for _ in range(200):
+            locale = rng.choice((ENGLISH, GERMAN, FRENCH))
+            low, high = rng.choice(((0, 10_000), (0, 500), (-100, 100), (0.1, 2)))
+            settings = rng.randint(0, 3), rng.choice((" W", "", " N.m")), rng.random() < 0.5
+            typed = "".join(
+                rng.choices(f"0123456789-a{locale.decimalPoint()}" + "".join(keys), k=9)
+            )
+            seen = []
+            for kind in (NumberBox, QDoubleSpinBox):
+                box, log = kind(), []
+                self.addCleanup(box.deleteLater)
+                box.setLocale(locale)
+                box.setRange(low, high)
+                box.setDecimals(settings[0])
+                box.setSuffix(settings[1])
+                box.setKeyboardTracking(settings[2])
+                box.valueChanged.connect(log.append)
+                box.editingFinished.connect(lambda log=log: log.append("finished"))
+                box.show()
+                for key in typed:
+                    if key == "a":
+                        box.selectAll()
+                    elif key in keys:
+                        QTest.keyClick(box, keys[key])
+                    else:
+                        QTest.keyClicks(box, key)
+                    log.append(box.text())
+                seen.append((box.value(), log))
+            with self.subTest(typed, locale=locale.name(), range=(low, high), settings=settings):
+                self.assertEqual(*seen)
 
     def test_marks_without_a_reading_are_refused_too(self):
         box = self.box()
