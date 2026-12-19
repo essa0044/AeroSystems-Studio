@@ -18,7 +18,7 @@ Each aerodynamic function and table, and each mass, inertia and propulsion value
 - **model:** an equation applied to the design;
 - **assumed:** a typical value from a named source.
 
-The same design gives the same bytes. `experiment_sha256` is the only field that records where the design came from. It is the SHA-256 of the saved experiment file, or `null` for a design built in memory.
+The same design gives the same bytes in one Python process. Every number is written to 7 significant digits, in the XML and in `provenance.json`, so another process or computer can differ only where floating point moves the 7th digit. `experiment_sha256` is the only field that records where the design came from. It is the SHA-256 of the saved experiment file, or `null` for a design built in memory.
 
 ## Generate the bundle
 
@@ -68,7 +68,7 @@ The default design comes from the defaults of the wing study and the Electric en
 | Neutral point and CG | 0.0988 m and 0.0788 m aft of the wing's leading edge, or 49.4 % and 39.4 % MAC |
 | Inertia, assumed | Ixx 0.219, Iyy 0.144, Izz 0.313 kg·m². Fuselage length 1.07 m |
 | Engine, assumed | 125.9 W maximum shaft power |
-| Bundle | 16,501 bytes |
+| Bundle | 15,030 bytes |
 
 The comparison below uses JSBSim 1.3.3 with full trim, at 45° latitude.
 

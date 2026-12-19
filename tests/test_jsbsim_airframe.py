@@ -35,6 +35,25 @@ MESSAGES = re.compile(
 )
 
 
+NUMBER = re.compile(r"-?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?")
+
+
+def assert_same_bundle(test, a, b):
+    """The same files, text and numbers; a number may differ only in its 7th significant digit.
+
+    Another process can round a last-bit difference in floating point the other way (the chain's
+    iterations stop within a tolerance), so only the bundle made in the same process is byte-equal."""
+    first, second = (zipfile.ZipFile(io.BytesIO(raw)) for raw in (a, b))
+    test.assertEqual(first.namelist(), second.namelist())
+    for name in first.namelist():
+        x, y = (z.read(name).decode("utf-8") for z in (first, second))
+        if x == y:
+            continue
+        test.assertEqual(NUMBER.sub("#", x), NUMBER.sub("#", y), name)
+        values = [[float(n) for n in NUMBER.findall(text)] for text in (x, y)]
+        np.testing.assert_allclose(values[0], values[1], rtol=2e-6, atol=1e-12, err_msg=name)
+
+
 def save_experiment(path, design):
     """A saved Aerodynamics experiment holding only the controls that the generator reads."""
     controls = {
@@ -202,6 +221,31 @@ class DefaultDesignTest(unittest.TestCase):
         self.assertEqual(old, new)
         self.assertEqual(airframe.bundle(replace(loaded, experiment_sha256=None)), self.raw)
 
+    def test_last_bit_noise_does_not_change_the_provenance(self):
+        # On Windows CI the command line's bundle differed from the test process's own in
+        # provenance.json alone: same length, other digits. Floating point can differ in its last
+        # bits between processes, and the JSON wrote every float in full; it now writes 7
+        # significant digits, as the XML does.
+        def noisy(value):
+            if (
+                isinstance(value, float) and value
+            ):  # an exact zero, such as the altitude, stays zero
+                return float(np.nextafter(value, np.inf))
+            if isinstance(value, dict):
+                return {key: noisy(item) for key, item in value.items()}
+            if isinstance(value, (list, tuple)):
+                return [noisy(item) for item in value]
+            return value
+
+        record = airframe.airframe(self.design)
+        self.assertNotEqual(noisy(record), record)
+        self.assertEqual(
+            airframe._provenance_json(noisy(record)), airframe._provenance_json(record)
+        )
+        with zipfile.ZipFile(io.BytesIO(self.raw)) as archive:
+            saved = json.loads(archive.read("provenance.json"))
+        self.assertEqual(saved, json.loads(airframe._provenance_json(saved)))  # already rounded
+
     def test_plain_refusals(self):
         with self.assertRaisesRegex(airframe.Refused, "endurance chain refuses the cruise point"):
             airframe.bundle(replace(self.design, cruise_speed_m_s=8.0))  # the wing runs out of lift
@@ -218,7 +262,7 @@ class DefaultDesignTest(unittest.TestCase):
             folder = Path(folder)
             run = run_module("--default", folder / "default.zip")
             self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertEqual((folder / "default.zip").read_bytes(), self.raw)
+            assert_same_bundle(self, (folder / "default.zip").read_bytes(), self.raw)
             save_experiment(folder / "slow.json", replace(self.design, cruise_speed_m_s=8.0))
             run = run_module(folder / "slow.json", folder / "slow.zip")
             self.assertEqual(run.returncode, 1)

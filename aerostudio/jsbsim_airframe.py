@@ -997,8 +997,30 @@ contact points: the model has no ground handling. See docs/jsbsim-airframe.md.
 """
 
 
+def _rounded(value):
+    """Floats to 7 significant digits, as the XML writes them, in nested lists and dicts."""
+    if isinstance(value, float):
+        return float(f"{value:.7g}")
+    if isinstance(value, dict):
+        return {key: _rounded(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_rounded(item) for item in value]
+    return value
+
+
+def _provenance_json(record) -> bytes:
+    """provenance.json. Written in full, the floats carried their last bits, which can differ between
+    processes: on Windows the command line's bundle once differed from the test's in those digits only."""
+    text = json.dumps(_rounded(record), indent=2, sort_keys=True, ensure_ascii=False)
+    return (text + "\n").encode("utf-8")
+
+
 def bundle(design: Design, static_margin: float = STATIC_MARGIN) -> bytes:
-    """The ZIP, byte-for-byte repeatable for one design; only experiment_sha256 records where it came from."""
+    """The ZIP for one design; only experiment_sha256 records where it came from.
+
+    One process gives the same bytes for the same design. Every number is written to 7 significant
+    digits, so another process or computer differs only where floating point moves the 7th digit.
+    """
     record = airframe(design, static_margin)
     files = {
         f"aircraft/{MODEL}/{MODEL}.xml": _aircraft_xml(record).encode("utf-8"),
@@ -1016,9 +1038,7 @@ def bundle(design: Design, static_margin: float = STATIC_MARGIN) -> bytes:
         ).encode("utf-8"),
     }
     record["files"] = {name: hashlib.sha256(raw).hexdigest() for name, raw in sorted(files.items())}
-    files["provenance.json"] = (
-        json.dumps(record, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-    ).encode("utf-8")
+    files["provenance.json"] = _provenance_json(record)
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:
         for name, raw in sorted(files.items()):
