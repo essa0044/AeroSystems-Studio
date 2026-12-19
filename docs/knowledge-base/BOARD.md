@@ -24,7 +24,11 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| [7.4](../roadmap.md#phase-7--integrated-aircraft-experiments) · Constrained design optimisation with motor and controller temperature and current limits | `codex-experiments` | `main` | endurance and design sweep models, panels, experiment format, tests, guides and KB | in progress | 2026-12-18 |
+| [7.4](../roadmap.md#phase-7--integrated-aircraft-experiments) · Constrained design optimisation with motor and controller temperature and current limits | `codex-experiments` | `main` | endurance and design sweep models, panels, experiment format, tests, guides and KB | testing | 2026-12-19 |
+| 7.5 · Share a compatible electric aircraft across workspaces | `codex-experiments` | `main` | project model, shared design, survey and window integration, tests | in progress | 2026-12-19 |
+| 7.6 · Export an engineering report from design through independent flight test | `codex-experiments` | `main` | experiment report, desktop action and tests | in progress | 2026-12-19 |
+| Headless Aerodynamics: a CLI and MCP tools for the endurance chain, the flight power check and the design sweep, extending 5.1 (gap review) | `codex-experiments` | `main` | lab_api, lab_mcp, headless adapter and tests | in progress | 2026-12-19 |
+| Withheld errors for the thrust-stand fit and a user's propeller table, as the cell fit has (gap review) | `codex-experiments` | `main` | new validation module, endurance_panel and tests | in progress | 2026-12-19 |
 
 ## Up next (unclaimed)
 
@@ -32,12 +36,8 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| 7.5 · Share a compatible electric aircraft across workspaces | model, project schema and panels | L | Coordinate migration with 7.1 and 7.3 |
-| 7.6 · Export an engineering report from design through independent flight test | reports, experiment records | M | Build on 7.1 and 7.2 |
 | 7.7 · Expand measured comparisons and run the first-user Windows trial | datasets, guides, release evidence | ongoing | Agree on sources and reuse terms before bundling data |
-| Headless Aerodynamics: a CLI and MCP tools for the endurance chain, the flight power check and the design sweep, extending 5.1 (gap review) | lab_api, lab_mcp, a new module | M | Read 7.1's experiment file rather than a format of its own |
 | OpenVSP geometry and mass import (`.vsp3`, mass properties): reference area, span, MAC, mass and CG, so the aircraft is not typed again (gap review) | a new importer module | L | Connect it to the panels with 7.5 |
-| Withheld errors for the thrust-stand fit and a user's propeller table, as the cell fit has (gap review) | endurance, endurance_panel | S | After 7.1 |
 
 ## Needs Essa
 
