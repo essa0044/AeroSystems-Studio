@@ -18,10 +18,15 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 from aerostudio import aero_experiment, aero_report, flight_power, flight_validation
 from aerostudio import measured_flights, vsp_geometry, vsp_geometry_panel
 from aerostudio.aero_lab_panel import AeroLabPanel
-from tests.test_aero_codec import plane
+from tests.test_aero_codec import EXAMPLES, battery, plane
 from tests.test_endurance import stand_fit
 from tests.test_flight_power import CASE, flight, sample_log
 from tests.test_flight_validation import table
+
+DEFAULT = "(assumed, Studio's default)"
+ENTERED = "(entered by the user)"
+TUNNEL = "UIUC wind-tunnel measurements of the clean E387 section"
+RW3 = "NASA RW3 reference cell (measured, Studio's default)"
 
 
 class Document(HTMLParser):
@@ -58,6 +63,11 @@ class Document(HTMLParser):
     def named(self, name):
         """The cells after the name in every table row of that name."""
         return [cells[1:] for cells in self.rows if cells[0] == name]
+
+    def inputs(self):
+        """Every table of model inputs as {input: value and basis}, the active design's first."""
+        starts = [i for i, row in enumerate(self.rows) if row == ["Model input", "Value and basis"]]
+        return [dict(self.rows[i + 1 : i + 10]) for i in starts]
 
 
 class EngineeringReportTests(unittest.TestCase):
@@ -118,8 +128,126 @@ class EngineeringReportTests(unittest.TestCase):
         ):
             self.assertIn(token, text)
 
+    def test_every_input_of_an_untouched_design_is_studios_default(self):
+        self.assertEqual(
+            self.report().inputs(),
+            [
+                {
+                    "Aircraft": f"3.5 kg · altitude 0 m {DEFAULT}",
+                    "Drag model": f"{TUNNEL} (Studio's default)",
+                    "Reference area": f"0.4 m² · chord 0.2 m · span efficiency 0.85 {DEFAULT}",
+                    "Extra drag area": f"0.006000 m² {DEFAULT}",
+                    "Propeller": "UIUC APC Thin Electric 12×8 (measured curve, Studio's default); "
+                    "diameter 0.3048 m (of the tested propeller)",
+                    "Motor": f"1 motor · 700 rpm/V · 0.6 A no load · 0.1 Ω {DEFAULT}",
+                    "Controller": f"Efficiency 95.00% {DEFAULT}",
+                    "Battery": f"4 in series · 3 in parallel {DEFAULT}; {RW3}",
+                    "Battery bay": f"Conductance 0.5 W/K {DEFAULT}",
+                }
+            ],
+        )
+
+    def test_an_entered_input_is_not_called_assumed(self):
+        card, wing = self.panel.endurance.inputs, self.panel.inputs
+        for name, value in (
+            ("motor_kv_rpm_per_v", 900),
+            ("motor_no_load_current_a", 0.9),
+            ("motor_resistance_ohm", 0.2),
+            ("controller_efficiency", 0.8),
+            ("bay_conductance_w_per_k", 1.5),
+            ("series_cells", 6),
+        ):
+            card[name].setValue(value)
+        wing["area_m2"].setValue(0.5)
+        self.bar.freeze()
+        entered = {
+            "Reference area": f"0.5 m² {ENTERED}; chord 0.2 m · span efficiency 0.85 {DEFAULT}",
+            "Motor": f"1 motor {DEFAULT}; 900 rpm/V · 0.9 A no load · 0.2 Ω {ENTERED}",
+            "Controller": f"Efficiency 80.00% {ENTERED}",
+            "Battery": f"6 in series {ENTERED}; 3 in parallel {DEFAULT}; {RW3}",
+            "Battery bay": f"Conductance 1.5 W/K {ENTERED}",
+        }
+        for shown in self.report().inputs():  # the active design and the frozen prediction
+            self.assertEqual(shown, shown | entered)
+        # A value between two of another basis stands alone, and a row of one basis is short again.
+        card["motor_no_load_current_a"].setValue(0.6)
+        card["motors"].setValue(2)
+        card["parallel_cells"].setValue(2)
+        wing["chord_m"].setValue(0.25)
+        wing["span_efficiency"].setValue(0.9)
+        active, frozen = self.report().inputs()
+        self.assertEqual(
+            active,
+            active
+            | {
+                "Reference area": f"0.5 m² · chord 0.25 m · span efficiency 0.9 {ENTERED}",
+                "Motor": f"2 motors · 900 rpm/V {ENTERED}; 0.6 A no load {DEFAULT}; 0.2 Ω {ENTERED}",
+                "Battery": f"6 in series · 2 in parallel {ENTERED}; {RW3}",
+            },
+        )
+        self.assertEqual(frozen, frozen | entered)
+
+    def test_the_propeller_row_separates_the_curve_from_the_diameter(self):
+        card = self.panel.endurance
+        diameter, path = card.inputs["propeller_diameter_m"], EXAMPLES / "propellers"
+        path /= "synthetic-12x8-uiuc-format.txt"
+
+        def shown():
+            return self.report().inputs()[0]["Propeller"]
+
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
+            card.load_propeller.click()
+        curve = f"Measured curve (imported from {path.name})"
+        self.assertEqual(shown(), f"{curve}; diameter 0.3 m {DEFAULT}")
+        diameter.setValue(0.25)
+        self.assertEqual(shown(), f"{curve}; diameter 0.25 m {ENTERED}")
+        card.propeller_choice.setCurrentIndex(0)  # its name says that it is assumed
+        self.assertEqual(shown(), f"Assumed generic propeller; diameter 0.25 m {ENTERED}")
+        card.propeller_choice.setCurrentIndex(1)  # the APC propeller locks its own diameter
+        curve = "UIUC APC Thin Electric 12×8 (measured curve, Studio's default)"
+        self.assertEqual(shown(), f"{curve}; diameter 0.3048 m (of the tested propeller)")
+        diameter.setValue(0.25)  # only a script can do this
+        self.assertEqual(shown(), f"{curve}; diameter 0.25 m {ENTERED}")
+
+    def test_a_thrust_stand_fit_is_the_basis_of_what_it_gives(self):
+        card = self.panel.endurance
+        card.propeller_choice.setCurrentIndex(0)
+        card.apply_fit(stand_fit(diameter_m=0.28))
+        card.inputs["motors"].setValue(2)
+        shown = self.report().inputs()[0]
+        fit = "(combined thrust-stand fit from thrust-stand-sweep.csv)"
+        scaled = "Generic propeller (assumed shape, measured static point)"
+        self.assertEqual(
+            shown,
+            shown
+            | {
+                "Motor": f"2 motors {ENTERED}; 763.244 rpm/V · 0.61241 A no load · 0.086666 Ω {fit}",
+                "Controller": "Losses included in the combined motor fit",
+                "Propeller": f"{scaled}; diameter 0.28 m (of the tested propeller)",
+            },
+        )
+        card.inputs["propeller_diameter_m"].setValue(0.25)
+        shown = self.report().inputs()[0]["Propeller"]
+        self.assertEqual(shown, f"{scaled}; diameter 0.25 m {ENTERED}")
+        card.clear_fit.click()
+        shown = self.report().inputs()[0]["Motor"]
+        self.assertEqual(shown, f"2 motors {ENTERED}; 700 rpm/V · 0.6 A no load · 0.1 Ω {DEFAULT}")
+
+    def test_a_cell_profile_says_what_it_was_measured_on(self):
+        card = self.panel.endurance
+        card.battery_choice.setCurrentIndex(1)
+        pack = f"4 in series · 3 in parallel {DEFAULT}; "
+        label = card.case().cell_profile.label
+        self.assertEqual(
+            self.report().inputs()[0]["Battery"],
+            f"{pack}{label} (fitted on 2 discharge recordings)",
+        )
+        card.use_battery(battery())
+        label = card.case().cell_profile.label
+        self.assertIn("measured in flight", label)
+        self.assertEqual(self.report().inputs()[0]["Battery"], pack + label)
+
     def test_the_mass_and_extra_drag_area_say_where_they_come_from(self):
-        default = "(assumed, Studio's default)"
         entered = "(entered by the user or from an earlier fit)"
         card, area = self.panel.flight_power, self.panel.endurance.inputs["parasite_drag_area_m2"]
 
@@ -128,7 +256,7 @@ class EngineeringReportTests(unittest.TestCase):
 
         self.assertEqual(
             stated(self.report()),
-            ([[f"3.5 kg {default} at 0 m {default}"]], [[f"0.006000 m² {default}"]]),
+            ([[f"3.5 kg · altitude 0 m {DEFAULT}"]], [[f"0.006000 m² {DEFAULT}"]]),
         )
         self.panel.inputs["mass_kg"].setValue(4.2)
         self.panel.inputs["altitude_m"].setValue(300)
@@ -136,7 +264,7 @@ class EngineeringReportTests(unittest.TestCase):
         self.assertEqual(
             stated(self.report()),
             (
-                [["4.2 kg (entered by the user) at 300 m (entered by the user)"]],
+                [[f"4.2 kg · altitude 300 m {ENTERED}"]],
                 [[f"0.007500 m² {entered}"]],
             ),
         )
@@ -151,13 +279,13 @@ class EngineeringReportTests(unittest.TestCase):
             self.report().named("Extra drag area"),
             [
                 [f"{fitted} (fitted on the working flight, flight-power.csv)"],
-                [f"0.006000 m² {default}"],
+                [f"0.006000 m² {DEFAULT}"],
             ],
         )
         self.bar.fit()  # the frozen prediction keeps its own area and basis
         self.assertEqual(
             self.report().named("Extra drag area"),
-            [[f"{fitted} (fitted on flight A, flight-power.csv)"], [f"0.006000 m² {default}"]],
+            [[f"{fitted} (fitted on flight A, flight-power.csv)"], [f"0.006000 m² {DEFAULT}"]],
         )
         # Frozen again with the fitted area: the "original" prediction then holds flight A's own fit.
         self.bar._display(None)
@@ -181,6 +309,10 @@ class EngineeringReportTests(unittest.TestCase):
             self.report().named("Extra drag area"),
             [["0.000000 m² (assumed, none added to the whole-aircraft drag)"]],
         )
+        self.assertEqual(
+            self.report().named("Reference area"),
+            [["0.4 m² (entered by the user for the whole-aircraft drag)"]],
+        )
         area.setValue(0.002)
         self.assertIn("entered by the user", self.report().named("Extra drag area")[0][0])
         mass = vsp_geometry.MassProperties(
@@ -193,10 +325,20 @@ class EngineeringReportTests(unittest.TestCase):
         vsp_geometry_panel.apply_reference(self.panel, reference)
         self.assertEqual(
             self.report().named("Aircraft"),
-            [["4.13 kg (imported from wing mass.txt) at 0 m (assumed, Studio's default)"]],
+            [[f"4.13 kg (imported from wing mass.txt); altitude 0 m {DEFAULT}"]],
+        )
+        self.panel.endurance.clear_aircraft_polar.click()
+        wing, kept = "(imported from wing.vsp3)", f"span efficiency 0.85 {DEFAULT}"
+        self.assertEqual(
+            self.report().named("Reference area"), [[f"0.6 m² · chord 0.2 m {wing}; {kept}"]]
         )
         self.panel.inputs["mass_kg"].setValue(5)  # an edit after the import is the user's own
-        self.assertIn("5 kg (entered by the user)", self.report().named("Aircraft")[0][0])
+        self.panel.inputs["area_m2"].setValue(0.61)
+        self.assertIn(f"5 kg {ENTERED}", self.report().named("Aircraft")[0][0])
+        self.assertEqual(
+            self.report().named("Reference area"),
+            [[f"0.61 m² {ENTERED}; chord 0.2 m {wing}; {kept}"]],
+        )
 
     def test_a_measured_aircraft_keeps_the_basis_of_its_own_list(self):
         box = self.panel.flight_power.flight
@@ -208,19 +350,54 @@ class EngineeringReportTests(unittest.TestCase):
         self.assertEqual(
             doc.named("Aircraft")[1:],
             [
-                [f"6.93 kg (published) at 578 m {reference}"],
-                ["6.93 kg (published) at 578 m (assumed)"],
+                [f"6.93 kg (published); altitude 578 m {reference}"],
+                ["6.93 kg (published); altitude 578 m (assumed)"],
             ],
         )
+        unlisted = "(not in the list below)"
+        for shown in doc.inputs()[1:]:
+            self.assertEqual(
+                shown,
+                shown
+                | {
+                    "Drag model": f"{TUNNEL} (assumed)",
+                    "Reference area": "1.73545 m² · chord 0.305 m · span efficiency 0.92 (published)",
+                    "Propeller": "UIUC Aero-Naut CAM folding 11×10, 5,019 rpm · diameter 0.66 m (assumed)",
+                    "Motor": f"1 motor {DEFAULT}; 94 rpm/V (published); 0.3 A no load · 0.38 Ω (assumed)",
+                    "Controller": "Efficiency 95.00% (assumed)",
+                    "Battery": f"6 in series · 10 in parallel {unlisted}; {RW3}",
+                    "Battery bay": f"Conductance 0.5 W/K {DEFAULT}",
+                },
+            )
         self.assertEqual(doc.named("Extra drag area")[1:], 2 * [["0.011600 m² (published)"]])
         box.setCurrentIndex(box.findData("skywalker-x8"))
         doc = self.report()
-        self.assertEqual(doc.named("Aircraft")[2], [f"3.73 kg (published) at 120 m {reference}"])
+        self.assertEqual(
+            doc.named("Aircraft")[2], [f"3.73 kg (published); altitude 120 m {reference}"]
+        )
+        shown = doc.inputs()[2]
+        self.assertTrue(shown["Drag model"].endswith("m/s."))  # its own words name the wind tunnel
+        self.assertEqual(
+            shown,
+            shown
+            | {
+                "Reference area": "0.75 m² (published)",
+                "Propeller": "NTNU's fit of the Aero-Naut CAM folding 14×8 · diameter 0.3556 m (measured)",
+                "Motor": f"1 motor {DEFAULT}; 608 rpm/V (published); 1.6 A no load (assumed); 0.017 Ω (published)",
+                "Battery": f"4 in series · 10 in parallel {unlisted}; {RW3}",
+            },
+        )
         self.assertEqual(
             doc.named("Extra drag area")[2], ["0.000000 m² (none added to the whole-aircraft drag)"]
         )
+        # The table must know every name in the lists, or it would call a listed input unlisted.
+        known = {name for names in aero_report.LISTED.values() for name in names}
+        elsewhere = {"Drag", "Avionics power", "Altitude and battery voltage"}  # not in this table
         for example in measured_flights.flights():  # a new one must list its mass and drag area too
-            self.assertTrue(all(aero_report._basis(self.panel, example.case, example)), example.key)
+            self.assertLessEqual({item.name for item in example.inputs} - known, elsewhere)
+            basis = aero_report._basis(self.panel, example.case, example)
+            self.assertTrue(basis["mass_kg"] and basis["parasite_drag_area_m2"], example.key)
+            self.assertNotIn(unlisted[1:-1], (basis["mass_kg"], basis["parasite_drag_area_m2"]))
 
     def test_point_tables_name_the_predictions_and_the_flight_they_were_fitted_on(self):
         box = self.panel.flight_power.flight

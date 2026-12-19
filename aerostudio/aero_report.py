@@ -1,12 +1,34 @@
 """A standalone report of the current design and its separate frozen flight test."""
 
 from base64 import b64encode
+from dataclasses import fields
 from hashlib import sha256
 from html import escape
+from itertools import groupby
 from math import isfinite
 
 from . import __version__, aero_experiment, aero_lab, design_sweep, drive_limits, endurance
 from . import flight_power, flight_validation, measured_flights
+
+DEFAULT, ENTERED = "assumed, Studio's default", "entered by the user"
+# An input of a case or its wing, and what the lists of the measured flights call it. No list has the cells.
+LISTED = {
+    "mass_kg": ("Mass",),
+    "altitude_m": ("Altitude",),
+    "area_m2": ("Wing",),
+    "chord_m": ("Wing",),
+    "span_efficiency": ("Span efficiency",),
+    "section_polar": ("Wing section",),
+    "parasite_drag_area_m2": ("Parasite drag area",),
+    "propeller": ("Propeller",),
+    "propeller_diameter_m": ("Propeller",),
+    "motor_kv_rpm_per_v": ("Motor and gearbox", "Motor"),
+    "motor_no_load_current_a": ("Motor losses", "Motor no-load current"),
+    "motor_resistance_ohm": ("Motor losses", "Motor"),
+    "controller_efficiency": ("Controller efficiency",),
+    "series_cells": (),
+    "parallel_cells": (),
+}
 
 
 _HEAD = """<!doctype html>
@@ -71,38 +93,89 @@ def _bias(check):
 
 
 def _basis(panel, case, bundled=None):
-    """Where the mass, altitude and extra drag area come from: a measured flight's own list, or for the user's own
-    aircraft what the workspace shows. A fit counts when it gives the area as the input shows it."""
-    wing, area = case.wing, case.parasite_drag_area_m2
-    none_added = "none added to the whole-aircraft drag" if case.aircraft_polar and not area else ""
+    """Where each input of a case comes from, by its name in the case or its wing: Studio's default, a measured
+    flight's own list, or for the user's own aircraft what the workspace shows. It is empty where the text of the
+    input already says so."""
+    other = "not in the list below" if bundled else ENTERED
+    start, cell = endurance.EnduranceCase(), case.cell_profile
+    basis = {
+        item.name: DEFAULT if getattr(given, item.name) == getattr(first, item.name) else other
+        for given, first in ((case, start), (case.wing, start.wing))
+        for item in fields(first)
+    }
+    if cell is None:
+        basis["cell_profile"] = "measured, Studio's default"
+    elif hasattr(cell, "runs"):
+        basis["cell_profile"] = f"fitted on {len(cell.runs)} discharge recordings"
+    else:  # a battery measured in flight
+        basis["cell_profile"] = ""
+    none_added = (
+        "none added to the whole-aircraft drag"
+        if case.aircraft_polar and not case.parasite_drag_area_m2
+        else ""
+    )
     if bundled:
-        listed = {item.name: item.basis for item in bundled.inputs}
-        return (
-            listed["Mass"],
-            listed.get("Altitude", "reference, each point has its recorded altitude"),
-            listed.get("Parasite drag area", none_added),
-        )
-    default, entered = "assumed, Studio's default", "entered by the user"
-    reference = getattr(panel, "vsp_geometry", None)
-    mass = default if wing.mass_kg == panel.defaults.mass_kg else entered
-    if reference is not None and reference.apply_mass:
-        if round(reference.mass.mass_kg, panel.inputs["mass_kg"].decimals()) == wing.mass_kg:
-            mass = f"imported from {reference.mass.source_name}"
-    altitude = default if wing.altitude_m == panel.defaults.altitude_m else entered
-    if none_added:
-        return mass, altitude, f"assumed, {none_added}"
-    if area == endurance.PARASITE_DRAG_AREA_M2 and not case.aircraft_polar:
-        return mass, altitude, default
-    decimals = panel.endurance.inputs["parasite_drag_area_m2"].decimals()
-    record, card = panel.experiment.record, panel.flight_power
-    for flight, check in (
-        ("flight A", record.first if record and not record.aircraft else None),
-        ("the working flight", None if card.measured else card.result),
-    ):
-        fitted = check.fitted_drag_area_m2 if check else None
-        if fitted is not None and round(fitted, decimals) == area:
-            return mass, altitude, f"fitted on {flight}, {check.log.source_name}"
-    return mass, altitude, f"{entered} or from an earlier fit"
+        listed = {
+            "Altitude": "reference, each point has its recorded altitude",
+            "Parasite drag area": none_added or other,
+            **{item.name: item.basis for item in bundled.inputs},
+        }
+        for name, titles in LISTED.items():
+            basis[name] = next((listed[title] for title in titles if title in listed), other)
+    else:
+        basis |= _own_basis(panel, case)
+        if none_added:
+            basis["parasite_drag_area_m2"] = f"assumed, {none_added}"
+    if case.aircraft_polar or case.section_polar:
+        basis["section_polar"] = ""
+    return basis
+
+
+def _own_basis(panel, case):
+    """What the workspace shows about the inputs of the user's own aircraft, beyond Studio's defaults."""
+    propeller, fit, reference = case.propeller, case.motor_fit, getattr(panel, "vsp_geometry", None)
+    basis = {"section_polar": "Studio's default", "propeller": ""}  # as for the generic propeller
+    if isinstance(propeller, endurance.ApcPropeller):
+        basis["propeller"] = "measured curve, Studio's default"
+    elif isinstance(propeller, endurance.PropellerTable):
+        basis["propeller"] = f"imported from {propeller.name}"
+    if fit:
+        for name in ("motor_kv_rpm_per_v", "motor_no_load_current_a", "motor_resistance_ohm"):
+            basis[name] = f"combined thrust-stand fit from {fit.source_name}"
+    found = []  # (input, value, basis): the basis counts where the input shows this value
+    tested = getattr(propeller, "diameter_m", None) or getattr(propeller, "stand_diameter_m", None)
+    found.append(("propeller_diameter_m", tested, "of the tested propeller"))
+    if reference is not None:
+        source = f"imported from {reference.source_name}"
+        found += [("area_m2", reference.area_m2, source), ("chord_m", reference.chord_m, source)]
+        if mass := reference.mass if reference.apply_mass else None:
+            found.append(("mass_kg", mass.mass_kg, f"imported from {mass.source_name}"))
+    if case.aircraft_polar or case.parasite_drag_area_m2 != endurance.PARASITE_DRAG_AREA_M2:
+        basis["parasite_drag_area_m2"] = f"{ENTERED} or from an earlier fit"
+        record, card = panel.experiment.record, panel.flight_power
+        for flight, check in (  # flight A is last, because it counts before the working flight
+            ("the working flight", None if card.measured else card.result),
+            ("flight A", record.first if record and not record.aircraft else None),
+        ):
+            if check:
+                source = f"fitted on {flight}, {check.log.source_name}"
+                found.append(("parasite_drag_area_m2", check.fitted_drag_area_m2, source))
+    for name, value, source in found:
+        box = panel.inputs.get(name) or panel.endurance.inputs[name]
+        current = getattr(case.wing if name in panel.inputs else case, name)
+        if value is not None and round(value, box.decimals()) == current:
+            basis[name] = source
+    if case.aircraft_polar:
+        basis["area_m2"] = f"{ENTERED} for the whole-aircraft drag"
+    return basis
+
+
+def _stated(basis, **inputs):
+    """The inputs of a row with their bases. Neighbours with the same basis give it once, behind the last of them."""
+    return "; ".join(
+        " · ".join(inputs[name] for name in names) + (f" ({shared})" if shared else "")
+        for shared, names in groupby(inputs, key=basis.__getitem__)
+    )
 
 
 class _Report:
@@ -133,13 +206,11 @@ class _Report:
         prop = case.propeller or endurance.GENERIC_PROPELLER
         kv, idle, resistance = endurance.motor_constants(case)
         fit = case.motor_fit
-        motor = "See aircraft sources below" if bundled else "Assumed"
-        if fit:
-            motor = f"Combined thrust-stand fit from {fit.source_name}"
         profile = case.cell_profile
         plane = case.aircraft_polar
         polar = case.section_polar
-        mass_basis, altitude_basis, area_basis = _basis(self.panel, case, bundled)
+        basis = _basis(self.panel, case, bundled)
+        loaded = isinstance(prop, endurance.PropellerTable) and not bundled
         if plane:
             drag = plane.note(wing.mass_kg, wing.altitude_m)
         elif polar:
@@ -151,36 +222,71 @@ class _Report:
             [
                 (
                     "Aircraft",
-                    f"{wing.mass_kg:g} kg ({mass_basis}) at {wing.altitude_m:g} m ({altitude_basis})",
+                    _stated(
+                        basis,
+                        mass_kg=f"{wing.mass_kg:g} kg",
+                        altitude_m=f"altitude {wing.altitude_m:g} m",
+                    ),
                 ),
-                ("Drag model", drag),
+                ("Drag model", _stated(basis, section_polar=drag)),
                 (
                     "Reference area",
-                    f"{plane.area_m2:g} m²"
+                    _stated(basis, area_m2=f"{plane.area_m2:g} m²")
                     if plane
-                    else f"{wing.area_m2:g} m² · chord {wing.chord_m:g} m · span efficiency {wing.span_efficiency:g}",
+                    else _stated(
+                        basis,
+                        area_m2=f"{wing.area_m2:g} m²",
+                        chord_m=f"chord {wing.chord_m:g} m",
+                        span_efficiency=f"span efficiency {wing.span_efficiency:g}",
+                    ),
                 ),
-                ("Extra drag area", f"{case.parasite_drag_area_m2:.6f} m² ({area_basis})"),
+                (
+                    "Extra drag area",
+                    _stated(basis, parasite_drag_area_m2=f"{case.parasite_drag_area_m2:.6f} m²"),
+                ),
                 (
                     "Propeller",
-                    f"{prop.name} · {prop.basis} · diameter {case.propeller_diameter_m:g} m",
+                    _stated(
+                        basis,
+                        propeller="Measured curve" if loaded else prop.name,
+                        propeller_diameter_m=f"diameter {case.propeller_diameter_m:g} m",
+                    ),
                 ),
                 (
                     "Motor",
-                    f"{case.motors} × {kv:.6g} rpm/V · {idle:.5g} A no load · {resistance:.5g} Ω · {motor}",
+                    _stated(
+                        basis,
+                        motors=f"{case.motors} motor{'s' if case.motors > 1 else ''}",
+                        motor_kv_rpm_per_v=f"{kv:.6g} rpm/V",
+                        motor_no_load_current_a=f"{idle:.5g} A no load",
+                        motor_resistance_ohm=f"{resistance:.5g} Ω",
+                    ),
                 ),
                 (
                     "Controller",
-                    f"Assumed efficiency {case.controller_efficiency:.2%}"
-                    if not fit
-                    else "Losses included in the combined motor fit",
+                    "Losses included in the combined motor fit"
+                    if fit
+                    else _stated(
+                        basis,
+                        controller_efficiency=f"Efficiency {case.controller_efficiency:.2%}",
+                    ),
                 ),
                 (
                     "Battery",
-                    f"{case.series_cells} in series × {case.parallel_cells} in parallel · "
-                    + (profile.label if profile else "NASA RW3 reference cell"),
+                    _stated(
+                        basis,
+                        series_cells=f"{case.series_cells} in series",
+                        parallel_cells=f"{case.parallel_cells} in parallel",
+                        cell_profile=profile.label if profile else "NASA RW3 reference cell",
+                    ),
                 ),
-                ("Battery bay", f"Assumed conductance {case.bay_conductance_w_per_k:g} W/K"),
+                (
+                    "Battery bay",
+                    _stated(
+                        basis,
+                        bay_conductance_w_per_k=f"Conductance {case.bay_conductance_w_per_k:g} W/K",
+                    ),
+                ),
             ],
             facts=True,
         )
