@@ -38,7 +38,7 @@ Done since this page was first written: the wing study's speed margin (ENG-AERO-
 
 The shared branch includes the survey scenario version check (FS-6) and the desktop shell work through commit `f3f339f`. Exercise them by saving and reopening a Survey flight scenario and pressing F1 in each workspace. The Help menu includes the third-party notices.
 
-[Phase 8](roadmap.md#phase-8--commercial-validation) starts with aircraft validation on the home screen and five offline university labs. The remaining work covers instructor tools, grading Aerodynamics experiments, matched aircraft evidence, comparative benchmarks, supervised trials, institutional deployment and three paid pilots. Coordinate through the [board](knowledge-base/BOARD.md).
+[Phase 8](roadmap.md#phase-8--commercial-validation) now supports a two-flight exercise from **Experiments**, five offline labs and grading in **Instructor**. Run the [supervised trials](supervised-trials.md) with the [blank form](../examples/trial-observations.csv) and compare marking time with the class’s current workflow. Matched aircraft evidence, the remaining benchmarks, institutional sign-off and three paid pilots are still open. Coordinate through the [board](knowledge-base/BOARD.md).
 
 ### Remaining work by phase
 

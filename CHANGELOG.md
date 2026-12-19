@@ -6,6 +6,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Added
 
+- **[Supervised trial protocol](docs/supervised-trials.md) (8.7).** A student prompt, a lecturer task and a blank CSV form separate unassisted completion, errors and time spent marking. Human results remain open.
 - **[Start a two-flight test](docs/first-experiments.md#test-an-aircraft-prediction) and [five offline labs](docs/university-labs.md) (8.1 and 8.2).** Experiments opens the next step of an existing test or starts a recorded AtlantikSolar comparison. Plan a test, inspect a design or export an engineering report. Worksheets open alongside the workspace. Separate [teaching notes](docs/teaching-notes.md) include worked results, tolerances and marking guidance.
 - **[Grade Aerodynamics experiments](docs/grader.md#7-aerodynamics-experiments) (8.4).** The Instructor workspace and command line accept `.aero` files, recompute support and scores, flag a reused flight, and identify missing stages separately from unreadable files. A class can submit experiments without per-student aircraft parameters.
 - **[Reproducible benchmarks](docs/benchmarks.md) (8.6).** Compare the Cyclone drive and Skywalker X8 voltage checks with LibreOffice Calc and GNU Octave. The recorded predictions reproduce the supported rows and their errors. Including the 17 rejected Cyclone seconds by extrapolation raises RMSE from 1.85 to 11.38 W.
