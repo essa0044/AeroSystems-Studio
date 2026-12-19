@@ -1,6 +1,6 @@
 # Grader and lab bundles
 
-Give each student their own aircraft parameters, collect their study bundles, prediction records and reconciliation bundles, and re-run every submission headlessly. The grader writes a report with one row per check and a summary with one row per student. The **Instructor** workspace does all of this in Studio, without editing JSON ([below](#in-studio-the-instructor-workspace)). The grader also runs from the command line and needs no window:
+Collect study bundles, prediction records, reconciliation bundles and [Aerodynamics experiments](#7-aerodynamics-experiments). The grader checks them offline. The grader writes a report with one row per check and a summary with one row per student. The **Instructor** workspace does all of this in Studio, without editing JSON ([below](#in-studio-the-instructor-workspace)). The grader also runs from the command line and needs no window:
 
 ```
 python -m aerostudio.grader assign SPEC ROSTER.csv OUT_DIR
@@ -51,8 +51,8 @@ The example file lists more tolerances than this excerpt.
 | `title` | 1–160 characters. |
 | `aircraft` | The base aircraft project, as a path relative to the assignment file. |
 | `seed` | A whole number or a text. Keep it private if students should not work out each other's values. |
-| `parameters` | 1–20 entries. `path` is `scenario.ambient_c` (°C), `scenario.fault_min` (min), `scenario.duration_min` (min), or `components.<id>.<field>` for a component's rating, where the field is `mass_kg` (kg), `power_w` (W), `generation_w` (W), `capacity_wh` (Wh) or `station_m` (m). `unit` must be the path's unit. `low` and `high` must both be values the aircraft accepts, and `step` must be greater than 0. |
-| `deliverables` | One or more of `"study"`, `"prediction"` and `"reconciliation"`. A study is the `.zip` from **Trade studies → Export study…**; a prediction is the `.json` record from **Uncertainty → Record prediction…**; a reconciliation bundle is the `.zip` that holds `reconciliation.json` and the prediction records it reconciles ([section 6](#6-reconciliation-bundles)). |
+| `parameters` | 1–20 entries. Use an empty list only when the sole deliverable is `"aero"`. `path` is `scenario.ambient_c` (°C), `scenario.fault_min` (min), `scenario.duration_min` (min), or `components.<id>.<field>` for a component's rating, where the field is `mass_kg` (kg), `power_w` (W), `generation_w` (W), `capacity_wh` (Wh) or `station_m` (m). `unit` must be the path's unit. `low` and `high` must both be values the aircraft accepts, and `step` must be greater than 0. |
+| `deliverables` | Choose from `"study"`, `"prediction"`, `"reconciliation"` and `"aero"` ([section 7](#7-aerodynamics-experiments)). A study is the `.zip` from **Trade studies → Export study…**; a prediction is the `.json` record from **Uncertainty → Record prediction…**; a reconciliation bundle is the `.zip` that holds `reconciliation.json` and the prediction records it reconciles ([section 6](#6-reconciliation-bundles)). |
 | `tolerances` | The absolute tolerance for a checked quantity, with its unit: a parameter path, or a reported quantity such as `peak_temp_c` (°C), `temp_c` (°C), `soc_pct` (%), `final_soc_pct` (%), `energy_unserved_wh` (Wh), `time_to_empty_min` (min), `start_min` (min) or `demand_w` (W). A quantity without a tolerance must match to floating-point rounding, a relative difference of 10⁻⁹. Measured, predicted and residual columns of a bench comparison use the tolerance of their channel, such as `temp_c`. |
 
 The grader refuses a file it cannot use, and names the field, for example `Parameter 2 (scenario.fault_min): 'high' is outside what the aircraft accepts. Fault time (min) must be a number from 0 to 1440.` or `tolerances.peak_temp_c.unit must be '°C'.` A deliverable it does not know is named too: `The field 'deliverables' lists 'Reconciliation', which is not "study", "prediction" or "reconciliation".`
@@ -90,7 +90,7 @@ Send each student their aircraft file. In the example, Ada opens `ada.json` and 
 1. In **Trade studies**, she sets **Ambient cases (°C)** to 37, **Fault** to Generator outage and **Onsets (min)** to 20, selects **Run study**, then **Export study…**, and saves `ada-study.zip`.
 2. In **Uncertainty**, she sets **Seed** to 7, **Samples** to 64 and **Spread** to 1, selects **Run ensemble**, then **Record prediction…**, and saves `ada-prediction.json`. [Prediction records](prediction-records.md)
 
-Put every file in one folder. A file belongs to the student whose ID starts its name, and the longest such ID wins, so `ada-study.zip` and `ada_v2.zip` are Ada's. A `.json` file is graded as a prediction record. A `.zip` file is graded by its content: as a reconciliation bundle when it holds `reconciliation.json`, and otherwise as a study bundle. A `.zip` file that cannot be read is graded as the assignment's only kind of bundle, if it asks for one, so that its row gives the reason. A deliverable is missing when none of the student's files is graded as it: a study bundle does not stand in for a reconciliation bundle. Files whose names start with `.` are skipped.
+Put every file in one folder. A file belongs to the student whose ID starts its name, and the longest such ID wins, so `ada-study.zip` and `ada_v2.zip` are Ada's. An `.aero` file is graded as an Aerodynamics experiment. A `.json` file is graded as a prediction record. A `.zip` file is graded by its content: as a reconciliation bundle when it holds `reconciliation.json`, and otherwise as a study bundle. A `.zip` file that cannot be read is graded as the assignment's only kind of bundle, if it asks for one, so that its row gives the reason. A deliverable is missing when none of the student's files is graded as it: a study bundle does not stand in for a reconciliation bundle. Files whose names start with `.` are skipped.
 
 ## 4. Grade
 
@@ -215,6 +215,27 @@ cy,,reconciliation bundle,cy*.zip,no file,,,missing
 ```
 
 A classmate's bundle passes its headless check but fails the `parameter` rows of every condition. A bundle with a record whose ensemble does not reproduce it fails that condition's `re-run` row and the headless check. The row says what moved. For a record whose median peak bay temperature was raised by 0.01 °C before it was hashed, the row reads `not reproduced: largest difference 0.01 °C in the peak bay temperature median. Studio, Python, NumPy and OS match the recording.` When any of these differs from the recording, the last sentence names what changed instead, such as the NumPy version.
+
+## 7. Aerodynamics experiments
+
+Open [assignment-aero.json](../examples/assignment-aero.json) in **Instructor** or choose **Aerodynamics experiment (.aero)** under **Deliverables**. Use **Save as…** for your copy. The example asks for `["aero"]` and uses empty `parameters` and `tolerances`. Keep the base aircraft and seed in the assignment. After **Import roster…**, you can go straight to **Grade submissions…**. Each experiment carries its own inputs. Assigning aircraft is optional here and would give every student the same base aircraft.
+
+Ask students to freeze their prediction in **Aerodynamics**, calibrate on flight A, test on a different flight B and choose **Save experiment…**. Collect files such as `ada.aero` alongside a separate explanation of the result. Save after testing so that the file includes both flights. Keep reports outside the submissions folder.
+
+The summary counts checks. Select a student to inspect each row.
+
+| Check | What the instructor can verify |
+| --- | --- |
+| experiment file | Studio can read the file and verify its checksum. A checksum mismatch is reported even when further checks are possible. |
+| frozen prediction | The ID agrees with the frozen aircraft, settings and prediction. |
+| calibration | The experiment supplies flight A for calibration. |
+| independent flight | B is present and Studio can distinguish it from A. Renaming a file does not create an independent flight. |
+| support | The saved selection of scored and rejected points agrees with the recomputed selection. |
+| scores | Studio recomputes the level-power curve and results, including the errors before and after calibration. It compares numbers with the replay tolerance of 10⁻⁹ absolute or relative. |
+
+A `pass` means the check agrees. A `missing` row identifies an absent submission or stage, such as a frozen prediction with no second flight. A `mismatch` reports a difference or refusal, such as a changed score or a repeated flight. An `error` means the check could not run, for example because the file was damaged or the flight-check version differs. A file that cannot be read can have only the file row. Review the reason before assigning marks.
+
+There are no per-student values in an experiment. If the assignment also asks for a study, prediction or reconciliation, include parameters for those deliverables. Their tolerances do not change the experiment checks. Students can recompute a checksum. The grader cannot establish when a prediction was made, who made it, or whether the choice of measurements and interpretation are sound. Review those claims separately.
 
 ## What the grader does not check
 

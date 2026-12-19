@@ -102,6 +102,10 @@ def _plural(count, word):
     return f"{count} {word}{'' if count == 1 else 's'}"
 
 
+def _with_article(words):
+    return f"{'an' if words[:1].lower() in tuple('aeiou') else 'a'} {words}"
+
+
 class _Row(QWidget):
     """A line of the form: a choice, one or more typed numbers and a unit, with a button that removes the line."""
 
@@ -303,21 +307,27 @@ class InstructorPanel(QWidget):
         col.addWidget(
             _note(
                 "Each student's value is drawn from low, low + step, … up to high, from the seed and their "
-                "student_id. Low and high must be values the aircraft accepts."
+                "student_id. Low and high must be values the aircraft accepts. An assignment that asks only for "
+                "Aerodynamics experiments needs no parameters."
             )
         )
 
         col.addWidget(label("Deliverables", "eyebrow"))
-        boxes = QHBoxLayout()
+        boxes = QGridLayout()
         col.addLayout(boxes)
         self.deliverable_boxes = {}
-        for kind, (name, suffix) in grader.DELIVERABLES.items():
+        for index, (kind, (name, suffix)) in enumerate(grader.DELIVERABLES.items()):
             box = QCheckBox(f"{name.capitalize()} ({suffix})")
             box.setAccessibleName(f"Deliverable: {name}")
             box.toggled.connect(self._changed)
-            boxes.addWidget(box)
+            boxes.addWidget(box, *divmod(index, 2))
             self.deliverable_boxes[kind] = box
-        boxes.addStretch()
+        self.experiment_note = _note(
+            "Ask for student_id.aero with a frozen prediction, a calibration flight and a different test flight. "
+            "Studio recomputes support and scores. The experiment uses its own inputs and replay tolerance. "
+            "Assigned parameters and tolerances apply only to other deliverables."
+        )
+        col.addWidget(self.experiment_note)
 
         col.addWidget(label("Tolerances", "eyebrow"))
         col.addLayout(self._headings("Quantity", ("Absolute",)))
@@ -382,7 +392,8 @@ class InstructorPanel(QWidget):
             _note(
                 "Expected comes from the assignment or the re-run, found from the submission. pass: within the "
                 "tolerance; mismatch: outside it, or a check that finds a difference; missing: no file for a "
-                "deliverable; error: a file that could not be checked, with the reason."
+                "deliverable, or a stage that an experiment lacks; error: a file that could not be checked, or a "
+                "check that could not be made, with the reason."
             )
         )
         self.summary_table.selectionModel().currentChanged.connect(self._show_checks)
@@ -489,6 +500,7 @@ class InstructorPanel(QWidget):
             return
         for row in self.parameter_rows:
             row.unit.setText(grader.parameter_unit(row.chosen))
+        self.experiment_note.setVisible(self.deliverable_boxes["aero"].isChecked())
         self._offer_quantities()
         for row in self.tolerance_rows:
             units = {other.chosen: other.unit.text() for other in self.parameter_rows}
@@ -509,10 +521,11 @@ class InstructorPanel(QWidget):
             self.assignment_note.setText(f"Studio cannot save this assignment yet. {problem}")
         else:
             count = len(assignment.parameters)
-            self.assignment_note.setText(
-                f"Ready: {_plural(count, 'parameter')} for each student, and "
-                f"{_listed(f'a {grader.DELIVERABLES[kind][0]}' for kind in assignment.deliverables)} to hand in."
+            values = f"{_plural(count, 'parameter')} for each student" if count else "no parameters"
+            handed = _listed(
+                _with_article(grader.DELIVERABLES[kind][0]) for kind in assignment.deliverables
             )
+            self.assignment_note.setText(f"Ready: {values}, and {handed} to hand in.")
         self._refresh()
 
     def _quantities(self) -> dict:
@@ -1043,7 +1056,12 @@ class InstructorPanel(QWidget):
         )
         self.assign_button.setEnabled(not missing)
         self.assign_button.setToolTip(
-            missing or "Write each student's aircraft and assignment.csv into a folder."
+            missing
+            or (
+                "Optional. Each student would get the same base aircraft."
+                if not self._assignment.parameters
+                else "Write each student's aircraft and assignment.csv into a folder."
+            )
         )
         self.grade_button.setEnabled(not missing)
         self.grade_button.setToolTip(
@@ -1066,8 +1084,12 @@ class InstructorPanel(QWidget):
             folder, header, rows = self._assigned
             _refill(self.students_table, header, rows)
             self.roster_note.setText(
-                f"Wrote {len(rows)} student aircraft and assignment.csv to {folder}. Send each student their own "
-                "file."
+                f"Wrote {len(rows)} student aircraft and assignment.csv to {folder}. "
+                + (
+                    "Send each student their own file."
+                    if len(header) > 1
+                    else "All aircraft are identical."
+                )
             )
             return
         assignment = self._assignment
@@ -1086,6 +1108,8 @@ class InstructorPanel(QWidget):
                 + (
                     " The values are each student's, from the seed and their student_id."
                     if parameters
+                    else " Skip assignment of aircraft and grade the .aero files directly."
+                    if assignment
                     else ""
                 )
             )

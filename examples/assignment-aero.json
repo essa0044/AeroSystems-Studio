@@ -1,0 +1,9 @@
+{
+  "format": "aerostudio.assignment.v1",
+  "title": "Calibrate a prediction on one flight and test it on another",
+  "aircraft": "survey-generator-outage.json",
+  "seed": "aero-2026",
+  "parameters": [],
+  "deliverables": ["aero"],
+  "tolerances": {}
+}

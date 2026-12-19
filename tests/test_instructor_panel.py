@@ -38,6 +38,7 @@ from tests.test_grader import (
     warmer_first_case,
     write_roster,
 )
+from tests import test_grader_aero as aero
 from tests.test_reconciliation_panel import Warnings, wait_until
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -137,6 +138,49 @@ class PanelTestCase(unittest.TestCase):
         folder = self.directory / "aircraft"
         folder.mkdir(exist_ok=True)
         return Path(shutil.copy(AIRCRAFT, folder))
+
+
+class ExperimentTests(PanelTestCase):
+    def test_grade_without_assigning_aircraft_and_export_the_same_checks_as_the_cli(self):
+        roster = self.directory / "class.csv"
+        write_roster(roster, "s1", "s2", "s3")
+        submissions = self.directory / "submissions"
+        submissions.mkdir()
+        aero.save(submissions / "s1.aero", aero.bundled())
+        aero.save(submissions / "s2.aero", aero.bundled(test=False))
+        panel = self.opened(aero.SPEC, roster)
+        self.assertTrue(panel.experiment_note.isVisible())
+        self.assertIn("an Aerodynamics experiment", panel.assignment_note.text())
+        self.assertIn("grade the .aero files directly", panel.roster_note.text())
+        self.assertEqual(panel.students_table.model().headers, ["student_id"])
+        self.graded(panel, submissions)
+        panel.summary_table.selectRow(0)
+        rows = panel.checks_table.model().rows
+        self.assertEqual([row[1] for row in rows], aero.CHECKS)
+        self.assertEqual({row[-1] for row in rows}, {"pass"})
+        target = self.directory / "results.csv"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+            panel.export_button.click()
+        command_line("grade", aero.SPEC, roster, submissions, self.directory / "cli.csv")
+        for suffix in (".csv", "-summary.csv"):
+            self.assertEqual(
+                (self.directory / ("results" + suffix)).read_bytes(),
+                (self.directory / ("cli" + suffix)).read_bytes(),
+            )
+
+    def test_other_deliverables_still_need_parameters(self):
+        panel = self.panel()
+        self.assertTrue(panel.open_assignment(aero.SPEC))
+        self.assertTrue(panel.save_button.isEnabled())
+        panel.deliverable_boxes["study"].click()
+        self.assertFalse(panel.save_button.isEnabled())
+        row = panel.add_parameter("scenario.ambient_c", "15", "25", "5")
+        self.assertTrue(panel.save_button.isEnabled(), panel.assignment_note.text())
+        self.assertTrue(panel.experiment_note.isVisible())
+        panel.deliverable_boxes["aero"].click()
+        self.assertTrue(panel.experiment_note.isHidden())
+        panel.remove_parameter(row)
+        self.assertFalse(panel.save_button.isEnabled())
 
 
 class CommandLineTests(PanelTestCase):
@@ -259,6 +303,7 @@ class FormTests(PanelTestCase):
         self.assertLessEqual(
             {
                 "Assignment title",
+                "Deliverable: Aerodynamics experiment",
                 "Seed",
                 "Parameter 1 path",
                 "Parameter 1 low",
@@ -274,7 +319,12 @@ class FormTests(PanelTestCase):
         )
         self.assertEqual(
             [box.text() for box in panel.deliverable_boxes.values()],
-            ["Study bundle (.zip)", "Prediction record (.json)", "Reconciliation bundle (.zip)"],
+            [
+                "Study bundle (.zip)",
+                "Prediction record (.json)",
+                "Reconciliation bundle (.zip)",
+                "Aerodynamics experiment (.aero)",
+            ],
         )
         self.assertEqual(
             [
