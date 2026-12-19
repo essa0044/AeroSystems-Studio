@@ -30,10 +30,17 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 ## Up next (unclaimed)
 
-These are the review findings and gaps that do not overlap the active claims, in priority order. The team's own ordered list stays in [next steps](../next-steps.md#next-tasks-in-order). File anchors are in the [index](INDEX.md) and the cards.
+[Phase 8](../roadmap.md#phase-8--commercial-validation) lists the evidence for each commercial milestone. Check dependencies before claiming a row. The team's own ordered list stays in [next steps](../next-steps.md#next-tasks-in-order). File anchors are in the [index](INDEX.md) and the cards.
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
+| 8.3 · Instructor workspace | grader, new instructor panel and tests | Assignment and roster through to review | Preserve the CLI and reuse its validation. |
+| 8.4 · Grade Aerodynamics experiments | grader, experiment replay and tests | Add `.aero` submissions and marks | Coordinate with 8.3 and the active Phase 7 review. |
+| 8.5 · Characterise one aircraft | registry, source intake and flight guide | Complete matched-aircraft measurements | Extend the 7.7 dataset claim once the missing inputs arrive. |
+| 8.6 · Independent benchmarks | comparative protocol, fixtures and results | Spreadsheet, MATLAB and an established calculator | Use common supported conditions. A preliminary teaching example covers only interpolation. |
+| 8.7 · Supervised trials | trial protocol and anonymised observations | Students and lecturers, including time to grade | Needs participants. Keep 1.7 and 7.7 evidence distinct. |
+| 8.8 · Institutional distribution | deployment, signing, licensing and release evidence | Managed offline installation | Needs owner decisions, signed terms and signing credentials. |
+| 8.9 · Three paid pilots | private pilot records and agreed summaries | Course use and renewal evidence | Owner handles outreach and commercial agreements. No personal data in git. |
 | 7.7 · Whole-aircraft validation | [Flight power](../flight-power.md) and [measurement checks](../measurement-checks.md) | Needs a level speed sweep with simultaneous whole-pack V/I, rpm and the flown propeller's measured curve. | The three Southampton files are in hand. Their combined current doubles channel 2. Delft has one ESC, ETH has no usable ESC rpm and the May 2023 X8 manoeuvres cover one nominal speed. |
 | 7.7 · First use | [Trial record](../first-use-trial.md) | One timed session on clean Windows x64 | Needs a first-time participant. Automated smoke tests are separate. |
 
