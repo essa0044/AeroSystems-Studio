@@ -1,0 +1,263 @@
+{
+  "format": "aerostudio.benchmarks.v1",
+  "recorded": "2026-12-19",
+  "studio": {
+    "version": "0.4.0",
+    "commit": "a37a30e283b9ab5b9602896f9baa2bc11590e633"
+  },
+  "machine": {
+    "system": "Linux",
+    "architecture": "x86_64",
+    "processors": 4,
+    "python": "3.12.3"
+  },
+  "repeats": 3,
+  "unavailable": [
+    {
+      "comparison": "MATLAB",
+      "reason": "No MATLAB licence is available here. GNU Octave 8.4.0 ran the same MATLAB-language scripts instead, so MATLAB's own interp1, textscan and mean were not run.",
+      "needed": "A MATLAB licence. Call each script in benchmarks/ with the paths that run gives Octave, then compare its points file with Studio as run does."
+    },
+    {
+      "comparison": "eCalc",
+      "reason": "eCalc is closed and web-only, and its host cannot be reached from this environment, so it was not tried.",
+      "needed": "An eCalc account on a computer that can reach it, the Cyclone's motor, propeller and controller in its database, and a record of every input typed and every output read, on the seconds that Studio supports."
+    },
+    {
+      "comparison": "Task time",
+      "reason": "It needs the supervised trials of roadmap 8.7. Machine time, reported separately, is not task time.",
+      "needed": "Time each participant from receiving a case's registered CSV and task sheet to a written supported count, bias and RMSE: in Studio, in a spreadsheet built from the CSV, and in a MATLAB-language script written or adapted for it, without installation. Record each participant's experience, interventions and errors."
+    }
+  ],
+  "cases": {
+    "cyclone-drive": {
+      "title": "Cyclone right drive: the tunnel map against the test.mat flight seconds",
+      "inputs": [
+        {
+          "dataset": "cyclone-drive",
+          "path": "aerostudio/data/measured_flights/cyclone_tunnel.csv",
+          "sha256": "edd6b1e3df6c825c5beabacb7aacd44b423b3cb71cdbdcb52eb6a6e8c90382d5"
+        },
+        {
+          "dataset": "cyclone-drive",
+          "path": "aerostudio/data/measured_flights/cyclone_flight.csv",
+          "sha256": "8c09dc73e710fbcb44f52365177d9381cb0b471d22a510d862687a1db7ea67d3"
+        }
+      ],
+      "attribution": {
+        "citation": "E. Ntouros, P. Kelley and E. Smeur (2025), Airspeed estimation for UAVs using only propeller feedback. TU Delft. Studio averaged wt.mat, test.mat and training.mat, corrected the probe offset and interpolated input power.",
+        "links": [
+          "https://doi.org/10.4121/8bcecbac-5478-4595-b629-4378feac6dcb",
+          "https://github.com/tudelft/propeller_airspeed_sensor/tree/6db5cc19327f0d6c31a4e51783a442704007dbc3/data/input",
+          "https://doi.org/10.1016/j.ast.2025.110999"
+        ],
+        "terms": "CC BY 4.0, adapted measurements with attribution",
+        "licence": "https://creativecommons.org/licenses/by/4.0/",
+        "notice": "docs/third-party-notices.md#cyclone-drive"
+      },
+      "studio": {
+        "command": "python -m aerostudio.cyclone",
+        "timed": "python -m tools.benchmarks studio --case cyclone-drive",
+        "machine_seconds": 0.17,
+        "machine_seconds_each": [
+          0.167,
+          0.198,
+          0.169
+        ]
+      },
+      "workbook": {
+        "path": "benchmarks/cyclone-drive.fods",
+        "sha256": "78b66392546685f632ca6ffe6c6a3fa3e44ff43501178b06a5d8ccebc807a534",
+        "bytes": 207928,
+        "formula_cells": 806,
+        "stored_results": 0
+      },
+      "script": {
+        "path": "benchmarks/cyclone_drive.m",
+        "sha256": "10c50f34f710070f237e3c951730a0b9204733fdbb7d8e5d773deeadb324796c"
+      },
+      "runs": {
+        "libreoffice": {
+          "tool": "LibreOffice Calc",
+          "version": "24.2.7.2",
+          "version_output": "LibreOffice 24.2.7.2 420(Build:2)",
+          "command": "soffice -env:UserInstallation=<new folder> --headless --norestore --convert-to 'csv:Text - txt - csv (StarCalc):44,34,76,1,,1033,false,true,false,false,false,-1' --outdir <folder> cyclone-drive.fods",
+          "machine_seconds": 0.26,
+          "machine_seconds_each": [
+            0.284,
+            0.264,
+            0.26
+          ],
+          "doubled_measurements_largest_relative_deviation": 3.9e-15,
+          "summary": {
+            "seconds": "87",
+            "supported": "70",
+            "rejected_airspeed": "17",
+            "rejected_rpm": "0",
+            "mean_measured_w": "54.6495843571429",
+            "bias_w": "-0.185446578273433",
+            "rmse_w": "1.84598809075444",
+            "build": "420(Build:2)"
+          },
+          "points": "benchmarks/results/cyclone-drive-libreoffice.csv",
+          "largest_difference_from_studio": 5.684341886080802e-14,
+          "points_supported_differently": []
+        },
+        "octave": {
+          "tool": "GNU Octave",
+          "version": "8.4.0",
+          "version_output": "GNU Octave, version 8.4.0",
+          "command": "octave-cli --norc --no-history --quiet --no-window-system --eval \"cyclone_drive('<input>', ..., '<points.csv>', '<summary.csv>')\"",
+          "machine_seconds": 0.36,
+          "machine_seconds_each": [
+            0.358,
+            0.368,
+            0.353
+          ],
+          "textscan": {
+            "numbers": 400,
+            "not_nearest_double": 136,
+            "largest_ulps": 2
+          },
+          "summary": {
+            "interpreter": "GNU Octave 8.4.0",
+            "seconds": "87",
+            "supported": "70",
+            "rejected_airspeed": "17",
+            "rejected_rpm": "0",
+            "mean_measured_w": "54.649584357142878",
+            "bias_w": "-0.18544657827343386",
+            "rmse_w": "1.845988090754433"
+          },
+          "points": "benchmarks/results/cyclone-drive-octave.csv",
+          "largest_difference_from_studio": 1.2789769243681803e-13,
+          "points_supported_differently": []
+        }
+      }
+    },
+    "x8-voltage": {
+      "title": "Skywalker X8 voltage: a resistance fitted on 13 manoeuvres, scored on 4 withheld clips",
+      "inputs": [
+        {
+          "dataset": "x8-2023-voltage",
+          "path": "aerostudio/data/measured_flights/x8-2023-voltage.csv",
+          "sha256": "404bc4473dd2787f3e16695d1ba8ae7a4a51ed9b5c22093edc5df73d533584d1"
+        }
+      ],
+      "attribution": {
+        "citation": "B. L\u00f8w-Hansen and R. Hann, System identification campaign - Skywalker X8 UAV, DataverseNO, 2024. Electrical channels only.",
+        "links": [
+          "https://doi.org/10.18710/U4TLYV"
+        ],
+        "terms": "CC0 1.0, selected columns",
+        "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "notice": "docs/third-party-notices.md#measurement-checks"
+      },
+      "studio": {
+        "command": "python -m aerostudio.measurement_checks",
+        "timed": "python -m tools.benchmarks studio --case x8-voltage",
+        "machine_seconds": 0.19,
+        "machine_seconds_each": [
+          0.186,
+          0.189,
+          0.172
+        ]
+      },
+      "workbook": {
+        "path": null,
+        "sha256": "758ebef74e97c5e3e7c3638d920d14b236f5217174562afabe590c133ced8b8a",
+        "bytes": 7705807,
+        "formula_cells": 41156,
+        "stored_results": 0
+      },
+      "script": {
+        "path": "benchmarks/x8_voltage.m",
+        "sha256": "688f3b8acb72058c370d19ba39d538c8fe31a0935c8b5a20228a9b567d59ebcc"
+      },
+      "runs": {
+        "libreoffice": {
+          "tool": "LibreOffice Calc",
+          "version": "24.2.7.2",
+          "version_output": "LibreOffice 24.2.7.2 420(Build:2)",
+          "command": "soffice -env:UserInstallation=<new folder> --headless --norestore --convert-to 'csv:Text - txt - csv (StarCalc):44,34,76,1,,1033,false,true,false,false,false,-1' --outdir <folder> x8-voltage.fods",
+          "machine_seconds": 0.71,
+          "machine_seconds_each": [
+            0.706,
+            0.7,
+            0.733
+          ],
+          "doubled_measurements_largest_relative_deviation": 3.3e-15,
+          "summary": {
+            "resistance_ohm": "0.031453003340643",
+            "training_clips": "13",
+            "validation_clips": "4",
+            "scored": "1469",
+            "bias_v": "0.00425589171829051",
+            "rmse_v": "0.0311752060907232",
+            "rmse_v:lateral_121_4": "0.0336784451390397",
+            "constant_rmse_v:lateral_121_4": "0.0813497361302309",
+            "rmse_v:lateral_doublet_4": "0.0264978500834233",
+            "constant_rmse_v:lateral_doublet_4": "0.0802651048253624",
+            "rmse_v:longitudinal_3211_5": "0.0282227758242968",
+            "constant_rmse_v:longitudinal_3211_5": "0.110725844300036",
+            "rmse_v:longitudinal_doublet_4": "0.03475500380859",
+            "constant_rmse_v:longitudinal_doublet_4": "0.139184317674634",
+            "build": "420(Build:2)"
+          },
+          "points": "benchmarks/results/x8-voltage-libreoffice.csv",
+          "largest_difference_from_studio": 5.1514348342607263e-14,
+          "points_supported_differently": []
+        },
+        "octave": {
+          "tool": "GNU Octave",
+          "version": "8.4.0",
+          "version_output": "GNU Octave, version 8.4.0",
+          "command": "octave-cli --norc --no-history --quiet --no-window-system --eval \"x8_voltage('<input>', ..., '<points.csv>', '<summary.csv>')\"",
+          "machine_seconds": 0.09,
+          "machine_seconds_each": [
+            0.1,
+            0.093,
+            0.094
+          ],
+          "textscan": {
+            "numbers": 20481,
+            "not_nearest_double": 9555,
+            "largest_ulps": 3
+          },
+          "summary": {
+            "interpreter": "GNU Octave 8.4.0",
+            "resistance_ohm": "0.031453003340642792",
+            "training_clips": "13",
+            "validation_clips": "4",
+            "scored": "1469",
+            "bias_v": "0.0042558917182904943",
+            "rmse_v": "0.031175206090723499",
+            "rmse_v:lateral_121_4": "0.033678445139038754",
+            "constant_rmse_v:lateral_121_4": "0.081349736130229194",
+            "rmse_v:lateral_doublet_4": "0.02649785008342417",
+            "constant_rmse_v:lateral_doublet_4": "0.080265104825363684",
+            "rmse_v:longitudinal_3211_5": "0.028222775824297497",
+            "constant_rmse_v:longitudinal_3211_5": "0.11072584430003118",
+            "rmse_v:longitudinal_doublet_4": "0.034755003808590805",
+            "constant_rmse_v:longitudinal_doublet_4": "0.13918431767463454"
+          },
+          "points": "benchmarks/results/x8-voltage-octave.csv",
+          "largest_difference_from_studio": 1.0658141036401503e-14,
+          "points_supported_differently": []
+        }
+      }
+    }
+  },
+  "libreoffice_stored_results": {
+    "number": {
+      "stored": "99",
+      "calculated": "3",
+      "read": "3"
+    },
+    "text": {
+      "stored": "stale",
+      "calculated": "new",
+      "read": "stale"
+    }
+  }
+}

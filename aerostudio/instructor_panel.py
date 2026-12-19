@@ -102,6 +102,10 @@ def _plural(count, word):
     return f"{count} {word}{'' if count == 1 else 's'}"
 
 
+def _with_article(words):
+    return f"{'an' if words[:1].lower() in tuple('aeiou') else 'a'} {words}"
+
+
 class _Row(QWidget):
     """A line of the form: a choice, one or more typed numbers and a unit, with a button that removes the line."""
 
@@ -303,7 +307,8 @@ class InstructorPanel(QWidget):
         col.addWidget(
             _note(
                 "Each student's value is drawn from low, low + step, … up to high, from the seed and their "
-                "student_id. Low and high must be values the aircraft accepts."
+                "student_id. Low and high must be values the aircraft accepts. An assignment that asks only for "
+                "Aerodynamics experiments needs no parameters."
             )
         )
 
@@ -382,7 +387,8 @@ class InstructorPanel(QWidget):
             _note(
                 "Expected comes from the assignment or the re-run, found from the submission. pass: within the "
                 "tolerance; mismatch: outside it, or a check that finds a difference; missing: no file for a "
-                "deliverable; error: a file that could not be checked, with the reason."
+                "deliverable, or a stage that an experiment lacks; error: a file that could not be checked, or a "
+                "check that could not be made, with the reason."
             )
         )
         self.summary_table.selectionModel().currentChanged.connect(self._show_checks)
@@ -509,10 +515,11 @@ class InstructorPanel(QWidget):
             self.assignment_note.setText(f"Studio cannot save this assignment yet. {problem}")
         else:
             count = len(assignment.parameters)
-            self.assignment_note.setText(
-                f"Ready: {_plural(count, 'parameter')} for each student, and "
-                f"{_listed(f'a {grader.DELIVERABLES[kind][0]}' for kind in assignment.deliverables)} to hand in."
+            values = f"{_plural(count, 'parameter')} for each student" if count else "no parameters"
+            handed = _listed(
+                _with_article(grader.DELIVERABLES[kind][0]) for kind in assignment.deliverables
             )
+            self.assignment_note.setText(f"Ready: {values}, and {handed} to hand in.")
         self._refresh()
 
     def _quantities(self) -> dict:

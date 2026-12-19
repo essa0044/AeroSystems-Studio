@@ -11,10 +11,15 @@ permissions:
 jobs:
   portable:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
       sha256: ${{ steps.digest.outputs.sha256 }}
+      installer-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
+      installer-sha256: ${{ steps.digest.outputs.installer-sha256 }}
+      display-version: ${{ steps.installer.outputs.display-version }}
+      older-installer-artifact-id: ${{ steps.upload-older.outputs.artifact-id }}
+      older-display-version: ${{ steps.older.outputs.display-version }}
     defaults:
       run:
         working-directory: source
@@ -35,6 +40,16 @@ jobs:
         run: python -m pip install -r requirements.txt -r tools/windows/requirements.txt
       - name: Freeze desktop application
         run: python -m PyInstaller --clean --noconfirm tools/windows/studio.spec
+      - name: Sign Studio's executable with the owner's certificate
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_SIGNING_PFX_BASE64 -and -not $env:WINDOWS_SIGNING_PASSWORD) {
+            'Signing skipped: the repository has no WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PASSWORD secrets, so Studio''s executable is unsigned.'
+            exit 0
+          }
+          ./tools/windows/sign.ps1 'dist/AeroSystems Studio/AeroSystems Studio.exe'
       - name: Assemble versioned ZIP
         id: archive
         run: |
@@ -51,7 +66,7 @@ jobs:
             $url = "https://raw.githubusercontent.com/qt/qtbase/v$qtVersion/LICENSES/$licence.txt"
             Invoke-WebRequest -Uri $url -OutFile "$qtLicences/$licence.txt"
           }
-          "AeroSystems Studio $version`nCommit $env:GITHUB_SHA`nWindows x64" |
+          "AeroSystems Studio $version`nBuild $env:GITHUB_RUN_NUMBER`nCommit $env:GITHUB_SHA`nWindows x64" |
             Set-Content -LiteralPath "$dist/Build information.txt"
           $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
           [IO.Compression.ZipFile]::CreateFromDirectory($dist, $zip, 'Optimal', $false)
@@ -90,6 +105,37 @@ jobs:
           } finally {
             Rename-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'source-offline') -NewName 'source'
           }
+      - name: Build the installer from the same files
+        id: installer
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
+        run: |
+          $version = python -c "from aerostudio import __version__; print(__version__)"
+          $name = "AeroSystems-Studio-$version-$($env:GITHUB_SHA.Substring(0, 12))-windows-x64-setup"
+          $setup = ./tools/windows/build_installer.ps1 -Source 'dist/AeroSystems Studio' -Version $version `
+            -Build $env:GITHUB_RUN_NUMBER -OutputDir $env:RUNNER_TEMP -Name $name | Select-Object -Last 1
+          "path=$setup" >> $env:GITHUB_OUTPUT
+          "display-version=$version.$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_OUTPUT
+      - name: Build an older installer for the upgrade check
+        id: older
+        run: |
+          # Build 0 of this version, older than every run's build: Studio's executable, its build information and a
+          # file in _internal that no real build has. deploy-installer installs it and upgrades it with this run's
+          # installer. It is unsigned and expires after a day; it is not for download.
+          $version = python -c "from aerostudio import __version__; print(__version__)"
+          $older = Join-Path $env:RUNNER_TEMP 'Studio older build'
+          New-Item -ItemType Directory -Path (Join-Path $older '_internal') -Force | Out-Null
+          Copy-Item -LiteralPath 'dist/AeroSystems Studio/AeroSystems Studio.exe' -Destination $older
+          "AeroSystems Studio $version`nBuild 0`nOlder build for the upgrade check`nWindows x64" |
+            Set-Content -LiteralPath (Join-Path $older 'Build information.txt')
+          'An older build left this file. Upgrading Studio removes it.' |
+            Set-Content -LiteralPath (Join-Path $older '_internal/left-by-an-older-build.txt')
+          $setup = ./tools/windows/build_installer.ps1 -Source $older -Version $version -Build 0 `
+            -OutputDir (Join-Path $env:RUNNER_TEMP 'older-installer') -Name 'deployment-check-older-build-setup' |
+            Select-Object -Last 1
+          "path=$setup" >> $env:GITHUB_OUTPUT
+          "display-version=$version.0" >> $env:GITHUB_OUTPUT
       - name: Upload the Windows download
         id: upload
         uses: actions/upload-artifact@v7
@@ -98,13 +144,48 @@ jobs:
           archive: false
           retention-days: 30
           if-no-files-found: error
+      - name: Upload the installer
+        id: upload-installer
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.installer.outputs.path }}
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+      - name: Upload the older installer for the upgrade check
+        id: upload-older
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.older.outputs.path }}
+          archive: false
+          retention-days: 1
+          if-no-files-found: error
       - name: Link the verified package
         id: digest
+        env:
+          STUDIO_ZIP: ${{ steps.archive.outputs.path }}
+          STUDIO_SETUP: ${{ steps.installer.outputs.path }}
         run: |
-          $sha256 = (Get-FileHash -LiteralPath '${{ steps.archive.outputs.path }}').Hash
+          $sha256 = (Get-FileHash -LiteralPath $env:STUDIO_ZIP -Algorithm SHA256).Hash
+          $setupSha256 = (Get-FileHash -LiteralPath $env:STUDIO_SETUP -Algorithm SHA256).Hash
+          $sums = Join-Path $env:RUNNER_TEMP ((Split-Path -Leaf $env:STUDIO_ZIP) -replace '-windows-x64\.zip$', '-SHA256SUMS.txt')
+          "$($sha256.ToLower())  $(Split-Path -Leaf $env:STUDIO_ZIP)", "$($setupSha256.ToLower())  $(Split-Path -Leaf $env:STUDIO_SETUP)" |
+            Set-Content -LiteralPath $sums -Encoding ascii
           "Download the [verified Windows x64 ZIP](${{ steps.upload.outputs.artifact-url }})." >> $env:GITHUB_STEP_SUMMARY
           "SHA-256: $sha256" >> $env:GITHUB_STEP_SUMMARY
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "Download the [installer for managed computers](${{ steps.upload-installer.outputs.artifact-url }}). [Lab deployment](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/docs/lab-deployment.md)" >> $env:GITHUB_STEP_SUMMARY
+          "SHA-256: $setupSha256" >> $env:GITHUB_STEP_SUMMARY
           "sha256=$sha256" >> $env:GITHUB_OUTPUT
+          "installer-sha256=$setupSha256" >> $env:GITHUB_OUTPUT
+          "sums=$sums" >> $env:GITHUB_OUTPUT
+      - name: Upload the checksums
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.digest.outputs.sums }}
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
 
   verify-download:
     name: Verify the downloaded ZIP on a fresh Windows runner
@@ -155,3 +236,151 @@ jobs:
           Get-Content -LiteralPath $report
           if ($process.ExitCode -ne 0) { throw "Packaged Studio smoke failed ($($process.ExitCode))." }
           "Downloaded ZIP verified without a source checkout or dependency setup. SHA-256: $digest" >> $env:GITHUB_STEP_SUMMARY
+
+  deploy-installer:
+    name: Install, upgrade and remove the installer on a fresh Windows runner
+    needs: portable
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - name: Check out the deployment check
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/windows
+          persist-credentials: false
+      - name: Download the exact uploaded installer
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.portable.outputs.installer-artifact-id }}
+          path: ${{ runner.temp }}/studio-installer
+          skip-decompress: true
+      - name: Download the older installer
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.portable.outputs.older-installer-artifact-id }}
+          path: ${{ runner.temp }}/studio-older-installer
+          skip-decompress: true
+      - name: Download the exact uploaded ZIP
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.portable.outputs.artifact-id }}
+          path: ${{ runner.temp }}/studio-download
+          skip-decompress: true
+      - name: Check the downloads against the build's checksums
+        id: files
+        env:
+          STUDIO_SETUP_SHA256: ${{ needs.portable.outputs.installer-sha256 }}
+          STUDIO_ZIP_SHA256: ${{ needs.portable.outputs.sha256 }}
+        run: |
+          function Get-Download([string] $Folder, [string] $Filter, [string] $Sha256) {
+            # The one downloaded file, after its SHA-256 is compared with the build's when the build recorded one
+            $found = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP $Folder) -Recurse -File -Filter $Filter)
+            if ($found.Count -ne 1) { throw "Expected one $Filter in $Folder, found $($found.Count)." }
+            $digest = (Get-FileHash -LiteralPath $found[0].FullName -Algorithm SHA256).Hash
+            if ($Sha256 -and $digest -ne $Sha256) { throw "$($found[0].Name) does not match the build's checksum." }
+            Write-Host "$($found[0].Name) SHA-256: $digest"
+            $found[0].FullName
+          }
+          if (-not $env:STUDIO_SETUP_SHA256 -or -not $env:STUDIO_ZIP_SHA256) { throw 'The build recorded no checksums.' }
+          "setup=$(Get-Download 'studio-installer' '*-setup.exe' $env:STUDIO_SETUP_SHA256)" >> $env:GITHUB_OUTPUT
+          "older=$(Get-Download 'studio-older-installer' '*-setup.exe' '')" >> $env:GITHUB_OUTPUT
+          "zip=$(Get-Download 'studio-download' '*.zip' $env:STUDIO_ZIP_SHA256)" >> $env:GITHUB_OUTPUT
+      - name: Install, upgrade and remove Studio silently
+        env:
+          STUDIO_SETUP: ${{ steps.files.outputs.setup }}
+          STUDIO_OLDER_SETUP: ${{ steps.files.outputs.older }}
+          STUDIO_ZIP: ${{ steps.files.outputs.zip }}
+          STUDIO_VERSION: ${{ needs.portable.outputs.display-version }}
+          STUDIO_OLDER_VERSION: ${{ needs.portable.outputs.older-display-version }}
+        run: >-
+          ./tools/windows/deploy_check.ps1 -Setup $env:STUDIO_SETUP -OlderSetup $env:STUDIO_OLDER_SETUP
+          -Zip $env:STUDIO_ZIP -Version $env:STUDIO_VERSION -OlderVersion $env:STUDIO_OLDER_VERSION
+          -Commit $env:GITHUB_SHA
+
+  signing-rehearsal:
+    name: Rehearse signing with a throwaway certificate (nothing is uploaded)
+    needs: portable
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Check out the signing scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/windows
+          persist-credentials: false
+      - name: Download the exact uploaded ZIP
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.portable.outputs.artifact-id }}
+          path: ${{ runner.temp }}/studio-download
+          skip-decompress: true
+      - name: Sign a copy of Studio and a small installer, then run the signed Studio
+        run: |
+          # The build signs only with the owner's certificate. This certificate is made here, trusted on this runner
+          # alone and thrown away, so that the signing scripts are tried on every build before the owner's arrives.
+          $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
+            'CN=AeroSystems Studio signing rehearsal', [Security.Cryptography.RSA]::Create(3072),
+            [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+          $usages = [Security.Cryptography.OidCollection]::new()
+          $null = $usages.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3'))  # code signing
+          $request.CertificateExtensions.Add(
+            [Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($usages, $false))
+          $certificate = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-10), [DateTimeOffset]::UtcNow.AddDays(1))
+          $password = [guid]::NewGuid().ToString('N')
+          $env:WINDOWS_SIGNING_PFX_BASE64 = [Convert]::ToBase64String($certificate.Export('Pfx', $password))
+          $env:WINDOWS_SIGNING_PASSWORD = $password
+          $public = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.Export('Cert'))
+          $root = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+          $root.Open('ReadWrite')
+          $root.Add($public)
+          try {
+            $zips = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'studio-download') -Recurse -File -Filter '*.zip')
+            if ($zips.Count -ne 1) { throw "Expected one Studio ZIP, found $($zips.Count)." }
+            $app = Join-Path $env:RUNNER_TEMP 'Studio signed copy'
+            [IO.Compression.ZipFile]::ExtractToDirectory($zips[0].FullName, $app)
+            $exe = Join-Path $app 'AeroSystems Studio.exe'
+            ./tools/windows/sign.ps1 $exe
+            if ((Get-AuthenticodeSignature -LiteralPath $exe).Status -ne 'Valid') { throw 'The signed copy of Studio does not verify.' }
+
+            # The installer's sign tool: Inno Setup signs Setup and its uninstaller through sign.ps1
+            $payload = Join-Path $env:RUNNER_TEMP 'Studio small payload'
+            New-Item -ItemType Directory -Path $payload | Out-Null
+            Copy-Item -LiteralPath $exe -Destination $payload
+            $output = Join-Path $env:RUNNER_TEMP 'studio-rehearsal-installer'
+            $setup = ./tools/windows/build_installer.ps1 -Source $payload -Version 0.0.0 -Build 0 -OutputDir $output -Name 'rehearsal-setup' |
+              Select-Object -Last 1
+            if ((Get-AuthenticodeSignature -LiteralPath $setup).Status -ne 'Valid') { throw 'The rehearsal installer does not verify.' }
+            $folder = Join-Path $env:RUNNER_TEMP 'Studio rehearsal install'
+            $process = Start-Process -FilePath $setup -PassThru -Wait -ArgumentList @(
+              '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ('/DIR="{0}"' -f $folder))
+            if ($process.ExitCode -ne 0) { throw "The rehearsal installer returned $($process.ExitCode)." }
+            $uninstaller = Join-Path $folder 'unins000.exe'
+            if ((Get-AuthenticodeSignature -LiteralPath $uninstaller).Status -ne 'Valid') { throw 'The installed uninstaller does not verify.' }
+            $process = Start-Process -FilePath $uninstaller -PassThru -Wait -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+            if ($process.ExitCode -ne 0) { throw "The rehearsal uninstaller returned $($process.ExitCode)." }
+
+            $left = @(Get-ChildItem -LiteralPath $env:RUNNER_TEMP -Directory -Filter 'studio-signing-*')
+            if ($left.Count) { throw 'sign.ps1 left a decoded certificate behind.' }
+
+            # A signed Studio still starts and passes its package check
+            $work = Join-Path $env:RUNNER_TEMP 'Studio unrelated working directory'
+            New-Item -ItemType Directory -Path $work | Out-Null
+            $env:PATH = "$env:SystemRoot/System32;$env:SystemRoot"
+            foreach ($variable in 'PYTHONPATH', 'PYTHONHOME', 'QT_PLUGIN_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'QT_QPA_PLATFORM') {
+              Remove-Item "Env:$variable" -ErrorAction SilentlyContinue
+            }
+            $report = Join-Path $work 'smoke.txt'
+            $process = Start-Process -FilePath $exe -WorkingDirectory $work -PassThru -WindowStyle Hidden `
+              -ArgumentList @('--package-smoke', ('"{0}"' -f $report))
+            if (-not $process.WaitForExit(90000)) {
+              $process.Kill()
+              throw 'The signed Studio timed out.'
+            }
+            if (-not (Test-Path -LiteralPath $report)) { throw "The signed Studio returned $($process.ExitCode) without a smoke report." }
+            Get-Content -LiteralPath $report
+            if ($process.ExitCode -ne 0) { throw "The signed Studio failed its package check ($($process.ExitCode))." }
+            'Signing rehearsal passed: Studio, Setup and the uninstaller were signed and verified with a throwaway certificate, and the signed Studio ran.' >> $env:GITHUB_STEP_SUMMARY
+          } finally {
+            $root.Remove($public)
+            $root.Close()
+          }

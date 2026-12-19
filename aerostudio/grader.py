@@ -1,10 +1,10 @@
-"""Assignments with per-student parameters, and headless grading of a class set (roadmap item 3.5).
+"""Assignments with per-student parameters, and headless grading of a class set (roadmap items 3.5 and 8.4).
 
 `python -m aerostudio.grader assign SPEC ROSTER.csv OUT_DIR` writes each student's aircraft and assignment.csv.
 `python -m aerostudio.grader grade SPEC ROSTER.csv SUBMISSIONS_DIR OUT.csv` re-runs every submission (study
-bundles, prediction records and reconciliation bundles) and writes a report with one row per check, and
-OUT-summary.csv with one row per student. Student files are untrusted: they are read with size limits, ZIP entries
-are read in memory, and nothing in them is executed. The instructor's guide is docs/grader.md.
+bundles, prediction records and reconciliation bundles) or recomputes it (Aerodynamics experiments) and writes a report
+with one row per check, and OUT-summary.csv with one row per student. Student files are untrusted: they are read with
+size limits, ZIP entries are read in memory, and nothing in them is executed. The instructor's guide is docs/grader.md.
 """
 
 from __future__ import annotations
@@ -25,7 +25,20 @@ from dataclasses import astuple, dataclass
 from decimal import Decimal
 from pathlib import Path
 
-from . import csv_import, model, predictions, reconciliation, studies
+import numpy as np
+
+from . import (
+    aero_codec,
+    aero_experiment,
+    csv_import,
+    endurance,
+    flight_power,
+    flight_validation,
+    model,
+    predictions,
+    reconciliation,
+    studies,
+)
 from .atomic_file import atomic_write
 from .uncertainty import OUTCOMES
 
@@ -67,6 +80,7 @@ DELIVERABLES = {
     "study": ("study bundle", ".zip"),
     "prediction": ("prediction record", ".json"),
     "reconciliation": ("reconciliation bundle", ".zip"),
+    "aero": ("Aerodynamics experiment", ".aero"),
 }
 _CHOICES = (
     ", ".join(f'"{name}"' for name in list(DELIVERABLES)[:-1]) + f' or "{list(DELIVERABLES)[-1]}"'
@@ -338,15 +352,25 @@ def parse_assignment(data, path) -> Assignment:
         type(seed) is int or isinstance(seed, str) and 1 <= len(seed) <= 200 and seed.isprintable()
     ):
         raise ValueError("The field 'seed' must be a whole number or a text of 1–200 characters.")
-    entries = data["parameters"]
-    if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_PARAMETERS:
-        raise ValueError(f"The field 'parameters' must list 1–{MAX_PARAMETERS} parameters.")
+    entries, deliverables = data["parameters"], data["deliverables"]
+    # An experiment has no per-student values yet (8.4), so an assignment that asks for nothing else needs none.
+    least = int(
+        not isinstance(deliverables, list)
+        or not deliverables
+        or any(item != "aero" for item in deliverables)
+    )
+    if not isinstance(entries, list) or not least <= len(entries) <= MAX_PARAMETERS:
+        hint = (
+            " Only an assignment that asks for nothing but Aerodynamics experiments may list none."
+            if entries == []
+            else ""
+        )
+        raise ValueError(f"The field 'parameters' must list 1–{MAX_PARAMETERS} parameters.{hint}")
     parameters = []
     for number, entry in enumerate(entries, 1):
         parameters.append(
             _parameter(entry, number, project, {parameter.path for parameter in parameters})
         )
-    deliverables = data["deliverables"]
     if not isinstance(deliverables, list) or not deliverables:
         raise ValueError(f"The field 'deliverables' must list one or more of {_CHOICES}.")
     for item in deliverables:
@@ -995,6 +1019,610 @@ def _grade_reconciliation(assignment, values, entry, report):
                 report.row(f"{key} {field}", fresh[field], "absent", "mismatch", unit, "exact")
 
 
+# Aerodynamics experiments (roadmap 8.4) ----------------------------------------------------------------------------
+
+# The stages of an experiment's independent flight test that score a flight (flight_validation.results()): flight A
+# with the frozen model, and flight B with the frozen model and with the model calibrated on A.
+STAGES = {"first": "A", "baseline": "B original", "predicted": "B fit from A"}
+EXPERIMENT_TOLERANCE = 1e-9  # aero_experiment.verify(): an absolute or a relative 1e-9
+# Bundled flights that are extracts of one recording, which Studio refuses as flights A and B of one experiment
+# (flight_validation): the dawn and night tables come from one ETH Zurich log of AtlantikSolar's 81-hour flight.
+ONE_RECORDING = (frozenset({"atlantiksolar-dawn", "atlantiksolar-nights"}),)
+EXPERIMENT_CHECKS = {
+    "experiment file": "",
+    "frozen prediction": "a prediction frozen with Freeze prediction",
+    "calibration": "a flight A, fitted with Fit current flight as A",
+    "independent flight": "a flight B other than flight A",
+    "support": "the points of each flight that the model supports",
+    "scores": "the reference curve and the scores of each flight",
+}
+_COUNTS = {
+    "count": "points",
+    "fitted_count": "points",
+    "withheld_count": "points",
+    "windows": "windows",
+}
+_SUFFIX_UNITS = (
+    ("_m_s", "m/s"),
+    ("_m2", "m²"),
+    ("_pct", "%"),
+    ("_w", "W"),
+    ("_v", "V"),
+    ("_m", "m"),
+)
+_ABSENT = object()  # no value at a place in the saved scores
+
+
+def _size_text(count):
+    return f"{count // 2**20} MiB" if count % 2**20 == 0 else f"{count:,} bytes"
+
+
+def _label(text, limit=80):
+    """Text from a submission on one line: as it is when it is printable, otherwise as JSON."""
+    return _clip(text if text.isprintable() else json.dumps(text), limit)
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("A field occurs twice in the experiment.")
+    return fields
+
+
+def _not_finite(_):
+    raise ValueError("A number in the experiment is not finite.")
+
+
+def _finite(text):
+    number = float(text)
+    if not math.isfinite(number):
+        _not_finite(text)
+    return number
+
+
+def _read_experiment(entry):
+    """The data, format, Studio version, size and checksum verdict of an experiment, read as Studio reads one
+    (aero_experiment.read_for_replay() and check_envelope()) but going on when only the checksum fails, so that the
+    other checks say what changed. Anything else Studio refuses is a ValueError with Studio's reason."""
+    limit = aero_experiment.MAX_BYTES
+    size = entry.stat().st_size
+    if size > limit:
+        raise ValueError(
+            f"The file holds {size:,} bytes, more than the {_size_text(limit)} that Studio opens."
+        )
+    with entry.open("rb") as handle:
+        raw = handle.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError(f"The file holds more than the {_size_text(limit)} that Studio opens.")
+    try:
+        body = json.loads(
+            raw.decode("utf-8-sig"),
+            object_pairs_hook=_unique_fields,
+            parse_float=_finite,
+            parse_constant=_not_finite,
+        )
+    except (RecursionError, OverflowError, UnicodeError, json.JSONDecodeError):
+        raise ValueError("The file is not valid UTF-8 experiment JSON.") from None
+    try:
+        data, version = aero_experiment.check_envelope(body)
+        verified = True
+    except ValueError as refusal:
+        if not isinstance(body, dict) or "sha256" not in body:
+            raise
+        unsigned = {key: value for key, value in body.items() if key != "sha256"}
+        try:  # Studio's check of everything else, with the checksum that the content has
+            data, version = aero_experiment.check_envelope(
+                {**unsigned, "sha256": aero_experiment.fingerprint(unsigned)}
+            )
+        except ValueError:
+            raise refusal from None
+        verified = False
+    return data, version, body["studio"], len(raw), verified
+
+
+def _frozen_inputs(frozen):
+    """The frozen aircraft, settings and bundled flight key, decoded as aero_experiment.restore_validation() does."""
+    if not isinstance(frozen["aircraft"], str):
+        raise ValueError("Invalid prediction aircraft.")
+    return (
+        aero_codec.decode(frozen["case"], endurance.EnduranceCase),
+        aero_codec.decode(frozen["settings"], flight_power.Settings),
+        frozen["aircraft"],
+    )
+
+
+def _flight(source):
+    """A flight as Studio reads it (aero_experiment.read_source()): (log, key, ""), or (None, "", reason) when Studio
+    cannot read it, or None when the experiment has none. Bundled flights are Studio's own data, found by key."""
+    if source is None:
+        return None
+    try:
+        log, key = aero_experiment.read_source(source)
+    except OSError:
+        return None, "", "Studio could not read its bundled flight data."
+    except (ValueError, TypeError, ArithmeticError, RecursionError) as exc:
+        return None, "", _reason(exc)
+    return log, key, ""
+
+
+def _flight_name(log, key):
+    if key:
+        return f"bundled flight {key}, SHA-256 {log.source_sha256[:12]}…"
+    return f"own flight {_label(log.source_name, 60)}, SHA-256 {log.source_sha256[:12]}…"
+
+
+def _measured(log):
+    """What a flight measured: a log's one-second battery power, or a table's airspeeds and powers."""
+    if isinstance(log, flight_power.FlightLog):
+        return "log", np.asarray(log.power_w, dtype=float)
+    return "table", np.array([(w.airspeed_m_s, w.power_w) for w in log.windows], dtype=float)
+
+
+def _reused(first, second):
+    """Why flight B is flight A again, or "": the same source by its SHA-256, two extracts of one bundled recording, or
+    the same measurements saved again, such as the same log under another name."""
+    (log_a, key_a, _), (log_b, key_b, _) = first, second
+    if log_a.source_sha256.lower() == log_b.source_sha256.lower():
+        return "the same source as flight A"
+    if frozenset((key_a, key_b)) in ONE_RECORDING:
+        return f"part of the same recording as flight A, {key_a}"
+    (kind_a, values_a), (kind_b, values_b) = _measured(log_a), _measured(log_b)
+    if (
+        kind_a == kind_b
+        and values_a.shape == values_b.shape
+        and np.array_equal(values_a, values_b, equal_nan=True)
+    ):
+        return "the same measured battery power as flight A"
+    return ""
+
+
+def _replay(record, first, second):
+    """Calibrate on flight A and test on flight B with Studio's own steps, as it does when it reopens the experiment
+    (aero_experiment.restore_validation()). Returns the record and Studio's reason for refusing each flight it
+    refuses, by "A" and "B"."""
+    refusals = {}
+    if first is not None:
+        try:
+            record = flight_validation.calibrate(record, *first[:2])
+        except ValueError as exc:
+            refusals["A"] = str(exc)
+    if second is not None:
+        if "A" in refusals:
+            refusals["B"] = "not tested, as Studio refuses flight A"
+        else:
+            try:
+                record = flight_validation.test_flight(record, *second[:2])
+            except ValueError as exc:
+                refusals["B"] = str(exc)
+    return record, refusals
+
+
+def _number_text(value, places=2, signed=False):
+    if type(value) in (int, float):
+        return f"{value:+.{places}f}" if signed else f"{value:.{places}f}"
+    return _value_text(value)
+
+
+def _value_text(value):
+    """A saved or recomputed value as the report shows it."""
+    if value is _ABSENT:
+        return "absent"
+    if isinstance(value, dict):
+        return _clip("fields " + ", ".join(sorted(str(key) for key in value)))
+    if isinstance(value, list):
+        return f"{len(value)} items"
+    if value is None or type(value) is bool:
+        return json.dumps(value)
+    if type(value) in (int, float):
+        return repr(value)
+    return _clip(json.dumps(value, ensure_ascii=False))
+
+
+def _stage_points(stage):
+    """A scored stage's points as (airspeed, supported, why excluded), or a text when they cannot be read."""
+    if stage is None:
+        return None
+    points = stage.get("points") if isinstance(stage, dict) else None
+    if not isinstance(points, list) or not all(isinstance(point, dict) for point in points):
+        return "the saved points cannot be read"
+    return [
+        (
+            point.get("airspeed_m_s"),
+            point.get("predicted_power_w") is not None,
+            point.get("refusal"),
+        )
+        for point in points
+    ]
+
+
+def _point_note(point, recomputed):
+    speed, supported, why = point
+    text = f"{_number_text(speed)} m/s {'supported' if supported else 'excluded'}"
+    return text + (
+        f": {_clip(why)}" if recomputed and not supported and isinstance(why, str) and why else ""
+    )
+
+
+def _support(scores, refusals):
+    """Each stage's points, or Studio's reason for refusing its flight."""
+    side = {}
+    for stage in STAGES:
+        refusal = refusals.get("A" if stage == "first" else "B")
+        if refusal:
+            side[stage] = f"Studio refuses flight {'A' if stage == 'first' else 'B'}: {refusal}"
+        else:
+            side[stage] = _stage_points(scores.get(stage)) if isinstance(scores, dict) else None
+    return side
+
+
+def _support_text(side, notes):
+    parts, counted = [], False
+    for stage, label in STAGES.items():
+        value = side[stage]
+        if (
+            value is None
+            or stage == "predicted"
+            and isinstance(value, str)
+            and value == side["baseline"]
+        ):
+            continue
+        if isinstance(value, str):
+            refused_b = stage == "baseline" and value == side["predicted"]
+            parts.append(f"{'B' if refused_b else label}: {value}")
+            continue
+        text = f"{label}: {sum(supported for _, supported, _ in value)} of {len(value)}"
+        text += "" if counted else " points supported"
+        counted = True
+        parts.append(text + (f" ({notes[stage]})" if stage in notes else ""))
+    return "; ".join(parts) or "none"
+
+
+def _compare_support(saved, fresh):
+    """Whether each stage supports the same points, with a note on each side's first point that differs."""
+    same, saved_notes, fresh_notes = True, {}, {}
+    for stage in STAGES:
+        old, new = saved[stage], fresh[stage]
+        if old is None and new is None:
+            continue
+        if not (isinstance(old, list) and isinstance(new, list) and len(old) == len(new)):
+            same = False
+            continue
+        for before, after in zip(old, new):
+            if before[1] != after[1] or not (
+                type(before[0]) in (int, float)
+                and math.isclose(
+                    before[0], after[0], rel_tol=EXPERIMENT_TOLERANCE, abs_tol=EXPERIMENT_TOLERANCE
+                )
+            ):
+                same = False
+                saved_notes[stage] = _point_note(before, False)
+                fresh_notes[stage] = _point_note(after, True)
+                break
+    return same, saved_notes, fresh_notes
+
+
+def _headline(scores, refusals):
+    """Each scored flight's bias and RMSE, and the fit on flight A, rounded, or Studio's reason for refusing it."""
+    parts = []
+    for stage, label in STAGES.items():
+        refusal = refusals.get("A" if stage == "first" else "B")
+        if refusal:
+            if stage != "predicted":
+                parts.append(
+                    f"{'A' if stage == 'first' else 'B'}: Studio refuses flight {label[0]}: {refusal}"
+                )
+            continue
+        check = scores.get(stage) if isinstance(scores, dict) else None
+        if check is None:
+            continue
+        if not isinstance(check, dict):
+            parts.append(f"{label}: {_value_text(check)}")
+            continue
+        if check.get("bias_w") is None:
+            parts.append(f"{label}: no point scored")
+            continue
+        text = (
+            f"{label}: bias {_number_text(check.get('bias_w'), signed=True)} W, "
+            f"RMSE {_number_text(check.get('rmse_w'))} W"
+        )
+        if stage == "first":
+            fitted, withheld = check.get("fitted_drag_area_m2"), check.get("withheld_rmse_w")
+            text += (
+                ", no fitted drag area"
+                if fitted is None
+                else f", fitted drag area {_number_text(fitted, 5)} m²"
+            )
+            text += (
+                ", no withheld RMSE"
+                if withheld is None
+                else f", withheld RMSE {_number_text(withheld)} W"
+            )
+        parts.append(text)
+    return "; ".join(parts) or "none"
+
+
+def _differences(saved, fresh, place=()):
+    """Where saved values differ from their recomputation, compared as aero_experiment.verify() compares them: the same
+    structure, and numbers within an absolute or a relative 1e-9."""
+    if type(saved) is dict:
+        if type(fresh) is dict and saved.keys() == fresh.keys():
+            return [
+                found
+                for key in saved
+                for found in _differences(saved[key], fresh[key], (*place, key))
+            ]
+        return [place]
+    if type(saved) in (list, tuple):
+        if type(fresh) in (list, tuple) and len(saved) == len(fresh):
+            return [
+                found
+                for index, (old, new) in enumerate(zip(saved, fresh))
+                for found in _differences(old, new, (*place, index))
+            ]
+        return [place]
+    if type(saved) in (int, float) and type(fresh) in (int, float):
+        return (
+            []
+            if math.isclose(
+                saved, fresh, rel_tol=EXPERIMENT_TOLERANCE, abs_tol=EXPERIMENT_TOLERANCE
+            )
+            else [place]
+        )
+    return [] if type(saved) is type(fresh) and saved == fresh else [place]
+
+
+def _at(value, place):
+    for step in place:
+        if isinstance(value, dict) and step in value:
+            value = value[step]
+        elif isinstance(value, list) and isinstance(step, int) and step < len(value):
+            value = value[step]
+        else:
+            return _ABSENT
+    return value
+
+
+def _place(place, fresh):
+    """A place in the compared values in words: the stage or the reference curve, then each field, with a point named
+    by its airspeed."""
+    head, *rest = place
+    words, node = (["reference curve"] if head == "curve" else []), fresh[head]
+    for number, step in enumerate(rest):
+        node = _at(node, (step,))
+        if isinstance(step, int):
+            speed = node.get("airspeed_m_s") if isinstance(node, dict) else None
+            words.append(f"{speed:.2f} m/s" if type(speed) in (int, float) else f"item {step + 1}")
+        else:
+            words.append(
+                STAGES[step] if head == "scores" and number == 0 and step in STAGES else step
+            )
+    return " › ".join(words) or "scores"
+
+
+def _unit(place):
+    name = next((step for step in reversed(place) if isinstance(step, str)), "")
+    if name in _COUNTS:
+        return _COUNTS[name]
+    return next((unit for suffix, unit in _SUFFIX_UNITS if name.endswith(suffix)), "")
+
+
+def _compare_scores(saved, fresh, refusals, report):
+    """The scores row: the saved reference curve and scores against their recomputation. Studio's own replay
+    (aero_experiment.verify()) decides whether they match; the row names the first place that differs."""
+    tolerance = _show(EXPERIMENT_TOLERANCE)
+    expected = _headline(fresh["scores"], refusals)
+    if refusals:
+        report.row("scores", expected, _headline(saved["scores"], {}), "mismatch", "", tolerance)
+        return
+    try:
+        aero_experiment.verify(saved, fresh)
+    except ValueError:
+        pass
+    else:
+        report.row("scores", expected, _headline(saved["scores"], {}), "pass", "", tolerance)
+        return
+    differences = _differences(saved, fresh)
+    if not differences:  # verify() compares in a way this report does not know
+        report.row(
+            "scores", expected, "differs from Studio's recomputation", "mismatch", "", tolerance
+        )
+        return
+    place = differences[0]
+    where, more = _place(place, fresh), len(differences) - 1
+    found = f"{where} {_value_text(_at(saved, place))}"
+    if more:
+        found += f"; {more} more difference{'s' if more > 1 else ''}"
+    report.row(
+        "scores",
+        f"{where} {_value_text(_at(fresh, place))}",
+        found,
+        "mismatch",
+        _unit(place),
+        tolerance,
+    )
+
+
+def _scored(scores):
+    """Whether saved scores hold a scored flight, or something else that a recomputation could not give."""
+    return not isinstance(scores, dict) or any(scores.get(stage) is not None for stage in STAGES)
+
+
+def _grade_experiment(assignment, values, entry, report):
+    """One row per check of an Aerodynamics experiment (.aero): the file reads; its frozen prediction's ID recomputes;
+    it holds a calibration flight A and an independent flight B that is not A again; and the support and scores that
+    Studio recomputes from its frozen inputs and flights match the saved ones. `missing` is a stage the experiment
+    lacks, `mismatch` a value that differs or a stage that Studio refuses, `error` a check that cannot be made.
+
+    Nothing is fitted or recomputed beyond what Studio does when it reopens the experiment, with the same functions.
+    An experiment carries no per-student values yet, so `values` is not used.
+    """
+    checks = EXPERIMENT_CHECKS
+    expected = (
+        f"{aero_experiment.FORMAT} or v1, at most {_size_text(aero_experiment.MAX_BYTES)}, its SHA-256 checksum "
+        "verifies"
+    )
+    try:
+        data, version, studio, size, verified = _read_experiment(entry)
+    except ValueError as exc:
+        report.row("experiment file", expected, str(exc), "error")
+        return
+    verdict = "verifies" if verified else "does not match: the file changed after Studio saved it"
+    report.row(
+        "experiment file",
+        expected,
+        f"{version} from Studio {_label(studio, 40)}, {size:,} bytes, its SHA-256 checksum {verdict}",
+        "pass" if verified else "mismatch",
+    )
+    validation = data["validation"]
+    if validation is None:
+        report.row("frozen prediction", checks["frozen prediction"], "none", "missing")
+        for check in ("calibration", "independent flight"):
+            report.row(check, checks[check], "none", "missing")
+        for check in ("support", "scores"):
+            report.row(check, checks[check], "none: no flight is scored", "missing")
+        return
+    try:
+        aero_experiment.fields(validation, "prediction prediction_sha256 first second scores")
+        frozen = aero_experiment.fields(
+            validation["prediction"], "aircraft case settings check_version level_power"
+        )
+    except ValueError as exc:
+        report.row(
+            "frozen prediction",
+            checks["frozen prediction"],
+            f"Studio cannot read the independent flight test: {exc}",
+            "error",
+        )
+        return
+
+    # Frozen prediction: its inputs as Studio decodes and freezes them, and its ID recomputed from them
+    identifier, saved_id = aero_experiment.prediction_id(frozen), validation["prediction_sha256"]
+    shown = (
+        saved_id
+        if isinstance(saved_id, str) and re.fullmatch("[0-9a-f]{64}", saved_id)
+        else f"not an ID: {_value_text(saved_id)}"
+    )
+    record = curve = None
+    problem = refused = ""
+    try:
+        case, settings, aircraft = _frozen_inputs(frozen)
+    except (ValueError, TypeError, ArithmeticError, RecursionError) as exc:
+        problem = _reason(exc)
+    else:
+        try:
+            record = flight_validation.freeze(case, settings, aircraft)
+            curve = aero_experiment.level_power(case, settings)
+        except ValueError as exc:
+            refused = str(exc)
+    if problem:
+        report.row(
+            "frozen prediction",
+            "frozen inputs that Studio can read",
+            f"Studio cannot read the frozen inputs: {problem}",
+            "error",
+        )
+    elif saved_id != identifier:
+        report.row("frozen prediction", identifier, shown, "mismatch")
+    elif refused:
+        report.row(
+            "frozen prediction",
+            identifier,
+            f"{shown}; Studio refuses these inputs: {refused}",
+            "mismatch",
+        )
+    else:
+        report.row("frozen prediction", identifier, shown, "pass")
+
+    # The two flights, as Studio reads them
+    first, second = _flight(validation["first"]), _flight(validation["second"])
+    if first is None:
+        report.row("calibration", checks["calibration"], "none", "missing")
+    elif first[2]:
+        report.row(
+            "calibration", checks["calibration"], f"flight A cannot be read: {first[2]}", "error"
+        )
+    else:
+        report.row(
+            "calibration", checks["calibration"], f"flight A: {_flight_name(*first[:2])}", "pass"
+        )
+    check = "independent flight"
+    if second is None:
+        report.row(check, checks[check], "none", "missing")
+    elif second[2]:
+        report.row(check, checks[check], f"flight B cannot be read: {second[2]}", "error")
+    else:
+        name = f"flight B: {_flight_name(*second[:2])}"
+        if first is not None and first[2]:
+            report.row(
+                check,
+                checks[check],
+                f"{name}; not compared with flight A, which cannot be read",
+                "error",
+            )
+        elif first is not None and (reuse := _reused(first, second)):
+            report.row(check, checks[check], f"{name}: {reuse}", "mismatch")
+        else:
+            report.row(check, checks[check], name, "pass")
+
+    # Support and scores, recomputed with Studio's own steps
+    saved_scores = validation["scores"]
+    version = frozen["check_version"]
+    reason = ""
+    if first is None and second is None and not _scored(saved_scores):
+        for check in ("support", "scores"):
+            report.row(check, checks[check], "none: no flight is scored", "missing")
+        return
+    if problem:
+        reason = "the frozen inputs cannot be read"
+    elif type(version) is not int or version != flight_power.CHECK_VERSION:
+        reason = (
+            f"the prediction was frozen with flight check version {_value_text(version)}, and this Studio has "
+            f"version {flight_power.CHECK_VERSION}"
+        )
+    elif first is not None and first[2]:
+        reason = "flight A cannot be read"
+    elif second is not None and second[2]:
+        reason = "flight B cannot be read"
+    if not reason and not refused:
+        try:
+            record, refusals = _replay(record, first, second)
+            fresh_scores = flight_validation.results(record)
+        except (TypeError, ArithmeticError, RecursionError, OSError) as exc:
+            reason = f"Studio could not recompute it: {_reason(exc)}"
+    if reason:
+        for check in ("support", "scores"):
+            report.row(check, checks[check], f"not recomputed: {reason}", "error")
+        return
+    if refused:  # Studio refuses the frozen inputs, so it scores no flight with them
+        refusal = f"Studio refuses the frozen inputs: {refused}"
+        report.row("support", refusal, _support_text(_support(saved_scores, {}), {}), "mismatch")
+        report.row(
+            "scores",
+            refusal,
+            _headline(saved_scores, {}),
+            "mismatch",
+            "",
+            _show(EXPERIMENT_TOLERANCE),
+        )
+        return
+    saved_points, fresh_points = _support(saved_scores, {}), _support(fresh_scores, refusals)
+    same, saved_notes, fresh_notes = _compare_support(saved_points, fresh_points)
+    report.row(
+        "support",
+        _support_text(fresh_points, fresh_notes),
+        _support_text(saved_points, saved_notes),
+        "pass" if same else "mismatch",
+        "",
+        _show(EXPERIMENT_TOLERANCE),
+    )
+    _compare_scores(
+        {"curve": frozen["level_power"], "scores": saved_scores},
+        {"curve": curve, "scores": fresh_scores},
+        refusals,
+        report,
+    )
+
+
 def _zip_kind(entry, deliverables):
     """Which bundle a .zip is, by its content: a reconciliation bundle holds reconciliation.json, which Studio writes
     as its first member, and anything else is a study bundle. Only that member's header and, within the study
@@ -1033,6 +1661,7 @@ _GRADERS = {
     "study": _grade_study,
     "prediction": _grade_prediction,
     "reconciliation": _grade_reconciliation,
+    "aero": _grade_experiment,
 }
 
 
@@ -1043,6 +1672,8 @@ def _grade_file(assignment, student, values, entry):
     regular = entry.is_file() and not entry.is_symlink()
     if suffix == ".json":
         report.kind = "prediction"
+    elif suffix == ".aero":
+        report.kind = "aero"
     elif suffix == ".zip":
         report.kind = _zip_kind(entry if regular else None, assignment.deliverables)
     if not regular:
@@ -1050,7 +1681,7 @@ def _grade_file(assignment, student, values, entry):
     elif report.kind is None:
         report.row(
             "file",
-            ".zip study or reconciliation bundle, or .json prediction record",
+            ".zip study or reconciliation bundle, .json prediction record or .aero Aerodynamics experiment",
             f"a {suffix or 'nameless'} file",
             "error",
         )
@@ -1161,8 +1792,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="python -m aerostudio.grader",
         description="Give each student their own parameters, then re-run and check "
-        "their study bundles, prediction records and reconciliation "
-        "bundles.",
+        "their study bundles, prediction records, reconciliation bundles "
+        "and Aerodynamics experiments.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("assign", help="write each student's aircraft and assignment.csv")

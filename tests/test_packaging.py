@@ -1,13 +1,17 @@
-"""pyproject.toml agrees with requirements.txt and with the package (roadmap 1.7)."""
+"""pyproject.toml agrees with requirements.txt and with the package (roadmap 1.7), and the Windows installer's
+workflow, scripts and lab deployment guide agree with each other and with Studio (8.8)."""
 
 import importlib
+import importlib.util
+import os
 import posixpath
 import re
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from aerostudio import resources, tutor
+from aerostudio import crashes, resources, settings, tutor
 from aerostudio.guides import GUIDES, READABLE
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -15,6 +19,14 @@ PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 PIN = re.compile(r"(?P<name>[A-Za-z0-9_.-]+)==(?P<version>[\d.]+)")
 BOUND = re.compile(r"(?P<name>[A-Za-z0-9_.-]+)>=(?P<version>[\d.]+)")
 LINK = re.compile(r"\]\(([^)#\s]+)")  # the target of a Markdown link, without its #fragment
+WINDOWS = ROOT / "tools" / "windows"
+WORKFLOW = ROOT / ".github" / "workflows" / "windows-package.yml"
+LAB = ROOT / "docs" / "lab-deployment.md"
+SIGNING = (
+    "WINDOWS_SIGNING_PFX_BASE64",
+    "WINDOWS_SIGNING_PASSWORD",
+)  # the owner's repository secrets
+SILENT = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
 
 
 def normal(name):
@@ -52,6 +64,32 @@ def shipped():
         for pattern in setuptools["package-data"].get(package, ()):
             files.update(path for path in folder.glob(pattern) if path.is_file())
     return {path.relative_to(ROOT).as_posix() for path in files}
+
+
+def workflow_jobs():
+    """The Windows workflow's jobs, each as its text by id. CI has no YAML library, so the jobs are read from their
+    indentation: two spaces before a job's id and at least four inside it."""
+    jobs = WORKFLOW.read_text(encoding="utf-8").split("\njobs:\n", 1)[1]
+    return dict(re.findall(r"^  ([\w-]+):\n((?:(?: {4}.*)?\n)*)", jobs, re.M))
+
+
+def job_steps(job):
+    """A job's steps, each as its text, in order."""
+    return re.split(r"^ {6}- ", job.split("\n    steps:\n", 1)[1], flags=re.M)[1:]
+
+
+def step(job, name):
+    """The text of a job's step with this name."""
+    (found,) = [text for text in job_steps(job) if text.startswith(f"name: {name}\n")]
+    return found
+
+
+def package_smoke():
+    """tools/windows/package_smoke.py, which only the frozen build runs."""
+    spec = importlib.util.spec_from_file_location("package_smoke", WINDOWS / "package_smoke.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def guide_links():
@@ -156,6 +194,143 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(
             sorted(name for name in shown - wheel if not name.startswith("tests/")), []
         )
+
+
+class WindowsInstallerTests(unittest.TestCase):
+    """Roadmap 8.8. Only CI's Windows runners build, install and remove the installer, so these keep its workflow,
+    its scripts and docs/lab-deployment.md in step with each other and with Studio."""
+
+    def test_signing_reads_only_the_owners_two_secrets_and_only_as_environment_variables(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"secrets\.(\w+)", text)), set(SIGNING))
+        # Never expanded into a script, where a log or a quote in the value could expose it
+        for line in text.splitlines():
+            if "secrets." in line:
+                self.assertRegex(line, r"^ +(WINDOWS_SIGNING_\w+): \$\{\{ secrets\.\1 \}\}$")
+        self.assertNotIn("secrets.", workflow_jobs()["signing-rehearsal"])
+        # Nothing writes a secret's value to the log
+        shown = re.compile(r"Write-|^\s*['\"]|>> \$env:GITHUB_STEP_SUMMARY")
+        for script in (*(WINDOWS / name for name in ("sign.ps1", "build_installer.ps1")), WORKFLOW):
+            for line in script.read_text(encoding="utf-8").splitlines():
+                if shown.search(line):
+                    self.assertNotRegex(line, r"\$env:WINDOWS_SIGNING_|\$password|\$certificate\b")
+
+    def test_without_both_secrets_nothing_is_signed_and_the_log_says_so(self):
+        sign = step(
+            workflow_jobs()["portable"], "Sign Studio's executable with the owner's certificate"
+        )
+        self.assertIn(
+            "if (-not $env:WINDOWS_SIGNING_PFX_BASE64 -and -not $env:WINDOWS_SIGNING_PASSWORD)",
+            sign,
+        )
+        self.assertIn("Signing skipped", sign)
+        build = (WINDOWS / "build_installer.ps1").read_text(encoding="utf-8")
+        self.assertIn("Signing skipped", build)
+        for script in (build, (WINDOWS / "sign.ps1").read_text(encoding="utf-8")):
+            self.assertIn(
+                "needs both WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PASSWORD", script
+            )
+        # Inno Setup signs Setup and its uninstaller only when build_installer.ps1 defines Sign
+        iss = (WINDOWS / "studio.iss").read_text(encoding="utf-8")
+        self.assertIn("#ifdef Sign\nSignTool=studio\nSignedUninstaller=yes\n#endif", iss)
+        self.assertIn("'/DSign=1'", build)
+
+    def test_the_installer_holds_the_zips_files_and_is_uploaded_with_its_sha256(self):
+        portable = workflow_jobs()["portable"]
+        steps = job_steps(portable)
+        names = [text.splitlines()[0] for text in steps]
+        archive = names.index("name: Assemble versioned ZIP")
+        installer = names.index("name: Build the installer from the same files")
+        self.assertLess(archive, installer)
+        self.assertIn("$dist = Join-Path (Get-Location) 'dist/AeroSystems Studio'", steps[archive])
+        self.assertIn("-Source 'dist/AeroSystems Studio'", steps[installer])
+        digest = step(portable, "Link the verified package")
+        self.assertIn("installer-sha256=$setupSha256", digest)
+        self.assertIn("-SHA256SUMS.txt", digest)
+        self.assertIn(
+            "path: ${{ steps.digest.outputs.sums }}", step(portable, "Upload the checksums")
+        )
+        for output in ("installer-artifact-id", "installer-sha256", "older-installer-artifact-id"):
+            self.assertRegex(portable, rf"\n      {output}: \$\{{\{{ steps\.[\w-]+\.outputs\.")
+
+    def test_a_fresh_runner_installs_upgrades_an_older_build_and_removes_studio(self):
+        deploy = workflow_jobs()["deploy-installer"]
+        self.assertIn("    needs: portable\n    runs-on: windows-2025\n", deploy)
+        self.assertNotIn("setup-python", deploy)  # Studio brings its own Python
+        for output in ("installer-artifact-id", "older-installer-artifact-id", "artifact-id"):
+            self.assertIn(f"artifact-ids: ${{{{ needs.portable.outputs.{output} }}}}", deploy)
+        for digest in ("installer-sha256", "sha256"):
+            self.assertIn(f": ${{{{ needs.portable.outputs.{digest} }}}}\n", deploy)
+        check = step(deploy, "Install, upgrade and remove Studio silently")
+        for parameter in ("Setup", "OlderSetup", "Zip", "Version", "OlderVersion", "Commit"):
+            self.assertRegex(
+                check, rf"(?s)\./tools/windows/deploy_check\.ps1 .*-{parameter} \$env:"
+            )
+        older = step(workflow_jobs()["portable"], "Build an older installer for the upgrade check")
+        self.assertIn("-Build 0", older)
+        self.assertNotIn("secrets.", older)
+        script = (WINDOWS / "deploy_check.ps1").read_text(encoding="utf-8")
+        for name in ("Install-Studio", "Test-SameFiles", "Test-Package", "Remove-Studio"):
+            self.assertIn(f"function {name}(", script)
+
+    def test_the_check_uses_the_guides_commands_and_the_installers_id(self):
+        guide = LAB.read_text(encoding="utf-8")
+        iss = (WINDOWS / "studio.iss").read_text(encoding="utf-8")
+        script = (WINDOWS / "deploy_check.ps1").read_text(encoding="utf-8")
+        (app_id,) = re.findall(r'^#define AppId "([0-9A-F-]{36})"$', iss, re.M)
+        self.assertIn("AppId={{{#AppId}}", iss)
+        self.assertIn(rf"Uninstall\{{{app_id}}}_is1", guide)  # the detection rule
+        self.assertIn("'#define AppId \"([0-9A-F-]{36})\"'", script)  # read from studio.iss
+        self.assertEqual(guide.count(SILENT), 2)  # to install and to remove
+        self.assertIn("$silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')", script)
+
+    def test_removal_keeps_each_users_files_where_the_guide_says(self):
+        guide = LAB.read_text(encoding="utf-8")
+        script = (WINDOWS / "deploy_check.ps1").read_text(encoding="utf-8")
+        self.assertEqual(
+            (settings.ORGANIZATION, settings.APPLICATION), ("AeroSystems Studio", "settings")
+        )
+        self.assertEqual(crashes._log_directory().name, "AeroSystems Studio")
+        for folder, name in (("APPDATA", "settings.ini"), ("LOCALAPPDATA", "crash.log")):
+            self.assertIn(f"`%{folder}%\\AeroSystems Studio\\{name}`", guide)
+            self.assertIn(f'Join-Path $env:{folder} "$appName\\{name}"', script)
+        # The installed Studio reports its own two files to deploy_check.ps1, which compares them with these
+        with mock.patch.dict(os.environ):
+            os.environ.pop(
+                settings.VARIABLE, None
+            )  # the user's own settings file; reading it creates nothing
+            lines = package_smoke()._user_files().splitlines()
+        reported = dict(
+            re.fullmatch(r"(Settings file|Crash log): (.+)", line).groups() for line in lines
+        )
+        self.assertEqual(
+            Path(reported["Settings file"]).parts[-2:], ("AeroSystems Studio", "settings.ini")
+        )
+        self.assertEqual(
+            Path(reported["Crash log"]).parts[-2:], ("AeroSystems Studio", "crash.log")
+        )
+        self.assertIn("'^(Settings file|Crash log): (.+)$'", script)
+        # Setup writes only in its program folder and the Start menu, and removal takes only what it put there
+        iss = (WINDOWS / "studio.iss").read_text(encoding="utf-8")
+        self.assertNotRegex(
+            iss, r"(?i)\{(userappdata|localappdata|commonappdata|userdocs|userdesktop|%)"
+        )
+        self.assertNotRegex(iss, r"(?im)^\[(UninstallDelete|UninstallRun|Registry|Tasks)\]")
+
+    def test_the_guide_names_every_request_and_every_place_studio_writes(self):
+        guide = LAB.read_text(encoding="utf-8")
+        self.assertIn(f"`{tutor.OLLAMA}/api/tags`", guide)
+        # Qt's file dialogs keep the folders last used, under Qt's own key for every Qt program
+        self.assertIn(
+            r"`HKEY_CURRENT_USER\Software\QtProject\OrganizationDefaults\FileDialog`", guide
+        )
+
+    def test_the_download_pages_send_it_staff_to_lab_deployment(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = readme.split("\n## Download or run from source\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("](docs/lab-deployment.md)", section)
+        download = (ROOT / "docs" / "windows-download.md").read_text(encoding="utf-8")
+        self.assertIn("](lab-deployment.md)", download)
 
 
 if __name__ == "__main__":
