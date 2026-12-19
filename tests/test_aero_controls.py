@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QLocale
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from aerostudio.aero_codec import encode
@@ -180,6 +181,16 @@ class AeroControlsTests(unittest.TestCase):
         self.assertEqual(other.table.item(0, 1).text(), sweep.table.item(0, 1).text())
         other.endurance.chain_speed.setValue(16.0)
         self.assertIsNone(other.result)
+
+    def test_a_saved_list_is_read_the_same_on_a_system_with_a_decimal_comma(self):
+        sweep = self.source.design_sweep
+        sweep.setLocale(QLocale(QLocale.Language.English))
+        sweep.value_fields[0].setText("1,2")
+        sweep.value_fields[1].setText("3")
+        sweep.run.click()
+        self.assertEqual(sweep.result.values, ((1, 2), (3,)))
+        self.target.setLocale(QLocale(QLocale.Language.German))
+        self.assertEqual(self.reopen().design_sweep.result.values, ((1, 2), (3,)))
 
     def test_unfinished_values_are_kept_without_running(self):
         self.source.design_sweep.value_fields[0].setText("0.45, ")

@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QDeadlineTimer, QLocale, Qt
+from PySide6.QtCore import QDeadlineTimer, QEvent, QLocale, Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
@@ -23,7 +24,7 @@ from shiboken6 import delete
 
 from aerostudio import aircraft_polar, editor, endurance_panel, number_box, stability_import
 from aerostudio.aero_lab import WingCase
-from aerostudio.number_box import NumberBox, NumberDialog, ask_number, reading
+from aerostudio.number_box import NumberBox, NumberDialog, ask_number, list_question, reading
 
 ENGLISH, GERMAN, FRENCH = (
     QLocale(language)
@@ -271,6 +272,41 @@ class NumberBoxTests(unittest.TestCase):
         self.assertTrue(issubclass(NumberBox, QDoubleSpinBox))
 
 
+class ListQuestionTests(unittest.TestCase):
+    """Lists such as 12.5, 20 separate their values with commas, so 12,5 in one may be two values or one."""
+
+    def test_a_comma_that_may_be_a_decimal_mark_is_asked_about(self):
+        for decimal, text, number, left, right in (
+            (",", "12,5", "12.5", "12", "5"),
+            (",", "12,5, 20", "12.5", "12", "5"),
+            (",", "20, -2,25", "-2.25", "-2", "25"),
+            (",", "1.500,5", "1500.5", "1.500", "5"),
+            (",", "12.5,20,5", "20.5", "20", "5"),
+            (".", "12,5, 20", "12.5", "12", "5"),  # the other comma has a space after it
+            (".", "0.5, 2,5", "2.5", "2", "5"),
+        ):
+            with self.subTest(text, decimal=decimal):
+                question = list_question(text, decimal)
+                self.assertIn(f"{left},{right} can mean {number} or the two values", question)
+                self.assertIn(f"Write {number} or {left}, {right}.", question)
+
+    def test_a_list_with_one_meaning_is_not(self):
+        for decimal, text in (
+            (",", "12.5, 20"),
+            (",", "0, 13.333, 26.667"),  # Studio's own onsets for a 40 min scenario
+            (",", " 0.6,0.4 , 5e-1"),
+            (",", "-10, 0, 10"),
+            (".", "12,5"),  # two values where a point is the decimal mark
+            (".", "10,20,30"),
+            (".", "0.6,0.4 , 5e-1"),
+            (".", ""),
+            (",", "12,"),
+            (",", "12; 5"),
+        ):
+            with self.subTest(text, decimal=decimal):
+                self.assertEqual(list_question(text, decimal), "")
+
+
 class NumberDialogTests(unittest.TestCase):
     """OK and Enter end an entry and close a dialog in one step, so the question about a refused number comes first."""
 
@@ -284,6 +320,7 @@ class NumberDialogTests(unittest.TestCase):
         self.hints = []
         for target, name, value in (
             (number_box, "HINT_MS", 0),
+            (number_box, "SEEN_MS", 0),
             (number_box.QToolTip, "showText", lambda place, text, widget: self.hints.append(text)),
         ):
             patcher = patch.object(target, name, value)
@@ -345,16 +382,38 @@ class NumberDialogTests(unittest.TestCase):
                     self.assertFalse(dialog.isVisible())
                     self.assertEqual(accepted, [True])
 
+    def test_an_enter_pressed_twice_or_held_does_not_skip_the_question(self):
+        dialog = self.shown(endurance_panel.ThrustStandDialog(0.32))
+        box = dialog.spins[0]
+        with patch.object(number_box, "SEEN_MS", 60_000):
+            self.enter(box, "1,500")
+            for _ in range(3):
+                self.confirm(dialog, "Enter", box)
+            self.assertTrue(dialog.isVisible())
+            self.assertEqual(box.value(), 0.32)
+            self.assertEqual(len(self.hints), 4)  # the entry's own, and one for each Enter
+            self.assertEqual(len(set(self.hints)), 1)
+        for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):  # held until long after the question
+            held = QKeyEvent(
+                QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, "\r", autorep=True
+            )
+            self.app.sendEvent(box, held)
+            self.assertTrue(dialog.isVisible())
+        self.confirm(dialog, "Enter", box)  # a new press after the user has had time to read it
+        self.assertFalse(dialog.isVisible())
+        self.assertEqual(dialog.values()[0], 0.32)
+
     def test_a_number_typed_after_the_question_is_accepted_at_once(self):
         for how in ("Enter", "OK"):
             with self.subTest(how):
                 dialog = self.shown(endurance_panel.ThrustStandDialog(0.32))
                 box = dialog.spins[0]
-                self.enter(box, "1,500")
-                self.confirm(dialog, how, box)
-                self.assertTrue(dialog.isVisible())
-                self.enter(box, "1,5")
-                self.confirm(dialog, how, box)
+                with patch.object(number_box, "SEEN_MS", 60_000):
+                    self.enter(box, "1,500")
+                    self.confirm(dialog, how, box)
+                    self.assertTrue(dialog.isVisible())
+                    self.enter(box, "1,5")
+                    self.confirm(dialog, how, box)
                 self.assertFalse(dialog.isVisible())
                 self.assertEqual(dialog.values()[0], 1.5)
 

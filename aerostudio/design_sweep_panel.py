@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from . import design_sweep
 from .endurance_panel import optional_limit, optional_value
-from .number_box import NumberBox
+from .number_box import NumberBox, list_question
 from .theme import button, caption, card, label, plain_tooltip
 
 
@@ -232,7 +232,7 @@ class DesignSweepCard(QWidget):
             "Go to Motor and controller limits. Choose Optimise above to return."
         )
         actions.addWidget(self.drive_button)
-        self.run = button("Run design sweep", self.run_sweep, "primary")
+        self.run = button("Run design sweep", self.run_typed, "primary")
         actions.addWidget(self.run)
         for column in range(4):
             grid.setColumnStretch(column, 1)
@@ -393,6 +393,18 @@ class DesignSweepCard(QWidget):
         except ValueError as exc:
             message = f"{STALE} {exc}" if self.stale else str(exc)
         self.status.setText(message)
+
+    def run_typed(self):
+        """Run the sweep that the user typed, unless a comma in it may be meant as a decimal mark. A saved sweep runs as
+        it was saved, on any system."""
+        for name, field in zip(self.chosen, self.value_fields):
+            item = design_sweep.INPUTS[name]
+            question = list_question(field.text(), field.locale().decimalPoint())
+            if question and not item.whole:
+                self.invalidate()
+                self.status.setText(f"{item.text}: {question}")
+                return
+        self.run_sweep()
 
     def run_sweep(self):
         self.invalidate()

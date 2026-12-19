@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEventLoop, QThreadPool, QTimer
+from PySide6.QtCore import QEventLoop, QLocale, QThreadPool, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QLabel
 
@@ -371,6 +371,36 @@ class PredictionPanelTests(PanelTestCase):
             f"Supporting file: bench-log.csv · {size} bytes · SHA-256 {entry['file']['sha256']}",
             self.panel.measurement_detail.text(),
         )
+
+    def test_a_measured_value_is_read_like_every_other_number(self):
+        german, english = (
+            QLocale(language) for language in (QLocale.Language.German, QLocale.Language.English)
+        )
+        dialog = AttachMeasurementDialog(predictions.load_record(self.path))
+        self.addCleanup(dialog.deleteLater)
+        dialog.outcome.setCurrentIndex(dialog.outcome.findData("time_to_empty_min"))
+        dialog.method.setPlainText("Bench discharge at 390 W.")
+        for locale, typed in ((german, "1.200"), (english, "1,200")):
+            with self.subTest(typed):
+                dialog.setLocale(locale)
+                dialog.value.setText(typed)
+                dialog.attach_button.click()
+                self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
+                self.assertIn(f"{typed} can mean 1200 or 1", dialog.error.text())
+        for locale, typed, value in (
+            (german, "16,5", 16.5),
+            (german, "16.5", 16.5),
+            (german, "1,225", 1.225),
+            (english, "16,5", 16.5),
+            (english, "16.5", 16.5),
+            (english, "1.225", 1.225),
+            (english, "1.6e1", 16.0),
+        ):
+            with self.subTest(typed, locale=locale.name()):
+                dialog.setLocale(locale)
+                dialog.value.setText(typed)
+                dialog.attach_button.click()
+                self.assertEqual(dialog.measurement["value"], value)
 
     def test_copy_puts_the_prediction_hash_on_the_clipboard(self):
         self.open(self.path)

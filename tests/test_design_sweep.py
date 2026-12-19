@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QLocale, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QApplication,
@@ -646,6 +646,21 @@ class DesignSweepCardTests(unittest.TestCase):
             [table.item(row, column).text() for column in range(table.columnCount())]
             for row in range(table.rowCount())
         ]
+
+    def test_a_comma_that_may_be_a_decimal_mark_is_asked_about(self):
+        card = self.card
+        card.setLocale(QLocale(QLocale.Language.German))
+        self.run_values("0.4, 0.6", "3,4")  # cells are whole, so these are two values
+        self.assertEqual(card.result.values, ((0.4, 0.6), (3, 4)))
+        for text in ("0,4, 0.6", "1,2"):
+            with self.subTest(text):
+                self.run_values(text, "3")
+                self.assertIsNone(card.result)
+                self.assertFalse(card.export.isEnabled())
+                self.assertRegex(
+                    card.status.text(),
+                    r"^Wing planform area: \d,\d can mean \d\.\d or the two values",
+                )
 
     def test_run_show_and_select(self):
         card, before = self.card, self.chain.case()

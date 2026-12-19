@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import charts, crashes, model
-from .number_box import NumberBox
+from .number_box import NumberBox, list_question
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
 from .theme import (
@@ -200,7 +200,9 @@ class StudyPanel(QWidget):
             form.addWidget(control, 1, i)
         for edit in (self.temps, self.onsets):
             edit.setMaxLength(100)
-            edit.setToolTip("Separate up to eight values with commas.")
+            edit.setToolTip(
+                "Separate up to eight values with commas. Write decimals with a point, such as 12.5, 20."
+            )
             edit.textChanged.connect(self.refresh_status)
         self.fault.currentTextChanged.connect(self.refresh_status)
         self.temp_limit.valueChanged.connect(self.refresh_status)
@@ -334,11 +336,17 @@ class StudyPanel(QWidget):
     def start(self):
         if self.job:
             return
+        for name, edit in (("Ambient cases", self.temps), ("Onsets", self.onsets)):
+            question = list_question(edit.text(), edit.locale().decimalPoint())
+            if question and edit.isEnabled():
+                self.status.setText(f"{name}: {question}")
+                return
         try:
             recipe = self.recipe()
         except ValueError:
             self.status.setText(
-                "Enter ambient temperatures and fault onsets as comma-separated numbers."
+                "Enter ambient temperatures and fault onsets as numbers separated by commas. "
+                "Write decimals with a point, such as 12.5, 20."
             )
             return
         job = _Job(self.project, recipe, self.serial)

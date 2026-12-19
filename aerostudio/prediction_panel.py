@@ -23,19 +23,27 @@ from PySide6.QtWidgets import (
 )
 
 from . import crashes, model, predictions, studies
+from .number_box import TYPED, number_question, reading
 from .theme import button, caption, card, label, warn
 from .uncertainty import OUTCOMES
 from .uncertainty_panel import HISTORIES, RECORD_FILTER, _BandPlot, _note, _table
 
 
-def _number(text):
-    """Read a typed number in the system locale or with a decimal point; reject group separators."""
-    for locale in (QLocale(), QLocale.c()):
-        locale.setNumberOptions(QLocale.NumberOption.RejectGroupSeparator)
-        value, ok = locale.toDouble(text.strip())
+def _number(text, locale):
+    """(value, question): a typed number, read as a NumberBox reads it, which cannot be empty as this field is at first.
+    Without a value, the question is about a thousands separator, or "" where the text is not a number."""
+    typed, decimal = text.strip(), locale.decimalPoint()
+    if TYPED.fullmatch(typed):
+        plain = reading(typed, decimal, locale.groupSeparator())
+        if plain is None:
+            return None, number_question(typed, decimal)
+        typed = plain.replace(decimal, ".")
+    for known in (QLocale(locale), QLocale.c()):
+        known.setNumberOptions(QLocale.NumberOption.RejectGroupSeparator)
+        value, ok = known.toDouble(typed)
         if ok and math.isfinite(value):
-            return value
-    return None
+            return value, ""
+    return None, ""
 
 
 def _value(value):
@@ -167,10 +175,10 @@ class AttachMeasurementDialog(QDialog):
         key = self.outcome.currentData()
         unit = OUTCOMES[key][1]
         lower, upper = predictions.MEASURED_RANGES[key]
-        value = _number(self.value.text())
+        value, question = _number(self.value.text(), self.value.locale())
         if value is None or not lower <= value <= upper:
             self.error.setText(
-                f"Enter the measured value as a number from {lower} to {upper} {unit}."
+                question or f"Enter the measured value as a number from {lower} to {upper} {unit}."
             )
             self.value.setFocus()
             return

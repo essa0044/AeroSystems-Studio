@@ -5,12 +5,13 @@ computer set to English and 16.5 became 165 on one set to German, without a word
 of Studio is a NumberBox: it reads the other mark as the decimal mark unless it could separate
 thousands, the rule that csv_import uses for recordings. For 1,500 on an English system it keeps the
 earlier value and asks whether 1500 or 1.5 was meant. A dialog with such inputs is a NumberDialog, which
-does not close before the question is seen.
+does not close before the question is seen. A list of numbers separates its values with commas, so there
+12,5 may be one value or two: list_question() asks before Studio reads such a list.
 """
 
 import re
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QElapsedTimer, Qt, QTimer
 from PySide6.QtGui import QValidator
 from PySide6.QtWidgets import (
     QDialog,
@@ -26,7 +27,10 @@ TYPED = re.compile(r"[-+]?[\d.,]*")  # a number being typed; anything else is le
 THOUSANDS = re.compile(r"[-+]?[1-9]\d{0,2}[.,]\d{3}")  # one mark that may separate thousands
 # Thousands that are grouped throughout, such as 1,234,567 or 1.234,5
 GROUPED = re.compile(r"[-+]?[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*(?:(?!\1)[.,]\d*)?")
+# In a list, what may be one number with a decimal comma: 12,5 or 1.500,5 but not 12.5,20 or 12,5.5
+LISTED = re.compile(r"(?<![\d.])([-+]?(?:\d{1,3}(?:\.\d{3})+|\d+)),(\d+)(?![\d.])")
 HINT_MS = 250  # Qt hides a tooltip on the click or Tab that leaves the box, so show it afterwards
+SEEN_MS = 1000  # an Enter or OK sooner after a question than this does not answer it
 
 
 def reading(text: str, decimal: str, group: str) -> str | None:
@@ -43,16 +47,47 @@ def reading(text: str, decimal: str, group: str) -> str | None:
     return grouped and re.sub("[.,]", decimal, text.replace(grouped[1], ""))
 
 
+def number_question(number: str, decimal: str) -> str:
+    """What to ask about a typed number for which reading() finds no single meaning."""
+    if THOUSANDS.fullmatch(number):
+        whole, part = re.split("[.,]", number)
+        small = f"{whole}{decimal}{part}".rstrip("0").rstrip(".,")
+        return (
+            f"{number} can mean {whole}{part} or {small}. Write it without a thousands separator."
+        )
+    return f"{number} is not a number. Use one decimal mark and no thousands separator."
+
+
+def list_question(text: str, decimal: str) -> str:
+    """What to ask about a typed list, whose values are separated by commas and have a point as their decimal mark, or
+    "" where it has one meaning. 12,5 may be one value on a system with a decimal comma. On any other system it may be
+    one in 12,5, 20, where the comma that does separate two values has a space after it."""
+    found = LISTED.search(text)
+    if not found or (decimal != "," and not re.search(r",\s", text)):
+        return ""
+    left, right = found.groups()
+    number = f"{left.replace('.', '')}.{right}"
+    return (
+        f"{found[0]} can mean {number} or the two values {left} and {right}. "
+        f"Write {number} or {left}, {right}."
+    )
+
+
 class NumberBox(QDoubleSpinBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._earlier = None  # the value before the entry being typed, None between entries
         self._question = ""  # about the last refused entry, until the user enters another number
+        self._asked = QElapsedTimer()  # since ask_again() first put that question
         self.lineEdit().textEdited.connect(self._edited)
         self.editingFinished.connect(self._settled)
 
+    def _ask_about(self, question=""):
+        self._question = question
+        self._asked.invalidate()
+
     def _edited(self):
-        self._question = ""
+        self._ask_about()
         if self._earlier is None:
             self._earlier = self.value()
 
@@ -61,7 +96,7 @@ class NumberBox(QDoubleSpinBox):
 
     def setValue(self, value):
         super().setValue(value)
-        self._question = ""
+        self._ask_about()
         self._settled()
 
     def interpretText(self):
@@ -73,7 +108,7 @@ class NumberBox(QDoubleSpinBox):
         if self._plain(text) != text:
             self.interpretText()  # Qt would step from the value before the entry
         else:
-            self._question = ""
+            self._ask_about()
         super().stepBy(steps)
         self._settled()
 
@@ -110,17 +145,8 @@ class NumberBox(QDoubleSpinBox):
             return super().fixup(text)
         if plain is not None:
             return plain
-        number = self._parts(text)[1].strip()
-        if THOUSANDS.fullmatch(number):
-            whole, part = re.split("[.,]", number)
-            decimal = f"{whole}{self.locale().decimalPoint()}{part}".rstrip("0").rstrip(".,")
-            hint = (
-                f"{number} can mean {whole}{part} or {decimal}. "
-                "Write it without a thousands separator."
-            )
-        else:
-            hint = f"{number} is not a number. Use one decimal mark and no thousands separator."
-        self._question = hint
+        hint = number_question(self._parts(text)[1].strip(), self.locale().decimalPoint())
+        self._ask_about(hint)
         self._ask(hint)
         earlier = self.value() if self._earlier is None else self._earlier
         return self.prefix() + self.textFromValue(earlier) + self.suffix()
@@ -140,18 +166,28 @@ class NumberBox(QDoubleSpinBox):
         QTimer.singleShot(HINT_MS, window, show)
 
     def ask_again(self):
-        """Return to the box and repeat the question about its last refused entry. False where there is none."""
-        hint, self._question = self._question, ""
-        if hint:
-            self.setFocus()
-            self.selectAll()
-            self._ask(hint)
-        return bool(hint)
+        """Return to the box and repeat the question about its last refused entry. False where there is none, or where
+        the user has had SEEN_MS to read it: a second Enter right after the first has not seen it."""
+        if self._asked.isValid() and self._asked.elapsed() >= SEEN_MS:
+            self._ask_about()
+        if not self._question:
+            return False
+        if not self._asked.isValid():
+            self._asked.start()
+        self.setFocus()
+        self.selectAll()
+        self._ask(self._question)
+        return True
 
 
 class NumberDialog(QDialog):
     """A dialog with NumberBox inputs. Enter or OK can end an entry and close the dialog in one step. After a refused
-    entry it stays open once, so that the user sees the value that it goes on with."""
+    entry it stays open until the user has seen the value that it goes on with."""
+
+    def keyPressEvent(self, event):
+        if event.isAutoRepeat() and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            return  # a held Enter is one answer, not many
+        super().keyPressEvent(event)
 
     def accept(self):
         if not any(box.ask_again() for box in self.findChildren(NumberBox)):

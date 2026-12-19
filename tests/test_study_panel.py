@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QLocale, QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QSplitter
 
@@ -122,6 +122,30 @@ class StudyPanelTests(unittest.TestCase):
             self.assertAlmostEqual(p.match.bias, 2)
             p.clear.click()
             self.assertIsNone(p.trace)
+
+    def test_a_comma_that_may_be_a_decimal_mark_is_asked_about(self):
+        p = self.panel
+        p.setLocale(QLocale(QLocale.Language.German))
+        for temps, onsets, name in (
+            ("12,5, 20", "0, 5", "Ambient cases"),
+            ("20, 30", "2,5", "Onsets"),
+        ):
+            with self.subTest(name):
+                p.temps.setText(temps)
+                p.onsets.setText(onsets)
+                p.run_button.click()
+                self.assertIsNone(p.job)
+                self.assertRegex(
+                    p.status.text(), rf"{name}: \d+,5 can mean \d+\.5 or the two values"
+                )
+        p.fault.setCurrentText("None")  # the onsets are not used
+        p.temps.setText("12.5, 20")
+        p.run_button.click()
+        self.wait_for_study()
+        self.assertEqual(p.study.recipe.ambient_c, (12.5, 20))
+        p.temps.setText("warm")
+        p.run_button.click()
+        self.assertIn("with a point, such as 12.5, 20", p.status.text())
 
     def test_imports_a_tab_separated_unicode_text_trace(self):
         p = self.panel
