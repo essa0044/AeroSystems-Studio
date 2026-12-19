@@ -33,7 +33,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| none | | | |
+| Aerodynamics: an **Export JSBSim aircraft…** control that calls `jsbsim_airframe.save_bundle()` for the current design, with the guide's link in its tooltip (the library, command line and guide landed in b76cd28) | the Aerodynamics panel that holds the endurance card, its panel test, `docs/jsbsim-airframe.md` | S | Wait until `claude-review-phase7` releases the Aerodynamics panels |
 
 ## Needs Essa
 
