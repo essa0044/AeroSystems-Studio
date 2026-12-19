@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 7.7 · Match a public flight to its measured propeller, review permissions and first-use evidence | `codex-experiments` | `main` | datasets, flight checks, guides and release evidence | in progress | 2026-12-19 |
 | Independent review of the work that landed on 2026-12-18 and 19 without one (7.1, 7.2, 7.4 to 7.6, drive limits, headless Aerodynamics, OpenVSP import, withheld propulsion errors), then fixes for what is confirmed | `claude-review-phase7` | `main` | aero_codec, aero_experiment, aero_experiment_panel, aero_controls, aero_report, aero_api, design_sweep, design_sweep_panel, drive_limits, drive_validation, electric_aircraft, electric_aircraft_panel, vsp_geometry, vsp_geometry_panel, endurance_panel, survey_panel, endurance, mission_energy, aircraft_polar, tools/flow5_polars, their tests and cards, and a guide only where a fix changes what it says. Also a new number_box and, for it, one import and the constructor's name in every panel with decimal inputs (aero_lab, editor, experiments, feeder, flight_power, load, structures, study and uncertainty panels). Not datasets, registry.json, flight_power or flight_validation (7.7's claim): findings there go to the notes below | in progress | 2026-12-19 |
 
 ## Up next (unclaimed)
@@ -33,6 +32,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
+| 7.7 · Whole-aircraft battery power and first use | datasets, guides, release evidence | ongoing | Seek a matched propeller and level-flight pack measurements at four or more speeds. The [Cyclone](../cyclone.md) check covers one drive. Run the [timed trial](../first-use-trial.md) with a new Windows participant. |
 | Aerodynamics: an **Export JSBSim aircraft…** control that calls `jsbsim_airframe.save_bundle()` for the current design, with the guide's link in its tooltip (the library, command line and guide landed in b76cd28) | the Aerodynamics panel that holds the endurance card, its panel test, `docs/jsbsim-airframe.md` | S | Wait until `claude-review-phase7` releases the Aerodynamics panels |
 
 ## Needs Essa
@@ -51,6 +51,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 7.7 · [Cyclone](../cyclone.md) compares the same right drive in the tunnel and on an independent flight. 70 of 87 seconds supported, RMSE 1.846 W. The source README assigns CC BY 4.0 to the data. Code, extraction, registry, notices and CSV checked. Windows ran 1,485 tests with eight skips and no failures. | `codex-experiments` | 0a9a948 | 2026-12-19 |
 | 5.3 remainder: generate a JSBSim airframe from a saved Aerodynamics experiment (wing, tail, polar, mass, propeller and motor), with per-coefficient provenance, checked by trimming it in JSBSim against the endurance chain. Library and command line only; a button follows when the review releases the Aerodynamics panels. JSBSim trims the default design within 0.5 % of the chain's drag, rpm and shaft power ([guide](../jsbsim-airframe.md)) | `orchestrator` | b76cd28 | 2026-12-19 |
 | 2.2 remainder: optional PyBaMM cell models with their citations, as an extra that a normal install and the Windows build do without; Measured Battery Lab compares a cited PyBaMM discharge with the measured one | `orchestrator` | a88c6eb | 2026-12-19 |
 | [Shared aircraft](../shared-aircraft.md) (7.5) and [engineering reports](../engineering-report.md) (7.6). Verified live equipment updates, portable survey replay and an offline attachment against the 12-design sweep. | `codex-experiments` | fe52cc5 | 2026-12-19 |
