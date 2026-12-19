@@ -11,16 +11,26 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QDeadlineTimer, QLocale, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDoubleSpinBox, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QToolTip,
+    QVBoxLayout,
+    QWidget,
+)
+from shiboken6 import delete
 
-from aerostudio import endurance_panel, number_box
-from aerostudio.number_box import NumberBox, reading
+from aerostudio import aircraft_polar, editor, endurance_panel, number_box, stability_import
+from aerostudio.aero_lab import WingCase
+from aerostudio.number_box import NumberBox, NumberDialog, ask_number, reading
 
 ENGLISH, GERMAN, FRENCH = (
     QLocale(language)
     for language in (QLocale.Language.English, QLocale.Language.German, QLocale.Language.French)
 )
 SOURCES = Path(number_box.__file__).parent
+SAMPLES = SOURCES.parent / "examples" / "design-tools"
 
 
 class ReadingTests(unittest.TestCase):
@@ -254,11 +264,167 @@ class NumberBoxTests(unittest.TestCase):
             f"{path.name}:{number}"
             for path in SOURCES.glob("*.py")
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-            if re.search(r"\bQDoubleSpinBox\(|\(QDoubleSpinBox\):", line)
+            if re.search(r"\bQDoubleSpinBox\(|\(QDoubleSpinBox\):|\.getDouble\(", line)
             and path.name != "number_box.py"
         }
         self.assertEqual(plain, set())
         self.assertTrue(issubclass(NumberBox, QDoubleSpinBox))
+
+
+class NumberDialogTests(unittest.TestCase):
+    """OK and Enter end an entry and close a dialog in one step, so the question about a refused number comes first."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        cls.addClassCleanup(QLocale.setDefault, QLocale())
+        QLocale.setDefault(ENGLISH)
+
+    def setUp(self):
+        self.hints = []
+        for target, name, value in (
+            (number_box, "HINT_MS", 0),
+            (number_box.QToolTip, "showText", lambda place, text, widget: self.hints.append(text)),
+        ):
+            patcher = patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def shown(self, dialog):
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        dialog.activateWindow()
+        self.app.processEvents()
+        return dialog
+
+    def dialogs(self):
+        """Each dialog of Studio with decimal inputs, and one of those inputs."""
+        polar = SAMPLES / "xflr5-synthetic-fixed-lift-plane-polar.txt"
+        read = aircraft_polar.read_files([(polar.read_bytes(), polar.name)])
+        result = stability_import.read_file(SAMPLES / "avl-synthetic-airframe.st")
+        wing = WingCase()
+        for dialog, box in (
+            (endurance_panel.ThrustStandDialog(0.32), lambda d: d.spins[0]),
+            (endurance_panel.AircraftPolarDialog(read, wing), lambda d: d.area),
+            (endurance_panel.DragCoefficientsDialog(wing), lambda d: d.spins[2]),
+            (editor.NeutralPointDialog(result), lambda d: d.offset),
+        ):
+            if isinstance(dialog, endurance_panel.DragCoefficientsDialog):
+                dialog.reference.setText("Test report 7")
+            yield self.shown(dialog), box(dialog)
+
+    def enter(self, box, text):
+        box.setFocus()
+        box.selectAll()
+        QTest.keyClicks(box, text)
+
+    def confirm(self, dialog, how, box):
+        if how == "Enter":
+            QTest.keyClick(box, Qt.Key.Key_Return)
+        else:
+            buttons = dialog.findChild(QDialogButtonBox)
+            ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+            QTest.mouseClick(ok, Qt.MouseButton.LeftButton)
+        self.app.processEvents()
+
+    def test_a_dialog_stays_open_once_when_a_number_is_refused(self):
+        for how in ("Enter", "OK"):
+            for dialog, box in self.dialogs():
+                with self.subTest(type(dialog).__name__, how=how):
+                    self.hints.clear()
+                    accepted = []
+                    dialog.accepted.connect(lambda accepted=accepted: accepted.append(True))
+                    earlier = box.value()
+                    self.enter(box, "1,500")
+                    self.confirm(dialog, how, box)
+                    self.assertTrue(dialog.isVisible())
+                    self.assertEqual(box.value(), earlier)
+                    self.assertTrue(box.hasFocus())
+                    self.assertIn("1,500 can mean 1500 or 1.5", self.hints[-1])
+                    self.confirm(dialog, how, box)  # the value that the box shows is accepted
+                    self.assertFalse(dialog.isVisible())
+                    self.assertEqual(accepted, [True])
+
+    def test_a_number_typed_after_the_question_is_accepted_at_once(self):
+        for how in ("Enter", "OK"):
+            with self.subTest(how):
+                dialog = self.shown(endurance_panel.ThrustStandDialog(0.32))
+                box = dialog.spins[0]
+                self.enter(box, "1,500")
+                self.confirm(dialog, how, box)
+                self.assertTrue(dialog.isVisible())
+                self.enter(box, "1,5")
+                self.confirm(dialog, how, box)
+                self.assertFalse(dialog.isVisible())
+                self.assertEqual(dialog.values()[0], 1.5)
+
+    def test_the_question_is_repeated_when_the_user_has_moved_on(self):
+        dialog = self.shown(endurance_panel.ThrustStandDialog(0.32))
+        first, second, _ = dialog.spins
+        self.enter(first, "1,500")
+        QTest.keyClick(first, Qt.Key.Key_Tab)
+        self.enter(second, "21,5")
+        self.confirm(dialog, "Enter", second)
+        self.assertTrue(dialog.isVisible())
+        self.assertTrue(first.hasFocus())
+        self.assertEqual(len(self.hints), 2)
+        self.confirm(dialog, "Enter", first)
+        self.assertEqual(dialog.values()[:2], (0.32, 21.5))
+        self.assertFalse(dialog.isVisible())
+
+    def test_cancel_closes_without_a_question(self):
+        dialog = self.shown(endurance_panel.ThrustStandDialog(0.32))
+        self.enter(dialog.spins[0], "1,500")
+        QTest.keyClick(dialog.spins[0], Qt.Key.Key_Escape)
+        self.app.processEvents()
+        self.assertFalse(dialog.isVisible())
+        self.assertEqual(self.hints, [])
+
+    def test_a_step_after_the_question_settles_it(self):
+        dialog = self.shown(endurance_panel.ThrustStandDialog(0.32))
+        box = dialog.spins[0]
+        self.enter(box, "1,500")
+        QTest.keyClick(box, Qt.Key.Key_Tab)
+        box.setFocus()
+        QTest.keyClick(box, Qt.Key.Key_Up)
+        self.confirm(dialog, "Enter", box)
+        self.assertFalse(dialog.isVisible())
+        self.assertEqual(dialog.values()[0], 0.33)
+
+    def test_the_question_outlives_an_input_that_is_removed_with_its_page(self):
+        for remove in (NumberBox.hide, delete):
+            with self.subTest(remove.__name__):
+                self.hints.clear()
+                window = QWidget()
+                self.addCleanup(window.deleteLater)
+                box = NumberBox(window)
+                box.setAccessibleName("Component mass")
+                box.setValue(20)
+                window.show()
+                self.enter(box, "1,500")
+                QTest.keyClick(box, Qt.Key.Key_Return)
+                remove(box)
+                self.app.processEvents()
+                self.assertEqual(len(self.hints), 1)
+                self.assertTrue(self.hints[0].startswith("Component mass: 1,500 can mean"))
+
+    def test_asking_for_one_number_reads_either_decimal_mark(self):
+        for text, expected in (("3,2", 3.2), ("3.2", 3.2), ("", None)):
+            with self.subTest(text):
+
+                def answer(dialog, text=text):
+                    self.shown(dialog)
+                    box = dialog.findChild(NumberBox)
+                    self.assertEqual(box.value(), 3.0)
+                    self.assertEqual(box.accessibleName(), "Cutoff voltage")
+                    if text:
+                        self.enter(box, text)
+                    QTest.keyClick(box, Qt.Key.Key_Return if text else Qt.Key.Key_Escape)
+                    return dialog.result()
+
+                with patch.object(NumberDialog, "exec", answer):
+                    number = ask_number(None, "Cell cutoff", "Cutoff voltage", 3.0, 1, 5, 2, " V")
+                self.assertEqual(number, expected)
 
 
 if __name__ == "__main__":

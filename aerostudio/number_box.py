@@ -4,14 +4,23 @@ QDoubleSpinBox drops the system's thousands separator from what is typed, so 16,
 computer set to English and 16.5 became 165 on one set to German, without a word. Every decimal input
 of Studio is a NumberBox: it reads the other mark as the decimal mark unless it could separate
 thousands, the rule that csv_import uses for recordings. For 1,500 on an English system it keeps the
-earlier value and asks whether 1500 or 1.5 was meant.
+earlier value and asks whether 1500 or 1.5 was meant. A dialog with such inputs is a NumberDialog, which
+does not close before the question is seen.
 """
 
 import re
 
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QValidator
-from PySide6.QtWidgets import QDoubleSpinBox, QToolTip
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QLabel,
+    QToolTip,
+    QVBoxLayout,
+)
+from shiboken6 import isValid
 
 TYPED = re.compile(r"[-+]?[\d.,]*")  # a number being typed; anything else is left to Qt
 THOUSANDS = re.compile(r"[-+]?[1-9]\d{0,2}[.,]\d{3}")  # one mark that may separate thousands
@@ -38,10 +47,12 @@ class NumberBox(QDoubleSpinBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._earlier = None  # the value before the entry being typed, None between entries
+        self._question = ""  # about the last refused entry, until the user enters another number
         self.lineEdit().textEdited.connect(self._edited)
         self.editingFinished.connect(self._settled)
 
     def _edited(self):
+        self._question = ""
         if self._earlier is None:
             self._earlier = self.value()
 
@@ -50,6 +61,7 @@ class NumberBox(QDoubleSpinBox):
 
     def setValue(self, value):
         super().setValue(value)
+        self._question = ""
         self._settled()
 
     def interpretText(self):
@@ -60,6 +72,8 @@ class NumberBox(QDoubleSpinBox):
         text = self.lineEdit().text()
         if self._plain(text) != text:
             self.interpretText()  # Qt would step from the value before the entry
+        else:
+            self._question = ""
         super().stepBy(steps)
         self._settled()
 
@@ -106,10 +120,65 @@ class NumberBox(QDoubleSpinBox):
             )
         else:
             hint = f"{number} is not a number. Use one decimal mark and no thousands separator."
-        QTimer.singleShot(HINT_MS, self, lambda: self._show(hint))
+        self._question = hint
+        self._ask(hint)
         earlier = self.value() if self._earlier is None else self._earlier
         return self.prefix() + self.textFromValue(earlier) + self.suffix()
 
-    def _show(self, hint):
-        if self.isVisible():
-            QToolTip.showText(self.mapToGlobal(self.rect().bottomLeft()), hint, self)
+    def _ask(self, hint):
+        """Show the hint at the box. Where the box is gone by then, as when the click that ended the entry opened
+        another page, show it at the same place with the box's name."""
+        window, name = self.window(), self.accessibleName()
+        place = self.mapToGlobal(self.rect().bottomLeft())
+
+        def show():
+            if isValid(self) and self.isVisible():
+                QToolTip.showText(self.mapToGlobal(self.rect().bottomLeft()), hint, self)
+            elif window.isVisible():
+                QToolTip.showText(place, f"{name}: {hint}" if name else hint, window)
+
+        QTimer.singleShot(HINT_MS, window, show)
+
+    def ask_again(self):
+        """Return to the box and repeat the question about its last refused entry. False where there is none."""
+        hint, self._question = self._question, ""
+        if hint:
+            self.setFocus()
+            self.selectAll()
+            self._ask(hint)
+        return bool(hint)
+
+
+class NumberDialog(QDialog):
+    """A dialog with NumberBox inputs. Enter or OK can end an entry and close the dialog in one step. After a refused
+    entry it stays open once, so that the user sees the value that it goes on with."""
+
+    def accept(self):
+        if not any(box.ask_again() for box in self.findChildren(NumberBox)):
+            super().accept()
+
+
+def ask_number(parent, title, name, value, lowest, highest, decimals, suffix=""):
+    """One number from the user, or None after Cancel. QInputDialog.getDouble() would use Qt's own input."""
+    dialog = NumberDialog(parent)
+    dialog.setWindowTitle(title)
+    box = NumberBox()
+    box.setDecimals(decimals)
+    box.setRange(lowest, highest)
+    box.setSuffix(suffix)
+    box.setValue(value)
+    box.setAccessibleName(name)
+    box.selectAll()
+    question = QLabel(name)
+    question.setBuddy(box)
+    buttons = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+    )
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    layout = QVBoxLayout(dialog)
+    for widget in (question, box, buttons):
+        layout.addWidget(widget)
+    confirmed = dialog.exec() == QDialog.DialogCode.Accepted
+    dialog.deleteLater()
+    return box.value() if confirmed else None

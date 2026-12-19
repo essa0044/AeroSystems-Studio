@@ -24,12 +24,12 @@ from PySide6.QtWidgets import (
 
 from . import model, stability, stability_import
 from .library_panel import LibraryPanel
-from .number_box import NumberBox
+from .number_box import NumberBox, NumberDialog
 from .theme import button, card, label
 from .viewport import AircraftViewport
 
 
-class NeutralPointDialog(QDialog):
+class NeutralPointDialog(NumberDialog):
     """Configuration → Import neutral point…: the tool's values, then its version, length unit and origin station.
 
     The station is the origin's station plus the tool's X times the unit in metres (stability_import.to_station).

@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
-    QInputDialog,
     QLineEdit,
     QPushButton,
     QSpinBox,
@@ -41,7 +40,7 @@ from . import (
 )
 from .drag_coefficients import MAX_REFERENCE, ORIGINS, DragCoefficients
 from .flight_battery import FlightBattery
-from .number_box import NumberBox
+from .number_box import NumberBox, NumberDialog, ask_number
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
 CONTROLLER_TIP = "Assumed: the pack supplies the motor's input power divided by this."
@@ -391,7 +390,7 @@ class EnduranceChart(QWidget):
             left += 30 + width + 14
 
 
-class ThrustStandDialog(QDialog):
+class ThrustStandDialog(NumberDialog):
     """The propeller diameter and the air at the stand, for the static point of a thrust-stand fit."""
 
     def __init__(self, diameter_m, parent=None):
@@ -452,7 +451,7 @@ class ThrustStandDialog(QDialog):
         return tuple(spin.value() for spin in self.spins)
 
 
-class AircraftPolarDialog(QDialog):
+class AircraftPolarDialog(NumberDialog):
     """What was read from whole-aircraft polars, and their reference values, which most files do not state."""
 
     def __init__(self, read, wing, parent=None):
@@ -524,7 +523,7 @@ class AircraftPolarDialog(QDialog):
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(self.polar is not None)
 
 
-class DragCoefficientsDialog(QDialog):
+class DragCoefficientsDialog(NumberDialog):
     """A whole aircraft's drag as CD = CD0 + K CL², with the range and the source of its data."""
 
     FIELDS = (  # caption, lowest, highest, decimals, step, suffix, start (None: the wing study's area)
@@ -1312,16 +1311,9 @@ class EnduranceCard(QWidget):
             except ValueError as exc:
                 self.status.setText(f"{exc} {unchanged}")
                 return
-        cutoff, confirmed = QInputDialog.getDouble(
-            self,
-            "Cell cutoff",
-            "Cutoff voltage under load, common to all recordings (V)",
-            endurance.CUTOFF_V,
-            1,
-            5,
-            2,
-        )
-        if not confirmed:
+        question = "Cutoff voltage under load, common to all recordings"
+        cutoff = ask_number(self, "Cell cutoff", question, endurance.CUTOFF_V, 1, 5, 2, " V")
+        if cutoff is None:
             self.status.setText(f"No cutoff was entered. {unchanged}")
             return
         try:

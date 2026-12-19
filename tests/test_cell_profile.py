@@ -541,7 +541,9 @@ class CardTests(unittest.TestCase):
         self.addCleanup(self.card.close)
 
     def load(self, paths, cutoff=CELL_CUTOFF_V, confirmed=True):
-        from PySide6.QtWidgets import QFileDialog, QInputDialog
+        from PySide6.QtWidgets import QFileDialog
+
+        from aerostudio import endurance_panel
 
         with ExitStack() as stack:
             stack.enter_context(
@@ -550,7 +552,9 @@ class CardTests(unittest.TestCase):
                 )
             )
             asked = stack.enter_context(
-                patch.object(QInputDialog, "getDouble", return_value=(cutoff, confirmed))
+                patch.object(
+                    endurance_panel, "ask_number", return_value=cutoff if confirmed else None
+                )
             )
             self.card.load_cell.click()
         return asked
