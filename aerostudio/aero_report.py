@@ -361,10 +361,11 @@ class _Report:
         else:
             self.text(f"{card.chain_speed.value():g} m/s · {card.status.text()}", style="warn")
         check = drive_limits.evaluate(card.case(), chain, limits) if chain else None
+        start = drive_limits.DriveLimits()
         self.table(
             (
                 "Device",
-                "Assumed K/W",
+                "Thermal resistance (K/W)",
                 "Loss (W)",
                 "Temp (°C)",
                 "Temp limit",
@@ -374,14 +375,17 @@ class _Report:
             [
                 (
                     name.title(),
-                    f"{getattr(limits, name + '_k_per_w'):g}",
+                    f"{resistance:g} ({DEFAULT if resistance == default else ENTERED})",
                     _n(getattr(check, name + "_loss_w", None)),
                     _n(getattr(check, name + "_c", None)),
                     _limit(getattr(limits, "max_" + name + "_c"), "°C"),
                     _n(getattr(check, name + "_a", None)),
                     _limit(getattr(limits, "max_" + name + "_a"), "A"),
                 )
-                for name in ("motor", "controller")
+                for name, resistance, default in (
+                    ("motor", limits.motor_k_per_w, start.motor_k_per_w),
+                    ("controller", limits.controller_k_per_w, start.controller_k_per_w),
+                )
             ],
         )
         if check:

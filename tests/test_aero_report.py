@@ -187,6 +187,14 @@ class EngineeringReportTests(unittest.TestCase):
         )
         self.assertEqual(frozen, frozen | entered)
 
+    def test_an_entered_thermal_resistance_is_not_called_assumed(self):
+        self.panel.endurance.drive_inputs["motor_k_per_w"].setValue(1.5)
+        doc = self.report()
+        head = next(row for row in doc.rows if row[0] == "Device")
+        self.assertEqual(head[1], "Thermal resistance (K/W)")
+        devices = [doc.named(name)[1][0] for name in ("Motor", "Controller")]
+        self.assertEqual(devices, [f"1.5 {ENTERED}", f"4 {DEFAULT}"])
+
     def test_the_propeller_row_separates_the_curve_from_the_diameter(self):
         card = self.panel.endurance
         diameter, path = card.inputs["propeller_diameter_m"], EXAMPLES / "propellers"
