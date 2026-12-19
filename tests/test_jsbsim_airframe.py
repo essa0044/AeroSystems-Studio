@@ -405,13 +405,13 @@ class OtherDesignsTest(unittest.TestCase):
             },
             False,
         ),
-        "0.27 kg on each square metre of wing": (
+        "0.35 kg on each square metre of wing": (
             7.3,
             {
                 "altitude_m": 941.6,
                 "chord_m": 0.5055,
                 "area_m2": 3.4352,
-                "mass_kg": 0.932,
+                "mass_kg": 1.2,
                 "span_efficiency": 0.612,
             },
             {
@@ -533,7 +533,7 @@ class OtherDesignsTest(unittest.TestCase):
                 del fdm
 
     def test_a_light_aircraft_gets_the_steps_that_its_roll_damping_needs(self):
-        folder, record = self.extracted("0.27 kg on each square metre of wing")
+        folder, record = self.extracted("0.35 kg on each square metre of wing")
         step = record["time_step"]
         # JSBSim's roll rate after one step is 1 - damping / steps per second of what it was.
         fdm = airframe.open_bundle(folder)
@@ -582,22 +582,35 @@ class OtherDesignsTest(unittest.TestCase):
         self.assertAlmostEqual(1 / fdm.get_delta_t(), 120, places=6)
 
     def test_an_aircraft_too_light_for_jsbsims_trim_is_refused(self):
-        light = self.design("0.27 kg on each square metre of wing")
+        # JSBSim cannot trim these. Near the limit that is a matter of luck: it trims the second with 2 g less.
+        default = airframe.default_design().case
+        for speed, mass_kg, chord_m, aspect_ratio, altitude_m in (
+            (15.0, 0.053, 0.2, 10, 0.0),
+            (18.0, 0.0636, 0.2, 20, 3000.0),
+            (18.0, 0.0259, 0.15, 12, 0.0),
+        ):
+            with self.subTest(mass_kg=mass_kg), tempfile.TemporaryDirectory() as folder:
+                wing = replace(
+                    default.wing,
+                    chord_m=chord_m,
+                    area_m2=aspect_ratio * chord_m**2,
+                    altitude_m=altitude_m,
+                )
 
-        def weighing(mass_kg):
-            wing = replace(light.case.wing, mass_kg=mass_kg)
-            return replace(light, case=replace(light.case, wing=wing))
+                def bundle(mass_kg, wing=wing, speed=speed):
+                    case = replace(default, wing=replace(wing, mass_kg=mass_kg))
+                    case = replace(case, series_cells=8, parallel_cells=8)
+                    return airframe.bundle(airframe.Design(case, speed))
 
-        with self.assertRaisesRegex(airframe.Refused, "too light for its wing") as caught:
-            airframe.bundle(weighing(0.7))
-        least = float(re.search(r"from ([\d.]+) kg", str(caught.exception))[1])
-        self.assertTrue(0.7 < least < 0.932, least)
-        with tempfile.TemporaryDirectory() as folder:  # the mass that the message names does trim
-            with zipfile.ZipFile(io.BytesIO(airframe.bundle(weighing(least)))) as archive:
-                archive.extractall(folder)
-            fdm, point = airframe.trim(folder)
-            self.assertLess(abs(point.elevator_deg), 1)
-            del fdm
+                with self.assertRaisesRegex(airframe.Refused, "too light for its wing") as caught:
+                    bundle(mass_kg)
+                named = float(re.search(r"from ([\d.]+) kg", str(caught.exception))[1])
+                self.assertTrue(mass_kg < named < 2 * mass_kg, named)
+                with zipfile.ZipFile(io.BytesIO(bundle(named))) as archive:
+                    archive.extractall(folder)
+                fdm, point = airframe.trim(folder)  # JSBSim trims the mass that the message names
+                self.assertLess(abs(point.elevator_deg), 1)
+                del fdm
 
     def test_the_motor_starts_without_rolling_the_aircraft(self):
         # From rest JSBSim puts the motor's power / 0.01 rad/s on the airframe as torque: hundreds of
@@ -621,7 +634,7 @@ class OtherDesignsTest(unittest.TestCase):
             "motor start, aspect ratio 4.89",
             "downwash, aspect ratio 10.59",
             "motor of 86 times the cruise power",
-            "0.27 kg on each square metre of wing",
+            "0.35 kg on each square metre of wing",
         ):
             with self.subTest(name):
                 folder, _ = self.extracted(name)

@@ -55,7 +55,7 @@ START_TORQUE = (
     2  # the most torque, in cruise torques, with which the propeller is spun up in flight
 )
 SPIN_UP_S = 6.0  # how long
-LAG_LIMIT = 0.48  # the trim of ten light designs failed from 0.50 (see _lag)
+LAG_LIMIT = 0.35  # JSBSim could not trim some light designs from 0.41 (see _lag)
 LEAST_DRAG = 0.005  # drag coefficient without lift that no aircraft betters; a polar may hold a row with none
 LBF_N = 4.4482216152605
 PSF_PA = 47.88025898033584
@@ -292,8 +292,10 @@ def _lag(cl_de, cm_de, cm_alphadot, rho, area, chord, mass):
     """The pitching moment that the elevator causes through the downwash lag, over the moment it causes directly.
 
     The elevator's lift accelerates the aircraft, and Cm_alphadot answers with a moment. In flight this only damps. But
-    JSBSim's trim takes alphadot from its previous try, so from a ratio of 0.5 its search for the elevator fails. The
-    ratio goes with the mass of the air around the wing over the aircraft's mass, whatever the speed."""
+    JSBSim's trim takes alphadot from its previous try, so the higher the ratio, the more rounds its search needs, and
+    it gives up after a fixed number. Where that happens is a matter of luck: a design can fail at 0.41 and trim at
+    0.42. LAG_LIMIT therefore keeps a margin. The ratio goes with the mass of the air around the wing over the
+    aircraft's mass, whatever the speed."""
     return abs(cl_de / cm_de * cm_alphadot) * rho * area * chord / (4 * mass)
 
 

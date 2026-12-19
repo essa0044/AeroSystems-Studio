@@ -38,7 +38,7 @@ In Python, use `jsbsim_airframe.save_bundle(path, jsbsim_airframe.load_design("e
 - **The propeller has no data at the advance ratio that the cruise point needs.** The generator does not extrapolate.
 - **The cruise trim angle is outside the polar.**
 - **The design is not supported.** It has more than one motor, or its whole-aircraft polar has a reference area different from the wing study's planform area.
-- **The aircraft is too light for its wing.** JSBSim's trim uses the previous try's rate of change of α. For a very light aircraft this sends its search for the elevator the wrong way. The message names the least mass that works. At sea level and an aspect ratio of 10 that is 0.13 kg per square metre of wing for a chord of 0.2 m, and 0.33 kg/m² for 0.5 m.
+- **The aircraft is too light for its wing.** JSBSim's trim uses the previous try's rate of change of α. For a very light aircraft this sends its search for the elevator the wrong way, and it gives up. The message names a mass that works, with a margin. At sea level and an aspect ratio of 10 that is 0.18 kg per square metre of wing for a chord of 0.2 m, and 0.45 kg/m² for 0.5 m.
 
 ## Fly it with JSBSim's Python API
 
@@ -180,6 +180,6 @@ No inertia, tail or control measurements of these designs exist. The least certa
 - **Lateral-directional values and control power are model or assumed.** They come from the formulas and typical values above. The model has no fuselage, no propeller slipstream or P-factor, no adverse aileron yaw, and no Clr, Cnp, CYp or CYr. Lift, drag and pitch do not depend on sideslip.
 - **The lift table is the wing's, at the cruise Reynolds number.** It is linear between data points and constant beyond its ends: JSBSim does not model stall. The drag tables are constant beyond the CL range that the chain covers. The pitching moment is linear in α about the CG, and moving the CG requires regenerating the bundle with another static margin.
 - **Endurance stays with the Studio chain.** JSBSim's `electric_engine` gives the maximum shaft power times the throttle, whatever the speed. It draws no battery current and has no pack voltage, so the bundle cannot predict endurance or the motor and controller limits.
-- **The air around a very light wing is left out.** The air that a wing moves as it accelerates up and down acts like extra mass. Near the least mass that the generator accepts, it weighs 0.9 to 2.1 times as much as the aircraft, for aspect ratios of 5 to 20. Such an aircraft answers a gust or the elevator too quickly in JSBSim.
+- **The air around a very light wing is left out.** The air that a wing moves as it accelerates up and down acts like extra mass. At the least mass that the generator accepts, it weighs 0.7 to 1.5 times as much as the aircraft, for aspect ratios of 5 to 20. Such an aircraft answers a gust or the elevator too quickly in JSBSim.
 - **No ground handling.** The aircraft has no contact points, so it starts in the air. Ground reactions are not modelled.
 - **One motor.** Designs with several motors are refused.
