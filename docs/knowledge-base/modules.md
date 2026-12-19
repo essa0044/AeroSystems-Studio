@@ -371,15 +371,15 @@ Multi-case AVL and VSPAERO files retain the selected result when a project is sa
 - **Used by:** lab_api, lab_mcp. **Tests:** test_aero_api.
 
 ### drive_validation — `aerostudio/drive_validation.py` (186)
-- **Purpose:** `:96 propeller()` and `:144 thrust_stand()` withhold each row in turn and score only predictions within support. The active fit is unchanged. See [drive checks](../drive-validation.md).
+- **Purpose:** `:99 propeller()` and `:147 thrust_stand()` withhold each row in turn and score only predictions within support. The active fit is unchanged. `Check.summary()` counts skipped rows by cause: refusals that differ only in their numbers are one cause. See [drive checks](../drive-validation.md).
 - **Used by:** endurance_panel. **Tests:** test_drive_validation.
 
 ### vsp_geometry — `aerostudio/vsp_geometry.py` (326)
-- **Purpose:** `:245 read_wings()` and `:291 read_mass_properties()` parse bounded OpenVSP XML and optional MassProps with explicit units. `:77 Reference` records source hashes and dimensions. See [geometry](../openvsp-geometry.md).
+- **Purpose:** `:253 read_wings()` and `:301 read_mass_properties()` parse bounded OpenVSP XML and optional MassProps with explicit units. `:77 Reference` records source hashes and dimensions. The section spans and areas must add up to TotalSpan and TotalArea, with or without a saved MAC. A tip chord of 0 is valid, as in OpenVSP. OpenVSP's **Scale** changes the sections and recalculates the totals (`WingGeom::ApplyScale`, read on GitHub on 2026-12-19), so the totals already include it. See [geometry](../openvsp-geometry.md).
 - **Used by:** vsp_geometry_panel, aero_controls, aero_report. **Tests:** test_vsp_geometry.
 
 ### vsp_geometry_panel — `aerostudio/vsp_geometry_panel.py` (254)
-- **Purpose:** `:96 ImportDialog` selects a wing and units. `:85 apply_reference()` transfers supported dimensions and optional mass to Aerodynamics after preview.
+- **Purpose:** `:105 ImportDialog` selects a wing and units. `:94 apply_reference()` transfers supported dimensions and optional mass to Aerodynamics after preview. `:39 _mapping()` checks the wing after rounding it to the input boxes' decimals, and says so when only the rounding puts it outside the wing study.
 - **Used by:** window, aero_controls. **Tests:** test_vsp_geometry, test_shared_aircraft.
 
 ### lab_api and lab_mcp

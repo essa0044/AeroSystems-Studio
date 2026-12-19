@@ -3,7 +3,7 @@
 The checks only read the source data. The endurance chain still uses the entire table or fit.
 """
 
-from collections import Counter
+import re
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from math import fsum, hypot, isfinite, pi, sqrt
@@ -63,12 +63,15 @@ class Check:
             lines.append("Bias / RMSE (predicted minus measured) · " + " · ".join(values) + ".")
         if self.refusal:
             lines.append(self.refusal)
-        reasons = Counter(row.refusal for row in self.rows if row.refusal)
-        common = reasons.most_common(2)
-        for reason, count in common:
-            lines.append(f"{count} skipped · {reason}")
-        if len(reasons) > len(common):
-            others = sum(reasons.values()) - sum(n for _, n in common)
+        causes = {}  # a refit's refusal names its own Kt and Rm: numbers do not make another cause
+        for row in self.rows:
+            if row.refusal:
+                causes.setdefault(re.sub(r"-?\d[\d.,]*", "#", row.refusal), []).append(row.refusal)
+        common = sorted(causes.values(), key=len, reverse=True)
+        for texts in common[:2]:
+            example = ", for example" if len(set(texts)) > 1 else ""
+            lines.append(f"{len(texts)} skipped{example} · {texts[0]}")
+        if others := sum(map(len, common[2:])):
             lines.append(f"{others} more skipped for other reasons.")
         return " ".join(lines)
 

@@ -132,6 +132,18 @@ class StandTests(unittest.TestCase):
         self.assertEqual(refused.count, 0)
         self.assertIn("proportion", refused.rows[2].refusal)
 
+    def test_rows_refused_for_one_cause_are_counted_together(self):
+        # Every refit of this recording fails on its own Kt and negative Rm.
+        path = STAND_SWEEP.with_name("thrust-stand.csv")
+        check = dv.thrust_stand(measured_import.read_csv(path.read_bytes(), path.name), 0.30)
+        causes = [row.refusal for row in check.rows if "no motor has" in row.refusal]
+        self.assertEqual((check.count, check.total, len(causes)), (0, 10, 8))
+        self.assertGreater(len(set(causes)), 1)
+        summary = check.summary()
+        self.assertIn(f"8 skipped, for example · {causes[0]}", summary)
+        self.assertIn("2 skipped · The rpm is outside", summary)
+        self.assertNotIn("other reasons", summary)
+
     def test_predicted_current_must_be_supported_by_the_remaining_rows(self):
         fit = replace(endurance.fit_thrust_stand(stand(), 0.30), current_range_a=(0, 0.1))
         with patch.object(endurance, "fit_thrust_stand", return_value=fit):

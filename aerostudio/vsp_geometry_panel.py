@@ -48,9 +48,18 @@ def _mapping(panel, reference):
                 f"{spin.accessibleName()} {value:.6g}{spin.suffix()} is outside "
                 f"{spin.minimum():g} to {spin.maximum():g}{spin.suffix()}. Check the units."
             )
-        values[name] = float(f"{value:.{spin.decimals()}f}")
-    endurance.check_wing(replace(panel.case(), **values))
-    return values
+    rounded = {name: f"{v:.{panel.inputs[name].decimals()}f}" for name, v in values.items()}
+    applied = {name: float(text) for name, text in rounded.items()}
+    case = panel.case()
+    try:
+        endurance.check_wing(replace(case, **applied))
+    except ValueError as exc:
+        endurance.check_wing(replace(case, **values))  # refused before the rounding, too
+        raise ValueError(
+            f"{exc} Studio rounds the area to {rounded['area_m2']} m² and the chord to "
+            f"{rounded['chord_m']} m."
+        ) from exc
+    return applied
 
 
 def show_reference(panel):
@@ -191,6 +200,7 @@ class ImportDialog(QDialog):
         self.use_mass.setChecked(False)
         for widget in (self.mass_unit, self.remove, self.use_mass):
             widget.setEnabled(self.report is not None)
+            widget.setToolTip("" if self.report else "Load a MassProps report first.")
         self.mass_unit.setCurrentIndex(0)
         self._update()
 

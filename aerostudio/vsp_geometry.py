@@ -203,33 +203,27 @@ def _parameter(node, name, positive=True):
     return value
 
 
-def _section_mac(geom, area, span):
-    # The first cross-section is the root station. Each subsequent station ends one panel.
+def _sections(geom):
+    """The parameters of each station, and the span, root and tip chord of each panel. The first
+    cross-section is the root station. Each subsequent station ends one panel."""
     surface = _one(_one(geom, "WingGeom"), "XSecSurf")
-    stations = surface.findall("XSec")
-    _require(len(stations) >= 2, "The wing has no saved MAC or usable cross-sections.")
-    integral = panel_area = panel_span = 0.0
-    last_tip = None
-    for index, station in enumerate(stations):
-        data = _one(_one(station, "ParmContainer"), "XSec")
-        modes = ("InLEMode", "OutLEMode", "InTEMode", "OutTEMode")
-        _require(
-            all(_parameter(data, key, False) == 0 for key in modes),
-            "Blended wing sections require a saved MAC.",
-        )
-        if index == 0:
-            continue
+    stations = [_one(_one(s, "ParmContainer"), "XSec") for s in surface.findall("XSec")]
+    _require(len(stations) >= 2, "The wing has no usable cross-sections.")
+    panels = []
+    for data in stations[1:]:
         width = _parameter(data, "Span")
-        root = _parameter(data, "Root_Chord")
-        tip = _parameter(data, "Tip_Chord")
+        root, tip = (_parameter(data, key, False) for key in ("Root_Chord", "Tip_Chord"))
         _require(
-            last_tip is None or isclose(root, last_tip, rel_tol=1e-6),
-            "Wing chords do not meet at a section boundary.",
+            min(root, tip) >= 0 and root + tip > 0,
+            "Root_Chord and Tip_Chord must not be negative or both zero.",
         )
-        last_tip = tip
-        panel_area += width * (root + tip) / 2
-        panel_span += width
-        integral += width * (root * root + root * tip + tip * tip) / 3
+        panels.append((width, root, tip))
+    return stations, panels
+
+
+def _check_totals(panels, area, span):
+    panel_area = sum(width * (root + tip) / 2 for width, root, tip in panels)
+    panel_span = sum(width for width, _, _ in panels)
     # Match either one side or a mirrored pair to both totals, never double a saved total.
     _require(
         any(
@@ -237,9 +231,23 @@ def _section_mac(geom, area, span):
             and isclose(panel_span * k, span, rel_tol=1e-6)
             for k in (1, 2)
         ),
-        "The wing sections disagree with TotalArea or TotalSpan.",
+        "The wing sections disagree with TotalArea or TotalSpan. Open the model in OpenVSP and "
+        "save it again.",
     )
-    return integral / panel_area
+
+
+def _section_mac(stations, panels):
+    modes = ("InLEMode", "OutLEMode", "InTEMode", "OutTEMode")
+    _require(
+        all(_parameter(data, key, False) == 0 for data in stations for key in modes),
+        "Blended wing sections require a saved MAC.",
+    )
+    _require(
+        all(isclose(b[1], a[2], rel_tol=1e-6) for a, b in zip(panels, panels[1:])),
+        "Wing chords do not meet at a section boundary.",
+    )
+    integral = sum(width * (r * r + r * t + t * t) / 3 for width, r, t in panels)
+    return integral / sum(width * (r + t) / 2 for width, r, t in panels)
 
 
 def read_wings(raw: bytes, name: str, length_unit: str) -> tuple[Reference, ...]:
@@ -266,10 +274,12 @@ def read_wings(raw: bytes, name: str, length_unit: str) -> tuple[Reference, ...]
         dimensions = _one(params, "WingGeom")
         area = _parameter(dimensions, "TotalArea")
         span = _parameter(dimensions, "TotalSpan")
+        stations, panels = _sections(geom)
+        _check_totals(panels, area, span)
         if dimensions.find("MAC") is not None:
             mac, basis = _parameter(dimensions, "MAC"), MAC_SAVED
         else:
-            mac, basis = _section_mac(geom, area, span), MAC_SECTIONS
+            mac, basis = _section_mac(stations, panels), MAC_SECTIONS
         wings.append(
             Reference(
                 name,

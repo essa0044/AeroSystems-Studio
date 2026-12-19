@@ -4,28 +4,34 @@ import hashlib
 import json
 import unittest
 from dataclasses import replace
+from math import sqrt
+from pathlib import Path
 from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog
 
-from aerostudio import vsp_geometry as vsp, vsp_geometry_panel as ui
+from aerostudio import aero_lab, vsp_geometry as vsp, vsp_geometry_panel as ui
 from aerostudio.aero_lab_panel import AeroLabPanel
 
 
 def section(span, root, tip):
     return f"""<XSec><ParmContainer><XSec>
-        <Span Value="{span}"/><Root_Chord Value="{root}"/><Tip_Chord Value="{tip}"/>
+        <Span Value="{span:.12g}"/><Root_Chord Value="{root:.12g}"/><Tip_Chord Value="{tip:.12g}"/>
         <InLEMode Value="0"/><InTEMode Value="0"/><OutLEMode Value="0"/><OutTEMode Value="0"/>
         </XSec></ParmContainer></XSec>"""
 
 
-def wing(identifier="W1", area=0.4, span=2, mac=0.22):
+def wing(identifier="W1", area=0.4, span=2, mac=0.22, sections=None):
+    """A mirrored wing. Unless sections are given, one tapered section adds up to the totals."""
     chord = f'<MAC Value="{mac}"/>' if mac is not None else ""
+    if sections is None:
+        half, mean = span / 2, area / span
+        sections = section(half, 0, 1.5 * mean) + section(half, 1.5 * mean, 0.5 * mean)
     return f"""<Geom><ParmContainer><ID>{identifier}</ID><Name>Study</Name>
         <WingGeom><TotalArea Value="{area}"/><TotalSpan Value="{span}"/>
         <TotalProjectedSpan Value="1.99"/><TotalChord Value="99"/>{chord}</WingGeom>
         </ParmContainer><GeomBase><TypeName>Wing</TypeName><TypeID>5</TypeID></GeomBase>
-        <WingGeom><XSecSurf>{section(1, 0, 0.3)}{section(1, 0.3, 0.1)}</XSecSurf></WingGeom></Geom>"""
+        <WingGeom><XSecSurf>{sections}</XSecSurf></WingGeom></Geom>"""
 
 
 def document(body, version=5):
@@ -76,13 +82,34 @@ class ImportTests(unittest.TestCase):
             with self.subTest(bad), self.assertRaises(ValueError):
                 vsp.read_wings(document(bad), "bad.vsp3", "m")
 
+    def test_totals_must_match_the_sections_beside_a_saved_mac_too(self):
+        # A program other than OpenVSP changed the sections and left the saved totals behind.
+        small = section(1, 0, 0.3) + section(1, 0.3, 0.1)
+        for stale in (wing(area=4, sections=small), wing(span=20, sections=small)):
+            with self.subTest(stale), self.assertRaisesRegex(ValueError, "TotalArea or TotalSpan"):
+                vsp.read_wings(document(stale), "stale.vsp3", "m")
+        # Blended edges change OpenVSP's MAC. Its totals still add up the trapezoids.
+        blended = wing().replace('InLEMode Value="0"', 'InLEMode Value="5"')
+        (result,) = vsp.read_wings(document(blended), "blended.vsp3", "m")
+        self.assertEqual((result.mac_m, result.mac_basis), (0.22, vsp.MAC_SAVED))
+
+    def test_a_pointed_tip_is_a_valid_section(self):
+        delta = wing(mac=None, sections=section(1, 0, 0.4) + section(1, 0.4, 0))
+        (result,) = vsp.read_wings(document(delta), "delta.vsp3", "m")
+        self.assertAlmostEqual(result.mac_m, 2 * 0.4 / 3)
+        self.assertAlmostEqual(result.chord_m, 0.2)
+        for root, tip in ((0.4, -0.1), (0, 0)):
+            bad = wing(mac=None, sections=section(1, 0, 0.4) + section(1, root, tip))
+            with self.subTest((root, tip)), self.assertRaisesRegex(ValueError, "Tip_Chord"):
+                vsp.read_wings(document(bad), "bad.vsp3", "m")
+
     def test_invalid_missing_duplicate_or_unsupported_geometry_is_refused(self):
         invalid = [
             b"<",
             document(""),
             document(wing(), 6),
             document(wing() + wing()),
-            document(wing(area="nan")),
+            document(wing(area=float("nan"))),
             document(wing(span=-1)),
             document(wing(mac=0)),
             document(wing().replace("<TotalArea ", '<TotalArea Value="2"/><TotalArea ')),
@@ -180,6 +207,42 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(start, self.panel.case())
         dialog.reject()
         self.assertEqual(start, self.panel.case())
+
+    def preview(self, area, span):
+        raw = document(wing(area=area, span=span, mac=None))
+        dialog = ui.ImportDialog(self.panel, raw, "wing.vsp3")
+        self.addCleanup(dialog.deleteLater)
+        dialog.length.setCurrentText("m")
+        return dialog
+
+    def test_a_wing_that_only_the_rounding_puts_out_of_range_says_so(self):
+        for aspect_ratio, rounded in ((4, "0.354"), (25, "0.141")):
+            with self.subTest(aspect_ratio):
+                dialog = self.preview(0.5, sqrt(0.5 * aspect_ratio))
+                self.assertFalse(dialog.apply.isEnabled())
+                self.assertIn(
+                    f"Studio rounds the area to 0.500 m² and the chord to {rounded} m.",
+                    dialog.preview.text(),
+                )
+        self.assertNotIn("rounds", self.preview(0.48, 1.2).preview.text())  # aspect ratio 3
+
+    def test_the_guide_states_the_aspect_ratios_that_can_be_applied(self):
+        low, high = aero_lab.ASPECT_RATIO_RANGE
+        self.assertIn(
+            f"outside the wing study's {low}–{high}", self.preview(0.48, 1.2).preview.text()
+        )
+        guide = Path(__file__).parents[1] / "docs" / "openvsp-geometry.md"
+        self.assertIn(f"aspect ratios of {low} to {high}", guide.read_text(encoding="utf-8"))
+
+    def test_controls_that_wait_for_a_mass_report_say_so(self):
+        dialog = self.preview(0.4, 2)
+        controls = dialog.mass_unit, dialog.remove, dialog.use_mass
+        for loaded in (False, True, False):
+            dialog.set_mass(*((report(), "report.txt") if loaded else (None, None)))
+            for control in controls:
+                with self.subTest(control=type(control).__name__, loaded=loaded):
+                    self.assertEqual(control.isEnabled(), loaded)
+                    self.assertEqual("MassProps report" in control.toolTip(), not loaded)
 
     def test_mass_can_be_applied_or_retained_only_as_a_reference(self):
         start = self.panel.case()

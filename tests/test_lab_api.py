@@ -1,4 +1,5 @@
 import copy
+import io
 import json
 import subprocess
 import sys
@@ -6,7 +7,7 @@ import unittest
 from dataclasses import asdict
 from pathlib import Path
 
-from aerostudio import lab_api, model, stability_import, studies
+from aerostudio import lab_api, lab_mcp, model, stability_import, studies
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -185,6 +186,21 @@ class LabMcpTests(unittest.TestCase):
         self.assertEqual(
             replies[8]["result"]["structuredContent"], lab_api.invoke("evidence", {"project": data})
         )
+
+    def test_the_last_message_may_end_without_a_newline(self):
+        def reply(data):
+            output = io.BytesIO()
+            lab_mcp.serve(io.BytesIO(data), output)
+            return json.loads(output.getvalue())
+
+        ping = b'{"jsonrpc":"2.0","id":7,"method":"ping"}'
+        self.assertEqual(reply(ping), reply(ping + b"\n"))
+        self.assertNotIn("error", reply(ping))
+        cut = reply(ping[:-3])
+        self.assertEqual(cut["error"]["code"], -32700)
+        self.assertNotIn("at most", cut["error"]["message"])
+        too_long = reply(b" " * lab_api.MAX_REQUEST_BYTES + b"1")
+        self.assertIn(f"at most {lab_api.MAX_REQUEST_BYTES} bytes", too_long["error"]["message"])
 
     def test_stdio_recovers_after_oversized_and_malformed_messages(self):
         source = b"x" * (lab_api.MAX_REQUEST_BYTES + 50) + b"\n{\n"

@@ -125,7 +125,7 @@ def serve(source, destination):
     limit = lab_api.MAX_REQUEST_BYTES
     while raw := source.readline(limit + 2):
         try:
-            if not raw.endswith(b"\n"):
+            if len(raw) > limit and not raw.endswith(b"\n"):  # a short last line may lack one
                 while raw and not raw.endswith(b"\n"):
                     raw = source.readline(limit + 2)
                 raise ValueError(f"Expected a newline-delimited message of at most {limit} bytes.")
