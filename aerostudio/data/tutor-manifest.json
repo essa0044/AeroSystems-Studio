@@ -116,7 +116,7 @@
 {"id": "endurance#thrust-stand-fit", "path": "docs/endurance.md", "heading": "Thrust-stand fit", "sha256": "11d4169ff91587cf828675603650a31803a7b3613825dec1b92bad803d8e0c29"},
 {"id": "endurance#worked-example-the-synthetic-sweep", "path": "docs/endurance.md", "heading": "Worked example: the synthetic sweep", "sha256": "8f9c9be6f323c02781b85571cd536dd4bc690dc6aca59ccf14afad2dcd10ff06"},
 {"id": "endurance#why-the-best-endurance-speed-can-differ-from-the-minimum-power-speed", "path": "docs/endurance.md", "heading": "Why the best-endurance speed can differ from the minimum-power speed", "sha256": "f053b39d53b41b2cf49c166943b4daf9377ad5bfdba0101fe7cbb2e6d8627c90"},
-{"id": "endurance#export", "path": "docs/endurance.md", "heading": "Export", "sha256": "777461694939bf433cb726a54df2f6564b7ddf27a495ea18989cb61f6fc92d58"},
+{"id": "endurance#export", "path": "docs/endurance.md", "heading": "Export", "sha256": "1915d3988805f5988705e94bf33206b1189cb59db2d9a931bff6b2b9a371c311"},
 {"id": "endurance#validity-limits", "path": "docs/endurance.md", "heading": "Validity limits", "sha256": "5eae6b977b3703081a5d729cf2fc8440705a94dcc3787f4777464ec9a093348a"},
 {"id": "flight-power#flight-power-check", "path": "docs/flight-power.md", "heading": "Flight power check", "sha256": "228168656169a8b1bbd8ad6c23af61343f1b27ba84912dbf1dd5c294e39f350d"},
 {"id": "flight-power#save-and-reopen-an-experiment", "path": "docs/flight-power.md", "heading": "Save and reopen an experiment", "sha256": "e865566a17e225e2c5813fcff1c99b2631f0031328334fce0ec41a819099cbf7"},

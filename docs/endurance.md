@@ -276,6 +276,8 @@ In the default case the propeller works near its best advance ratio, and both sp
 
 ## Export
 
+**Export JSBSim aircraft…** writes the design at the chain table's airspeed as an aircraft for the JSBSim flight simulator. [JSBSim aircraft](jsbsim-airframe.md)
+
 **Export endurance CSV…** writes one row per swept airspeed.
 
 - `airspeed_m_s` and `status`: `flown`; `outside` for the wing or propeller data; or `refused` for the duty, the cell current or the momentum-theory limit.
