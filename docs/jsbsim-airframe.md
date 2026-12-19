@@ -77,7 +77,7 @@ The default design comes from the defaults of the wing study and the Electric en
 | Neutral point and CG | 0.0984 m and 0.0784 m aft of the wing's leading edge, or 49.2 % and 39.2 % MAC |
 | Inertia, assumed | Ixx 0.219, Iyy 0.144, Izz 0.313 kg·m². Fuselage length 1.07 m |
 | Engine, assumed | 125.9 W maximum shaft power |
-| Bundle | 15,185 bytes |
+| Bundle | 15,307 bytes |
 
 The comparison below uses JSBSim 1.3.3 with full trim, at 45° latitude.
 
@@ -147,7 +147,7 @@ Some values are treated differently:
 
 1. **Section data.** A design with an imported section polar gives a profile drag of model basis, as in the chain. A design with a whole-aircraft polar takes its drag from the polar and its CL(α) from the wing study's lifting line.
 2. **Drag tables.** The drag is tabulated against the wing's CL at the cruise speed and includes the exact cruise CL as a breakpoint, so the chain's drag is reproduced at trim.
-3. **Propeller tables and inertia.** The two assumed rows let JSBSim's trim test zero throttle without stopping the propeller. Trimmed flight stays inside the data. The propeller as a rod gives an inertia of 2.2 × 10⁻⁴ kg·m² [15]. The inertia used is the larger value that halves a propeller-speed error in each of JSBSim's 0.5 s trim steps at the cruise point. In flight, the propeller speed therefore follows the throttle about five times more slowly than a real propeller would.
+3. **Propeller tables and inertia.** The two assumed rows let JSBSim's trim test zero throttle without stopping the propeller. Trimmed flight stays inside the data. The propeller as a rod gives an inertia of 2.2 × 10⁻⁴ kg·m² [15]. The inertia used is the larger value that halves a propeller-speed error in each of JSBSim's 0.5 s trim steps at the cruise point. If the motor is many times stronger than the cruise needs, the inertia is raised further: otherwise one step at full throttle, which the trim tries, overshoots so far that the next one stops the propeller for good. In flight, the default design's propeller speed therefore follows the throttle about five times more slowly than a real propeller's would.
 
 ## Sources
 

@@ -48,6 +48,9 @@ WINDMILL_STEP = (
     0.05  # advance ratio beyond zero propeller power, the last, assumed row of the propeller tables
 )
 RPM_SETTLE = 0.5  # what remains of a propeller-speed error after one of JSBSim's trim steps at the cruise point
+MARCH_MARGIN = (
+    1.1  # propeller inertia over the least that survives the trim's tries of no and full throttle
+)
 START_TORQUE = (
     2  # the most torque, in cruise torques, with which the propeller is spun up in flight
 )
@@ -266,6 +269,22 @@ def _propeller_rows(case, speed):
     return propeller, rows, source
 
 
+def _keeps_turning(inertia, jn, n_rps, js, cps, scale, shaft, max_power):
+    """Whether the propeller still turns after the trim's tries of no and full throttle.
+
+    JSBSim's trim marches the propeller speed in TRIM_STEP_S steps at a constant airspeed (jn is J times n, scale is
+    rho D^5). With a motor many times stronger than the cruise needs, one step at full throttle can overshoot so far
+    that the next one stops the propeller. At rest an electric engine's torque has no limit, so it never recovers."""
+    n = n_rps
+    for power in (0, max_power, shaft, max_power, 0, shaft):
+        for _ in range(60):
+            needed = float(np.interp(jn / n, js, cps)) * scale * n**3
+            n += (power - needed) / n * TRIM_STEP_S / (4 * pi**2 * inertia)
+            if n <= 0:
+                return False
+    return True
+
+
 def _slope(alpha, lift, at_deg):
     """The lift table's slope per radian at an angle, as JSBSim interpolates it."""
     i = max(0, min(len(alpha) - 2, int(np.searchsorted(alpha, at_deg)) - 1))
@@ -360,7 +379,19 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
         rho * diameter**5 * n_rps * (3 * cp - j * dcp_dj) / (2 * pi)
     )  # N·m per rev/s, at the cruise point
     rod = PROPELLER_MASS_KG * diameter**2 / 12
-    inertia = max(rod, dq_dn * TRIM_STEP_S / (2 * pi * (1 - RPM_SETTLE)))
+    settles = dq_dn * TRIM_STEP_S / (2 * pi * (1 - RPM_SETTLE))
+    inertia = max(rod, settles)
+    while not _keeps_turning(
+        inertia / MARCH_MARGIN,
+        speed / diameter,
+        n_rps,
+        js,
+        cps,
+        rho * diameter**5,
+        shaft,
+        max_power,
+    ):
+        inertia *= 1.05
 
     # The short-period approximation at the cruise point, from the coefficients JSBSim flies.
     rx_iyy = mass * (length * ry / 2) ** 2
@@ -640,7 +671,7 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
             inertia,
             "kg·m²",
             "assumed",
-            f"The larger of the propeller as a rod, {rod:.3g} kg·m² ({SOURCES['propeller mass']}), and the {dq_dn * TRIM_STEP_S / (2 * pi):.3g} kg·m² that settles JSBSim's {TRIM_STEP_S:g} s trim steps of the propeller speed in one step at the cruise point",
+            f"The largest of three: the propeller as a rod, {rod:.3g} kg·m² ({SOURCES['propeller mass']}); {settles:.3g} kg·m², which leaves {RPM_SETTLE:.0%} of a propeller-speed error after each of JSBSim's {TRIM_STEP_S:g} s trim steps at the cruise point; and what keeps the propeller turning when the trim tries no and full throttle in such steps",
         ),
     ]
     values = [Value(n, float(v), u, b, s) for n, v, u, b, s in rows]

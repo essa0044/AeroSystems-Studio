@@ -289,8 +289,9 @@ class RollRecorder:
 
 
 class OtherDesignsTest(unittest.TestCase):
-    """Designs that JSBSim could not trim, from 900 random ones within the panel's ranges. The first two were spun to
-    infinity by the motor's start from rest. The others had a wrong downwash from the lattice of wing and tail."""
+    """Designs that JSBSim could not trim, from 1,800 random ones within the panel's ranges. The first two were spun to
+    infinity by the motor's start from rest. Two had a wrong downwash from the lattice of wing and tail. The motor of
+    the last is so strong that the trim's try of full throttle stopped the propeller for good."""
 
     DESIGNS = {  # cruise speed, wing study, endurance inputs, with the measured propeller
         "motor start, aspect ratio 4.89": (
@@ -375,6 +376,27 @@ class OtherDesignsTest(unittest.TestCase):
             },
             False,
         ),
+        "motor of 86 times the cruise power": (
+            6.7,
+            {
+                "altitude_m": 3575.7,
+                "chord_m": 0.5112,
+                "area_m2": 4.0678,
+                "mass_kg": 2.0625,
+                "span_efficiency": 0.8271,
+            },
+            {
+                "parasite_drag_area_m2": 0.02904,
+                "propeller_diameter_m": 0.3048,
+                "motor_kv_rpm_per_v": 804.8,
+                "motor_no_load_current_a": 3.00353,
+                "motor_resistance_ohm": 0.40069,
+                "controller_efficiency": 0.95146,
+                "series_cells": 16,
+                "parallel_cells": 11,
+            },
+            False,
+        ),
     }
 
     def extracted(self, name):
@@ -424,7 +446,11 @@ class OtherDesignsTest(unittest.TestCase):
         )
 
     def test_the_readmes_commands_give_the_same_trim(self):
-        for name in ("motor start, aspect ratio 4.89", "downwash, aspect ratio 10.59"):
+        for name in (
+            "motor start, aspect ratio 4.89",
+            "downwash, aspect ratio 10.59",
+            "motor of 86 times the cruise power",
+        ):
             with self.subTest(name):
                 folder, _ = self.extracted(name)
                 readme = (Path(folder) / "README.txt").read_text("utf-8")
