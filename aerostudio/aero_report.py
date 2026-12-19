@@ -474,7 +474,7 @@ class _Report:
             self.table(("#", "Excluded from", "Reason"), excluded, facts=True)
         self.text(check.fit_refusal, style="warn")
 
-    def validation(self, record, data):
+    def validation(self, record, frozen):
         self.text("03   Independent flight test", "h2")
         if record is None:
             self.text(
@@ -486,7 +486,7 @@ class _Report:
             "These frozen inputs are separate from the active design. Editing the wing or "
             "using a live fit leaves this prediction unchanged."
         )
-        self.text(f"Prediction SHA-256 {data['prediction_sha256']}", style="digest")
+        self.text(f"Prediction SHA-256 {aero_experiment.prediction_id(frozen)}", style="digest")
         source = measured_flights.flight(record.aircraft) if record.aircraft else None
         if source:
             self.text(source.title, style="key")
@@ -496,7 +496,7 @@ class _Report:
                 self.text(limit)
         self.case(record.case, source)
         self.settings(record.settings)
-        curve = data["prediction"]["level_power"]
+        curve = frozen["level_power"]
         self.text(
             f"Level-flight reference at {record.case.wing.altitude_m:g} m before observing voltage. "
             f"The model returned power for {len(curve)} of {len(endurance.SWEEP_SPEEDS_M_S)} "
@@ -589,7 +589,7 @@ class _Report:
         self.table(("Model", "Scored points", "Bias", "RMSE"), rows)
 
     def working(self, card):
-        if card.log is None:
+        if card.log is None and card.dataset is None:
             return
         self.text("04   Working flight comparison", "h2")
         self.text(
@@ -614,13 +614,31 @@ class _Report:
 
 
 def render(panel, *, include_experiment=False) -> str:
-    """Render the current workspace without changing it or writing files."""
-    data = panel.experiment.data()
+    """Render the current workspace without changing it or writing files.
+
+    Only an attachment needs a workspace that can be saved as an experiment. The report alone shows
+    everything and says why the workspace cannot be saved.
+    """
+    record = panel.experiment.record
+    try:
+        data, refusal = panel.experiment.data(), ""
+        digest = aero_experiment.fingerprint(data)
+        raw = aero_experiment.dumps(data) if include_experiment else b""
+    except (ValueError, OSError, ArithmeticError) as error:
+        if include_experiment:
+            raise ValueError(
+                f"The attached experiment file cannot hold this workspace. {error} "
+                "You can still export the report alone, without the experiment data."
+            ) from error
+        data, refusal = None, str(error)
+    if record is None:
+        frozen = None
+    else:
+        frozen = data["validation"]["prediction"] if data else aero_experiment.prediction(record)
     report = _Report(panel)
     report.html.append("<header>")
     report.text(f"AeroSystems Studio {__version__}  /  Engineering report", "small")
     report.text("Aerodynamics experiment", "h1")
-    record = panel.experiment.record
     if record and record.predicted:
         before, after = record.baseline, record.predicted
         report.text(
@@ -641,16 +659,16 @@ def render(panel, *, include_experiment=False) -> str:
         "percent of the mean measured power. RMSE is the root mean square error. A dash means "
         "unavailable. Refused points stay visible and contribute no error. Scores use unrounded values."
     )
-    report.validation(record, data["validation"])
+    report.validation(record, frozen)
     report.working(panel.flight_power)
     report.html.append("</article><footer>")
     report.text("Reproducing the experiment", "h2")
     report.text(
         f"Studio {__version__} · {aero_experiment.FORMAT} · flight check {flight_power.CHECK_VERSION}"
     )
-    report.text(f"Experiment data SHA-256 {aero_experiment.fingerprint(data)}", style="digest")
+    if data:
+        report.text(f"Experiment data SHA-256 {digest}", style="digest")
     if include_experiment:
-        raw = aero_experiment.dumps(data)
         report.text(
             "Save the attached file and select Open experiment… in Aerodynamics. "
             "Studio checks the recorded results against its calculations."
@@ -660,6 +678,11 @@ def render(panel, *, include_experiment=False) -> str:
             '<a download="experiment.aero" href="data:application/octet-stream;base64,'
             + b64encode(raw).decode("ascii")
             + '">Download experiment.aero</a>'
+        )
+    elif refusal:
+        report.text(
+            f"No experiment file is attached, and this workspace cannot be saved as one. {refusal}",
+            style="warn",
         )
     else:
         report.text(

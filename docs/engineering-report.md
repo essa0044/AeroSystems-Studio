@@ -2,6 +2,8 @@
 
 In **Aerodynamics**, choose **Project → Export engineering report…**. When Studio asks **Include experiment data?**, choose **No** for the report alone or **Yes** to attach the current experiment. Save the HTML file and open it in a browser. It works offline and has a print layout.
 
+An experiment file has limits that the report does not have, such as 40 groups of airspeeds per flight. When the current workspace is beyond one of them, **Yes** is refused with the reason. **No** still exports the whole report, which says at the end why the workspace cannot be saved as an experiment.
+
 The report includes the current inputs even when the design sweep has yet to run or no flight is loaded. It records pending stages and keeps refused points visible. A refusal leaves the corresponding prediction blank, shown as a dash. It contributes no error to the score.
 
 ## Read the evidence
