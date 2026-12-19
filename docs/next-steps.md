@@ -6,12 +6,11 @@ Last updated 19 December 2026. This page is the hand-off for everyone working on
 
 | Branch | State |
 | --- | --- |
-| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It holds the work of every branch below except the superseded one. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
-| `claude/roadmap-phase-1` | The earlier shared branch, contained in `main`. No new work goes here. |
-| `claude/phase1-stabilisation` | Pull request #4, closed on 13 December 2026 because all of its commits are on `main`. No new work goes here. |
-| `codex/engineering-workbench` | Contained in `main`. Its tip, 4711275, is the proposed v0.3.0 tag. |
-| `codex/flight-exploration` | Contained in `main`. |
-| `claude/wip-flight-turn` | Superseded. Its work, checked and corrected, landed in f24d012 and 30d355f. Do not build on it. |
+| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It holds all the work. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
+| `docs/correct-pr-status` | Superseded: three board edits of 15 December that later board entries replaced. Nothing in it is missing from `main`, so it can be deleted. |
+| `wip/handoff-2026-12-14` | Superseded: an unfinished, untested state of SHELL-08, the open-project order and the stability import with several results. All of it landed on `main` in later commits, so it can be deleted. |
+
+The other branches that earlier notes name were deleted on GitHub (checked on 19 December 2026). Their work is in `main`, including 4711275, the proposed v0.3.0 marker.
 
 ## How to pick up a task
 
@@ -158,4 +157,4 @@ The workspace registry, project-change notification and public model functions f
 
 1. **Licence (SHELL-02, ENG-LIC-1, fixed).** Studio's own code is all rights reserved under `LICENSE`. Before a paid release, a lawyer drafts the commercial licence and reviews the LGPL obligations of the Windows build.
 2. **Release tag.** `main` holds all the work since 13 December 2026 (e75715c). The roadmap proposes v0.3.0 at 4711275, which `AGENTS.md` leaves subject to verification. Checked on 15 December: 4711275 never passed CI. Its Ubuntu job ran all 63 tests OK and then crashed at exit with a segmentation fault (exit code 139, the crash later fixed as SHELL-23), and that failure cancelled its Windows job (SHELL-24). It has no `CHANGELOG.md` and no Windows package. Under the release rule in `AGENTS.md` (passing CI, changelog, installer and test evidence) it cannot be a release. Choose one: tag 4711275 v0.3.0 only as a marker of the reviewed version, with that history in the tag message, or skip it and make the first release v0.4.0 from a `main` commit that passes CI, with the changelog's Unreleased section and that commit's **Package Studio for Windows** ZIP as its evidence. The current Windows candidate on `main` carries version 0.4.0. **Decided 15 December:** tag 4711275 v0.3.0 only as a marker of the reviewed version, and make the first release v0.4.0 from a `main` commit that passes CI. The tag still has to be pushed by the owner.
-3. **Clean-up.** Delete the superseded branch `claude/wip-flight-turn`.
+3. **Clean-up.** `claude/wip-flight-turn` is gone from GitHub. Two superseded branches remain, `docs/correct-pr-status` and `wip/handoff-2026-12-14`. Nothing in them is missing from `main`, so delete them when you like.
