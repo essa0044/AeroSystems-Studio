@@ -77,6 +77,10 @@ jobs:
       - name: Check the format with ruff
         if: ${{ !cancelled() && steps.install.conclusion == 'success' }}
         run: python -m ruff format --check --output-format=github .
+      # The optional PyBaMM extra (pyproject.toml), so that its tests run here and not in the other jobs.
+      - name: Install the optional PyBaMM extra
+        if: ${{ !cancelled() && steps.install.conclusion == 'success' }}
+        run: python -m pip install "pybamm[cite]==26.12.1.0"
       # .coveragerc sets the measurement and the floor.
       - name: Check line coverage
         if: ${{ !cancelled() && steps.install.conclusion == 'success' }}

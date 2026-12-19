@@ -40,6 +40,8 @@ At 60, 100 and 115 minutes, the repeat residual is 0, +3 and +10 mV. The later r
 
 All three other cells reach the cutoff sooner than RW3 predicts, by 1.5 to 4.1 % of their time against 0.3 % for RW3's own repeat. RW6 was tested two months after the others. RW3 alone is therefore too favourable a stand-in for these cells, and more so under heavier loads ([endurance guide](endurance.md#the-cell-away-from-100-a)). Three cells are too few to say how much cells differ in general.
 
+With the optional PyBaMM extra, **Compare with PyBaMM…** sets a published cell's physics-based discharge beside the selected run, with the papers to cite: see [PyBaMM cell models](pybamm-cells.md).
+
 ## Import your own two recordings
 
 Use **CSV format** for the schema and **Import CSV pair** to select the earlier full discharge first and the held-out measurement second. Use two recordings from one cell under matching conditions and choose a cell whose approved test conditions match the lab envelope. CSV cannot establish chemistry, cell identity, state of health, ambient condition or sensor calibration. You supply those controls.

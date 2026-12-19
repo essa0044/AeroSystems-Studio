@@ -17,6 +17,12 @@ dependencies = [
 license = "LicenseRef-Proprietary"  # all rights reserved: see LICENSE
 license-files = ["LICENSE"]
 
+[project.optional-dependencies]
+# PyBaMM (BSD-3-Clause) for Compare with PyBaMM… in the Measured battery lab (docs/pybamm-cells.md). Its own
+# "cite" extra adds pybtex (MIT), which formats the citations that PyBaMM reports. Not in requirements.txt or
+# the Windows build; only CI's coverage job installs it.
+pybamm = ["pybamm[cite]==26.12.1.0"]
+
 [project.gui-scripts]
 aerosystems-studio = "aerostudio.__main__:main"
 

@@ -89,7 +89,7 @@
 {"id": "measured-battery-lab#measured-battery-lab", "path": "docs/measured-battery-lab.md", "heading": "Measured battery lab", "sha256": "f7870d15ccd817598bd9f8637ec6694957e70ecb17357b144260df7c214215c2"},
 {"id": "measured-battery-lab#lab-specification", "path": "docs/measured-battery-lab.md", "heading": "Lab specification", "sha256": "fcd04798c6e7b5e5eabfd80e81c83ddd9f3d55f7b2bab33426e72f8a3c6370fb"},
 {"id": "measured-battery-lab#student-exercise", "path": "docs/measured-battery-lab.md", "heading": "Student exercise", "sha256": "2e17d455ba6a9f2e0d54286a4c160359631c16c196adb6a392519a0e8772e433"},
-{"id": "measured-battery-lab#instructor-values", "path": "docs/measured-battery-lab.md", "heading": "Instructor values", "sha256": "b850b63360598ed452090e897c1e54c7c6f8d5695d80cf78e51e46e2734e2567"},
+{"id": "measured-battery-lab#instructor-values", "path": "docs/measured-battery-lab.md", "heading": "Instructor values", "sha256": "728949e583ad8af407ffcffd695078c9acfadbdacda9f520e8082669a081defd"},
 {"id": "measured-battery-lab#import-your-own-two-recordings", "path": "docs/measured-battery-lab.md", "heading": "Import your own two recordings", "sha256": "225f909fb6a18cf8e73e899959ce6c757857d32857ff105a37f476e182306148"},
 {"id": "measured-battery-lab#reopen-a-shared-run", "path": "docs/measured-battery-lab.md", "heading": "Reopen a shared run", "sha256": "cd763b3a42989ee14ceaeafcd2298b68d20d5ffa33f90d869c1ef6c55444bcf0"},
 {"id": "measured-battery-lab#archive-provenance-and-reuse", "path": "docs/measured-battery-lab.md", "heading": "Archive provenance and reuse", "sha256": "892873428df0716ceccd1f10ee112ac8b80e68d876205d07ce0920fdbd986593"},

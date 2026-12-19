@@ -12,9 +12,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QThreadPool
+from PySide6.QtWidgets import QApplication, QScrollArea
 
-from aerostudio import measured_battery as lab, measured_battery_panel
+from aerostudio import measured_battery as lab, measured_battery_panel, pybamm_cells
 from aerostudio.measured_battery_panel import MeasuredBatteryPanel
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -607,3 +608,72 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
         self.assertEqual(
             (panel.result.baseline.name, panel.result.measured.name), ("earlier.txt", "heldout.txt")
         )
+
+    # Compare with PyBaMM… (roadmap 2.2). A fake discharge stands in for PyBaMM, which tests/test_pybamm_cells.py runs.
+    def _pybamm_panel(self, available=True):
+        with patch.object(pybamm_cells, "available", return_value=available):
+            panel = MeasuredBatteryPanel()
+        self.addCleanup(panel.close)
+        return panel
+
+    def _run_pybamm(self, panel, **fake):
+        with patch.object(pybamm_cells, "discharge", **fake) as discharge:
+            panel.pybamm_button.menu().actions()[0].trigger()
+            QThreadPool.globalInstance().waitForDone()
+            self.app.processEvents()
+        return discharge
+
+    def test_compare_with_pybamm_needs_the_extra_and_keeps_the_page_width(self):
+        panel = self._pybamm_panel(available=False)
+        button = panel.pybamm_button
+        self.assertEqual(button.text(), "Compare with PyBaMM…")
+        self.assertFalse(button.isEnabled())
+        self.assertIn(f"optional {pybamm_cells.EXTRA} extra", button.toolTip())
+        self.assertIn(pybamm_cells.INSTALL, button.toolTip())
+        content = panel.findChild(QScrollArea).widget()
+        self.app.processEvents()
+        with_button = content.minimumSizeHint().width()
+        button.hide()
+        self.app.processEvents()
+        self.assertLessEqual(with_button, content.minimumSizeHint().width())
+
+    def test_a_pybamm_discharge_adds_a_labelled_trace_its_results_and_citations(self):
+        panel = self._pybamm_panel()
+        self.assertTrue(panel.pybamm_button.isEnabled())
+        menu = [action.text() for action in panel.pybamm_button.menu().actions()]
+        for cell, text in zip(pybamm_cells.PARAMETER_SETS, menu, strict=True):
+            self.assertIn(cell.label, text)
+        cell = pybamm_cells.PARAMETER_SETS[0]
+        times = np.arange(0, 9_001, 60.0)
+        citation = "[1] A. Author. A cited paper. Journal, 2020."
+        fake = pybamm_cells.Discharge(
+            cell, tuple(times), tuple(4.15 - 0.95 * times / 9_000), (citation,), 1.0, 24.0, "0.0"
+        )
+        discharge = self._run_pybamm(panel, return_value=fake)
+        current, temperature, _ = pybamm_cells.conditions(panel.result.measured)
+        discharge.assert_called_once_with(cell, current, temperature)
+        self.assertIs(panel.plot.model, fake)
+        self.assertIn(cell.label + ". PyBaMM cutoff 150.00 min", panel.result_details.text())
+        self.assertIn("PyBaMM − measured +33.38 min", panel.result_details.text())
+        self.assertIn("A different cell from the measured one", panel.run_details.text())
+        self.assertTrue(panel.bounds.text().endswith(citation))
+        self.assertTrue(panel.feedback.isHidden())
+        self.assertTrue(panel.pybamm_button.isEnabled())
+        panel.resize(900, 1000)
+        self.assertFalse(panel.plot.grab().isNull())  # paints the third trace and its legend
+        panel.runs.setCurrentIndex(1)  # the curve was for the other run's current and temperature
+        self.assertIsNone(panel.plot.model)
+        self.assertNotIn("PyBaMM", panel.result_details.text() + panel.bounds.text())
+        panel._pybamm_done(
+            panel.pybamm_serial - 1, (fake, None), ""
+        )  # a run for an earlier selection
+        self.assertIsNone(panel.plot.model)
+
+    def test_a_failed_pybamm_run_says_why_and_frees_the_control(self):
+        panel = self._pybamm_panel()
+        with self.assertLogs(measured_battery_panel.__name__, "ERROR"):
+            self._run_pybamm(panel, side_effect=ValueError("no convergence"))
+        self.assertIn("no convergence", panel.feedback.text())
+        self.assertFalse(panel.feedback.isHidden())
+        self.assertIsNone(panel.plot.model)
+        self.assertTrue(panel.pybamm_button.isEnabled())

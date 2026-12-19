@@ -6,6 +6,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Added
 
+- **[PyBaMM cell models](docs/pybamm-cells.md) (2.2).** With the optional `pybamm` extra, **Compare with PyBaMM…** in Measured battery sets PyBaMM's SPMe discharge of a published cell, the LG M50 (Chen2020) or the Enertech cell (Ai2020), beside the selected run at its current and temperature to 3.20 V. It shows the cutoff-time difference, the voltage RMSE over the shared time and the citations that PyBaMM reports for the run, and every label says that it is a different cell. A normal install, the Windows build and CI's main checks do without PyBaMM.
 - **[Shared electric aircraft](docs/shared-aircraft.md) (7.5).** Capture the active design or sweep winner, add project equipment once, and follow its mass and demand in Survey flight. Project schema 5 stores the link. Survey schema 4 freezes a portable design and auxiliary load. Older files remain readable.
 - **[Engineering reports](docs/engineering-report.md) (7.6).** Export offline HTML with sources, assumptions, refusals, calibration and second-flight scores. Attaching the complete experiment requires an explicit choice.
 - **Independent checks (7.7).** The [registry](docs/datasets.md) scores the 4,991 rpm APC 12×8 run at six supported advance ratios. A [timed Windows trial sheet](docs/first-use-trial.md) is available for recording first use.
