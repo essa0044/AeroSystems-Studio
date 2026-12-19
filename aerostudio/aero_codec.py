@@ -10,6 +10,7 @@ from itertools import pairwise
 import re
 from types import UnionType
 from typing import get_args, get_origin, get_type_hints
+from unicodedata import category
 
 import numpy as np
 
@@ -89,6 +90,22 @@ def _number(value):
     return type(value) in (int, float) and (value == 0 or MIN_MAGNITUDE <= abs(value) <= MAX_NUMBER)
 
 
+def _storable(character):
+    """Printable, or any space: operating systems write U+202F, U+00A0 and U+3000 in file names."""
+    return character.isprintable() or category(character) == "Zs"
+
+
+def _check_text(value, where, file_name):
+    _require(type(value) is str and len(value) <= MAX_TEXT, where)
+    refused = next((c for c in value if not _storable(c)), None)
+    if refused is not None and file_name:
+        raise ValueError(
+            f"The file name {value!r} holds a character that cannot be stored (U+{ord(refused):04X}). "
+            "Rename the file and import it again."
+        )
+    _require(refused is None, where)
+
+
 class _Codec:
     def __init__(self, loading):
         self.loading = loading
@@ -158,7 +175,13 @@ class _Codec:
         if not self.loading and isinstance(value, np.generic):
             value = value.item()
         if hint is str:
-            _require(type(value) is str and len(value) <= MAX_TEXT and value.isprintable(), where)
+            _check_text(
+                value,
+                where,
+                name in ("source_name", "source")
+                or cls is endurance.PropellerTable
+                and name == "name",
+            )
             self._count(len(value))
             if name in ("source_name", "source", "importer", "signals"):
                 _require(value.strip(), where)
@@ -181,7 +204,16 @@ class _Codec:
                 type(value) is np.ndarray and value.ndim == 1 and value.dtype.kind in "iuf", where
             )
         self.samples -= len(value)
-        _require(0 < len(value) <= flight_power.LONGEST_LOG_S and self.samples >= 0, where)
+        if len(value) > flight_power.LONGEST_LOG_S:
+            raise ValueError(
+                f"The recording is too long: it has more than {flight_power.LONGEST_LOG_S:,} samples "
+                f"({flight_power.LONGEST_LOG_S / 86_400:g} days at 1 Hz)."
+            )
+        if self.samples < 0:
+            raise ValueError(
+                f"The recordings are too long: together they have more than {MAX_SAMPLES:,} samples."
+            )
+        _require(len(value), where)
         if self.loading:
             _require(all(_number(x) or gaps and x is None for x in value), where)
             result = np.asarray(value, dtype=float)

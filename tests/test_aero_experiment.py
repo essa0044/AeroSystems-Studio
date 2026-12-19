@@ -45,6 +45,54 @@ class ExperimentFiles(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "version"):
                 ex.load(self.path)
 
+    def test_a_damaged_file_says_what_is_wrong_with_it(self):
+        self.data["controls"] = {"mass_kg": 3.5, "motors": 1, "name": "Müller"}
+        ex.save(self.path, self.data)
+        whole = self.path.read_bytes()
+        text = whole.decode("utf-8")
+
+        def refused(raw):
+            self.path.write_bytes(raw)
+            with self.assertRaises(ValueError) as caught:
+                ex.load(self.path)
+            return str(caught.exception)
+
+        # Cut anywhere, also between the two bytes of "ü". Only the last line break can go.
+        inside = whole.index("ü".encode()) + 1
+        self.assertEqual(
+            {
+                refused(whole[:end])
+                for end in (*range(0, len(whole) - 1, 20), inside, len(whole) - 2)
+            },
+            {"The file is incomplete or is not valid experiment JSON."},
+        )
+        for raw in (b"hello", b"[" * 100_000, text.replace("3.5", "3,5").encode()):
+            with self.subTest(raw[:20]):
+                self.assertIn("incomplete or is not valid experiment JSON", refused(raw))
+        latin, wide = text.encode("latin-1"), text.encode("utf-16")
+        for raw in (latin, wide, text.replace("Müller", "\\ud800").encode()):
+            with self.subTest(raw[:20]):
+                self.assertEqual(refused(raw), "The file is not valid UTF-8 experiment JSON.")
+        huge = "9" * 5000  # more digits than Python converts to an integer
+        for number in ("1e999", "-1e999", huge, f"-{huge}", "9" * 400, "NaN", "Infinity"):
+            for field in ('"mass_kg":3.5', '"motors":1'):
+                damaged = text.replace(field, f"{field.split(':')[0]}:{number}")
+                with self.subTest(number[:8], field=field):
+                    self.assertNotEqual(damaged, text)
+                    self.assertEqual(
+                        refused(damaged.encode()),
+                        "A number in the experiment is not finite or is too large.",
+                    )
+
+    def test_a_number_that_is_not_finite_is_not_saved(self):
+        ex.save(self.path, self.data)
+        saved = self.path.read_bytes()
+        for number in (float("inf"), float("nan"), 10**5000):
+            self.data["results"] = {"power_w": number}
+            with self.assertRaisesRegex(ValueError, "not finite or is too large"):
+                ex.save(self.path, self.data)
+        self.assertEqual(self.path.read_bytes(), saved)
+
     def test_forecast_does_not_follow_the_live_card(self):
         case = endurance.EnduranceCase()
         original = fv.freeze(case, flight_power.Settings(avionics_power_w=5))

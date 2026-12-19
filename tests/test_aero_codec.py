@@ -4,10 +4,12 @@ import json
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
 from aerostudio import (
+    aero_codec,
     aero_lab,
     aircraft_polar,
     cell_profile,
@@ -117,6 +119,50 @@ class RoundTripTests(unittest.TestCase):
         )
         self.assertEqual(self.reopen(polar), polar)
 
+    def test_file_names_with_a_unicode_space_keep_their_name(self):
+        # macOS and phones write U+202F before "PM"; Japanese names often hold U+3000.
+        points = b"True airspeed (m/s),Battery power (W)\n15,100\n20,150.5\n"
+        propeller = (EXAMPLES / "propellers" / "synthetic-12x8-uiuc-format.txt").read_bytes()
+        first, polar, aircraft, stand_fit, cell = log(), section(), plane(), stand(), battery()
+        for space in "\u00a0\u202f\u3000":
+            name = f"Flight 3.14{space}PM.csv"
+            curve = replace(aircraft.curves[0], source_name=name)
+            with self.subTest(ascii(name)):
+                for value in (
+                    replace(first, source_name=name, warnings=(f"{name} has a gap.",)),
+                    flight_power.read_points(points, name),
+                    replace(polar, source_name=name),
+                    replace(aircraft.files[0], source_name=name),
+                    curve,
+                    replace(stand_fit, source_name=name),
+                    replace(cell, source_name=name),
+                    replace(cell_profile.dmegc_profile().runs[0], source=name),
+                ):
+                    again = self.reopen(value)
+                    self.assertEqual(getattr(again, "source_name", None) or again.source, name)
+                table = endurance.read_uiuc_propeller(propeller, name)
+                self.assertEqual(self.reopen(table).name, name)
+
+    def test_the_longest_recording_opens_and_a_longer_one_names_the_limit(self):
+        most = flight_power.LONGEST_LOG_S
+        first = replace(log(), roll_deg=None, speed_rpm=None)
+        payload = encode(first)
+        signals = ("airspeed_m_s", "altitude_m", "voltage_v", "power_w")
+        week = decode({**payload, **dict.fromkeys(signals, [15.0] * most)}, flight_power.FlightLog)
+        self.assertEqual(week.duration_s, most)
+        self.assertEqual(len(encode(week)["power_w"]), most)
+        limit = "too long.* more than 604,800 samples \\(7 days at 1 Hz\\)"
+        with self.assertRaisesRegex(ValueError, limit):
+            decode({**payload, "airspeed_m_s": [15.0] * (most + 1)}, flight_power.FlightLog)
+        with self.assertRaisesRegex(ValueError, limit):
+            encode(replace(first, airspeed_m_s=np.full(most + 1, 15.0)))
+        # All signals share one budget, which only several long recordings can reach.
+        with patch.object(aero_codec, "MAX_SAMPLES", 3 * len(first.power_w)):
+            with self.assertRaisesRegex(
+                ValueError, "too long: together .* more than [0-9,]+ samples"
+            ):
+                encode(first)
+
 
 class InvalidDataTests(unittest.TestCase):
     def rejects(self, value, **changes):
@@ -184,6 +230,31 @@ class InvalidDataTests(unittest.TestCase):
         for bad in (np.array([[1.0]]), np.array([np.inf]), np.array([object()])):
             with self.assertRaises(ValueError):
                 encode(replace(first, airspeed_m_s=bad))
+
+    def test_a_file_name_that_cannot_be_stored_is_named_with_what_to_do(self):
+        points = b"True airspeed (m/s),Battery power (W)\n15,100\n20,150.5\n"
+        propeller = (EXAMPLES / "propellers" / "synthetic-12x8-uiuc-format.txt").read_bytes()
+        # A control, zero-width, directional or invisible character, a line separator and a private-use one.
+        for bad in "\x07\u00ad\u200b\u200c\u200f\u202e\u2066\ufeff\u2028\uf8ff":
+            name = f"flight{bad}2.csv"
+            run = cell_profile.dmegc_profile().runs[0]
+            for value in (
+                flight_power.read_points(points, name),
+                replace(section(), source_name=name, warnings=(f"{name} has a gap.",)),
+                replace(run, source=name),
+                endurance.read_uiuc_propeller(propeller, name),
+                endurance.EnduranceCase(propeller=endurance.read_uiuc_propeller(propeller, name)),
+            ):
+                with self.subTest(ascii(name), type=type(value).__name__):
+                    with self.assertRaises(ValueError) as caught:
+                        encode(value)
+                    message = str(caught.exception)
+                    self.assertIn("file name", message)
+                    self.assertIn("cannot be stored", message)
+                    self.assertIn("Rename the file", message)
+                    self.assertIn(f"U+{ord(bad):04X}", message)
+                    self.assertNotIn(bad, message)  # the message itself stays readable
+                    self.assertNotIn("experiment input in", message)
 
     def test_metadata_budget_and_signal_provenance(self):
         first = log()

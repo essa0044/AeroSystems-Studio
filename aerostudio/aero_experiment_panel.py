@@ -37,6 +37,12 @@ FILE_FILTER = "Aerodynamics experiment (*.aero)"
 PAIRS = {"atlantiksolar-curve": "atlantiksolar-dawn", "atlantiksolar-dawn": "atlantiksolar-curve"}
 
 
+def _step(button, blocked):
+    """Enable one button of the flight test, or say in its tooltip what enables it."""
+    button.setEnabled(not blocked)
+    button.setToolTip(blocked)
+
+
 def _text():
     widget = label()
     widget.setWordWrap(True)
@@ -262,12 +268,24 @@ class ExperimentBar(QWidget):
         self.record = record
         self.problem.clear()
         self.problem.hide()
-        self.freeze_button.setEnabled(record is None)
-        self.fit_button.setEnabled(record is not None and record.first is None)
-        self.test_button.setEnabled(
-            record is not None and record.first is not None and record.predicted is None
-        )
-        self.clear_button.setEnabled(record is not None)
+        again = "choose Clear test, then Freeze prediction."
+        freeze = fit = test = clear = ""
+        if record is None:
+            fit = "Choose Freeze prediction first."
+            test = "Choose Freeze prediction first, then Fit current flight as A."
+            clear = "There is no test to clear. Freeze prediction starts one."
+        else:
+            freeze = "A prediction is already frozen. To freeze another, choose Clear test."
+            if record.first is None:
+                test = "Choose Fit current flight as A first."
+            else:
+                fit = f"Flight A is already fitted. To fit another flight, {again}"
+            if record.predicted is not None:
+                test = f"Flight B is already tested. To test another flight, {again}"
+        _step(self.freeze_button, freeze)
+        _step(self.fit_button, fit)
+        _step(self.test_button, test)
+        _step(self.clear_button, clear)
         self.test_button.setText("Test on flight B…")
         if record is None:
             self.score.setText(

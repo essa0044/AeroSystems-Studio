@@ -7,7 +7,7 @@ The independent flight test has a separate fingerprint that is unchanged when ev
 import hashlib
 import json
 from dataclasses import asdict
-from math import inf, isclose
+from math import inf, isclose, isfinite
 from pathlib import Path
 
 from . import __version__, aero_codec, endurance, flight_power, flight_validation, measured_flights
@@ -17,12 +17,17 @@ from .atomic_file import atomic_write
 V1 = "aerostudio.aerodynamics.v1"
 FORMAT = "aerostudio.aerodynamics.v2"
 MAX_BYTES = 64 * 1024 * 1024
+BAD_NUMBER = "A number in the experiment is not finite or is too large."
 
 
 def _bytes(value):
-    return json.dumps(
-        value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")
-    ).encode("utf-8")
+    try:
+        text = json.dumps(
+            value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")
+        )
+    except ValueError:  # NaN, an infinity such as 1e999, or more digits than Python converts
+        raise ValueError(BAD_NUMBER) from None
+    return text.encode("utf-8")
 
 
 def fingerprint(value):
@@ -43,7 +48,11 @@ def _unique(pairs):
 
 
 def _invalid_number(value):
-    raise ValueError("A number in the experiment is not finite.")
+    raise ValueError(BAD_NUMBER)
+
+
+def _integer(text):
+    return int(text) if isfinite(float(text)) else _invalid_number(text)
 
 
 def _size(n):
@@ -76,11 +85,19 @@ def read_for_replay(path):
     _size(len(raw))
     try:
         body = json.loads(
-            raw.decode("utf-8-sig"), object_pairs_hook=_unique, parse_constant=_invalid_number
+            raw.decode("utf-8-sig"),
+            object_pairs_hook=_unique,
+            parse_constant=_invalid_number,
+            parse_int=_integer,
         )
         return check_envelope(body)
-    except (RecursionError, OverflowError, UnicodeError, json.JSONDecodeError) as error:
-        raise ValueError("The file is not valid UTF-8 experiment JSON.") from error
+    except UnicodeError as error:
+        # A file cut between the bytes of one character is incomplete, not wrongly encoded.
+        if getattr(error, "reason", "") != "unexpected end of data":
+            raise ValueError("The file is not valid UTF-8 experiment JSON.") from error
+    except (RecursionError, OverflowError, json.JSONDecodeError):
+        pass
+    raise ValueError("The file is incomplete or is not valid experiment JSON.")
 
 
 def check_envelope(body):

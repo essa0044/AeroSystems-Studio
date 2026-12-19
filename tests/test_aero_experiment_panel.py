@@ -117,6 +117,52 @@ class DesktopExperiments(unittest.TestCase):
         self.assertIsNone(p.experiment.record)
         self.assertTrue(p.experiment.dirty())
 
+    def test_a_log_whose_name_holds_a_unicode_space_saves_and_reopens(self):
+        raw = SAMPLE.read_bytes()
+        for space in "\u00a0\u202f\u3000":
+            name = f"Flight 3.14{space}PM.csv"
+            source = self.path.with_name(name)
+            source.write_bytes(raw)
+            with patch.object(QFileDialog, "getOpenFileName", return_value=(str(source), "")):
+                self.w.aero.flight_power.open_button.click()
+            self.path.unlink(missing_ok=True)
+            with self.subTest(ascii(name)):
+                self.save()
+                self.assertEqual(self.open().flight_power.log.source_name, name)
+
+    def test_a_disabled_flight_test_button_says_what_enables_it(self):
+        p = self.w.aero
+        bar, flights = p.experiment, p.flight_power.flight
+        flights.setCurrentIndex(flights.findData("atlantiksolar-curve"))
+        freeze, fit, clear = "Freeze prediction", "Fit current flight as A", "Clear test"
+        buttons = {
+            "freeze": bar.freeze_button,
+            "fit": bar.fit_button,
+            "test": bar.test_button,
+            "clear": bar.clear_button,
+        }
+
+        def check(stage, **reasons):
+            for name, control in buttons.items():
+                with self.subTest(stage, button=name):
+                    self.assertEqual(control.isEnabled(), name not in reasons)
+                    if name not in reasons:
+                        self.assertEqual(control.toolTip(), "")
+                    for action in reasons.get(name, ()):
+                        self.assertIn(action, control.toolTip())
+
+        start = {"fit": [freeze], "test": [freeze, fit], "clear": [freeze]}
+        check("start", **start)
+        bar.freeze_button.click()
+        check("frozen", freeze=[clear], test=[fit])
+        bar.fit_button.click()
+        check("fitted", freeze=[clear], fit=[clear, freeze])
+        bar.test_button.click()
+        check("tested", freeze=[clear], fit=[clear, freeze], test=[clear, freeze])
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+            bar.clear_button.click()
+        check("cleared", **start)
+
     def test_saved_sweep_and_failed_open_do_not_change_live_project(self):
         p = self.w.aero
         p.design_sweep.run_sweep()
