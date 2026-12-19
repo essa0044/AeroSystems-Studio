@@ -5,6 +5,7 @@ Every test has a settings file of its own. The dialog's tests ask a stand-in Oll
 so a real Ollama on this computer is never asked.
 """
 
+import gc
 import http.server
 import importlib.util
 import io
@@ -203,13 +204,19 @@ class SettingsTests(unittest.TestCase):
             self.assertIn(str(unwritable), str(caught.exception))
             self.assertEqual(settings.tutor(), (settings.UNANSWERED, ""))
 
-    def test_the_suite_gives_each_test_a_settings_file_of_its_own(self):
+    def suite_runner(self):
+        """tests/run_desktop_suite.py as a module, whose runs keep their settings files in this test's folder."""
         spec = importlib.util.spec_from_file_location(
             "run_desktop_suite_for_test", ROOT / "tests" / "run_desktop_suite.py"
         )
         runner = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(runner)
-        seen = []
+        runner.OwnSettings.folder = self.file.parent
+        runner.OwnSettings.variable = settings.VARIABLE
+        return runner
+
+    def test_the_suite_gives_each_test_a_settings_file_of_its_own(self):
+        runner, seen = self.suite_runner(), []
 
         def record(name):
             seen.append((name, Path(os.environ[settings.VARIABLE])))
@@ -233,11 +240,7 @@ class SettingsTests(unittest.TestCase):
         tests = unittest.TestSuite(
             unittest.defaultTestLoader.loadTestsFromTestCase(case) for case in (First, Next)
         )
-        with (
-            mock.patch.dict(os.environ),
-            mock.patch.object(runner.OwnSettings, "folder", self.file.parent),
-            mock.patch.object(runner.OwnSettings, "variable", settings.VARIABLE),
-        ):
+        with mock.patch.dict(os.environ):
             result = runner.OwnSettings(io.StringIO(), True, 0)
             tests.run(result)
         self.assertTrue(result.wasSuccessful(), result.errors + result.failures)
@@ -248,6 +251,32 @@ class SettingsTests(unittest.TestCase):
         for _, path in seen:
             self.assertEqual(path.parent, self.file.parent)
         self.assertEqual(Next.answer, (settings.UNANSWERED, ""))
+
+    def test_the_suite_collects_garbage_on_the_main_thread_only(self):
+        # Python collects in whichever thread makes the next object. A worker that frees a closed dialog's Python
+        # objects while the main thread deletes the dialog can crash Qt.
+        runner, threads, before = self.suite_runner(), [], gc.isenabled()
+
+        class Busy(unittest.TestCase):
+            def test_a_worker_makes_many_objects(self):
+                worker = threading.Thread(
+                    target=lambda: [[] for _ in range(10 * gc.get_threshold()[0])]
+                )
+                worker.start()
+                worker.join()
+
+        def collecting(phase, info):
+            threads.append(threading.current_thread())
+
+        gc.callbacks.append(collecting)
+        self.addCleanup(gc.callbacks.remove, collecting)
+        with mock.patch.dict(os.environ):
+            result = unittest.TextTestRunner(io.StringIO(), resultclass=runner.OwnSettings).run(
+                unittest.defaultTestLoader.loadTestsFromTestCase(Busy)
+            )
+        self.assertTrue(result.wasSuccessful(), result.errors + result.failures)
+        self.assertEqual(set(threads), {threading.main_thread()})
+        self.assertEqual(gc.isenabled(), before)
 
     def test_a_test_module_that_runs_alone_has_a_settings_file_of_its_own(self):
         # python -m unittest tests.test_model imports the package tests first, and no runner gives files out

@@ -455,7 +455,7 @@ The registry and `python -m aerostudio.controlled_bench` compare the third publi
 ## Test and tool helpers
 | File | Anchors | Role |
 | --- | --- | --- |
-| `tests/run_desktop_suite.py` | `:15 OwnSettings`, `:28 main()` | One QApplication, discovers `tests/`, then waits for QThreadPool, processEvents, gc, DeferredDelete, `app.shutdown()`. `OwnSettings` points `AEROSTUDIO_SETTINGS` at a new file for each test, in a folder from `settings.temporary()` |
+| `tests/run_desktop_suite.py` | `:15 OwnSettings`, `:55 main()` | One QApplication, discovers `tests/`, then waits for QThreadPool, processEvents, gc, DeferredDelete, `app.shutdown()`. `OwnSettings` points `AEROSTUDIO_SETTINGS` at a new file for each test, in a folder from `settings.temporary()`, and collects garbage on the main thread only (why: [tests](tests.md) §1) |
 | `tests/__init__.py` | `VARIABLE` | Imported first when a module runs alone (`python -m unittest tests.test_model`): unless `AEROSTUDIO_SETTINGS` names a file, it points the settings at one in a new temporary folder that goes at exit, so no test reads or writes the user's own. Imports no Qt. The suite's runner names a file first, so there it does nothing |
 | `tests/startup_smoke.py` | `:22 main()` | `__main__.main(on_ready=…)` with `examples/two-bus-survey.json --workspace survey`, in a new settings file. Visits all 16 workspaces and checks that the Home page asks about the tutor. Fails if any exception reaches the crash hook |
 | `tools/benchmarks.py` | `studio()`, `run()`, `tables`, `workbook` | Compare support and point predictions with Calc and GNU Octave. Recorded files in `benchmarks/results/` allow offline checks. |

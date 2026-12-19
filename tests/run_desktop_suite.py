@@ -15,10 +15,24 @@ from PySide6.QtWidgets import QApplication
 class OwnSettings(unittest.TextTestResult):
     """Gives each test a settings file of its own (aerostudio/settings.py) in the folder that main() makes, and what
     runs between two tests, such as setUpClass, another. So no test reads or writes the user's settings, or those that
-    another test left."""
+    another test left.
+
+    It also keeps Python's garbage collection on the main thread. Left alone, Python collects in whichever thread makes
+    the next object. A worker can then free a closed dialog's Python objects while the main thread deletes the dialog,
+    and Qt crashes now and then."""
 
     folder = variable = None
     files = 0
+
+    def startTestRun(self):
+        super().startTestRun()
+        self.collected = gc.isenabled()
+        gc.disable()
+
+    def stopTestRun(self):
+        super().stopTestRun()
+        if self.collected:
+            gc.enable()
 
     def startTest(self, test):
         self.new_file()
@@ -27,6 +41,11 @@ class OwnSettings(unittest.TextTestResult):
     def stopTest(self, test):
         super().stopTest(test)
         self.new_file()
+        # Python's own rule, which keeps counting: the oldest generation that is over its limit, and all younger ones
+        counts, limits = gc.get_count(), gc.get_threshold()
+        due = [generation for generation in range(3) if counts[generation] > limits[generation]]
+        if due:
+            gc.collect(due[-1])
 
     def new_file(self):
         OwnSettings.files += 1
