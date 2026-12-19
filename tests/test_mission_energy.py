@@ -285,6 +285,34 @@ class MissionEnergyTests(unittest.TestCase):
         self.assertAlmostEqual(float(rows[-1]["cumulative_energy_wh"]), e.required_energy_wh)
         self.assertEqual(float(first["energy_wh"]), e.legs[0].energy_wh)  # every digit kept
 
+    def test_the_csv_names_the_sources_of_a_linked_design_and_its_load(self):
+        source = "Rated power of the camera"
+        e = me.mission_energy(
+            self.result,
+            self.design,
+            4.0,
+            auxiliary_source=source,
+            provenance={"design_source": "A project", "equipment_mass_kg": 0.15},
+        )
+        row = e.row("Auxiliary load")
+        self.assertEqual((row.value, row.basis, row.source), (4.0, "assumed", source))
+        linked = list(csv.DictReader(io.StringIO(me.energy_csv(e))))
+        for leg in linked:
+            self.assertEqual(leg["auxiliary_load_source"], source)
+            self.assertEqual(
+                (leg["design_source"], leg["equipment_mass_kg"]), ("A project", "0.15")
+            )
+        # Without them the row, the columns and every number stay as they were.
+        plain = me.mission_energy(self.result, self.design, 4.0)
+        self.assertEqual(
+            plain.row("Auxiliary load").source, "Entered by the user, constant over the mission"
+        )
+        rows = list(csv.DictReader(io.StringIO(me.energy_csv(plain))))
+        self.assertEqual(set(linked[0]) - set(rows[0]), {"design_source", "equipment_mass_kg"})
+        for leg, other in zip(rows, linked, strict=True):
+            changed = {name for name in leg if leg[name] != other[name]}
+            self.assertEqual(changed, {"auxiliary_load_source"})
+
     def test_the_fingerprint_follows_the_design(self):
         a = me.design_fingerprint(self.design)
         self.assertEqual(a, me.design_fingerprint(desktop_design()))

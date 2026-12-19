@@ -1140,6 +1140,10 @@ class ThrustStandTests(unittest.TestCase):
         self.assertEqual(v("Pack power"), v("Motor input power"))
         self.assertEqual(v("Controller loss"), 0.0)
         self.assertIn("inside the fitted Rm and I0", result.step("Pack power").source)
+        loss = result.step("Controller loss")  # 0 W is not a measured or ideal controller
+        self.assertEqual((loss.value, loss.unit, loss.basis), (0.0, "W", "model"))
+        self.assertIn("0 W means not separated", loss.source)
+        self.assertIn("inside the fitted Rm and I0", loss.source)
         self.assertAlmostEqual(
             v("Bay heat at cutoff"),
             12 * v("Cell current at cutoff") ** 2 * endurance.CELL_RESISTANCE_OHM,

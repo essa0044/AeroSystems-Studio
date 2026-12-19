@@ -1,5 +1,7 @@
 """One electric design and its project equipment across workspaces."""
 
+import csv
+import io
 import json
 import os
 import tempfile
@@ -9,6 +11,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from aerostudio import electric_aircraft as electric, endurance, model, mission_energy
 from aerostudio.window import Studio
@@ -57,6 +60,55 @@ class ElectricDesign(unittest.TestCase):
         model.validate(p)  # deleting a device must leave an editable project
         with self.assertRaisesRegex(ValueError, "removed|missing"):
             electric.resolve(p)
+
+    def test_the_load_names_the_enabled_equipment_and_the_mass_it_adds(self):
+        p, part = sample()
+        part.label = "Survey camera"
+        radio = next(c for c in p.components if c.kind == "radio")
+        radio.label, radio.mass_kg, radio.power_w, radio.enabled = "Radio", 0.5, 6, False
+        p.electric_aircraft = electric.record(endurance.EnduranceCase(), [part.id, radio.id])
+        sources = electric.resolve(p).sources()
+        text, columns = sources["auxiliary_source"], sources["provenance"]
+        for token in ("Rated power", "enabled equipment", "whole mission", "Survey camera 4 W"):
+            self.assertIn(token, text)
+        self.assertNotIn("Radio", text)  # disconnected: its mass is carried, its power is not drawn
+        self.assertIn("design mass includes 0.65 kg", text)
+        self.assertIn(p.name, columns["design_source"])
+        self.assertIn("Aerodynamics", columns["design_source"])
+        self.assertEqual(columns["design_mass_without_equipment_kg"], 3.5)
+        self.assertEqual(columns["equipment_mass_kg"], 0.65)
+        self.assertEqual(
+            columns["equipment"],
+            "Survey camera: 0.15 kg, 4 W | Radio: 0.5 kg, 6 W, disconnected, so not drawn",
+        )
+        part.enabled = False
+        text = electric.resolve(p).sources()["auxiliary_source"]
+        self.assertIn("disconnected", text)
+        self.assertIn("design mass includes 0.65 kg", text)
+        p.electric_aircraft = electric.record(endurance.EnduranceCase(), [])
+        sources = electric.resolve(p).sources()
+        self.assertIn("No project equipment is selected", sources["auxiliary_source"])
+        self.assertEqual(sources["provenance"]["equipment"], "None selected")
+        self.assertEqual(sources["provenance"]["equipment_mass_kg"], 0)
+
+    def test_a_snapshot_says_what_the_scenario_does_not_record(self):
+        p, part = sample()
+        p.electric_aircraft = electric.record(endurance.EnduranceCase(), [part.id])
+        data = electric.snapshot(electric.resolve(p))
+        self.assertEqual(set(data), {"case", "auxiliary_w", "origin", "sha256"})  # the file format
+        sources = electric.read_snapshot(json.loads(json.dumps(data))).sources()
+        self.assertIn("survey scenario", sources["auxiliary_source"])
+        self.assertIn("does not record", sources["auxiliary_source"])
+        columns = sources["provenance"]
+        self.assertIn("Aerodynamics", columns["design_source"])
+        self.assertIn("Not recorded", columns["equipment"])
+        self.assertIn("may include", columns["equipment"])
+        for name in ("design_mass_without_equipment_kg", "equipment_mass_kg"):
+            self.assertEqual(columns[name], "")  # unknown, so never a zero
+        # A design taken by hand with a load that the user entered keeps today's text and columns.
+        self.assertEqual(
+            electric.Aircraft(endurance.EnduranceCase(), 4, "Aerodynamics").sources(), {}
+        )
 
     def test_project_schema_and_digest_guard(self):
         p, part = sample()
@@ -189,6 +241,128 @@ class DesktopLinks(unittest.TestCase):
         self.assertIn("Could not open", self.w.survey.file_status.text())
         self.assertEqual(m.auxiliary.value(), 4)
         self.assertAlmostEqual(m.energy.level_power_w, expected)
+
+    def energy_row(self):
+        mission = self.w.survey.mission
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(self.path), "")):
+            mission.export_button.click()
+        rows = list(csv.DictReader(io.StringIO(self.path.read_text(encoding="utf-8"))))
+        self.assertEqual(len(rows), len(mission.energy.legs))
+        return rows[0]
+
+    def test_the_energy_names_the_equipment_whose_load_and_mass_it_includes(self):
+        self.part.label = "Camera <b>1</b>"  # shown as it is written, never as rich text
+        m = self.link()
+        self.assertIn("Camera <b>1</b> 4 W", m.summary.text())
+        self.assertIn("design mass includes 0.15 kg", m.summary.text())
+        self.assertEqual(m.summary.textFormat(), Qt.TextFormat.PlainText)
+        row = self.energy_row()
+        self.assertIn("Camera <b>1</b> 4 W", row["auxiliary_load_source"])
+        self.assertNotIn("Entered by the user", row["auxiliary_load_source"])
+        self.assertIn(self.p.name, row["design_source"])
+        self.assertEqual(row["equipment"], "Camera <b>1</b>: 0.15 kg, 4 W")
+        self.assertEqual(
+            [row[f"{name}_kg"] for name in ("design_mass_without_equipment", "equipment_mass")],
+            ["3.5", "0.15"],
+        )
+        self.assertEqual(row["design_mass_kg"], "3.65")
+
+    def test_the_fixed_load_says_who_sets_it_and_the_normal_tip_returns(self):
+        box = self.w.survey.mission.auxiliary
+        normal = box.toolTip()
+        m = self.link()
+        for text in (box.toolTip(), box.accessibleDescription()):
+            for token in ("Project → Shared electric aircraft…", "rated power", "Configuration"):
+                self.assertIn(token, text)
+        m.source_choice.setCurrentText(mission_energy.CHAIN_SOURCE)
+        self.assertTrue(box.isEnabled())
+        self.assertEqual((box.toolTip(), box.accessibleDescription()), (normal, ""))
+
+    def test_a_reopened_scenario_says_what_is_known_until_the_user_changes_it(self):
+        m = self.link()
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(self.path), "")):
+            self.w.survey.save_scenario()
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(self.path), "")):
+            self.w.survey.open_scenario()
+        m.fly()
+        row = self.energy_row()
+        self.assertIn("does not record", row["auxiliary_load_source"])
+        self.assertIn("does not record", m.summary.text())
+        self.assertIn("Not recorded", row["equipment"])
+        self.assertEqual(row["equipment_mass_kg"], "")
+        self.assertNotIn(self.part.label, " ".join(row.values()))
+        # An edited load is the user's own. The design still comes from the file.
+        m.auxiliary.setValue(9)
+        m.fly()
+        row = self.energy_row()
+        self.assertEqual(
+            row["auxiliary_load_source"], "Entered by the user, constant over the mission"
+        )
+        self.assertIn("Not recorded", row["equipment"])
+        # With a design taken by hand too, nothing of the file is left.
+        m.take_design()
+        m.fly()
+        self.assertNotIn("design_source", self.energy_row())
+
+    def test_a_scenario_without_a_usable_electric_design_is_refused_by_name(self):
+        self.link()
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(self.path), "")):
+            self.w.survey.save_scenario()
+        saved = self.path.read_text(encoding="utf-8")
+
+        def without(name):
+            return lambda data: data["electric_snapshot"].pop(name)
+
+        for change, reason in (
+            (lambda data: data.pop("electric_snapshot"), "is missing"),
+            (lambda data: data.update(electric_snapshot=None), "is missing"),
+            (lambda data: data.update(electric_snapshot=[]), "incomplete or has unknown fields"),
+            (without("origin"), "incomplete or has unknown fields"),
+            (without("sha256"), "incomplete or has unknown fields"),
+            (
+                lambda data: data["electric_snapshot"].update(extra=1),
+                "incomplete or has unknown fields",
+            ),
+            (lambda data: data["electric_snapshot"].update(auxiliary_w=40), "checksum"),
+        ):
+            data = json.loads(saved)
+            change(data)
+            self.path.write_text(json.dumps(data), encoding="utf-8")
+            with patch.object(QFileDialog, "getOpenFileName", return_value=(str(self.path), "")):
+                self.w.survey.open_scenario()
+            message = self.w.survey.file_status.text()
+            with self.subTest(message):
+                self.assertTrue(message.startswith("Could not open scenario. "))
+                self.assertIn(
+                    "electric design of this survey scenario (electric_snapshot)", message
+                )
+                self.assertIn(reason, message)
+                self.assertNotIn("experiment", message)
+
+    def test_a_disabled_dialog_button_says_what_enables_it(self):
+        from aerostudio.electric_aircraft_panel import SharedAircraftDialog
+
+        self.part.mass_kg = 99  # with the design's own mass this is above the 100 kg limit
+        dialog = SharedAircraftDialog(self.w)
+        self.addCleanup(dialog.deleteLater)
+        self.assertFalse(dialog.remove_button.isEnabled())
+        for token in ("no link", "Use design"):
+            self.assertIn(token, dialog.remove_button.toolTip())
+        self.assertTrue(dialog.apply_button.isEnabled())
+        self.assertEqual(dialog.apply_button.toolTip(), "")
+        dialog.devices[self.part.id].setChecked(True)
+        self.assertIn("100 kg", dialog.preview.text())
+        self.assertFalse(dialog.apply_button.isEnabled())
+        for token in ("text above", "design", "equipment"):
+            self.assertIn(token, dialog.apply_button.toolTip())
+        dialog.devices[self.part.id].setChecked(False)
+        self.assertTrue(dialog.apply_button.isEnabled())
+        self.assertEqual(dialog.apply_button.toolTip(), "")
+        dialog.apply_button.click()
+        again = SharedAircraftDialog(self.w)
+        self.addCleanup(again.deleteLater)
+        self.assertTrue(again.remove_button.isEnabled())
+        self.assertEqual(again.remove_button.toolTip(), "")
 
     def test_openvsp_reference_is_separate_from_edits_and_replayed_offline(self):
         from aerostudio import vsp_geometry as vsp, vsp_geometry_panel, aero_report, aero_api

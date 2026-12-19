@@ -14,10 +14,75 @@ MAX_BYTES = 2_000_000
 
 
 @dataclass(frozen=True)
+class Equipment:
+    """One selected installation with the ratings that the project gives it now."""
+
+    name: str
+    mass_kg: float  # always carried
+    power_w: float  # rated, drawn only while the installation is enabled
+    enabled: bool
+
+    def describe(self):
+        state = "" if self.enabled else ", disconnected, so not drawn"
+        return f"{self.name}: {self.mass_kg:.12g} kg, {self.power_w:.12g} W{state}"
+
+
+@dataclass(frozen=True)
 class Aircraft:
+    """A design with its equipment. Only resolve() knows the equipment. A saved survey scenario keeps the totals, so
+    saved_design and saved_load mark what was read from one."""
+
     design: endurance.EnduranceCase
     auxiliary_w: float
     origin: str
+    project: str = ""
+    captured_mass_kg: float | None = None  # without the equipment
+    equipment: tuple[Equipment, ...] | None = None
+    saved_design: bool = False
+    saved_load: bool = False
+
+    def sources(self):
+        """Where the design and its load come from, as keyword arguments of mission_energy.mission_energy(). Empty
+        for a design taken in the survey with a load that the user entered."""
+        if self.equipment is not None:
+            return {
+                "auxiliary_source": self._equipment_load(),
+                "provenance": {
+                    "design_source": f"{SOURCE} of the project {self.project}, captured from {self.origin}",
+                    "design_mass_without_equipment_kg": self.captured_mass_kg,
+                    "equipment_mass_kg": self._equipment_mass_kg(),
+                    "equipment": " | ".join(part.describe() for part in self.equipment)
+                    or "None selected",
+                },
+            }
+        found = {}
+        if self.saved_load:
+            found["auxiliary_source"] = (
+                "Saved in the survey scenario, constant over the mission; the file does not record whether the user "
+                "entered it or project equipment draws it"
+            )
+        if self.saved_design:
+            found["provenance"] = {
+                "design_source": f"Saved survey scenario, first captured from {self.origin}",
+                "design_mass_without_equipment_kg": "",
+                "equipment_mass_kg": "",
+                "equipment": "Not recorded in the survey scenario. The design mass may include equipment.",
+            }
+        return found
+
+    def _equipment_mass_kg(self):
+        return fsum(part.mass_kg for part in self.equipment)
+
+    def _equipment_load(self):
+        if not self.equipment:
+            return "No project equipment is selected, so no load is added"
+        mass = f"the design mass includes {self._equipment_mass_kg():g} kg of selected equipment"
+        drawn = ", ".join(
+            f"{part.name} {part.power_w:g} W" for part in self.equipment if part.enabled
+        )
+        if not drawn:
+            return f"The selected project equipment is disconnected, so it draws no power; {mass}"
+        return f"Rated power of the project's enabled equipment, assumed on for the whole mission: {drawn}; {mass}"
 
     def summary(self):
         c = self.design
@@ -32,7 +97,9 @@ def _seal(data):
 
 
 def _open(data, keys):
-    body = ex.fields(data, keys + " sha256").copy()
+    if not isinstance(data, dict) or set(data) != {*keys.split(), "sha256"}:
+        raise ValueError("The saved electric design is incomplete or has unknown fields.")
+    body = data.copy()
     if body.pop("sha256") != ex.fingerprint(body):
         raise ValueError("The electric design checksum does not match.")
     case = aero_codec.decode(body["case"], endurance.EnduranceCase)
@@ -74,8 +141,7 @@ def resolve(project):
         raise ValueError("Choose Project → Shared electric aircraft… to capture a design.")
     base = unpack(data)
     installed = {part.id: part for part in project.components}
-    masses = []
-    demand = []
+    equipment = []
     for key in data["equipment_ids"]:
         part = installed.get(key)
         if part is None:
@@ -87,16 +153,21 @@ def resolve(project):
                 "The flight battery is already in the design. Project storage and sources cannot be linked."
             )
         spec = model.effective_spec(part)
-        masses.append(spec.mass_kg)
-        if part.enabled:
-            demand.append(spec.power_w)
-    mass = base.wing.mass_kg + fsum(masses)
-    power = fsum(demand)
+        equipment.append(Equipment(part.label, spec.mass_kg, spec.power_w, part.enabled))
+    mass = base.wing.mass_kg + fsum(part.mass_kg for part in equipment)
+    power = fsum(part.power_w for part in equipment if part.enabled)
     if mass > 100 or power > 10000:
         raise ValueError(
             "The shared design supports at most 100 kg and 10,000 W of equipment demand."
         )
-    return Aircraft(replace(base, wing=replace(base.wing, mass_kg=mass)), power, data["origin"])
+    return Aircraft(
+        replace(base, wing=replace(base.wing, mass_kg=mass)),
+        power,
+        data["origin"],
+        project.name,
+        base.wing.mass_kg,
+        tuple(equipment),
+    )
 
 
 def snapshot(aircraft):
@@ -118,4 +189,4 @@ def read_snapshot(data):
     if type(watts) not in (int, float) or not 0 <= watts <= 10000:
         raise ValueError("Invalid saved survey auxiliary power in W.")
     model.check_name(data["origin"], "Design source", 160)
-    return Aircraft(case, watts, data["origin"])
+    return Aircraft(case, watts, data["origin"], saved_design=True, saved_load=True)

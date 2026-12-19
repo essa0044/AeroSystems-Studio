@@ -68,7 +68,7 @@ Symbols: V true airspeed (m/s), ρ air density (kg/m³), q dynamic pressure (Pa)
 4. **Controller.**
    - The duty is V_m / (N_s × 3.20 V), the motor voltage over the pack voltage at its cutoff, where N_s is the number of cells in series. A duty above 1 is refused, because the pack could not drive the motor at the end of the flight.
    - Pack power P = N_m P_m / η_c (W), and the loss of the N_m controllers is P − N_m P_m (W).
-   - With a thrust-stand fit, η_c = 1 and the controller loss is 0 W. The fit takes the stand's supply voltage and current at full throttle, so the controller's losses are inside the fitted R_m and I_0; the pack power's source says so. Part-throttle switching losses, which a full-throttle fit does not see, are left out.
+   - With a thrust-stand fit, η_c = 1 and the controller loss is 0 W. The fit takes the stand's supply voltage and current at full throttle, so the controller's losses are inside the fitted R_m and I_0. The 0 W means that the loss is not separated, not that the controller is free of loss; the sources of the pack power and the controller loss say so. Part-throttle switching losses, which a full-throttle fit does not see, are left out.
 5. **Battery.** The pack has N_s × N_p identical cells, each giving p = P / (N_s N_p) (W).
    - The loaded cell voltage at charge drawn q (Ah) is v = v₁(q) − (I − 1.00 A) R_c, where v₁ is the measured voltage at 1.00 A, R_c is the cell's [measured resistance](#the-cell-away-from-100-a) and I = p / v is the cell current.
    - Together these give v² − (v₁ + 1.00 A × R_c) v + p R_c = 0. The chain takes the larger root.

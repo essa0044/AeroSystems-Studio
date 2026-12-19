@@ -766,6 +766,9 @@ def _mission_summary(result, energy=None):
         f"{energy.mean_power_w:.1f} W  ·  reserve {energy.reserve_wh:.1f} Wh, {100 * energy.reserve_fraction:.1f} %, "
         f"{energy.reserve_min:.1f} min of level flight"
     )
+    source = energy.row("Auxiliary load").source
+    if source != mission_energy.USER_LOAD:
+        summary += f"\nAuxiliary load: {source}."
     warnings = ([energy.shortfall] if energy.insufficient else []) + list(energy.warnings)
     if warnings:
         summary += "\nWarning: " + "\n".join(warnings)
@@ -843,7 +846,13 @@ def read_scenario(payload):
     ):
         raise ValueError("Choose a version 1, 2, 3 or 4 AeroSystems Studio survey scenario.")
     if data["schema_version"] == 4:
-        saved = electric.read_snapshot(data.get("electric_snapshot"))
+        what = "The electric design of this survey scenario (electric_snapshot)"
+        if data.get("electric_snapshot") is None:
+            raise ValueError(f"{what} is missing.")
+        try:
+            saved = electric.read_snapshot(data["electric_snapshot"])
+        except ValueError as exc:
+            raise ValueError(f"{what} cannot be read. {exc}") from None
         mission_energy.flown_range(saved.design)
     elif "electric_snapshot" in data:
         raise ValueError("Electric aircraft snapshots require survey version 4.")
@@ -1070,6 +1079,7 @@ class _MissionSection(QWidget):
         self.shared_project = None
         self.snapshot_text = ""
         self.snapshot_origin = "Aerodynamics"
+        self.saved_design = self.saved_load = False  # read from a scenario and not changed since
         self.design = self.design_source = (
             None  # the design taken from Aerodynamics, and where from
         )
@@ -1158,6 +1168,7 @@ class _MissionSection(QWidget):
         interchange.addStretch(1)
         box.addLayout(interchange)
         self.summary = label()
+        self.summary.setTextFormat(Qt.TextFormat.PlainText)  # it names the project's equipment
         self.summary.setWordWrap(True)
         box.addWidget(self.summary)
         self.file_status = label("", "muted")
@@ -1190,6 +1201,15 @@ class _MissionSection(QWidget):
         "Not used: the {source} gives the battery power from the design taken from Aerodynamics. Choose {assumed} in "
         "Battery power from to use this assumption."
     )
+    AUXILIARY_TIP = (
+        f"A constant battery load besides propulsion, such as the camera, autopilot and radio, added to the "
+        f"{mission_energy.CHAIN_SOURCE}'s power in level flight and in turns. Assumed."
+    )
+    SHARED_AUXILIARY_TIP = (
+        "Set by the project: the rated power of the enabled equipment selected under Project → Shared electric "
+        "aircraft…, assumed on for the whole mission. Change the equipment's ratings in Configuration. To enter a "
+        f"load here, choose {mission_energy.CHAIN_SOURCE} in Battery power from."
+    )
 
     def _add_energy_controls(self, box):
         """Battery power from, the auxiliary load, Take design from Aerodynamics and the design's line (7.3)."""
@@ -1215,10 +1235,7 @@ class _MissionSection(QWidget):
         self.auxiliary.setSuffix(" W")
         self.auxiliary.setKeyboardTracking(False)
         self.auxiliary.setAccessibleName("Mission auxiliary load, assumed")
-        self.auxiliary.setToolTip(
-            f"A constant battery load besides propulsion, such as the camera, autopilot and radio, added to the "
-            f"{chain}'s power in level flight and in turns. Assumed."
-        )
+        self.auxiliary.setToolTip(self.AUXILIARY_TIP)
         self.manual_auxiliary_w = 0.0
         self.auxiliary.valueChanged.connect(self._auxiliary_changed)
         self.take_design_button = button("Take design from Aerodynamics", self.take_design)
@@ -1248,6 +1265,7 @@ class _MissionSection(QWidget):
 
     def _auxiliary_changed(self, value):
         self.manual_auxiliary_w = value
+        self.saved_load = False
         self._replan()
 
     def uses_shared(self):
@@ -1281,7 +1299,13 @@ class _MissionSection(QWidget):
             return electric.resolve(self.shared_project)
         if self.design is None:
             raise ValueError("Take design from Aerodynamics first.")
-        return electric.Aircraft(self.design, self.manual_auxiliary_w, self.snapshot_origin)
+        return electric.Aircraft(
+            self.design,
+            self.manual_auxiliary_w,
+            self.snapshot_origin,
+            saved_design=self.saved_design,
+            saved_load=self.saved_load,
+        )
 
     def set_design_source(self, source):
         """A callable that returns the Aerodynamics workspace's current design as an endurance.EnduranceCase."""
@@ -1307,6 +1331,12 @@ class _MissionSection(QWidget):
             self.inputs[name].setEnabled(not chain)
             self.inputs[name].setToolTip(tip if chain else default)
         self.auxiliary.setEnabled(chain and not self.uses_shared())
+        self.auxiliary.setToolTip(
+            self.SHARED_AUXILIARY_TIP if self.uses_shared() else self.AUXILIARY_TIP
+        )
+        self.auxiliary.setAccessibleDescription(
+            self.SHARED_AUXILIARY_TIP if self.uses_shared() else ""
+        )
         with QSignalBlocker(self.auxiliary):
             self.auxiliary.setValue(0 if self.uses_shared() else self.manual_auxiliary_w)
         take = self.take_design_button
@@ -1381,6 +1411,7 @@ class _MissionSection(QWidget):
             )
         else:
             self.design = design
+            self.saved_design = False
             self.snapshot_origin = "Aerodynamics"
             self.snapshot_text = text
             self.design_text.setText(text)
@@ -1468,6 +1499,7 @@ class _MissionSection(QWidget):
                 self.snapshot_origin = aircraft.origin
                 self.snapshot_text = f"Saved survey snapshot from {aircraft.origin} · {self.design.wing.mass_kg:g} kg · {self.design.series_cells}S{self.design.parallel_cells}P · SHA-256 {mission_energy.design_fingerprint(self.design)[:12]}. Independent of later project edits."
                 self.manual_auxiliary_w = aircraft.auxiliary_w
+                self.saved_design, self.saved_load = aircraft.saved_design, aircraft.saved_load
                 self.source_choice.setCurrentText(mission_energy.CHAIN_SOURCE)
         self._apply_source()
         for name, control in self.inputs.items():
@@ -1541,7 +1573,7 @@ class _MissionSection(QWidget):
             if self.uses_chain():
                 aircraft = self.aircraft()
                 energy = mission_energy.mission_energy(
-                    result, aircraft.design, aircraft.auxiliary_w
+                    result, aircraft.design, aircraft.auxiliary_w, **aircraft.sources()
                 )
         except ValueError as exc:
             self.summary.setText(f"The mission could not be flown. {exc}")

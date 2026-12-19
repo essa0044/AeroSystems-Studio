@@ -1294,6 +1294,7 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         )
     )
     motor_power = f"{times}motor input power" if times else "Motor input power"
+    loss_source = f"Pack power − {times}motor input power"
     prop = propeller_share(case, d.total_drag_n, speed_m_s, atm.density_kg_m3)
     kv, no_load, resistance = motor_constants(case)
     motor = motor_point(prop.torque_n_m, prop.speed_rpm, kv, no_load, resistance)
@@ -1328,6 +1329,9 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
             f"{motor_power}, controller efficiency 1: the controller losses are inside the fitted Rm "
             "and I0, as the stand recorded the supply at full throttle; part-throttle switching losses "
             "assumed small"
+        )
+        loss_source += (
+            "; 0 W means not separated: the controller losses are inside the fitted Rm and I0"
         )
         heat_source = (
             f"Cells' I² R with R {cell_resistance_label}; the controller's heat is in the "
@@ -1393,7 +1397,7 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
             f"Motor voltage / ({case.series_cells} × {cutoff:.2f} V), the pack {when}; at most 1",
         ),
         (pack_power_w, "assumed", pack_source),
-        (motors * controller.loss_w, "model", f"Pack power − {times}motor input power"),
+        (motors * controller.loss_w, "model", loss_source),
         (float(discharge.cell_current_a[0]), "measured", f"I = P / (nS mP v); {measured_cell}"),
         (float(discharge.cell_current_a[-1]), "measured", f"I = P / (nS mP v); {measured_cell}"),
         (discharge.endurance_s / 60, "measured", f"Constant power {until}; {measured_cell}"),

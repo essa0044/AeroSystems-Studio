@@ -97,6 +97,9 @@ class SharedAircraftDialog(QDialog):
         actions = QHBoxLayout()
         self.remove_button = button("Remove link", self.remove)
         self.remove_button.setEnabled(active is not None)
+        self.remove_button.setToolTip(
+            "" if active else "This project has no link to remove. Use design creates one."
+        )
         actions.addWidget(self.remove_button)
         actions.addStretch(1)
         actions.addWidget(button("Cancel", self.reject))
@@ -125,6 +128,9 @@ class SharedAircraftDialog(QDialog):
         except (ValueError, ArithmeticError) as error:
             self.preview.setText(str(error))
             self.apply_button.setEnabled(False)
+            self.apply_button.setToolTip(
+                "The text above says why this design cannot be used. Choose another design or change the equipment."
+            )
             return
         text = linked.summary()
         speed = self.studio.aero.endurance.chain_speed.value()
@@ -137,6 +143,7 @@ class SharedAircraftDialog(QDialog):
             text += f"\nAt {speed:g} m/s the model refuses this flight. {exc}"
         self.preview.setText(text)
         self.apply_button.setEnabled(True)
+        self.apply_button.setToolTip("")
 
     def apply(self):
         if self.project.electric_aircraft != self.record:

@@ -33,6 +33,7 @@ CHAIN_SOURCE = "Electric endurance chain"
 ASSUMED_SOURCE = "Assumed cruise power"
 SOURCES = (ASSUMED_SOURCE, CHAIN_SOURCE)
 ENERGY_VERSION = 1  # recorded in energy_csv(); increase it when the same inputs give other energies
+USER_LOAD = "Entered by the user, constant over the mission"
 SURVEY_SPEEDS_MPS = next(
     (low, high) for name, _, low, high, _ in INPUT_RANGES if name == "airspeed_mps"
 )
@@ -107,6 +108,7 @@ class MissionEnergy:
     design_sha256: str
     design_columns: dict = field(compare=False, repr=False)
     assumptions: tuple[str, ...] = ASSUMPTIONS
+    provenance: dict = field(default_factory=dict, compare=False, repr=False)  # more CSV columns
 
     def row(self, name):
         found = next((row for row in self.rows if row.name == name), None)
@@ -205,10 +207,16 @@ def _leg_name(leg):
 
 
 def mission_energy(
-    result: MissionResult, design: endurance.EnduranceCase, auxiliary_power_w: float = 0.0
+    result: MissionResult,
+    design: endurance.EnduranceCase,
+    auxiliary_power_w: float = 0.0,
+    *,
+    auxiliary_source: str = USER_LOAD,
+    provenance: dict | None = None,
 ) -> MissionEnergy:
     """The flown mission's power, energy per leg, usable battery energy and reserve for one design, or
-    EnergyRefused (a ValueError) saying what to change."""
+    EnergyRefused (a ValueError) saying what to change. auxiliary_source says where the auxiliary load comes from.
+    provenance adds columns to energy_csv(), such as the equipment whose mass the design includes."""
     if not isinstance(result, MissionResult):
         raise ValueError("Expected a flown survey mission.")
     if not isinstance(design, endurance.EnduranceCase):
@@ -329,9 +337,7 @@ def mission_energy(
             )
         )
     rows += [
-        endurance.Step(
-            "Auxiliary load", aux, "W", "assumed", "Entered by the user, constant over the mission"
-        ),
+        endurance.Step("Auxiliary load", aux, "W", "assumed", auxiliary_source),
         endurance.Step(
             "Required energy",
             required,
@@ -384,12 +390,14 @@ def mission_energy(
         flown,
         design_fingerprint(design),
         endurance.case_columns(design),
+        provenance=dict(provenance or {}),
     )
 
 
 def energy_csv(energy: MissionEnergy) -> str:
     """One row per leg with LEG_COLUMNS, then on every row the totals, the provenance, the assumptions and the
-    design's case columns with its SHA-256, as endurance.sweep_csv() carries its case."""
+    design's case columns with its SHA-256, as endurance.sweep_csv() carries its case. A linked design or one from a
+    saved scenario also has the columns that mission_energy() was given."""
     totals = {
         "power_source": CHAIN_SOURCE,
         "energy_version": ENERGY_VERSION,
@@ -425,6 +433,7 @@ def energy_csv(energy: MissionEnergy) -> str:
     totals["warnings"] = " | ".join(energy.warnings)
     totals["assumptions"] = " | ".join(energy.assumptions)
     totals["design_sha256"] = energy.design_sha256
+    totals.update(energy.provenance)
     conditions = {f"design_{name}": value for name, value in energy.design_columns.items()}
     conditions["studio_version"] = __version__
     conditions.pop("design_studio_version", None)

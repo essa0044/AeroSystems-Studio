@@ -200,7 +200,7 @@ The cruise power and kᵢ above are assumptions. **Battery power from** can take
 1. In **Aerodynamics**, set up the design in the **Electric endurance chain** card. Its chart shows the airspeeds that it flies.
 2. In **Survey flight**, under **Survey mission**, choose **Electric endurance chain** in **Battery power from**. The first time, the section takes the design from **Aerodynamics**. **Take design from Aerodynamics** takes it again.
 3. A line under the button describes the design: the propeller, the motor, the cells in series and in parallel, the mass, the battery, the airspeeds it flies and the first 12 hex digits of its SHA-256. The section keeps this snapshot. A later change in **Aerodynamics** is not followed: take the design again to use it.
-4. **Cruise power, assumed** and **Induced share kᵢ, assumed** are disabled, and their tooltips say why. **Auxiliary load, assumed** adds a constant load, such as the camera, autopilot and radio, in W.
+4. **Cruise power, assumed** and **Induced share kᵢ, assumed** are disabled, and their tooltips say why. **Auxiliary load, assumed** adds a constant load, such as the camera, autopilot and radio, in W. With [**Shared electric aircraft**](shared-aircraft.md) the project sets it and the box is disabled: the load is the rated power of the project's enabled equipment, assumed on for the whole mission, and the summary names each item.
 5. Set **True airspeed** inside the speeds that the design flies, and press **Fly mission**. The legs table's **Mean power (W)** and **Energy (Wh)** columns and the summary now come from the chain. The summary adds the level and turn power, the usable battery energy and the reserve in Wh, in percent of the usable energy and in minutes of level flight.
 6. **Export legs CSV…** writes the energy file described [below](#energy-csv-columns) while the chain is selected, and the legs file otherwise.
 
@@ -253,6 +253,14 @@ A mission that runs out: the same design and airspeed over an area 2,000 m wide 
 ### Energy CSV columns
 
 One row per leg: `leg_number`, `kind`, `line_number`, `direction`, `ground_distance_m`, `time_s`, `bank_time_s`, `mean_power_w`, `energy_wh` and `cumulative_energy_wh`. Then, the same on every row: `power_source`, `energy_version`, `airspeed_true_mps`, `bank_limit_deg`, `turn_load_factor`, `level_power_w`, `turn_power_w`, `auxiliary_power_w`, `mission_mean_power_w`, `total_time_s`, `required_energy_wh`, `line_energy_wh`, `turn_energy_wh`, `usable_energy_wh`, `reserve_wh`, `reserve_fraction`, `reserve_min`, `insufficient_energy`, `shortfall_leg_number`, `shortfall_time_s`, `design_min_airspeed_mps` and `design_max_airspeed_mps` (the design's flown range), the basis and source of each of the level power, turn power, auxiliary load, required energy, usable energy and reserve, the chain's `warnings`, the `assumptions`, `design_sha256`, the design's inputs and data as `design_` followed by the [endurance export](endurance.md)'s column name, and `studio_version`. `design_sha256` is the SHA-256 of the design's columns as canonical JSON, without Studio's version, so the same design keeps it from one release to the next. Every number is written as a float in that JSON, so a design entered as 0 m altitude in code and as 0.0 m in a spin box gets the same fingerprint.
+
+With **Shared electric aircraft**, `auxiliary_load_source` names the enabled equipment with its power, and four more columns say what `design_mass_kg` and the load are made of:
+
+- `design_source`: the project and where its design was captured.
+- `design_mass_without_equipment_kg` and `equipment_mass_kg`: together they are `design_mass_kg`.
+- `equipment`: each selected item with its mass in kg and its rated power in W. A disconnected item is marked: its mass counts and its power does not.
+
+A scenario file holds only the total mass and load. After it is reopened, the two masses are empty and the texts say that the file does not record the equipment. Entering a load or taking a design replaces that text for the load or the design.
 
 ### Limits
 
