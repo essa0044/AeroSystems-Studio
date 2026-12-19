@@ -137,6 +137,17 @@ def _check_tutor(window):
     urllib.request.HTTPSHandler()  # an online service needs the build's TLS libraries
 
 
+def _user_files():
+    """Where this copy of Studio keeps the user's own files, which docs/lab-deployment.md names and which removing
+    Studio keeps. The installer's check (tools/windows/deploy_check.ps1) compares them with the guide."""
+    from aerostudio import crashes, settings
+
+    return (
+        f"Settings file: {Path(settings.store().fileName())}\n"
+        f"Crash log: {crashes._log_directory() / 'crash.log'}\n"
+    )
+
+
 def run():
     report = Path(sys.argv[2]).resolve()
     try:
@@ -148,6 +159,7 @@ def run():
         assert getattr(sys, "frozen", False), "Run the packaged .exe"
         bundle = Path(sys._MEIPASS).resolve()
         sys.argv[1:] = [str(bundle / "examples" / "two-bus-survey.json"), "--workspace", "home"]
+        user_files = _user_files()  # before the check's own settings file replaces the user's
 
         def on_ready(app, window):
             def verify():
@@ -157,7 +169,9 @@ def run():
                     report.write_text(traceback.format_exc(), encoding="utf-8")
                     app.exit(1)
                 else:
-                    report.write_text("Windows package smoke passed\n", encoding="utf-8")
+                    report.write_text(
+                        "Windows package smoke passed\n" + user_files, encoding="utf-8"
+                    )
                     app.exit(0)
 
             QTimer.singleShot(0, verify)

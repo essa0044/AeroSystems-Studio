@@ -10,6 +10,8 @@ Studio keeps your answer in `%APPDATA%\AeroSystems Studio\settings.ini`. All cop
 
 The Windows x64 build is an unsigned portable application. Keep each version in its own folder so you can select the version you want to run. The **Build information.txt** file records the exact source commit.
 
+To install Studio for every user of a managed computer, use the installer from the same run. It holds the same files, installs, upgrades and removes silently, and keeps each user's files when it is removed. [Deploy Studio in a managed lab](lab-deployment.md)
+
 The workflow compiles the package and opens the extracted executable on a Windows runner before it uploads the ZIP. GitHub keeps the artifact for 30 days, subject to repository retention settings. For an older commit whose artifact has expired, rebuild it from the corresponding workflow run.
 
 Open **Help → Licences and notices** to see data attribution and dependency sources. The extracted `_internal/licenses` folder contains dependency licence texts. The original wind-tunnel notices accompany the E387 and SA7035 measurements in `_internal/aerostudio/data/uiuc_e387` and `_internal/aerostudio/data/uiuc_sa7035`.

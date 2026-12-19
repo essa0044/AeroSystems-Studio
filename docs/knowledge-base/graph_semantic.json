@@ -853,6 +853,13 @@
    "path": "",
    "line": 0,
    "summary": "Collect independent evidence and observe a first-use trial (open)"
+  },
+  {
+   "id": "item:8.8",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Institutional distribution: per-machine installer and deployment check done (windows-package.yml, tools/windows, docs/lab-deployment.md); certificate, licence review and managed lab trial with the owner"
   }
  ],
  "edges": [
@@ -1534,6 +1541,31 @@
   {
    "from": "doc:docs/windows-download.md",
    "to": "mod:tools.windows.package_smoke",
+   "rel": "documents"
+  },
+  {
+   "from": "mod:tools.windows.package_smoke",
+   "to": "item:8.8",
+   "rel": "implements"
+  },
+  {
+   "from": "doc:docs/lab-deployment.md",
+   "to": "mod:tools.windows.package_smoke",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/lab-deployment.md",
+   "to": "mod:aerostudio.settings",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/lab-deployment.md",
+   "to": "mod:aerostudio.crashes",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/lab-deployment.md",
+   "to": "mod:aerostudio.tutor",
    "rel": "documents"
   },
   {

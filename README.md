@@ -41,6 +41,8 @@ Press **F1** for the current workspace’s guide. **Help → Ask the guides…**
 
 On **Windows x64**, use the portable build from the public repository’s GitHub Actions workflow. Sign in to GitHub to download the ZIP, then extract it and open **AeroSystems Studio.exe**. [Download and installation guide](docs/windows-download.md)
 
+For managed computers, the same run has an installer that puts Studio in Program Files for every user and installs, upgrades and removes it silently. [Deploy Studio in a managed lab](docs/lab-deployment.md)
+
 To run from source on **Windows**, install 64-bit Python 3.12 with the Python launcher, then double-click **Launch Studio.cmd** in this folder.
 
 On **Linux**, install Python 3.12 with venv support and run these commands from the repository root.
