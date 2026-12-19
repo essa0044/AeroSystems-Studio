@@ -13,13 +13,19 @@ import hashlib
 import io
 import re
 from pathlib import Path
-from dataclasses import dataclass, replace
+from dataclasses import KW_ONLY, dataclass, replace
 from functools import cached_property, lru_cache
 from math import inf, isfinite, pi, sqrt
 
 import numpy as np
 
-from . import __version__, aero_lab as aero, aircraft_polar as plane_polar, measured_battery
+from . import (
+    __version__,
+    aero_lab as aero,
+    aircraft_polar as plane_polar,
+    drive_limits,
+    measured_battery,
+)
 from .aircraft_polar import AircraftPolar
 from .drag_coefficients import DragCoefficients
 from .cell_profile import FIT_VERSION, HEAT_HOLD_PROGRESS, CellProfile
@@ -1157,6 +1163,8 @@ class Chain:
     speed_m_s: float
     steps: tuple[Step, ...]
     warnings: tuple[str, ...] = ()
+    _: KW_ONLY
+    peak_controller_current_a: float  # DC input to one controller
 
     def step(self, name):
         found = next((step for step in self.steps if step.name == name), None)
@@ -1442,7 +1450,9 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
             f"The corrected cell voltage stays above {cutoff:.2f} V to the end of the measured "
             f"discharge, so the endurance stops where the data end and may be longer."
         )
-    return Chain(speed_m_s, steps, tuple(warnings))
+    # In a measured discharge the largest current need not be at the final sample.
+    peak_input_a = float(discharge.cell_current_a.max()) * case.parallel_cells / motors
+    return Chain(speed_m_s, steps, tuple(warnings), peak_controller_current_a=peak_input_a)
 
 
 @dataclass(frozen=True)
@@ -1682,8 +1692,20 @@ def with_aircraft_polar(columns: dict, polar: AircraftPolar | DragCoefficients |
     return columns | replaced | plane_polar.export_columns(polar)
 
 
-def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
+def sweep_csv(
+    case: EnduranceCase,
+    result: Sweep,
+    *,
+    limits: drive_limits.DriveLimits = drive_limits.DriveLimits(),
+) -> str:
     """One row per swept speed: every step's value and basis, then the case and the data behind it."""
+
+    def drive_columns(chain=None):
+        check = drive_limits.evaluate(case, chain, limits) if chain else None
+        values = drive_limits.columns(limits, check)
+        del values["motor_current_a"]  # already a step, with its own basis
+        return values
+
     conditions = case_columns(case)
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer)
@@ -1694,6 +1716,7 @@ def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
             "refusal",
             *map(column, UNITS),
             *(column(name) + "_basis" for name in UNITS),
+            *drive_columns(),
             *conditions,
         ]
     )
@@ -1707,6 +1730,7 @@ def sweep_csv(case: EnduranceCase, result: Sweep) -> str:
                 point.refusal,
                 *([step.value for step in steps] or [""] * len(UNITS)),
                 *([step.basis for step in steps] or [""] * len(UNITS)),
+                *drive_columns(point.chain).values(),
                 *conditions.values(),
             ]
         )

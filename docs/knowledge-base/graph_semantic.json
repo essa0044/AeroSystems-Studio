@@ -818,6 +818,13 @@
    "path": "",
    "line": 0,
    "summary": "Freeze a model, calibrate on flight A and score flight B"
+  },
+  {
+   "id": "item:7.4",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Search designs and airspeeds subject to mass, range, temperature and current limits"
   }
  ],
  "edges": [
@@ -1775,6 +1782,26 @@
    "from": "doc:docs/flight-power.md",
    "to": "item:7.2",
    "rel": "documents"
+  },
+  {
+   "from": "mod:aerostudio.drive_limits",
+   "to": "item:7.4",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.endurance_panel",
+   "to": "item:7.4",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.design_sweep",
+   "to": "item:7.4",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.design_sweep_panel",
+   "to": "item:7.4",
+   "rel": "implements"
   }
  ]
 }

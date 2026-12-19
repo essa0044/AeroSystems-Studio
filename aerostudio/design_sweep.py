@@ -1,4 +1,4 @@
-"""Design sweeps of the electric endurance chain (roadmap item 6.4): two inputs varied, every combination evaluated.
+"""Design sweeps and constrained optimisation of the electric endurance chain (6.4 and 7.4).
 
 Each design is a complete EnduranceCase with the mass of its own cells and wing area, flown at its own best airspeed or
 at one airspeed for all. Every number comes from endurance.sweep() or endurance.chain() run on that case, so the chain's
@@ -7,11 +7,13 @@ bases and limits apply unchanged. docs/design-sweeps.md gives the method, the ma
 
 import csv
 import io
-from dataclasses import dataclass, fields, replace
+from dataclasses import asdict, dataclass, fields, replace
 from itertools import product
 from math import isfinite
+from numbers import Real
+from sys import float_info
 
-from . import aero_lab as aero, endurance
+from . import aero_lab as aero, drive_limits, endurance
 
 MAX_VALUES = 8  # of each input, so at most 64 designs
 CELL_MASS_KG = 0.046  # assumed: one 18650 cell, as behind endurance.CELL_HEAT_CAPACITY_J_PER_K
@@ -22,6 +24,61 @@ AIRSPEEDS = {
     "range": "Its best range",
     "chain": "The chain's airspeed",
 }
+OBJECTIVES = {
+    "auto": "Match design airspeed",
+    "endurance": "Longest endurance",
+    "range": "Greatest range",
+    "mass": "Lowest mass",
+    "power": "Lowest pack power",
+}
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Optional design requirements. Equality satisfies each limit."""
+
+    max_mass_kg: float | None = None
+    min_range_km: float | None = None
+    max_bay_c: float | None = None
+    max_pack_a: float | None = None
+
+    def __post_init__(self):
+        for value, name, unit in (
+            (self.max_mass_kg, "Maximum mass", "kg"),
+            (self.min_range_km, "Minimum range", "km"),
+            (self.max_bay_c, "Maximum bay temperature", "°C"),
+            (self.max_pack_a, "Maximum pack current", "A"),
+        ):
+            if value is None:
+                continue
+            # Compare before converting a potentially very large integer to float.
+            if (
+                not isinstance(value, Real)
+                or isinstance(value, bool)
+                or not abs(value) <= float_info.max
+            ):
+                raise ValueError(f"{name} must be finite in {unit}.")
+            if unit != "°C" and value < 0:
+                raise ValueError(f"{name} must be at least 0 {unit}.")
+
+    def violations(self, mass_kg, chain, pack_a):
+        reasons = []
+        for name, actual, bound, unit, minimum in (
+            ("Mass", mass_kg, self.max_mass_kg, "kg", False),
+            ("Range", chain.range_km, self.min_range_km, "km", True),
+            ("Peak bay temperature", chain.peak_bay_temperature_c, self.max_bay_c, "°C", False),
+            ("Peak pack current", pack_a, self.max_pack_a, "A", False),
+        ):
+            if bound is None:
+                continue
+            high, low = (bound, actual) if minimum else (actual, bound)
+            if drive_limits.exceeds(high, low):
+                relation = "below the minimum" if minimum else "above the maximum"
+                shown, limit = f"{actual:g}", f"{bound:g}"
+                if shown == limit:
+                    shown, limit = str(actual), str(bound)
+                reasons.append(f"{name} is {shown} {unit}, {relation} of {limit} {unit}.")
+        return tuple(reasons)
 
 
 @dataclass(frozen=True)
@@ -82,6 +139,27 @@ class Design:
     chain: endurance.Chain | None
     refusal: str = ""
     speed_note: str = ""  # its best airspeed is the slowest or fastest one evaluated, and why
+    drive_check: drive_limits.DriveCheck | None = None
+    violations: tuple[str, ...] = ()  # at the shown airspeed, including motor and controller limits
+    tested_speeds: int = 0
+    evaluated_speeds: int = 0  # those with a chain
+    feasible_speeds: int = 0  # those passing every limit simultaneously
+
+    @property
+    def feasible(self):
+        return self.chain is not None and not self.violations
+
+    @property
+    def status(self):
+        if self.chain is None:
+            return "refused"
+        return "evaluated" if self.feasible else "infeasible"
+
+    @property
+    def pack_a(self):
+        return (
+            None if self.drive_check is None else self.drive_check.controller_a * self.case.motors
+        )
 
     @property
     def mass_kg(self):
@@ -101,21 +179,43 @@ class DesignSweep:
     cell_mass_kg: float
     wing_mass_kg_per_m2: float
     airspeed: str  # a key of AIRSPEEDS
+    limits: Limits = Limits()
+    drive: drive_limits.DriveLimits = drive_limits.DriveLimits()
+    requested_objective: str = "auto"
+
+    @property
+    def objective(self):
+        if self.requested_objective == "auto":
+            return "range" if self.airspeed == "range" else "endurance"
+        return self.requested_objective
+
+    @property
+    def speed_policy(self):
+        return _speed_policy(self.airspeed, self.requested_objective)
+
+    @property
+    def best(self):
+        """Best feasible design. Exact ties favour the first row, then the first column."""
+        return _winner((d for d in self.designs if d.feasible), self.objective)
+
+    @property
+    def optimising(self):
+        return (
+            self.requested_objective != "auto"
+            or self.limits != Limits()
+            or self.drive != drive_limits.DriveLimits()
+        )
 
     def design(self, row, column):
         return self.designs[row * len(self.values[1]) + column]
 
     @property
     def best_endurance(self):
-        return max(
-            (d for d in self.designs if d.chain), key=lambda d: d.chain.endurance_min, default=None
-        )
+        return _winner((d for d in self.designs if d.feasible), "endurance")
 
     @property
     def best_range(self):
-        return max(
-            (d for d in self.designs if d.chain), key=lambda d: d.chain.range_km, default=None
-        )
+        return _winner((d for d in self.designs if d.feasible), "range")
 
     def edges(self, design):
         """The inputs whose value in this design is the lowest or highest of several entered."""
@@ -124,6 +224,21 @@ class DesignSweep:
             for item, value, values in zip(self.inputs, design.values, self.values)
             if len(values) > 1 and value in (values[0], values[-1])
         )
+
+
+def _speed_policy(airspeed, objective):
+    """A fixed speed is binding. For mass, airspeed chooses which flight to report."""
+    return airspeed if airspeed == "chain" or objective in ("auto", "mass") else objective
+
+
+def _winner(designs, goal):
+    if goal == "mass":
+        return min(designs, key=lambda d: d.mass_kg, default=None)
+    if goal == "power":
+        return min(designs, key=lambda d: d.chain.value("Pack power"), default=None)
+    if goal == "range":
+        return max(designs, key=lambda d: d.chain.range_km, default=None)
+    return max(designs, key=lambda d: d.chain.endurance_min, default=None)
 
 
 def value_of(case, name):
@@ -267,9 +382,10 @@ def _speed_note(result, speed_m_s, goal):
             if nearest
             else f"The chain's sweep {'starts' if word == 'slowest' else 'ends'} there."
         )
+        target = "lowest-power" if goal == "power" else f"best-{goal}"
         return (
             f"{speed_m_s:.1f} m/s is the {word} airspeed that the chain evaluates for this design, so its "
-            f"true best-{goal} airspeed may be {'slower' if word == 'slowest' else 'faster'}. {reason}"
+            f"true {target} airspeed may be {'slower' if word == 'slowest' else 'faster'}. {reason}"
         )
     return ""
 
@@ -285,6 +401,9 @@ def sweep(
     wing_mass_kg_per_m2=WING_MASS_KG_PER_M2,
     airspeed="endurance",
     speed_m_s=None,
+    limits=Limits(),
+    drive=drive_limits.DriveLimits(),
+    objective="auto",
 ) -> DesignSweep:
     """Every combination of two inputs' values, each run through the chain as its own case.
 
@@ -292,8 +411,16 @@ def sweep(
     wing_mass_kg_per_m2 for each square metre of wing that it has more than the case; a mass that the card could not
     hold refuses the design. airspeed is a key of AIRSPEEDS; "chain" flies every design at speed_m_s. A refused design
     keeps the reason and does not stop the sweep. A request that cannot be swept at all raises ValueError.
+
+    Every limit applies to the same flight. Unless speed is fixed, an explicit performance
+    objective also chooses the speed. For lowest mass, airspeed chooses the reported flight.
+    Tied speeds keep the slowest. Tied designs keep the first in ascending grid order.
     """
     check_inputs(case, first, second)
+    if not isinstance(limits, Limits) or not isinstance(drive, drive_limits.DriveLimits):
+        raise ValueError("Supply the design Limits and the motor and controller DriveLimits.")
+    if not isinstance(objective, str) or objective not in OBJECTIVES:
+        raise ValueError(f"The objective must be one of {', '.join(OBJECTIVES)}.")
     if airspeed not in AIRSPEEDS:
         raise ValueError(
             f"The airspeed choice must be one of {', '.join(AIRSPEEDS)}, not {airspeed}."
@@ -307,6 +434,7 @@ def sweep(
             raise ValueError(f"The {text} must be zero or a positive finite value, not {value:g}.")
     inputs = INPUTS[first], INPUTS[second]
     values = _checked(inputs[0], first_values), _checked(inputs[1], second_values)
+    policy = _speed_policy(airspeed, objective)
     designs = []
     for pair in product(*values):
         changes = dict(zip((first, second), pair))
@@ -343,26 +471,72 @@ def sweep(
                 )
             )
             continue
-        designs.append(_evaluate(pair, design, airspeed, speed_m_s))
+        designs.append(_evaluate(pair, design, policy, speed_m_s, limits, drive))
     return DesignSweep(
-        case, inputs, values, tuple(designs), cell_mass_kg, wing_mass_kg_per_m2, airspeed
+        case,
+        inputs,
+        values,
+        tuple(designs),
+        cell_mass_kg,
+        wing_mass_kg_per_m2,
+        airspeed,
+        limits,
+        drive,
+        objective,
     )
 
 
-def _evaluate(pair, case, airspeed, speed_m_s):
+def _evaluate(pair, case, policy, speed_m_s, limits, drive):
+    fixed = policy == "chain"
     try:
-        if airspeed == "chain":
-            return Design(pair, case, float(speed_m_s), endurance.chain(case, speed_m_s))
-        result = endurance.sweep(case)
+        if fixed:
+            chains = [endurance.chain(case, speed_m_s)]
+            tested = 1
+        else:
+            result = endurance.sweep(case)
+            chains = [point.chain for point in result.points if point.chain is not None]
+            tested = len(result.points)
+            if not chains:
+                return Design(
+                    pair, case, None, None, endurance.no_flight_reason(result), tested_speeds=tested
+                )
     except ValueError as exc:  # an invalid design, or the chain's airspeed refused
-        return Design(pair, case, float(speed_m_s) if airspeed == "chain" else None, None, str(exc))
-    best = (
-        result.best_endurance_speed_m_s if airspeed == "endurance" else result.best_range_speed_m_s
+        return Design(
+            pair,
+            case,
+            float(speed_m_s) if fixed else None,
+            None,
+            str(exc),
+            tested_speeds=int(fixed),
+        )
+
+    flights = []
+    for chain in chains:
+        check = drive_limits.evaluate(case, chain, drive)
+        pack_a = check.controller_a * case.motors
+        violations = limits.violations(case.wing.mass_kg, chain, pack_a) + check.violations
+        flights.append(
+            Design(pair, case, chain.speed_m_s, chain, drive_check=check, violations=violations)
+        )
+    feasible = [flight for flight in flights if flight.feasible]
+    # Keep one evaluated flight for diagnosis even if none meet every limit.
+    unrestricted = flights[0] if fixed else _winner(flights, policy)
+    selected = _winner(feasible, policy) if feasible and not fixed else unrestricted
+    note = ""
+    if selected is not unrestricted:
+        note = (
+            f"Without the limits, {unrestricted.airspeed_m_s:.1f} m/s would give the "
+            f"{OBJECTIVES[policy].lower()}. {' '.join(unrestricted.violations)}"
+        )
+    elif not fixed and feasible:
+        note = _speed_note(result, selected.airspeed_m_s, policy)
+    return replace(
+        selected,
+        speed_note=note,
+        tested_speeds=tested,
+        evaluated_speeds=len(flights),
+        feasible_speeds=len(feasible),
     )
-    if best is None:
-        return Design(pair, case, None, None, endurance.no_flight_reason(result))
-    chain = next(point.chain for point in result.points if point.speed_m_s == best)
-    return Design(pair, case, best, chain, speed_note=_speed_note(result, best, airspeed))
 
 
 def _described(result, design):
@@ -380,6 +554,8 @@ def _performance(design):
 def _best(result):
     """The best designs under their headings, the sweep's own goal first. The other quantity is compared at the same
     airspeeds, so its heading says which: a design's farthest flight may be at another speed than its longest."""
+    if result.optimising:
+        return ((f"Best feasible design ({OBJECTIVES[result.objective].lower()})", result.best),)
     goals = ("range", "endurance") if result.airspeed == "range" else ("endurance", "range")
     at = (
         "the chain's airspeed"
@@ -397,6 +573,18 @@ def _best(result):
 def summary(result):
     """The best designs, whether they are at the edge of the values entered, and how many designs were refused."""
     total, refused = len(result.designs), sum(design.chain is None for design in result.designs)
+    if result.optimising:
+        feasible = sum(d.feasible for d in result.designs)
+        missed = total - refused - feasible
+        if total == 1:
+            counts = "The chain refused the only design." if refused else "One design tested."
+        else:
+            counts = (
+                f"{feasible} feasible, {missed} infeasible under the limits and {refused} refused "
+                "by the chain. Select a design for details."
+            )
+        if not feasible:
+            return f"No feasible design. {counts}"
     if refused == total:
         return (
             "The only design was refused. Select it to read the reason."
@@ -406,6 +594,8 @@ def summary(result):
     lines = []
     for title, design in _best(result):
         line = f"{title}: {_described(result, design)}. {_performance(design)}."
+        if result.objective == "power":
+            line += f" Pack power is {design.chain.value('Pack power'):.2f} W."
         edges = result.edges(design)
         if edges:
             names = " and ".join(item.phrase for item in edges)
@@ -414,6 +604,8 @@ def summary(result):
                 f"values entered, so the optimum may lie beyond."
             )
         lines.append(line)
+    if result.optimising:
+        return "\n".join((*lines, counts))
     warned = sum(bool(design.chain and design.chain.warnings) for design in result.designs)
     if total == 1:
         return "\n".join(
@@ -437,6 +629,36 @@ def summary(result):
         + " Select a design to read about it."
     )
     return "\n".join(lines)
+
+
+def _checks(result, design):
+    """Say which flight the figures and the violations describe."""
+    check = design.drive_check
+    if result.speed_policy == "chain":
+        text = [f"Only {design.airspeed_m_s:.1f} m/s was tested."]
+    else:
+        text = [
+            f"The chain evaluated {design.evaluated_speeds} of {design.tested_speeds} airspeeds "
+            f"tested. {design.feasible_speeds} met every limit."
+        ]
+        if not design.feasible:
+            text.append(
+                f"The grid shows {design.airspeed_m_s:.1f} m/s, the speed giving the "
+                f"{OBJECTIVES[result.speed_policy].lower()} before applying the limits. "
+                "These results apply to that speed."
+            )
+    text.extend(design.violations)
+    text.append(
+        f"Pack power {design.chain.value('Pack power'):.2f} W, peak pack current {design.pack_a:.2f} A, "
+        f"peak bay temperature {design.chain.peak_bay_temperature_c:.1f} °C. "
+        f"Each motor draws {check.motor_a:.2f} A and each controller draws up to {check.controller_a:.2f} A."
+    )
+    if check.motor_c is not None:
+        text.append(
+            f"Motor temperature {check.motor_c:.1f} °C, controller temperature {check.controller_c:.1f} °C."
+        )
+    text.append(check.note)
+    return " ".join(text)
 
 
 def detail(result, design):
@@ -465,6 +687,7 @@ def detail(result, design):
                     else ""
                 )
                 + f". The mass is {mass}.",
+                _checks(result, design) if result.optimising else "",
                 design.speed_note,
                 *design.chain.warnings,
             ),
@@ -480,6 +703,7 @@ def design_csv(result: DesignSweep) -> str:
     endurance.sweep_csv() writes them."""
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer)
+    best = result.best
     for index, design in enumerate(result.designs):
         chain = design.chain
         row = {
@@ -487,13 +711,26 @@ def design_csv(result: DesignSweep) -> str:
             "design_mass_kg": design.mass_kg,
             "airspeed_m_s": "" if design.airspeed_m_s is None else design.airspeed_m_s,
             **{endurance.column(name): chain.value(name) if chain else "" for name in CSV_STEPS},
-            "status": "evaluated" if chain else "refused",
+            "status": design.status,
             "refusal": design.refusal,
             "warnings": " ".join(chain.warnings) if chain else "",
             "airspeed_note": design.speed_note,
             "assumed_mass_per_cell_kg": result.cell_mass_kg,
             "assumed_wing_mass_per_area_kg_m2": result.wing_mass_kg_per_m2,
-            "airspeed_choice": AIRSPEEDS[result.airspeed],
+            "airspeed_choice": AIRSPEEDS.get(result.speed_policy, "Its lowest pack power"),
+            "requested_airspeed": result.airspeed,
+            "speed_policy": result.speed_policy,
+            "requested_objective": result.requested_objective,
+            "objective": result.objective,
+            "best": design is best,
+            "feasible": design.feasible,
+            "tested_speeds": design.tested_speeds,
+            "evaluated_speeds": design.evaluated_speeds,
+            "feasible_speeds": design.feasible_speeds,
+            "violations": " ".join(design.violations),
+            "peak_pack_current_a": design.pack_a,
+            **asdict(result.limits),
+            **drive_limits.columns(result.drive, design.drive_check),
             **endurance.case_columns(design.case),
         }
         if not index:

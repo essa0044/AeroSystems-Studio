@@ -4,12 +4,15 @@ The chain case is self-contained. The study also keeps its own speed, angle and 
 an imported section can be displayed on the plot without being used by the chain.
 """
 
+from dataclasses import asdict
+
 from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QDoubleSpinBox, QSpinBox
 
-from . import aero_lab, design_sweep, endurance, polar_import
+from . import aero_lab, design_sweep, drive_limits, endurance, polar_import
 from .aero_codec import decode, encode
 from .aero_experiment import fields, verify
+from .design_sweep_panel import speed_choices
 from .endurance_panel import FIT_FIELDS, _flight_independent
 
 
@@ -28,7 +31,10 @@ def capture(panel):
         "wing_parasite_m2": card.wing_parasite_m2 if case.aircraft_polar else None,
         "unlocked_diameter_m": card.unlocked_diameter,
         "assumed_motor": dict(card.assumed_motor) if card.assumed_motor else None,
+        "drive_limits": asdict(card.drive_limits()),
         "design_sweep": {
+            "objective": sweep.objective.currentData(),
+            "limits": asdict(sweep.limits()),
             "inputs": list(sweep.chosen),
             "values": [field.text() for field in sweep.value_fields],
             "airspeed": sweep.airspeed.currentData(),
@@ -103,7 +109,10 @@ def _check_chain(card, data, case):
 
 
 def _check_sweep(sweep, data, case):
-    fields(data, "inputs values airspeed cell_mass_kg wing_mass_kg_per_m2 view recalculate")
+    fields(
+        data,
+        "inputs values airspeed cell_mass_kg wing_mass_kg_per_m2 view recalculate objective limits",
+    )
     names, values = data["inputs"], data["values"]
     if (
         not isinstance(names, list)
@@ -113,12 +122,22 @@ def _check_sweep(sweep, data, case):
         or not isinstance(values, list)
         or len(values) != 2
         or not isinstance(data["airspeed"], str)
-        or data["airspeed"] not in design_sweep.AIRSPEEDS
+        or not isinstance(data["objective"], str)
+        or data["objective"] not in design_sweep.OBJECTIVES
+        or data["airspeed"] not in speed_choices(data["objective"])
         or type(data["view"]) is not int
         or not 0 <= data["view"] < sweep.show_box.count()
         or type(data["recalculate"]) is not bool
     ):
         raise ValueError("The saved design sweep has an invalid input or choice.")
+    limits = fields(data["limits"], " ".join(sweep.limit_fields))
+    design_sweep.Limits(**limits)
+    for name, spin in sweep.limit_fields.items():
+        value = limits[name]
+        if value is not None:
+            _check_number(spin, value)
+            if value == spin.minimum():
+                raise ValueError(f"Invalid value for {spin.accessibleName()}.")
     _check_number(sweep.cell_mass, data["cell_mass_kg"])
     _check_number(sweep.wing_mass, data["wing_mass_kg_per_m2"])
     # A student can save a draft with an unfinished list. Only a completed sweep must run.
@@ -172,7 +191,11 @@ def _restore_sweep(sweep, data):
         choice.setCurrentIndex(choice.findData(name))
     for field, text in zip(sweep.value_fields, data["values"]):
         field.setText(text)
+    sweep.objective.setCurrentIndex(sweep.objective.findData(data["objective"]))
     sweep.airspeed.setCurrentIndex(sweep.airspeed.findData(data["airspeed"]))
+    for name, spin in sweep.limit_fields.items():
+        value = data["limits"][name]
+        spin.setValue(spin.minimum() if value is None else value)
     sweep.cell_mass.setValue(data["cell_mass_kg"])
     sweep.wing_mass.setValue(data["wing_mass_kg_per_m2"])
     sweep.show_box.setCurrentIndex(data["view"])
@@ -182,12 +205,34 @@ def _restore_sweep(sweep, data):
             raise ValueError(sweep.status.text())
 
 
-def restore(panel, data):
-    """Check all saved inputs, then populate a freshly constructed AeroLabPanel."""
+def _upgrade_v1(data):
+    """The first schema had four views, the airspeed objective and no optional limits."""
     fields(
         data,
         "case wing overlay channel inspector chain_speed_m_s wing_parasite_m2 "
         "unlocked_diameter_m assumed_motor design_sweep",
+    )
+    old = fields(
+        data["design_sweep"],
+        "inputs values airspeed cell_mass_kg wing_mass_kg_per_m2 view recalculate",
+    )
+    if type(old["view"]) is not int or not 0 <= old["view"] < 4:
+        raise ValueError("Invalid view in the earlier design sweep.")
+    return {
+        **data,
+        "drive_limits": asdict(drive_limits.DriveLimits()),
+        "design_sweep": {**old, "objective": "auto", "limits": asdict(design_sweep.Limits())},
+    }
+
+
+def restore(panel, data, *, legacy=False):
+    """Check all saved inputs, then populate a freshly constructed AeroLabPanel."""
+    if legacy:
+        data = _upgrade_v1(data)
+    fields(
+        data,
+        "case wing overlay channel inspector chain_speed_m_s wing_parasite_m2 "
+        "unlocked_diameter_m assumed_motor design_sweep drive_limits",
     )
     case = decode(data["case"], endurance.EnduranceCase)
     wing = decode(data["wing"], aero_lab.WingCase)
@@ -204,6 +249,8 @@ def restore(panel, data):
         _check_number(spin, getattr(wing, name))
     _check_chain(panel.endurance, data, case)
     _check_sweep(panel.design_sweep, data["design_sweep"], case)
+    drive = fields(data["drive_limits"], " ".join(asdict(drive_limits.DriveLimits())))
+    panel.endurance.set_drive_limits(drive_limits.DriveLimits(**drive))
 
     if polar is not None:
         panel.apply_computed_polar(polar)

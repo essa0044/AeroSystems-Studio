@@ -21,6 +21,19 @@ The best design, 0.8 m² with 12 cells in parallel, flies 519.1 min and 311.4 km
 
 **Show** switches the grid to range, airspeed or all-up mass. Select a design to read its mass, aspect ratio and warnings, or why it is refused. For the best design, the card says that 10.0 m/s is the slowest airspeed the wing data reach, that its cells draw 0.21 to 0.27 A each, less than the 0.5 A from which their [resistance was measured](endurance.md#the-cell-away-from-100-a), and that the measured discharge ends before the cutoff.
 
+## Optimise under limits
+
+Choose **Aerodynamics → Optimise**. **Optimise for** offers longest endurance, greatest range, lowest mass and lowest pack power. The default **Match design airspeed** chooses greatest range for **Its best range**, and longest endurance otherwise. With the mass objective, the airspeed choice determines which flight to show for each mass.
+
+1. Use the generic propeller and the 12 designs above. Choose **Longest endurance**. Set maximum mass to 5 kg, minimum range to 100 km, maximum bay temperature to 50 °C and maximum pack current to 6 A.
+2. Choose **Drive limits**. Set illustrative motor limits of 40 °C and 8 A, controller limits of 42 °C and 6 A. Keep the assumed 3 and 4 K/W. These are example design requirements, independent of any hardware rating. Choose **Optimise** to return.
+3. Press **Run design sweep**. Three designs meet every limit, six miss at least one, and the chain refuses three. At 0.8 m² and six cells in parallel, the best feasible model result is 349.9 min, 189.0 km and 4.45 kg at 9.0 m/s. Its estimated motor and controller temperatures are 33.0 and 25.2 °C. Its cells operate below the range used to estimate resistance. The unconstrained 519.1 min design exceeds the mass limit.
+4. Choose **Show** to inspect power, temperatures or currents. A **×** marks a design with no feasible airspeed. Select it to see which limits failed at the displayed speed. Set maximum mass to 0 kg and run again to see **No feasible design**. Select a limit and press Delete to turn it off.
+
+The search tests each entered combination at 61 speeds from 6 to 36 m/s, or only at **The chain's airspeed** if selected. Each speed must satisfy every enabled limit together. Equality passes. The search prefers the first speed in an exact tie, then the first design in ascending row and column order. For example, with just the 0.4 m² wing, three parallel cells and a minimum range of 76.4 km, the longest feasible flight moves from 11.5 to 12.0 m/s. Setting the bay limit to 23.8 °C as well leaves no feasible speed.
+
+**Save experiment…** keeps the limits and objective, including a draft. Studio reruns a completed sweep and checks the winner on reopening. Earlier files start with no optional limits. A sweep does not replace the live aircraft.
+
 ## The mass rule
 
 A design's mass is the entered mass, plus the **cell mass** for each cell more than the chain has, plus the **wing mass** for each square metre of wing more. Fewer cells or less wing take mass away. Both masses are assumed: 0.046 kg is about one bare 18650 cell, and 1.0 kg/m² is a round figure. Enter the mass of your own cell with its share of the pack. Zero keeps the mass. When the supported mass varies, its values are the entered mass.
@@ -42,12 +55,12 @@ A measured propeller or motor fixes an input. The APC reference was measured at 
 - The motor needs more voltage than the pack holds at its cutoff.
 - The cells would carry more than 4.0 A each, or leave the recorded currents of a [fitted cell](cell-profile.md).
 
-A refused design never stops the sweep. A bay temperature above 60 °C is a warning, not a refusal.
+A refused design never stops the sweep. The original 60 °C bay warning stays advisory. To exclude a hot operating point, set the bay limit explicitly. [Motor and controller limits](endurance.md#motor-and-controller-limits) apply per device. Pack current covers all devices.
 
 ## Export
 
-**Export design sweep CSV…** writes one row per design: the two values, mass, airspeed, results, refusal or warnings, the assumptions, and every input and source that the endurance export records. A change to the chain or the card clears the result, so an export matches the inputs shown.
+**Export design sweep CSV…** writes a row per design with the requested and resolved objective, tested and feasible speed counts, limits, best flag, selected point, violations and chain sources. For an infeasible design it shows the best physically evaluated point before limits. Its violations explain that point only. A refused design has no operating point. A change to the chain or the card clears the result, so an export matches the inputs shown.
 
-## What it is not
+## Limits of the search
 
-It is not an optimiser: it evaluates the values you enter and nothing between them. It is not a structural check: nothing tests whether a 4 m wing carries the load, or whether the cells fit the bay. The motor, propeller and drag area stay the same when the aircraft grows. Check a promising design in the chain, then against a flight with the [flight power check](flight-power.md).
+The optimum covers the entered grid and tested speeds. It can miss a better combination between grid points. The search does not establish whether a 4 m wing carries the load or whether the cells fit the bay. The motor, propeller and drag area stay the same when the aircraft grows. Check a promising design in the chain, then against a flight with the [flight power check](flight-power.md).

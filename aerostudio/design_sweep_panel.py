@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLineEdit,
+    QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -22,7 +23,13 @@ from PySide6.QtWidgets import (
 )
 
 from . import design_sweep
-from .theme import button, caption, card, label
+from .endurance_panel import optional_limit, optional_value
+from .theme import button, caption, card, label, plain_tooltip
+
+
+def _temperature(value):
+    return "unknown" if value is None else f"{value:.1f}"
+
 
 # The Show box: its name, what the grid holds, the value's text, and the best design it marks (None: the sweep's own).
 VIEWS = (
@@ -40,13 +47,60 @@ VIEWS = (
         None,
     ),
     ("All-up mass (kg)", "All-up mass in kilograms", lambda design: f"{design.mass_kg:.2f}", None),
+    ("Pack power (W)", "Pack power in watts", lambda d: f"{d.chain.value('Pack power'):.1f}", None),
+    ("Peak pack current (A)", "Peak pack current in amperes", lambda d: f"{d.pack_a:.2f}", None),
+    (
+        "Peak bay (°C)",
+        "Peak bay temperature in °C",
+        lambda d: f"{d.chain.peak_bay_temperature_c:.1f}",
+        None,
+    ),
+    (
+        "Motor (°C)",
+        "Estimated motor temperature in °C",
+        lambda d: _temperature(d.drive_check.motor_c),
+        None,
+    ),
+    (
+        "Controller (°C)",
+        "Controller temperature bound in °C",
+        lambda d: _temperature(d.drive_check.controller_c),
+        None,
+    ),
+    (
+        "Motor current (A)",
+        "Current per motor in amperes",
+        lambda d: f"{d.drive_check.motor_a:.2f}",
+        None,
+    ),
+    (
+        "Controller input (A)",
+        "Peak DC input per controller in amperes",
+        lambda d: f"{d.drive_check.controller_a:.2f}",
+        None,
+    ),
 )
 MARKS = {
     "endurance": "longest",
     "range": "farthest",
+    "mass": "lightest",
+    "power": "lowest",
 }  # the words that mark the best design in the grid
 BEST_FILL = QColor("#e4f3ef")
 REFUSED_INK = QColor("#62767e")
+OVER_LIMIT = QColor("#fff0df")
+OVER_INK = QColor("#803b14")
+
+
+def speed_choices(objective):
+    """Offer the actual optimisation policy and the fixed speed, without conflicting goals."""
+    if objective in ("auto", "mass"):
+        return design_sweep.AIRSPEEDS
+    key = "range" if objective == "range" else "endurance"
+    policy = "Its lowest pack power" if objective == "power" else design_sweep.AIRSPEEDS[key]
+    return {key: policy, "chain": design_sweep.AIRSPEEDS["chain"]}
+
+
 VALUES_TIP = (
     f"One to {design_sweep.MAX_VALUES} different values, separated by commas. Write decimals with a point, "
     "such as 0.36, 0.4."
@@ -81,9 +135,8 @@ class DesignSweepCard(QWidget):
         self.export = button("Export design sweep CSV…", self.export_csv)
         top.addWidget(self.export)
         intro = label(
-            "Change two inputs of the endurance chain above and see which combination flies longest or "
-            "farthest, and which limit refuses the others. Each design carries the mass of its own cells and "
-            "wing area. Endurance here is a model result.",
+            "Set an objective and any limits. Studio checks every modelled airspeed unless you fix the speed. "
+            "Select a limit and press Delete to turn it off.",
             "muted",
         )
         intro.setWordWrap(True)
@@ -137,8 +190,18 @@ class DesignSweepCard(QWidget):
         self.wing_mass = self._mass_field(
             "Wing mass", design_sweep.WING_MASS_KG_PER_M2, 50, 2, 0.1, " kg/m²", WING_MASS_TIP
         )
+        self.objective = QComboBox()
+        for key, text in design_sweep.OBJECTIVES.items():
+            self.objective.addItem(text, key)
+        self.objective.setAccessibleName("Optimisation objective")
+        self.objective.setToolTip(
+            "Match design airspeed chooses the longest endurance unless you choose best range. "
+            "At a fixed speed, choose any objective to compare designs at that speed."
+        )
+        self.objective.currentIndexChanged.connect(self._change_objective)
         for column, (text, widget) in enumerate(
             (
+                ("Optimise for", self.objective),
                 ("Design airspeed", self.airspeed),
                 ("Cell mass, assumed", self.cell_mass),
                 ("Wing mass, assumed", self.wing_mass),
@@ -146,13 +209,43 @@ class DesignSweepCard(QWidget):
         ):
             grid.addWidget(caption(text, widget), 2, column)
             grid.addWidget(widget, 3, column)
-        self.run = button("Run design sweep", self.run_sweep)
-        grid.addWidget(self.run, 3, 3)
+        self.limit_fields = {}
+        for column, (key, title, suffix, maximum, decimals, low) in enumerate(
+            (
+                ("max_mass_kg", "Max. mass", " kg", 100, 3, 0),
+                ("min_range_km", "Min. range", " km", 100000, 2, 0),
+                ("max_bay_c", "Max. bay temp.", " °C", 500, 1, -100),
+                ("max_pack_a", "Max. pack current", " A", 10000, 2, 0),
+            )
+        ):
+            spin = optional_limit(title, suffix, maximum, decimals=decimals, minimum=low)
+            self.limit_fields[key] = spin
+            spin.valueChanged.connect(self.invalidate)
+            grid.addWidget(caption(title, spin), 4, column)
+            grid.addWidget(spin, 5, column)
+        actions = QHBoxLayout()
+        layout.addLayout(actions)
+        self.drive_note = self._text()
+        actions.addWidget(self.drive_note, 1)
+        self.drive_button = QPushButton("Drive limits")
+        self.drive_button.setToolTip(
+            "Go to Motor and controller limits. Choose Optimise above to return."
+        )
+        actions.addWidget(self.drive_button)
+        self.run = button("Run design sweep", self.run_sweep, "primary")
+        actions.addWidget(self.run)
         for column in range(4):
             grid.setColumnStretch(column, 1)
-        for choice in (*self.choices, self.airspeed):  # a long entry must not widen the page
+        for choice in (
+            *self.choices,
+            self.airspeed,
+            self.objective,
+        ):  # a long entry must not widen the page
             choice.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-            choice.setMinimumContentsLength(8)  # 12 made the card the widest one with Linux's fonts
+            choice.setMinimumContentsLength(8)
+            choice.setToolTip(choice.toolTip() or choice.currentText())
+            if choice in self.choices:
+                choice.currentTextChanged.connect(choice.setToolTip)
 
         self.status = self._text()
         layout.addWidget(self.status)
@@ -244,6 +337,38 @@ class DesignSweepCard(QWidget):
         self.value_fields[index].setAccessibleName(f"Values of {item.title}, separated by commas")
         self.value_fields[index].setText(text)
 
+    def _change_objective(self, *_):
+        previous = self.airspeed.currentData()
+        choices = speed_choices(self.objective.currentData())
+        with QSignalBlocker(self.airspeed):
+            self.airspeed.clear()
+            for key, text in choices.items():
+                self.airspeed.addItem(text, key)
+            if previous in choices:
+                self.airspeed.setCurrentIndex(self.airspeed.findData(previous))
+        self.invalidate()
+
+    def limits(self):
+        return design_sweep.Limits(
+            **{name: optional_value(spin) for name, spin in self.limit_fields.items()}
+        )
+
+    def _drive_summary(self):
+        drive = self.endurance.drive_limits()
+        active = []
+        for device, current, temp in (
+            ("Motor", drive.max_motor_a, drive.max_motor_c),
+            ("Controller", drive.max_controller_a, drive.max_controller_c),
+        ):
+            values = []
+            if current is not None:
+                values.append(f"{current:g} A")
+            if temp is not None:
+                values.append(f"{temp:g} °C")
+            if values:
+                active.append(f"{device} ≤ {' and '.join(values)}")
+        return " · ".join(active) if active else "Motor and controller limits are off."
+
     def _chain_speed_changed(self, *_):
         if (
             self.airspeed.currentData() == "chain"
@@ -261,6 +386,7 @@ class DesignSweepCard(QWidget):
         self.wing_mass.setToolTip(
             WING_MASS_TIP if self.endurance.aircraft_polar is None else POLAR_WING_MASS_TIP
         )
+        self.drive_note.setText(self._drive_summary())
         message = STALE if self.stale else READY
         try:
             design_sweep.check_inputs(self.endurance.case(), *self.chosen)
@@ -287,6 +413,9 @@ class DesignSweepCard(QWidget):
                 wing_mass_kg_per_m2=self.wing_mass.value(),
                 airspeed=self.airspeed.currentData(),
                 speed_m_s=self.endurance.chain_speed.value(),
+                limits=self.limits(),
+                drive=self.endurance.drive_limits(),
+                objective=self.objective.currentData(),
             )
         except (
             OSError,
@@ -307,8 +436,8 @@ class DesignSweepCard(QWidget):
         ):
             set_labels([item.heading(value) for value in values])
         self.fill_grid()
-        best = result.best_range if result.airspeed == "range" else result.best_endurance
-        index = result.designs.index(best) if best else 0
+        best = result.best
+        index = next((i for i, d in enumerate(result.designs) if d is best), 0)
         self.table.setCurrentCell(*divmod(index, len(result.values[1])))
         self.show_detail()
         self.export.setEnabled(True)
@@ -321,11 +450,17 @@ class DesignSweepCard(QWidget):
         if result is None:
             return
         _, title, text, goal = VIEWS[self.show_box.currentIndex()]
-        goal = goal or ("range" if result.airspeed == "range" else "endurance")
-        best = result.best_range if goal == "range" else result.best_endurance
-        self.axes_note.setText(
-            f"{title}. Rows: {result.inputs[0].phrase}. Columns: {result.inputs[1].phrase}."
+        # A specific optimisation keeps its winner when the user inspects another quantity.
+        if not result.optimising and goal:
+            best = result.best_range if goal == "range" else result.best_endurance
+        else:
+            goal, best = result.objective, result.best
+        note = (
+            f"{title}. Rows show {result.inputs[0].phrase}. Columns show {result.inputs[1].phrase}."
         )
+        if any(d.violations for d in result.designs):
+            note += " × means no speed met every limit. Select the cell for details."
+        self.axes_note.setText(note)
         bold = self.table.font()
         bold.setBold(True)
         for row in range(self.table.rowCount()):
@@ -333,12 +468,18 @@ class DesignSweepCard(QWidget):
                 design = result.design(row, column)
                 item = QTableWidgetItem(text(design) if design.chain else "refused")
                 item.setTextAlignment(Qt.AlignCenter)
-                if design is best:
+                if design.violations:
+                    item.setText("× " + item.text())
+                    item.setForeground(OVER_INK)
+                    item.setBackground(OVER_LIMIT)
+                    item.setToolTip(plain_tooltip(design_sweep.detail(result, design)))
+                elif design is best:
                     item.setText(f"{item.text()} {MARKS[goal]}")
                     item.setFont(bold)
                     item.setBackground(BEST_FILL)
                 elif design.chain is None:
                     item.setForeground(REFUSED_INK)
+                    item.setToolTip(plain_tooltip(design.refusal))
                 self.table.setItem(row, column, item)
 
     def _fit_height(self, *_):

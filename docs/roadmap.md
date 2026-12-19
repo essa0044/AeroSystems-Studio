@@ -183,7 +183,7 @@ The aim is to let a student take an electric aircraft from a design choice throu
 
 Survey energy from the endurance chain (7.3) is implemented. **Battery power from** in Survey flight prices each leg of a flown mission with a design taken from Aerodynamics: level power from the chain at the mission's true airspeed, turn power from the chain at n times the weight, an assumed auxiliary load, the usable pack energy at the mission's mean power, and the reserve. The default design at 15 m/s needs 60.09 W level and 67.04 W in 30° turns; the default mission takes 12.58 Wh of 87.84 Wh usable, a reserve of 75.26 Wh (85.7 %, 75.1 min). The default 25 m/s is refused, since the design flies 11.5 to 20.5 m/s, and a 2,000 m by 3,000 m area at 60 m runs out on leg 37, 87.4 min in. See [the guide](survey-missions.md#energy-from-the-electric-endurance-chain).
 
-The next task is **7.4**. Use the saved design sweep to check the optimisation against known feasible and infeasible designs. A fitted drag area can absorb errors in propulsion and other inputs, so keep its source visible.
+**[Constrained design optimisation (7.4)](design-sweeps.md#optimise-under-limits) is implemented.** The optimiser checks all entered designs and supported speeds against simultaneous constraints. The 12-design example has three feasible designs, six outside the limits and three refused by the chain. An independent exhaustive check covers all four objectives. [Drive limits](endurance.md#motor-and-controller-limits) use assumed thermal resistances and peak DC input per controller.
 
 ## Decisions for the owner
 

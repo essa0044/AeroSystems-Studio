@@ -370,10 +370,31 @@ def vspaero_sample():
 
 
 def without_polar_columns(text):
-    """A sweep's CSV without the columns added since its pinned form: the aircraft polar's, which must be empty (no
-    polar loaded), and last the number of motors, which must be 1."""
+    """Return the pinned single-motor sweep columns. Check the added columns before removing them."""
     names = [f"aircraft_polar_{name}" for name in aircraft_polar.EXPORT_COLUMNS]
     header, *rows = csv_text.reader(io.StringIO(text))
+    # Keep the original motor_current_a and total controller_loss_w in the fingerprint.
+    # test_drive_limits checks the values of these additional per-device fields.
+    drive = [
+        "motor_k_per_w",
+        "controller_k_per_w",
+        "max_motor_c",
+        "max_controller_c",
+        "max_motor_a",
+        "max_controller_a",
+        "motor_loss_w",
+        "controller_loss_per_device_w",
+        "motor_temperature_c",
+        "controller_temperature_c",
+        "peak_controller_current_a",
+        "drive_violations",
+        "drive_basis",
+    ]
+    start = header.index(drive[0])
+    if header[start : start + len(drive)] != drive:
+        raise AssertionError("unexpected drive limit columns")
+    for row in (header, *rows):
+        del row[start : start + len(drive)]
     if header.pop() != "motors_count" or any(row.pop() != "1" for row in rows):
         raise AssertionError("the number of motors is not last, or not 1")
     if header[-len(names) :] != names or any(any(row[-len(names) :]) for row in rows):

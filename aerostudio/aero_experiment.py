@@ -1,4 +1,4 @@
-"""Versioned, self-contained Aerodynamics experiments (roadmap 7.1 and 7.2).
+"""Versioned, self-contained Aerodynamics experiments (roadmap 7.1, 7.2 and 7.4).
 
 A checksum catches accidental edits. It is not a signature or proof of when a prediction was made.
 The independent flight test has a separate fingerprint that is unchanged when evidence is added.
@@ -10,9 +10,11 @@ from math import inf, isclose
 from pathlib import Path
 
 from . import __version__, aero_codec, endurance, flight_power, flight_validation, measured_flights
+from . import drive_limits
 from .atomic_file import atomic_write
 
-FORMAT = "aerostudio.aerodynamics.v1"
+V1 = "aerostudio.aerodynamics.v1"
+FORMAT = "aerostudio.aerodynamics.v2"
 MAX_BYTES = 64 * 1024 * 1024
 
 
@@ -57,6 +59,12 @@ def save(path, data):
 
 
 def load(path):
+    """Check the envelope and return its original data without altering either schema."""
+    return read_for_replay(path)[0]
+
+
+def read_for_replay(path):
+    """Return the version too, so a v2 file can never opt out of verifying its extra results."""
     with Path(path).open("rb") as source:
         raw = source.read(MAX_BYTES + 1)
     _size(len(raw))
@@ -65,12 +73,12 @@ def load(path):
             raw.decode("utf-8-sig"), object_pairs_hook=_unique, parse_constant=_invalid_number
         )
         fields(body, "format studio data sha256")
-        if body["format"] != FORMAT or not isinstance(body["studio"], str):
+        if body["format"] not in (V1, FORMAT) or not isinstance(body["studio"], str):
             raise ValueError("This file is not a supported Aerodynamics experiment version.")
         checksum = body.pop("sha256")
         if fingerprint(body) != checksum:
             raise ValueError("The experiment checksum does not match. The file may have changed.")
-        return fields(body["data"], "controls flight validation results")
+        return fields(body["data"], "controls flight validation results"), body["format"]
     except (RecursionError, OverflowError, UnicodeError, json.JSONDecodeError) as error:
         raise ValueError("The file is not valid UTF-8 experiment JSON.") from error
 
@@ -230,6 +238,44 @@ def performance(chain):
         "endurance_min": chain.endurance_min,
         "range_km": chain.range_km,
         "peak_bay_temperature_c": chain.peak_bay_temperature_c,
+    }
+
+
+def _drive_values(check):
+    if check is None:
+        return None
+    return {
+        "motor_a": check.motor_a,
+        "controller_a": check.controller_a,
+        "motor_c": check.motor_c,
+        "controller_c": check.controller_c,
+        "motor_loss_w": check.motor_loss_w,
+        "controller_loss_w": check.controller_loss_w,
+        "within_limits": not check.violations,
+    }
+
+
+def optimisation(case, limits, chain, sweep, grid):
+    """Pin calculated values and the selected design without binding replay to UI wording."""
+
+    def at(point):
+        return None if point is None else _drive_values(drive_limits.evaluate(case, point, limits))
+
+    return {
+        "operating_point": at(chain),
+        "airspeeds": None if sweep is None else [at(p.chain) for p in sweep.points],
+        "best_values": None if grid is None or grid.best is None else list(grid.best.values),
+        "designs": None
+        if grid is None
+        else [
+            {
+                "mass_kg": d.mass_kg,
+                "drive": _drive_values(d.drive_check),
+                "feasible": d.feasible,
+                "feasible_speeds": d.feasible_speeds,
+            }
+            for d in grid.designs
+        ],
     }
 
 

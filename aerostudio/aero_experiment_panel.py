@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
@@ -77,14 +77,20 @@ def _restore_flight(check, data):
     check.restore_comparison(own_log, own_settings, key, settings)
 
 
-def _results(panel):
-    return ex.outcomes(
+def _results(panel, *, version=ex.FORMAT):
+    results = ex.outcomes(
         panel.result,
         panel.endurance.chain,
         panel.endurance.result,
         panel.design_sweep.result,
         panel.flight_power.result,
     )
+    if version != ex.V1:
+        card = panel.endurance
+        results["optimisation"] = ex.optimisation(
+            card.case(), card.drive_limits(), card.chain, card.result, panel.design_sweep.result
+        )
+    return results
 
 
 class ExperimentBar(QWidget):
@@ -103,6 +109,10 @@ class ExperimentBar(QWidget):
         row = QHBoxLayout()
         outer.addLayout(row)
         row.addWidget(label("Aerodynamics experiment", "section"), 1)
+        panel.design_sweep.drive_button.clicked.connect(self.show_drive_limits)
+        self.optimise = QPushButton("Optimise")
+        self.optimise.clicked.connect(self.show_design_sweep)
+        row.addWidget(self.optimise)
         self.jump = QPushButton("Flight test")
         self.jump.clicked.connect(self.show_test)
         row.addWidget(self.jump)
@@ -188,6 +198,14 @@ class ExperimentBar(QWidget):
         layout.addWidget(self.problem)
         self._display(None)
         self._mark_saved()
+
+    def show_drive_limits(self):
+        title = self.panel.endurance.drive_title
+        offset = title.mapTo(self.scroll_area.widget(), QPoint()).y()
+        self.scroll_area.verticalScrollBar().setValue(offset - 8)
+
+    def show_design_sweep(self):
+        self.scroll_area.verticalScrollBar().setValue(self.panel.design_sweep.y())
 
     def show_test(self):
         # Put the flight selector first, with the direct link to the test underneath.
@@ -433,18 +451,25 @@ class ExperimentBar(QWidget):
         return True
 
     def restore(self, path):
-        data = ex.load(path)
-        aero_controls.restore(self.panel, data["controls"])
+        data, version = ex.read_for_replay(path)
+        aero_controls.restore(self.panel, data["controls"], legacy=version == ex.V1)
         _restore_flight(self.check, data["flight"])
         record = ex.restore_validation(data["validation"])
         if record and record.aircraft and record.aircraft not in PAIRS:
             raise ValueError("The frozen aircraft has no matching pair of flights.")
-        ex.verify(data["results"], _results(self.panel))
+        ex.verify(data["results"], _results(self.panel, version=version))
         self._display(record)
         self.path = path
         self._mark_saved()
         self.message.setText(
-            _breakable(f"Opened {path.name}. Recomputed results match the saved experiment.")
+            _breakable(
+                f"Opened {path.name}. Recomputed results match the saved experiment."
+                + (
+                    " This earlier file has all design and drive limits off."
+                    if version == ex.V1
+                    else ""
+                )
+            )
         )
 
     def open_dialog(self):

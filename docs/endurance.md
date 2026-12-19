@@ -2,7 +2,7 @@
 
 The **Electric endurance chain** card sits in the Aerodynamics workspace, below the E387 wing study. It flies the study's wing in level flight and follows the power from the propeller to the battery. At each airspeed it reports the drag, the propeller operating point, the motor and controller losses, how long a pack of measured 18650 cells lasts, and how warm the battery bay gets. It sweeps airspeeds from 6 to 36 m/s in 0.5 m/s steps and gives the best-endurance and best-range speeds.
 
-Every step is labelled **measured**, **model** or **assumed**, so you can see where the result rests on data and where it rests on judgement. A speed outside the data, or over a limit, is refused and the reason is given. Nothing is extrapolated, with one exception that the card warns about: below 0.5 A per cell, the NASA cell keeps [the resistance measured above it](#the-cell-away-from-100-a). The calculation is in `aerostudio/endurance.py` and the card in `aerostudio/endurance_panel.py`.
+Every step is labelled **measured**, **model** or **assumed**, so you can see where the result rests on data and where it rests on judgement. A speed outside the model’s operating envelope is refused with a reason. User-entered drive limits add warnings. Nothing is extrapolated, with one exception that the card warns about: below 0.5 A per cell, the NASA cell keeps [the resistance measured above it](#the-cell-away-from-100-a). The calculation is in `aerostudio/endurance.py` and the card in `aerostudio/endurance_panel.py`.
 
 ## Using the card
 
@@ -21,6 +21,16 @@ The card follows the wing study's **Section data**. When an imported XFOIL or XF
 The chart shows endurance above range on one airspeed axis. Circles mark the best speeds. The dashed line marks the airspeed of the chain table, and shading covers the refused speeds. The text under the chart gives the best speeds and the evaluated range, with the reason for refusing the speeds next to it. **Chain at true airspeed** chooses the airspeed of the table, and **Best endurance speed** returns it to the best-endurance speed. The table gives every step with its value, unit, **Basis** and source. **Export endurance CSV…** writes the whole sweep.
 
 To compare many designs at once, vary two of these inputs in the **Endurance design sweep** card at the foot of the workspace ([design sweeps](design-sweeps.md)).
+
+## Motor and controller limits
+
+Enter continuous temperature and current limits per device. The limits start **Off**. The card warns at the displayed airspeed and leaves the original power and endurance visible. The [design optimiser](design-sweeps.md#optimise-under-limits) excludes points that fail a limit. The endurance CSV records the inputs, computed losses, temperatures, peak DC currents and warnings across the sweep.
+
+For identical drives, each motor's loss is its electrical input minus its shaft power. Each controller's loss is its share of total controller loss. The motor estimate is ambient temperature plus motor loss times the motor thermal resistance. The controller estimate uses peak bay temperature plus the local rise above the bay. The bay model already receives total controller loss. Peak DC input per controller is the highest sampled pack current divided by the motor count. The motor current is the current from the torque model.
+
+At 15 m/s the default APC model gives 7.52 A and 44.3 °C for the motor, and 4.69 A peak DC and 38.8 °C for the controller. A thrust-stand fit combines the two losses, so individual temperatures are unavailable. A required temperature check then cannot pass.
+
+The default 3 K/W motor and 4 K/W controller resistances are illustrative teaching assumptions. Replace them with values for the actual cooling arrangement. These steady estimates omit thermal time constants, changing airflow, hotspots and temperature feedback on losses. They cannot establish hardware safety. See [maxon's discussion of motor heating](https://www.maxongroup.com/medias/sys_master/root/8815460712478/DC-EC-Key-Information-14-EN-42-50.pdf#page=5) and [Texas Instruments on applying thermal metrics](https://www.ti.com/lit/an/spra953d/spra953d.pdf). Neither supplies the example resistances.
 
 ## Basis rules
 

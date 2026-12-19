@@ -35,6 +35,7 @@ from . import (
     aircraft_polar as plane_polar,
     cell_profile,
     charts,
+    drive_limits,
     endurance,
     measured_import,
 )
@@ -175,6 +176,37 @@ def _flight_independent(wing):
 
 def _number(value):
     return f"{value:,.0f}" if abs(value) >= 1000 else f"{value:.4g}"
+
+
+class _OptionalLimit(QDoubleSpinBox):
+    """Clear the entire selection to turn the limit off, even far from its minimum."""
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Delete and self.lineEdit().selectedText() == self.cleanText():
+            self.setValue(self.minimum())
+            return
+        super().keyPressEvent(event)
+
+
+def optional_limit(caption, unit, maximum, parent=None, *, decimals=1, minimum=0):
+    """An optional limit. Reserve one display step below the permitted range for Off."""
+    spin = _OptionalLimit(parent)
+    step = 10.0**-decimals
+    spin.setDecimals(decimals)
+    spin.setRange(minimum - step, maximum)
+    spin.setSingleStep(step)
+    spin.setSuffix(unit)
+    spin.setSpecialValueText("Off")
+    spin.setValue(spin.minimum())
+    spin.setAccessibleName(caption)
+    spin.setToolTip("Select the value and press Delete to turn this limit off.")
+    spin.setKeyboardTracking(False)
+    return spin
+
+
+def optional_value(spin):
+    """The entered limit, including zero, or None for Off."""
+    return None if spin.value() == spin.minimum() else spin.value()
 
 
 def cell_note(profile):
@@ -593,7 +625,7 @@ class DragCoefficientsDialog(QDialog):
 class EnduranceCard(QWidget):
     """The chain for the wing study's wing: its own inputs, the chart, the chain at one airspeed and the CSV."""
 
-    changed = Signal()  # after the chain ran with new inputs, for the flight power check below
+    changed = Signal()  # chain inputs or drive limits changed, for the checks and sweep below
 
     def __init__(self, wing, parent=None):
         super().__init__(parent)
@@ -792,6 +824,7 @@ class EnduranceCard(QWidget):
         self.status.setWordWrap(True)
         self.status.setMinimumWidth(1)  # nor in a refusal
         layout.addWidget(self.status)
+        self._add_drive_controls(layout)
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(COLUMNS)
         self.table.verticalHeader().hide()
@@ -822,6 +855,136 @@ class EnduranceCard(QWidget):
         else:
             self.propeller_choice.setCurrentIndex(1)
         self.show_best()
+
+    def _add_drive_controls(self, layout):
+        self.drive_title = label("Motor and controller limits", "section")
+        layout.addWidget(self.drive_title)
+        intro = label(
+            "Enter continuous limits per device. Exceeding one gives a warning here and excludes "
+            "that airspeed from the optimum in the design sweep. Select a value and press Delete "
+            "to turn its limit off.",
+            "muted",
+        )
+        intro.setWordWrap(True)
+        intro.setMinimumWidth(1)
+        layout.addWidget(intro)
+        grid = QGridLayout()
+        layout.addLayout(grid)
+        for column, heading in enumerate(
+            ("Device", "Thermal resistance", "Temperature limit", "Current limit")
+        ):
+            grid.addWidget(label(heading, "muted"), 0, column)
+        defaults = drive_limits.DriveLimits()
+        self.drive_inputs = {}
+        for row, device in enumerate(("motor", "controller"), 1):
+            name = device.title()
+            resistance = QDoubleSpinBox()
+            resistance.setDecimals(2)
+            resistance.setRange(0.01, 100)
+            resistance.setSingleStep(0.1)
+            resistance.setSuffix(" K/W")
+            resistance.setValue(getattr(defaults, f"{device}_k_per_w"))
+            resistance.setAccessibleName(f"{name} thermal resistance")
+            resistance.setKeyboardTracking(False)
+            resistance.setToolTip(
+                "Assumed temperature rise per watt of loss above "
+                + ("ambient air." if device == "motor" else "peak bay air temperature.")
+            )
+            temperature = optional_limit(
+                f"{name} continuous temperature limit", " °C", 500, minimum=-100
+            )
+            current = optional_limit(f"{name} continuous current limit", " A", 1000)
+            grid.addWidget(caption(name, resistance), row, 0)
+            self.drive_inputs[f"{device}_k_per_w"] = resistance
+            self.drive_inputs[f"max_{device}_c"] = temperature
+            self.drive_inputs[f"max_{device}_a"] = current
+            for col, field in enumerate((resistance, temperature, current), 1):
+                grid.addWidget(field, row, col)
+                field.valueChanged.connect(self._drive_changed)
+
+        self.drive_summary = label()
+        self.drive_warning = label()
+        self.drive_note = label("", "muted")
+        font = self.drive_warning.font()
+        font.setBold(True)
+        self.drive_warning.setFont(font)
+        for text in (self.drive_summary, self.drive_warning, self.drive_note):
+            text.setTextFormat(Qt.PlainText)
+            text.setWordWrap(True)
+            text.setMinimumWidth(1)
+            layout.addWidget(text)
+
+    def drive_limits(self):
+        """The per-device assumptions and optional limits, independent of the chain inputs."""
+        return drive_limits.DriveLimits(
+            **{
+                name: optional_value(spin) if spin.specialValueText() else spin.value()
+                for name, spin in self.drive_inputs.items()
+            }
+        )
+
+    def set_drive_limits(self, limits):
+        """Restore all six controls together, rejecting any loss of range or precision."""
+        if not isinstance(limits, drive_limits.DriveLimits):
+            raise ValueError("The saved motor and controller settings are invalid.")
+        values = {}
+        for name, spin in self.drive_inputs.items():
+            value = getattr(limits, name)
+            if value is None and spin.specialValueText():
+                value = spin.minimum()
+            elif (
+                not spin.minimum() <= value <= spin.maximum()
+                or (spin.specialValueText() and value == spin.minimum())
+                or round(value, spin.decimals()) != value
+            ):
+                raise ValueError(f"The saved value of {spin.accessibleName()} cannot be displayed.")
+            values[name] = value
+        if limits == self.drive_limits():
+            return
+        for name, value in values.items():
+            spin = self.drive_inputs[name]
+            with QSignalBlocker(spin):
+                spin.setValue(value)
+        self._drive_changed()
+
+    def _drive_changed(self):
+        # A limit edit affects the design sweep but leaves the solved power and endurance intact.
+        self._show_drive_check()
+        self.changed.emit()
+
+    def _show_drive_check(self):
+        if self.chain is None:
+            self.drive_summary.setText(
+                "Choose an airspeed the chain can evaluate to check the limits."
+            )
+            self.drive_warning.hide()
+            self.drive_warning.clear()
+            self.drive_note.clear()
+            return
+        limits = self.drive_limits()
+        check = drive_limits.evaluate(self.case(), self.chain, limits)
+        self.drive_note.setText(check.note)
+        self.drive_warning.setVisible(bool(check.violations))
+        self.drive_warning.setText(
+            "Warning · " + " ".join(check.violations) if check.violations else ""
+        )
+
+        def reading(value, unit, maximum, decimals):
+            limit = "" if maximum is None else f" (limit {maximum:.1f} {unit})"
+            return f"{value:.{decimals}f} {unit}{limit}"
+
+        lines = []
+        for device in ("motor", "controller"):
+            loss = getattr(check, f"{device}_loss_w")
+            parts = [device.title()]
+            if loss is not None:
+                temperature = getattr(check, f"{device}_c")
+                parts.append(f"{loss:.2f} W loss")
+                parts.append(reading(temperature, "°C", getattr(limits, f"max_{device}_c"), 1))
+            current = getattr(check, f"{device}_a")
+            parts.append(reading(current, "A", getattr(limits, f"max_{device}_a"), 2))
+            lines.append(" · ".join(parts))
+        self.drive_summary.setText("\n".join(lines))
 
     def change_propeller(self):
         diameter = self.inputs["propeller_diameter_m"]
@@ -922,16 +1085,18 @@ class EnduranceCard(QWidget):
         self.table.setRowCount(0)
         if self.result is None:
             self.status.setText(self.chart.message)
-            return
-        try:
-            self.chain = endurance.chain(self.case(), speed)
-        except (OSError, ValueError) as exc:  # endurance.Refused among them
-            hint = (
-                f" Press {self.best.text()} for {self.result.best_endurance_speed_m_s:.1f} m/s."
-                if self.best.isEnabled()
-                else ""
-            )
-            self.status.setText(f"{exc}{hint}")
+        else:
+            try:
+                self.chain = endurance.chain(self.case(), speed)
+            except (OSError, ValueError) as exc:  # endurance.Refused among them
+                hint = (
+                    f" Press {self.best.text()} for {self.result.best_endurance_speed_m_s:.1f} m/s."
+                    if self.best.isEnabled()
+                    else ""
+                )
+                self.status.setText(f"{exc}{hint}")
+        self._show_drive_check()
+        if self.chain is None:
             return
         chain = self.chain
         self.status.setText(
@@ -1253,7 +1418,9 @@ class EnduranceCard(QWidget):
         )
         if not filename:
             return
-        payload = endurance.sweep_csv(self.case(), self.result).encode("utf-8")
+        payload = endurance.sweep_csv(self.case(), self.result, limits=self.drive_limits()).encode(
+            "utf-8"
+        )
         output = QSaveFile(filename)
         if (
             not output.open(QIODevice.WriteOnly)
