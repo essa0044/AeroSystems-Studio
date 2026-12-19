@@ -189,6 +189,24 @@ Survey energy from the endurance chain (7.3) is implemented. **Battery power fro
 
 **[Constrained design optimisation (7.4)](design-sweeps.md#optimise-under-limits) is implemented.** The optimiser checks all entered designs and supported speeds against simultaneous constraints. The 12-design example has three feasible designs, six outside the limits and three refused by the chain. An independent exhaustive check covers all four objectives. [Drive limits](endurance.md#motor-and-controller-limits) use assumed thermal resistances and peak DC input per controller.
 
+### Phase 8 — Commercial validation
+
+Test whether Studio saves instructors preparation and marking time, and whether students can explain a prediction error from measurements. The first customer to learn from is the lecturer running a civilian electric aircraft design or flight-test lab. A working feature, a human trial and a paid course are separate milestones. Keep the missing whole-aircraft data and first-use trial in 7.7 visible.
+
+| Work | What the user can do | Acceptance check |
+| --- | --- | --- |
+| **8.1 Aircraft validation onboarding.** | Start at design, plan the experiment, test on another flight or export evidence. Keep the original presets and optional help available. | On a fresh offline launch, find the two-flight exercise from Home. Reach the correct controls, return without losing work and reproduce the seven-point comparison. Test a small window and keyboard access. |
+| **8.2 Five university labs.** | Teach a battery discharge, an airfoil holdout, an electric design under limits, a second-flight check and a report audit with a spreadsheet baseline. | Each lab ships offline with starting data, a prediction, repeatable steps, a submission, a marking scheme and separate worked answers. Recompute the reference results and check the links in the installed application. |
+| **8.3 Instructor workspace.** | Set up an assignment, assign variants to a roster and review results without editing JSON or calling a command line. | For the same specification and roster, match the headless grader. Identify missing, malformed and mismatched submissions. |
+| **8.4 Grade Aerodynamics experiments.** | Submit a saved `.aero` file with frozen inputs, calibration and an independent flight. | Recompute support and scores, distinguish incomplete work from a changed model or a reused flight, and export a transparent per-check mark sheet. Leave interpretation to the instructor. |
+| **8.5 Characterise one aircraft.** | Trace a complete flight prediction to a single documented aircraft and configuration. | Extend 7.7 with measured geometry, mass, propulsion, battery and instrumentation records. Withhold an independent multi-speed flight. Publish conditions, uncertainties, exclusions and redistribution terms. |
+| **8.6 Compare established tools.** | Compare Studio with a spreadsheet, MATLAB and an established aircraft calculator on identical, supported cases. | Record versions and inputs, supported and rejected points, prediction errors and task time. Report where a comparator wins. Report unavailable comparisons separately. |
+| **8.7 Student and lecturer trials.** | Attempt the validation workflow without coaching and identify where time is lost. | Record anonymised time, interventions, errors, completion, interpretation and instructor preparation and marking effort. Compare with the class's current process. Keep the original 1.7 tasks separate. |
+| **8.8 Institutional distribution.** | Review evaluation terms, deploy a signed build to a managed lab and operate offline. | Obtain the owner's commercial and third-party licence review, verify the signature, deployment, upgrade and removal on a clean machine, and provide institutional support and data-handling notes. |
+| **8.9 Three paid pilots.** | Use Studio in a real course with a defined exercise and support agreement. | Count three paid institutional pilots only after payment is confirmed. Capture use, support time, lecturer feedback and renewal decisions privately. Publish only agreed summaries. |
+
+The pilot goals are targets. There is no assumption that a department will buy, that a proposed price is viable, or that a successful software test establishes aircraft accuracy.
+
 ## Decisions for the owner
 
 1. **Integration.** Done on 13 December 2026: `main` was fast-forwarded to e75715c, which holds Phase 1 and every earlier branch, and everyone now works from it. The owner chose to mark 4711275 with v0.3.0 as a reviewed historical version. The first release is v0.4.0 after a passing CI run and release evidence. [Release decision](next-steps.md#decisions-for-the-owner)
