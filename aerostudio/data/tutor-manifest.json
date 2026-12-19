@@ -197,7 +197,7 @@
 {"id": "cantilever-check#poplar-cantilever-held-out-load-check", "path": "docs/cantilever-check.md", "heading": "Poplar cantilever held-out load check", "sha256": "442d7cbbc5a4407b1b8fe4ce38c65a746309a1fb18f9db5815d07e7d6c613cf5"},
 {"id": "trainer-flight#trainer-flight", "path": "docs/trainer-flight.md", "heading": "Trainer flight", "sha256": "e1e62854dd528b8596de29b29736f4966c42b063e3fb8cb2229b9d53ed18157c"},
 {"id": "trainer-flight#compare-the-throttle-step", "path": "docs/trainer-flight.md", "heading": "Compare the throttle step", "sha256": "aad20636ec4ce225b1c4e035eaca8cb069f5a03e82ab273c5ddd587f67eef7fa"},
-{"id": "trainer-flight#export-a-jsbsim-aircraft", "path": "docs/trainer-flight.md", "heading": "Export a JSBSim aircraft", "sha256": "d204fcfde9e1c1719123d7e60b30d81745bb0911395d48e0c069e675a116f609"},
+{"id": "trainer-flight#export-a-jsbsim-aircraft", "path": "docs/trainer-flight.md", "heading": "Export a JSBSim aircraft", "sha256": "058f2d6840c2eabd96834ee8ee4b8828c9af269fce2d3300298992bb3d288e45"},
 {"id": "trainer-flight#model-scope", "path": "docs/trainer-flight.md", "heading": "Model scope", "sha256": "ad8b93f3550085e521ada4bf220762835777e462f0cf9b67c5771bc4e0a008ca"},
 {"id": "survey-missions#survey-missions-coverage-gaps-and-energy-roadmap-item-44", "path": "docs/survey-missions.md", "heading": "Survey missions: coverage, gaps and energy (roadmap item 4.4)", "sha256": "0f4545c22c7b0443c684bf6b51f5c61688ea73d2e6344b244fb4aae17a10dae2"},
 {"id": "survey-missions#use-it", "path": "docs/survey-missions.md", "heading": "Use it", "sha256": "16069c5f3144722b9af947181f5ef0432f728db24b755da6d3a8f0109f49aebb"},

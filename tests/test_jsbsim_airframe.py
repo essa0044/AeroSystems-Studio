@@ -1,0 +1,230 @@
+"""JSBSim aircraft from an Aerodynamics workspace design (roadmap 5.3); see docs/jsbsim-airframe.md."""
+
+import hashlib
+import io
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+import zipfile
+from dataclasses import replace
+from math import radians, sin
+from pathlib import Path
+
+import numpy as np
+
+from aerostudio import aero_codec, aero_experiment, endurance
+from aerostudio import aero_lab as aero
+from aerostudio import jsbsim_airframe as airframe
+
+ROOT = Path(__file__).resolve().parents[1]
+AIRCRAFT = f"aircraft/{airframe.MODEL}/{airframe.MODEL}.xml"
+FILES = [
+    AIRCRAFT,
+    f"engine/{airframe.ENGINE}.xml",
+    f"engine/{airframe.PROPELLER}.xml",
+    "README.txt",
+    "provenance.json",
+]
+LABEL = re.compile(r"Basis: (measured|model|assumed)\. Source: \S")
+MESSAGES = re.compile(
+    r"(?i)unknown|missing|not found|cannot|could not|error|warning|ignored|invalid|does not exist"
+)
+
+
+def save_experiment(path, design):
+    """A saved Aerodynamics experiment holding only the controls that the generator reads."""
+    controls = {
+        "case": aero_codec.encode(design.case),
+        "chain_speed_m_s": design.cruise_speed_m_s,
+    }
+    data = {"controls": controls, "flight": None, "validation": None, "results": {}}
+    aero_experiment.save(path, data)
+
+
+def run_module(*args):
+    return subprocess.run(
+        [sys.executable, "-m", "aerostudio.jsbsim_airframe", *map(str, args)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+class DefaultDesignTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.design = airframe.default_design()
+        cls.raw = airframe.bundle(cls.design)
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.folder.name)
+        with zipfile.ZipFile(io.BytesIO(cls.raw)) as archive:
+            archive.extractall(cls.root)
+        cls.record = json.loads((cls.root / "provenance.json").read_text("utf-8"))
+        cls.chain = endurance.chain(cls.design.case, cls.design.cruise_speed_m_s)
+        cls.fdm, cls.trim = airframe.trim(cls.root)
+        cls.flight = airframe.free_flight(cls.fdm)
+
+    @classmethod
+    def tearDownClass(cls):
+        del cls.fdm
+        cls.folder.cleanup()
+
+    def table(self, name):
+        return next(t for t in self.record["tables"] if t["name"] == name)
+
+    def test_bundle_loads_in_jsbsim_without_messages(self):
+        self.assertEqual(sorted(zipfile.ZipFile(io.BytesIO(self.raw)).namelist()), sorted(FILES))
+        code = (
+            "import jsbsim, sys; fdm = jsbsim.FGFDMExec(sys.argv[1]); "
+            "print('loaded', fdm.load_model(sys.argv[2]))"
+        )
+        run = subprocess.run(
+            [sys.executable, "-c", code, str(self.root), airframe.MODEL],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        output = run.stdout + run.stderr
+        self.assertEqual(run.returncode, 0, output)
+        self.assertIn("loaded True", output)
+        self.assertIsNone(MESSAGES.search(output), output)
+
+    def test_cruise_trim_lies_inside_the_lift_table_and_the_elevator_limits(self):
+        alpha = [row[0] for row in self.table("CL")["rows"]]
+        self.assertLess(alpha[0], self.trim.alpha_deg)
+        self.assertLess(self.trim.alpha_deg, alpha[-1])
+        self.assertAlmostEqual(
+            self.trim.alpha_deg, self.record["chain_point"]["geometric_alpha_deg"], delta=0.1
+        )
+        low, high = airframe.ELEVATOR_DEG
+        self.assertTrue(low < self.trim.elevator_deg < high, self.trim)
+        self.assertLess(abs(self.trim.elevator_deg), 0.5)  # rigged for the cruise point
+        self.assertTrue(0 < self.trim.throttle < 1, self.trim)
+
+    def test_trim_agrees_with_the_endurance_chain(self):
+        design = self.record["design"]
+        q_pa = 0.5 * aero.atmosphere(0).density_kg_m3 * 15.0**2
+        weight_n = design["mass_kg"] * aero.G
+        self.assertAlmostEqual(
+            self.trim.lift_coefficient / (weight_n / (q_pa * design["reference_area_m2"])),
+            1,
+            delta=0.01,
+        )
+        # The 0.5 % that JSBSim's CL falls short is the thrust's share of the weight, T sin(alpha).
+        lift_n = self.trim.lift_coefficient * q_pa * design["reference_area_m2"]
+        thrust_share_n = self.trim.thrust_n * sin(radians(self.trim.alpha_deg))
+        self.assertAlmostEqual((lift_n + thrust_share_n) / weight_n, 1, delta=0.002)
+        self.assertAlmostEqual(self.trim.drag_n / self.chain.value("Thrust"), 1, delta=0.02)
+        self.assertAlmostEqual(
+            self.trim.speed_rpm / self.chain.value("Propeller speed"), 1, delta=0.03
+        )
+        self.assertAlmostEqual(
+            self.trim.shaft_power_w / self.chain.value("Shaft power"), 1, delta=0.03
+        )
+
+    def test_free_flight_after_a_doublet_stays_bounded_and_matches_the_short_period(self):
+        t, alpha, q, _, _, phi, _, speed, altitude = self.flight.T
+        self.assertAlmostEqual(t[-1], 30, delta=0.01)
+        self.assertTrue(np.all(np.isfinite(self.flight)))
+        early, late = (t > 1) & (t <= 10), t > 20
+        self.assertLess(np.sqrt(np.mean(q[late] ** 2)), 0.25 * np.sqrt(np.mean(q[early] ** 2)))
+        self.assertLess(np.ptp(speed[late]), np.ptp(speed[early]))
+        self.assertLess(np.degrees(np.abs(alpha - alpha[0])).max(), 3)
+        self.assertLess(np.degrees(np.abs(phi)).max(), 1)
+        self.assertLess(np.abs(altitude - altitude[0]).max(), 5)
+        omega, zeta = airframe.short_period(self.flight)
+        estimate = self.record["short_period_estimate"]
+        self.assertAlmostEqual(omega / estimate["natural_frequency_rad_s"], 1, delta=0.1)
+        self.assertAlmostEqual(zeta, estimate["damping_ratio"], delta=0.1)
+
+    def test_every_function_table_and_value_names_its_basis_and_source(self):
+        aircraft = ET.fromstring((self.root / AIRCRAFT).read_bytes())
+        functions = aircraft.findall("aerodynamics//function")
+        self.assertEqual(len(functions), 21)
+        for function in functions:
+            self.assertRegex(function.findtext("description") or "", LABEL, function.get("name"))
+        elements = [
+            *aircraft.find("metrics"),
+            *aircraft.find("mass_balance"),
+            *ET.parse(self.root / f"engine/{airframe.ENGINE}.xml").getroot(),
+            *ET.parse(self.root / f"engine/{airframe.PROPELLER}.xml").getroot(),
+        ]
+        for before, element in zip(elements, elements[1:]):
+            if element.tag != "description":
+                self.assertEqual(before.tag, "description", element.tag)
+                self.assertRegex(before.text, LABEL, element.tag)
+        for item in self.record["values"] + self.record["tables"]:
+            self.assertIn(item["basis"], endurance.BASES, item["name"])
+            self.assertTrue(item["source"].strip(), item["name"])
+            self.assertIn("unit" if "value" in item else "columns", item)
+        bases = {v["name"]: v["basis"] for v in self.record["values"] + self.record["tables"]}
+        self.assertEqual(bases["CD profile"], "measured")  # the E387 tunnel runs
+        self.assertEqual(bases["C_THRUST"], "measured")  # the UIUC APC 12x8
+        self.assertEqual(bases["Mass"], "measured")
+        self.assertEqual(bases["CL"], "model")
+        self.assertEqual(bases["Cm_alpha"], "model")
+        self.assertEqual(bases["Horizontal tail area"], "assumed")
+        self.assertIn("Brandt, R. W. Deters", self.table("C_THRUST")["source"])
+        self.assertIsNone(self.record["experiment_sha256"])
+        with zipfile.ZipFile(io.BytesIO(self.raw)) as archive:
+            for name, digest in self.record["files"].items():
+                self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest)
+
+    def test_static_margin_sets_the_cg_and_cm_alpha(self):
+        values = {v["name"]: v["value"] for v in airframe.airframe(self.design, 0.05)["values"]}
+        self.assertAlmostEqual(
+            values["Cm_alpha"], -0.05 * values["CL_alpha (lattice, wing and tail)"], places=9
+        )
+        self.assertAlmostEqual(values["Neutral point"] - values["CG"], 0.05 * 0.2, places=12)
+
+    def test_a_saved_experiment_gives_the_same_bundle_except_its_hash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "experiment.json"
+            save_experiment(path, self.design)
+            loaded = airframe.load_design(path)
+            self.assertEqual(
+                loaded.experiment_sha256, hashlib.sha256(path.read_bytes()).hexdigest()
+            )
+        raw = airframe.bundle(loaded)
+        memory, saved = (zipfile.ZipFile(io.BytesIO(b)) for b in (self.raw, raw))
+        self.assertEqual(memory.namelist(), saved.namelist())
+        for name in memory.namelist():
+            if name != "provenance.json":
+                self.assertEqual(memory.read(name), saved.read(name), name)
+        old, new = (json.loads(z.read("provenance.json")) for z in (memory, saved))
+        self.assertIsNone(old.pop("experiment_sha256"))
+        self.assertEqual(new.pop("experiment_sha256"), loaded.experiment_sha256)
+        self.assertEqual(old, new)
+        self.assertEqual(airframe.bundle(replace(loaded, experiment_sha256=None)), self.raw)
+
+    def test_plain_refusals(self):
+        with self.assertRaisesRegex(airframe.Refused, "endurance chain refuses the cruise point"):
+            airframe.bundle(replace(self.design, cruise_speed_m_s=8.0))  # the wing runs out of lift
+        short = endurance.PropellerTable(
+            "Short table", (0.1, 0.2, 0.3), (0.12, 0.11, 0.10), (0.06, 0.058, 0.055), "0" * 64
+        )
+        with self.assertRaisesRegex(airframe.Refused, "propeller has no data at the advance ratio"):
+            airframe.bundle(replace(self.design, case=replace(self.design.case, propeller=short)))
+        with self.assertRaisesRegex(airframe.Refused, "trim angle of attack would be outside"):
+            airframe.trim(self.root, speed_m_s=9.0)
+
+    def test_command_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            run = run_module("--default", folder / "default.zip")
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual((folder / "default.zip").read_bytes(), self.raw)
+            save_experiment(folder / "slow.json", replace(self.design, cruise_speed_m_s=8.0))
+            run = run_module(folder / "slow.json", folder / "slow.zip")
+            self.assertEqual(run.returncode, 1)
+            self.assertIn("endurance chain refuses the cruise point", run.stderr)
+            self.assertFalse((folder / "slow.zip").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

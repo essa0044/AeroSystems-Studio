@@ -34,6 +34,8 @@ Extract it into an empty directory and follow the included `README.txt` to
 load it in JSBSim 1.3.3. The ZIP is data only and does not include JSBSim
 itself. There is also a Python entry point, `aerostudio.jsbsim_export.save_aircraft`.
 
+To generate a new electric aircraft from an Aerodynamics design, see [JSBSim aircraft from an Aerodynamics design](jsbsim-airframe.md).
+
 - **C172P:** Studio maps selected equipment to the baggage point mass, or
   leaves it empty. The station is 95 in aft of datum. JSBSim computes loaded
   mass, centre of gravity and inertia from the same base XML and point masses
