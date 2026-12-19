@@ -121,7 +121,7 @@ class LatticeValidationTests(unittest.TestCase):
 
 class SurfacesInOnePlaneTests(unittest.TestCase):
     """A tail in the plane of the wing's wake, as in the JSBSim aircraft. A trailing leg's upwash has no limit at the
-    leg, so a tail control point near one must not take it: at aspect ratio 10.59 the downwash gradient was 12.7."""
+    leg, so a tail control point near one must not take it: at aspect ratio 10.594 the downwash gradient was 12.7."""
 
     def surfaces(self, aspect_ratio, height_m=0.0):
         """The wing and tail of jsbsim_airframe for a wing chord of 1 m."""

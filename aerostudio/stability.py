@@ -185,7 +185,8 @@ def _upwash_across(points, lattice):
     In the plane of those vortices the upwash of a trailing leg grows without limit towards the leg, so the sum over
     the legs means nothing at a point that happens to lie near one. It stands for the smooth wake only at the
     lattice's own control stations, midway between the legs. There, the upwash is taken at the two stations beside each
-    point and interpolated. Keep surfaces in one plane or at least one strip width apart in height.
+    point and interpolated. Beyond the lattice's tips there is nothing to interpolate, so a tail in the wing's plane
+    must be no wider than the wing. Keep any other at least one strip width above or below it.
     """
     starts, ends, controls, _, _ = lattice
     if points[0, 2] != starts[0, 2]:
