@@ -26,6 +26,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | --- | --- | --- | --- | --- | --- |
 | 7.7 · Apply six owner-reported permissions and validate available recordings | `codex-experiments` | `main` | dataset registry, source intake, new comparison code, notices, guides and tests. No solver or panel edits. | in progress | 2026-12-19 |
 | Independent review of the work that landed on 2026-12-18 and 19 without one (7.1, 7.2, 7.4 to 7.6, drive limits, headless Aerodynamics, OpenVSP import, withheld propulsion errors), then fixes for what is confirmed | `claude-review-phase7` | `main` | aero_codec, aero_experiment, aero_experiment_panel, aero_controls, aero_report, aero_api, design_sweep, design_sweep_panel, drive_limits, drive_validation, electric_aircraft, electric_aircraft_panel, vsp_geometry, vsp_geometry_panel, endurance_panel, survey_panel, endurance, mission_energy, aircraft_polar, tools/flow5_polars, their tests and cards, and a guide only where a fix changes what it says. Also a new number_box and, for it, one import and the constructor's name in every panel with decimal inputs (aero_lab, editor, experiments, feeder, flight_power, load, structures, study and uncertainty panels). Not datasets, registry.json, flight_power or flight_validation (7.7's claim): findings there go to the notes below | in progress | 2026-12-19 |
+| Aerodynamics: an **Export JSBSim aircraft…** control that writes the current design with `jsbsim_airframe.save_bundle()` (5.3) | `claude-review-phase7` | `main` | endurance_panel (in the review's row above), its panel test, jsbsim_airframe only for what the control needs, docs/jsbsim-airframe.md, its cards | in progress | 2026-12-19 |
 | SC-06 remainder: balance tolerance in the solver and studies, rounded TY91 | `orchestrator` | `main` | model.py (battery_flow, analyze, SOLVER_VERSION), battery_pool.py, studies.py (intervals), data/equipment.json (TY91 and any other derived value with float noise), their tests and cards, examples or test fixtures that record a solver version, and the SC-06 lines in CHANGELOG, review-2026-12 and roadmap | in progress | 2026-12-19 |
 
 ## Up next (unclaimed)
@@ -34,7 +35,6 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| Aerodynamics: an **Export JSBSim aircraft…** control that calls `jsbsim_airframe.save_bundle()` for the current design, with the guide's link in its tooltip (the library, command line and guide landed in b76cd28) | the Aerodynamics panel that holds the endurance card, its panel test, `docs/jsbsim-airframe.md` | S | Wait until `claude-review-phase7` releases the Aerodynamics panels |
 
 ## Needs Essa
 
