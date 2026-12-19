@@ -40,7 +40,7 @@ Setup is in [README → run from source](../../README.md#download-or-run-from-so
 | Task | Command |
 | --- | --- |
 | Run Studio | `python -m aerostudio [project.json] [--workspace KEY]` (KEY from `workspaces.py`, or `trainer`) |
-| Full suite (as CI; about 25 s) | `python tests/run_desktop_suite.py` (CI adds `-X faulthandler` and `QT_QPA_PLATFORM=offscreen`) |
+| Full suite (as CI; about 4 min on Windows) | `python tests/run_desktop_suite.py` (CI adds `-X faulthandler` and `QT_QPA_PLATFORM=offscreen`) |
 | One test module | `python -m unittest tests.test_model -v` |
 | Start-up smoke | `python tests/startup_smoke.py` |
 | README screenshots | `python tools/screenshots.py [--out DIR] [--only NAME ...] [--font-dir DIR]` (default `--out docs/`; CI artifact `readme-screenshots-windows`) |
