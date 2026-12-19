@@ -524,6 +524,16 @@ class RefusalTests(unittest.TestCase):
                 flow5(rows, masses=[3, 3, 3.2, 3.4, 3.6, 4]),
                 "Mass .kg. runs from 3 to 4.*type 1",
             ),
+            "stability polar of flow5 7.53, one row long": (
+                flow5(
+                    rows[:1],
+                    version="7.53",
+                    properties=files.FLOW5_PROPERTIES.replace("Nbr.", "Nb.").replace(
+                        "Type 2: Fixed lift", "Type 7: Stability analysis"
+                    ),
+                ),
+                "says Type 7: Stability analysis.*control.*stability.*fixed-lift .type 2.",
+            ),
             "lb in flow5": (flow5(rows, mass_unit="lb"), r"Mass \(lb\) is not in kg"),
             "not a number": (
                 xflr5(rows).replace(b" 0.500000", b"      nan"),

@@ -41,7 +41,7 @@ ANALYSES = {
     "T2-inviscid": ("FIXEDLIFTPOLAR", "holds no viscous drag"),
     "T3": ("GLIDEPOLAR", aircraft_polar.FIXED_LIFT),  # lift and drag carry the weight together
     "T5": ("BETAPOLAR", "at zero sideslip"),
-    "T6": ("CONTROLPOLAR", "as in a control (type 6)"),
+    "T6": ("CONTROLPOLAR", "in a control (type 6)"),
     "T7": ("STABILITYPOLAR", "or stability (type 7) polar"),
 }
 TOLERANCE = 0.01  # of the interpolated drag against flow5's own

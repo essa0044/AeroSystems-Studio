@@ -63,6 +63,7 @@ EXPORTS = "Export a plane polar from XFLR5 or flow5 as text or CSV, or take the 
 MORE_ANGLES = "for example −2° to 10° in steps of 0.5°"
 OTHER_KIND = "Compute a fixed-lift (type 2) or a fixed-speed (type 1) polar."
 FLOW5_FIXED = ("Ctrl", "Mass (kg)")  # one value each, except in polar types 6 and 7
+STATED_VARYING = re.compile(r"\s*Type [67]:")  # in the header of a file that a flow5 script wrote
 NUMBER = re.compile(r"[-+]?\d[-+.\de]*")  # a cell of a row, not a heading such as 1/sqrt(CL)
 DRAG_COLUMNS = {
     "XFLR5": ("CL", "CD", "CDi", "CDv"),
@@ -294,6 +295,12 @@ def _read_plane_polar(tool, lines, header, names, source_name, sha256):
     if flow:
         count = next((i for i, name in enumerate(names) if NUMBER.fullmatch(name)), len(names))
         names, first = names[:count], names[count:]  # flow5 7.57 has no line break between them
+        stated = next((line.strip() for line in lines[:header] if STATED_VARYING.match(line)), None)
+        if stated:  # flow5 7.53 writes one row of a stability polar, too few to show what varies
+            raise ValueError(
+                f"the file says {stated}, and in a control (type 6) or stability (type 7) polar the rows "
+                f"do not share one control setting and mass. {OTHER_KIND}"
+            )
         for quantity, unit in (("V", "m/s"), ("Lift", "N"), ("Mass", "kg")):
             found = next((column for column in names if column.startswith(f"{quantity} (")), None)
             if found != f"{quantity} ({unit})":
