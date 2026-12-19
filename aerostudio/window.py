@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -25,7 +25,7 @@ from .editor import Editor
 from .experiments import Experiments
 from .flight_panel import FlightPanel
 from .feeder_panel import FeederPanel
-from .home_panel import HomePanel
+from .home_panel import LABS, HomePanel
 from .instructor_panel import InstructorPanel
 from .measured_battery_panel import MeasuredBatteryPanel
 from .prediction_panel import PredictionPanel
@@ -230,6 +230,8 @@ class Studio(QMainWindow):
             key = "cessna"
         workspace = WORKSPACES_BY_KEY[key]
         panel = getattr(self, workspace.panel)
+        if key == "home":
+            self.home.set_flight_status(not self._can_start_sample())
         self.pages.setCurrentWidget(panel)
         self.nav_by_key[key].setChecked(True)
         self.heading.setText(workspace.title)
@@ -301,8 +303,90 @@ class Studio(QMainWindow):
         self.pages.insertWidget(index, panel)
         self.show_workspace("aerodynamics")
 
+    def _can_start_sample(self):
+        experiment = self.aero.experiment
+        return (
+            experiment.path is None
+            and experiment.record is None
+            and experiment.check.log is None
+            and not experiment.check.flight.currentData()
+            and not experiment.dirty()
+        )
+
+    def _show_flight_test(self, *, sample=False):
+        self.show_workspace("aerodynamics")
+        experiment = self.aero.experiment
+        flight = experiment.check.flight
+        if sample and self._can_start_sample():
+            index = flight.findData("atlantiksolar-curve")
+            if index >= 0:
+                flight.setCurrentIndex(index)
+        record = experiment.record
+        if record is None:
+            action = flight if experiment.check.log is None else experiment.freeze_button
+        elif record.first is None:
+            action = experiment.fit_button
+        elif record.predicted is None:
+            action = experiment.test_button
+        else:
+            action = experiment.details
+        action.setFocus(Qt.OtherFocusReason)
+
+        def scroll_to_action():
+            # The results above the test expand once Qt lays out the new flight.
+            if not action.isVisible():
+                return
+            experiment.show_test()
+            scroll = experiment.scroll_area
+            scroll.horizontalScrollBar().setValue(0)
+            point = action.mapTo(scroll.widget(), QPoint())
+            scroll.ensureVisible(
+                point.x() + min(action.width(), scroll.viewport().width() - 12), point.y(), 8, 50
+            )
+            if action is experiment.details:
+                scroll.horizontalScrollBar().setValue(0)
+
+        QTimer.singleShot(0, action, scroll_to_action)
+
+    def _worksheet(self, topic, filename=None):
+        # A worksheet stays available while the student works in the main window.
+        previous = self.findChild(Guides, "worksheet")
+        if previous is not None:
+            previous.setObjectName("")
+            previous.close()
+        guide = Guides(topic, self)
+        guide.setObjectName("worksheet")
+        guide.setAttribute(Qt.WA_DeleteOnClose)
+        guide.setWindowFlag(Qt.WindowMinimizeButtonHint)
+        if filename:
+            guide.display(f"docs/{filename}")
+        guide.show()
+
     def start_experiment(self, key):
-        if key == "trainer":
+        if key == "flight-test":
+            self._show_flight_test(sample=True)
+        elif key == "design":
+            self.show_workspace("aerodynamics")
+            self.aero.experiment.scroll_area.verticalScrollBar().setValue(0)
+            self.aero.mode.setFocus(Qt.OtherFocusReason)
+        elif key == "plan":
+            self._worksheet("Plan a flight test")
+        elif key == "report":
+            self.show_workspace("aerodynamics")
+            self.export_report()
+        elif key in LABS:
+            _, route = LABS[key]
+            if route == "flight":
+                self._show_flight_test()
+            elif route == "endurance":
+                self.show_workspace("aerodynamics")
+                choice = self.aero.endurance.propeller_choice
+                self.aero.experiment.scroll_area.ensureWidgetVisible(choice)
+                choice.setFocus(Qt.OtherFocusReason)
+            else:
+                self.start_experiment(route)
+            self._worksheet("University labs", f"lab-{key}.md")
+        elif key == "trainer":
             self.show_workspace("trainer")
             self.flight.start_comparison()
         elif key == "crosswind":

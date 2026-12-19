@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QBoxLayout,
+    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -15,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import settings
-from .theme import ASSETS, button, card, label, warn
+from .theme import ASSETS, button, caption, card, label, warn
 
 # Asked until it is answered here or in Help → Set up the tutor… (owner's decision, 18 December 2026). "Language
 # model": in Studio, a model is also an aircraft's, a battery's or a wing's.
@@ -24,6 +25,15 @@ TUTOR_QUESTION = (
     "Studio's guides. It needs Ollama, a free program that you install yourself. The excerpts answer without it, "
     "and you can change your answer later in Help → Set up the tutor…"
 )
+
+
+LABS = {
+    "01-battery": ("1. Can a fresh cell predict runtime?", "measured-battery"),
+    "02-wing": ("2. Trust the wing data?", "design"),
+    "03-design": ("3. How long can the aircraft fly?", "endurance"),
+    "04-flight": ("4. Test on a second flight", "flight"),
+    "05-report": ("5. Audit the engineering report", "flight"),
+}
 
 
 EXPERIMENTS = (
@@ -87,9 +97,8 @@ class HomePanel(QWidget):
         layout = QVBoxLayout(body)
         layout.setContentsMargins(1, 1, 5, 5)
         layout.setSpacing(12)
-        self.tutor_card, controls = self._tutor_card()
-        layout.addWidget(self.tutor_card)
-        self.show_tutor_question()
+        workflow, controls = self._workflow()
+        layout.addWidget(workflow)
         self.grid = QGridLayout()
         self.grid.setSpacing(12)
         layout.addLayout(self.grid)
@@ -120,13 +129,59 @@ class HomePanel(QWidget):
         self.action_row.addStretch()
         actions_layout.addLayout(self.action_row)
         layout.addWidget(actions)
+        self.tutor_card, tutor_controls = self._tutor_card()
+        layout.addWidget(self.tutor_card)
+        self.show_tutor_question()
         layout.addStretch()
 
+        self._across = 0
         self.columns = 0
         self._arrange()
         controls.extend(self.action_buttons)
+        controls.extend(tutor_controls)
         for current, following in zip(controls, controls[1:]):
             QWidget.setTabOrder(current, following)
+
+    def _workflow(self):
+        frame, layout = card()
+        layout.addWidget(label("Test an aircraft prediction", "section"))
+        self.intro = label("", "muted")
+        self.intro.setWordWrap(True)
+        layout.addWidget(self.intro)
+        self.flight_test = self._action("Start two-flight test", "flight-test", "primary")
+        self.set_flight_status(False)
+        self.routes = (
+            self.flight_test,
+            self._action("Design aircraft", "design"),
+            self._action("Plan a test", "plan"),
+            self._action("Export report…", "report"),
+        )
+        self.route_grid = QGridLayout()
+        layout.addLayout(self.route_grid)
+        self.labs = QComboBox()
+        self.labs.setAccessibleName("University labs")
+        self.labs.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.labs.setMinimumContentsLength(12)
+        for key, (title, _) in LABS.items():
+            self.labs.addItem(title, key)
+        self.worksheet = button("Open worksheet", lambda: self.launch.emit(self.labs.currentData()))
+        self.worksheet.setAccessibleName(self.worksheet.text())
+        self.lab_row = QHBoxLayout()
+        self.lab_row.addWidget(caption("University labs", self.labs))
+        self.lab_row.addWidget(self.labs, 1)
+        self.lab_row.addWidget(self.worksheet)
+        layout.addLayout(self.lab_row)
+        return frame, [*self.routes, self.labs, self.worksheet]
+
+    def set_flight_status(self, resume):
+        text = "Continue flight test" if resume else "Start two-flight test"
+        self.flight_test.setText(text)
+        self.flight_test.setAccessibleName(text)
+        self.intro.setText(
+            "Return to the independent flight test with your current aircraft, settings and measurements."
+            if resume
+            else "Use two recorded AtlantikSolar flights offline. Freeze a power prediction, fit it on one flight and test it on the other."
+        )
 
     def _action(self, text, key, role=""):
         control = button(text, lambda: self.launch.emit(key), role)
@@ -168,6 +223,15 @@ class HomePanel(QWidget):
 
     def _arrange(self):
         width = self.width() - 20  # leave room for the scroll bar and outer margins
+        across = 4 if width >= sum(b.sizeHint().width() for b in self.routes) + 72 else 2
+        if self._across != across:
+            self._across = across
+            for index, control in enumerate(self.routes):
+                self.route_grid.removeWidget(control)
+                self.route_grid.addWidget(control, *divmod(index, across))
+        self.lab_row.setDirection(
+            QBoxLayout.Direction.LeftToRight if width >= 545 else QBoxLayout.Direction.TopToBottom
+        )
         tile_width = max(235, *(tile.minimumSizeHint().width() for tile in self.tiles))
         columns = max(
             1, min(3, (width + self.grid.spacing()) // (tile_width + self.grid.spacing()))

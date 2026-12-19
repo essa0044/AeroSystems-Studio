@@ -18,6 +18,7 @@ def _check(window, bundle, report):
     from aerostudio.catalogue import CATALOG
     from aerostudio.flight import FlightCase, run_flight
     from aerostudio.guides import ROOT, Guides
+    from aerostudio.home_panel import LABS
     from aerostudio.measured_battery import load_run, recipe
     from aerostudio.measured_battery_panel import write_report
     from aerostudio.model import load_project, mass_properties
@@ -48,6 +49,13 @@ def _check(window, bundle, report):
     guide.follow(QUrl("../aerostudio/data/uiuc_e387/E387C.DRG"))
     assert guide.current.name == "E387C.DRG"
     assert "E387C.DRG" in guide.reader.toPlainText()
+    for topic, prefix in (("University labs", "lab"), ("Teaching notes", "teaching")):
+        for key in LABS:
+            guide.open_topic(topic)
+            name = f"{prefix}-{key}.md"
+            guide.follow(QUrl(name))
+            assert guide.current == bundle / "docs" / name, name
+            assert guide.reader.toPlainText().strip(), name
     _check_tutor(window)
     assert QFile.exists("aerostudio:check.svg"), QDir.searchPaths("aerostudio")
     assert CATALOG and len(tunnel_runs()) == 5

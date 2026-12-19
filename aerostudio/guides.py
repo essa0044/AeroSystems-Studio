@@ -32,6 +32,9 @@ ROOT = resources.ROOT
 READABLE = (".md", ".txt", ".json", ".drg", ".py", ".csv")
 GUIDES = {
     "First experiments": "first-experiments.md",
+    "Plan a flight test": "flight-test-plan.md",
+    "University labs": "university-labs.md",
+    "Teaching notes": "teaching-notes.md",
     "Trainer flight": "trainer-flight.md",
     "Measured battery lab": "measured-battery-lab.md",
     "DC feeder": "dc-feeder.md",

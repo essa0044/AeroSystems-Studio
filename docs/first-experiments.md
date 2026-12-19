@@ -1,6 +1,17 @@
 # First experiments
 
-Open **Experiments** and choose one of the prepared cases. Each opens with the settings below so you can begin with a comparison.
+Open **Experiments** to compare a prediction with measurements, pick a university lab or try a prepared case.
+
+## Test an aircraft prediction
+
+1. From a fresh session select **Start two-flight test**. Studio selects the recorded AtlantikSolar speed sweep and takes you to **Independent flight test**. Before fitting, write down whether you expect the model to improve on a different flight.
+2. Select **Freeze prediction**, **Fit current flight as A**, then **Test on dawn flight**. Flight B has seven scored speeds. Compare the before and after errors. Expand the point table and look for a speed where fitting made the prediction worse.
+3. Choose **Save experiment…** for a replayable `.aero` file. Return to **Experiments → Export report…** for an offline HTML report. You decide whether to attach the experiment, which can include a private log.
+4. Choose **Continue flight test** to return to existing work. Studio keeps the current design, flight selection, frozen inputs and results. To reproduce the worked case after editing your aircraft, save it and start a fresh session.
+
+**Design aircraft** opens the wing inputs in **Aerodynamics**. Scroll to **Electric endurance chain** to review propulsion and battery assumptions. **Plan a test** opens an [offline planning sheet](flight-test-plan.md). For your own measurements, see [flight log requirements](flight-power.md#what-the-log-needs).
+
+Select a lab in **University labs**, then choose **Open worksheet** to read the instructions alongside the workspace. [All five labs](university-labs.md)
 
 ## Trainer flight
 

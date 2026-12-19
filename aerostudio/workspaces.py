@@ -140,7 +140,7 @@ WORKSPACES = (
         "START",
         "Experiments",
         "Choose an experiment",
-        "Start with a worked case, then change one input.",
+        "Compare aircraft predictions with measurements or try a worked case.",
         guide_topic="First experiments",
         identity="AeroSystems Studio",
     ),

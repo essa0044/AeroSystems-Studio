@@ -6,7 +6,7 @@ A desktop workbench for civilian aircraft experiments. Configure aircraft equipm
 
 ## Start an experiment
 
-On the home screen, compare two trainers, test four steering methods in crosswind, or change the temperature of a battery under load. Each preset opens with results you can reproduce. [First experiments](docs/first-experiments.md)
+In **Experiments**, choose **Start two-flight test** to check a power prediction against two recorded AtlantikSolar flights. Freeze the prediction, fit it on the speed sweep and test it on the dawn flight. The [five offline labs](docs/university-labs.md) include [worked answers for instructors](docs/teaching-notes.md). The [first experiments](docs/first-experiments.md) also cover trainer flight, crosswind and battery temperature.
 
 - **Measured Battery Lab** compares a prediction made from one NASA RW3 discharge with a separate measured discharge. In the post-cycling case it overpredicts time to the 3.20 V cutoff by 236 s and gives a 31.8 mV voltage RMSE. Export the recorded inputs and results as JSON and a one-page PDF. [Lab exercise and measurement provenance](docs/measured-battery-lab.md)
 - **Trainer flight** runs the Cessna 172P and Piper J-3 Cub. Compare their response to the same throttle step at each aircraft's trimmed cruise speed, inspect the chart and switch replay aircraft. [Cruise assumptions and worked comparison](docs/trainer-flight.md)
