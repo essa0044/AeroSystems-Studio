@@ -1,4 +1,4 @@
-"""Headless interface to Studio's electrical and thermal Systems lab."""
+"""Headless Systems lab and Aerodynamics experiments."""
 
 import argparse
 import hashlib
@@ -34,6 +34,15 @@ UNITS = {
 
 _PROJECT = {"type": "object", "description": "Inline AeroSystems Studio project JSON."}
 _SAMPLES = {"type": "boolean", "default": False, "description": "Include the solver time series."}
+_EXPERIMENT = {
+    "type": ["object", "string"],
+    "description": "Complete inline .aero JSON object or the original JSON text, including the checksum.",
+}
+AERODYNAMICS = {
+    "endurance": "Replay the electric endurance chain and its airspeed sweep.",
+    "flight_power": "Replay the selected flight comparison and any independent flight test.",
+    "design_sweep": "Replay a constrained design sweep or run the entered values of a draft.",
+}
 OPERATIONS = {
     "run": (
         "Run the electrical and thermal Systems lab once.",
@@ -50,6 +59,10 @@ OPERATIONS = {
         {"project": _PROJECT},
         {},
     ),
+    **{
+        name: (description, {"experiment": _EXPERIMENT}, {})
+        for name, description in AERODYNAMICS.items()
+    },
 }
 
 
@@ -76,13 +89,13 @@ def _unique_pairs(pairs) -> dict:
     return result
 
 
-def parse_json(raw: bytes):
+def parse_json(raw: bytes, *, limit=MAX_REQUEST_BYTES):
     """Read bounded UTF-8 JSON with strict numeric and object semantics."""
-    if len(raw) > MAX_REQUEST_BYTES:
-        raise ValueError(f"Request exceeds {MAX_REQUEST_BYTES} bytes.")
+    if len(raw) > limit:
+        raise ValueError(f"Request exceeds {limit} bytes.")
     try:
         return json.loads(
-            raw.decode("utf-8"),
+            raw.decode("utf-8-sig"),
             parse_float=_finite_float,
             parse_constant=_finite_float,
             object_pairs_hook=_unique_pairs,
@@ -143,7 +156,7 @@ def _project_info(data, include_samples: bool, solve: bool) -> dict:
 
 
 def invoke(operation: str, arguments) -> dict:
-    """Run a documented operation on inline project data."""
+    """Run a documented operation on inline project or experiment data."""
     if operation not in OPERATIONS:
         raise ValueError("Unknown lab operation.")
     _, required, optional = OPERATIONS[operation]
@@ -151,6 +164,15 @@ def invoke(operation: str, arguments) -> dict:
         raise ValueError(f"{operation} requires an object with {', '.join(required)}.")
     if arguments.keys() - required.keys() - optional.keys():
         raise ValueError(f"Unknown argument for {operation}.")
+    if operation in AERODYNAMICS:
+        from . import aero_api
+
+        experiment = arguments["experiment"]
+        if isinstance(experiment, str):
+            # Some clients turn 1.0 into 1. The source text preserves the checksummed numbers.
+            experiment = parse_json(experiment.encode("utf-8"))
+        payload = aero_api.invoke(operation, experiment)
+        return {"api_version": API_VERSION, "operation": operation, **payload}
     samples = arguments.get("include_samples", False)
     if type(samples) is not bool:
         raise ValueError("include_samples must be true or false.")
@@ -182,16 +204,31 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=OPERATIONS)
     parser.add_argument(
-        "request", nargs="?", type=Path, help="Request JSON file. Defaults to stdin."
+        "request",
+        nargs="?",
+        type=Path,
+        help="Request JSON file or .aero experiment. Defaults to stdin.",
     )
     args = parser.parse_args(argv)
     try:
+        limit = MAX_REQUEST_BYTES
+        if (
+            args.operation in AERODYNAMICS
+            and args.request
+            and args.request.suffix.lower() == ".aero"
+        ):
+            from .aero_experiment import MAX_BYTES
+
+            limit = MAX_BYTES
         if args.request is None:
-            raw = sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
+            raw = sys.stdin.buffer.read(limit + 1)
         else:
             with args.request.open("rb") as source:
-                raw = source.read(MAX_REQUEST_BYTES + 1)
-        response = json_text(invoke(args.operation, parse_json(raw)))
+                raw = source.read(limit + 1)
+        request = parse_json(raw, limit=limit)
+        if args.operation in AERODYNAMICS and isinstance(request, dict) and "format" in request:
+            request = {"experiment": request}
+        response = json_text(invoke(args.operation, request))
     except (OSError, ValueError) as exc:
         print(json_text({"error": str(exc)[:1000]}))
         return 2

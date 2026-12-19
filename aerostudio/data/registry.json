@@ -727,6 +727,78 @@
       ]
     },
     {
+      "id": "uiuc-apc-4991",
+      "title": "UIUC APC Thin Electric 12×8 withheld propeller sweep",
+      "subject": "APC Thin Electric 12×8 propeller, Volume 4 wind-tunnel run at 4991 rpm",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "validation-source-intake/uiuc-apc-12in/apce_12x8_0625od_4991.txt",
+          "sha256": "c0fc3d1bbd9808bc645fd2adcf2d1dbabcd96324e01f2a6369fa570fc9cd142f",
+          "role": "data"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://m-selig.ae.illinois.edu/props/volume-4/propDB-volume-4.html",
+          "https://doi.org/10.2514/6.2022-4020"
+        ],
+        "citation": "J.B. Brandt, R.W. Deters, G.K. Ananda, O.D. Dantsker and M.S. Selig, UIUC Propeller Database, Vol. 4, University of Illinois at Urbana-Champaign. Wind-tunnel measurements at 4991 rpm, AIAA Paper 2022-4020."
+      },
+      "terms": {
+        "summary": "Permission from the authors to distribute with UIUC Propeller Database citation",
+        "notice": "docs/third-party-notices.md#propeller-performance-data"
+      },
+      "quantities": [
+        {
+          "name": "advance ratio J",
+          "unit": "1"
+        },
+        {
+          "name": "thrust coefficient C_T",
+          "unit": "1"
+        },
+        {
+          "name": "power coefficient C_P",
+          "unit": "1"
+        },
+        {
+          "name": "efficiency eta",
+          "unit": "1"
+        }
+      ],
+      "workspaces": [
+        "Aerodynamics"
+      ],
+      "range": "Source checkout only. The 4991 rpm run spans J 0.113278–0.473468. Six of 16 rows fall inside the common range of the 3026 and 6024 rpm sweeps, at J 0.355113–0.473468 or 9.004–12.004 m/s for a 0.3048 m diameter.",
+      "withheld": [
+        {
+          "condition": "Entire 4991 rpm run withheld. Compare every supported row with the two-speed model.",
+          "function": "aerostudio.endurance.apc_reference_propeller",
+          "inputs": {
+            "rpm": 4991,
+            "supported_rows": 6
+          },
+          "statistic": "propeller_ct_rmse",
+          "error": 0.004836,
+          "unit": "1",
+          "precision": 1e-06
+        },
+        {
+          "condition": "Entire 4991 rpm run withheld. Compare every supported row with the two-speed model.",
+          "function": "aerostudio.endurance.apc_reference_propeller",
+          "inputs": {
+            "rpm": 4991,
+            "supported_rows": 6
+          },
+          "statistic": "propeller_cp_rmse",
+          "error": 0.002301,
+          "unit": "1",
+          "precision": 1e-06
+        }
+      ]
+    },
+    {
       "id": "external-lifepo4-bench",
       "title": "External PHET LiFePO₄ discharge benchmark",
       "subject": "Nominal 1.1 Ah PHET IFR13N0-PE1150, same observed load across three recordings; specimen identity unverified",

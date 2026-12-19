@@ -18,6 +18,8 @@ The experiment keeps the wing, section overlay, active whole-aircraft polar, pro
 
 Studio checks the version, SHA-256 checksum, input structure, sources and calculated results in a separate workspace before replacing the current one. An incompatible file or a result it cannot reproduce leaves the current experiment in place. The checksum detects accidental changes. Someone who edits the file can also recalculate the checksum.
 
+Use **Project → Export engineering report…** for a [standalone HTML report](engineering-report.md). Including the experiment file is optional.
+
 ## Test a prediction on a second flight
 
 Use **Flight test** at the top of **Aerodynamics** to reach the flight controls. The **Flight power check** above the independent test is a live comparison. It can change as you edit the aircraft. The **Independent flight test** keeps its own inputs and scores.

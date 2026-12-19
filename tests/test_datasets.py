@@ -42,6 +42,7 @@ class RegistryTests(unittest.TestCase):
                 "dmegc-discharge",
                 "poplar-cantilever",
                 "uiuc-apc-12x8",
+                "uiuc-apc-4991",
                 "external-lifepo4-bench",
                 "atlantiksolar-flights",
                 "uiuc-cam-11x10",
@@ -116,6 +117,7 @@ class RegistryTests(unittest.TestCase):
         )
         self.assertEqual(errors["poplar-cantilever"], [-48.20])
         self.assertEqual(errors["uiuc-apc-12x8"], [0.000030, -0.000209, -0.000310, -0.000249])
+        self.assertEqual(errors["uiuc-apc-4991"], [0.004836, 0.002301])
         self.assertEqual(errors["external-lifepo4-bench"], [-0.105, 2.107])
         # docs/flight-power.md, "Measured flights".
         self.assertEqual(
@@ -161,6 +163,44 @@ class RegistryTests(unittest.TestCase):
                 path, _, anchor = entry["terms"]["notice"].partition("#")
                 self.assertEqual(path, "docs/third-party-notices.md")
                 self.assertIn(anchor, anchors)
+
+    def test_intermediate_apc_run_is_independent_of_the_two_model_sweeps(self):
+        from aerostudio import endurance
+
+        held = datasets.entry("uiuc-apc-4991", self.entries)
+        path = ROOT / held["files"][0]["path"]
+        self.assertEqual(path.name, "apce_12x8_0625od_4991.txt")
+        observed = endurance.read_uiuc_propeller(path.read_bytes(), path.name)
+        model = endurance.apc_reference_propeller()
+        self.assertNotIn(observed.sha256, {model.low.sha256, model.high.sha256})
+        self.assertEqual(model.speed_range_rpm, (3026, 6024))
+        low, high = model.advance_ratio_range
+        inside = [j for j in observed.knots() if low <= j <= high]
+        self.assertEqual((len(observed.knots()), len(inside)), (16, 6))
+        self.assertEqual((inside[0], inside[-1]), (0.355113, 0.473468))
+        ct, cp = datasets.withheld_error(held["id"])
+        self.assertAlmostEqual(ct, 0.0048360975725, places=12)
+        self.assertAlmostEqual(cp, 0.0023008763033, places=12)
+
+    def test_checkout_only_propeller_is_required_in_source_and_skipped_when_not_installed(self):
+        held = datasets.entry("uiuc-apc-4991", self.entries)
+        with tempfile.TemporaryDirectory() as folder:
+            missing = datasets.verify([held], root=Path(folder))
+            self.assertEqual(missing[0].found, "missing")
+            with mock.patch.object(datasets.resources, "bundle", return_value=Path(folder)):
+                self.assertEqual(datasets.verify([held])[0].found, "not installed")
+        with (
+            mock.patch.object(datasets, "registry", return_value=[held]),
+            mock.patch.object(
+                datasets, "verify", return_value=[missing[0]._replace(found="not installed")]
+            ),
+            mock.patch.object(datasets, "unregistered", return_value=[]),
+            mock.patch.object(datasets, "withheld_error") as compute,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(datasets.main([]), 0)
+            compute.assert_not_called()
+            self.assertIn("not installed", output.getvalue())
 
     def test_workspace_labels_exist(self):
         labels = {workspace.label for workspace in WORKSPACES}

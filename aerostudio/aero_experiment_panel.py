@@ -415,6 +415,19 @@ class ExperimentBar(QWidget):
             return opening is None or self.path.resolve() != opening.resolve()
         return answer == QMessageBox.Discard
 
+    def data(self):
+        self._commit_inputs()
+        if self.check.dataset is not None and self.check.log is None:
+            raise ValueError("Select a usable airspeed signal before saving.")
+        if self.check.result and len(self.check.result.points) > flight_power.MOST_POINTS:
+            raise ValueError("Choose a wider airspeed band to save at most 40 speed groups.")
+        return {
+            "controls": aero_controls.capture(self.panel),
+            "flight": _flight_data(self.check),
+            "validation": ex.validation_data(self.record),
+            "results": _results(self.panel),
+        }
+
     def save(self):
         self._commit_inputs()
         filename, _ = QFileDialog.getSaveFileName(
@@ -425,17 +438,7 @@ class ExperimentBar(QWidget):
         path = Path(filename)
         QGuiApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            if self.check.dataset is not None and self.check.log is None:
-                raise ValueError("Select a usable airspeed signal before saving.")
-            if self.check.result and len(self.check.result.points) > flight_power.MOST_POINTS:
-                raise ValueError("Choose a wider airspeed band to save at most 40 speed groups.")
-            data = {
-                "controls": aero_controls.capture(self.panel),
-                "flight": _flight_data(self.check),
-                "validation": ex.validation_data(self.record),
-                "results": _results(self.panel),
-            }
-            ex.save(path, data)
+            ex.save(path, self.data())
         except (OSError, ValueError, ArithmeticError) as error:
             self.message.setText(_breakable(f"Could not save the experiment. {error}"))
             return False

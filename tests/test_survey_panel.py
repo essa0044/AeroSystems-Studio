@@ -191,13 +191,13 @@ class SurveyPanelTests(unittest.TestCase):
         bool_duration = json.loads(json.dumps(good))
         bool_duration["case"]["duration_s"] = True
         for name, content, message in (
-            ("schema version 4", {**good, "schema_version": 4}, "version 1, 2 or 3"),
-            ("boolean schema version", {**good, "schema_version": True}, "version 1, 2 or 3"),
+            ("schema version 5", {**good, "schema_version": 5}, "version 1, 2, 3 or 4"),
+            ("boolean schema version", {**good, "schema_version": True}, "version 1, 2, 3 or 4"),
             ("more than 64 KiB", oversize, "64 KiB"),
             ("NaN airspeed", nan_airspeed, "Could not open"),
             ("boolean duration", bool_duration, "Could not open"),
             ("not JSON", b"{", "Could not open"),
-            ("not an object", "[1]", "version 1, 2 or 3"),
+            ("not an object", "[1]", "version 1, 2, 3 or 4"),
         ):
             with self.subTest(name):
                 text = self._open(content)
@@ -1311,18 +1311,22 @@ class MissionPanelTests(unittest.TestCase):
         self.assertIn("\nWarning: Insufficient energy", m.summary.text())
         self.assertIn(f"leg {m.energy.shortfall_leg}", m.summary.text())
 
-    def test_scenarios_do_not_keep_the_chain(self):
+    def test_scenarios_keep_the_chain_and_auxiliary_load(self):
         m = self.mission
         self.panel.set_design_source(desktop_design)
         self.choose_chain()
         with TemporaryDirectory() as folder:
             path, data = self.save(folder)
             self.assertIn(mission_energy.CHAIN_SOURCE, self.panel.file_status.text())
-            self.assertIn("not saved", self.panel.file_status.text())
-            self.assertNotIn("auxiliary", json.dumps(data))
+            self.assertIn("snapshot", self.panel.file_status.text())
+            self.assertEqual(data["schema_version"], 4)
+            self.assertIn("auxiliary_w", data["electric_snapshot"])
+            m.auxiliary.setValue(20)
             self.open(path)
-        self.assertEqual(m.source_choice.currentText(), mission_energy.ASSUMED_SOURCE)
-        self.assertTrue(m.inputs["cruise_power_w"].isEnabled())
+        self.assertEqual(m.auxiliary.value(), 0)
+        self.assertEqual(m.design, desktop_design())
+        self.assertEqual(m.source_choice.currentText(), mission_energy.CHAIN_SOURCE)
+        self.assertFalse(m.inputs["cruise_power_w"].isEnabled())
 
     def test_the_cards_default_design_is_the_guides(self):
         from aerostudio.aero_lab_panel import AeroLabPanel

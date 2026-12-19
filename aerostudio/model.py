@@ -32,9 +32,8 @@ from .battery_pool import EVENT_TOLERANCE_MIN, BatteryPool, installed_profile
 from .catalogue import CATALOG, Spec
 
 
-# Schema 3 added override_note and schema 4 imported_neutral_point. A project saves with the oldest schema that
-# holds its fields, so one without either still saves as 2 (saved_fields()).
-SCHEMA_VERSION = 4
+# Schema 5 adds an optional shared electric aircraft. Keep the oldest sufficient schema.
+SCHEMA_VERSION = 5
 LOAD_BUSES = ("main", "essential")
 LOAD_PHASES = (
     "ground",
@@ -122,6 +121,7 @@ class Project:
     # An AVL or VSPAERO neutral point for the static margin, as stability_import.record() writes it (roadmap 4.3).
     # None uses Studio's own vortex lattice. Saved only when present (schema 4); simulate() never reads it.
     imported_neutral_point: dict | None = None
+    electric_aircraft: dict | None = None  # Aerodynamics design plus linked equipment IDs (7.5)
 
 
 @dataclass(frozen=True)
@@ -279,6 +279,10 @@ def validate(project: Project) -> None:
         except ValueError as exc:
             raise ValueError(f"{_component_name(index, part.id, part.label)}: {exc}") from exc
         identifiers[part.id] = index
+    if project.electric_aircraft is not None:
+        from .electric_aircraft import unpack
+
+        unpack(project.electric_aircraft)
     if project.imported_neutral_point is not None:
         from .stability_import import (
             from_record,
@@ -639,10 +643,13 @@ def saved_fields(project: Project) -> tuple[int, dict]:
     for part in data["components"]:
         if part["override_note"] == "":
             del part["override_note"]
-    if data["imported_neutral_point"] is None:
-        del data["imported_neutral_point"]
-        return (3 if any("override_note" in part for part in data["components"]) else 2), data
-    return 4, data
+    version = 3 if any("override_note" in part for part in data["components"]) else 2
+    for name, first in (("imported_neutral_point", 4), ("electric_aircraft", 5)):
+        if data[name] is None:
+            del data[name]
+        else:
+            version = first
+    return version, data
 
 
 def project_data(project: Project) -> dict:
@@ -666,8 +673,11 @@ def save_project(project: Project, path: str | Path) -> None:
     """Save atomically so a failed write preserves the previous project."""
     payload = project_data(project)
     data = json.dumps(payload, indent=2, allow_nan=False, ensure_ascii=False) + "\n"
+    raw = data.encode("utf-8")
+    if len(raw) > 2_000_000:
+        raise ValueError("Project file exceeds 2 MB. Reduce the embedded aircraft data.")
     with atomic_write(path) as handle:
-        handle.write(data.encode("utf-8"))
+        handle.write(raw)
 
 
 _V1_COMPONENT_FIELDS = (
@@ -695,6 +705,7 @@ def legacy_project_data(project: Project) -> dict | None:
     if (
         project.emergency_target_min != DEFAULT_EMERGENCY_TARGET_MIN
         or project.imported_neutral_point is not None
+        or project.electric_aircraft is not None
         or any(part.override_note != "" for part in project.components)
     ):
         return None
@@ -779,6 +790,7 @@ def project_from_data(data) -> Project:
     optional = {
         "emergency_target_min": 2,
         "imported_neutral_point": 4,
+        "electric_aircraft": 5,
     }  # field: the first schema with it
     if (
         unknown := data.keys()
@@ -808,6 +820,7 @@ def project_from_data(data) -> Project:
         Scenario(**data["scenario"]),
         emergency_target_min=data.get("emergency_target_min", DEFAULT_EMERGENCY_TARGET_MIN),
         imported_neutral_point=copy.deepcopy(data.get("imported_neutral_point")),
+        electric_aircraft=copy.deepcopy(data.get("electric_aircraft")),
     )
     validate(project)
     return project

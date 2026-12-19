@@ -1,0 +1,224 @@
+"""Synthetic fragments of the OpenVSP XML and mass properties text layouts."""
+
+import hashlib
+import json
+import unittest
+from dataclasses import replace
+from unittest.mock import patch
+
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog
+
+from aerostudio import vsp_geometry as vsp, vsp_geometry_panel as ui
+from aerostudio.aero_lab_panel import AeroLabPanel
+
+
+def section(span, root, tip):
+    return f"""<XSec><ParmContainer><XSec>
+        <Span Value="{span}"/><Root_Chord Value="{root}"/><Tip_Chord Value="{tip}"/>
+        <InLEMode Value="0"/><InTEMode Value="0"/><OutLEMode Value="0"/><OutTEMode Value="0"/>
+        </XSec></ParmContainer></XSec>"""
+
+
+def wing(identifier="W1", area=0.4, span=2, mac=0.22):
+    chord = f'<MAC Value="{mac}"/>' if mac is not None else ""
+    return f"""<Geom><ParmContainer><ID>{identifier}</ID><Name>Study</Name>
+        <WingGeom><TotalArea Value="{area}"/><TotalSpan Value="{span}"/>
+        <TotalProjectedSpan Value="1.99"/><TotalChord Value="99"/>{chord}</WingGeom>
+        </ParmContainer><GeomBase><TypeName>Wing</TypeName><TypeID>5</TypeID></GeomBase>
+        <WingGeom><XSecSurf>{section(1, 0, 0.3)}{section(1, 0.3, 0.1)}</XSecSurf></WingGeom></Geom>"""
+
+
+def document(body, version=5):
+    return f"<Vsp_Geometry><Version>{version}</Version><Vehicle>{body}</Vehicle></Vsp_Geometry>".encode()
+
+
+def report(mass=3500):
+    return f"""...Mass Properties...
+1 Num Comps
+1 Total Num Meshes
+100 Total Num Tris
+
+{mass} Total Mass
+-200 1.0e+1 0 Center of Gravity
+1 1 1 Ixx, Iyy, Izz
+0 0 0 Ixy, Ixz, Iyz
+3 Volume
+
+Name Mass cgX cgY cgZ Ixx Iyy Izz Ixy Ixz Iyz Volume
+Totals {mass} -200 10 0 1 1 1 0 0 0 3
+""".encode()
+
+
+class ImportTests(unittest.TestCase):
+    def test_select_whole_planform_not_projected_span_or_total_chord(self):
+        raw = document(wing("A", 40, 20, 2.2) + wing("B", 2, 4, 0.55), 4)
+        first, second = vsp.read_wings(raw, "test.vsp3", "ft")
+        self.assertEqual((first.wing_id, second.wing_id), ("A", "B"))
+        self.assertEqual(first.source_sha256, hashlib.sha256(raw).hexdigest())
+        self.assertAlmostEqual(first.span_m, 20 * 0.3048)
+        self.assertAlmostEqual(first.area_m2, 40 * 0.3048**2)
+        self.assertAlmostEqual(first.mac_m, 2.2 * 0.3048)
+        self.assertAlmostEqual(first.chord_m, 2 * 0.3048)
+        self.assertIn("ft", first.summary())
+
+    def test_missing_mac_uses_only_consistent_unblended_trapezoids(self):
+        data = wing(mac=None)
+        (result,) = vsp.read_wings(document(data), "a.vsp3", "m")
+        self.assertAlmostEqual(result.mac_m, (0.3**2 + 0.3 * 0.1 + 0.1**2) / (3 * 0.2))
+        self.assertIn("trapezoid", result.summary())
+        for bad in (
+            data.replace('Span Value="1"', 'Span Value=".9"'),
+            data.replace('InLEMode Value="0"', 'InLEMode Value="5"'),
+            data.replace('Root_Chord Value="0.3"', 'Root_Chord Value="-1"'),
+            data.replace(section(1, 0, 0.3), ""),
+            data.replace('OutLEMode Value="0"', 'OutLEMode Value="5"', 1),
+        ):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                vsp.read_wings(document(bad), "bad.vsp3", "m")
+
+    def test_invalid_missing_duplicate_or_unsupported_geometry_is_refused(self):
+        invalid = [
+            b"<",
+            document(""),
+            document(wing(), 6),
+            document(wing() + wing()),
+            document(wing(area="nan")),
+            document(wing(span=-1)),
+            document(wing(mac=0)),
+            document(wing().replace("<TotalArea ", '<TotalArea Value="2"/><TotalArea ')),
+            document(wing().replace("<Name>Study</Name>", "")),
+            document(wing().replace("Wing</TypeName>", "Pod</TypeName>")),
+        ]
+        for raw in invalid:
+            with self.subTest(raw), self.assertRaises(ValueError):
+                vsp.read_wings(raw, "bad.vsp3", "m")
+        for unit in ("", "auto", "lbs", None):
+            with self.assertRaises(ValueError):
+                vsp.read_wings(document(wing()), "a.vsp3", unit)
+
+    def test_no_dtd_entities_external_resources_or_unbounded_trees(self):
+        dtd = b'<!DOCTYPE Vsp_Geometry [<!ENTITY size "2">]>'
+        external = b'<!DOCTYPE Vsp_Geometry SYSTEM "file:///unused">'
+        for raw in (
+            dtd + document(wing()),
+            external + document(wing()),
+            (dtd + document(wing())).decode().encode("utf-16"),
+            document("<nested>" * 128 + "</nested>" * 128 + wing()),
+        ):
+            with self.assertRaises(ValueError):
+                vsp.read_wings(raw, "bad.vsp3", "m")
+        with patch.object(vsp, "MAX_XML_BYTES", 10), self.assertRaises(ValueError):
+            vsp.read_wings(document(wing()), "large.vsp3", "m")
+        with patch.object(vsp, "MAX_ELEMENTS", 8), self.assertRaises(ValueError):
+            vsp.read_wings(document(wing()), "many.vsp3", "m")
+
+    def test_mass_has_its_own_hash_and_retains_the_original_coordinate_frame(self):
+        mass = vsp.read_mass_properties(report(), "sample_MassProps.txt", "mm", "g")
+        self.assertEqual(mass.mass_kg, 3.5)
+        self.assertEqual((mass.cg_x_m, mass.cg_y_m, mass.cg_z_m), (-0.2, 0.01, 0))
+        self.assertEqual(mass.source_sha256, hashlib.sha256(report()).hexdigest())
+        for bad in (
+            report(0),
+            report(-1),
+            report("inf"),
+            report() + report(),
+            b"WARNING: open mesh\n" + report(),
+            report().replace(b"Totals 3500", b"Totals 35"),
+            report().replace(b"1.0e+1", b"NaN"),
+            report().split(b"Totals")[0],
+        ):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                vsp.read_mass_properties(bad, "m.txt", "mm", "g")
+        with self.assertRaises(ValueError):
+            vsp.read_mass_properties(report(), "m.txt", "mm", "")
+
+    def test_round_trip_checks_the_saved_reference_without_source_files(self):
+        data = document(wing(area=400000, span=2000, mac=220))
+        (ref,) = vsp.read_wings(data, "test.vsp3", "mm")
+        mass = vsp.read_mass_properties(report(), "m.txt", "mm", "g")
+        ref = replace(ref, mass=mass, apply_mass=True)
+        payload = json.loads(json.dumps(vsp.encode(ref), allow_nan=False))
+        self.assertEqual(vsp.decode(payload), ref)
+        self.assertIsNone(vsp.decode(vsp.encode(None)))
+        for bad in (
+            dict(payload, span_m=False),
+            dict(payload, area_m2="4"),
+            dict(payload, span_m="2"),
+            dict(payload, source_sha256="bad"),
+            dict(payload, mass=None),
+            dict(payload, apply_mass=1),
+            dict(payload, foo=0),
+            dict(payload, length_unit="ft"),
+            dict(payload, mass=dict(payload["mass"], mass_kg=-1)),
+        ):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                vsp.decode(bad)
+
+
+class PanelTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.panel = AeroLabPanel()
+        self.addCleanup(self.panel.deleteLater)
+        self.addCleanup(self.panel.close)
+        self.panel.show()
+        self.app.processEvents()
+
+    def test_preview_requires_units_selection_and_confirmation_before_mapping(self):
+        start = self.panel.case()
+        raw = document(wing("A") + wing("B", 0.66, 3, 0.27))
+        dialog = ui.ImportDialog(self.panel, raw, "input.vsp3")
+        self.assertFalse(dialog.apply.isEnabled())
+        dialog.length.setCurrentText("m")
+        self.assertFalse(dialog.apply.isEnabled())
+        dialog.wings.setCurrentIndex(2)
+        self.assertTrue(dialog.apply.isEnabled())
+        self.assertIn("0.220", dialog.preview.text())
+        self.assertEqual(start, self.panel.case())
+        dialog.reject()
+        self.assertEqual(start, self.panel.case())
+
+    def test_mass_can_be_applied_or_retained_only_as_a_reference(self):
+        start = self.panel.case()
+        raw = document(wing(area=600000, span=3000, mac=250))
+        dialog = ui.ImportDialog(self.panel, raw, "input.vsp3")
+        dialog.length.setCurrentText("mm")
+        dialog.set_mass(report(5000), "report.txt")
+        self.assertFalse(dialog.apply.isEnabled())
+        dialog.mass_unit.setCurrentText("g")
+        self.assertFalse(dialog.reference.apply_mass)
+        dialog.use_mass.setChecked(True)
+        self.assertIn("5.00", dialog.preview.text())
+        self.assertEqual(start, self.panel.case())
+        ui.apply_reference(self.panel, dialog.reference)
+        case = self.panel.case()
+        self.assertEqual((case.chord_m, case.area_m2, case.mass_kg), (0.2, 0.6, 5))
+        self.assertEqual(case.speed_m_s, start.speed_m_s)
+        self.assertIn("CG", self.panel.vsp_note.text())
+        self.panel.vsp_clear.click()
+        self.assertIsNone(self.panel.vsp_geometry)
+        self.assertEqual(self.panel.case(), case)
+
+    def test_menu_path_discards_cancel_and_refuses_clipping(self):
+        start = self.panel.case()
+        with patch.object(QFileDialog, "getOpenFileName", return_value=("", "")):
+            ui.import_geometry(self.panel)
+        dialog = ui.ImportDialog(self.panel, document(wing(area=200, span=40, mac=5)), "large.vsp3")
+        dialog.length.setCurrentText("m")
+        self.assertFalse(dialog.apply.isEnabled())
+        self.assertEqual(self.panel.case(), start)
+        with (
+            patch.object(QFileDialog, "getOpenFileName", return_value=("test.vsp3", "")),
+            patch.object(ui, "_read", return_value=document(wing(area=0.6, span=2, mac=0.35))),
+            patch.object(
+                ui.ImportDialog,
+                "exec",
+                lambda d: (d.length.setCurrentText("m"), QDialog.Accepted)[1],
+            ),
+        ):
+            ui.import_geometry(self.panel)
+        self.assertEqual(self.panel.case().area_m2, 0.6)
+        self.assertEqual(self.panel.case().mass_kg, start.mass_kg)

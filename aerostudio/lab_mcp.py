@@ -1,4 +1,4 @@
-"""Local MCP stdio adapter for the read-only Systems lab API."""
+"""Local read-only MCP tools for Systems and Aerodynamics. All inputs are inline."""
 
 import sys
 
@@ -42,13 +42,14 @@ def _call_tool(identifier, params):
         return _error(identifier, -32602, "Tasks are unsupported.")
     try:
         payload = lab_api.invoke(name, params.get("arguments", {}))
+        text = lab_api.json_text(payload)
     except ValueError as exc:
         return _reply(identifier, {"isError": True, "content": _text_content(str(exc)[:1000])})
     return _reply(
         identifier,
         {
             "isError": False,
-            "content": _text_content(lab_api.json_text(payload)),
+            "content": _text_content(text),
             "structuredContent": payload,
         },
     )

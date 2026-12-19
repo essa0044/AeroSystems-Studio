@@ -172,7 +172,8 @@ class LabMcpTests(unittest.TestCase):
         self.assertEqual(set(replies), set(range(1, 9)))
         self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-11-25")
         self.assertEqual(
-            {tool["name"] for tool in replies[2]["result"]["tools"]}, {"run", "compare", "evidence"}
+            {tool["name"] for tool in replies[2]["result"]["tools"]},
+            {"run", "compare", "evidence", "endurance", "flight_power", "design_sweep"},
         )
         self.assertEqual(
             replies[3]["result"]["structuredContent"], lab_api.invoke("run", {"project": data})

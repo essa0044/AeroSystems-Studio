@@ -173,7 +173,7 @@ def summary(record: Validation, *, include_test_scores=True) -> str:
     return "\n".join(lines)
 
 
-def _result(check):
+def check_result(check):
     if check is None:
         return None
     return {
@@ -221,7 +221,7 @@ def results(record: Validation) -> dict:
     """JSON-ready scores alongside the experiment's frozen inputs and replayable source files."""
     return {
         "check_version": flight_power.CHECK_VERSION,
-        "first": _result(record.first),
-        "baseline": _result(record.baseline),
-        "predicted": _result(record.predicted),
+        "first": check_result(record.first),
+        "baseline": check_result(record.baseline),
+        "predicted": check_result(record.predicted),
     }

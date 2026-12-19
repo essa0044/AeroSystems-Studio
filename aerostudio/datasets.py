@@ -13,7 +13,7 @@ import importlib
 import json
 import re
 import sys
-from math import isfinite, log10
+from math import isfinite, log10, sqrt
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -27,6 +27,7 @@ INDEXES = ("aerostudio/data/registry.json", "aerostudio/data/tutor-manifest.json
 FORMAT = "aerostudio.dataset-registry.v1"
 NOTICES = "docs/third-party-notices.md"
 DATA_FOLDERS = ("aerostudio/data", "tests/data")  # every file under these must be registered
+APC_VALIDATION = "validation-source-intake/uiuc-apc-12in/apce_12x8_0625od_4991.txt"
 EVIDENCE = ("measured", "manufacturer", "catalogue", "simulated")
 ROLES = ("data", "terms")
 ENTRY_FIELDS = (
@@ -58,6 +59,8 @@ STATISTICS = {
     "tip_error_percent": "100 × (predicted tip deflection ÷ measured tip deflection − 1)",
     "propeller_ct_error": "interpolated C_T minus withheld C_T",
     "propeller_cp_error": "interpolated C_P minus withheld C_P",
+    "propeller_ct_rmse": "RMS of predicted minus measured C_T across supported rows",
+    "propeller_cp_rmse": "RMS of predicted minus measured C_P across supported rows",
     "bench_switch_time_error_s": "mean reference shutoff midpoint minus withheld shutoff midpoint",
     "bench_voltage_rmse_mv": "time-weighted RMS voltage error over shared loaded time",
     "flight_power_bias_percent": "100 × mean predicted minus measured battery power ÷ mean measured battery power",
@@ -175,6 +178,35 @@ def _propeller_coefficients(holdout, inputs):
     return {"propeller_ct_error": ct, "propeller_cp_error": cp}
 
 
+def _propeller_sweep(reference, inputs):
+    """Test interpolation in rpm on an entire run withheld from the two-sweep APC model."""
+    from . import endurance
+
+    path = resources.path(APC_VALIDATION)
+    held = endurance.read_uiuc_propeller(path.read_bytes(), path.name)
+    model = reference()
+    rpm = inputs["rpm"]
+    if rpm != 4991 or not model.speed_range_rpm[0] < rpm < model.speed_range_rpm[1]:
+        raise RegistryError("The 4991 rpm run must lie strictly between the two APC model speeds.")
+    if held.sha256 in (model.low.sha256, model.high.sha256):
+        raise RegistryError("The withheld APC run is part of the model.")
+    low, high = model.advance_ratio_range
+    residuals = []
+    for j in held.knots():
+        if low <= j <= high:
+            speed_m_s = j * rpm * model.diameter_m / 60
+            _, coefficients = model.bracket(speed_m_s, model.diameter_m)
+            ct, cp = coefficients(j)
+            measured_ct, measured_cp = held.coefficients(j)
+            residuals.append((ct - measured_ct, cp - measured_cp))
+    if not residuals or len(residuals) != inputs["supported_rows"]:
+        raise RegistryError("The number of supported rows in the withheld APC run has changed.")
+    return {
+        key: sqrt(sum(row[i] ** 2 for row in residuals) / len(residuals))
+        for i, key in enumerate(("propeller_ct_rmse", "propeller_cp_rmse"))
+    }
+
+
 def _controlled_bench(report, inputs):
     held = report()["holdout"]
     return {
@@ -212,6 +244,11 @@ METHODS = {
         ("rpm", "row"),
         ("propeller_ct_error", "propeller_cp_error"),
         _propeller_coefficients,
+    ),
+    "aerostudio.endurance.apc_reference_propeller": Method(
+        ("rpm", "supported_rows"),
+        ("propeller_ct_rmse", "propeller_cp_rmse"),
+        _propeller_sweep,
     ),
     "aerostudio.cantilever_check.held_out_check": Method(
         (), ("tip_error_percent",), _cantilever_tip
@@ -429,11 +466,11 @@ def verify(entries=None, root: Path | None = None) -> list[Mismatch]:
                 path = resources.path(file["path"]) if root is None else Path(root) / file["path"]
                 raw = path.read_bytes()
             except OSError as error:
-                # Only test fixtures are optional. NotInstalled can also describe a broken runtime package.
+                # Only the test fixtures and this source-only run are intentionally left out.
                 omitted = (
                     root is None
                     and isinstance(error, resources.NotInstalled)
-                    and file["path"].startswith("tests/data/")
+                    and (file["path"].startswith("tests/data/") or file["path"] == APC_VALIDATION)
                 )
                 mismatches.append(
                     Mismatch(
@@ -596,7 +633,10 @@ def main(argv=None) -> int:
         if item["withheld"] is None:
             print(f"    No withheld condition: {item['withheld_reason']}")
             continue
-        if any(m.found != "not installed" for m in own):
+        if status == "not installed":
+            print("    Withheld errors require a source checkout.")
+            continue
+        if own:
             print("    Withheld errors not recomputed: registered input is missing or mismatched.")
             continue
         try:

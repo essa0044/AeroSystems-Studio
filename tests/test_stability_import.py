@@ -496,7 +496,7 @@ class ProjectFileTests(unittest.TestCase):
         project.imported_neutral_point = si.record(read(VSP), "ft", 0.0, "7.2.2")
         data = model.project_data(project)
         self.assertEqual(
-            (data["schema_version"], model.SCHEMA_VERSION, model.SOLVER_VERSION), (4, 4, 2)
+            (data["schema_version"], model.SCHEMA_VERSION, model.SOLVER_VERSION), (4, 5, 2)
         )
         self.assertEqual(list(data)[-1], "imported_neutral_point")
         raw, again = self.saved(project)

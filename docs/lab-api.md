@@ -1,8 +1,9 @@
-# Headless Systems lab
+# Headless Systems lab and Aerodynamics
 
 Run the same electrical and thermal model as the **Systems lab** workspace through
-the CLI or a local MCP client. Both interfaces use Studio's versioned project
-format and catalogue. [Model evidence and assumptions](model-evidence.md#systems-lab-and-trade-studies)
+the CLI or a local MCP client. The same interface can replay an [Aerodynamics
+experiment](flight-power.md#save-and-reopen-an-experiment) without opening the
+desktop app. [Systems model evidence and assumptions](model-evidence.md#systems-lab-and-trade-studies)
 
 ## Requests
 
@@ -11,11 +12,15 @@ format and catalogue. [Model evidence and assumptions](model-evidence.md#systems
 | `run` | `project`, an inline Studio project object | `include_samples` |
 | `compare` | `baseline` and `candidate`, two inline Studio project objects | `include_samples` |
 | `evidence` | `project`, an inline Studio project object | |
+| `endurance` | `experiment`, a complete saved Aerodynamics experiment | |
+| `flight_power` | `experiment`, a complete saved Aerodynamics experiment | |
+| `design_sweep` | `experiment`, a complete saved Aerodynamics experiment | |
 
 `include_samples` defaults to false. Set it to true for the solver's time series.
 Projects use the same schema versions, installation limits and scenario ranges as
 the desktop app. The request limit is 1 MiB of UTF-8 JSON, including the JSON-RPC
-envelope for MCP. Duplicate object keys and non-finite numbers are refused.
+envelope for MCP. An explicit local `.aero` file on the CLI can use the desktop's
+64 MiB limit. Duplicate object keys and non-finite numbers are refused.
 
 ## Command line
 
@@ -34,25 +39,85 @@ python -m aerostudio.lab_api compare comparison-request.json
 python -m aerostudio.lab_api evidence evidence-request.json
 ```
 
-Successful requests write one JSON object to stdout and exit 0. An unreadable
-request file, invalid request or refused project writes an object with an
-`error` message and exits 2.
+For Aerodynamics, save an experiment from the workspace. Each command reads
+the file you name and prints one JSON object. The file stays unchanged.
+
+```text
+python -m aerostudio.lab_api endurance experiment.aero
+python -m aerostudio.lab_api flight_power experiment.aero
+python -m aerostudio.lab_api design_sweep experiment.aero
+```
+
+Standard input also accepts the experiment JSON itself or the same
+`experiment` argument object as MCP.
+
+Successful requests exit 0. An unreadable request file, invalid request,
+refused project, bad checksum or failure to reproduce a saved result writes
+an object with an `error` message and exits 2. A model refusal at a particular
+airspeed is a valid result. Check `status` and `refusal` before using its numbers.
 
 ## MCP client
 
 Configure the client to launch the project environment's Python interpreter
 with arguments `["-m", "aerostudio.lab_mcp"]` over stdio. Install Studio into
 that interpreter or use the repository root as the process working directory.
-The server uses the MCP 2025-11-25 handshake and advertises the three operations
+The server uses the MCP 2025-11-25 handshake and advertises the six operations
 as read-only tools. Pass the same argument objects as for the CLI. A successful
 tool call returns the result in `structuredContent` and as serialized JSON in
 `content`. A refused project returns a tool error with a message. The client
-supplies all project data inline. The server exposes no path arguments,
+supplies all project or experiment data inline. The server exposes no path arguments,
 command execution or network transport.
 [Lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
 · [Stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio)
 
-## Results
+For Aerodynamics, send the complete `.aero` JSON object under `experiment`,
+including its version and checksum. Clients that reformat numbers can send
+the original UTF-8 file contents as a JSON string under the same key. This
+preserves distinctions such as `1.0` and `1` that affect the checksum. For
+example, a Python client can construct the arguments as follows.
+
+```python
+from pathlib import Path
+
+arguments = {"experiment": Path("experiment.aero").read_text(encoding="utf-8-sig")}
+```
+
+The client reads its own file. The server treats source names in the experiment
+as labels. A saved log can include measured signals and source names. Review
+these before sending the experiment to a client. Use the CLI for files too
+large for a single MCP message.
+
+## Aerodynamics results
+
+Each operation checks the experiment checksum and accepts version 1 or 2.
+Version 1 has all optional limits off. `experiment_sha256` identifies the
+saved contents. `verified` lists the saved results this operation reproduced.
+Each operation checks its part of the experiment, leaving the other workspaces,
+display settings and unrelated results unchecked. A checksum alone cannot
+prove the source of a measurement or when a prediction was made.
+
+- `endurance` returns the [chain](endurance.md) at the saved airspeed, including
+  its `summary` and `steps` with units, basis and source. Each point in `sweep`
+  carries its own result or refusal. The best endurance and range speeds
+  come from the chain's ordinary speed sweep. Drive checks are reported
+  separately. Use `design_sweep` to enforce the optional limits.
+- `flight_power` returns the [flight comparison](flight-power.md) with its
+  per-speed errors, fit and withheld predictions. A bundled flight uses its
+  published aircraft. A missing log gives `status` of `no_log`. The separate
+  `validation` result, when present, replays the frozen prediction, the flight A
+  fit and any flight B test. Flight B is scored without refitting. A missing
+  measurement or unsupported prediction is `null`.
+- `design_sweep` returns the [grid](design-sweeps.md) in row order. The
+  `inputs` list names the two quantities and units for each row's `values`
+  and for `best_values`. Each design gives its evaluated performance, limit
+  violations, warnings or model refusal. For an infeasible design the displayed
+  flight shows the best speed before applying limits, or the chosen fixed
+  speed. Its violations apply to that speed. If no design qualifies, `status`
+  is `no_feasible_design` and `best_values` is `null`. A saved draft with valid
+  values runs once and returns `fresh_run` set to true and an empty `verified`
+  list. An unfinished draft returns `status` of `draft` and the reason.
+
+## Systems results
 
 - `api_version` identifies the result format and `solver_version` identifies the
   model. `units` maps each summary, sample and scenario field with a physical

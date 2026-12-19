@@ -6,6 +6,10 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Added
 
+- **[Shared electric aircraft](docs/shared-aircraft.md) (7.5).** Capture the active design or sweep winner, add project equipment once, and follow its mass and demand in Survey flight. Project schema 5 stores the link. Survey schema 4 freezes a portable design and auxiliary load. Older files remain readable.
+- **[Engineering reports](docs/engineering-report.md) (7.6).** Export offline HTML with sources, assumptions, refusals, calibration and second-flight scores. Attaching the complete experiment requires an explicit choice.
+- **Independent checks (7.7).** The [registry](docs/datasets.md) scores the 4,991 rpm APC 12×8 run at six supported advance ratios. A [timed Windows trial sheet](docs/first-use-trial.md) is available for recording first use.
+- **Aerodynamics tools.** [OpenVSP wing references and optional mass properties](docs/openvsp-geometry.md), [withheld-row checks](docs/drive-validation.md) for a propeller table or thrust stand, and [CLI and local MCP replay](docs/lab-api.md) of endurance, flight power and design sweeps.
 - **[Constrained design optimisation](docs/design-sweeps.md#optimise-under-limits) (7.4).** Optimise endurance, range, mass or pack power with motor and controller limits. Earlier experiments open with limits off.
 - **Aerodynamics experiments and independent flight tests (7.1 and 7.2).** Save and reopen a versioned `.aero` file with active aircraft inputs, fits, a design sweep and selected flight signals. Freeze the original model and settings, calibrate on flight A and score both versions on flight B. The [worked example](docs/flight-power.md#test-a-prediction-on-a-second-flight) uses two AtlantikSolar flights. Opening checks the file and reruns the results before replacing the workspace. In Aerodynamics, Ctrl+S saves the experiment. **Project → Save project** still saves the aircraft.
 

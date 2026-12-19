@@ -6,11 +6,12 @@ The independent flight test has a separate fingerprint that is unchanged when ev
 
 import hashlib
 import json
+from dataclasses import asdict
 from math import inf, isclose
 from pathlib import Path
 
 from . import __version__, aero_codec, endurance, flight_power, flight_validation, measured_flights
-from . import drive_limits
+from . import design_sweep, drive_limits
 from .atomic_file import atomic_write
 
 V1 = "aerostudio.aerodynamics.v1"
@@ -50,10 +51,15 @@ def _size(n):
         raise ValueError("This experiment exceeds the 64 MiB limit.")
 
 
-def save(path, data):
+def dumps(data):
     body = {"format": FORMAT, "studio": __version__, "data": data}
     raw = _bytes({**body, "sha256": fingerprint(body)}) + b"\n"
     _size(len(raw))
+    return raw
+
+
+def save(path, data):
+    raw = dumps(data)
     with atomic_write(path) as output:
         output.write(raw)
 
@@ -72,15 +78,40 @@ def read_for_replay(path):
         body = json.loads(
             raw.decode("utf-8-sig"), object_pairs_hook=_unique, parse_constant=_invalid_number
         )
-        fields(body, "format studio data sha256")
-        if body["format"] not in (V1, FORMAT) or not isinstance(body["studio"], str):
-            raise ValueError("This file is not a supported Aerodynamics experiment version.")
-        checksum = body.pop("sha256")
-        if fingerprint(body) != checksum:
-            raise ValueError("The experiment checksum does not match. The file may have changed.")
-        return fields(body["data"], "controls flight validation results"), body["format"]
+        return check_envelope(body)
     except (RecursionError, OverflowError, UnicodeError, json.JSONDecodeError) as error:
         raise ValueError("The file is not valid UTF-8 experiment JSON.") from error
+
+
+def check_envelope(body):
+    fields(body, "format studio data sha256")
+    if body["format"] not in (V1, FORMAT) or not isinstance(body["studio"], str):
+        raise ValueError("This file is not a supported Aerodynamics experiment version.")
+    body = body.copy()
+    checksum = body.pop("sha256")
+    if fingerprint(body) != checksum:
+        raise ValueError("The experiment checksum does not match. The file may have changed.")
+    return fields(body["data"], "controls flight validation results"), body["format"]
+
+
+def upgrade_controls(data):
+    """The first schema had four views, the airspeed objective and no optional limits."""
+    fields(
+        data,
+        "case wing overlay channel inspector chain_speed_m_s wing_parasite_m2 "
+        "unlocked_diameter_m assumed_motor design_sweep",
+    )
+    old = fields(
+        data["design_sweep"],
+        "inputs values airspeed cell_mass_kg wing_mass_kg_per_m2 view recalculate",
+    )
+    if type(old["view"]) is not int or not 0 <= old["view"] < 4:
+        raise ValueError("Invalid view in the earlier design sweep.")
+    return {
+        **data,
+        "drive_limits": asdict(drive_limits.DriveLimits()),
+        "design_sweep": {**old, "objective": "auto", "limits": asdict(design_sweep.Limits())},
+    }
 
 
 def _matches(a, b):

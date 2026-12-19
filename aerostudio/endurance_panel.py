@@ -36,6 +36,7 @@ from . import (
     cell_profile,
     charts,
     drive_limits,
+    drive_validation,
     endurance,
     measured_import,
 )
@@ -1071,7 +1072,8 @@ class EnduranceCard(QWidget):
                 if propeller.basis == "assumed"
                 else ". Interpolated in advance ratio and rpm at the measured 0.3048 m diameter."
                 if isinstance(propeller, endurance.ApcPropeller)
-                else ". Studio labels any loaded table measured, so load measured data."
+                else ". Studio labels any loaded table measured, so load measured data.\n"
+                + drive_validation.propeller(propeller).summary()
             )
         )
         self.update_chain()
@@ -1251,11 +1253,12 @@ class EnduranceCard(QWidget):
         if dialog.exec() != QDialog.Accepted:
             return
         try:
-            fit = endurance.fit_thrust_stand(dataset, *dialog.values())
+            conditions = dialog.values()
+            fit = endurance.fit_thrust_stand(dataset, *conditions)
         except ValueError as exc:
             self.status.setText(f"{exc} The motor is unchanged.")
             return
-        self.apply_fit(fit)
+        self.apply_fit(fit, drive_validation.thrust_stand(dataset, *conditions).summary())
 
     def cell_index(self, profile):
         """The Cell profile entry that gives the same results as a profile, or None."""
@@ -1344,7 +1347,7 @@ class EnduranceCard(QWidget):
             None,
         )
 
-    def apply_fit(self, fit):
+    def apply_fit(self, fit, withheld="Refit the source CSV to check withheld rows."):
         """The fit's motor in place of the assumed one, and its static point as a propeller choice. A selected UIUC
         table stays selected, so the fit then changes only the motor. The controller efficiency shows 1 and is
         disabled: the fitted Rm and I0 hold the controller's losses (endurance.controller_efficiency)."""
@@ -1383,6 +1386,8 @@ class EnduranceCard(QWidget):
                 if table
                 else " The propeller is the generic shape scaled to this static point."
             )
+            + "\n"
+            + withheld
         )
         self.fit_note.setVisible(True)
         self.clear_fit.setEnabled(True)

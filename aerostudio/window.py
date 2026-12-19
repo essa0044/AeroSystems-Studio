@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from . import __version__, model, resources, tutor_setup
 from .architecture import ArchitecturePanel
+from .atomic_file import atomic_write
 from .aero_lab_panel import AeroLabPanel
 from .editor import Editor
 from .experiments import Experiments
@@ -122,6 +123,7 @@ class Studio(QMainWindow):
             ("Open project…", self.open_dialog, QKeySequence.Open),
             (MENU_LABEL, lambda: open_vendor_import(self), None),
             ("Rename project…", self.rename_project, None),
+            ("Shared electric aircraft…", self.shared_aircraft, None),
             ("Save project", self.save, QKeySequence.Save),
             ("Save project as…", lambda: self.save(choose=True), QKeySequence.SaveAs),
         ]:
@@ -138,6 +140,8 @@ class Studio(QMainWindow):
         self.experiment_action.triggered.connect(lambda: self.aero.experiment.save())
         self.addAction(self.experiment_action)
         menu.addAction(self.experiment_action)
+        self.report_action = menu.addAction("Export engineering report…", self.export_report)
+        self.geometry_action = menu.addAction("Import OpenVSP geometry…", self.import_geometry)
         top.addWidget(menu_button)
         self.save_button = button("Save", self.save, "primary")
         self.save_button.setToolTip(
@@ -175,6 +179,7 @@ class Studio(QMainWindow):
         self.home.tutor_requested.connect(self.set_up_tutor)
         self.flight.aircraft_changed.connect(self.refresh_title)
         self.project_changed.connect(self.update_payload)
+        self.project_changed.connect(self.survey.mission.bind_shared)
         self.project_changed.connect(self.experiments.redraw)
         self.project_changed.connect(self.studies.refresh_status)
         self.project_changed.connect(self.uncertainty.refresh_status)
@@ -192,6 +197,7 @@ class Studio(QMainWindow):
 
     def bind(self, project, path=None):
         self.project, self.path, self.dirty = project, path, False
+        self.survey.mission.bind_shared(project)
         self.editor.bind(project)
         self.architecture.bind(project)
         self.experiments.bind(project)
@@ -233,9 +239,53 @@ class Studio(QMainWindow):
             QKeySequence() if panel is self.aero else QKeySequence.Save
         )
         self.experiment_action.setVisible(panel is self.aero)
+        self.report_action.setVisible(panel is self.aero)
+        self.geometry_action.setVisible(panel is self.aero)
         self.refresh_title()
         if workspace.rebind_on_show:
             panel.bind(self.project)
+
+    def shared_aircraft(self):
+        from .electric_aircraft_panel import SharedAircraftDialog
+
+        self.editor.commit_pending()
+        self.loads.commit_pending()
+        self.aero.experiment._commit_inputs()
+        SharedAircraftDialog(self).exec()
+
+    def import_geometry(self):
+        from .vsp_geometry_panel import import_geometry
+
+        import_geometry(self.aero)
+
+    def export_report(self):
+        from .aero_report import render
+
+        target, _ = QFileDialog.getSaveFileName(
+            self, "Export engineering report", "engineering-report.html", "HTML report (*.html)"
+        )
+        if not target:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Include experiment data?",
+            "The report shows results and source names. Attach the complete .aero file for replay? It can contain private flight signals, including a previous personal log. Choose No to export the report alone.",
+            QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
+            QMessageBox.No,
+        )
+        if answer not in (QMessageBox.Yes, QMessageBox.No):
+            return
+        try:
+            self.aero.experiment._commit_inputs()
+            content = render(self.aero, include_experiment=answer == QMessageBox.Yes)
+            with atomic_write(target) as output:
+                output.write(content.encode("utf-8"))
+        except (ValueError, OSError, ArithmeticError) as error:
+            self.aero.experiment.message.setText(f"Could not export engineering report. {error}")
+            return
+        self.aero.experiment.message.setText(
+            f"Exported {Path(target).name}. Save the experiment separately to keep edits."
+        )
 
     def replace_experiment(self, panel):
         """Install a verified experiment at the same stack index, leaving the aircraft project alone."""

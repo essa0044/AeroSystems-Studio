@@ -22,6 +22,8 @@ The chart shows endurance above range on one airspeed axis. Circles mark the bes
 
 To compare many designs at once, vary two of these inputs in the **Endurance design sweep** card at the foot of the workspace ([design sweeps](design-sweeps.md)).
 
+[Check an imported propeller or thrust-stand fit](drive-validation.md) with one reading withheld at a time. To use the active design or a sweep winner alongside installed equipment, see [Shared electric aircraft](shared-aircraft.md).
+
 ## Motor and controller limits
 
 Enter continuous temperature and current limits per device. The limits start **Off**. The card warns at the displayed airspeed and leaves the original power and endurance visible. The [design optimiser](design-sweeps.md#optimise-under-limits) excludes points that fail a limit. The endurance CSV records the inputs, computed losses, temperatures, peak DC currents and warnings across the sweep.

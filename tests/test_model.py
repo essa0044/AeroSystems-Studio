@@ -39,6 +39,7 @@ def schema_2_data(project):
     imported neutral point, which schema 4 added (roadmap 4.3)."""
     data = {"schema_version": 2, **asdict(project)}
     del data["imported_neutral_point"]
+    del data["electric_aircraft"]
     for part in data["components"]:
         del part["override_note"]
     return data
@@ -648,7 +649,7 @@ class OverrideNoteTests(unittest.TestCase):
         project = self.fixed_project()
         project.components[1].override_note = self.NOTE
         data = project_data(project)
-        self.assertEqual((data["schema_version"], SCHEMA_VERSION), (3, 4))
+        self.assertEqual((data["schema_version"], SCHEMA_VERSION), (3, 5))
         self.assertEqual(
             [part.get("override_note") for part in data["components"]],
             [None, self.NOTE, None, None, None, None],

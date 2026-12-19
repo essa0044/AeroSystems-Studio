@@ -2,6 +2,10 @@
 
 The lab links a standard atmosphere, a flight condition, measured airfoil coefficients and a finite-wing estimate. Its default case represents a small rectangular model-aircraft wing. At sea level, 15 m/s, 0.20 m chord, 0.40 m² planform area, 3.50 kg supported mass, span efficiency 0.85 and effective angle 4°, it estimates 42.17 N lift, 1.97 N wing drag and +7.84 N lift above weight.
 
+## Import a wing from OpenVSP
+
+Choose **Project → Import OpenVSP geometry…** in Aerodynamics. Review the [wing reference and optional mass report](openvsp-geometry.md) before applying them. The equivalent rectangular wing uses area divided by span for chord. The original MAC and CG remain references.
+
 ## Aerodynamics experiments
 
 Use **Save experiment…** to keep the wing, propulsion inputs, design sweep and flight comparison in one `.aero` file. **Flight test** takes you to the controls for freezing a prediction and testing it on a second flight. [Save and reopen an experiment](flight-power.md#save-and-reopen-an-experiment) · [Test a prediction on a second flight](flight-power.md#test-a-prediction-on-a-second-flight)

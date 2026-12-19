@@ -91,7 +91,7 @@ Two small samples in [`examples/design-tools/`](../examples/design-tools/) follo
 
 The import is saved as one optional field, `imported_neutral_point`, after `emergency_target_min`. It holds every field above, with the chosen `length_unit` and `tool_version`, the parsing warnings, and `origin_station_m`. When the file holds several results, it also holds `result_number`, the chosen result's place in the file, counted from 1. An import from a file with one result has no such key, so it saves byte for byte as before the choice existed. Studio checks the field when it opens the file and refuses an unknown tool or unit, a number that is not finite, a malformed SHA-256, a `result_number` that is not a whole number of at least 1, or a station outside the airframe.
 
-A project with the field saves as schema 4. One without it saves exactly as before, with schema 2 or 3, the same bytes and the same fingerprints, so every example still hashes identically. Studio still reads schemas 1 to 3. An older Studio refuses a schema 4 file as newer than it reads. The import does not enter `simulate()`, so `SOLVER_VERSION` and study fingerprints are unchanged.
+A project with this field needs at least schema 4. A [shared electric aircraft](shared-aircraft.md) uses schema 5. Without either feature, the same schema 2 or 3 bytes and fingerprints are retained. Studio still reads schemas 1 to 3. An older Studio refuses a schema 4 file as newer than it reads. The import does not enter `simulate()`, so `SOLVER_VERSION` and study fingerprints are unchanged.
 
 ## Not yet supported
 

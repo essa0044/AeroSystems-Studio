@@ -825,6 +825,34 @@
    "path": "",
    "line": 0,
    "summary": "Search designs and airspeeds subject to mass, range, temperature and current limits"
+  },
+  {
+   "id": "item:7.3",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Compute energy and reserve for an electric survey mission"
+  },
+  {
+   "id": "item:7.5",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Connect an electric design and live project equipment to a survey mission"
+  },
+  {
+   "id": "item:7.6",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Export an offline engineering report with optional replay data"
+  },
+  {
+   "id": "item:7.7",
+   "type": "roadmap",
+   "path": "",
+   "line": 0,
+   "summary": "Collect independent evidence and observe a first-use trial (open)"
   }
  ],
  "edges": [
@@ -1802,6 +1830,51 @@
    "from": "mod:aerostudio.design_sweep_panel",
    "to": "item:7.4",
    "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.mission_energy",
+   "to": "item:7.3",
+   "rel": "implements"
+  },
+  {
+   "from": "doc:docs/survey-missions.md",
+   "to": "item:7.3",
+   "rel": "documents"
+  },
+  {
+   "from": "mod:aerostudio.electric_aircraft",
+   "to": "item:7.5",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.electric_aircraft_panel",
+   "to": "item:7.5",
+   "rel": "implements"
+  },
+  {
+   "from": "mod:aerostudio.survey_panel",
+   "to": "item:7.5",
+   "rel": "implements"
+  },
+  {
+   "from": "doc:docs/shared-aircraft.md",
+   "to": "item:7.5",
+   "rel": "documents"
+  },
+  {
+   "from": "mod:aerostudio.aero_report",
+   "to": "item:7.6",
+   "rel": "implements"
+  },
+  {
+   "from": "doc:docs/engineering-report.md",
+   "to": "item:7.6",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/first-use-trial.md",
+   "to": "item:7.7",
+   "rel": "documents"
   }
  ]
 }

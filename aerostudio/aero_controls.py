@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QDoubleSpinBox, QSpinBox
 
 from . import aero_lab, design_sweep, drive_limits, endurance, polar_import
 from .aero_codec import decode, encode
-from .aero_experiment import fields, verify
+from .aero_experiment import fields, verify, upgrade_controls
 from .design_sweep_panel import speed_choices
 from .endurance_panel import FIT_FIELDS, _flight_independent
 
@@ -21,7 +21,7 @@ def capture(panel):
     card, sweep = panel.endurance, panel.design_sweep
     case = card.case()
     overlay = panel.plot.imported if case.section_polar is None else None
-    return {
+    data = {
         "case": encode(case),
         "wing": encode(panel.case()),
         "overlay": encode(overlay) if overlay is not None else None,
@@ -44,6 +44,11 @@ def capture(panel):
             "recalculate": sweep.result is not None,
         },
     }
+    if getattr(panel, "vsp_geometry", None) is not None:
+        from . import vsp_geometry
+
+        data["vsp_geometry"] = vsp_geometry.encode(panel.vsp_geometry)
+    return data
 
 
 def _check_number(spin, value):
@@ -205,30 +210,16 @@ def _restore_sweep(sweep, data):
             raise ValueError(sweep.status.text())
 
 
-def _upgrade_v1(data):
-    """The first schema had four views, the airspeed objective and no optional limits."""
-    fields(
-        data,
-        "case wing overlay channel inspector chain_speed_m_s wing_parasite_m2 "
-        "unlocked_diameter_m assumed_motor design_sweep",
-    )
-    old = fields(
-        data["design_sweep"],
-        "inputs values airspeed cell_mass_kg wing_mass_kg_per_m2 view recalculate",
-    )
-    if type(old["view"]) is not int or not 0 <= old["view"] < 4:
-        raise ValueError("Invalid view in the earlier design sweep.")
-    return {
-        **data,
-        "drive_limits": asdict(drive_limits.DriveLimits()),
-        "design_sweep": {**old, "objective": "auto", "limits": asdict(design_sweep.Limits())},
-    }
-
-
 def restore(panel, data, *, legacy=False):
     """Check all saved inputs, then populate a freshly constructed AeroLabPanel."""
     if legacy:
-        data = _upgrade_v1(data)
+        data = upgrade_controls(data)
+    reference = None
+    if isinstance(data, dict) and "vsp_geometry" in data:
+        from . import vsp_geometry
+
+        data = data.copy()
+        reference = vsp_geometry.decode(data.pop("vsp_geometry"))
     fields(
         data,
         "case wing overlay channel inspector chain_speed_m_s wing_parasite_m2 "
@@ -266,3 +257,8 @@ def restore(panel, data, *, legacy=False):
     panel.update_case()
     _restore_chain(panel.endurance, data, case)
     _restore_sweep(panel.design_sweep, data["design_sweep"])
+    if reference is not None:
+        from .vsp_geometry_panel import show_reference
+
+        panel.vsp_geometry = reference
+        show_reference(panel)

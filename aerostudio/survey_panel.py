@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __version__, charts, endurance, mission_energy
+from . import __version__, charts, endurance, mission_energy, electric_aircraft as electric
 from .survey import (
     COMPARISON_COLUMNS,
     HEADING_RESPONSE_S,
@@ -821,12 +821,14 @@ def _read_mission(data):
 def read_scenario(payload):
     """A survey scenario file's bytes, checked and re-run: (data, current run, baseline run or None, warnings,
     mission inputs, mission anchor). A malformed or unsupported file is refused with a ValueError."""
-    if len(payload) > 65536:
-        raise ValueError("Survey files must be 64 KiB or smaller.")
+    if len(payload) > electric.MAX_BYTES:
+        raise ValueError("Survey files with an electric design must be 2 MB or smaller.")
     try:
         data = json.loads(payload)
     except RecursionError:
         raise ValueError("The scenario nests its values too deeply to be read.") from None
+    if len(payload) > 65536 and not (isinstance(data, dict) and data.get("schema_version") == 4):
+        raise ValueError("Survey files without electric designs must be 64 KiB or smaller.")
     if isinstance(data, dict) and "type" not in data and "components" in data:
         # Aircraft projects are .json files too, and they carry no type field (SHELL-21).
         raise ValueError(
@@ -837,9 +839,14 @@ def read_scenario(payload):
         not isinstance(data, dict)
         or data.get("type") != "aerostudio.survey"
         or type(data.get("schema_version")) is not int
-        or data.get("schema_version") not in (1, 2, 3)
+        or data.get("schema_version") not in (1, 2, 3, 4)
     ):
-        raise ValueError("Choose a version 1, 2 or 3 AeroSystems Studio survey scenario.")
+        raise ValueError("Choose a version 1, 2, 3 or 4 AeroSystems Studio survey scenario.")
+    if data["schema_version"] == 4:
+        saved = electric.read_snapshot(data.get("electric_snapshot"))
+        mission_energy.flown_range(saved.design)
+    elif "electric_snapshot" in data:
+        raise ValueError("Electric aircraft snapshots require survey version 4.")
 
     def read_run(settings):
         if not isinstance(settings, dict) or set(settings) != {f.name for f in fields(SurveyCase)}:
@@ -1060,6 +1067,9 @@ class _MissionSection(QWidget):
         self.energy = (
             None  # mission_energy.MissionEnergy of the flight, with the Electric endurance chain
         )
+        self.shared_project = None
+        self.snapshot_text = ""
+        self.snapshot_origin = "Aerodynamics"
         self.design = self.design_source = (
             None  # the design taken from Aerodynamics, and where from
         )
@@ -1200,7 +1210,7 @@ class _MissionSection(QWidget):
         )
         self.source_choice.currentIndexChanged.connect(self._source_changed)
         self.auxiliary = QDoubleSpinBox()
-        self.auxiliary.setDecimals(1)
+        self.auxiliary.setDecimals(4)
         self.auxiliary.setRange(0.0, 10_000.0)
         self.auxiliary.setSuffix(" W")
         self.auxiliary.setKeyboardTracking(False)
@@ -1209,7 +1219,8 @@ class _MissionSection(QWidget):
             f"A constant battery load besides propulsion, such as the camera, autopilot and radio, added to the "
             f"{chain}'s power in level flight and in turns. Assumed."
         )
-        self.auxiliary.valueChanged.connect(self._replan)
+        self.manual_auxiliary_w = 0.0
+        self.auxiliary.valueChanged.connect(self._auxiliary_changed)
         self.take_design_button = button("Take design from Aerodynamics", self.take_design)
         self.take_design_button.setAccessibleName("Take design from Aerodynamics")
         for column, (title, control) in enumerate(
@@ -1235,8 +1246,42 @@ class _MissionSection(QWidget):
         self.design_text.hide()
         box.addWidget(self.design_text)
 
+    def _auxiliary_changed(self, value):
+        self.manual_auxiliary_w = value
+        self._replan()
+
+    def uses_shared(self):
+        return self.source_choice.currentText() == electric.SOURCE
+
     def uses_chain(self):
-        return self.source_choice.currentText() == mission_energy.CHAIN_SOURCE
+        return self.uses_shared() or self.source_choice.currentText() == mission_energy.CHAIN_SOURCE
+
+    def bind_shared(self, project):
+        """Share only a project design explicitly chosen by the user. Keep taken snapshots separate."""
+        switching = self.shared_project is not project
+        self.shared_project = project
+        if self.source_choice.findText(electric.SOURCE) < 0:
+            self.source_choice.addItem(electric.SOURCE)
+            self.source_choice.setToolTip(
+                self.source_choice.toolTip()
+                + " Shared electric aircraft follows the project equipment selected under Project → Shared electric aircraft…"
+            )
+        if self.uses_shared():
+            if switching:
+                self.source_choice.setCurrentText(mission_energy.ASSUMED_SOURCE)
+                return
+            flown = self.result is not None
+            self._apply_source()
+            self._replan()
+            if flown:
+                self.fly()
+
+    def aircraft(self):
+        if self.uses_shared():
+            return electric.resolve(self.shared_project)
+        if self.design is None:
+            raise ValueError("Take design from Aerodynamics first.")
+        return electric.Aircraft(self.design, self.manual_auxiliary_w, self.snapshot_origin)
 
     def set_design_source(self, source):
         """A callable that returns the Aerodynamics workspace's current design as an endurance.EnduranceCase."""
@@ -1261,8 +1306,27 @@ class _MissionSection(QWidget):
         ):
             self.inputs[name].setEnabled(not chain)
             self.inputs[name].setToolTip(tip if chain else default)
-        self.auxiliary.setEnabled(chain)
+        self.auxiliary.setEnabled(chain and not self.uses_shared())
+        with QSignalBlocker(self.auxiliary):
+            self.auxiliary.setValue(0 if self.uses_shared() else self.manual_auxiliary_w)
         take = self.take_design_button
+        if self.uses_shared():
+            take.setEnabled(False)
+            take.setToolTip(
+                "Use Project → Shared electric aircraft… to change the design and equipment."
+            )
+            self.design_text.show()
+            try:
+                linked = self.aircraft()
+            except ValueError as exc:
+                self.design_text.setText(str(exc))
+            else:
+                with QSignalBlocker(self.auxiliary):
+                    self.auxiliary.setValue(linked.auxiliary_w)
+                self.design_text.setText(
+                    f"Shared with {self.shared_project.name}. {linked.summary()} Project equipment overrides the assumed auxiliary load. SHA-256 {mission_energy.design_fingerprint(linked.design)[:12]}."
+                )
+            return
         if self.design_source is None:
             take.setEnabled(False)
             take.setToolTip(
@@ -1278,6 +1342,8 @@ class _MissionSection(QWidget):
                 else f"Choose {mission_energy.CHAIN_SOURCE} in Battery power from to take a design."
             )
         self.design_text.setVisible(chain)
+        if chain and self.design is not None:
+            self.design_text.setText(self.snapshot_text)
         if chain and self.design is None:
             self.design_text.setText(
                 "No design yet: Take design from Aerodynamics to price the mission with the "
@@ -1286,7 +1352,12 @@ class _MissionSection(QWidget):
 
     def _source_changed(self, *_):
         self._apply_source()
-        if self.uses_chain() and self.design is None and self.design_source is not None:
+        if (
+            self.uses_chain()
+            and not self.uses_shared()
+            and self.design is None
+            and self.design_source is not None
+        ):
             self.take_design()  # it replans
         else:
             self._replan()
@@ -1310,6 +1381,8 @@ class _MissionSection(QWidget):
             )
         else:
             self.design = design
+            self.snapshot_origin = "Aerodynamics"
+            self.snapshot_text = text
             self.design_text.setText(text)
         self.design_text.show()
         self._replan()
@@ -1384,11 +1457,18 @@ class _MissionSection(QWidget):
         self.log_table.hide()
         box.addWidget(self.log_table)
 
-    def set_inputs(self, case, anchor=None):
+    def set_inputs(self, case, anchor=None, aircraft=None):
         """Show a scenario's mission inputs and anchor (None: not set). A loaded flight log is closed."""
         self.dataset = None
-        with QSignalBlocker(self.source_choice):  # scenarios do not keep the chain (7.3)
-            self.source_choice.setCurrentText(mission_energy.ASSUMED_SOURCE)
+        with QSignalBlocker(self.source_choice), QSignalBlocker(self.auxiliary):
+            if aircraft is None:
+                self.source_choice.setCurrentText(mission_energy.ASSUMED_SOURCE)
+            else:
+                self.design = aircraft.design
+                self.snapshot_origin = aircraft.origin
+                self.snapshot_text = f"Saved survey snapshot from {aircraft.origin} · {self.design.wing.mass_kg:g} kg · {self.design.series_cells}S{self.design.parallel_cells}P · SHA-256 {mission_energy.design_fingerprint(self.design)[:12]}. Independent of later project edits."
+                self.manual_auxiliary_w = aircraft.auxiliary_w
+                self.source_choice.setCurrentText(mission_energy.CHAIN_SOURCE)
         self._apply_source()
         for name, control in self.inputs.items():
             with QSignalBlocker(control):
@@ -1449,7 +1529,7 @@ class _MissionSection(QWidget):
         self.map.set_mission(self.plan)
 
     def fly(self):
-        if self.uses_chain() and self.design is None:
+        if self.uses_chain() and not self.uses_shared() and self.design is None:
             self.summary.setText(
                 f"The mission could not be flown. Take design from Aerodynamics first: the "
                 f"{mission_energy.CHAIN_SOURCE} needs a design for the battery power."
@@ -1459,7 +1539,10 @@ class _MissionSection(QWidget):
         try:
             result = fly_mission(self.mission_case())
             if self.uses_chain():
-                energy = mission_energy.mission_energy(result, self.design, self.auxiliary.value())
+                aircraft = self.aircraft()
+                energy = mission_energy.mission_energy(
+                    result, aircraft.design, aircraft.auxiliary_w
+                )
         except ValueError as exc:
             self.summary.setText(f"The mission could not be flown. {exc}")
             return
@@ -2370,7 +2453,17 @@ class SurveyPanel(QWidget):
             if anchor is None
             else {"latitude_deg": anchor[0], "longitude_deg": anchor[1]},
         }
+        if self.mission.uses_chain():
+            try:
+                data["electric_snapshot"] = electric.snapshot(self.mission.aircraft())
+            except (ValueError, ArithmeticError) as error:
+                self._file_message(f"Could not save scenario. {error}")
+                return
+            data["schema_version"] = 4
         payload = (json.dumps(data, indent=2) + "\n").encode("utf-8")
+        if len(payload) > electric.MAX_BYTES:
+            self._file_message("Could not save scenario. The electric design exceeds 2 MB.")
+            return
         output = QSaveFile(name)
         if (
             not output.open(QIODevice.OpenModeFlag.WriteOnly)
@@ -2381,10 +2474,7 @@ class SurveyPanel(QWidget):
             return
         message = f"Saved {Path(name).name}."
         if self.mission.uses_chain():
-            message += (
-                f" The {mission_energy.CHAIN_SOURCE}, its design and the auxiliary load are not saved in the scenario: "
-                f"it opens with the {mission_energy.ASSUMED_SOURCE.lower()}."
-            )
+            message += f" Saved the {mission_energy.CHAIN_SOURCE} design and auxiliary load as a separate snapshot."
         self._file_message(message)
 
     def set_design_source(self, source):
@@ -2399,9 +2489,22 @@ class SurveyPanel(QWidget):
             return
         try:
             with open(name, "rb") as file:
-                payload = file.read(65537)
+                payload = file.read(electric.MAX_BYTES + 1)
             data, current, baseline, warnings, mission, anchor = read_scenario(payload)
-        except (OSError, ValueError, TypeError, RecursionError) as exc:
+            aircraft = (
+                electric.read_snapshot(data["electric_snapshot"])
+                if data["schema_version"] == 4
+                else None
+            )
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            RecursionError,
+            ArithmeticError,
+            KeyError,
+            IndexError,
+        ) as exc:
             self._file_message(f"Could not open scenario. {exc}")
             return
         self._set_playing(False)
@@ -2423,7 +2526,7 @@ class SurveyPanel(QWidget):
         self.baseline = baseline
         self.clear.setEnabled(baseline is not None)
         self._rebuild()
-        self.mission.set_inputs(mission, anchor)  # older files: the defaults
+        self.mission.set_inputs(mission, anchor, aircraft)  # older files: the defaults
         message = f"Opened {Path(name).name}."
         if warnings:
             message += "\nWarning: " + "\n".join(warnings)
