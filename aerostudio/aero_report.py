@@ -10,7 +10,8 @@ from math import isfinite
 from . import __version__, aero_experiment, aero_lab, design_sweep, drive_limits, endurance
 from . import flight_power, flight_validation, measured_flights
 
-DEFAULT, ENTERED = "assumed, Studio's default", "entered by the user"
+DEFAULT = "assumed, Studio's default"
+SET = "set by the user"  # typed, or left by an import, a fit or a sweep that the workspace no longer shows
 # An input of a case or its wing, and what the lists of the measured flights call it. No list has the cells.
 LISTED = {
     "mass_kg": ("Mass",),
@@ -96,7 +97,7 @@ def _basis(panel, case, bundled=None):
     """Where each input of a case comes from, by its name in the case or its wing: Studio's default, a measured
     flight's own list, or for the user's own aircraft what the workspace shows. It is empty where the text of the
     input already says so."""
-    other = "not in the list below" if bundled else ENTERED
+    other = "not in the list below" if bundled else SET
     start, cell = endurance.EnduranceCase(), case.cell_profile
     basis = {
         item.name: DEFAULT if getattr(given, item.name) == getattr(first, item.name) else other
@@ -151,7 +152,7 @@ def _own_basis(panel, case):
         if mass := reference.mass if reference.apply_mass else None:
             found.append(("mass_kg", mass.mass_kg, f"imported from {mass.source_name}"))
     if case.aircraft_polar or case.parasite_drag_area_m2 != endurance.PARASITE_DRAG_AREA_M2:
-        basis["parasite_drag_area_m2"] = f"{ENTERED} or from an earlier fit"
+        basis["parasite_drag_area_m2"] = SET
         record, card = panel.experiment.record, panel.flight_power
         for flight, check in (  # flight A is last, because it counts before the working flight
             ("the working flight", None if card.measured else card.result),
@@ -166,7 +167,7 @@ def _own_basis(panel, case):
         if value is not None and round(value, box.decimals()) == current:
             basis[name] = source
     if case.aircraft_polar:
-        basis["area_m2"] = f"{ENTERED} for the whole-aircraft drag"
+        basis["area_m2"] = f"{SET} for the whole-aircraft drag"
     return basis
 
 
@@ -375,7 +376,7 @@ class _Report:
             [
                 (
                     name.title(),
-                    f"{resistance:g} ({DEFAULT if resistance == default else ENTERED})",
+                    f"{resistance:g} ({DEFAULT if resistance == default else SET})",
                     _n(getattr(check, name + "_loss_w", None)),
                     _n(getattr(check, name + "_c", None)),
                     _limit(getattr(limits, "max_" + name + "_c"), "°C"),

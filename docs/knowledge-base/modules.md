@@ -362,8 +362,8 @@ Multi-case AVL and VSPAERO files retain the selected result when a project is sa
 - **Purpose:** `:27 SharedAircraftDialog` previews a captured design or the best feasible sweep result with equipment from Configuration. See [shared aircraft](../shared-aircraft.md).
 - **Used by:** window. **Tests:** test_shared_aircraft.
 
-### aero_report — `aerostudio/aero_report.py` (806)
-- **Purpose:** `:726 render()` writes escaped, offline HTML with engineering inputs, sweep results, operating limits and flight scores (7.6). An optional attachment contains the full experiment, including flight data. `_basis()` gives every input of the case its label by name (Studio's default, entered by the user, imported, fitted on a flight, a thrust-stand sweep or recordings), for a bundled flight from that flight's own list (`LISTED`), and `_stated()` writes a row with them. Studio does not record how a value was set: one that equals the default counts as the default. The report alone also renders a workspace that cannot be saved as an experiment, and says why. See [report](../engineering-report.md).
+### aero_report — `aerostudio/aero_report.py` (807)
+- **Purpose:** `:727 render()` writes escaped, offline HTML with engineering inputs, sweep results, operating limits and flight scores (7.6). An optional attachment contains the full experiment, including flight data. `_basis()` gives every input of the case its label by name (Studio's default, set by the user, imported, fitted on a flight, a thrust-stand sweep or recordings), for a bundled flight from that flight's own list (`LISTED`), and `_stated()` writes a row with them. Studio does not record how a value was set: one that equals the default counts as the default, and `SET` (set by the user) also covers what an import, a fit or a sweep left that the workspace no longer shows. The report alone also renders a workspace that cannot be saved as an experiment, and says why. See [report](../engineering-report.md).
 - **Used by:** window. **Tests:** test_aero_report, test_shared_aircraft.
 
 ### aero_api — `aerostudio/aero_api.py` (369)
