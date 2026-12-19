@@ -6,7 +6,7 @@ from html import escape
 from math import isfinite
 
 from . import __version__, aero_experiment, aero_lab, design_sweep, drive_limits, endurance
-from . import flight_power, measured_flights
+from . import flight_power, flight_validation, measured_flights
 
 
 _HEAD = """<!doctype html>
@@ -62,10 +62,54 @@ def _limit(value, unit):
     return "Off" if value is None else f"{value:g} {unit}"
 
 
+def _bias(check):
+    """The mean error in W and, as the independent flight test shows it, in percent of the mean measured power."""
+    if not check.count:
+        return "—"
+    percent = flight_validation.check_result(check)["bias_pct"]
+    return f"{check.bias_w:+.2f} W ({percent:+.1f}%)"
+
+
+def _basis(panel, case, bundled=None):
+    """Where the mass, altitude and extra drag area come from: a measured flight's own list, or for the user's own
+    aircraft what the workspace shows. A fit counts when it gives the area as the input shows it."""
+    wing, area = case.wing, case.parasite_drag_area_m2
+    none_added = "none added to the whole-aircraft drag" if case.aircraft_polar and not area else ""
+    if bundled:
+        listed = {item.name: item.basis for item in bundled.inputs}
+        return (
+            listed["Mass"],
+            listed.get("Altitude", "reference, each point has its recorded altitude"),
+            listed.get("Parasite drag area", none_added),
+        )
+    default, entered = "assumed, Studio's default", "entered by the user"
+    reference = getattr(panel, "vsp_geometry", None)
+    mass = default if wing.mass_kg == panel.defaults.mass_kg else entered
+    if reference is not None and reference.apply_mass:
+        if round(reference.mass.mass_kg, panel.inputs["mass_kg"].decimals()) == wing.mass_kg:
+            mass = f"imported from {reference.mass.source_name}"
+    altitude = default if wing.altitude_m == panel.defaults.altitude_m else entered
+    if none_added:
+        return mass, altitude, f"assumed, {none_added}"
+    if area == endurance.PARASITE_DRAG_AREA_M2 and not case.aircraft_polar:
+        return mass, altitude, default
+    decimals = panel.endurance.inputs["parasite_drag_area_m2"].decimals()
+    record, card = panel.experiment.record, panel.flight_power
+    for flight, check in (
+        ("flight A", record.first if record and not record.aircraft else None),
+        ("the working flight", None if card.measured else card.result),
+    ):
+        fitted = check.fitted_drag_area_m2 if check else None
+        if fitted is not None and round(fitted, decimals) == area:
+            return mass, altitude, f"fitted on {flight}, {check.log.source_name}"
+    return mass, altitude, f"{entered} or from an earlier fit"
+
+
 class _Report:
     """Keep every field from the experiment in escaped text nodes."""
 
-    def __init__(self):
+    def __init__(self, panel):
+        self.panel = panel
         self.html = [_HEAD]
 
     def text(self, value, tag="p", style=""):
@@ -95,6 +139,7 @@ class _Report:
         profile = case.cell_profile
         plane = case.aircraft_polar
         polar = case.section_polar
+        mass_basis, altitude_basis, area_basis = _basis(self.panel, case, bundled)
         if plane:
             drag = plane.note(wing.mass_kg, wing.altitude_m)
         elif polar:
@@ -104,7 +149,10 @@ class _Report:
         self.table(
             ("Model input", "Value and basis"),
             [
-                ("Aircraft", f"{wing.mass_kg:g} kg at {wing.altitude_m:g} m"),
+                (
+                    "Aircraft",
+                    f"{wing.mass_kg:g} kg ({mass_basis}) at {wing.altitude_m:g} m ({altitude_basis})",
+                ),
                 ("Drag model", drag),
                 (
                     "Reference area",
@@ -112,7 +160,7 @@ class _Report:
                     if plane
                     else f"{wing.area_m2:g} m² · chord {wing.chord_m:g} m · span efficiency {wing.span_efficiency:g}",
                 ),
-                ("Extra drag area", f"{case.parasite_drag_area_m2:.6f} m²"),
+                ("Extra drag area", f"{case.parasite_drag_area_m2:.6f} m² ({area_basis})"),
                 (
                     "Propeller",
                     f"{prop.name} · {prop.basis} · diameter {case.propeller_diameter_m:g} m",
@@ -348,7 +396,7 @@ class _Report:
             f"{settings.climb_limit_m_s:g} m/s and roll limit {settings.roll_limit_deg:g}°."
         )
 
-    def points(self, check, after=None):
+    def points(self, check, after=None, fitted_on="A"):
         """A single check fitted in place, or two unchanged predictions on flight B."""
         log = check.log
         is_table = isinstance(log, flight_power.PointTable)
@@ -401,20 +449,20 @@ class _Report:
             if point.refusal:
                 excluded.append((i, "Original", point.refusal))
             if refusal:
-                excluded.append((i, "Fit from A" if after else "Withheld", refusal))
+                excluded.append((i, "Fitted on A" if after else "Withheld", refusal))
         observed = "Simulated" if log.simulator else "Measured"
         headers = (
             "#",
-            "m/s",
-            observed + " W",
-            "Original W",
-            "Error W",
-            "Fit from A W" if after else "Fitted W",
-            "Fit error W",
+            "Airspeed (m/s)",
+            f"{observed} (W)",
+            "Predicted, original (W)",
+            "Error, original (W)",
+            f"Predicted, fitted on {fitted_on} (W)",
+            f"Error, fitted on {fitted_on} (W)",
         )
         context = ("#", "Count", "Altitude (m)", "Climb (m/s)", "Voltage (V)")
         if after is None:
-            headers += ("Withheld W",)
+            headers += ("Predicted, withheld (W)",)
             context += ("Withheld fit (m²)", "Withheld error (W)")
         self.table(headers, rows)
         self.text(
@@ -514,7 +562,7 @@ class _Report:
             return (
                 name,
                 f"{result.count} of {len(result.points)}",
-                f"{_n(result.bias_w)} W",
+                _bias(result),
                 f"{_n(result.rmse_w)} W",
             )
 
@@ -562,13 +610,13 @@ class _Report:
         if card.result.fitted_drag_area_m2 is not None:
             self.text(f"Working fitted drag area {_n(card.result.fitted_drag_area_m2, 6)} m²")
         self.scores(card.result)
-        self.points(card.result)
+        self.points(card.result, fitted_on="this flight")
 
 
 def render(panel, *, include_experiment=False) -> str:
     """Render the current workspace without changing it or writing files."""
     data = panel.experiment.data()
-    report = _Report()
+    report = _Report(panel)
     report.html.append("<header>")
     report.text(f"AeroSystems Studio {__version__}  /  Engineering report", "small")
     report.text("Aerodynamics experiment", "h1")
@@ -589,9 +637,9 @@ def render(panel, *, include_experiment=False) -> str:
     report.sweep(panel.design_sweep)
     report.text("Reading the flight evidence", "h3")
     report.text(
-        "Power error is predicted minus recorded battery power. Bias is the mean error. "
-        "RMSE is the root mean square error. A dash means unavailable. Refused points "
-        "stay visible and contribute no error. Scores use unrounded values."
+        "Power error is predicted minus recorded battery power. Bias is the mean error, also given in "
+        "percent of the mean measured power. RMSE is the root mean square error. A dash means "
+        "unavailable. Refused points stay visible and contribute no error. Scores use unrounded values."
     )
     report.validation(record, data["validation"])
     report.working(panel.flight_power)
