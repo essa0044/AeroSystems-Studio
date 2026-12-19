@@ -23,7 +23,7 @@ import json
 import sys
 import zipfile
 from dataclasses import dataclass, replace
-from math import degrees, isfinite, pi, radians, sqrt
+from math import ceil, degrees, isfinite, pi, radians, sqrt
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -43,7 +43,7 @@ CL_STEP = 0.02  # spacing of the drag tables in the wing's lift coefficient
 TRIM_STEP_S = (
     0.5  # JSBSim 1.3.3 marches each engine to a steady state in 0.5 s steps while it trims
 )
-DT_S = 1 / 120
+STEPS_PER_SECOND = 120  # JSBSim's own rate, and the least that a bundle asks for
 WINDMILL_STEP = (
     0.05  # advance ratio beyond zero propeller power, the last, assumed row of the propeller tables
 )
@@ -54,6 +54,8 @@ MARCH_MARGIN = (
 START_TORQUE = (
     2  # the most torque, in cruise torques, with which the propeller is spun up in flight
 )
+SPIN_UP_S = 6.0  # how long
+LAG_LIMIT = 0.48  # the trim of ten light designs failed from 0.50 (see _lag)
 LBF_N = 4.4482216152605
 PSF_PA = 47.88025898033584
 FT2_M2 = 0.09290304
@@ -285,6 +287,15 @@ def _keeps_turning(inertia, jn, n_rps, js, cps, scale, shaft, max_power):
     return True
 
 
+def _lag(cl_de, cm_de, cm_alphadot, rho, area, chord, mass):
+    """The pitching moment that the elevator causes through the downwash lag, over the moment it causes directly.
+
+    The elevator's lift accelerates the aircraft, and Cm_alphadot answers with a moment. In flight this only damps. But
+    JSBSim's trim takes alphadot from its previous try, so from a ratio of 0.5 its search for the elevator fails. The
+    ratio goes with the mass of the air around the wing over the aircraft's mass, whatever the speed."""
+    return abs(cl_de / cm_de * cm_alphadot) * rho * area * chord / (4 * mass)
+
+
 def _slope(alpha, lift, at_deg):
     """The lift table's slope per radian at an angle, as JSBSim interpolates it."""
     i = max(0, min(len(alpha) - 2, int(np.searchsorted(alpha, at_deg)) - 1))
@@ -393,6 +404,15 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
     ):
         inertia *= 1.05
 
+    # Steps per second. JSBSim multiplies the roll rate by 1 - damping * step in each step, so it diverges when the
+    # damping is above twice the steps per second. Roll damps about four times as fast as pitch and heave. The damping
+    # grows with the airspeed, and full throttle raises that by about the cube root of the power.
+    ixx = mass * (span * rx / 2) ** 2
+    cl_p = -a_w / 6
+    roll_damping = -q_pa * area * span**2 * cl_p / (2 * speed * ixx)
+    fastest = roll_damping * (max_power / shaft) ** (1 / 3)
+    steps_per_second = STEPS_PER_SECOND * ceil(fastest / STEPS_PER_SECOND)
+
     # The short-period approximation at the cruise point, from the coefficients JSBSim flies.
     rx_iyy = mass * (length * ry / 2) ** 2
     cl_alpha = _slope(alpha, lift, cruise_alpha)
@@ -403,6 +423,13 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
     m_alpha = q_pa * area * chord * cm_alpha / rx_iyy
     m_q = q_pa * area * chord**2 * cm_q / (2 * speed * rx_iyy)
     m_alphadot = q_pa * area * chord**2 * cm_alphadot / (2 * speed * rx_iyy)
+    cl_de, cm_de = a_t * tau * h_area / area, -a_t * tau * v_h
+    lag = _lag(cl_de, cm_de, cm_alphadot, rho, area, chord, mass)
+    if lag > LAG_LIMIT:
+        raise Refused(
+            f"The aircraft is too light for its wing: {mass:g} kg on {area:g} m². At this altitude JSBSim can trim "
+            f"it from {ceil(1000 * mass * lag / LAG_LIMIT) / 1000:g} kg."
+        )
     omega = sqrt(z_alpha * m_q / speed - m_alpha)
     zeta = -(m_q + m_alphadot + z_alpha / speed) / (2 * omega)
 
@@ -528,7 +555,7 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
             "assumed",
             f"Tail arm / {TAIL_ARM_PER_FUSELAGE:g}. {SOURCES['raymer fuselage']}",
         ),
-        ("Ixx", mass * (span * rx / 2) ** 2, "kg·m²", "assumed", SOURCES["roskam radii"]),
+        ("Ixx", ixx, "kg·m²", "assumed", SOURCES["roskam radii"]),
         ("Iyy", rx_iyy, "kg·m²", "assumed", SOURCES["roskam radii"]),
         (
             "Izz",
@@ -596,7 +623,7 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
         ),
         (
             "Clp",
-            -a_w / 6,
+            cl_p,
             "1/rad",
             "model",
             f"-CL_alpha,w / 6, the wing. {SOURCES['strip theory']}",
@@ -610,12 +637,12 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
         ),
         (
             "CL_de",
-            a_t * tau * h_area / area,
+            cl_de,
             "1/rad",
             "assumed",
             f"a_t tau S_h / S. {SOURCES['nelson tau']}",
         ),
-        ("Cm_de", -a_t * tau * v_h, "1/rad", "assumed", f"-a_t tau V_H. {SOURCES['nelson tau']}"),
+        ("Cm_de", cm_de, "1/rad", "assumed", f"-a_t tau V_H. {SOURCES['nelson tau']}"),
         (
             "Cl_da",
             a_w * tau * chord * (y2**2 - y1**2) / (area * span),
@@ -757,6 +784,15 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
             "formula": (
                 "omega^2 = Z_alpha M_q / V - M_alpha, zeta = -(M_q + M_alphadot + Z_alpha / V) / (2 omega); "
                 f"CL_alpha {cl_alpha:.4f} /rad, the lift table's slope at the cruise angle; {SOURCES['nelson derivatives']}"
+            ),
+        },
+        "time_step": {
+            "steps_per_second": steps_per_second,
+            "roll_damping_per_s": roll_damping,
+            "formula": (
+                "damping = -q S b^2 Clp / (2 V Ixx) at the cruise point. The steps are the next multiple of "
+                f"{STEPS_PER_SECOND} above damping (P_max / P)^(1/3), the damping at about the speed of full throttle. "
+                "JSBSim's roll rate diverges with fewer than damping / 2 steps per second"
             ),
         },
         "values": [v.__dict__ for v in values],
@@ -1007,16 +1043,23 @@ empty directory and install JSBSim {jsbsim} separately. In Python:
     import jsbsim
     fdm = jsbsim.FGFDMExec(r"path/to/extracted/directory")
     fdm.load_model("{model}")
+    fdm.set_dt(1 / {steps})
     fdm["ic/h-sl-ft"] = {altitude_ft:.6g}
     fdm["ic/vt-fps"] = {speed_fps:.6g}
     fdm["ic/gamma-deg"] = 0
     fdm.run_ic()
     cruise = {throttle:.4f}  # throttle for the cruise shaft power
-    for _ in range(720):  # 6 s: spin the propeller up before trimming
+    for _ in range({spin_up}):  # 6 s: spin the propeller up before trimming
         rpm = max(fdm["propulsion/engine/propeller-rpm"], 0.1)
         fdm["fcs/throttle-cmd-norm"] = cruise * min(1, {torque} * rpm / {rpm:.0f})
         fdm.run()
     fdm["simulation/do_simple_trim"] = 1  # level flight at the design's cruise point
+
+Keep to {steps} steps per second or more. This aircraft's roll rate damps at {damping:.0f}/s
+at the cruise point, and faster at higher speed. When the damping is more than
+twice the steps per second, the roll rate grows at every step until JSBSim gives
+no numbers at all. {steps} steps per second are enough for full throttle in level
+flight, with a factor of two to spare.
 
 JSBSim trims an engine in 0.5 s steps from the propeller speed it holds; from
 rest, the electric engine's constant power overshoots without end. The throttle
@@ -1076,6 +1119,9 @@ def bundle(design: Design, static_margin: float = STATIC_MARGIN) -> bytes:
             ),
             torque=START_TORQUE,
             rpm=record["chain_point"]["speed_rpm"],
+            steps=record["time_step"]["steps_per_second"],
+            spin_up=round(SPIN_UP_S * record["time_step"]["steps_per_second"]),
+            damping=record["time_step"]["roll_damping_per_s"],
         ).encode("utf-8"),
     }
     record["files"] = {name: hashlib.sha256(raw).hexdigest() for name, raw in sorted(files.items())}
@@ -1113,15 +1159,17 @@ class TrimPoint:
 
 
 def open_bundle(directory):
-    """An FGFDMExec with the extracted bundle loaded, at 120 Hz, without output files."""
+    """An FGFDMExec with the extracted bundle loaded, at the bundle's step rate, without output files."""
     import jsbsim
 
+    record = json.loads((Path(directory) / "provenance.json").read_text("utf-8"))
+    step = record.get("time_step", {"steps_per_second": STEPS_PER_SECOND})  # not in older bundles
     fdm = jsbsim.FGFDMExec(str(directory))
     fdm.set_debug_level(0)
     if not fdm.load_model(MODEL):
         raise RuntimeError(f"JSBSim could not load {MODEL} from {directory}.")
     fdm.disable_output()
-    fdm.set_dt(DT_S)
+    fdm.set_dt(1 / step["steps_per_second"])
     return fdm
 
 
@@ -1177,8 +1225,8 @@ def trim(directory, speed_m_s=None, altitude_m=None):
     return fdm, point
 
 
-def spin_up(fdm, record, seconds=6.0):
-    """Run the propeller up to speed before trimming, in 1/120 s steps of free flight to the cruise throttle.
+def spin_up(fdm, record, seconds=SPIN_UP_S):
+    """Run the propeller up to speed before trimming, in free flight to the cruise throttle.
 
     JSBSim's trim marches each engine in 0.5 s steps from the state it holds. From rest, an electric engine's
     constant power meets a propeller whose torque is P / omega with omega near zero, and the steps overshoot without
@@ -1233,7 +1281,7 @@ FLIGHT_COLUMNS = (
 
 def free_flight(fdm, seconds=30.0, doublet=0.05, pulse_s=0.5):
     """Fly on from a trim with an elevator doublet: +doublet of the command for pulse_s, -doublet for pulse_s, then
-    hands off. Returns an array with FLIGHT_COLUMNS, one row per 1/120 s step."""
+    hands off. Returns an array with FLIGHT_COLUMNS, one row per step."""
     rows = []
     start = fdm.get_sim_time()
     for _ in range(round(seconds / fdm.get_delta_t())):

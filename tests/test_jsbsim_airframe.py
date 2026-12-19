@@ -194,6 +194,11 @@ class DefaultDesignTest(unittest.TestCase):
             for name, digest in self.record["files"].items():
                 self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest)
 
+    def test_the_default_design_keeps_jsbsims_own_step_rate(self):
+        self.assertEqual(self.record["time_step"]["steps_per_second"], 120)
+        readme = (self.root / "README.txt").read_text("utf-8")
+        self.assertIn("fdm.set_dt(1 / 120)", readme)
+
     def test_static_margin_sets_the_cg_and_cm_alpha(self):
         values = {v["name"]: v["value"] for v in airframe.airframe(self.design, 0.05)["values"]}
         self.assertAlmostEqual(
@@ -290,8 +295,9 @@ class RollRecorder:
 
 class OtherDesignsTest(unittest.TestCase):
     """Designs that JSBSim could not trim, from 1,800 random ones within the panel's ranges. The first two were spun to
-    infinity by the motor's start from rest. Two had a wrong downwash from the lattice of wing and tail. The motor of
-    the last is so strong that the trim's try of full throttle stopped the propeller for good."""
+    infinity by the motor's start from rest. Two had a wrong downwash from the lattice of wing and tail. One motor is so
+    strong that the trim's try of full throttle stopped the propeller for good. The last aircraft is so light that its
+    roll rate grew at each of JSBSim's 120 steps per second."""
 
     DESIGNS = {  # cruise speed, wing study, endurance inputs, with the measured propeller
         "motor start, aspect ratio 4.89": (
@@ -397,17 +403,39 @@ class OtherDesignsTest(unittest.TestCase):
             },
             False,
         ),
+        "0.27 kg on each square metre of wing": (
+            7.3,
+            {
+                "altitude_m": 941.6,
+                "chord_m": 0.5055,
+                "area_m2": 3.4352,
+                "mass_kg": 0.932,
+                "span_efficiency": 0.612,
+            },
+            {
+                "parasite_drag_area_m2": 0.006,
+                "propeller_diameter_m": 0.596,
+                "motor_kv_rpm_per_v": 1278.8,
+                "motor_no_load_current_a": 0.64,
+                "motor_resistance_ohm": 0.1005,
+                "controller_efficiency": 0.95,
+                "series_cells": 16,
+                "parallel_cells": 2,
+            },
+            False,
+        ),
     }
 
-    def extracted(self, name):
+    def design(self, name):
         speed, wing, inputs, measured = self.DESIGNS[name]
         default = airframe.default_design().case
         case = replace(default, wing=replace(default.wing, **wing), **inputs)
-        if not measured:
-            case = replace(case, propeller=None)
+        return airframe.Design(case if measured else replace(case, propeller=None), speed)
+
+    def extracted(self, name):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        raw = airframe.bundle(airframe.Design(case, speed))
+        raw = airframe.bundle(self.design(name))
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             archive.extractall(folder.name)
             return folder.name, json.loads(archive.read("provenance.json"))
@@ -427,6 +455,63 @@ class OtherDesignsTest(unittest.TestCase):
                 self.assertTrue(np.all(np.isfinite(flight)))
                 self.assertLess(np.degrees(np.ptp(flight[:, 1])), 6)  # alpha, after a doublet
                 del fdm
+
+    def test_a_light_aircraft_gets_the_steps_that_its_roll_damping_needs(self):
+        folder, record = self.extracted("0.27 kg on each square metre of wing")
+        step = record["time_step"]
+        # JSBSim's roll rate after one step is 1 - damping / steps per second of what it was.
+        fdm = airframe.open_bundle(folder)
+        self.assertAlmostEqual(1 / fdm.get_delta_t(), step["steps_per_second"], places=6)
+        chain = record["chain_point"]
+        for name, value in {
+            "h-sl-ft": 941.6 / 0.3048,
+            "vt-fps": 7.3 / 0.3048,
+            "alpha-deg": chain["geometric_alpha_deg"],
+            "p-rad_sec": 0.2,
+        }.items():
+            fdm[f"ic/{name}"] = value
+        fdm.run_ic()
+        before = fdm["velocities/p-rad_sec"]
+        fdm.run()
+        damping = (1 - fdm["velocities/p-rad_sec"] / before) * step["steps_per_second"]
+        self.assertAlmostEqual(damping / step["roll_damping_per_s"], 1, delta=0.02)
+        self.assertGreater(damping, 2 * 120)  # it diverges at JSBSim's own 120 steps per second
+        # At full throttle the aircraft flies faster, and the damping grows with the speed.
+        fdm, point = airframe.trim(folder)
+        fdm["fcs/throttle-cmd-norm"] = 1
+        speed = []
+        for _ in range(5 * step["steps_per_second"]):
+            fdm.run()
+            speed.append(fdm["velocities/vt-fps"] * 0.3048)
+        self.assertTrue(np.all(np.isfinite(speed)))
+        faster = max(speed) / point.speed_m_s
+        self.assertGreater(faster, 1.5)
+        self.assertLessEqual(step["roll_damping_per_s"] * faster, step["steps_per_second"])
+
+    def test_a_bundle_from_before_the_step_rate_was_recorded_still_opens(self):
+        folder, record = self.extracted("motor start, aspect ratio 4.22")
+        self.assertEqual(record.pop("time_step")["steps_per_second"], 120)
+        (Path(folder) / "provenance.json").write_text(json.dumps(record), "utf-8")
+        fdm, _ = airframe.trim(folder)
+        self.assertAlmostEqual(1 / fdm.get_delta_t(), 120, places=6)
+
+    def test_an_aircraft_too_light_for_jsbsims_trim_is_refused(self):
+        light = self.design("0.27 kg on each square metre of wing")
+
+        def weighing(mass_kg):
+            wing = replace(light.case.wing, mass_kg=mass_kg)
+            return replace(light, case=replace(light.case, wing=wing))
+
+        with self.assertRaisesRegex(airframe.Refused, "too light for its wing") as caught:
+            airframe.bundle(weighing(0.7))
+        least = float(re.search(r"from ([\d.]+) kg", str(caught.exception))[1])
+        self.assertTrue(0.7 < least < 0.932, least)
+        with tempfile.TemporaryDirectory() as folder:  # the mass that the message names does trim
+            with zipfile.ZipFile(io.BytesIO(airframe.bundle(weighing(least)))) as archive:
+                archive.extractall(folder)
+            fdm, point = airframe.trim(folder)
+            self.assertLess(abs(point.elevator_deg), 1)
+            del fdm
 
     def test_the_motor_starts_without_rolling_the_aircraft(self):
         # From rest JSBSim puts the motor's power / 0.01 rad/s on the airframe as torque: hundreds of
@@ -450,6 +535,7 @@ class OtherDesignsTest(unittest.TestCase):
             "motor start, aspect ratio 4.89",
             "downwash, aspect ratio 10.59",
             "motor of 86 times the cruise power",
+            "0.27 kg on each square metre of wing",
         ):
             with self.subTest(name):
                 folder, _ = self.extracted(name)
