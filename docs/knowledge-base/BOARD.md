@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| none | | | | | |
+| 7.7 · Match a public flight to its measured propeller, review permissions and first-use evidence | `codex-experiments` | `main` | datasets, flight checks, guides and release evidence | in progress | 2026-12-19 |
 
 ## Up next (unclaimed)
 
@@ -32,7 +32,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| 7.7 · Aircraft-level comparison and timed Windows trial | datasets, guides, release evidence | ongoing | Needs a documented flight at four or more airspeeds with its own measured propeller, reviewed terms and a first-time Windows user. [Trial sheet](../first-use-trial.md) |
+| none | | | |
 
 ## Needs Essa
 
