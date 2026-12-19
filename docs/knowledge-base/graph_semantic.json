@@ -1875,6 +1875,16 @@
    "from": "doc:docs/first-use-trial.md",
    "to": "item:7.7",
    "rel": "documents"
+  },
+  {
+   "from": "mod:aerostudio.cyclone",
+   "to": "item:7.7",
+   "rel": "implements"
+  },
+  {
+   "from": "doc:docs/cyclone.md",
+   "to": "item:7.7",
+   "rel": "documents"
   }
  ]
 }

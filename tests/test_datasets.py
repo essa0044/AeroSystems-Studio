@@ -49,6 +49,7 @@ class RegistryTests(unittest.TestCase):
                 "skywalker-x8-flight",
                 "nasa-rw4-to-rw6",
                 "nasa-random-loads",
+                "cyclone-drive",
             ],
         )
 
@@ -142,6 +143,7 @@ class RegistryTests(unittest.TestCase):
         )
         self.assertEqual(errors["uiuc-cam-11x10"], [])
         self.assertEqual(errors["skywalker-x8-flight"], [-25.8, 6.6])
+        self.assertEqual(errors["cyclone-drive"], [-0.185, 1.846])
         # docs/measured-battery-lab.md instructor values: steps 945 and 5 against step 3.
         self.assertEqual(errors["nasa-rw3"], [235.99, 31.8, 21.51, 4.4])
         self.assertEqual(errors["nasa-rw4-to-rw6"], [110.35, 20.6, 140.86, 24.5, 287.06, 55.7])

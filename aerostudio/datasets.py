@@ -63,6 +63,8 @@ STATISTICS = {
     "propeller_cp_rmse": "RMS of predicted minus measured C_P across supported rows",
     "bench_switch_time_error_s": "mean reference shutoff midpoint minus withheld shutoff midpoint",
     "bench_voltage_rmse_mv": "time-weighted RMS voltage error over shared loaded time",
+    "esc_bias_w": "mean predicted minus measured right ESC input power",
+    "esc_rmse_w": "RMS error in right ESC input power",
     "flight_power_bias_percent": "100 × mean predicted minus measured battery power ÷ mean measured battery power",
     "flight_power_withheld_rmse_w": "RMS of predicted minus measured battery power, each airspeed predicted with the "
     "drag area fitted to the other airspeeds",
@@ -215,6 +217,11 @@ def _controlled_bench(report, inputs):
     }
 
 
+def _cyclone(check, inputs):
+    report = check()
+    return {"esc_bias_w": report.bias_w, "esc_rmse_w": report.rmse_w}
+
+
 def _measured_flight(errors, inputs):
     return errors(inputs["flight"], inputs["drag_from"])
 
@@ -273,6 +280,7 @@ METHODS = {
         ("cutoff_error_s", "voltage_rmse_mv"),
         _held_out_discharge,
     ),
+    "aerostudio.cyclone.check": Method((), ("esc_bias_w", "esc_rmse_w"), _cyclone),
     "aerostudio.measured_flights.errors": Method(
         ("flight", "drag_from"),
         (
@@ -591,8 +599,9 @@ def markdown_table(entries=None) -> str:
             lines.append(f"| `{item['id']}` | None: {item['withheld_reason']} | | | |")
         for check in item["withheld"] or ():
             inputs = ", ".join(f"{name} {value}" for name, value in check["inputs"].items())
+            detail = f"; {inputs}" if inputs else ""
             lines.append(
-                f"| `{item['id']}` | {check['condition']} | `{check['function']}`; {inputs} | "
+                f"| `{item['id']}` | {check['condition']} | `{check['function']}`{detail} | "
                 f"{STATISTICS[check['statistic']]} | {_error_text(check)} |"
             )
     return "\n".join(lines)

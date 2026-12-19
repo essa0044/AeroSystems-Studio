@@ -1371,6 +1371,76 @@
           "precision": 0.1
         }
       ]
+    },
+    {
+      "id": "cyclone-drive",
+      "title": "TU Delft Cyclone right drive",
+      "subject": "Right ESC input power in the wind tunnel and on an independent Cyclone flight with the same propulsion system",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "aerostudio/data/measured_flights/cyclone_tunnel.csv",
+          "sha256": "edd6b1e3df6c825c5beabacb7aacd44b423b3cb71cdbdcb52eb6a6e8c90382d5",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/measured_flights/cyclone_flight.csv",
+          "sha256": "8c09dc73e710fbcb44f52365177d9381cb0b471d22a510d862687a1db7ea67d3",
+          "role": "data"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://doi.org/10.4121/8bcecbac-5478-4595-b629-4378feac6dcb",
+          "https://github.com/tudelft/propeller_airspeed_sensor/tree/6db5cc19327f0d6c31a4e51783a442704007dbc3/data/input",
+          "https://doi.org/10.1016/j.ast.2025.110999"
+        ],
+        "citation": "E. Ntouros, P. Kelley and E. Smeur (2025), Airspeed estimation for UAVs using only propeller feedback. TU Delft. Studio averaged wt.mat and test.mat, corrected the probe offset and interpolated input power."
+      },
+      "terms": {
+        "summary": "CC BY 4.0, adapted measurements with attribution",
+        "notice": "docs/third-party-notices.md#cyclone-drive"
+      },
+      "quantities": [
+        {
+          "name": "elapsed time",
+          "unit": "s"
+        },
+        {
+          "name": "airspeed at propeller",
+          "unit": "m/s"
+        },
+        {
+          "name": "rotational speed",
+          "unit": "rpm"
+        },
+        {
+          "name": "right ESC input power",
+          "unit": "W"
+        }
+      ],
+      "workspaces": [],
+      "range": "13 wind-tunnel points at 9.93, 15.00 and 18.02 m/s. Scored flight seconds span 11.33 to 17.88 m/s and 6,498 to 8,948 rpm. Single drive only.",
+      "withheld": [
+        {
+          "condition": "Separate test flight, 70 of 87 seconds within the measured tunnel map",
+          "function": "aerostudio.cyclone.check",
+          "inputs": {},
+          "statistic": "esc_bias_w",
+          "error": -0.185,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Separate test flight, 70 of 87 seconds within the measured tunnel map",
+          "function": "aerostudio.cyclone.check",
+          "inputs": {},
+          "statistic": "esc_rmse_w",
+          "error": 1.846,
+          "unit": "W",
+          "precision": 0.001
+        }
+      ]
     }
   ]
 }

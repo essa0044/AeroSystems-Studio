@@ -36,6 +36,12 @@ The bundled 3026 and 6024 rpm APC Thin Electric 12×8 sweeps, the 5019 rpm sweep
 
 J.B. Brandt, R.W. Deters, G.K. Ananda, O.D. Dantsker and M.S. Selig, *UIUC Propeller Database*, Vols 1–4, University of Illinois at Urbana-Champaign, Department of Aerospace Engineering, retrieved December 2026 from https://m-selig.ae.illinois.edu/props/propDB.html.
 
+## Cyclone drive
+
+© 2025 E. Ntouros, P. Kelley and E. Smeur. [Data and Code for Unmanned Aerial Vehicles airspeed estimation using propeller feedback](https://doi.org/10.4121/8bcecbac-5478-4595-b629-4378feac6dcb), TU Delft. The [source repository](https://github.com/tudelft/propeller_airspeed_sensor/tree/6db5cc19327f0d6c31a4e51783a442704007dbc3#license) places the measurements under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). The same licence applies to the two derived measurement tables. The [archive record](https://data.4tu.nl/datasets/8bcecbac-5478-4595-b629-4378feac6dcb) lists GPL-3.0 at project level. Studio uses the GitHub data files under their explicit file-specific terms. No author endorsement is implied.
+
+Studio's `tools/cyclone.py` selects steady tunnel intervals from `wt.mat`, corrects the probe offset in `test.mat`, computes simultaneous voltage times current and averages the samples. The resulting `cyclone_tunnel.csv` and `cyclone_flight.csv` are in `aerostudio/data/measured_flights/`. Studio independently implements the [electrical comparison](cyclone.md). No upstream software is bundled.
+
 ## Measured flights
 
 The [flight power check](flight-power.md#measured-flights) shows four measured flights. `tools/measured_flights.py` makes their tables in `aerostudio/data/measured_flights/` from the published files.
