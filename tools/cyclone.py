@@ -6,7 +6,8 @@ https://doi.org/10.4121/8bcecbac-5478-4595-b629-4378feac6dcb
 https://github.com/tudelft/propeller_airspeed_sensor/tree/6db5cc19327f0d6c31a4e51783a442704007dbc3/data/input
 
 Run python tools/cyclone.py PATH_TO_DATA_INPUT --output DIRECTORY with SciPy
-installed. By default writes the two derived tables to the current directory.
+installed. The default inputs are wt.mat and test.mat. Add --include-training
+to also reduce training.mat as a separate recording.
 Uses measurements and equation 4 from https://arxiv.org/pdf/2507.03456
 (no upstream source code). Input power is the mean of simultaneous voltage
 times current samples. No motor efficiency, scaling to two motors, simulation,
@@ -24,6 +25,7 @@ from scipy.io import loadmat
 DIGESTS = {
     "wt.mat": "fabae0e80111b44310a53c1011ebbb68001f9f17e6dd8ed120d1e0e76cee2e3c",
     "test.mat": "74375bfddd68c4ba7443e06110fcc5b9e86ad92e58a4bc3ce4e0d2a0fce10462",
+    "training.mat": "ced530ccc2325882f701dad240c427af888daac287bfe0f325901e4f95bbade2",
 }
 
 # Nine seconds inside each 10 s throttle step. The three series begin
@@ -38,13 +40,17 @@ def reduce_file(source, filename, outfile):
     if hashlib.sha256(file.read_bytes()).hexdigest() != DIGESTS[filename]:
         raise ValueError(f"{filename} differs from the reference recording")
     data = loadmat(file, simplify_cells=True)["data"]
-    flight = filename == "test.mat"
-    seconds = 87 if flight else 509
+    # Each flight has its own zero-based time axis. Tunnel times are relative
+    # to its first sample (680.0009 s), independently of the flight clocks.
+    flight = filename != "wt.mat"
+    seconds = {"test.mat": 87, "training.mat": 110, "wt.mat": 509}[filename]
     size = seconds * RATE
     if (
         data["fs"] != RATE
-        or data["t"].size != size
-        or not np.allclose(np.diff(data["t"]), 1 / RATE, atol=1e-8, rtol=0)
+        or data["t"].shape != (size,)
+        or not np.allclose(
+            data["t"], np.arange(size) / RATE + (0 if flight else 680.0009), atol=1e-8, rtol=0
+        )
     ):
         raise ValueError("Unexpected time axis")
     starts, duration = (range(seconds), 1) if flight else (PLATEAUS, 9)
@@ -75,7 +81,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--output", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--include-training",
+        action="store_true",
+        help="Also write cyclone_training.csv from the authors' training.mat recording.",
+    )
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     reduce_file(args.source, "wt.mat", args.output / "cyclone_tunnel.csv")
     reduce_file(args.source, "test.mat", args.output / "cyclone_flight.csv")
+    if args.include_training:
+        reduce_file(args.source, "training.mat", args.output / "cyclone_training.csv")

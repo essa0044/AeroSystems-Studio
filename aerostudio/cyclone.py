@@ -8,7 +8,7 @@ import argparse
 import csv
 import io
 from bisect import bisect_left
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import fsum, isfinite, sqrt
 from pathlib import Path
 
@@ -20,6 +20,8 @@ SOURCE = "https://doi.org/10.4121/8bcecbac-5478-4595-b629-4378feac6dcb"
 LICENCE = "https://creativecommons.org/licenses/by/4.0/"
 TERMS = "https://github.com/tudelft/propeller_airspeed_sensor/tree/6db5cc19327f0d6c31a4e51783a442704007dbc3#license"
 FIELDS = ("start_s", "airspeed_m_s", "rpm", "esc_input_w")
+# Labels are the authors' recording names. Neither flight is used to fit the tunnel map.
+FLIGHTS = {"test": ("cyclone_flight.csv", 87), "training": ("cyclone_training.csv", 110)}
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,7 @@ class Report:
     count: int
     bias_w: float
     rmse_w: float
+    recording: str = ""
 
 
 def _read(name):
@@ -112,8 +115,15 @@ def compare(tunnel, flight) -> Report:
     return Report(rows, n, fsum(errors) / n, sqrt(fsum(e * e for e in errors) / n))
 
 
-def check() -> Report:
-    return compare(_read("cyclone_tunnel.csv"), _read("cyclone_flight.csv"))
+def check(flight: str = "test") -> Report:
+    """Compare one complete recording against the same wind-tunnel reference."""
+    if flight not in FLIGHTS:
+        raise ValueError("Unknown Cyclone flight recording.")
+    name, seconds = FLIGHTS[flight]
+    samples = _read(name)
+    if [s.start_s for s in samples] != list(range(seconds)):
+        raise ValueError(f"{name} must contain {seconds} consecutive seconds starting at zero.")
+    return replace(compare(_read("cyclone_tunnel.csv"), samples), recording=f"{flight}.mat")
 
 
 def to_csv(report: Report) -> str:
@@ -133,6 +143,9 @@ def to_csv(report: Report) -> str:
             "changes",
         ]
     )
+    changes = "1 s means, offset correction, right ESC tunnel prediction"
+    if report.recording:
+        changes += f" for {report.recording}"
     for row in report.rows:
         s = row.sample
         writer.writerow(
@@ -148,7 +161,7 @@ def to_csv(report: Report) -> str:
                 SOURCE,
                 LICENCE,
                 TERMS,
-                "1 s means, offset correction, right ESC tunnel prediction",
+                changes,
             ]
         )
     return out.getvalue()
@@ -157,10 +170,17 @@ def to_csv(report: Report) -> str:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, help="Save the comparison with excluded seconds.")
+    parser.add_argument(
+        "--flight",
+        choices=FLIGHTS,
+        default="test",
+        help="Select the authors' recording (default test). Both use the tunnel map alone.",
+    )
     args = parser.parse_args(argv)
-    report = check()
+    report = check(args.flight)
     print(
-        f"Cyclone right ESC input, {report.count}/{len(report.rows)} flight seconds supported. "
+        f"Cyclone right ESC input, {report.recording}, "
+        f"{report.count}/{len(report.rows)} flight seconds supported. "
         f"Bias {report.bias_w:+.3f} W, RMSE {report.rmse_w:.3f} W."
     )
     print(f"{CREDIT}. {SOURCE} | CC BY 4.0. Averaged and compared by Studio.")

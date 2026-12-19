@@ -6,6 +6,8 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Added
 
+- **[Measurement checks](docs/measurement-checks.md) (7.7).** Compare three Southampton flights, hold out two UIUC propeller runs, check NTNU voltage response, compare ETH battery and bus monitors, repeat MIT discharges and score a second TU Delft recording.
+
 - **[Cyclone drive comparison](docs/cyclone.md) (7.7).** Check the same propeller, motor and controller in the tunnel and in flight, with independent power errors and a per-second CSV. The TU Delft data cover one controller.
 - **[JSBSim aircraft from an Aerodynamics design](docs/jsbsim-airframe.md) (5.3).** `python -m aerostudio.jsbsim_airframe (EXPERIMENT.json | --default) OUT.zip` writes a JSBSim 1.3.3 aircraft with an electric engine and the design's propeller, from a saved Aerodynamics experiment or the default design. Every coefficient states its basis (measured, model or assumed) and source. JSBSim trims the default design at 15 m/s within 0.5 % of the Electric endurance chain's drag, propeller speed and shaft power. Library and command line only.
 - **[PyBaMM cell models](docs/pybamm-cells.md) (2.2).** With the optional `pybamm` extra, **Compare with PyBaMM…** in Measured battery sets PyBaMM's SPMe discharge of a published cell, the LG M50 (Chen2020) or the Enertech cell (Ai2020), beside the selected run at its current and temperature to 3.20 V. It shows the cutoff-time difference, the voltage RMSE over the shared time and the citations that PyBaMM reports for the run, and every label says that it is a different cell. A normal install, the Windows build and CI's main checks do without PyBaMM.

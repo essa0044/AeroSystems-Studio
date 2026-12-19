@@ -8,6 +8,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from dataclasses import replace
 from math import nan
+from unittest.mock import patch
 
 from aerostudio import cyclone as c
 
@@ -79,6 +80,48 @@ class CycloneTests(unittest.TestCase):
             self.assertEqual(row["licence"], c.LICENCE)
             self.assertEqual(row["source_terms"], c.TERMS)
             self.assertIn("Ntouros", row["source"])
+
+    def test_second_recording_uses_the_same_tunnel_without_combining_local_clocks(self):
+        default = c.check()
+        self.assertEqual(default, c.check("test"))
+        report = c.check("training")
+        self.assertEqual([r.sample.start_s for r in report.rows], list(range(110)))
+        self.assertEqual(report.count, 37)
+        self.assertAlmostEqual(report.bias_w, 0.643194396)
+        self.assertAlmostEqual(report.rmse_w, 4.094565268)
+        self.assertEqual(sum(r.exclusion == "airspeed" for r in report.rows), 73)
+        supported = [r for r in report.rows if not r.exclusion]
+        self.assertEqual(
+            {round(r.sample.airspeed_m_s) for r in supported}, {10, 11, 13, 14, 15, 16, 17, 18}
+        )
+        self.assertEqual(supported[0].sample.start_s, 46)
+        self.assertEqual(supported[0].sample.airspeed_m_s, 9.936152)
+        self.assertEqual(report, c.check("training"))
+        self.assertEqual(default, c.check())
+
+    def test_additional_csv_identifies_the_recording_including_unsupported_seconds(self):
+        target = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(target):
+            path = Path(folder) / "comparison.csv"
+            c.main(["--flight", "training", "--csv", str(path)])
+            with path.open(encoding="utf-8") as file:
+                rows = list(csv.DictReader(file))
+        self.assertIn("37/110", target.getvalue())
+        self.assertIn("training.mat", target.getvalue())
+        self.assertEqual(len(rows), 110)
+        self.assertTrue(all("training.mat" in row["changes"] for row in rows))
+        self.assertEqual(rows[0]["predicted_esc_input_w"], "")
+        self.assertEqual(rows[0]["exclusion"], "airspeed")
+        self.assertEqual(rows[46]["exclusion"], "")
+
+    def test_refuse_unknown_flight_and_nonconsecutive_or_incomplete_timestamps(self):
+        with self.assertRaisesRegex(ValueError, "recording"):
+            c.check("other")
+        flight = list(c._read("cyclone_training.csv"))
+        for bad in [flight[:-1], [flight[0], *flight[:-1]], flight[::-1]]:
+            with patch.object(c, "_read", return_value=bad):
+                with self.assertRaisesRegex(ValueError, "110 consecutive"):
+                    c.check("training")
 
     def test_separate_recording_recomputed_at_eight_rounded_speeds(self):
         report = c.check()

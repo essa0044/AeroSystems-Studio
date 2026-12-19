@@ -267,8 +267,12 @@ The Predictions panel obtains a nominal history with `model.simulate(plan.projec
 - **Gotchas:** a table's rows are the points: no window is searched, nothing is grouped, and the export leaves the window settings blank. The voltage limit is the flight's mean battery voltage, not the pack's cutoff, and the cells' 4 A limit is not applied. The climb rate is that of the energy height. A refused airspeed keeps its reason and stays out of the statistics and the fit; no steady window is a ValueError. Pure: no Qt.
 - **Depends on:** aero_lab, endurance, csv_import, measured_data, measured_import (public functions). **Used by:** flight_power_panel, measured_flights. **Tests:** test_flight_power (52).
 
-### cyclone — `aerostudio/cyclone.py` (173)
-- **Purpose:** `:115 check()` uses `:87 compare()` to predict right ESC input from a measured TU Delft tunnel map and a held-out flight. `:119 to_csv()` retains every second with exclusions. This check is independent of the battery model. [Method](../cyclone.md)
+### measurement_checks — `aerostudio/measurement_checks.py` (247)
+- **Purpose:** `:54 battery_repeat()` holds out a discharge on each MIT specimen. `:125 x8_voltage()` uses the NTNU split, `:133 solar_night()` compares ETH monitors, `:178 cam_sweep()` withholds a UIUC run and `:202 southampton_drive()` checks channel 2 against a separate flight. [Protocols](../measurement-checks.md)
+- **Used by:** datasets and the command line. **Tests:** test_measurement_checks, test_datasets.
+
+### cyclone — `aerostudio/cyclone.py` (193)
+- **Purpose:** `:118 check()` uses `:90 compare()` to predict right ESC input from a measured TU Delft tunnel map and either of two held-out recordings. `:129 to_csv()` retains every second with exclusions. This check is independent of the battery model. [Method](../cyclone.md)
 - **Used by:** datasets and the command line. **Tests:** test_cyclone, test_datasets.
 
 ### measured_flights — `aerostudio/measured_flights.py` (416)
@@ -390,9 +394,9 @@ Multi-case AVL and VSPAERO files retain the selected result when a project is sa
 
 The registry and `python -m aerostudio.controlled_bench` compare the third public PHET discharge with the mean voltage of the first two over their shared loaded time. Shutoff is reported separately. See [the source, input rules and limits](../controlled-bench.md). `tools/nasa_archives.py` verifies separate upstream ZIPs without extracting them.
 
-### datasets — `aerostudio/datasets.py` (676)
+### datasets — `aerostudio/datasets.py` (703)
 - **Purpose:** the dataset registry (roadmap 3.4, part 1; ENG-AERO-7). `aerostudio/data/registry.json` lists every bundled dataset (uiuc-e387, nasa-rw3, agm-battery-ratings, equipment-catalogue, px4-ulog-sample, uiuc-sa7035, dmegc-discharge, poplar-cantilever, uiuc-apc-12x8, external-lifepo4-bench, atlantiksolar-flights, uiuc-cam-11x10, skywalker-x8-flight, nasa-rw4-to-rw6, nasa-random-loads) with its files and SHA-256 or a code location (`aerostudio.battery:BATTERY_PROFILES`), source, terms (a heading of docs/third-party-notices.md), quantities with units, workspace labels, evidence class, supported range and withheld-condition errors, or `null` with a `withheld_reason`.
-- **Key:** `:24 REGISTRY`, `:27 FORMAT`, `:29 DATA_FOLDERS`, `:31 EVIDENCE`, `:47 STATISTICS`, `:84 RegistryError`, `:88 Mismatch`, `:234 METHODS` (the allowlist for tunnel-section, battery-load, fitted-cell, RW3, random-load, AGM-rating and measured-flight checks), `:378 validate()` (unknown or missing fields refused, message starts with the entry id), `:437 registry()`, `:458 verify()` (hashes and code locations; a CRLF checkout still matches), `:501 unregistered()`, `:526 withheld_error()`, `:544 workspaces_without_measured_comparison()`, `:559 anchor()`, `:573 markdown_table()` (embedded verbatim in docs/datasets.md), `:610 main()` (`python -m aerostudio.datasets [--markdown]`, exit 1 on any mismatch).
+- **Key:** `:24 REGISTRY`, `:27 FORMAT`, `:29 DATA_FOLDERS`, `:31 EVIDENCE`, `:47 STATISTICS`, `:92 RegistryError`, `:96 Mismatch`, `:246 METHODS` (the allowlist for tunnel-section, battery-load, fitted-cell, RW3, random-load, AGM-rating and measured-flight checks), `:405 validate()` (unknown or missing fields refused, message starts with the entry id), `:464 registry()`, `:485 verify()` (hashes and code locations; a CRLF checkout still matches), `:528 unregistered()`, `:553 withheld_error()`, `:571 workspaces_without_measured_comparison()`, `:586 anchor()`, `:600 markdown_table()` (embedded verbatim in docs/datasets.md), `:637 main()` (`python -m aerostudio.datasets [--markdown]`, exit 1 on any mismatch).
 - **Gotchas:** editing a registered file (such as equipment.json) means updating its SHA-256; the command prints the one it found. A new file under `aerostudio/data/` or `tests/data/` needs an entry. `withheld_error("uiuc-e387")` imports the Qt module aero_lab_panel and refuses if `HOLDOUT_RE` or `HOLDOUT_ALPHA_DEG` move without the registry.
 - **Used by:** test_licence (UIUC pins). **Tests:** test_datasets (18), test_licence. Guide: docs/datasets.md.
 

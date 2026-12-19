@@ -45,6 +45,14 @@ ENTRY_FIELDS = (
 )
 CHECK_FIELDS = ("condition", "function", "inputs", "statistic", "error", "unit", "precision")
 STATISTICS = {
+    "channel_bias_w": "mean Flight 21 bin power minus measured channel 2 power",
+    "channel_rmse_w": "RMS error in channel 2 input power",
+    "repeat_time_error_s": "mean duration of blocks 2 and 3 minus block 4 duration",
+    "repeat_energy_error_wh": "mean logged energy of blocks 2 and 3 minus block 4 energy",
+    "solar_bias_w": "mean sum of pack discharge powers minus main bus power",
+    "solar_rmse_w": "RMS of the differences between pack sum and main bus power",
+    "x8_voltage_rmse_mv": "RMS voltage error after a one-second initial reference",
+    "x8_constant_rmse_mv": "RMS voltage error holding the initial mean voltage constant",
     "cl_relative_error_percent": "100 × (c_l interpolated without the run ÷ measured c_l − 1)",
     "cd_relative_error_percent": "100 × (c_d interpolated without the run ÷ measured c_d − 1)",
     "cutoff_error_s": "predicted minus observed time to the 3.20 V cutoff",
@@ -217,8 +225,12 @@ def _controlled_bench(report, inputs):
     }
 
 
+def _measurement(function, inputs):
+    return function(**inputs)
+
+
 def _cyclone(check, inputs):
-    report = check()
+    report = check(**inputs)
     return {"esc_bias_w": report.bias_w, "esc_rmse_w": report.rmse_w}
 
 
@@ -280,7 +292,22 @@ METHODS = {
         ("cutoff_error_s", "voltage_rmse_mv"),
         _held_out_discharge,
     ),
-    "aerostudio.cyclone.check": Method((), ("esc_bias_w", "esc_rmse_w"), _cyclone),
+    "aerostudio.measurement_checks.battery_repeat": Method(
+        ("battery",), ("repeat_time_error_s", "repeat_energy_error_wh"), _measurement
+    ),
+    "aerostudio.measurement_checks.x8_voltage": Method(
+        ("clip",), ("x8_voltage_rmse_mv", "x8_constant_rmse_mv"), _measurement
+    ),
+    "aerostudio.measurement_checks.solar_night": Method(
+        ("night",), ("solar_bias_w", "solar_rmse_w"), _measurement
+    ),
+    "aerostudio.measurement_checks.southampton_drive": Method(
+        ("flight",), ("channel_bias_w", "channel_rmse_w"), _measurement
+    ),
+    "aerostudio.measurement_checks.cam_sweep": Method(
+        ("rpm",), ("propeller_ct_rmse", "propeller_cp_rmse"), _measurement
+    ),
+    "aerostudio.cyclone.check": Method(("flight",), ("esc_bias_w", "esc_rmse_w"), _cyclone),
     "aerostudio.measured_flights.errors": Method(
         ("flight", "drag_from"),
         (
@@ -626,7 +653,7 @@ def main(argv=None) -> int:
         return 0
     mismatches = verify(entries)
     failures = sum(mismatch.found != "not installed" for mismatch in mismatches)
-    print(f"{'Dataset':<22}{'Evidence':<14}{'Files':>5}  Hashes")
+    print(f"{'Dataset':<26}{'Evidence':<14}{'Files':>5}  Hashes")
     for item in entries:
         own = [mismatch for mismatch in mismatches if mismatch.entry == item["id"]]
         status = (
@@ -636,7 +663,7 @@ def main(argv=None) -> int:
             if all(m.found == "not installed" for m in own)
             else "MISMATCH"
         )
-        print(f"{item['id']:<22}{item['evidence']:<14}{len(item['files']):>5}  {status}")
+        print(f"{item['id']:<26}{item['evidence']:<14}{len(item['files']):>5}  {status}")
         for mismatch in own:
             print(f"    {mismatch.location}: expected {mismatch.expected}, found {mismatch.found}")
         if item["withheld"] is None:

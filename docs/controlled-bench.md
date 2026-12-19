@@ -2,6 +2,8 @@
 
 The three recordings support an empirical check of voltage and load-switch timing under a common observed discharge profile. Runs 1 and 2 give a reference. Run 3 was withheld from that reference. The held-out voltage RMSE is **2.107 mV** over **2,405.9212 s** of shared loaded time. The reference predicts load shutoff **0.105 s earlier** than the held-out recording. This is a retrospective, single-condition comparison.
 
+See also the [MIT control discharges](measurement-checks.md#mit-battery-repeatability) for a separate, same-specimen check on sealed lead-acid batteries.
+
 ## Source and compatibility
 
 Yann Bultel, Mohd Hilmi Noh, Pierre-Xavier Thivel and Christine Lefrou published *Data for fast-charging of lithium iron phosphate battery with ohmic-drop compensation method* in Recherche Data Gouv. The repository metadata identifies the PHET IFR13N0-PE1150 cylindrical LiFePO₄ model and a nominal 1.1 Ah capacity. The source lists separately named charge files at different rates and discharge workbooks with numeric suffixes. The three original discharge workbooks match the SHA-256 values recorded in Studio's source intake. The workbooks have time, cell voltage, current and temperature columns. The workbook sheets and catalogue give no specimen IDs or explicit run-to-preceding-charge mapping. The catalogue links the 2016 paper; the accessible publication material describes the charging-rate experiment, and the linked full-text download could not be retrieved. [Source dataset and Etalab Open Licence 2.0](https://doi.org/10.57745/IZDE4Q) · [Publisher metadata](https://entrepot.recherche.data.gouv.fr/api/datasets/:persistentId/?persistentId=doi:10.57745/IZDE4Q) · [Related paper](https://doi.org/10.1016/j.est.2016.10.005)

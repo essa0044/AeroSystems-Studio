@@ -878,9 +878,21 @@
       "subject": "ETH Zurich's solar-powered AtlantikSolar AS-2 in level flight at stepped airspeeds, in two flights, and on its battery alone through the three nights of one of them",
       "evidence": "measured",
       "files": [
-        {"path": "aerostudio/data/measured_flights/atlantiksolar-power-curve.csv", "sha256": "5aeaf2d04a0f3a36c8bf7afc92dd4cc91b1c09acbc4f03b31634a6700683b5ed", "role": "data"},
-        {"path": "aerostudio/data/measured_flights/atlantiksolar-dawn.csv", "sha256": "0b4e775642fd59a81054c579e26fb08a8d0de60dfe8e1a41cea4e778b2f7f346", "role": "data"},
-        {"path": "aerostudio/data/measured_flights/atlantiksolar-nights.csv", "sha256": "62bc5200be1e5dcf44c56112240b1994080ac2ba5eace594eb83d0623ddf57e0", "role": "data"}
+        {
+          "path": "aerostudio/data/measured_flights/atlantiksolar-power-curve.csv",
+          "sha256": "5aeaf2d04a0f3a36c8bf7afc92dd4cc91b1c09acbc4f03b31634a6700683b5ed",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/measured_flights/atlantiksolar-dawn.csv",
+          "sha256": "0b4e775642fd59a81054c579e26fb08a8d0de60dfe8e1a41cea4e778b2f7f346",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/measured_flights/atlantiksolar-nights.csv",
+          "sha256": "62bc5200be1e5dcf44c56112240b1994080ac2ba5eace594eb83d0623ddf57e0",
+          "role": "data"
+        }
       ],
       "source": {
         "urls": [
@@ -890,17 +902,38 @@
         "citation": "P. Oettershagen et al., Design of small hand-launched solar-powered UAVs: From concept study to a multi-day world endurance record flight, Journal of Field Robotics 34(7), 2017: the 20 points of Figure 13, read from the figure. P. Oettershagen et al., AtlantikSolar 81-hour solar-powered flight dataset, ETH Zurich, 2015: seven averages of the dawn of 15 July 2015 and one-minute averages of three nights, made by tools/measured_flights.py."
       },
       "terms": {
-        "summary": "Numbers with citation: points read from a published figure, and averages of a log that ETH Zurich publishes for non-commercial use and has allowed Studio to use. Neither the figure nor the log is included",
+        "summary": "Cited figure readings and log averages. ETH publishes the log for non-commercial use. Studio’s owner reports separate commercial permission",
         "notice": "docs/third-party-notices.md#measured-flights"
       },
       "quantities": [
-        {"name": "true airspeed", "unit": "m/s"},
-        {"name": "altitude", "unit": "m"},
-        {"name": "climb rate", "unit": "m/s"},
-        {"name": "battery voltage", "unit": "V"},
-        {"name": "battery current", "unit": "A"},
-        {"name": "battery power", "unit": "W"},
-        {"name": "standard deviation of the battery power", "unit": "W"}
+        {
+          "name": "true airspeed",
+          "unit": "m/s"
+        },
+        {
+          "name": "altitude",
+          "unit": "m"
+        },
+        {
+          "name": "climb rate",
+          "unit": "m/s"
+        },
+        {
+          "name": "battery voltage",
+          "unit": "V"
+        },
+        {
+          "name": "battery current",
+          "unit": "A"
+        },
+        {
+          "name": "battery power",
+          "unit": "W"
+        },
+        {
+          "name": "standard deviation of the battery power",
+          "unit": "W"
+        }
       ],
       "workspaces": [
         "Aerodynamics"
@@ -1091,35 +1124,120 @@
     },
     {
       "id": "uiuc-cam-11x10",
-      "title": "UIUC Aero-Naut CAM folding 11×10 propeller sweep",
-      "subject": "Aero-Naut CAM carbon folding 11×10 propeller, Volume 3 wind-tunnel run at 5,019 rpm",
+      "title": "UIUC Aero-Naut CAM folding 11×10 propeller sweeps",
+      "subject": "Aero-Naut CAM carbon folding 11×10 propeller, six Volume 3 wind-tunnel runs",
       "evidence": "measured",
       "files": [
-        {"path": "aerostudio/data/measured_flights/ancf_11x10_0843od_5019.txt", "sha256": "cd13bedafc71209ebb0edb348c956123f79cffc1833b6b14212fdf1aa8bbe5c4", "role": "data"}
+        {
+          "path": "aerostudio/data/measured_flights/ancf_11x10_0840od_3990.txt",
+          "sha256": "1d68147d41887282788bd0e7a2a5e3a56b51f06f496c1118fdee3f243bbdc694",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/measured_flights/ancf_11x10_0841od_4039.txt",
+          "sha256": "a744995243c7313918bcd860d2109725b9b7f1c3f41b7fc77f68b95162f48def",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/measured_flights/ancf_11x10_0842od_4987.txt",
+          "sha256": "72778b4177d50946b2272e1d7c27826be9a92f293eec9478e4f2ee8281d5b9ec",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/measured_flights/ancf_11x10_0843od_5019.txt",
+          "sha256": "cd13bedafc71209ebb0edb348c956123f79cffc1833b6b14212fdf1aa8bbe5c4",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/measured_flights/ancf_11x10_0844od_5980.txt",
+          "sha256": "cb9b9ad563fb939121ef8e39b4363f0a5926f898047fde00766618020394175b",
+          "role": "data"
+        },
+        {
+          "path": "aerostudio/data/measured_flights/ancf_11x10_0845od_6040.txt",
+          "sha256": "33800aa8f84423067ee7e7781809ac66f4848acd2e74d318ee123bbd3c8cf549",
+          "role": "data"
+        }
       ],
       "source": {
         "urls": [
           "https://m-selig.ae.illinois.edu/props/volume-3/propDB-volume-3.html",
           "https://doi.org/10.2514/6.2020-2762"
         ],
-        "citation": "UIUC Propeller Database, Vol. 3, wind-tunnel sweep at 5019 rpm; O.D. Dantsker, M. Caccamo, R.W. Deters and M.S. Selig, Performance Testing of Aero-Naut CAM Folding Propellers, AIAA Paper 2020-2762."
+        "citation": "UIUC Propeller Database, Vol. 3, wind-tunnel sweeps 0840od to 0845od; O.D. Dantsker, M. Caccamo, R.W. Deters and M.S. Selig, Performance Testing of Aero-Naut CAM Folding Propellers, AIAA Paper 2020-2762."
       },
       "terms": {
-        "summary": "Permission from the authors to distribute with UIUC Propeller Database citation",
+        "summary": "Owner reports permission for Volume 3 with UIUC Propeller Database citation",
         "notice": "docs/third-party-notices.md#propeller-performance-data"
       },
       "quantities": [
-        {"name": "advance ratio J", "unit": "1"},
-        {"name": "thrust coefficient C_T", "unit": "1"},
-        {"name": "power coefficient C_P", "unit": "1"},
-        {"name": "efficiency eta", "unit": "1"}
+        {
+          "name": "advance ratio J",
+          "unit": "1"
+        },
+        {
+          "name": "thrust coefficient C_T",
+          "unit": "1"
+        },
+        {
+          "name": "power coefficient C_P",
+          "unit": "1"
+        },
+        {
+          "name": "efficiency eta",
+          "unit": "1"
+        }
       ],
       "workspaces": [
         "Aerodynamics"
       ],
-      "range": "J 0.440725–1.033763 at 5,019 rpm. Studio uses the coefficients at the 0.66 m diameter of AtlantikSolar's propeller and refuses an advance ratio outside the run. No extrapolation.",
-      "withheld": null,
-      "withheld_reason": "An input, not a model: it stands in for AtlantikSolar's unpublished propeller, and its error is part of the errors of atlantiksolar-flights."
+      "range": "3,990 to 6,040 rpm. Score each middle run only at J covered by both neighbours. Flight calculations still use only the 5,019 rpm run as a stand-in at 0.66 m diameter, J 0.440725–1.033763.",
+      "withheld": [
+        {
+          "condition": "Withhold 4,987 rpm between 3,990 and 5,980 rpm, 10 of 16 rows",
+          "function": "aerostudio.measurement_checks.cam_sweep",
+          "inputs": {
+            "rpm": 4987
+          },
+          "statistic": "propeller_ct_rmse",
+          "error": 0.001329,
+          "unit": "1",
+          "precision": 1e-06
+        },
+        {
+          "condition": "Withhold 4,987 rpm between 3,990 and 5,980 rpm, 10 of 16 rows",
+          "function": "aerostudio.measurement_checks.cam_sweep",
+          "inputs": {
+            "rpm": 4987
+          },
+          "statistic": "propeller_cp_rmse",
+          "error": 0.000351,
+          "unit": "1",
+          "precision": 1e-06
+        },
+        {
+          "condition": "Withhold 5,019 rpm between 4,039 and 6,040 rpm, 12 of 24 rows",
+          "function": "aerostudio.measurement_checks.cam_sweep",
+          "inputs": {
+            "rpm": 5019
+          },
+          "statistic": "propeller_ct_rmse",
+          "error": 0.001305,
+          "unit": "1",
+          "precision": 1e-06
+        },
+        {
+          "condition": "Withhold 5,019 rpm between 4,039 and 6,040 rpm, 12 of 24 rows",
+          "function": "aerostudio.measurement_checks.cam_sweep",
+          "inputs": {
+            "rpm": 5019
+          },
+          "statistic": "propeller_cp_rmse",
+          "error": 0.000629,
+          "unit": "1",
+          "precision": 1e-06
+        }
+      ]
     },
     {
       "id": "skywalker-x8-flight",
@@ -1375,7 +1493,7 @@
     {
       "id": "cyclone-drive",
       "title": "TU Delft Cyclone right drive",
-      "subject": "Right ESC input power in the wind tunnel and on an independent Cyclone flight with the same propulsion system",
+      "subject": "Right ESC input power in the tunnel and in two Cyclone recordings with the same propulsion system",
       "evidence": "measured",
       "files": [
         {
@@ -1387,6 +1505,11 @@
           "path": "aerostudio/data/measured_flights/cyclone_flight.csv",
           "sha256": "8c09dc73e710fbcb44f52365177d9381cb0b471d22a510d862687a1db7ea67d3",
           "role": "data"
+        },
+        {
+          "path": "aerostudio/data/measured_flights/cyclone_training.csv",
+          "sha256": "11b58fd0fb34792ea7388825f351fb43d8e11d60a484290b5d12dbea1ddd6b5e",
+          "role": "data"
         }
       ],
       "source": {
@@ -1395,7 +1518,7 @@
           "https://github.com/tudelft/propeller_airspeed_sensor/tree/6db5cc19327f0d6c31a4e51783a442704007dbc3/data/input",
           "https://doi.org/10.1016/j.ast.2025.110999"
         ],
-        "citation": "E. Ntouros, P. Kelley and E. Smeur (2025), Airspeed estimation for UAVs using only propeller feedback. TU Delft. Studio averaged wt.mat and test.mat, corrected the probe offset and interpolated input power."
+        "citation": "E. Ntouros, P. Kelley and E. Smeur (2025), Airspeed estimation for UAVs using only propeller feedback. TU Delft. Studio averaged wt.mat, test.mat and training.mat, corrected the probe offset and interpolated input power."
       },
       "terms": {
         "summary": "CC BY 4.0, adapted measurements with attribution",
@@ -1420,12 +1543,14 @@
         }
       ],
       "workspaces": [],
-      "range": "13 wind-tunnel points at 9.93, 15.00 and 18.02 m/s. Scored flight seconds span 11.33 to 17.88 m/s and 6,498 to 8,948 rpm. Single drive only.",
+      "range": "13 tunnel points at 9.93, 15.00 and 18.02 m/s. Scored intervals span 9.93 to 18.00 m/s and 6,498 to 8,948 rpm across both flight files. Single drive only.",
       "withheld": [
         {
           "condition": "Separate test flight, 70 of 87 seconds within the measured tunnel map",
           "function": "aerostudio.cyclone.check",
-          "inputs": {},
+          "inputs": {
+            "flight": "test"
+          },
           "statistic": "esc_bias_w",
           "error": -0.185,
           "unit": "W",
@@ -1434,9 +1559,469 @@
         {
           "condition": "Separate test flight, 70 of 87 seconds within the measured tunnel map",
           "function": "aerostudio.cyclone.check",
-          "inputs": {},
+          "inputs": {
+            "flight": "test"
+          },
           "statistic": "esc_rmse_w",
           "error": 1.846,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Additional recording, 37 of 110 seconds within the measured tunnel map",
+          "function": "aerostudio.cyclone.check",
+          "inputs": {
+            "flight": "training"
+          },
+          "statistic": "esc_bias_w",
+          "error": 0.643,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Additional recording, 37 of 110 seconds within the measured tunnel map",
+          "function": "aerostudio.cyclone.check",
+          "inputs": {
+            "flight": "training"
+          },
+          "statistic": "esc_rmse_w",
+          "error": 4.095,
+          "unit": "W",
+          "precision": 0.001
+        }
+      ]
+    },
+    {
+      "id": "southampton-drive",
+      "title": "Southampton channel 2 flight power",
+      "subject": "Electrical power by indicated airspeed and recorded rpm in three FliTePlat recordings",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "aerostudio/data/measured_flights/southampton-drive.csv",
+          "sha256": "cc746d3d29ccc98787a57799303a1330dddd9c38a95d59fd2aebaff72734be68",
+          "role": "data"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://doi.org/10.5258/SOTON/D3042"
+        ],
+        "citation": "L. McLay, A. Weishaeupl and A. Sobester, University of Southampton, D3042 part 1 (2024). Ten-sample averages from Flights 21, 421 and 121."
+      },
+      "terms": {
+        "summary": "CC BY 4.0, adapted and attributed",
+        "notice": "docs/third-party-notices.md#measurement-checks"
+      },
+      "quantities": [
+        {
+          "name": "start time",
+          "unit": "s"
+        },
+        {
+          "name": "indicated airspeed",
+          "unit": "m/s"
+        },
+        {
+          "name": "speed",
+          "unit": "rpm"
+        },
+        {
+          "name": "channel 2 power",
+          "unit": "W"
+        }
+      ],
+      "workspaces": [],
+      "range": "4,408 ten-sample windows. At least 10 m/s and 1,000 rpm under positive throttle. Require at least five Flight 21 windows in the same 2 m/s by 500 rpm bin. Channel 2 alone.",
+      "withheld": [
+        {
+          "condition": "Flight 421 against Flight 21, 972 of 1,064 windows",
+          "function": "aerostudio.measurement_checks.southampton_drive",
+          "inputs": {
+            "flight": 421
+          },
+          "statistic": "channel_bias_w",
+          "error": 37.833,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Flight 421 against Flight 21, 972 of 1,064 windows",
+          "function": "aerostudio.measurement_checks.southampton_drive",
+          "inputs": {
+            "flight": 421
+          },
+          "statistic": "channel_rmse_w",
+          "error": 50.535,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Flight 121 against Flight 21, 1,435 of 1,962 windows",
+          "function": "aerostudio.measurement_checks.southampton_drive",
+          "inputs": {
+            "flight": 121
+          },
+          "statistic": "channel_bias_w",
+          "error": 56.671,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Flight 121 against Flight 21, 1,435 of 1,962 windows",
+          "function": "aerostudio.measurement_checks.southampton_drive",
+          "inputs": {
+            "flight": 121
+          },
+          "statistic": "channel_rmse_w",
+          "error": 64.252,
+          "unit": "W",
+          "precision": 0.001
+        }
+      ]
+    },
+    {
+      "id": "mit-controls",
+      "title": "MIT sealed lead-acid control discharges",
+      "subject": "Three control batteries with three repeated discharges each",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "aerostudio/data/measured_flights/mit-controls.csv",
+          "sha256": "3d961b8e165f5810e6c1c287ba80401132f10e9310b6ff3ec0e15810131a4cda",
+          "role": "data"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://dspace.mit.edu/entities/product/d007ce76-05e7-4fb5-abc5-7172bb61c254"
+        ],
+        "citation": "Rakesh Kumar, Lifetime Battery Cycle Data For Extreme Operating Conditions, MIT, 2019. Summary of control blocks 2 to 4."
+      },
+      "terms": {
+        "summary": "Owner reports permission to redistribute the battery measurements",
+        "notice": "docs/third-party-notices.md#measurement-checks"
+      },
+      "quantities": [
+        {
+          "name": "elapsed time",
+          "unit": "s"
+        },
+        {
+          "name": "final voltage",
+          "unit": "V"
+        },
+        {
+          "name": "discharged capacity",
+          "unit": "Ah"
+        },
+        {
+          "name": "discharged energy",
+          "unit": "Wh"
+        }
+      ],
+      "workspaces": [],
+      "range": "10 Ah sealed lead-acid controls at 25 °C, 5.8 A nominal to 10.5 V. Repeatability within each specimen only.",
+      "withheld": [
+        {
+          "condition": "Battery 13, block 4 against blocks 2 and 3",
+          "function": "aerostudio.measurement_checks.battery_repeat",
+          "inputs": {
+            "battery": 13
+          },
+          "statistic": "repeat_time_error_s",
+          "error": 69.5,
+          "unit": "s",
+          "precision": 0.1
+        },
+        {
+          "condition": "Battery 13, block 4 against blocks 2 and 3",
+          "function": "aerostudio.measurement_checks.battery_repeat",
+          "inputs": {
+            "battery": 13
+          },
+          "statistic": "repeat_energy_error_wh",
+          "error": 1.30065,
+          "unit": "Wh",
+          "precision": 1e-05
+        },
+        {
+          "condition": "Battery 21, block 4 against blocks 2 and 3",
+          "function": "aerostudio.measurement_checks.battery_repeat",
+          "inputs": {
+            "battery": 21
+          },
+          "statistic": "repeat_time_error_s",
+          "error": 81.5,
+          "unit": "s",
+          "precision": 0.1
+        },
+        {
+          "condition": "Battery 21, block 4 against blocks 2 and 3",
+          "function": "aerostudio.measurement_checks.battery_repeat",
+          "inputs": {
+            "battery": 21
+          },
+          "statistic": "repeat_energy_error_wh",
+          "error": 2.2552,
+          "unit": "Wh",
+          "precision": 1e-05
+        },
+        {
+          "condition": "Battery 22, block 4 against blocks 2 and 3",
+          "function": "aerostudio.measurement_checks.battery_repeat",
+          "inputs": {
+            "battery": 22
+          },
+          "statistic": "repeat_time_error_s",
+          "error": -65.0,
+          "unit": "s",
+          "precision": 0.1
+        },
+        {
+          "condition": "Battery 22, block 4 against blocks 2 and 3",
+          "function": "aerostudio.measurement_checks.battery_repeat",
+          "inputs": {
+            "battery": 22
+          },
+          "statistic": "repeat_energy_error_wh",
+          "error": -1.46255,
+          "unit": "Wh",
+          "precision": 1e-05
+        }
+      ]
+    },
+    {
+      "id": "x8-2023-voltage",
+      "title": "NTNU Skywalker X8 voltage response",
+      "subject": "Within-manoeuvre voltage drops on the May 2023 X8 campaign",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "aerostudio/data/measured_flights/x8-2023-voltage.csv",
+          "sha256": "404bc4473dd2787f3e16695d1ba8ae7a4a51ed9b5c22093edc5df73d533584d1",
+          "role": "data"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://doi.org/10.18710/U4TLYV"
+        ],
+        "citation": "B. Løw-Hansen and R. Hann, System identification campaign - Skywalker X8 UAV, DataverseNO, 2024. Electrical channels only."
+      },
+      "terms": {
+        "summary": "CC0 1.0, selected columns",
+        "notice": "docs/third-party-notices.md#measurement-checks"
+      },
+      "quantities": [
+        {
+          "name": "time",
+          "unit": "s"
+        },
+        {
+          "name": "current",
+          "unit": "A"
+        },
+        {
+          "name": "voltage",
+          "unit": "V"
+        }
+      ],
+      "workspaces": [],
+      "range": "13 training and 4 validation manoeuvres near 18 m/s. Electrical samples resampled from 10 to 40 Hz. Each validation clip supplies its first second and measured current.",
+      "withheld": [
+        {
+          "condition": "lateral 121 4 after one second",
+          "function": "aerostudio.measurement_checks.x8_voltage",
+          "inputs": {
+            "clip": "lateral_121_4"
+          },
+          "statistic": "x8_voltage_rmse_mv",
+          "error": 33.68,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "lateral 121 4 after one second",
+          "function": "aerostudio.measurement_checks.x8_voltage",
+          "inputs": {
+            "clip": "lateral_121_4"
+          },
+          "statistic": "x8_constant_rmse_mv",
+          "error": 81.35,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "lateral doublet 4 after one second",
+          "function": "aerostudio.measurement_checks.x8_voltage",
+          "inputs": {
+            "clip": "lateral_doublet_4"
+          },
+          "statistic": "x8_voltage_rmse_mv",
+          "error": 26.5,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "lateral doublet 4 after one second",
+          "function": "aerostudio.measurement_checks.x8_voltage",
+          "inputs": {
+            "clip": "lateral_doublet_4"
+          },
+          "statistic": "x8_constant_rmse_mv",
+          "error": 80.27,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "longitudinal 3211 5 after one second",
+          "function": "aerostudio.measurement_checks.x8_voltage",
+          "inputs": {
+            "clip": "longitudinal_3211_5"
+          },
+          "statistic": "x8_voltage_rmse_mv",
+          "error": 28.22,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "longitudinal 3211 5 after one second",
+          "function": "aerostudio.measurement_checks.x8_voltage",
+          "inputs": {
+            "clip": "longitudinal_3211_5"
+          },
+          "statistic": "x8_constant_rmse_mv",
+          "error": 110.73,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "longitudinal doublet 4 after one second",
+          "function": "aerostudio.measurement_checks.x8_voltage",
+          "inputs": {
+            "clip": "longitudinal_doublet_4"
+          },
+          "statistic": "x8_voltage_rmse_mv",
+          "error": 34.76,
+          "unit": "mV",
+          "precision": 0.01
+        },
+        {
+          "condition": "longitudinal doublet 4 after one second",
+          "function": "aerostudio.measurement_checks.x8_voltage",
+          "inputs": {
+            "clip": "longitudinal_doublet_4"
+          },
+          "statistic": "x8_constant_rmse_mv",
+          "error": 139.18,
+          "unit": "mV",
+          "precision": 0.01
+        }
+      ]
+    },
+    {
+      "id": "atlantiksolar-monitors",
+      "title": "AtlantikSolar electrical monitors",
+      "subject": "Sum of three pack monitors compared with the main bus on three nights",
+      "evidence": "measured",
+      "files": [
+        {
+          "path": "aerostudio/data/measured_flights/atlantiksolar-monitors.csv",
+          "sha256": "5b838c02f75869c863c60763b39e3db3ac6273e0466ac48bc832dd90d9ace708",
+          "role": "data"
+        }
+      ],
+      "source": {
+        "urls": [
+          "https://doi.org/10.3929/ethz-c-000787517"
+        ],
+        "citation": "P. Oettershagen et al., AtlantikSolar 81-hour solar-powered flight dataset, ETH Zurich, 2015. Ten-minute averages calculated by Studio."
+      },
+      "terms": {
+        "summary": "Log averages. ETH publishes the log for non-commercial use. Studio’s owner reports separate commercial permission",
+        "notice": "docs/third-party-notices.md#measurement-checks"
+      },
+      "quantities": [
+        {
+          "name": "start time",
+          "unit": "s"
+        },
+        {
+          "name": "power per pack",
+          "unit": "W"
+        },
+        {
+          "name": "bus power",
+          "unit": "W"
+        }
+      ],
+      "workspaces": [],
+      "range": "51 ten-minute windows per night from 21:15 to 05:45, all solar input current channels zero. A comparison of simultaneous signals with no fit.",
+      "withheld": [
+        {
+          "condition": "Night 1, compare with independent bus channel",
+          "function": "aerostudio.measurement_checks.solar_night",
+          "inputs": {
+            "night": 1
+          },
+          "statistic": "solar_bias_w",
+          "error": 0.459,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Night 1, compare with independent bus channel",
+          "function": "aerostudio.measurement_checks.solar_night",
+          "inputs": {
+            "night": 1
+          },
+          "statistic": "solar_rmse_w",
+          "error": 0.49,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Night 2, compare with independent bus channel",
+          "function": "aerostudio.measurement_checks.solar_night",
+          "inputs": {
+            "night": 2
+          },
+          "statistic": "solar_bias_w",
+          "error": 0.464,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Night 2, compare with independent bus channel",
+          "function": "aerostudio.measurement_checks.solar_night",
+          "inputs": {
+            "night": 2
+          },
+          "statistic": "solar_rmse_w",
+          "error": 0.486,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Night 3, compare with independent bus channel",
+          "function": "aerostudio.measurement_checks.solar_night",
+          "inputs": {
+            "night": 3
+          },
+          "statistic": "solar_bias_w",
+          "error": 0.577,
+          "unit": "W",
+          "precision": 0.001
+        },
+        {
+          "condition": "Night 3, compare with independent bus channel",
+          "function": "aerostudio.measurement_checks.solar_night",
+          "inputs": {
+            "night": 3
+          },
+          "statistic": "solar_rmse_w",
+          "error": 0.595,
           "unit": "W",
           "precision": 0.001
         }

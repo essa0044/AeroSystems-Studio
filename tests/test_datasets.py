@@ -50,6 +50,10 @@ class RegistryTests(unittest.TestCase):
                 "nasa-rw4-to-rw6",
                 "nasa-random-loads",
                 "cyclone-drive",
+                "southampton-drive",
+                "mit-controls",
+                "x8-2023-voltage",
+                "atlantiksolar-monitors",
             ],
         )
 
@@ -141,9 +145,17 @@ class RegistryTests(unittest.TestCase):
                 -8.2,
             ],
         )
-        self.assertEqual(errors["uiuc-cam-11x10"], [])
+        self.assertEqual(errors["uiuc-cam-11x10"], [0.001329, 0.000351, 0.001305, 0.000629])
         self.assertEqual(errors["skywalker-x8-flight"], [-25.8, 6.6])
-        self.assertEqual(errors["cyclone-drive"], [-0.185, 1.846])
+        self.assertEqual(errors["cyclone-drive"], [-0.185, 1.846, 0.643, 4.095])
+        self.assertEqual(errors["southampton-drive"], [37.833, 50.535, 56.671, 64.252])
+        self.assertEqual(errors["mit-controls"], [69.5, 1.30065, 81.5, 2.2552, -65, -1.46255])
+        self.assertEqual(
+            errors["x8-2023-voltage"], [33.68, 81.35, 26.50, 80.27, 28.22, 110.73, 34.76, 139.18]
+        )
+        self.assertEqual(
+            errors["atlantiksolar-monitors"], [0.459, 0.49, 0.464, 0.486, 0.577, 0.595]
+        )
         # docs/measured-battery-lab.md instructor values: steps 945 and 5 against step 3.
         self.assertEqual(errors["nasa-rw3"], [235.99, 31.8, 21.51, 4.4])
         self.assertEqual(errors["nasa-rw4-to-rw6"], [110.35, 20.6, 140.86, 24.5, 287.06, 55.7])

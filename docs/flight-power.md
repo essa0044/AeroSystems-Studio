@@ -252,9 +252,10 @@ The motor's no-load current is not published. The check assumes 1.6 A, and 0.5 A
 
 The separate [TU Delft Cyclone comparison](cyclone.md) predicts right controller input with a map measured on the same propulsion system. It scores 70 of 87 seconds, with a bias of −0.185 W and an RMSE of 1.846 W. The source provides one drive channel. Doubling that channel would assume equal power on both sides and omit all other equipment. Studio keeps it separate from these battery checks.
 
+The [additional Cyclone recording](cyclone.md) scores 37 of 110 seconds. The [Southampton comparison](measurement-checks.md#southampton-flight-power) checks one electrical channel on two withheld flights against Flight 21. The combined current is double the second channel wherever recorded. The [X8](measurement-checks.md#skywalker-x8-voltage-response) and [AtlantikSolar](measurement-checks.md#atlantiksolar-monitor-agreement) checks test voltage response and monitor agreement separately.
+
 ### Looked for and not used
 
-- The [FliTePlat flights](https://doi.org/10.5258/soton/d3042) (University of Southampton, CC BY 4.0) log the battery voltage, current and airspeed of a twin whose drag was [also measured in a wind tunnel](aircraft-polars.md#enter-drag-coefficients). The record listed three files on 19 December 2026. All three downloads returned a web access check instead of the recordings. The paper alone is not enough for the check, because it gives no flown mass, motor or battery data.
 - The [Holybro Ranger 2400 laps](https://zenodo.org/records/16992976) (CC BY 4.0) log the battery and airspeed of 120 laps. None of them has a steady window of 20 s and 38 have one of 10 s. The propeller's pitch, the motor's resistance and the load of each lap are not given.
 
 ## Exported CSV

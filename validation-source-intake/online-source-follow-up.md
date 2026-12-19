@@ -10,9 +10,9 @@ For native formats, see the later [QUARC MAT v4 and VDAS XLSX verification](vend
 
 - **Matched AGM:** Rakesh Kumar's [MIT cycle archive](https://dspace.mit.edu/entities/product/d007ce76-05e7-4fb5-abc5-7172bb61c254)
   contains controlled 10 Ah sealed lead-acid runs, including multiple batteries
-  at 25 °C under a nominal 5.8 A discharge and 10.5 V cutoff. The archive index
-  and protocol notes were checked; its exact applicability to the modeled pack
-  and redistribution terms were not established, so it is linked but not copied.
+  at 25 °C under a nominal 5.8 A discharge and 10.5 V cutoff. The owner reported redistribution
+  permission on 19 December 2026. [Nine control discharges](../docs/measurement-checks.md#mit-battery-repeatability)
+  now test repeatability within each specimen. Applicability to the modelled pack remains open.
 - **VDAS:** [TecQuipment's documentation](https://www.tecquipment.com/assets/documents/downloads/Introduction-to-VDAS.pdf)
   specifies native DAT saves and spreadsheet/HTML exports. The public VDAS
   download checked contains the installer, not a standalone data export. No
