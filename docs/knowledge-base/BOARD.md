@@ -28,6 +28,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | 7.6 · Export an engineering report from design through independent flight test | `codex-experiments` | `main` | experiment report, desktop action and tests | in progress | 2026-12-19 |
 | Headless Aerodynamics: a CLI and MCP tools for the endurance chain, the flight power check and the design sweep, extending 5.1 (gap review) | `codex-experiments` | `main` | lab_api, lab_mcp, headless adapter and tests | in progress | 2026-12-19 |
 | Withheld errors for the thrust-stand fit and a user's propeller table, as the cell fit has (gap review) | `codex-experiments` | `main` | new validation module, endurance_panel and tests | in progress | 2026-12-19 |
+| OpenVSP reference geometry and mass properties | `codex-experiments` | `main` | importer, desktop action and tests | in progress | 2026-12-19 |
+| 7.7 · Check existing cleared evidence and prepare Windows first-use trial | `codex-experiments` | `main` | evidence register and acceptance guide | in progress | 2026-12-19 |
 
 ## Up next (unclaimed)
 
@@ -35,8 +37,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| 7.7 · Expand measured comparisons and run the first-user Windows trial | datasets, guides, release evidence | ongoing | Agree on sources and reuse terms before bundling data |
-| OpenVSP geometry and mass import (`.vsp3`, mass properties): reference area, span, MAC, mass and CG, so the aircraft is not typed again (gap review) | a new importer module | L | Connect it to the panels with 7.5 |
+| none | | | |
 
 ## Needs Essa
 
