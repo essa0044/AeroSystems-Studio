@@ -24,12 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 7.5 · Share a compatible electric aircraft across workspaces | `codex-experiments` | `main` | project model, shared design, survey and window integration, tests | in progress | 2026-12-19 |
-| 7.6 · Export an engineering report from design through independent flight test | `codex-experiments` | `main` | experiment report, desktop action and tests | in progress | 2026-12-19 |
-| Headless Aerodynamics: a CLI and MCP tools for the endurance chain, the flight power check and the design sweep, extending 5.1 (gap review) | `codex-experiments` | `main` | lab_api, lab_mcp, headless adapter and tests | in progress | 2026-12-19 |
-| Withheld errors for the thrust-stand fit and a user's propeller table, as the cell fit has (gap review) | `codex-experiments` | `main` | new validation module, endurance_panel and tests | in progress | 2026-12-19 |
-| OpenVSP reference geometry and mass properties | `codex-experiments` | `main` | importer, desktop action and tests | in progress | 2026-12-19 |
-| 7.7 · Check existing cleared evidence and prepare Windows first-use trial | `codex-experiments` | `main` | evidence register and acceptance guide | in progress | 2026-12-19 |
+| none | | | | | |
 
 ## Up next (unclaimed)
 
@@ -37,7 +32,7 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| none | | | |
+| 7.7 · Aircraft-level comparison and timed Windows trial | datasets, guides, release evidence | ongoing | Needs a documented flight at four or more airspeeds with its own measured propeller, reviewed terms and a first-time Windows user. [Trial sheet](../first-use-trial.md) |
 
 ## Needs Essa
 
@@ -55,6 +50,9 @@ These are the review findings and gaps that do not overlap the active claims, in
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| [Shared aircraft](../shared-aircraft.md) (7.5) and [engineering reports](../engineering-report.md) (7.6). Verified live equipment updates, portable survey replay and an offline attachment against the 12-design sweep. | `codex-experiments` | fe52cc5 | 2026-12-19 |
+| [Headless Aerodynamics](../lab-api.md), [OpenVSP reference imports](../openvsp-geometry.md) and [withheld propulsion errors](../drive-validation.md). Windows ran 1,455 tests with seven skips and no failures. All 16 workspaces opened. | `codex-experiments` | fe52cc5 | 2026-12-19 |
+| 7.7 preparation. Registered the independent 4,991 rpm APC run (6 of 16 points supported) and added the [first-use protocol](../first-use-trial.md). The aircraft evidence and timed trial remain open. | `codex-experiments` | fe52cc5 | 2026-12-19 |
 | [Constrained design optimisation](../design-sweeps.md#optimise-under-limits), per-device thermal and current limits, CSV and .aero v2 with v1 replay. Windows ran 1,406 tests, seven skipped, no failures. All 16 workspaces opened. | `codex-experiments` | 76c951a | 2026-12-19 |
 | [Save and reopen an Aerodynamics experiment and test on a second flight](../flight-power.md#save-and-reopen-an-experiment) (7.1 and 7.2). Studio checks and replays the file before replacing the workspace. On seven AtlantikSolar dawn speeds the fit from the speed sweep reduced power RMSE from 6.97 W to 2.89 W. Survey flight takes its next design from the reopened panel. Added 49 tests. Windows ran 1,370 with seven skipped and no failures. All 16 workspaces opened. | `codex-experiments` | e804e80, 0d62d50, f493f57 | 2026-12-18 |
 | Survey energy from the Electric endurance chain (7.3): **Battery power from** in Survey flight prices each line and turn of a flown mission with a design taken from Aerodynamics as a snapshot (`EnduranceCard.case()`, read only): level power from `endurance.chain()` at the mission's true airspeed, turns at a lift of n·W, an assumed auxiliary load, the usable pack energy at the mission's mean power, and the reserve in Wh, % and minutes. A speed outside the shared range is refused with the level and turn ranges, and a mission that runs out is flagged with its leg and time. The energy CSV carries the design's columns and a canonical SHA-256. New pure module `mission_energy`; 27 new tests, 1,321 in all. The scenario file does not keep the design yet: 7.1's experiment file can be its saved source. [Guide](../survey-missions.md#energy-from-the-electric-endurance-chain) | `claude-survey-energy` | 9646d1d, 6d5a9d8, 879d92d | 2026-12-18 |
