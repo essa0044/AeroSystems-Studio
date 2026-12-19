@@ -28,7 +28,12 @@ from pathlib import Path
 from uuid import uuid4
 
 from .atomic_file import atomic_write
-from .battery_pool import EVENT_TOLERANCE_MIN, BatteryPool, installed_profile
+from .battery_pool import (
+    BALANCE_TOLERANCE_W,
+    EVENT_TOLERANCE_MIN,
+    BatteryPool,
+    installed_profile,
+)
 from .catalogue import CATALOG, Spec
 
 
@@ -79,8 +84,10 @@ THERMAL_CAPACITY_J_K = 8000.0
 PASSIVE_COOLING_W_K = 4.0
 SAMPLE_STEP_MIN = 0.5
 # Increase whenever simulate() can give different results for the same inputs, so that study
-# fingerprints made by earlier versions no longer match (review finding SC-01).
-SOLVER_VERSION = 2
+# fingerprints made by earlier versions no longer match (review finding SC-01). Solver 2 added battery
+# profiles; solver 3 balances a bus whose generation and demand differ by no more than
+# BALANCE_TOLERANCE_W (review finding SC-06).
+SOLVER_VERSION = 3
 FAULTS = ("None", "Generator outage", "Cooling failure")
 
 
@@ -376,9 +383,10 @@ def analyze(project: Project) -> Metrics:
             demand += spec.power_w
             generation += spec.supply_w
             capacity += spec.capacity_wh
-    return Metrics(
-        properties.mass_kg, properties.cg_m, demand, generation, generation - demand, capacity
-    )
+    margin = generation - demand
+    if abs(margin) <= BALANCE_TOLERANCE_W:
+        margin = 0.0  # a rounding residue: the bus is balanced (review finding SC-06)
+    return Metrics(properties.mass_kg, properties.cg_m, demand, generation, margin, capacity)
 
 
 @dataclass(frozen=True)
@@ -411,9 +419,12 @@ def battery_flow(
 ) -> tuple[float, float]:
     """Return battery power (positive charging) and unmet demand, both in watts.
 
-    Battery charge and capacity are in watt-hours and the power limit is in watts.
+    Battery charge and capacity are in watt-hours and the power limit is in watts. Generation and
+    demand that differ by no more than BALANCE_TOLERANCE_W balance the bus (review finding SC-06).
     """
     surplus = bus.generation - bus.demand
+    if abs(surplus) <= BALANCE_TOLERANCE_W:
+        return 0.0, 0.0
     if surplus > 0 and charge < capacity:
         return min(battery_limit, surplus), 0.0
     if surplus < 0:

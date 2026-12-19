@@ -191,7 +191,7 @@
       "subject": "30 equipment definitions: seven synthetic teaching components and 23 identifiable civilian or laboratory products",
       "evidence": "catalogue",
       "files": [
-        {"path": "aerostudio/data/equipment.json", "sha256": "9a11adf7fbf0e20aaa768fe1fa18729f3acb2f052fd813bdae1aac8c93715bc0", "role": "data"}
+        {"path": "aerostudio/data/equipment.json", "sha256": "bc09b0768339447e54375a88fa009729eb350796d24274aa984266f4ed6e574f", "role": "data"}
       ],
       "source": {
         "urls": [],

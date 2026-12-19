@@ -10,10 +10,12 @@ The default parts are the catalogue's generic generator, battery, avionics, sens
 cooling fan at their catalogue ratings.
 """
 
+import math
 import unittest
 from pathlib import Path
 
 from aerostudio import model, studies
+from aerostudio.battery_pool import BatteryEndurance, BatteryPool, estimate_endurance
 from aerostudio.model import Project, Scenario, make_component
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"  # not the working directory
@@ -128,6 +130,84 @@ class DocumentedExampleTests(unittest.TestCase):
         self.assertAlmostEqual(
             model.simulate(project).final_soc_pct, 100 * (180 - 4.145) / 180, places=9
         )
+
+
+class BalancedBusTests(unittest.TestCase):
+    """Generation that equals demand up to floating-point rounding balances the bus (review finding SC-06).
+
+    The review's case: the SCD30 (0.095 W), a TY91 entered as 14 V × 0.2 A and the camera allowance (1.25 W) add up to
+    4.1450000000000005 W against a panel set to the 4.145 W shown, a surplus of -8.88e-16 W. That residue drew on the
+    battery, or with no battery became unserved demand: the study reported unserved demand from 0 to 60 min while its
+    table showed 0.00 Wh.
+    """
+
+    STORAGE = {"no storage": (), "ideal store": ("battery",), "profiled AGM": ("victron_agm_15ah",)}
+    # (demand, generation) in W, with the residue of either sign
+    RESIDUES = ((4.1450000000000005, 4.145), (0.3, 0.1 + 0.2))
+
+    def balanced(self, storage):
+        kinds = ("sensirion_scd30", "trig_ty91", "rpi_camera_3", "victron_bluesolar_40w")
+        parts = [make_component(kind) for kind in (*kinds, *storage)]
+        parts[1].power_w = 14 * 0.2  # 2.8000000000000003 W
+        parts[3].generation_w = 4.145
+        return Project("Balanced bus", parts, Scenario(60, 20, "None", 0))
+
+    def test_a_rounding_residue_is_a_balanced_bus_on_both_solver_paths(self):
+        for name, storage in self.STORAGE.items():
+            with self.subTest(name):
+                project = self.balanced(storage)
+                budget = model.analyze(project)
+                self.assertEqual((budget.load_w, budget.supply_w), (4.1450000000000005, 4.145))
+                self.assertEqual(budget.margin_w, 0.0)
+                self.assertEqual(math.copysign(1, budget.margin_w), 1)  # not -0.0
+                run = model.simulate(project)
+                self.assertEqual([sample.unserved_w for sample in run.samples], [0.0] * 121)
+                self.assertEqual(run.energy_unserved_wh, 0.0)
+                self.assertEqual(run.final_soc_pct, 100.0 if storage else 0.0)
+                # Only the profiled path records battery flows.
+                flows = (0.0,) * 121 if name == "profiled AGM" else ()
+                self.assertEqual(run.battery_flows_w, flows)
+                self.assertEqual(run.battery_warnings, ())
+                study = studies.run_study(project, studies.Recipe((20,), (0,), fault="None"))
+                self.assertEqual(study.cases[0].intervals, ())
+
+    def test_no_store_charges_or_discharges_for_a_residue(self):
+        # The ideal store through battery_flow() and profiled packs through BatteryPool.step(), empty to full.
+        agm = model.effective_spec(make_component("victron_agm_15ah"))
+        for demand, generation in self.RESIDUES:
+            bus = model.BusState(demand, generation, 0.0, 0.0)
+            for fraction in (0.0, 0.5, 1.0):
+                with self.subTest(surplus=generation - demand, charge=fraction):
+                    self.assertEqual(model.battery_flow(bus, 180 * fraction, 600, 180), (0.0, 0.0))
+                    pool = BatteryPool([agm], 20)
+                    pool.packs[0].soc = fraction
+                    step = pool.step(demand - generation)
+                    self.assertEqual(
+                        (step.unmet_w, step.flow_w, step.dispatch, step.warnings), (0, 0, (), ())
+                    )
+                    self.assertEqual(step.duration_min, math.inf)
+                    self.assertEqual(
+                        estimate_endurance([agm], demand - generation, 20),
+                        BatteryEndurance(math.inf, 0.0, (), ()),
+                    )
+
+    def test_the_tolerance_is_a_nanowatt(self):
+        # At the tolerance the bus balances. At twice it, the margin keeps the surplus, a half-full store takes it
+        # or covers it on both paths, and an empty store leaves a deficit unserved.
+        self.assertEqual(model.BALANCE_TOLERANCE_W, 1e-9)
+        agm = model.effective_spec(make_component("victron_agm_15ah"))
+        for surplus, balanced in ((1e-9, True), (-1e-9, True), (2e-9, False), (-2e-9, False)):
+            with self.subTest(surplus=surplus):
+                expected = 0.0 if balanced else surplus
+                source, load = make_component("generator"), make_component("avionics")
+                source.generation_w, load.power_w = max(0.0, surplus), max(0.0, -surplus)
+                self.assertEqual(model.analyze(Project("Bench", [source, load])).margin_w, expected)
+                bus = model.BusState(load.power_w, source.generation_w, 0.0, 0.0)
+                self.assertEqual(model.battery_flow(bus, 90, 600, 180), (expected, 0.0))
+                self.assertEqual(model.battery_flow(bus, 0, 600, 180)[1], max(0.0, -expected))
+                pool = BatteryPool([agm], 20)
+                pool.packs[0].soc = 0.5
+                self.assertEqual(pool.step(-surplus).flow_w, expected)
 
 
 if __name__ == "__main__":

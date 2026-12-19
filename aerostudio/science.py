@@ -336,6 +336,8 @@ def _power(project, budget, samples, flows, index, mode, depth):
     fault = scene.fault if s and s.time_min >= scene.fault_min else "None"
     bus = model.bus_state(specs, fault)
     deficit = bus.demand - bus.generation
+    if abs(deficit) <= model.BALANCE_TOLERANCE_W:
+        deficit = 0.0  # a rounding residue: the bus is balanced, as the solver has it (SC-06)
     profiled = any(installed_profile(spec) is not None for spec in specs)
     energy = budget.battery_wh * s.soc_pct / 100 if s else budget.battery_wh
     if profiled and s and flows:

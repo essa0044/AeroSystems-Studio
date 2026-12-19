@@ -269,7 +269,7 @@
       "fields": {
         "mass_kg": [0.46,"manufacturer","Published compact radio system weight 460 g, converted to kg."],
         "station_m": [2.9,"assumed","Starting station in the generic aircraft, chosen for the example. Edit to match the installation."],
-        "power_w": [2.8000000000000003,"derived","Typical receive demand: 14 V × 0.2 A. Transmit current is 2 A typical at that voltage. Transmit duty is not simulated."],
+        "power_w": [2.8,"derived","Typical receive demand: 14 V × 0.2 A. Transmit current is 2 A typical at that voltage. Transmit duty is not simulated."],
         "heat_fraction": [0.7,"assumed","Fraction of electrical demand heating the single equipment bay is unknown. This is a fixed teaching assumption."]
       }
     },

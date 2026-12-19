@@ -27,6 +27,15 @@ class CatalogueTests(unittest.TestCase):
                     self.assertEqual(entry.fields["station_m"].status, "assumed")
         self.assertGreaterEqual(source_count, 15)
 
+    def test_values_carry_no_floating_point_residue(self):
+        # Review finding SC-06: the TY91's derived 14 V × 0.2 A was stored as 2.8000000000000003 W. Each value is
+        # a decimal of at most 12 significant digits, as a datasheet or a typed rating gives it.
+        for key in model.CATALOG:
+            for field, info in provenance(key).fields.items():
+                with self.subTest(key=key, field=field):
+                    self.assertEqual(float(f"{info.value:.12g}"), info.value)
+        self.assertEqual(model.CATALOG["trig_ty91"].power_w, 2.8)
+
     def test_misspelt_evidence_status_is_rejected(self):
         # Review finding SC-04: "manufactuer" used to load, and its value then skipped the source check.
         record = {

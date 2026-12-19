@@ -1227,6 +1227,16 @@
    "rel": "implements"
   },
   {
+   "from": "const:aerostudio.battery_pool.BALANCE_TOLERANCE_W",
+   "to": "item:SC-06",
+   "rel": "implements"
+  },
+  {
+   "from": "fn:aerostudio.studies.intervals",
+   "to": "item:SC-06",
+   "rel": "implements"
+  },
+  {
    "from": "fn:aerostudio.model.validate",
    "to": "item:SC-07",
    "rel": "implements"

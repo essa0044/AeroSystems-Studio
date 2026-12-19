@@ -29,6 +29,24 @@ def samples(field, values):
     return rows
 
 
+def balanced_bus(storage=("battery",)):
+    """The review's SC-06 bus: loads that add up to 4.1450000000000005 W against a panel set to 4.145 W."""
+    kinds = ("sensirion_scd30", "trig_ty91", "rpi_camera_3", "victron_bluesolar_40w", *storage)
+    parts = [model.make_component(kind) for kind in kinds]
+    parts[1].power_w = 14 * 0.2  # 2.8000000000000003 W
+    parts[3].generation_w = 4.145
+    return model.Project("Balanced bus", parts, model.Scenario(60, 20, "None", 0))
+
+
+def limit_residue():
+    """Loads of 0.2 + 16.1 + 43.7 W, which add up to 60.00000000000001 W, beside the 25 Ah AGM's 60 W limit."""
+    parts = [model.make_component("generator"), model.make_component("victron_agm_25ah")]
+    for power in (0.2, 16.1, 43.7):
+        parts.append(model.make_component("sensor"))
+        parts[-1].power_w = power
+    return model.Project("Limit residue", parts, model.Scenario(120, 20, "None", 0))
+
+
 def rows_from_zip(archive, name):
     return list(csv.DictReader(io.StringIO(archive.read(name).decode("utf-8"))))
 
@@ -64,6 +82,24 @@ class StudyTests(unittest.TestCase):
         self.assertEqual(
             studies.intervals(steps, "unserved_w", 0), [studies.Interval("unserved_w", 1.3, 2.8)]
         )
+
+    def test_a_rounding_residue_of_unserved_demand_opens_no_interval(self):
+        # Review finding SC-06: residues up to the balance tolerance, such as the 8.88e-16 W of a bus balanced to
+        # rounding, are not unserved demand; twice the tolerance is.
+        residue = samples("unserved_w", [(0, 8.881784197001252e-16), (30, 1e-9), (60, 0)])
+        self.assertEqual(studies.intervals(residue, "unserved_w", 0), [])
+        steps = samples("unserved_w", [(0, 1e-9), (30, 2e-9), (45, 0), (60, 0)])
+        self.assertEqual(
+            studies.intervals(steps, "unserved_w", 0), [studies.Interval("unserved_w", 30, 45)]
+        )
+
+    def test_a_deficit_over_the_battery_limit_by_a_residue_opens_no_interval(self):
+        # In an outage the pack's 60 W limit leaves 7.1e-15 W of the 60.00000000000001 W unserved, 0.00 Wh in
+        # the table, and there is no unserved interval (review finding SC-06).
+        case = studies.run_study(limit_residue(), studies.Recipe((20,), (0,))).cases[0]
+        self.assertEqual({s.unserved_w for s in case.run.samples}, {7.105427357601002e-15})
+        self.assertLess(case.run.energy_unserved_wh, 1e-13)
+        self.assertEqual(case.intervals, ())
 
     def test_absent_storage_marks_csv_missing_and_prevents_charge_comparison(self):
         project = model.default_project()
@@ -383,15 +419,33 @@ class ModelFingerprintTests(unittest.TestCase):
         with patch.object(model, "SOLVER_VERSION", model.SOLVER_VERSION + 1):
             self.assertNotEqual(studies.model_fingerprint(project), base)
 
-    def export_and_rerun(self, edit_settings=None, edit_cases=None, edit_aircraft=None, **changes):
+    def export_and_rerun(
+        self,
+        edit_settings=None,
+        edit_cases=None,
+        edit_aircraft=None,
+        *,
+        project=None,
+        solver=None,
+        export_catalog=None,
+        **changes,
+    ):
         """Export a study, extract it, then repeat it with the model changed.
 
+        The study is of `project`, by default the default project, exported with the catalogue patched by
+        `export_catalog` and fingerprinted as solver version `solver` would have, by default the current one.
         Returns the exit code, stderr and stdout, and whether the repeat was written.
         """
-        study = studies.run_study(model.default_project(), studies.Recipe((20,), (10,)))
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            studies.export_study(study, root / "study.zip")
+            with (
+                patch.object(model, "SOLVER_VERSION", solver or model.SOLVER_VERSION),
+                patch.dict(model.CATALOG, export_catalog or {}),
+            ):
+                study = studies.run_study(
+                    project or model.default_project(), studies.Recipe((20,), (10,))
+                )
+                studies.export_study(study, root / "study.zip")
             with zipfile.ZipFile(root / "study.zip") as archive:
                 archive.extractall(root)
             if edit_settings:
@@ -461,6 +515,61 @@ class ModelFingerprintTests(unittest.TestCase):
         self.assertEqual((code, written), (2, False))
         self.assertIn("Aircraft configuration differs from the exported study.", message)
         self.assertIn("Avionics computer power_w: 145 -> 150 W", message)
+
+    def test_repeat_names_a_rating_that_moved_in_its_last_digits(self):
+        # SC-06 rounded the TY91's 14 V × 0.2 A from 2.8000000000000003 W to 2.8 W, both 2.8 with :g.
+        project = model.default_project()
+        project.components.append(model.make_component("trig_ty91"))
+        noisy = replace(model.CATALOG["trig_ty91"], power_w=14 * 0.2)
+        code, message, _, written = self.export_and_rerun(
+            project=project, export_catalog={"trig_ty91": noisy}
+        )
+        self.assertEqual((code, written), (2, False))
+        self.assertIn("Trig TY91 VHF radio power_w: 2.8000000000000003 -> 2.8 W", message)
+
+    def test_repeat_accepts_a_solver_2_study_that_solver_3_repeats_exactly(self):
+        # Solver 3 changed results only where rounding residues meet its balance tolerance (review finding SC-06).
+        code, message, output, written = self.export_and_rerun(solver=2)
+        self.assertEqual((code, written), (0, True))
+        self.assertEqual(
+            message,
+            "Note: Solver 2 was used to export this study. Its results match the current solver.\n",
+        )
+        self.assertIn("The repeated case matches the exported cases.csv exactly.", output)
+
+    def test_repeat_refuses_an_earlier_solver_study_that_rounding_residues_change(self):
+        # The review's SC-06 bus: loads that add up to 4.1450000000000005 W against a 4.145 W panel, before the
+        # outage at 10 min. Solvers 1 and 2 had a battery flow for the residue; solver 3 has none.
+        # The second residue is unmet demand beside a battery limit after the outage, for which intervals() of
+        # solver 2 opened an interval.
+        legacy = studies.model_fingerprint(balanced_bus(), legacy=True)
+        for name, project, solver, edit in (
+            ("solver 2", balanced_bus(), 2, None),
+            (
+                "solver 1",
+                balanced_bus(),
+                1,
+                lambda settings: settings.update(model_fingerprint=legacy),
+            ),
+            (
+                "before fingerprints",
+                balanced_bus(),
+                1,
+                lambda settings: settings.pop("model_fingerprint"),
+            ),
+            ("limit residue", limit_residue(), 2, None),
+        ):
+            with self.subTest(name):
+                code, message, _, written = self.export_and_rerun(
+                    edit, project=project, solver=None if edit else solver
+                )
+                self.assertEqual((code, written), (2, False))
+                self.assertEqual(
+                    message,
+                    "The study's results cannot be repeated because solver 3 ignores rounding residues of up to "
+                    "1e-09 W in the bus balance and in unserved demand (review finding SC-06), which changes its "
+                    f"solver {solver} results in C01. Run a new study to use the current solver.\n",
+                )
 
     def test_repeat_refuses_changed_solver_constants(self):
         code, message, _, written = self.export_and_rerun(capacity=12000.0)

@@ -15,14 +15,12 @@ from aerostudio.science import ModelInspector, _n, fixed
 class DisplayedZeroTests(unittest.TestCase):
     """SC-06: values that round to zero at the displayed precision show as plain 0."""
 
-    def test_floating_point_residue_from_battery_flow_reads_zero(self):
+    def test_floating_point_residue_reads_zero(self):
+        # The solver now counts this bus as balanced (SC-06), but a residue elsewhere still reads 0.
         bus = model.BusState(4.1450000000000005, 4.145, 0.0, 0.0)
-        flow, missing = model.battery_flow(bus, 0.0, 100.0, 50.0)
-        self.assertNotEqual(missing, 0.0)
-        self.assertLess(missing, 1e-9)
+        self.assertEqual(model.battery_flow(bus, 0.0, 100.0, 50.0), (0.0, 0.0))
         self.assertEqual(f"{_n(-(bus.demand - bus.generation))} W", "0 W")
-        self.assertEqual(f"{_n(missing)} W", "0 W")
-        self.assertEqual(f"{_n(flow)} W", "0 W")
+        self.assertEqual(f"{_n(bus.demand - bus.generation)} W", "0 W")
         self.assertEqual(f"{_n(-0.0)} W", "0 W")
 
     def test_values_below_the_displayed_precision_read_zero(self):
@@ -96,6 +94,21 @@ class InspectorTests(unittest.TestCase):
         project.name = "Changed"
         self.assertEqual(d.project.scenario.fault, "Generator outage")
         self.assertTrue(any("Run snapshot" in label.text() for label in d.findChildren(QLabel)))
+
+    def test_a_bus_balanced_to_rounding_needs_no_reserve(self):
+        """Loads of 4.1450000000000005 W against a 4.145 W panel are covered: no 0 W deficit (SC-06)."""
+        for storage in ((), ("battery",), ("victron_agm_15ah",)):
+            kinds = ("sensirion_scd30", "trig_ty91", "rpi_camera_3", "victron_bluesolar_40w")
+            parts = [model.make_component(kind) for kind in (*kinds, *storage)]
+            parts[1].power_w = 14 * 0.2  # 2.8000000000000003 W
+            parts[3].generation_w = 4.145
+            project = model.Project("Balanced bus", parts, model.Scenario(60, 20, "None", 0))
+            for run in (None, model.simulate(project)):
+                with self.subTest(storage=storage, run=run is not None):
+                    shown = self.open(project, run=run).browser.toPlainText()
+                    state = shown.split("If all generation stops")[0]
+                    self.assertIn("Available generation covers the current demand.", state)
+                    self.assertNotIn("deficit", state)
 
     def test_readonly_preview_and_zero_storage(self):
         project = model.Project("Empty")

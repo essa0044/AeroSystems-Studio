@@ -14,6 +14,13 @@ from .catalogue import Spec
 
 
 EVENT_TOLERANCE_MIN = 1e-9
+# Generation and demand that differ by no more than this many watts balance the bus: no battery flow and no unmet
+# demand (review finding SC-06). Sums of ratings carry floating-point rounding: 0.095 + 2.8000000000000003 + 1.25 W
+# of loads is 4.1450000000000005 W, not the 4.145 W a source can be set to. On a bus of 20 parts whose generation
+# and demand are each up to 100 kW, rounding stays below 5e-10 W, and a nanowatt is far below any rating (the
+# smallest catalogue load is 0.095 W). Both solver paths (model.battery_flow() and BatteryPool.step()),
+# model.analyze(), studies.intervals() and the model inspector share it.
+BALANCE_TOLERANCE_W = 1e-9
 
 
 def installed_profile(spec: Spec) -> BatteryProfile | None:
@@ -114,6 +121,8 @@ class BatteryPool:
         return 100 * fsum(pack.rated_wh * pack.soc for pack in self.packs) / self.rated_wh
 
     def step(self, deficit_w: float) -> BatteryStep:
+        if abs(deficit_w) <= BALANCE_TOLERANCE_W:
+            deficit_w = 0.0  # a rounding residue: the bus is balanced (review finding SC-06)
         discharging = deficit_w > 0
         limits = tuple(
             pack.limit_w if (pack.soc > 0 if discharging else pack.soc < 1) else 0.0
@@ -176,7 +185,7 @@ def estimate_endurance(
     batteries: Iterable[Spec], power_w: float, ambient_c: float
 ) -> BatteryEndurance:
     """Time from full until the pool first fails to supply a constant bus deficit."""
-    if power_w <= 0:
+    if power_w <= BALANCE_TOLERANCE_W:  # no deficit, or a rounding residue that step() balances
         return BatteryEndurance(inf, 0.0, (), ())
 
     pool = BatteryPool(batteries, ambient_c)

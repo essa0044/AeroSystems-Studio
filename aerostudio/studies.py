@@ -63,14 +63,18 @@ class Study:
     model_fingerprint: str = ""  # of the model inputs: ratings, constants and solver version
 
 
-def model_fingerprint(project, *, legacy=False):
+def model_fingerprint(project, *, legacy=False, solver=None):
     """Fingerprint of the model inputs a study depends on (review finding SC-01).
 
     It covers the effective equipment ratings, solver constants and solver version, so a changed
     catalogue or solver is detected, and ignores names and number formatting. The recipe sets each
     case's ambient temperature, fault and onset, so only the duration counts from the scenario.
+    `solver` gives the fingerprint an earlier solver gave the same project: solver 1, as `legacy`,
+    without battery profiles, and solver 2 with the inputs of solver 3.
     """
-    inputs = model.model_inputs(project, legacy=legacy)
+    inputs = model.model_inputs(project, legacy=legacy or solver == 1)
+    if solver is not None:
+        inputs["solver_version"] = solver
     inputs["scenario"] = {"duration_min": inputs["scenario"]["duration_min"]}
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:10]
 
@@ -94,7 +98,11 @@ def _axis(values, lower, upper, label):
 
 
 def intervals(samples, field, limit):
-    """Piecewise-linear continuous channels; unmet watts hold until the next event."""
+    """Piecewise-linear continuous channels; unmet watts hold until the next event.
+
+    Unmet watts open an interval only above the limit plus model.BALANCE_TOLERANCE_W, so a deficit that exceeds
+    the battery limit by a rounding residue is not unserved demand (review finding SC-06).
+    """
     if field not in CHANNELS:
         raise ValueError("Unknown study channel.")
     sign = -1 if field == "soc_pct" else 1
@@ -104,6 +112,8 @@ def intervals(samples, field, limit):
         y = sign * (getattr(a, field) - limit)
         z = sign * (getattr(b, field) - limit)
         if field == "unserved_w":
+            if y <= model.BALANCE_TOLERANCE_W:
+                continue
             z = y
         if y <= 0 and z <= 0:
             continue
@@ -481,20 +491,21 @@ def _changed_ratings(read, project):
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return []  # no readable record of the exported ratings
 
-    def show(value):
-        return (
-            f"{value:g}"
-            if isinstance(value, (int, float)) and not isinstance(value, bool)
-            else str(value)
-        )
+    def show(value, full=False):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return repr(value) if full else f"{value:g}"
+        return str(value)
 
     lines = []
     for entry in _installed_evidence(project):
         for key, item in entry["parameters"].items():
             old, new = before.get((entry["id"], key)), item["installed_value"]
             if old is not None and old != new:
+                # In full where :g shows both alike, as 2.8000000000000003 and 2.8 W (review finding SC-06).
+                full = show(old) == show(new)
                 lines.append(
-                    f"{entry['label']} {key}: {show(old)} -> {show(new)} {item['catalogue']['unit']}"
+                    f"{entry['label']} {key}: {show(old, full)} -> {show(new, full)} "
+                    f"{item['catalogue']['unit']}"
                 )
     return lines
 
@@ -572,6 +583,42 @@ def _legacy_results_match(study):
     return True
 
 
+def _residue_cases(study):
+    """The keys of the cases whose results the balance tolerance of solver 3 changes (review finding SC-06).
+
+    In them generation and demand differ by a rounding residue no larger than model.BALANCE_TOLERANCE_W, to which
+    earlier solvers gave a battery flow or unmet demand, or unmet demand is such a residue, for which their intervals()
+    opened an unserved-demand interval. Elsewhere solvers 2 and 3 give the same results to the last bit.
+    """
+    tolerance = model.BALANCE_TOLERANCE_W
+    specs = [model.effective_spec(part) for part in study.aircraft.components if part.enabled]
+    keys = []
+    for case in study.cases:
+        buses = (model.bus_state(specs, "None"), model.bus_state(specs, case.scenario.fault))
+        if any(0 < abs(bus.generation - bus.demand) <= tolerance for bus in buses) or any(
+            0 < sample.unserved_w <= tolerance for sample in case.run.samples
+        ):
+            keys.append(case.key)
+    return keys
+
+
+def _solver_change(study, solver):
+    """Why this Studio's solver repeats a study of solver 1 or 2 with other results, or "" when they are the same."""
+    if solver == 1 and not _legacy_results_match(study):
+        return (
+            "the installed battery profiles change its solver 1 results. Run a new study to use the "
+            "current battery model."
+        )
+    if keys := _residue_cases(study):
+        return (
+            f"solver {model.SOLVER_VERSION} ignores rounding residues of up to "
+            f"{model.BALANCE_TOLERANCE_W:g} W in the bus balance and in unserved demand (review finding "
+            f"SC-06), which changes its solver {solver} results in {', '.join(keys)}. Run a new study to "
+            "use the current solver."
+        )
+    return ""
+
+
 def _settings_version(inputs):
     """The aircraft schema version of a parsed study.json, after checking it is a study this Studio repeats."""
     if not isinstance(inputs, dict) or inputs.get("format") != "aerostudio.study.v1":
@@ -612,12 +659,16 @@ def repeat_study(inputs, project, *, installed_equipment=None, read_bench=None):
         )
     study = run_study(project, Recipe(**recipe))
     recorded = inputs.get("model_fingerprint")
-    legacy_model = (
-        recorded is not None
-        and recorded != study.model_fingerprint
-        and recorded == model_fingerprint(project, legacy=True)
-    )
     model_changed = recorded is not None and recorded != study.model_fingerprint
+    # The earlier solver whose fingerprint of this project was recorded: then only the solver differs.
+    earlier = next(
+        (
+            solver
+            for solver in (1, 2)
+            if model_changed and recorded == model_fingerprint(project, solver=solver)
+        ),
+        None,
+    )
     changes = "".join(
         f"\n  {line}"
         for line in (
@@ -631,7 +682,7 @@ def repeat_study(inputs, project, *, installed_equipment=None, read_bench=None):
         legacy_data = model.legacy_project_data(project)
         repeated_hash = _project_fingerprint(legacy_data) if legacy_data is not None else None
     if repeated_hash is None or inputs.get("project_hash") != repeated_hash:
-        if recorded == study.model_fingerprint or legacy_model and _legacy_results_match(study):
+        if recorded == study.model_fingerprint or earlier and not _solver_change(study, earlier):
             raise ValueError(
                 "The aircraft file differs from the exported one, but not in anything the results "
                 "depend on: only in names, IDs, override notes, number formatting, load worksheet settings, or "
@@ -640,15 +691,12 @@ def repeat_study(inputs, project, *, installed_equipment=None, read_bench=None):
             )
         raise ValueError("Aircraft configuration differs from the exported study." + changes)
     notes = []
-    if legacy_model or recorded is None:
-        if not _legacy_results_match(study):
-            raise ValueError(
-                "The study's results cannot be repeated because the installed battery profiles "
-                "change its solver 1 results. Run a new study to use the current battery model."
-            )
-    if legacy_model:
+    if earlier or recorded is None:  # a study exported before fingerprints is one of solver 1
+        if reason := _solver_change(study, earlier or 1):
+            raise ValueError(f"The study's results cannot be repeated because {reason}")
+    if earlier:
         notes.append(
-            "Solver 1 was used to export this study. Its results match the current solver."
+            f"Solver {earlier} was used to export this study. Its results match the current solver."
         )
     elif recorded is None:
         notes.append(
