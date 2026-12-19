@@ -14,7 +14,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QScrollArea
 
-from aerostudio import endurance, endurance_panel, measured_import, polar_import
+from aerostudio import aero_experiment, endurance, endurance_panel, jsbsim_airframe, measured_import
+from aerostudio import polar_import
 from aerostudio.aero_lab import G, WingCase, atmosphere, solve
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.endurance import (
@@ -32,6 +33,7 @@ from aerostudio.endurance import (
     read_uiuc_propeller,
     sweep,
 )
+from aerostudio.guides import GUIDES
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "propellers" / "synthetic-12x8-uiuc-format.txt"
@@ -902,6 +904,58 @@ class EnduranceCardTests(unittest.TestCase):
         self.assertIn("endurance_min", rows[0])
         self.assertIn("mass_kg", rows[0])
         self.assertIn("4.0", rows[1][rows[0].index("mass_kg")])
+
+    def export_aircraft(self, target=""):
+        """Press Export JSBSim aircraft… and answer its file dialog, with "" for Cancel. Returns the dialog's mock."""
+        answer = patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), ""))
+        with answer as dialog:
+            self.card.aircraft_export.click()
+        return dialog
+
+    def test_the_design_on_screen_is_exported_as_a_jsbsim_aircraft(self):
+        card = self.card
+        self.panel.inputs["mass_kg"].setValue(3.2)
+        card.inputs["parasite_drag_area_m2"].setValue(0.007)
+        card.chain_speed.setValue(14.0)
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "my aircraft.zip"
+            self.export_aircraft(target).assert_called_once()
+            written = target.read_bytes()
+            experiment = Path(directory) / "experiment.aero"
+            aero_experiment.save(experiment, self.panel.experiment.data())
+            saved = jsbsim_airframe.load_design(experiment)
+        self.assertEqual(written, jsbsim_airframe.bundle(jsbsim_airframe.Design(card.case(), 14.0)))
+        # The saved experiment of the same screen gives the same aircraft, apart from its own hash
+        self.assertEqual(written, jsbsim_airframe.bundle(replace(saved, experiment_sha256=None)))
+        for token in ("Saved my aircraft.zip", "14.0 m/s", "tail", "inertia", "assumed"):
+            self.assertIn(token, card.status.text())
+
+    def test_a_design_that_jsbsim_cannot_fly_is_refused_before_a_file_is_chosen(self):
+        card = self.card
+        card.chain_speed.setValue(15.0)
+        card.inputs["motors"].setValue(2)
+        self.assertIsNotNone(card.chain)  # the chain flies two motors; the aircraft has one
+        self.export_aircraft("unused.zip").assert_not_called()
+        self.assertIn("one motor", card.status.text())
+        card.inputs["motors"].setValue(1)
+        card.chain_speed.setValue(40.0)
+        self.export_aircraft("unused.zip").assert_not_called()
+        self.assertIn("Not exported to JSBSim", card.status.text())
+        self.assertIn("40.0 m/s", card.status.text())
+
+    def test_a_cancelled_aircraft_export_changes_nothing_and_a_failed_one_says_so(self):
+        card = self.card
+        before = card.status.text()
+        self.export_aircraft().assert_called_once()
+        self.assertEqual(card.status.text(), before)
+        with tempfile.TemporaryDirectory() as directory:
+            self.export_aircraft(Path(directory) / "missing folder" / "aircraft.zip")
+            self.assertEqual(list(Path(directory).iterdir()), [])
+        self.assertIn("could not be saved", card.status.text())
+
+    def test_the_aircraft_export_names_its_guide(self):
+        title = next(name for name, file in GUIDES.items() if file == "jsbsim-airframe.md")
+        self.assertIn(title, self.card.aircraft_export.toolTip())
 
     def test_loading_a_propeller_file(self):
         card = self.card

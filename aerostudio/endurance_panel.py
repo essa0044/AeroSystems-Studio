@@ -36,8 +36,10 @@ from . import (
     drive_limits,
     drive_validation,
     endurance,
+    jsbsim_airframe,
     measured_import,
 )
+from .atomic_file import atomic_write
 from .drag_coefficients import MAX_REFERENCE, ORIGINS, DragCoefficients
 from .flight_battery import FlightBattery
 from .number_box import NumberBox, NumberDialog, ask_number
@@ -52,6 +54,11 @@ POLAR_PARASITE_TIP = (
 FITTED_CONTROLLER_TIP = (
     "Disabled while a thrust-stand fit is loaded: the stand recorded the supply at full throttle, "
     "so the controller's losses are inside the fitted Rm and I0, and the chain takes 1."
+)
+AIRCRAFT_TIP = (
+    "Save the design above as a JSBSim 1.3.3 aircraft that cruises at the airspeed beside this button. Its drag, "
+    "propeller and motor are the chain's. The tail, control surfaces and inertia are assumed, and provenance.json "
+    "in the ZIP names each value's source. Guide, under Help: JSBSim aircraft from a design."
 )
 # name, caption, lowest, highest, decimals (None: a whole number), step, suffix, tooltip; defaults are EnduranceCase's.
 FIELDS = (
@@ -818,6 +825,10 @@ class EnduranceCard(QWidget):
         self.best = QPushButton("Best endurance speed")
         self.best.clicked.connect(self.show_best)
         speed_row.addWidget(self.best)
+        self.aircraft_export = QPushButton("Export JSBSim aircraft…")
+        self.aircraft_export.setToolTip(AIRCRAFT_TIP)
+        self.aircraft_export.clicked.connect(self.export_jsbsim_aircraft)
+        speed_row.addWidget(self.aircraft_export)
         speed_row.addStretch(1)
         self.status = label()
         self.status.setTextFormat(Qt.PlainText)  # it can quote a line of a damaged propeller file
@@ -1406,6 +1417,32 @@ class EnduranceCard(QWidget):
         self.fit_note.setVisible(False)
         self.clear_fit.setEnabled(False)
         self.update_sweep()
+
+    def export_jsbsim_aircraft(self):
+        """Write the design at the chosen airspeed as a JSBSim aircraft (5.3). A design that cannot become one is
+        refused before the file dialog opens."""
+        speed = self.chain_speed.value()
+        try:
+            aircraft = jsbsim_airframe.bundle(jsbsim_airframe.Design(self.case(), speed))
+        except (OSError, ValueError) as exc:  # jsbsim_airframe.Refused among them
+            self.status.setText(f"Not exported to JSBSim. {exc}")
+            return
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Export JSBSim aircraft", "studio-electric-jsbsim.zip", "ZIP archives (*.zip)"
+        )
+        if not filename:
+            return
+        name = Path(filename).name
+        try:
+            with atomic_write(filename) as output:
+                output.write(aircraft)
+        except OSError as exc:
+            self.status.setText(f"{name} could not be saved. {exc}")
+        else:
+            self.status.setText(
+                f"Saved {name}, a JSBSim aircraft that cruises at {speed:.1f} m/s. Its tail, control surfaces and "
+                "inertia are assumed."
+            )
 
     def export_csv(self):
         if self.result is None:

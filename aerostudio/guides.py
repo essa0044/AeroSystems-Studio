@@ -53,6 +53,7 @@ GUIDES = {
     "Design optimisation": "design-sweeps.md",
     "Propeller and motor checks": "drive-validation.md",
     "OpenVSP geometry": "openvsp-geometry.md",
+    "JSBSim aircraft from a design": "jsbsim-airframe.md",
     "Engineering report": "engineering-report.md",
     "Headless experiments": "lab-api.md",
     "Structural materials": "structures-data.md",

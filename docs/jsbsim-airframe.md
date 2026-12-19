@@ -1,6 +1,6 @@
 # A JSBSim aircraft from an Aerodynamics design
 
-`aerostudio/jsbsim_airframe.py` turns an electric design from the **Aerodynamics** workspace into a JSBSim 1.3.3 aircraft (roadmap 5.3). The design is either a file written with **Save experiment…** (`.aero`, a JSON file) or the workspace's default design. The design supplies the wing study, the Electric endurance chain inputs and the **Chain at true airspeed** value, which is used as the cruise speed. There is no button yet. Use the command line or Python.
+`aerostudio/jsbsim_airframe.py` turns an electric design from the **Aerodynamics** workspace into a JSBSim 1.3.3 aircraft (roadmap 5.3). The design is either a file written with **Save experiment…** (`.aero`, a JSON file) or the workspace's default design. The design supplies the wing study, the Electric endurance chain inputs and the **Chain at true airspeed** value, which is used as the cruise speed. **Export JSBSim aircraft…** in the **Electric endurance chain** writes the design on screen. The command line and Python write a saved one.
 
 The ZIP has the same layout as the trainer export ([Trainer flight](trainer-flight.md#export-a-jsbsim-aircraft)):
 
@@ -21,6 +21,10 @@ Each aerodynamic function and table, and each mass, inertia and propulsion value
 The same design gives the same bytes in one Python process. Every number is written to 7 significant digits, in the XML and in `provenance.json`, so another process or computer can differ only where floating point moves the 7th digit. `experiment_sha256` is the only field that records where the design came from. It is the SHA-256 of the saved experiment file, or `null` for a design built in memory.
 
 ## Generate the bundle
+
+In **Aerodynamics**, set the cruise speed in **Chain at true airspeed** and press **Export JSBSim aircraft…** beside it. Studio checks the design first, so a refusal appears below the button before you choose a file. The file is the one that the saved experiment gives, except that `experiment_sha256` is `null`.
+
+From the command line:
 
 ```
 python -m aerostudio.jsbsim_airframe experiment.aero aircraft.zip
