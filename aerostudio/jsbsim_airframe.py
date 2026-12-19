@@ -23,7 +23,7 @@ import json
 import sys
 import zipfile
 from dataclasses import dataclass, replace
-from math import ceil, degrees, isfinite, pi, radians, sqrt
+from math import ceil, cos, degrees, isfinite, pi, radians, sin, sqrt, tan
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -56,6 +56,7 @@ START_TORQUE = (
 )
 SPIN_UP_S = 6.0  # how long
 LAG_LIMIT = 0.48  # the trim of ten light designs failed from 0.50 (see _lag)
+LEAST_DRAG = 0.005  # drag coefficient without lift that no aircraft betters; a polar may hold a row with none
 LBF_N = 4.4482216152605
 PSF_PA = 47.88025898033584
 FT2_M2 = 0.09290304
@@ -296,6 +297,34 @@ def _lag(cl_de, cm_de, cm_alphadot, rho, area, chord, mass):
     return abs(cl_de / cm_de * cm_alphadot) * rho * area * chord / (4 * mass)
 
 
+def _motions(speed, alpha, pitch, sideslip, rates, turning):
+    """The matrix of small motions about level flight: the rates of alpha, q, beta, p, r and the bank angle.
+
+    pitch holds Z_alpha, M_alpha, M_q and M_alphadot, sideslip Y, L and N per radian, rates L_p and N_r, and turning the
+    propeller's angular momentum over Iyy and Izz: a yaw rate pitches the aircraft, and a pitch rate yaws it."""
+    z, m, m_q, m_alphadot = pitch
+    y, l_beta, n_beta = sideslip
+    return np.array(
+        [
+            [z / speed, 1, 0, 0, 0, 0],
+            [m + m_alphadot * z / speed, m_q + m_alphadot, 0, 0, turning[0], 0],
+            [0, 0, y / speed, sin(alpha), -cos(alpha), aero.G / speed],
+            [0, 0, l_beta, rates[0], 0, 0],
+            [0, -turning[1], n_beta, 0, rates[1], 0],
+            [0, 0, 0, 1, tan(alpha), 0],
+        ]
+    )
+
+
+def _least_steps(motions):
+    """The steps per second below which one of the motions grows in JSBSim, although in flight it decays.
+
+    JSBSim multiplies a motion of eigenvalue s by 1 + s / N in each of N steps per second. That is below 1 in size from
+    N = |s|^2 / (-2 Re s). At twice as many steps an oscillation keeps half of its damping, and a motion that only
+    decays does not change sign."""
+    return max(abs(s) ** 2 / (-2 * s.real) for s in np.linalg.eigvals(motions) if s.real < 0)
+
+
 def _slope(alpha, lift, at_deg):
     """The lift table's slope per radian at an angle, as JSBSim interpolates it."""
     i = max(0, min(len(alpha) - 2, int(np.searchsorted(alpha, at_deg)) - 1))
@@ -404,17 +433,11 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
     ):
         inertia *= 1.05
 
-    # Steps per second. JSBSim multiplies the roll rate by 1 - damping * step in each step, so it diverges when the
-    # damping is above twice the steps per second. Roll damps about four times as fast as pitch and heave. The damping
-    # grows with the airspeed, and full throttle raises that by about the cube root of the power.
-    ixx = mass * (span * rx / 2) ** 2
-    cl_p = -a_w / 6
-    roll_damping = -q_pa * area * span**2 * cl_p / (2 * speed * ixx)
-    fastest = roll_damping * (max_power / shaft) ** (1 / 3)
-    steps_per_second = STEPS_PER_SECOND * ceil(fastest / STEPS_PER_SECOND)
-
     # The short-period approximation at the cruise point, from the coefficients JSBSim flies.
-    rx_iyy = mass * (length * ry / 2) ** 2
+    ixx, rx_iyy, izz = (
+        mass * (size * radius / 2) ** 2
+        for size, radius in ((span, rx), (length, ry), ((span + length) / 2, rz))
+    )
     cl_alpha = _slope(alpha, lift, cruise_alpha)
     cd = float(chain.value("Thrust")) / (q_pa * area)
     cm_q = -2 * a_t * v_h * arm / chord
@@ -432,6 +455,27 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
         )
     omega = sqrt(z_alpha * m_q / speed - m_alpha)
     zeta = -(m_q + m_alphadot + z_alpha / speed) / (2 * omega)
+
+    cy_beta, cl_p = -a_v * v_area / area, -a_w / 6
+    cl_beta = -a_w * gamma / 4 + cy_beta * v_mac_height / span
+    cn_beta, cn_r = a_v * v_v, -2 * a_v * v_v * arm / span
+    least_steps = _least_steps(
+        _motions(
+            speed,
+            radians(cruise_alpha),
+            (z_alpha, m_alpha, m_q, m_alphadot),
+            q_pa * area * np.array([cy_beta / mass, span * cl_beta / ixx, span * cn_beta / izz]),
+            q_pa * area * span**2 / (2 * speed) * np.array([cl_p / ixx, cn_r / izz]),
+            rod * 2 * pi * n_rps / np.array([rx_iyy, izz]),
+        )
+    )
+    # The motions speed up with the airspeed. Level flight ends where the drag without lift takes all the motor's power.
+    least_cd = min(row[1] for row in drag_rows) + case.parasite_drag_area_m2 / area
+    least_cd = max(least_cd, LEAST_DRAG)
+    top_speed = (2 * max_power / (rho * area * least_cd)) ** (1 / 3)
+    steps_per_second = STEPS_PER_SECOND * ceil(
+        2 * least_steps * top_speed / speed / STEPS_PER_SECOND
+    )
 
     design_source = SOURCES["design"]
     tail_note = f"{SOURCES['raymer volume']}; tail arm {SOURCES['c172p']}"
@@ -559,7 +603,7 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
         ("Iyy", rx_iyy, "kg·m²", "assumed", SOURCES["roskam radii"]),
         (
             "Izz",
-            mass * ((span + length) / 2 * rz / 2) ** 2,
+            izz,
             "kg·m²",
             "assumed",
             SOURCES["roskam radii"],
@@ -602,21 +646,21 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
         ),
         (
             "CY_beta",
-            -a_v * v_area / area,
+            cy_beta,
             "1/rad",
             "model",
             f"-a_v S_v / S, sidewash and fin efficiency 1. {SOURCES['nelson derivatives']}",
         ),
         (
             "Cn_beta",
-            a_v * v_v,
+            cn_beta,
             "1/rad",
             "model",
             f"a_v V_V, fin only: no fuselage. {SOURCES['nelson derivatives']}",
         ),
         (
             "Cnr",
-            -2 * a_v * v_v * arm / span,
+            cn_r,
             "1/rad",
             "model",
             f"-2 a_v V_V l_v / b, fin only. {SOURCES['nelson derivatives']}",
@@ -630,7 +674,7 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
         ),
         (
             "Cl_beta",
-            -a_w * gamma / 4 - a_v * v_area / area * v_mac_height / span,
+            cl_beta,
             "1/rad",
             "model",
             f"-CL_alpha,w Gamma / 4 for the dihedral, less a_v (S_v / S)(z_v / b) for the fin, z_v {v_mac_height:.3f} m. {SOURCES['strip theory']}",
@@ -699,6 +743,13 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
             "kg·m²",
             "assumed",
             f"The largest of three: the propeller as a rod, {rod:.3g} kg·m² ({SOURCES['propeller mass']}); {settles:.3g} kg·m², which leaves {RPM_SETTLE:.0%} of a propeller-speed error after each of JSBSim's {TRIM_STEP_S:g} s trim steps at the cruise point; and what keeps the propeller turning when the trim tries no and full throttle in such steps",
+        ),
+        (
+            "Inertia added for the trim",
+            inertia - rod,
+            "kg·m²",
+            "assumed",
+            "The propeller and rotor inertia less the propeller as a rod. Two functions take its gyroscopic moment off the airframe, -I ω r in pitch and I ω q in yaw, so that only the rod's is left",
         ),
     ]
     values = [Value(n, float(v), u, b, s) for n, v, u, b, s in rows]
@@ -788,11 +839,14 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
         },
         "time_step": {
             "steps_per_second": steps_per_second,
-            "roll_damping_per_s": roll_damping,
+            "least_at_cruise": least_steps,
+            "top_speed_m_s": top_speed,
             "formula": (
-                "damping = -q S b^2 Clp / (2 V Ixx) at the cruise point. The steps are the next multiple of "
-                f"{STEPS_PER_SECOND} above damping (P_max / P)^(1/3), the damping at about the speed of full throttle. "
-                "JSBSim's roll rate diverges with fewer than damping / 2 steps per second"
+                "least_at_cruise is the largest |s|^2 / (-2 Re s) over the eigenvalues s of the small motions in alpha, "
+                "q, beta, p, r and bank at the cruise point: with fewer steps per second, a motion grows in JSBSim that "
+                f"decays in flight. The steps are the next multiple of {STEPS_PER_SECOND} above twice that number times "
+                "top_speed_m_s over the cruise speed. Level flight cannot be faster than top_speed_m_s: there the profile "
+                "and parasite drag alone, at their least, take all of the maximum shaft power"
             ),
         },
         "values": [v.__dict__ for v in values],
@@ -871,6 +925,8 @@ def _aircraft_xml(record):
     geometry = record["geometry_m"]
     q, s, b, c = "aero/qbar-psf", "metrics/Sw-sqft", "metrics/bw-ft", "metrics/cbarw-ft"
     cl_wing = "aero/function/CL-wing"
+    # In slug ft2 per rpm of propeller speed, so that times rpm and rad/s it is a moment in lbf ft.
+    added = number("Inertia added for the trim") / (LBF_N * 0.3048) * 2 * pi / 60
     lift = (
         _function("CL_wing", f"Lift: q S CL(alpha). {table_text('CL')}", [q, s, cl_wing])
         + _function(
@@ -931,6 +987,12 @@ def _aircraft_xml(record):
         + _function(
             "Cm_de", text("Cm_de"), [q, s, c, "fcs/elevator-pos-rad"], value=number("Cm_de")
         )
+        + _function(
+            "Gyro_pitch",
+            text("Inertia added for the trim"),
+            ["propulsion/engine/propeller-rpm", "velocities/r-rad_sec"],
+            value=-added,
+        )
     )
     yaw = (
         _function("Cn_beta", text("Cn_beta"), [q, s, b, "aero/beta-rad"], value=number("Cn_beta"))
@@ -941,6 +1003,12 @@ def _aircraft_xml(record):
             value=number("Cnr"),
         )
         + _function("Cn_dr", text("Cn_dr"), [q, s, b, "fcs/rudder-pos-rad"], value=number("Cn_dr"))
+        + _function(
+            "Gyro_yaw",
+            text("Inertia added for the trim"),
+            ["propulsion/engine/propeller-rpm", "velocities/q-rad_sec"],
+            value=added,
+        )
     )
     limits = record["limits_deg"]
     cg = geometry["cg"]
@@ -1055,11 +1123,10 @@ empty directory and install JSBSim {jsbsim} separately. In Python:
         fdm.run()
     fdm["simulation/do_simple_trim"] = 1  # level flight at the design's cruise point
 
-Keep to {steps} steps per second or more. This aircraft's roll rate damps at {damping:.0f}/s
-at the cruise point, and faster at higher speed. When the damping is more than
-twice the steps per second, the roll rate grows at every step until JSBSim gives
-no numbers at all. {steps} steps per second are enough for full throttle in level
-flight, with a factor of two to spare.
+Keep to {steps} steps per second or more. With too few, one of the aircraft's
+motions grows at every step until JSBSim gives no numbers at all. That starts
+below {least:.0f} steps per second at the cruise point, and earlier at higher speed.
+{steps} are enough for full throttle in level flight, with a factor of two to spare.
 
 JSBSim trims an engine in 0.5 s steps from the propeller speed it holds; from
 rest, the electric engine's constant power overshoots without end. The throttle
@@ -1121,7 +1188,7 @@ def bundle(design: Design, static_margin: float = STATIC_MARGIN) -> bytes:
             rpm=record["chain_point"]["speed_rpm"],
             steps=record["time_step"]["steps_per_second"],
             spin_up=round(SPIN_UP_S * record["time_step"]["steps_per_second"]),
-            damping=record["time_step"]["roll_damping_per_s"],
+            least=record["time_step"]["least_at_cruise"],
         ).encode("utf-8"),
     }
     record["files"] = {name: hashlib.sha256(raw).hexdigest() for name, raw in sorted(files.items())}

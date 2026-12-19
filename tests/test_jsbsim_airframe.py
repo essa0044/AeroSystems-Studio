@@ -11,8 +11,9 @@ import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import replace
-from math import radians, sin
+from math import pi, radians, sin
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -164,7 +165,7 @@ class DefaultDesignTest(unittest.TestCase):
     def test_every_function_table_and_value_names_its_basis_and_source(self):
         aircraft = ET.fromstring((self.root / AIRCRAFT).read_bytes())
         functions = aircraft.findall("aerodynamics//function")
-        self.assertEqual(len(functions), 21)
+        self.assertEqual(len(functions), 23)
         for function in functions:
             self.assertRegex(function.findtext("description") or "", LABEL, function.get("name"))
         elements = [
@@ -296,8 +297,9 @@ class RollRecorder:
 class OtherDesignsTest(unittest.TestCase):
     """Designs that JSBSim could not trim, from 1,800 random ones within the panel's ranges. The first two were spun to
     infinity by the motor's start from rest. Two had a wrong downwash from the lattice of wing and tail. One motor is so
-    strong that the trim's try of full throttle stopped the propeller for good. The last aircraft is so light that its
-    roll rate grew at each of JSBSim's 120 steps per second."""
+    strong that the trim's try of full throttle stopped the propeller for good. One aircraft is so light that its roll
+    rate grew at each of JSBSim's 120 steps per second. The last, small and heavy, spun to infinity at full throttle: the
+    propeller inertia that the trim needs turned every pitch into yaw."""
 
     DESIGNS = {  # cruise speed, wing study, endurance inputs, with the measured propeller
         "motor start, aspect ratio 4.89": (
@@ -424,6 +426,27 @@ class OtherDesignsTest(unittest.TestCase):
             },
             False,
         ),
+        "27 kg on each square metre, large propeller": (
+            23.2,
+            {
+                "altitude_m": 679.7,
+                "chord_m": 0.1807,
+                "area_m2": 0.1543,
+                "mass_kg": 4.154,
+                "span_efficiency": 0.832,
+            },
+            {
+                "parasite_drag_area_m2": 0.006,
+                "propeller_diameter_m": 0.468,
+                "motor_kv_rpm_per_v": 628.3,
+                "motor_no_load_current_a": 1.09,
+                "motor_resistance_ohm": 0.0183,
+                "controller_efficiency": 0.95,
+                "series_cells": 9,
+                "parallel_cells": 20,
+            },
+            False,
+        ),
     }
 
     def design(self, name):
@@ -456,6 +479,59 @@ class OtherDesignsTest(unittest.TestCase):
                 self.assertLess(np.degrees(np.ptp(flight[:, 1])), 6)  # alpha, after a doublet
                 del fdm
 
+    def test_the_inertia_added_for_the_trim_does_not_turn_the_airframe(self):
+        # A turning propeller makes a yaw rate pitch the aircraft and a pitch rate yaw it: I omega r and -I omega q.
+        import jsbsim
+
+        for name in self.DESIGNS:
+            with self.subTest(name):
+                folder, record = self.extracted(name)
+                values = {v["name"]: v["value"] for v in record["values"]}
+                propeller = airframe.PROPELLER_MASS_KG * values["Propeller diameter"] ** 2 / 12
+                self.assertGreater(values["Propeller and rotor inertia"], 1.5 * propeller)
+                fdm, point = airframe.trim(folder)
+                system = jsbsim.FGLinearization(fdm)
+                states = [str(state).lower() for state in system.x_names]
+                q, r = states.index("q"), states.index("r")
+                matrix = np.array(system.system_matrix)
+                motions = [states.index(state) for state in ("alpha", "q", "beta", "p", "r", "phi")]
+                roots = np.linalg.eigvals(matrix[np.ix_(motions, motions)])
+                least = max(abs(s) ** 2 / (-2 * s.real) for s in roots if s.real < 0)
+                self.assertAlmostEqual(
+                    record["time_step"]["least_at_cruise"] / least, 1, delta=0.05
+                )
+                turning = propeller * point.speed_rpm * pi / 30
+                self.assertAlmostEqual(matrix[q, r] * values["Iyy"] / turning, 1, delta=0.02)
+                self.assertAlmostEqual(-matrix[r, q] * values["Izz"] / turning, 1, delta=0.02)
+                del fdm, system
+
+    def test_every_design_survives_full_throttle(self):
+        for name in self.DESIGNS:
+            with self.subTest(name):
+                folder, record = self.extracted(name)
+                fdm, _ = airframe.trim(folder)
+                fdm["fcs/throttle-cmd-norm"] = 1
+                angles = []
+                for _ in range(8 * record["time_step"]["steps_per_second"]):
+                    fdm.run()
+                    angles.append(
+                        [
+                            fdm[name]
+                            for name in ("aero/alpha-deg", "aero/beta-deg", "velocities/vt-fps")
+                        ]
+                    )
+                angles = np.array(angles)
+                self.assertTrue(np.all(np.isfinite(angles)))
+                self.assertLess(np.abs(angles[:, :2]).max(), 30)
+                step, speed = record["time_step"], record["design"]["cruise_speed_m_s"]
+                fastest = angles[:, 2].max() * 0.3048
+                self.assertLess(fastest, 1.05 * step["top_speed_m_s"])  # it may dive a little
+                self.assertGreaterEqual(
+                    step["steps_per_second"],
+                    2 * step["least_at_cruise"] * step["top_speed_m_s"] / speed,
+                )
+                del fdm
+
     def test_a_light_aircraft_gets_the_steps_that_its_roll_damping_needs(self):
         folder, record = self.extracted("0.27 kg on each square metre of wing")
         step = record["time_step"]
@@ -474,7 +550,7 @@ class OtherDesignsTest(unittest.TestCase):
         before = fdm["velocities/p-rad_sec"]
         fdm.run()
         damping = (1 - fdm["velocities/p-rad_sec"] / before) * step["steps_per_second"]
-        self.assertAlmostEqual(damping / step["roll_damping_per_s"], 1, delta=0.02)
+        self.assertAlmostEqual(damping / (2 * step["least_at_cruise"]), 1, delta=0.02)
         self.assertGreater(damping, 2 * 120)  # it diverges at JSBSim's own 120 steps per second
         # At full throttle the aircraft flies faster, and the damping grows with the speed.
         fdm, point = airframe.trim(folder)
@@ -486,7 +562,17 @@ class OtherDesignsTest(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(speed)))
         faster = max(speed) / point.speed_m_s
         self.assertGreater(faster, 1.5)
-        self.assertLessEqual(step["roll_damping_per_s"] * faster, step["steps_per_second"])
+        self.assertLessEqual(2 * step["least_at_cruise"] * faster, step["steps_per_second"])
+
+    def test_a_polar_row_without_viscous_drag_still_gives_a_step_rate(self):
+        # An imported polar may hold such a row, and level flight then has no top speed from drag.
+        design = self.design("motor start, aspect ratio 4.22")
+        design = replace(design, case=replace(design.case, parasite_drag_area_m2=0.0))
+        clean = [(0.02, 0.0, 0.0001), (0.5, 0.01, 0.02), (1.0, 0.02, 0.08)]
+        with patch.object(airframe, "_drag_tables", return_value=clean):
+            step = airframe.airframe(design)["time_step"]
+        self.assertTrue(1 < step["top_speed_m_s"] < 100, step)
+        self.assertEqual(step["steps_per_second"] % 120, 0)
 
     def test_a_bundle_from_before_the_step_rate_was_recorded_still_opens(self):
         folder, record = self.extracted("motor start, aspect ratio 4.22")

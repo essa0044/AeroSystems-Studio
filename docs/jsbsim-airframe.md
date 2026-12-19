@@ -6,11 +6,11 @@ The ZIP has the same layout as the trainer export ([Trainer flight](trainer-flig
 
 | File | Contents |
 | --- | --- |
-| `aircraft/studio_electric/studio_electric.xml` | Geometry, mass and inertia, flight controls and 21 aerodynamic functions |
+| `aircraft/studio_electric/studio_electric.xml` | Geometry, mass and inertia, flight controls, 21 aerodynamic functions, and 2 that correct the propeller's gyroscopic moment |
 | `engine/studio_electric_motor.xml` | JSBSim `electric_engine` with the motor's maximum shaft power |
 | `engine/studio_electric_propeller.xml` | The design's propeller: CT and CP against the advance ratio J |
 | `README.txt` | How to load, spin up and trim the aircraft |
-| `provenance.json` | Each value and table with its basis and source, the sources, the endurance chain's cruise point, the short-period estimate, each file's SHA-256, and `experiment_sha256` |
+| `provenance.json` | Each value and table with its basis and source, the sources, the endurance chain's cruise point, the short-period estimate, the steps per second, each file's SHA-256, and `experiment_sha256` |
 
 Each aerodynamic function and table, and each mass, inertia and propulsion value, has a basis and a source in its XML `<description>`. `provenance.json` repeats them:
 
@@ -38,6 +38,7 @@ In Python, use `jsbsim_airframe.save_bundle(path, jsbsim_airframe.load_design("e
 - **The propeller has no data at the advance ratio that the cruise point needs.** The generator does not extrapolate.
 - **The cruise trim angle is outside the polar.**
 - **The design is not supported.** It has more than one motor, or its whole-aircraft polar has a reference area different from the wing study's planform area.
+- **The aircraft is too light for its wing.** JSBSim's trim uses the previous try's rate of change of α. For a very light aircraft this sends its search for the elevator the wrong way. The message names the least mass that works. At sea level and an aspect ratio of 10 that is 0.13 kg per square metre of wing for a chord of 0.2 m, and 0.33 kg/m² for 0.5 m.
 
 ## Fly it with JSBSim's Python API
 
@@ -63,6 +64,8 @@ Without Studio, follow `README.txt`. Before trimming, it spins the propeller up 
 - **The trim needs a turning propeller.** JSBSim trims an engine by stepping the propeller speed in 0.5 s steps from its current value. If the propeller starts at rest, the electric engine's constant power produces an enormous torque, and the propeller speed overshoots on every step. If the propeller starts near its operating point, the steps settle.
 - **The throttle must follow the propeller speed.** JSBSim applies the engine's power, divided by the propeller speed, to the aircraft as torque. From rest, the whole cruise power would roll the aircraft at hundreds of radians per second, and some designs never recover. The throttle is therefore limited to twice the cruise torque until the propeller is up to speed. Do the same in your own scripts whenever the motor starts in flight.
 
+The bundle also sets the number of steps per second. JSBSim moves the aircraft forward in equal steps, 120 per second unless told otherwise. With too few, a motion that should die out grows at every step until JSBSim gives no numbers at all. For most aircraft that motion is roll, and a light aircraft with a large wing rolls the fastest. For others it is the Dutch roll, the yawing and rolling from side to side. Each bundle therefore asks for 120 steps per second or a multiple of that: at least twice what the aircraft needs at its top speed in level flight. `trim()` sets the rate, `README.txt` gives the command, and `provenance.json` has it under `time_step`, with that top speed. A steep dive can be faster, so choose more steps with `fdm.set_dt()` for one.
+
 The trim restores the initial conditions, so only the propeller speed remains from that flight.
 
 ## The default design, worked
@@ -77,7 +80,8 @@ The default design comes from the defaults of the wing study and the Electric en
 | Neutral point and CG | 0.0984 m and 0.0784 m aft of the wing's leading edge, or 49.2 % and 39.2 % MAC |
 | Inertia, assumed | Ixx 0.219, Iyy 0.144, Izz 0.313 kg·m². Fuselage length 1.07 m |
 | Engine, assumed | 125.9 W maximum shaft power |
-| Bundle | 15,307 bytes |
+| Steps per second | 120. At the cruise point, the Dutch roll grows below about 19 |
+| Bundle | 16,026 bytes |
 
 The comparison below uses JSBSim 1.3.3 with full trim, at 45° latitude.
 
@@ -96,13 +100,13 @@ The differences have the following causes:
 - **Drag and power:** the lower CL brings the induced drag and the thrust down with it.
 - **Advance ratio:** JSBSim uses the axial speed V cos α, where the chain uses V.
 
-The free flight starts with an elevator doublet of ±5 % of the command, about +1.15° and −1.4°, for 0.5 s each way. It then runs for 30 s hands off. In that time α varies by at most 1.2°, the airspeed by 14.77 to 15.19 m/s, the altitude by 0.4 m and the bank angle by 0.3°. The RMS pitch rate falls from 0.0124 rad/s in the first 10 s to 0.0019 rad/s after 20 s.
+The free flight starts with an elevator doublet of ±5 % of the command, about +1.15° and −1.4°, for 0.5 s each way. It then runs for 30 s hands off. In that time α differs from the trim by at most 1.4°, the altitude by 0.4 m and the bank angle by 0.1°, and the airspeed stays between 14.77 and 15.20 m/s. The RMS pitch rate falls from 0.0129 rad/s between 1 s and 10 s to 0.0019 rad/s after 20 s.
 
 The short period is measured by an equation-error least-squares fit of α̇ and q̇ to α, q and the elevator over the first 3 s, using the eigenvalues of the fitted matrix:
 
 | Short period | Natural frequency | Damping ratio |
 | --- | --- | --- |
-| Measured in JSBSim | 8.22 rad/s | 0.68 |
+| Measured in JSBSim | 8.10 rad/s | 0.70 |
 | Approximation [9]: ω² = Zα Mq / V − Mα, ζ = −(Mq + Mα̇ + Zα / V) / (2ω) | 8.37 rad/s | 0.74 |
 
 The approximation uses the lift table's slope at the cruise angle, 5.06 /rad, and leaves out CLq, speed and the propeller. The tests allow a 10 % difference in frequency and 0.1 in the damping ratio.
@@ -142,12 +146,13 @@ The numbers in this table are for the default design. Per-radian values are per 
 | C_THRUST, C_POWER against J | 24 measured rows and 2 assumed rows, J 0.490 to 0.896 | measured | APC 12×8 [14]. Interpolated in shaft speed at the cruise airspeed, as the chain does. The two rows above J 0.789 extend the data to zero power |
 | Propeller diameter, blades, gear ratio | 0.3048 m, 2, 1 | measured, assumed, assumed | The design. Two blades. Direct drive |
 | Propeller and rotor inertia | 1.03 × 10⁻³ kg·m² | assumed | See note 3 below |
+| Inertia added for the trim | 8.16 × 10⁻⁴ kg·m² | assumed | See note 3 below |
 
 Some values are treated differently:
 
 1. **Section data.** A design with an imported section polar gives a profile drag of model basis, as in the chain. A design with a whole-aircraft polar takes its drag from the polar and its CL(α) from the wing study's lifting line.
 2. **Drag tables.** The drag is tabulated against the wing's CL at the cruise speed and includes the exact cruise CL as a breakpoint, so the chain's drag is reproduced at trim.
-3. **Propeller tables and inertia.** The two assumed rows let JSBSim's trim test zero throttle without stopping the propeller. Trimmed flight stays inside the data. The propeller as a rod gives an inertia of 2.2 × 10⁻⁴ kg·m² [15]. The inertia used is the larger value that halves a propeller-speed error in each of JSBSim's 0.5 s trim steps at the cruise point. If the motor is many times stronger than the cruise needs, the inertia is raised further: otherwise one step at full throttle, which the trim tries, overshoots so far that the next one stops the propeller for good. In flight, the default design's propeller speed therefore follows the throttle about five times more slowly than a real propeller's would.
+3. **Propeller tables and inertia.** The two assumed rows let JSBSim's trim test zero throttle without stopping the propeller. Trimmed flight stays inside the data. The propeller as a rod gives an inertia of 2.2 × 10⁻⁴ kg·m² [15]. The inertia used is the larger value that halves a propeller-speed error in each of JSBSim's 0.5 s trim steps at the cruise point. If the motor is many times stronger than the cruise needs, the inertia is raised further: otherwise one step at full throttle, which the trim tries, overshoots so far that the next one stops the propeller for good. In flight, the default design's propeller speed therefore follows the throttle about five times more slowly than a real propeller's would. The added inertia does not turn the aircraft. A spinning propeller makes a pitch rate yaw the aircraft and a yaw rate pitch it, in proportion to its inertia. Two functions take the added inertia's share off the airframe, so the gyroscopic moment that is left is the rod's.
 
 ## Sources
 
@@ -175,5 +180,6 @@ No inertia, tail or control measurements of these designs exist. The least certa
 - **Lateral-directional values and control power are model or assumed.** They come from the formulas and typical values above. The model has no fuselage, no propeller slipstream or P-factor, no adverse aileron yaw, and no Clr, Cnp, CYp or CYr. Lift, drag and pitch do not depend on sideslip.
 - **The lift table is the wing's, at the cruise Reynolds number.** It is linear between data points and constant beyond its ends: JSBSim does not model stall. The drag tables are constant beyond the CL range that the chain covers. The pitching moment is linear in α about the CG, and moving the CG requires regenerating the bundle with another static margin.
 - **Endurance stays with the Studio chain.** JSBSim's `electric_engine` gives the maximum shaft power times the throttle, whatever the speed. It draws no battery current and has no pack voltage, so the bundle cannot predict endurance or the motor and controller limits.
+- **The air around a very light wing is left out.** The air that a wing moves as it accelerates up and down acts like extra mass. Near the least mass that the generator accepts, it weighs 0.9 to 2.1 times as much as the aircraft, for aspect ratios of 5 to 20. Such an aircraft answers a gust or the elevator too quickly in JSBSim.
 - **No ground handling.** The aircraft has no contact points, so it starts in the air. Ground reactions are not modelled.
 - **One motor.** Designs with several motors are refused.
