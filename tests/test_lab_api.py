@@ -196,6 +196,8 @@ class LabMcpTests(unittest.TestCase):
         ping = b'{"jsonrpc":"2.0","id":7,"method":"ping"}'
         self.assertEqual(reply(ping), reply(ping + b"\n"))
         self.assertNotIn("error", reply(ping))
+        longest = ping + b" " * (lab_api.MAX_REQUEST_BYTES - len(ping))
+        self.assertEqual(reply(longest), reply(ping))
         cut = reply(ping[:-3])
         self.assertEqual(cut["error"]["code"], -32700)
         self.assertNotIn("at most", cut["error"]["message"])

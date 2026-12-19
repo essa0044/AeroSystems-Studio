@@ -1213,6 +1213,9 @@ class MissionPanelTests(unittest.TestCase):
         for control in (m.source_choice, m.auxiliary, m.take_design_button):
             self.assertTrue(control.accessibleName())
             self.assertTrue(control.toolTip())
+        for text in (m.auxiliary.toolTip(), m.auxiliary.accessibleDescription()):
+            self.assertIn("Not used", text)  # a disabled input says why, and what enables it
+            self.assertIn(f"Choose {mission_energy.CHAIN_SOURCE}", text)
         self.assertEqual(m.auxiliary.value(), 0.0)
         self.assertEqual(m.auxiliary.suffix(), " W")
 
@@ -1223,6 +1226,8 @@ class MissionPanelTests(unittest.TestCase):
             self.assertFalse(control.isEnabled())
             self.assertIn(mission_energy.CHAIN_SOURCE, control.toolTip())
         self.assertTrue(m.auxiliary.isEnabled())
+        self.assertNotIn("Not used", m.auxiliary.toolTip())
+        self.assertEqual(m.auxiliary.accessibleDescription(), "")
         # Built alone, the panel has no Aerodynamics workspace to take a design from.
         self.assertFalse(m.take_design_button.isEnabled())
         self.assertIn("Aerodynamics", m.take_design_button.toolTip())

@@ -1205,6 +1205,10 @@ class _MissionSection(QWidget):
         f"A constant battery load besides propulsion, such as the camera, autopilot and radio, added to the "
         f"{mission_energy.CHAIN_SOURCE}'s power in level flight and in turns. Assumed."
     )
+    ASSUMED_AUXILIARY_TIP = (
+        f"Not used: the assumed cruise power is the whole battery power, so include the camera, autopilot and radio "
+        f"in it. Choose {mission_energy.CHAIN_SOURCE} in Battery power from to enter their load here."
+    )
     SHARED_AUXILIARY_TIP = (
         "Set by the project: the rated power of the enabled equipment selected under Project → Shared electric "
         "aircraft…, assumed on for the whole mission. Change the equipment's ratings in Configuration. To enter a "
@@ -1331,12 +1335,10 @@ class _MissionSection(QWidget):
             self.inputs[name].setEnabled(not chain)
             self.inputs[name].setToolTip(tip if chain else default)
         self.auxiliary.setEnabled(chain and not self.uses_shared())
-        self.auxiliary.setToolTip(
-            self.SHARED_AUXILIARY_TIP if self.uses_shared() else self.AUXILIARY_TIP
-        )
-        self.auxiliary.setAccessibleDescription(
-            self.SHARED_AUXILIARY_TIP if self.uses_shared() else ""
-        )
+        unused = self.SHARED_AUXILIARY_TIP if self.uses_shared() else self.ASSUMED_AUXILIARY_TIP
+        reason = "" if self.auxiliary.isEnabled() else unused
+        self.auxiliary.setToolTip(reason or self.AUXILIARY_TIP)
+        self.auxiliary.setAccessibleDescription(reason)
         with QSignalBlocker(self.auxiliary):
             self.auxiliary.setValue(0 if self.uses_shared() else self.manual_auxiliary_w)
         take = self.take_design_button

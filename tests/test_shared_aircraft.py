@@ -269,14 +269,14 @@ class DesktopLinks(unittest.TestCase):
 
     def test_the_fixed_load_says_who_sets_it_and_the_normal_tip_returns(self):
         box = self.w.survey.mission.auxiliary
-        normal = box.toolTip()
+        self.assertIn("Not used: the assumed cruise power", box.toolTip())
         m = self.link()
         for text in (box.toolTip(), box.accessibleDescription()):
             for token in ("Project → Shared electric aircraft…", "rated power", "Configuration"):
                 self.assertIn(token, text)
         m.source_choice.setCurrentText(mission_energy.CHAIN_SOURCE)
         self.assertTrue(box.isEnabled())
-        self.assertEqual((box.toolTip(), box.accessibleDescription()), (normal, ""))
+        self.assertEqual((box.toolTip(), box.accessibleDescription()), (m.AUXILIARY_TIP, ""))
 
     def test_a_reopened_scenario_says_what_is_known_until_the_user_changes_it(self):
         m = self.link()
