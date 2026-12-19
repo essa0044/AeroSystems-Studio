@@ -48,6 +48,9 @@ WINDMILL_STEP = (
     0.05  # advance ratio beyond zero propeller power, the last, assumed row of the propeller tables
 )
 RPM_SETTLE = 0.5  # what remains of a propeller-speed error after one of JSBSim's trim steps at the cruise point
+START_TORQUE = (
+    2  # the most torque, in cruise torques, with which the propeller is spun up in flight
+)
 LBF_N = 4.4482216152605
 PSF_PA = 47.88025898033584
 FT2_M2 = 0.09290304
@@ -977,14 +980,19 @@ empty directory and install JSBSim {jsbsim} separately. In Python:
     fdm["ic/vt-fps"] = {speed_fps:.6g}
     fdm["ic/gamma-deg"] = 0
     fdm.run_ic()
-    fdm["fcs/throttle-cmd-norm"] = {throttle:.4f}  # the cruise shaft power
-    for _ in range(720):  # spin the propeller up for 6 s before trimming
+    cruise = {throttle:.4f}  # throttle for the cruise shaft power
+    for _ in range(720):  # 6 s: spin the propeller up before trimming
+        rpm = max(fdm["propulsion/engine/propeller-rpm"], 0.1)
+        fdm["fcs/throttle-cmd-norm"] = cruise * min(1, {torque} * rpm / {rpm:.0f})
         fdm.run()
     fdm["simulation/do_simple_trim"] = 1  # level flight at the design's cruise point
 
 JSBSim trims an engine in 0.5 s steps from the propeller speed it holds; from
-rest, the electric engine's constant power overshoots without end. With
-AeroSystems Studio installed, jsbsim_airframe.trim(directory) does all this.
+rest, the electric engine's constant power overshoots without end. The throttle
+follows the propeller speed because JSBSim puts the engine's power, divided by
+the propeller speed, on the airframe as torque: full cruise power from rest
+would spin the aircraft about its roll axis, and some designs never recover.
+With AeroSystems Studio installed, jsbsim_airframe.trim(directory) does all this.
 
 Each aerodynamic function and table, and each mass and propulsion value, states
 its basis (measured, model or assumed) and source in its <description>;
@@ -1035,6 +1043,8 @@ def bundle(design: Design, static_margin: float = STATIC_MARGIN) -> bytes:
             / next(
                 v["value"] for v in record["values"] if v["name"] == "Engine maximum shaft power"
             ),
+            torque=START_TORQUE,
+            rpm=record["chain_point"]["speed_rpm"],
         ).encode("utf-8"),
     }
     record["files"] = {name: hashlib.sha256(raw).hexdigest() for name, raw in sorted(files.items())}
@@ -1116,7 +1126,6 @@ def trim(directory, speed_m_s=None, altitude_m=None):
     }.items():
         fdm[f"ic/{name}"] = value
     fdm.run_ic()
-    fdm.get_propulsion().init_running(-1)
     spin_up(fdm, record)
     try:
         fdm["simulation/do_simple_trim"] = 1
@@ -1138,15 +1147,23 @@ def trim(directory, speed_m_s=None, altitude_m=None):
 
 
 def spin_up(fdm, record, seconds=6.0):
-    """Run the propeller up to speed at the cruise throttle before trimming, in 1/120 s steps of free flight.
+    """Run the propeller up to speed before trimming, in 1/120 s steps of free flight to the cruise throttle.
 
     JSBSim's trim marches each engine in 0.5 s steps from the state it holds. From rest, an electric engine's
     constant power meets a propeller whose torque is P / omega with omega near zero, and the steps overshoot without
     end; from near its operating point they settle. The trim then restores the initial conditions, so the flight
-    before it leaves no trace but the propeller speed."""
+    before it leaves no trace but the propeller speed.
+
+    JSBSim puts the engine's power / max(omega, 0.01 rad/s) on the airframe as torque. The cruise power at once, from
+    rest, would roll the aircraft at hundreds of rad/s, which some designs do not survive. So the throttle follows the
+    propeller speed at START_TORQUE times the cruise torque, as a motor at its current limit does, until it reaches the
+    cruise power."""
+    chain = record["chain_point"]
     power = next(v["value"] for v in record["values"] if v["name"] == "Engine maximum shaft power")
-    fdm["fcs/throttle-cmd-norm"] = record["chain_point"]["shaft_power_w"] / power
+    cruise = chain["shaft_power_w"] / power
     for _ in range(round(seconds / fdm.get_delta_t())):
+        rpm = max(fdm["propulsion/engine/propeller-rpm"], 0.1)  # about JSBSim's 0.01 rad/s
+        fdm["fcs/throttle-cmd-norm"] = cruise * min(1, START_TORQUE * rpm / chain["speed_rpm"])
         fdm.run()
 
 

@@ -119,6 +119,48 @@ class LatticeValidationTests(unittest.TestCase):
             stability.solve([RECTANGLE], spanwise=7)
 
 
+class SurfacesInOnePlaneTests(unittest.TestCase):
+    """A tail in the plane of the wing's wake, as in the JSBSim aircraft. A trailing leg's upwash has no limit at the
+    leg, so a tail control point near one must not take it: at aspect ratio 10.59 the downwash gradient was 12.7."""
+
+    def surfaces(self, aspect_ratio, height_m=0.0):
+        """The wing and tail of jsbsim_airframe for a wing chord of 1 m."""
+        area = 0.5 * aspect_ratio / 3.2
+        span = math.sqrt(4 * area)
+        root = 2 * area / (1.5 * span)
+        wing = Surface(aspect_ratio, 1.0, 1.0, 0.0, 0.0)
+        return wing, Surface(span, root, root / 2, 0.0, 3.45 - 7 / 36 * root, height_m=height_m)
+
+    def test_downwash_falls_smoothly_as_the_aspect_ratio_grows(self):
+        ratios = [4 + 0.1 * step for step in range(161)]
+        found = [
+            stability.downwash_gradient(*self.surfaces(ratio), chordwise=1) for ratio in ratios
+        ]
+        self.assertTrue(0.5 < found[0] < 0.56, found[0])
+        self.assertTrue(0.19 < found[-1] < 0.22, found[-1])
+        steps = [after - before for before, after in zip(found, found[1:])]
+        self.assertLess(max(steps), 0, "it must fall at every step")
+        self.assertGreater(min(steps), -0.02)
+
+    def test_the_neutral_point_does_not_depend_on_where_the_trailing_legs_fall(self):
+        for ratio in (4.08, 9.0, 10.5937):
+            with self.subTest(ratio):
+                wing, tail = self.surfaces(ratio)
+                found = stability.solve((wing, tail), chordwise=2)
+                for strips in (24, 48):
+                    other = stability.solve((wing, tail), spanwise=strips, chordwise=2)
+                    self.assertAlmostEqual(found.neutral_point_m, other.neutral_point_m, delta=2e-3)
+                    self.assertAlmostEqual(
+                        found.lift_slope_per_rad, other.lift_slope_per_rad, delta=5e-3
+                    )
+                # One strip above the wake the legs are far enough away for the plain sum over them.
+                _, above = self.surfaces(ratio, height_m=ratio * math.pi / 64)
+                raised = stability.solve((wing, above), chordwise=2)
+                self.assertAlmostEqual(found.neutral_point_m, raised.neutral_point_m, delta=0.02)
+                estimate = stability.tail_volume_estimate(wing, tail, chordwise=2)
+                self.assertAlmostEqual(found.neutral_point_m, estimate.neutral_point_m, delta=0.05)
+
+
 class AirframeMarginTests(unittest.TestCase):
     def test_cg_limits_keep_the_designed_margins(self):
         aft = stability.static_margin(model.CG_AFT_LIMIT_M)

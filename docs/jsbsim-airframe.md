@@ -58,7 +58,12 @@ omega_rad_s, damping = jsbsim_airframe.short_period(flight)
 - the elevator is beyond its limits;
 - the throttle is above 1.
 
-Without Studio, follow `README.txt`. Before trimming, set the throttle to the cruise value and run for 6 s. JSBSim trims an engine by stepping the propeller speed in 0.5 s steps from its current value. If the propeller starts at rest, the electric engine's constant power produces an enormous torque, and the propeller speed overshoots on every step. If the propeller starts near its operating point, the steps settle. The trim restores the initial conditions, so only the propeller speed remains from that flight.
+Without Studio, follow `README.txt`. Before trimming, it spins the propeller up for 6 s in flight, for two reasons:
+
+- **The trim needs a turning propeller.** JSBSim trims an engine by stepping the propeller speed in 0.5 s steps from its current value. If the propeller starts at rest, the electric engine's constant power produces an enormous torque, and the propeller speed overshoots on every step. If the propeller starts near its operating point, the steps settle.
+- **The throttle must follow the propeller speed.** JSBSim applies the engine's power, divided by the propeller speed, to the aircraft as torque. From rest, the whole cruise power would roll the aircraft at hundreds of radians per second, and some designs never recover. The throttle is therefore limited to twice the cruise torque until the propeller is up to speed. Do the same in your own scripts whenever the motor starts in flight.
+
+The trim restores the initial conditions, so only the propeller speed remains from that flight.
 
 ## The default design, worked
 
@@ -68,11 +73,11 @@ The default design comes from the defaults of the wing study and the Electric en
 | --- | --- |
 | Horizontal tail, assumed | 0.0625 m² and 0.50 m span, aspect ratio 4, taper 0.5. The tail arm is 0.64 m |
 | Vertical tail, assumed | 0.050 m² and 0.274 m high, aspect ratio 1.5, taper 0.5 |
-| Lattice | Wing alone 4.84 /rad. Tail alone 3.69 /rad. Wing and tail 5.29 /rad. dε/dα 0.284 |
-| Neutral point and CG | 0.0988 m and 0.0788 m aft of the wing's leading edge, or 49.4 % and 39.4 % MAC |
+| Lattice | Wing alone 4.84 /rad. Tail alone 3.69 /rad. Wing and tail 5.29 /rad. dε/dα 0.289 |
+| Neutral point and CG | 0.0984 m and 0.0784 m aft of the wing's leading edge, or 49.2 % and 39.2 % MAC |
 | Inertia, assumed | Ixx 0.219, Iyy 0.144, Izz 0.313 kg·m². Fuselage length 1.07 m |
 | Engine, assumed | 125.9 W maximum shaft power |
-| Bundle | 15,030 bytes |
+| Bundle | 15,185 bytes |
 
 The comparison below uses JSBSim 1.3.3 with full trim, at 45° latitude.
 
@@ -113,21 +118,21 @@ The numbers in this table are for the default design. Per-radian values are per 
 | CD profile against CL | 55 rows, CL 0.02 to 1.08 | measured, or the step's basis | `endurance.drag()` at the cruise speed: E387 tunnel data, an imported polar, or a whole-aircraft polar and CD0 and K |
 | CD induced against CL | CL² / (π e AR) | model | As the chain does [1] |
 | CD parasite | 0.015 | assumed | Drag area over wing area, as in the chain |
-| CL_alpha (wing and tail), neutral point | 5.29 /rad, 0.0988 m | model | Vortex lattice [2] |
+| CL_alpha (wing and tail), neutral point | 5.29 /rad, 0.0984 m | model | Vortex lattice [2] |
 | Cm_alpha about the CG | −0.529 /rad | model | −CLα (x_np − x_cg)/c [2] |
-| Static margin and CG | 10 % MAC, 0.0788 m | assumed | A stated design choice, `--static-margin` |
-| Cm0 | 0.0368 | assumed | Tail incidence rigged for zero elevator at the cruise point |
+| Static margin and CG | 10 % MAC, 0.0784 m | assumed | A stated design choice, `--static-margin` |
+| Cm0 | 0.0367 | assumed | Tail incidence rigged for zero elevator at the cruise point |
 | Tail volume coefficients | 0.50 and 0.04 | assumed | [3], homebuilt aircraft |
 | Tail arm | 3.2 MAC, 0.64 m | assumed | [4]: C172P 15.7 ft / 4.9 ft |
 | Tail aspect and taper ratios | 4 and 0.5, 1.5 and 0.5 | assumed | [5] |
 | Fin lift slope | 2.09 /rad | model | Helmbold [10] |
-| CLq, Cmq, Cm_alphadot | 3.52, −10.8, −3.06 /rad | model | Tail terms [9] with the lattice's a_t and dε/dα |
-| CY_beta, Cn_beta, Cnr | −0.262, 0.0800, −0.0489 /rad | model | Fin terms [9]. No fuselage term |
+| CLq, Cmq, Cm_alphadot | 3.52, −10.8, −3.12 /rad | model | Tail terms [9] with the lattice's a_t and dε/dα |
+| CY_beta, Cn_beta, Cnr | −0.262, 0.0801, −0.0490 /rad | model | Fin terms [9]. No fuselage term |
 | Clp, Cl_beta | −0.806, −0.0793 /rad | model | Strip theory [11]. Cl_beta includes the fin term |
 | Dihedral | 3° | assumed | [6], unswept mid wing 2–4° |
 | Control chords and aileron span | 30 % elevator and rudder, 25 % ailerons, 50–90 % of the semispan | assumed | [7] |
 | Control effectiveness τ | 0.5 | assumed | [8] |
-| CL_de, Cm_de | 0.288, −0.880 /rad | assumed | a_t τ S_h/S and −a_t τ V_H [8, 9] |
+| CL_de, Cm_de | 0.288, −0.881 /rad | assumed | a_t τ S_h/S and −a_t τ V_H [8, 9] |
 | Cl_da | 0.339 /rad | assumed | Strip theory [11] with τ [8] |
 | CY_dr, Cn_dr, Cl_dr | 0.131, −0.0400, 0.0080 /rad | assumed | Fin terms with τ [8, 9] |
 | Control limits | Elevator −28° to +23°, aileron −20° to +15°, rudder ±16° | assumed | [4] |
@@ -147,7 +152,7 @@ Some values are treated differently:
 ## Sources
 
 1. `aero_lab.solve()` and `aerostudio.endurance`, from Prandtl's lifting line. α = α_eff + CL/(π e AR), and CDi = CL²/(π e AR). See [the endurance guide](endurance.md).
-2. `stability.py`, one vortex lattice of the wing and the assumed horizontal tail, with 32 × 8 panels per surface. See [static margin](static-margin.md).
+2. `stability.py`, one vortex lattice of the wing and the assumed horizontal tail, with 32 × 8 panels per surface. The two lie in one plane, so the tail takes the wing's downwash midway between the trailing vortices and interpolates between those points. On a trailing vortex itself the lattice's downwash has no limit. See [static margin](static-margin.md).
 3. D. P. Raymer, *Aircraft Design: A Conceptual Approach* (AIAA), table of tail volume coefficients.
 4. JSBSim 1.3.3 `aircraft/c172p/c172p.xml`, the Cessna 172P: `htailarm` 15.7 ft, `chord` 4.9 ft, and the flight-control ranges.
 5. Raymer, table of tail aspect and taper ratios. For most aircraft, horizontal tails are 3–5 and 0.3–0.6, and vertical tails 1.3–2.0 and 0.3–0.6.

@@ -270,5 +270,178 @@ class DefaultDesignTest(unittest.TestCase):
             self.assertFalse((folder / "slow.zip").exists())
 
 
+class RollRecorder:
+    """An FGFDMExec that keeps the roll rate after every step."""
+
+    def __init__(self, fdm):
+        self.fdm, self.roll_rad_s = fdm, []
+        self.get_delta_t = fdm.get_delta_t
+
+    def __getitem__(self, name):
+        return self.fdm[name]
+
+    def __setitem__(self, name, value):
+        self.fdm[name] = value
+
+    def run(self):
+        self.fdm.run()
+        self.roll_rad_s.append(abs(self.fdm["velocities/p-rad_sec"]))
+
+
+class OtherDesignsTest(unittest.TestCase):
+    """Designs that JSBSim could not trim, from 900 random ones within the panel's ranges. The first two were spun to
+    infinity by the motor's start from rest. The others had a wrong downwash from the lattice of wing and tail."""
+
+    DESIGNS = {  # cruise speed, wing study, endurance inputs, with the measured propeller
+        "motor start, aspect ratio 4.89": (
+            16.1,
+            {
+                "altitude_m": 416.5,
+                "chord_m": 0.2448,
+                "area_m2": 0.2929,
+                "mass_kg": 3.7152,
+                "span_efficiency": 1.0,
+            },
+            {
+                "parasite_drag_area_m2": 0.00648,
+                "motor_kv_rpm_per_v": 682.5,
+                "motor_no_load_current_a": 0.75123,
+                "motor_resistance_ohm": 0.1033,
+                "controller_efficiency": 0.76078,
+                "series_cells": 4,
+                "parallel_cells": 3,
+            },
+            True,
+        ),
+        "motor start, aspect ratio 4.22": (
+            14.1,
+            {
+                "altitude_m": 424.8,
+                "chord_m": 0.2465,
+                "area_m2": 0.2567,
+                "mass_kg": 2.5223,
+                "span_efficiency": 0.6915,
+            },
+            {
+                "parasite_drag_area_m2": 0.0071,
+                "motor_kv_rpm_per_v": 810.8,
+                "motor_no_load_current_a": 0.42374,
+                "motor_resistance_ohm": 0.09566,
+                "controller_efficiency": 0.88697,
+                "series_cells": 4,
+                "parallel_cells": 3,
+            },
+            True,
+        ),
+        "downwash, aspect ratio 10.59": (
+            11.4,
+            {
+                "altitude_m": 513.1,
+                "chord_m": 0.2221,
+                "area_m2": 0.5226,
+                "mass_kg": 3.0525,
+                "span_efficiency": 1.0,
+            },
+            {
+                "parasite_drag_area_m2": 0.00529,
+                "propeller_diameter_m": 0.37243,
+                "motor_kv_rpm_per_v": 703.0,
+                "motor_no_load_current_a": 0.4513,
+                "motor_resistance_ohm": 0.10635,
+                "controller_efficiency": 0.88851,
+                "series_cells": 2,
+                "parallel_cells": 4,
+            },
+            False,
+        ),
+        "downwash, aspect ratio 4.08": (
+            21.9,
+            {
+                "altitude_m": 526.0,
+                "chord_m": 0.2718,
+                "area_m2": 0.3014,
+                "mass_kg": 4.1522,
+                "span_efficiency": 0.6229,
+            },
+            {
+                "parasite_drag_area_m2": 0.00504,
+                "propeller_diameter_m": 0.30256,
+                "motor_kv_rpm_per_v": 766.8,
+                "motor_no_load_current_a": 0.65854,
+                "motor_resistance_ohm": 0.14702,
+                "controller_efficiency": 0.98854,
+                "series_cells": 6,
+                "parallel_cells": 4,
+            },
+            False,
+        ),
+    }
+
+    def extracted(self, name):
+        speed, wing, inputs, measured = self.DESIGNS[name]
+        default = airframe.default_design().case
+        case = replace(default, wing=replace(default.wing, **wing), **inputs)
+        if not measured:
+            case = replace(case, propeller=None)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        raw = airframe.bundle(airframe.Design(case, speed))
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            archive.extractall(folder.name)
+            return folder.name, json.loads(archive.read("provenance.json"))
+
+    def test_every_design_trims_at_the_chains_cruise_point_and_flies_on(self):
+        for name in self.DESIGNS:
+            with self.subTest(name):
+                folder, record = self.extracted(name)
+                values = {v["name"]: v["value"] for v in record["values"]}
+                downwash = values["Cm_alphadot"] / values["Cmq"]
+                self.assertTrue(0.2 < downwash < 0.6, downwash)
+                fdm, point = airframe.trim(folder)
+                chain = record["chain_point"]
+                self.assertAlmostEqual(point.drag_n / chain["drag_n"], 1, delta=0.035)
+                self.assertAlmostEqual(point.speed_rpm / chain["speed_rpm"], 1, delta=0.03)
+                flight = airframe.free_flight(fdm, seconds=5)
+                self.assertTrue(np.all(np.isfinite(flight)))
+                self.assertLess(np.degrees(np.ptp(flight[:, 1])), 6)  # alpha, after a doublet
+                del fdm
+
+    def test_the_motor_starts_without_rolling_the_aircraft(self):
+        # From rest JSBSim puts the motor's power / 0.01 rad/s on the airframe as torque: hundreds of
+        # rad/s of roll for the cruise power at once.
+        folder, record = self.extracted("motor start, aspect ratio 4.22")
+        fdm = airframe.open_bundle(folder)
+        for name, value in {"h-sl-ft": 1394, "vt-fps": 14.1 / 0.3048, "gamma-deg": 0}.items():
+            fdm[f"ic/{name}"] = value
+        fdm.run_ic()
+        watched = RollRecorder(fdm)
+        airframe.spin_up(watched, record)
+        self.assertLess(max(watched.roll_rad_s), 1)
+        self.assertAlmostEqual(
+            fdm["propulsion/engine/propeller-rpm"] / record["chain_point"]["speed_rpm"],
+            1,
+            delta=0.3,
+        )
+
+    def test_the_readmes_commands_give_the_same_trim(self):
+        for name in ("motor start, aspect ratio 4.89", "downwash, aspect ratio 10.59"):
+            with self.subTest(name):
+                folder, _ = self.extracted(name)
+                readme = (Path(folder) / "README.txt").read_text("utf-8")
+                code = "\n".join(
+                    line[4:] for line in readme.splitlines() if line.startswith("    ")
+                )
+                self.assertIn('r"path/to/extracted/directory"', code)
+                names = {}
+                exec(code.replace('r"path/to/extracted/directory"', repr(folder)), names)
+                fdm, point = airframe.trim(folder)
+                # It starts at the equator, where gravity is 0.3 % lower than at trim()'s 45 degrees.
+                self.assertAlmostEqual(names["fdm"]["aero/alpha-deg"], point.alpha_deg, delta=0.05)
+                self.assertAlmostEqual(
+                    names["fdm"]["fcs/throttle-cmd-norm"], point.throttle, delta=0.005
+                )
+                del fdm, names
+
+
 if __name__ == "__main__":
     unittest.main()

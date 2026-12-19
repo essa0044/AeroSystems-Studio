@@ -4,7 +4,8 @@ The assumed wing and horizontal tail (constants in model.py) are planar trapezoi
 in one lattice, so the tail sees the wing's downwash. Each panel's bound vortex lies on its quarter-chord line
 and its trailing legs run aft to infinity, parallel to the x axis, in the surface's own plane. Flow tangency is
 met at the panel's three-quarter-chord point. Strips are cosine spaced across the span, with each control point
-at its strip's mid-angle. The model is linear in angle of attack, inviscid, low speed and incompressible. It
+at its strip's mid-angle. Where one surface lies in the plane of another's wake, it takes the upwash midway between
+the trailing legs (_upwash_across). The model is linear in angle of attack, inviscid, low speed and incompressible. It
 ignores the fuselage, nacelle and propeller. Stations are metres aft of the nose, on the axis of the CG.
 The guide is docs/static-margin.md; `python -m aerostudio.stability` prints its tables.
 """
@@ -178,6 +179,30 @@ def _upwash(points, starts, ends):
     return np.concatenate(blocks)
 
 
+def _upwash_across(points, lattice):
+    """Upwash at another surface's control points from a lattice's unit horseshoe vortices.
+
+    In the plane of those vortices the upwash of a trailing leg grows without limit towards the leg, so the sum over
+    the legs means nothing at a point that happens to lie near one. It stands for the smooth wake only at the
+    lattice's own control stations, midway between the legs. There, the upwash is taken at the two stations beside each
+    point and interpolated. Keep surfaces in one plane or at least one strip width apart in height.
+    """
+    starts, ends, controls, _, _ = lattice
+    if points[0, 2] != starts[0, 2]:
+        return _upwash(points, starts, ends)
+    stations, y = np.unique(controls[:, 1]), points[:, 1]
+    right = np.searchsorted(stations, y).clip(1, len(stations) - 1)
+    left, right = stations[right - 1], stations[right]
+    share = (y - left) / (right - left)
+    beyond = (share < 0) | (share > 1)  # past the outermost station there is nothing to interpolate
+    left, share = np.where(beyond, y, left), np.where(beyond, 0.0, share)[:, None]
+
+    def at(station):
+        return _upwash(np.column_stack((points[:, 0], station, points[:, 2])), starts, ends)
+
+    return (1 - share) * at(left) + share * at(right)
+
+
 def solve(
     surfaces,
     *,
@@ -192,14 +217,18 @@ def solve(
 @lru_cache(maxsize=32)
 def _solve(surfaces, spanwise, chordwise, spacing):
     lattices = [_lattice(surface, spanwise, chordwise, spacing) for surface in surfaces]
-    starts, ends, controls, widths, _ = (np.concatenate(part) for part in zip(*lattices))
+    starts, ends, _, widths, _ = (np.concatenate(part) for part in zip(*lattices))
     owner = np.repeat(np.arange(len(surfaces)), [len(lattice[3]) for lattice in lattices])
     incidence = np.radians([surface.incidence_deg for surface in surfaces])[owner]
+    upwash = np.block(
+        [
+            [_upwash(on[2], *of[:2]) if on is of else _upwash_across(on[2], of) for of in lattices]
+            for on in lattices
+        ]
+    )
     # Flow tangency with a unit freestream: induced upwash + (α + incidence) = 0 at every control point.
     # Column 0 is the response to one radian of angle of attack; column 1 to the incidences at zero angle.
-    gamma = np.linalg.solve(
-        _upwash(controls, starts, ends), -np.column_stack((np.ones(len(owner)), incidence))
-    )
+    gamma = np.linalg.solve(upwash, -np.column_stack((np.ones(len(owner)), incidence)))
     lift = gamma * widths[:, None]  # Kutta–Joukowski, ρ V Γ Δy at ρ = V = 1, so C_L = 2 Σ Γ Δy / S
     stations = (starts[:, 0] + ends[:, 0]) / 2
     reference = surfaces[0]
@@ -229,10 +258,10 @@ def downwash_gradient(
     spacing: str = "cosine",
 ) -> float:
     """dε/dα at the tail: the wing-alone lattice's downwash angle per radian, averaged over the tail panels by area."""
-    starts, ends, controls, _, _ = _lattice(wing, spanwise, chordwise, spacing)
+    lattice = starts, ends, controls, _, _ = _lattice(wing, spanwise, chordwise, spacing)
     gamma = np.linalg.solve(_upwash(controls, starts, ends), -np.ones(len(controls)))
     _, _, points, _, areas = _lattice(tail, spanwise, chordwise, spacing)
-    return float(-(_upwash(points, starts, ends) @ gamma) @ areas / areas.sum())
+    return float(-(_upwash_across(points, lattice) @ gamma) @ areas / areas.sum())
 
 
 def tail_volume_estimate(
