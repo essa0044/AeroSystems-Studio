@@ -45,6 +45,7 @@ from aerostudio.reconciliation_panel import (
 )
 from aerostudio.theme import CHART_GREY, CHART_TEAL, ui_font
 from aerostudio.window import Studio
+from tests.test_project_dialogs import box_title
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTAGE = ROOT / "examples" / "survey-generator-outage.json"
@@ -150,7 +151,8 @@ def wait_until(condition, timeout_ms=30000):
 
 
 class Warnings:
-    """Record each warning box in place of showing it: its title, text and text format."""
+    """Record each warning box in place of showing it: its title, text and text format. macOS keeps no title on
+    a message box, so compare a recorded title with box_title()."""
 
     def __init__(self):
         self.shown = []
@@ -312,7 +314,7 @@ class ConditionTests(PanelTestCase):
         self.assertEqual(panel.progress.text()[:16], "Added 2 records.")
         self.assertEqual(
             [(title, form) for title, _, form in warnings.shown],
-            [("Record not added", Qt.TextFormat.PlainText)],
+            [(box_title("Record not added"), Qt.TextFormat.PlainText)],
         )
         text = warnings.shown[0][1]
         self.assertIn(f"{UNMEASURED} has no measurements yet.", text)
@@ -510,7 +512,7 @@ class ConditionTests(PanelTestCase):
                 panel.export_html()
             )  # reached only by a call: the button stays disabled
         self.assertEqual(
-            warnings.shown[0][:2], ("Export failed", panel.export_html_button.toolTip())
+            warnings.shown[0][:2], (box_title("Export failed"), panel.export_html_button.toolTip())
         )
         panel.add_records(self.write(GUIDE_FILES[0]))
         self.assertTrue(wait_until(lambda: panel.job is None))
@@ -765,7 +767,9 @@ class TextTests(PanelTestCase):
         target = self.directory / "report.zip"
         with Warnings() as warnings:
             self.assertFalse(panel.export_bundle())
-        self.assertEqual(warnings.shown, [("Export failed", message, Qt.TextFormat.PlainText)])
+        self.assertEqual(
+            warnings.shown, [(box_title("Export failed"), message, Qt.TextFormat.PlainText)]
+        )
         self.assertFalse(target.exists())
         panel.text_box.setPlainText("x" * 2000)
         self.assertEqual(panel.text_problem.text(), "2,000 of 2,000 characters.")
@@ -938,7 +942,9 @@ class ExportTests(PanelTestCase):
                 self.assertFalse(export())
                 self.assertEqual(len(warnings.shown), 1)
                 title, text, form = warnings.shown[0]
-                self.assertEqual((title, form), ("Export failed", Qt.TextFormat.PlainText))
+                self.assertEqual(
+                    (title, form), (box_title("Export failed"), Qt.TextFormat.PlainText)
+                )
                 self.assertTrue(text.startswith(f"{name} could not be saved. "), text)
         self.assertFalse((self.directory / "missing").exists())
         self.assertTrue(panel.unsaved)
@@ -1039,7 +1045,7 @@ class BundleTests(PanelTestCase):
             self.assertTrue(wait_until(lambda: reopened.job is None))
         self.assertEqual(len(warnings.shown), 1)
         title, text, form = warnings.shown[0]
-        self.assertEqual((title, form), ("Bundle differs", Qt.TextFormat.PlainText))
+        self.assertEqual((title, form), (box_title("Bundle differs"), Qt.TextFormat.PlainText))
         for line in found:
             self.assertIn(line, text)
         self.assertIn(f"found {len(found)} difference", reopened.progress.text())
@@ -1068,7 +1074,7 @@ class BundleTests(PanelTestCase):
         with Warnings() as warnings:
             self.assertTrue(panel.open_bundle(target))
             self.assertTrue(wait_until(lambda: panel.job is None))
-        self.assertEqual(warnings.shown[0][0], "Bundle differs")
+        self.assertEqual(warnings.shown[0][0], box_title("Bundle differs"))
         self.assertIn("C2: the record no longer verifies", warnings.shown[0][1])
         buttons = (panel.export_bundle_button, panel.export_html_button, panel.export_pdf_button)
         self.assertEqual(
@@ -1096,7 +1102,7 @@ class BundleTests(PanelTestCase):
         with Warnings() as warnings:
             self.assertFalse(panel.open_bundle(target))
         title, text, _ = warnings.shown[0]
-        self.assertEqual(title, "Open failed")
+        self.assertEqual(title, box_title("Open failed"))
         self.assertTrue(
             text.startswith(
                 "unreadable-record.zip could not be opened, because a record in it cannot "
@@ -1127,7 +1133,7 @@ class BundleTests(PanelTestCase):
         broken.write_bytes(b"not a zip")
         with Warnings() as warnings:
             self.assertFalse(panel.open_bundle(broken))
-        self.assertEqual(warnings.shown[0][0], "Open failed")
+        self.assertEqual(warnings.shown[0][0], box_title("Open failed"))
         self.assertTrue(warnings.shown[0][1].startswith("broken.zip could not be opened."))
         self.assertEqual(len(panel.conditions), 1)
 
@@ -1338,7 +1344,7 @@ class CloseTests(PanelTestCase):
             Warnings() as warnings,
         ):
             self.assertFalse(window.close())  # the save failed, so Studio stays open
-        self.assertEqual(warnings.shown[0][0], "Export failed")
+        self.assertEqual(warnings.shown[0][0], box_title("Export failed"))
         with (
             patch.object(QMessageBox, "question", return_value=QMessageBox.Save) as ask,
             saving_to(target),

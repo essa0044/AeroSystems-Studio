@@ -39,6 +39,7 @@ from tests.test_grader import (
     write_roster,
 )
 from tests import test_grader_aero as aero
+from tests.test_project_dialogs import box_title
 from tests.test_reconciliation_panel import Warnings, wait_until
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -281,7 +282,7 @@ class CommandLineTests(PanelTestCase):
             warnings.shown,
             [
                 (
-                    "Export failed",
+                    box_title("Export failed"),
                     "Choose a report path distinct from the inputs.",
                     Qt.TextFormat.PlainText,
                 )
@@ -574,7 +575,7 @@ class FormTests(PanelTestCase):
         with Warnings() as warnings:
             self.assertTrue(panel.open_assignment(spec))
         self.assertEqual(len(warnings.shown), 1)
-        self.assertEqual(warnings.shown[0][0], "Assignment needs changes")
+        self.assertEqual(warnings.shown[0][0], box_title("Assignment needs changes"))
         self.assertIn(str(refusal.exception), warnings.shown[0][1])
         self.assertEqual(
             panel.title_field.text(), "Generator outage: bay temperature and battery reserve"
@@ -598,7 +599,7 @@ class FormTests(PanelTestCase):
             patch.object(QMessageBox, "question", return_value=QMessageBox.Discard),
         ):
             self.assertFalse(panel.open_assignment(AIRCRAFT))
-        self.assertEqual(warnings.shown[0][0], "Open failed")
+        self.assertEqual(warnings.shown[0][0], box_title("Open failed"))
         self.assertIn(grader.FORMAT, warnings.shown[0][1])
         self.assertEqual(panel.title_field.text(), "Kept")
 
@@ -616,7 +617,7 @@ class FormTests(PanelTestCase):
             Warnings() as warnings,
         ):
             self.assertFalse(panel.save_assignment(choose=True))
-        self.assertEqual(warnings.shown[0][0], "Save failed")
+        self.assertEqual(warnings.shown[0][0], box_title("Save failed"))
         self.assertEqual(aircraft.read_bytes(), before)
 
 
@@ -652,7 +653,7 @@ class RosterTests(PanelTestCase):
             warnings.shown,
             [
                 (
-                    "Roster not imported",
+                    box_title("Roster not imported"),
                     f"roster.csv could not be imported. {refusal.exception}",
                     Qt.TextFormat.PlainText,
                 )
@@ -692,7 +693,7 @@ class RosterTests(PanelTestCase):
         spec.write_text(json.dumps(data), encoding="utf-8")
         with Warnings() as warnings:
             self.assertFalse(panel.assign_to(self.directory / "assigned"))
-        self.assertEqual(warnings.shown[0][0], "Assign failed")
+        self.assertEqual(warnings.shown[0][0], box_title("Assign failed"))
         self.assertIn("has changed since Studio opened or saved it", warnings.shown[0][1])
         self.assertFalse((self.directory / "assigned").exists())
 

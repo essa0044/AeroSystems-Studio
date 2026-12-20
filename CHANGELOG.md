@@ -4,6 +4,10 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+### Tests
+
+- The Instructor and Reconciliation tests expect an empty warning title on macOS, as the project-dialog tests do, because Qt keeps no title on a macOS message box. The [hand-started macOS check](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50615222609) of 0d10097 failed 17 of them for that reason alone. Windows and Linux still check the title Studio sets.
+
 ## 0.4.0 — 20 December 2026
 
 First Windows x64 release candidate for public evaluation. The portable ZIP and installer are unsigned.
