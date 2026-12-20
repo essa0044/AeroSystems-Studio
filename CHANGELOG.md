@@ -4,8 +4,11 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+## 0.4.1 — In development
+
 ### Fixed
 
+- **[Cross-platform coverage](CONTRIBUTING.md#coverage).** Report Windows and Ubuntu separately and combine line coverage from the same commit, including the optional Windows FMI build and simulation.
 - **[Search comparison](docs/design-sweeps.md#four-input-check) (R5-01).** The four-input check gives the median of each search method as well as its range. With 800 designs, method 2 finished below method 1 on 8 of the 10 seeds, 0.36% short at the median. With 1,200 designs it gave 299.95–300.09 min on every seed.
 
 ## 0.4.0 — 20 December 2026
@@ -17,7 +20,7 @@ First Windows x64 release for public evaluation. The portable ZIP and installer 
 - **[Library sources and replacement](docs/third-party-notices.md#library-sources-and-replacement).** Download matching Qt, Qt for Python and JSBSim sources alongside the Windows packages. Both packages include component notices, replaceable library files, the Visual C++ runtime inventory and the applicable terms.
 - **[MATLAB comparison](docs/benchmarks.md#repeat-the-matlab-check) (8.6).** Retain the original R2025b outputs for Cyclone and Skywalker X8 and recheck all 1,716 rows against Studio. Support and rejection reasons matched throughout.
 - **[Restarted search](docs/design-sweeps.md#four-input-check) (R4-10).** Compare up to four starts within one budget. The ten-seed trial ranged from 297.32 to 299.70 min. Method 1 still opens and replays its saved searches.
-- **[Motor temperature uncertainty](docs/uncertainty.md#electric-endurance-bands) (R4-05, R4-14).** Include motor thermal resistance in method 2 while retaining earlier results on replay. Recompute the E387 and NASA RW3 input ranges from [registered measurements](docs/datasets.md).
+- **[Motor temperature uncertainty](docs/uncertainty.md#electric-endurance-bands) (R4-05, R4-14).** Include motor thermal resistance in method 2 while retaining earlier results on replay. The band uses fixed E387 and NASA RW3 input ranges. A regression test compares them with rounded statistics recomputed from [registered measurements](docs/datasets.md).
 - **[Permission to run Studio](LICENSE).** Published Windows packages may be used for evaluation, teaching and learning under the stated terms. Commercial work beyond evaluation, shared or managed institutional installations and redistribution require a written agreement.
 - **[Whole-flight survey energy](docs/survey-missions.md#energy-over-the-whole-flight) (7.3).** Optionally include the outbound climb, descent on return and a landing reserve. Existing surveys keep the previous calculation.
 - **[Bounded design search](docs/design-sweeps.md#search-between-the-entered-bounds) (7.4).** Search up to four input ranges under mass, range, thermal and current limits. Inspect boundary results, refusals and the nearest evaluated alternative when no design qualifies.

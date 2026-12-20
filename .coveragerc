@@ -5,6 +5,11 @@ source = aerostudio
 # studies. sys.monitoring sees every thread.
 core = sysmon
 
+[paths]
+source =
+    aerostudio
+    */aerostudio
+
 [report]
 # Set at 93 when the suite covered 94.9% of lines, and raised to 94 when it covered 96.1% on Ubuntu and on
 # Windows: one point at a time, at least 1 point below the total on both. Raise it as coverage grows.

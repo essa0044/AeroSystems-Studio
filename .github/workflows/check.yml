@@ -21,14 +21,49 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
       - run: python -m pip install -r requirements.txt
+      - name: Install Windows coverage and the optional FMI integration
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements-dev.txt "fmpy==0.3.26"
+          if ($LASTEXITCODE) { throw 'FMI dependencies failed to install' }
+          Get-Command gcc -ErrorAction Stop
+          $headers = Join-Path $env:RUNNER_TEMP 'fmi204'
+          New-Item -ItemType Directory -Path $headers | Out-Null
+          $expected = @{
+            'fmi2Functions.h' = '99A96AB899C9245ED95F61A6F27BF255DA4AACF5ECEA250B43C93C714B1475A2'
+            'fmi2TypesPlatform.h' = '838FB87C1F1C4A74C2C6A66716378C9C6DB4900BB8C614D3ACE38E90A682D7B6'
+            'fmi2FunctionTypes.h' = 'B61F44EB767E566B507A22F36453ECAFA41FD89FB4C2DB3A99BF66491D8A927F'
+          }
+          foreach ($header in $expected.Keys) {
+            $dest = Join-Path $headers $header
+            Invoke-WebRequest "https://raw.githubusercontent.com/modelica/fmi-standard/v2.0.4/headers/$header" -OutFile $dest
+            if ((Get-FileHash -LiteralPath $dest).Hash -ne $expected[$header]) {
+              throw "Unexpected FMI header $header"
+            }
+          }
+          "AEROSTUDIO_FMI_HEADERS=$headers" >> $env:GITHUB_ENV
       - name: Run the desktop test suite
         id: suite
         shell: bash
         run: |
           status=0
-          python -X faulthandler tests/run_desktop_suite.py || status=$?
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -X faulthandler -m coverage run tests/run_desktop_suite.py || status=$?
+            if [[ "$status" == 0 ]]; then python -m coverage report -m --precision=3; fi
+          else
+            python -X faulthandler tests/run_desktop_suite.py || status=$?
+          fi
           echo "status=$status" >> "$GITHUB_OUTPUT"
           exit "$status"
+      - name: Save Windows statement coverage
+        if: ${{ !cancelled() && runner.os == 'Windows' && hashFiles('.coverage') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-windows
+          path: .coverage
+          include-hidden-files: true
+          retention-days: 7
       # A status of 128 or more means the suite died from a signal, such as a native crash.
       - name: Get a native backtrace after a crash
         if: failure() && runner.os == 'Linux' && steps.suite.outputs.status >= 128
@@ -87,7 +122,46 @@ jobs:
         timeout-minutes: 15
         run: |
           python -X faulthandler -m coverage run tests/run_desktop_suite.py
-          python -m coverage report
+          python -m coverage report -m --precision=3
+      - name: Save Ubuntu statement coverage
+        if: ${{ !cancelled() && hashFiles('.coverage') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-ubuntu
+          path: .coverage
+          include-hidden-files: true
+          retention-days: 7
+
+  combined-coverage:
+    runs-on: ubuntu-24.04
+    needs: [check, lint-and-coverage]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          path: reports
+      - name: Combine the same commit from both platforms
+        run: |
+          mv reports/coverage-ubuntu/.coverage .coverage.ubuntu
+          mv reports/coverage-windows/.coverage .coverage.windows
+          python -m coverage combine
+          python -m coverage json -o coverage.json --fail-under=0
+          python -m coverage html -d coverage-html --fail-under=0
+          python -m coverage report -m --precision=3
+      - name: Save line-by-line reports
+        if: ${{ !cancelled() && hashFiles('coverage.json') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: statement-coverage
+          path: |
+            coverage.json
+            coverage-html/
+          retention-days: 14
   # Build the wheel and install it in a fresh virtual environment. Then, from outside the checkout, open every
   # guide and each of its local links, the licence and the cold-battery example (review finding SHELL-08), and
   # check that the Home page asks whether to set up the tutor, in a new settings file.
