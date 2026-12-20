@@ -6,6 +6,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Tests
 
+- Each Windows build's package check now finds every licence text that LICENSE and the [notices page](docs/third-party-notices.md) promise: Studio's licence, Qt's LGPL 3, GPL 3 and GPL 2 texts, JSBSim's LGPL 2.1 with the GeographicLib and libexpat notices, NumPy's licences with those of the components it bundles, CPython's and PyInstaller's, and the registered terms of the bundled data, byte for byte. A missing text, or an error page or another licence in its place, fails the build before its ZIP or installer can be published.
 - The Instructor and Reconciliation tests expect an empty warning title on macOS, as the project-dialog tests do, because Qt keeps no title on a macOS message box. The [hand-started macOS check](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50615222609) of 0d10097 failed 17 of them for that reason alone. Windows and Linux still check the title Studio sets.
 
 ## 0.4.0 — 20 December 2026

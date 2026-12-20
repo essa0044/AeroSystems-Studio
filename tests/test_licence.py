@@ -1,14 +1,36 @@
-"""Licence checks (SHELL-02, ENG-LIC-1): the LICENSE, the registered UIUC data and the Windows spec."""
+"""Licence checks (SHELL-02, ENG-LIC-1): the LICENSE, the registered UIUC data, the Windows spec and the licence
+texts that the Windows package check finds in a build."""
 
 import hashlib
+import re
+import shutil
+import tempfile
 import unittest
+from importlib.metadata import distribution
 from pathlib import Path
 
+import jsbsim
+
 from aerostudio import datasets
+from tests.test_packaging import package_smoke
 
 ROOT = Path(__file__).resolve().parents[1]
 UIUC = ROOT / "aerostudio" / "data" / "uiuc_e387"
 UIUC_TERMS = {"GPL.TXT", "MANIFEST.TXT", "README03.TXT"}
+NOTICES = ROOT / "docs" / "third-party-notices.md"
+# Where the Windows package keeps the licence texts of each dependency that the notices page says it includes
+SHIPPED = {
+    "Qt, PySide6 Essentials and shiboken6": "licenses/Qt/",
+    "JSBSim": "jsbsim/",
+    "NumPy": "licenses/numpy/",
+    "CPython": "licenses/CPython/",
+    "PyInstaller": "licenses/pyinstaller/",
+}
+
+
+def words(path):
+    """A text's words, one space apart, as the package check reads it."""
+    return " ".join(Path(path).read_text(encoding="utf-8", errors="replace").split())
 
 
 class LicenceTests(unittest.TestCase):
@@ -67,6 +89,157 @@ class LicenceTests(unittest.TestCase):
         notices = (ROOT / "docs" / "third-party-notices.md").read_text(encoding="utf-8")
         self.assertIn("LICENSE", notices)
         self.assertIn("../LICENSE", notices)
+
+
+class PackageLicenceTests(unittest.TestCase):
+    """The Windows package check (tools/windows/package_smoke.py) looks in the frozen build for every licence text
+    that LICENSE and the notices page promise. Here it reads a package made of stand-ins that hold only the words
+    it looks for, and of the registered terms of the bundled data."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.smoke = package_smoke()
+
+    def setUp(self):
+        self.bundle = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name, phrases in self.smoke.LICENCE_TEXTS.items():
+            # One word to a line and indented, as licence headings are laid out
+            self.write(
+                name, "\n".join("    " + phrase.replace(" ", "\n    ") for phrase in phrases)
+            )
+        self.write("licenses/numpy/licenses/numpy/fft/pocketfft/LICENSE.md", "pocketfft's licence")
+        for item in datasets.registry():
+            for file in item["files"]:
+                if file["role"] == "terms" and file.get("path", "").startswith("aerostudio/data/"):
+                    target = self.bundle / file["path"]
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(ROOT / file["path"], target)
+
+    def write(self, name, text):
+        path = self.bundle / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_a_package_with_every_text_passes(self):
+        self.assertEqual(self.smoke.licence_problems(self.bundle), [])
+
+    def test_each_missing_text_is_named(self):
+        for name in self.smoke.LICENCE_TEXTS:
+            with self.subTest(name=name):
+                path = self.bundle / name
+                kept = path.read_bytes()
+                path.unlink()
+                try:
+                    self.assertEqual(
+                        self.smoke.licence_problems(self.bundle), [f"{name} is missing."]
+                    )
+                finally:
+                    path.write_bytes(kept)
+
+    def test_an_error_page_or_another_licence_is_not_the_text(self):
+        gpl3 = "licenses/Qt/GPL-3.0-only.txt"
+        problem = f"{gpl3} does not say 'GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007'."
+        for other in (
+            "<html><body>404: Not Found</body></html>",
+            "LGPL-3.0-only.txt",
+            "GPL-2.0-only.txt",
+        ):
+            with self.subTest(other=other):
+                if other.endswith(".txt"):  # the Lesser GPL is not the GPL, and version 2 is not 3
+                    other = (self.bundle / "licenses" / "Qt" / other).read_text(encoding="utf-8")
+                self.write(gpl3, other)
+                self.assertEqual(self.smoke.licence_problems(self.bundle), [problem])
+
+    def test_a_copy_of_studios_licence_that_differs_is_named(self):
+        self.write(
+            "licenses/AeroSystems Studio/LICENSE", "All rights reserved, in an older wording."
+        )
+        self.assertEqual(
+            self.smoke.licence_problems(self.bundle),
+            ["licenses/AeroSystems Studio/LICENSE differs from LICENSE."],
+        )
+
+    def test_numpy_without_the_licences_of_what_it_bundles_is_named(self):
+        shutil.rmtree(self.bundle / "licenses" / "numpy" / "licenses" / "numpy")
+        self.assertEqual(
+            self.smoke.licence_problems(self.bundle),
+            ["licenses/numpy holds no licence of a component that NumPy bundles."],
+        )
+
+    def test_changed_or_missing_terms_of_the_bundled_data_are_named(self):
+        changed = self.bundle / "aerostudio" / "data" / "uiuc_e387" / "GPL.TXT"
+        changed.write_bytes(changed.read_bytes() + b"\n")
+        (self.bundle / "aerostudio" / "data" / "dmegc" / "LICENSE").unlink()
+        problems = self.smoke.licence_problems(self.bundle)
+        self.assertEqual(len(problems), 2, problems)
+        self.assertTrue(
+            problems[0].startswith(
+                "aerostudio/data/uiuc_e387/GPL.TXT (uiuc-e387) is not the registered file:"
+            ),
+            problems[0],
+        )
+        self.assertEqual(problems[1], "aerostudio/data/dmegc/LICENSE (dmegc-discharge) is missing.")
+
+    def test_the_words_are_in_the_real_texts_installed_here(self):
+        # Qt's, CPython's and PyInstaller's texts are not installed here; each Windows build checks them
+        numpy = distribution("numpy")
+        sources = {
+            "LICENSE": ROOT / "LICENSE",
+            "licenses/AeroSystems Studio/LICENSE": ROOT / "LICENSE",
+            "docs/third-party-notices.md": NOTICES,
+            "licenses/numpy/licenses/LICENSE.txt": numpy.locate_file(
+                next(
+                    path
+                    for path in numpy.files
+                    if path.as_posix().endswith(".dist-info/licenses/LICENSE.txt")
+                )
+            ),
+        }
+        for name in ("LICENSE.txt", "GeographicLib-LICENSE.txt", "libexpat-LICENSE.txt"):
+            sources[f"jsbsim/{name}"] = Path(jsbsim.__file__).parent / name
+        for name, source in sources.items():
+            for phrase in self.smoke.LICENCE_TEXTS[name]:
+                with self.subTest(name=name, phrase=phrase):
+                    self.assertIn(phrase, words(source))
+
+    def test_every_dependency_that_the_notices_ship_has_its_texts_checked(self):
+        section = NOTICES.read_text(encoding="utf-8").split("## Installed dependencies")[1]
+        named = {
+            name
+            for line in section.split("\n## ")[0].splitlines()
+            if line.startswith("- ") and "not in the Windows build" not in line
+            for name in re.findall(r"\*\*(.+?)\*\*", line)
+        }
+        self.assertEqual(named, set(SHIPPED))
+        for name, folder in SHIPPED.items():
+            with self.subTest(name=name):
+                self.assertTrue(any(path.startswith(folder) for path in self.smoke.LICENCE_TEXTS))
+
+    def test_the_build_puts_the_texts_where_the_check_looks(self):
+        workflow = (ROOT / ".github" / "workflows" / "windows-package.yml").read_text(
+            encoding="utf-8"
+        )
+        downloads = re.search(r"foreach \(\$licence in ([^)]*)\)", workflow)[1]
+        self.assertIn("'_internal/licenses/Qt'", workflow)
+        self.assertEqual(
+            set(re.findall(r"'([^']+)'", downloads)),
+            {
+                Path(name).stem
+                for name in self.smoke.LICENCE_TEXTS
+                if name.startswith("licenses/Qt/")
+            },
+        )
+        spec = (ROOT / "tools" / "windows" / "studio.spec").read_text(encoding="utf-8")
+        for target in (
+            '"licenses/AeroSystems Studio"',
+            '"licenses/CPython"',
+            '"LICENSE.txt"',
+            '"GeographicLib-LICENSE.txt"',
+            '"libexpat-LICENSE.txt"',
+            '"numpy"',
+            '"pyinstaller"',
+        ):
+            self.assertIn(target, spec)
 
 
 if __name__ == "__main__":

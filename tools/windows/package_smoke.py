@@ -4,6 +4,65 @@ import sys
 import traceback
 from pathlib import Path
 
+# The licence texts that LICENSE and docs/third-party-notices.md say the Windows package carries, by their path in
+# the bundle (sys._MEIPASS), each with words that only the right text holds. The PySide6 Essentials and shiboken6
+# wheels state LGPL-3.0-only, GPL-2.0-only or GPL-3.0-only but carry none of those texts, only Qt's commercial
+# notice, so windows-package.yml downloads them from qtbase for the Qt version it packages.
+LICENCE_TEXTS = {
+    "LICENSE": ("All rights reserved",),
+    "licenses/AeroSystems Studio/LICENSE": ("All rights reserved",),
+    "docs/third-party-notices.md": ("Installed dependencies",),
+    "licenses/Qt/LGPL-3.0-only.txt": ("GNU LESSER GENERAL PUBLIC LICENSE Version 3, 29 June 2007",),
+    "licenses/Qt/GPL-3.0-only.txt": ("GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007",),
+    "licenses/Qt/GPL-2.0-only.txt": ("GNU GENERAL PUBLIC LICENSE Version 2, June 1991",),
+    "jsbsim/LICENSE.txt": ("GNU LESSER GENERAL PUBLIC LICENSE Version 2.1, February 1999",),
+    "jsbsim/GeographicLib-LICENSE.txt": ("Permission is hereby granted", "Charles Karney"),
+    "jsbsim/libexpat-LICENSE.txt": ("Permission is hereby granted", "Expat maintainers"),
+    "licenses/numpy/licenses/LICENSE.txt": ("NumPy Developers",),
+    "licenses/CPython/LICENSE.txt": ("PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2",),
+    "licenses/pyinstaller/licenses/COPYING.txt": ("The PyInstaller licensing terms",),
+}
+
+
+def licence_problems(bundle):
+    """Each licence text that LICENSE and the notices page promise but the package at bundle lacks, or holds in
+    another form, as a sentence. The bundled data's terms must be the registered files, byte for byte."""
+    from aerostudio import datasets
+
+    bundle = Path(bundle)
+    problems = []
+    for name, phrases in LICENCE_TEXTS.items():
+        try:
+            text = (bundle / name).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            problems.append(f"{name} is missing.")
+            continue
+        text = " ".join(text.split())  # headings are spread over lines and indented
+        problems += [f"{name} does not say {phrase!r}." for phrase in phrases if phrase not in text]
+    studio = [bundle / "LICENSE", bundle / "licenses" / "AeroSystems Studio" / "LICENSE"]
+    if all(path.is_file() for path in studio) and studio[0].read_bytes() != studio[1].read_bytes():
+        problems.append("licenses/AeroSystems Studio/LICENSE differs from LICENSE.")
+    numpy = bundle / "licenses" / "numpy"
+    own = numpy / "licenses" / "LICENSE.txt"
+    if numpy.is_dir() and not any(path.is_file() and path != own for path in numpy.rglob("*")):
+        problems.append("licenses/numpy holds no licence of a component that NumPy bundles.")
+    terms = [
+        {**item, "files": [file for file in item["files"] if _shipped_terms(file)]}
+        for item in datasets.registry()
+    ]
+    for wrong in datasets.verify([item for item in terms if item["files"]], root=bundle):
+        problems.append(
+            f"{wrong.location} ({wrong.entry}) is missing."
+            if wrong.found == "missing"
+            else f"{wrong.location} ({wrong.entry}) is not the registered file: SHA-256 {wrong.found}."
+        )
+    return problems
+
+
+def _shipped_terms(file):
+    """A registered terms file of data that the package carries (the test fixtures under tests/data stay out)."""
+    return file["role"] == "terms" and file.get("path", "").startswith("aerostudio/data/")
+
 
 def _check(window, bundle, report):
     from importlib.metadata import version
@@ -25,6 +84,8 @@ def _check(window, bundle, report):
 
     assert QApplication.platformName() == "windows"
     assert ROOT == bundle
+    problems = licence_problems(bundle)
+    assert not problems, "Licence texts that the notices promise:\n" + "\n".join(problems)
     assert Path(jsbsim.__file__).resolve().is_relative_to(bundle)
     assert window.path == bundle / "examples" / "two-bus-survey.json"
     assert window.project.name == "Two-bus survey aircraft"
