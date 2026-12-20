@@ -24,6 +24,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| The [macOS check](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50615222609) on 0d10097 fails 17 tests: each reads a warning's title, which Qt keeps empty on macOS. Compare titles through `box_title()`, as test_project_dialogs does. Studio's own code is unchanged | `claude-release-checks` | `main` | `tests/test_reconciliation_panel.py`, `tests/test_instructor_panel.py`, one line in `CHANGELOG.md` | in progress | 2026-12-20 |
+| Two stale status lines: ENG-AERO-7 is still "partly fixed" although SA7035 is in the Airfoil lab, and the index counts 103 modules where there are 107 | `claude-release-checks` | `main` | ENG-AERO-7 in `docs/review-2026-12.md`, the project summary in `docs/knowledge-base/INDEX.md` | in progress | 2026-12-20 |
 
 ## Up next (unclaimed)
 
