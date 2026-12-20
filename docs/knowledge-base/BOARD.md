@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Document R5-01, as the owner decided on 20 December: publish 0.4.0 as built. The four-input check gives the median of each search method, and the draft release notes one sentence more | `claude-release-checks` | `main` | `docs/design-sweeps.md` (the four-input check), `aerostudio/data/tutor-manifest.json` (rebuilt), `CHANGELOG.md` (Unreleased), `docs/review-2026-12.md` (R5-01) and one sentence of the draft v0.4.0 release notes. Publication stays with `codex-release` | in progress | 2026-12-20 |
 | 0.4.0 distribution review and publication | `codex-release` | `main` | Licence exceptions, upstream sources, packaged notices, build verification, release assets, tests and guides. Publish only once distribution checks pass. | in progress | 2026-12-20 |
 
 ## Up next (unclaimed)
