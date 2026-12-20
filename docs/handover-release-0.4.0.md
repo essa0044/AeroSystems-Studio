@@ -15,7 +15,7 @@ Bring these two commits to `main` with the release. Leave this note out.
 
 ## Left to do, in this order
 
-1. **Agree on a quiet moment.** Three tasks are being built at the same time and will land on `main`: uncertainty bands for endurance, the whole flight in survey energy, and an optimiser over more than two inputs. Release either before their code lands or after it is finished and tested. Claim the release on the [board](knowledge-base/BOARD.md).
+1. **Agree on a quiet moment.** Three tasks are being built at the same time and will land on `main`: uncertainty bands for endurance, the whole flight in survey energy, and an optimiser over more than two inputs. Release either before their code lands or after it is finished and tested. The uncertainty bands are paused too, with no code on `main`, so the release need not wait for them: see [their note](handover-endurance-bands.md). Claim the release on the [board](knowledge-base/BOARD.md).
 2. **Make the release commit.** The Windows package carries the changelog and the guides, so these texts must be right in the commit that gets built.
    - `CHANGELOG.md`: join "Unreleased" and "0.4.0 (candidate)" into one "0.4.0" section with its date, newest entries first under Added, Fixed and Tests. Replace the sentence that says the entry is not a published release. Add a line on the permission to run Studio. Leave a new, empty "Unreleased" section on top.
    - `README.md` (two places), `docs/windows-download.md`, `docs/lab-deployment.md` and `docs/first-use-trial.md` send people to the Actions tab, which needs a GitHub account. Point them to the [Releases page](https://github.com/essa0044/AeroSystems-Studio/releases). In `README.md`, also say who may run Studio, with a link to `LICENSE`.
