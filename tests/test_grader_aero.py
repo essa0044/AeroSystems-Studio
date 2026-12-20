@@ -402,7 +402,7 @@ class ClassSetTest(unittest.TestCase):
 
     def test_a_damaged_file_is_one_error_row_with_studios_reason(self):
         (row,) = self.rows_for("s12-damaged.aero").values()
-        self.assertEqual(row.found, "The file is not valid UTF-8 experiment JSON.")
+        self.assertEqual(row.found, "The file is incomplete or is not valid experiment JSON.")
 
     def test_an_experiment_of_another_flight_check_version_is_not_recomputed(self):
         rows = self.rows_for("s13-next-check.aero")
@@ -465,20 +465,39 @@ class FileTest(unittest.TestCase):
         )
 
     def test_documents_that_are_not_experiments_are_errors_with_studios_reason(self):
+        incomplete = "The file is incomplete or is not valid experiment JSON."
+        encoding = "The file is not valid UTF-8 experiment JSON."
+        number = "A number in the experiment is not finite or is too large."
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "s1.aero"
+            whole = save(path, own()).read_bytes()
+
+            def holding(value):
+                field = b'"bay_conductance_w_per_k":'
+                return whole.replace(field + b"0.5", field + value, 1)
+
             for raw, reason in (
                 (b"[]", "Unexpected fields in the experiment."),
                 (b'{"format": 1, "format": 2}', "A field occurs twice in the experiment."),
-                (b'{"a": NaN}', "A number in the experiment is not finite."),
-                (b'{"a": 1e999}', "A number in the experiment is not finite."),
-                (b"\xff", "The file is not valid UTF-8 experiment JSON."),
+                (b"", incomplete),
+                (b"hello", incomplete),
+                (whole[:-40], incomplete),
+                (b"[" * 100_000, incomplete),
+                (holding(b"NaN"), number),
+                (holding(b"1e999"), number),
+                (holding(b"9" * 5000), number),  # more digits than Python converts
+                (b"\xff", encoding),
+                (whole.decode("utf-8").encode("utf-16"), encoding),
+                (holding(b'"\\ud800"'), encoding),
             ):
                 path.write_bytes(raw)
-                with self.subTest(raw=raw):
+                with self.subTest(raw=raw[:60]):
                     (row,) = grade_alone(path)["s1.aero"].values()
                     self.assertEqual(row.status, "error")
                     self.assertTrue(row.found.startswith(reason), row.found)
+                    with self.assertRaises(ValueError) as refusal:  # as Open experiment… gives it
+                        ex.load(path)
+                    self.assertEqual(row.found, str(refusal.exception))
             envelope = json.loads(save(path, own()).read_bytes())
             envelope["format"] = "aerostudio.aerodynamics.v9"
             path.write_text(json.dumps(envelope), encoding="utf-8")

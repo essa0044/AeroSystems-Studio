@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtCore import QLocale, Qt, QThreadPool
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -356,9 +356,14 @@ class FormTests(PanelTestCase):
             ],
         )
         # Nothing to assign, grade or export yet, and each disabled control says why
-        for widget in (panel.assign_button, panel.grade_button, panel.export_button):
+        for widget, reason in (
+            (panel.assign_button, "Choose the base aircraft with Choose aircraft…."),
+            (panel.grade_button, "Choose the base aircraft with Choose aircraft…."),
+            (panel.stop_button, "Nothing is being graded."),
+            (panel.export_button, "Grade a folder of submissions first."),
+        ):
             self.assertFalse(widget.isEnabled())
-            self.assertTrue(widget.toolTip())
+            self.assertEqual(widget.toolTip(), reason)
 
     def test_a_filled_in_form_saves_an_assignment_that_the_command_line_uses(self):
         panel = self.panel()
@@ -447,6 +452,71 @@ class FormTests(PanelTestCase):
                 self.assertIn(str(refusal.exception), panel.assign_button.toolTip())
         row.high.setText("30")
         self.assertTrue(panel.save_button.isEnabled())
+
+    def test_a_number_that_may_have_a_thousands_separator_is_asked_about(self):
+        panel = self.panel()
+        self.assertTrue(panel.set_aircraft(self.aircraft()))
+        panel.title_field.setText("Outage")
+        panel.seed_field.setText("7")
+        row = panel.add_parameter("scenario.fault_min", "5", "30", "0.5")
+        tolerance = panel.add_tolerance("peak_temp_c", "0.1")
+        panel.deliverable_boxes["study"].setChecked(True)
+        english, german = QLocale("en_US"), QLocale("de_DE")
+        for place, typed, meant in (
+            (english, "1,500", "1500 or 1.5"),
+            (german, "1.500", "1500 or 1,5"),
+        ):
+            panel.setLocale(place)
+            for field, name in (
+                (row.high, "Parameter 1 high"),
+                (tolerance.absolute, "Tolerance 1 absolute"),
+            ):
+                before = field.text()
+                field.setText(typed)
+                with self.subTest(typed, field=name):
+                    reason = (
+                        f"{name}: {typed} can mean {meant}. Write it without a thousands separator."
+                    )
+                    self.assertEqual(
+                        panel.assignment_note.text(),
+                        f"Studio cannot save this assignment yet. {reason}",
+                    )
+                    self.assertFalse(panel.save_button.isEnabled())
+                    self.assertIn(reason, panel.save_button.toolTip())
+                field.setText(before)
+                self.assertTrue(panel.save_button.isEnabled(), panel.assignment_note.text())
+            for typed, value in (
+                ("12", 12),
+                ("0.5", 0.5),
+                ("0,5", 0.5),
+                ("1,234.5" if place is english else "1.234,5", 1234.5),
+                ("1.5e-3", 0.0015),
+                ("1,5e-3", 0.0015),
+                ("12,5,5", "12,5,5"),
+            ):
+                row.step.setText(typed)
+                with self.subTest(typed, place=place.name()):
+                    (parameter,) = panel.form_data()["parameters"]
+                    self.assertEqual(
+                        (parameter["step"], type(parameter["step"])), (value, type(value))
+                    )
+            row.step.setText("0.5")
+
+    def test_an_opened_number_reads_back_whatever_the_decimal_mark(self):
+        spec = copied_spec(self.directory / "spec")
+        original = json.loads(spec.read_text(encoding="utf-8"))
+        original["parameters"][0] |= {"low": 1.125, "high": 32.125, "step": 0.5}
+        original["tolerances"]["peak_temp_c"]["absolute"] = 1.5e-05
+        spec.write_text(json.dumps(original), encoding="utf-8")
+        for place, shown in ((QLocale("en_US"), "32.125"), (QLocale("de_DE"), "32,125")):
+            panel = self.panel()
+            panel.setLocale(place)
+            with self.subTest(place.name()):
+                self.assertTrue(panel.open_assignment(spec))
+                self.assertEqual(panel.parameter_rows[0].high.text(), shown)
+                self.assertEqual(panel.form_data(), original)
+                self.assertFalse(panel.unsaved)
+                self.assertTrue(panel.save_button.isEnabled(), panel.assignment_note.text())
 
     def test_an_existing_assignment_opens_in_the_form_and_saves_as_it_was(self):
         spec = copied_spec(self.directory / "spec")
@@ -646,7 +716,23 @@ class GradingTests(PanelTestCase):
             self.assertFalse(panel.assign_button.isEnabled())
             self.assertTrue(panel.stop_button.isEnabled())
             self.assertIn("Grading file 1 of 6: s1-prediction.json", panel.progress_note.text())
+            waiting = (
+                panel.new_button,
+                panel.open_button,
+                panel.roster_button,
+                panel.assign_button,
+                panel.grade_button,
+                panel.export_button,
+            )
+            self.assertEqual(
+                {(widget.isEnabled(), widget.toolTip()) for widget in waiting},
+                {(False, "Grading is under way.")},
+            )
             panel.stop_button.click()
+            self.assertFalse(panel.stop_button.isEnabled())
+            self.assertEqual(
+                panel.stop_button.toolTip(), "Grading stops when this file has been graded."
+            )
             release.set()
             self.assertTrue(wait_until(lambda: panel.job is None, GRADING_MS))
         self.assertEqual(started, ["s1-prediction.json"])
@@ -654,6 +740,8 @@ class GradingTests(PanelTestCase):
         self.assertEqual(panel.summary_table.model().rows, [])
         self.assertFalse(panel.export_button.isEnabled())
         self.assertTrue(panel.grade_button.isEnabled())
+        self.assertIn("student_id column", panel.roster_button.toolTip())
+        self.assertNotIn("under way", panel.new_button.toolTip() + panel.open_button.toolTip())
 
     def test_grading_again_replaces_the_results(self):
         spec, roster, folder = class_set(self.directory)

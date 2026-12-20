@@ -271,6 +271,21 @@ class NumberBoxTests(unittest.TestCase):
         self.assertEqual(plain, set())
         self.assertTrue(issubclass(NumberBox, QDoubleSpinBox))
 
+    def test_every_text_field_for_numbers_asks_too(self):
+        # A text field's number read with float() alone takes 1,500 for 1.5 or refuses it without saying why.
+        readers = {
+            path.name: path.read_text(encoding="utf-8")
+            for path in SOURCES.glob("*.py")
+            if re.search(r"\bQLineEdit\(", path.read_text(encoding="utf-8"))
+            and re.search(r"\bfloat\((?!\")|\.toDouble\(", path.read_text(encoding="utf-8"))
+        }
+        self.assertLessEqual(
+            {"instructor_panel.py", "prediction_panel.py", "study_panel.py"}, set(readers)
+        )
+        for name, source in readers.items():
+            with self.subTest(name):
+                self.assertRegex(source, r"(?<!def )\b(reading|list_question)\(")
+
 
 class ListQuestionTests(unittest.TestCase):
     """Lists such as 12.5, 20 separate their values with commas, so 12,5 in one may be two values or one."""

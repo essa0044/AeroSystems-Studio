@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import crashes, grader, model
+from .number_box import TYPED, number_question, reading
 from .theme import button, caption, card, label, warn
 from .uncertainty_panel import _note, _table
 
@@ -44,29 +45,38 @@ STOP_SECONDS = (
     1  # what closing Studio waits for the file being graded before the pool join takes over
 )
 NO_AIRCRAFT = "Choose the base aircraft with Choose aircraft…."
+GRADING = "Grading is under way."  # why a control waits
 NUMBER_WIDTH = 92
 UNIT_WIDTH = 44
 _WHOLE = re.compile(r"[+-]?[0-9]+")
 
 
-def _number(text):
-    """A typed number as the assignment file holds it: a whole number as an integer, any other number as a float,
-    with a decimal comma read as a point. Anything else stays text, which the grader refuses, naming the field."""
-    text = text.strip()
-    if _WHOLE.fullmatch(text):
-        return int(text)
-    if text.count(",") == 1 and "." not in text:
-        text = text.replace(",", ".")
+def _number(text, locale):
+    """(value, question) for a typed number, whose marks are read as a NumberBox reads them. The value is as the
+    assignment file holds it: a whole number as an integer, any other number as a float. Anything else stays text,
+    which the grader refuses, naming the field. The question is "" unless the marks have no single meaning."""
+    typed, decimal = text.strip(), locale.decimalPoint()
+    if TYPED.fullmatch(typed):
+        plain = reading(typed, decimal, locale.groupSeparator())
+        if plain is None:
+            return typed, number_question(typed, decimal)
+    else:  # such as 1,5e-3, where no mark separates thousands
+        plain = typed.replace(",", decimal) if "." not in typed else typed
+    plain = plain.replace(decimal, ".")
+    if _WHOLE.fullmatch(plain):
+        return int(plain), ""
     try:
-        return float(text)
+        return float(plain), ""
     except ValueError:
-        return text
+        return typed, ""
 
 
-def _shown(value) -> str:
-    """A number of an assignment file as the form shows it, so that _number() gives the same value back."""
+def _shown(value, locale) -> str:
+    """A value of an assignment file as the form shows it, so that _number() gives the same value back."""
     if value is None:
         return ""
+    if isinstance(value, float):
+        return repr(value).replace(".", locale.decimalPoint())
     return value if isinstance(value, str) else repr(value)
 
 
@@ -352,9 +362,6 @@ class InstructorPanel(QWidget):
         header.addWidget(label("Students", "section"))
         header.addStretch()
         self.roster_button = button("Import roster…", self.import_roster_dialog)
-        self.roster_button.setToolTip(
-            "Import a CSV file with a student_id column. Other columns, such as names, are ignored."
-        )
         self.assign_button = button("Assign to folder…", self.assign_dialog, "primary")
         header.addWidget(self.roster_button)
         header.addWidget(self.assign_button)
@@ -454,9 +461,9 @@ class InstructorPanel(QWidget):
         parameters = [
             {
                 "path": row.chosen,
-                "low": _number(row.low.text()),
-                "high": _number(row.high.text()),
-                "step": _number(row.step.text()),
+                "low": _number(row.low.text(), self.locale())[0],
+                "high": _number(row.high.text(), self.locale())[0],
+                "step": _number(row.step.text(), self.locale())[0],
                 "unit": grader.parameter_unit(row.chosen),
             }
             for row in self.parameter_rows
@@ -464,7 +471,7 @@ class InstructorPanel(QWidget):
         units = {entry["path"]: entry["unit"] for entry in parameters}
         tolerances = {
             row.chosen: {
-                "absolute": _number(row.absolute.text()),
+                "absolute": _number(row.absolute.text(), self.locale())[0],
                 "unit": units.get(row.chosen) or grader.QUANTITY_UNITS.get(row.chosen, ""),
             }
             for row in self.tolerance_rows
@@ -490,6 +497,10 @@ class InstructorPanel(QWidget):
         spec = Path(spec or self._spec_path or self._default_spec())
         if self._reference is None or spec != self._spec_path:
             grader.aircraft_reference(self.aircraft_path, spec)  # another drive: says so
+        for row in (*self.parameter_rows, *self.tolerance_rows):
+            for field in row.numbers:
+                if question := _number(field.text(), self.locale())[1]:
+                    raise ValueError(f"{field.accessibleName()}: {question}")
         named = [row.chosen for row in self.tolerance_rows]
         if repeated := next((name for name in named if named.count(name) > 1), None):
             raise ValueError(f"Two tolerances name {repeated}. Remove one of them.")
@@ -713,14 +724,14 @@ class InstructorPanel(QWidget):
                 self._use_aircraft(where, project)
                 self._reference = aircraft
             self._opened_seed = seed if type(seed) is int else None
-            self.seed_field.setText(_shown(seed) if type(seed) in (int, str) else "")
+            self.seed_field.setText(str(seed) if type(seed) in (int, str) else "")
             entries = data.get("parameters")
             for entry in entries if isinstance(entries, list) else ():
                 if isinstance(entry, dict):
                     named = entry.get("path")
                     self.add_parameter(
                         named if isinstance(named, str) else "",
-                        *(_shown(entry.get(key)) for key in ("low", "high", "step")),
+                        *(_shown(entry.get(key), self.locale()) for key in ("low", "high", "step")),
                     )
             deliverables = data.get("deliverables")
             self._order = [
@@ -733,7 +744,7 @@ class InstructorPanel(QWidget):
             entries = data.get("tolerances")
             for name, entry in (entries if isinstance(entries, dict) else {}).items():
                 absolute = entry.get("absolute") if isinstance(entry, dict) else None
-                self.add_tolerance(name, _shown(absolute))
+                self.add_tolerance(name, _shown(absolute, self.locale()))
         finally:
             self._filling = False
 
@@ -1045,8 +1056,9 @@ class InstructorPanel(QWidget):
         else:
             self.file_note.setText(str(self._spec_path))
         grading = self.job is not None
+        stopping = grading and self.job.stop.is_set()
         missing = (
-            "Grading is under way."
+            GRADING
             if grading
             else reason
             if not ready
@@ -1067,16 +1079,32 @@ class InstructorPanel(QWidget):
         self.grade_button.setToolTip(
             missing or "Re-run and check every file in a folder of submissions."
         )
-        self.stop_button.setEnabled(grading and not self.job.stop.is_set())
-        self.stop_button.setToolTip("Stop grading before the next file.")
+        self.stop_button.setEnabled(grading and not stopping)
+        self.stop_button.setToolTip(
+            "Nothing is being graded."
+            if not grading
+            else "Grading stops when this file has been graded."
+            if stopping
+            else "Stop grading before the next file."
+        )
         self.export_button.setEnabled(self._graded is not None and not grading)
         self.export_button.setToolTip(
-            "Write the report and summary CSV files that the command line writes."
+            GRADING
+            if grading
+            else "Write the report and summary CSV files that the command line writes."
             if self._graded is not None
             else "Grade a folder of submissions first."
         )
-        for widget in (self.new_button, self.open_button, self.roster_button):
+        for widget, tip in (
+            (self.new_button, ""),
+            (self.open_button, ""),
+            (
+                self.roster_button,
+                "Import a CSV file with a student_id column. Other columns, such as names, are ignored.",
+            ),
+        ):
             widget.setEnabled(not grading)
+            widget.setToolTip(GRADING if grading else tip)
         self._show_students()
 
     def _show_students(self):

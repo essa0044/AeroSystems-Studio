@@ -32,7 +32,7 @@ Decisions that affect both contributors belong in the repository or issue discus
 
 ## Development setup
 
-Follow the [launch instructions](README.md#run-locally). Run the unit suite from the repository root with the project environment active.
+Follow the [launch instructions](README.md#download-or-run-from-source). Run the unit suite from the repository root with the project environment active.
 
 ```bash
 python tests/run_desktop_suite.py

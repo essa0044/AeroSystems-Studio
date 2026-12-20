@@ -39,7 +39,7 @@ Award 1 point for a reasoned prediction, 2 for the report and replay checks, 3 f
 ## Troubleshooting
 
 - If the attachment is missing, export again with **Yes** and use the original HTML. Printing loses the download link.
-- For unexpected errors use the worksheet’s three-decimal speeds, A’s **Measured W** column and B’s **Flight B · Independent test** table. Use seven equal weights.
+- For unexpected errors use the worksheet’s three-decimal speeds, A’s **Measured (W)** column and B’s **Flight B · Independent test** table. Use seven equal weights.
 - An opposite sign throughout leaves RMSE unchanged. Check the worked subtraction before awarding the signed-error point.
 
 [Teaching notes](teaching-notes.md)

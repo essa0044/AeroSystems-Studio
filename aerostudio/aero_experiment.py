@@ -80,6 +80,12 @@ def load(path):
 
 def read_for_replay(path):
     """Return the version too, so a v2 file can never opt out of verifying its extra results."""
+    return read_file(path, check_envelope)
+
+
+def read_file(path, check):
+    """What check() makes of the JSON in an experiment file. Anything wrong with the file is a ValueError that says
+    what it is. The grader reads a submission with its own check (grader._read_experiment())."""
     with Path(path).open("rb") as source:
         raw = source.read(MAX_BYTES + 1)
     _size(len(raw))
@@ -90,7 +96,7 @@ def read_for_replay(path):
             parse_constant=_invalid_number,
             parse_int=_integer,
         )
-        return check_envelope(body)
+        return check(body)
     except UnicodeError as error:
         # A file cut between the bytes of one character is incomplete, not wrongly encoded.
         if getattr(error, "reason", "") != "unexpected end of data":

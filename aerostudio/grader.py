@@ -1062,62 +1062,32 @@ def _label(text, limit=80):
     return _clip(text if text.isprintable() else json.dumps(text), limit)
 
 
-def _unique_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("A field occurs twice in the experiment.")
-    return fields
-
-
-def _not_finite(_):
-    raise ValueError("A number in the experiment is not finite.")
-
-
-def _finite(text):
-    number = float(text)
-    if not math.isfinite(number):
-        _not_finite(text)
-    return number
-
-
 def _read_experiment(entry):
     """The data, format, Studio version, size and checksum verdict of an experiment, read as Studio reads one
-    (aero_experiment.read_for_replay() and check_envelope()) but going on when only the checksum fails, so that the
-    other checks say what changed. Anything else Studio refuses is a ValueError with Studio's reason."""
-    limit = aero_experiment.MAX_BYTES
-    size = entry.stat().st_size
+    (aero_experiment.read_file() and check_envelope()) but going on when only the checksum fails, so that the other
+    checks say what changed. Anything else Studio refuses is a ValueError with Studio's reason."""
+    limit, size = aero_experiment.MAX_BYTES, entry.stat().st_size
     if size > limit:
         raise ValueError(
             f"The file holds {size:,} bytes, more than the {_size_text(limit)} that Studio opens."
         )
-    with entry.open("rb") as handle:
-        raw = handle.read(limit + 1)
-    if len(raw) > limit:
-        raise ValueError(f"The file holds more than the {_size_text(limit)} that Studio opens.")
-    try:
-        body = json.loads(
-            raw.decode("utf-8-sig"),
-            object_pairs_hook=_unique_fields,
-            parse_float=_finite,
-            parse_constant=_not_finite,
-        )
-    except (RecursionError, OverflowError, UnicodeError, json.JSONDecodeError):
-        raise ValueError("The file is not valid UTF-8 experiment JSON.") from None
-    try:
-        data, version = aero_experiment.check_envelope(body)
-        verified = True
-    except ValueError as refusal:
-        if not isinstance(body, dict) or "sha256" not in body:
-            raise
-        unsigned = {key: value for key, value in body.items() if key != "sha256"}
-        try:  # Studio's check of everything else, with the checksum that the content has
-            data, version = aero_experiment.check_envelope(
-                {**unsigned, "sha256": aero_experiment.fingerprint(unsigned)}
-            )
-        except ValueError:
-            raise refusal from None
-        verified = False
-    return data, version, body["studio"], len(raw), verified
+
+    def check(body):
+        try:
+            return *aero_experiment.check_envelope(body), body["studio"], size, True
+        except ValueError as refusal:
+            if not isinstance(body, dict) or "sha256" not in body:
+                raise
+            unsigned = {key: value for key, value in body.items() if key != "sha256"}
+            try:  # Studio's check of everything else, with the checksum that the content has
+                data, version = aero_experiment.check_envelope(
+                    {**unsigned, "sha256": aero_experiment.fingerprint(unsigned)}
+                )
+            except ValueError:
+                raise refusal from None
+            return data, version, body["studio"], size, False
+
+    return aero_experiment.read_file(entry, check)
 
 
 def _frozen_inputs(frozen):
