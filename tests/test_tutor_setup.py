@@ -255,12 +255,13 @@ class SettingsTests(unittest.TestCase):
     def test_the_suite_collects_garbage_on_the_main_thread_only(self):
         # Python collects in whichever thread makes the next object. A worker that frees a closed dialog's Python
         # objects while the main thread deletes the dialog can crash Qt.
-        runner, threads, before = self.suite_runner(), [], gc.isenabled()
+        runner, threads, made, before = self.suite_runner(), [], [], gc.isenabled()
 
         class Busy(unittest.TestCase):
             def test_a_worker_makes_many_objects(self):
+                # They stay in use, so a collection is due when this test ends, whatever ran before it
                 worker = threading.Thread(
-                    target=lambda: [[] for _ in range(10 * gc.get_threshold()[0])]
+                    target=lambda: made.extend([] for _ in range(10 * gc.get_threshold()[0]))
                 )
                 worker.start()
                 worker.join()
@@ -268,10 +269,17 @@ class SettingsTests(unittest.TestCase):
         def collecting(phase, info):
             threads.append(threading.current_thread())
 
-        gc.callbacks.append(collecting)
-        self.addCleanup(gc.callbacks.remove, collecting)
+        class Watched(runner.OwnSettings):  # notes the collections while the runner decides on them
+            def startTestRun(self):
+                super().startTestRun()
+                gc.callbacks.append(collecting)
+
+            def stopTestRun(self):
+                gc.callbacks.remove(collecting)
+                super().stopTestRun()
+
         with mock.patch.dict(os.environ):
-            result = unittest.TextTestRunner(io.StringIO(), resultclass=runner.OwnSettings).run(
+            result = unittest.TextTestRunner(io.StringIO(), resultclass=Watched).run(
                 unittest.defaultTestLoader.loadTestsFromTestCase(Busy)
             )
         self.assertTrue(result.wasSuccessful(), result.errors + result.failures)
