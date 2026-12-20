@@ -22,7 +22,7 @@ Select a lab in **University labs**, then choose **Open worksheet** to read the 
 ## Crosswind survey
 
 1. Choose **Compare steering methods**. The common run uses two aircraft in line abreast at 35 m/s for 90 s in steady crosswind.
-2. Move the playhead to the end and compare **Final error (m)** across all four methods. Use **Time outside tolerance (s)** to see whether a method stayed near its lane throughout the run.
+2. Move the playhead to the end and compare **Final error (m)** across all four methods. Use **Outside tolerance (s)** to see whether a method stayed near its lane throughout the run.
 3. Change the wind field and repeat the comparison with the same airspeed and formation. The chart and exported CSV keep the methods together under the same conditions. [Survey model and units](model-evidence.md#survey-flight)
 
 ## Cold-battery endurance
@@ -31,4 +31,4 @@ Select a lab in **University labs**, then choose **Open worksheet** to read the 
 2. Change **Ambient temperature** to 25 °C and compare the estimated 600 min. The worksheet uses ambient as the battery's pack temperature.
 3. Open **Measured battery** for a separate experiment using recorded terminal-voltage traces. The bench estimate uses a lead-acid pack model. The observed traces in the measured lab come from a lithium-ion cell. [Bench project](../examples/battery-temperature-bench.json) · [Electrical loads guide](electrical-loads.md) · [Measured lab guide](measured-battery-lab.md)
 
-Use **Open project…** on the experiment launcher to resume an aircraft project. Use **Save As** to keep an editable copy of a worked project.
+Use **Open project…** on the experiment launcher to resume an aircraft project. Use **Save project as…** in the Project menu to keep an editable copy of a worked project.

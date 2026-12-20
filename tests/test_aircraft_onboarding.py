@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QScrollArea
 
 from aerostudio.guides import Guides
 from aerostudio.home_panel import LABS
@@ -133,4 +133,27 @@ class OnboardingTests(unittest.TestCase):
                 guide.open_topic("Teaching notes")
                 guide.follow(QUrl(f"teaching-{key}.md"))
                 self.assertEqual(guide.current.name, f"teaching-{key}.md")
+        guide.close()
+
+    def test_battery_lab_routes_put_the_keyboard_on_the_nasa_run(self):
+        w = self.w
+        home = w.home
+        battery = w.measured_battery
+        bar = battery.findChild(QScrollArea).verticalScrollBar()
+        home.labs.setCurrentIndex(0)
+        for control in (home.worksheet, home.action_buttons[0]):
+            with self.subTest(control.accessibleName()):
+                w.show_workspace("measured-battery")
+                self.app.processEvents()
+                bar.setValue(bar.maximum())
+                self.assertGreater(bar.value(), 0)
+                w.show_workspace("home")
+                control.setFocus()
+                QTest.keyClick(control, Qt.Key_Space)
+                self.app.processEvents()
+                self.assertIs(w.pages.currentWidget(), battery)
+                self.assertIs(w.focusWidget(), battery.runs)
+                self.assertFalse(battery.runs.visibleRegion().isEmpty())
+        guide = w.findChild(Guides, "worksheet")
+        self.assertEqual(guide.current.name, "lab-01-battery.md")
         guide.close()

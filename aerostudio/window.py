@@ -411,6 +411,10 @@ class Studio(QMainWindow):
             self.open_dialog()
         elif key == "measured-battery":
             self.show_workspace(key)
+            # Lab 1 and the lab guide both start by choosing a NASA run.
+            runs = self.measured_battery.runs
+            self.measured_battery.findChild(QScrollArea).ensureWidgetVisible(runs)
+            runs.setFocus(Qt.OtherFocusReason)
 
     def open_prediction(self, path):
         self.show_workspace("predictions")
