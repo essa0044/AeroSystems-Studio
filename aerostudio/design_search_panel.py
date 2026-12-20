@@ -108,6 +108,7 @@ class DesignSearchCard(QWidget):
         self.seed.setDecimals(0)
         self.seed.setRange(0, 2147483647)
         self.method = QComboBox()
+        self.method.addItem("Method 3 · Ranked restarts", 3)
         self.method.addItem("Method 2 · Restarts", 2)
         self.method.addItem("Method 1 · Single search", 1)
         self.method.setSizeAdjustPolicy(QComboBox.AdjustToContents)

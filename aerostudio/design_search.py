@@ -10,7 +10,7 @@ from sys import float_info
 
 from . import design_sweep as grid, drive_limits, endurance
 
-SEARCH_VERSION = 2
+SEARCH_VERSION = 3
 DEFAULT_DESIGNS = 800
 MAX_DESIGNS = 1200
 DECIMALS = {
@@ -99,7 +99,7 @@ class SearchSpec:
     version: int = SEARCH_VERSION
 
     def __post_init__(self):
-        if type(self.version) is not int or self.version not in (1, 2):
+        if type(self.version) is not int or self.version not in (1, 2, 3):
             raise ValueError(f"Unsupported design search version {self.version}.")
         if not 1 <= len(self.axes) <= 4 or len({a.name for a in self.axes}) != len(self.axes):
             raise ValueError("Choose one to four different design inputs.")
@@ -284,6 +284,23 @@ class SearchStart:
 class RestartResult(SearchResult):
     starts: tuple = ()
     version: int = 2
+
+
+@dataclass
+class _Restart:
+    start: tuple
+    at: tuple
+    steps: list
+    evaluated: int = 0
+    converged: bool = False
+
+
+def _restart_plan(budget):
+    """Method 3: the sample size, the shared first allowance and the most starts."""
+    n = min(budget, max(8, budget // 5))
+    shared = (budget - n) * 2 // 3
+    # Each start can evaluate at least two new designs in its first allowance.
+    return n, shared, min(4, shared // 2)
 
 
 def _limit_name(violation):
@@ -604,9 +621,152 @@ def _run_v2(case, spec, progress=None, cancelled=None):
     )
 
 
+def _run_v3(case, spec, progress=None, cancelled=None):
+    """Method 2's sample, then starts that share the budget and keep their step sizes."""
+    from itertools import combinations
+    from math import exp, log, sqrt
+
+    check_case(case, spec)
+    sizes = [a.size for a in spec.axes]
+    total = prod(sizes)
+    budget = min(spec.designs, total)
+    if total <= spec.designs:
+        result = _run_v1(case, spec, progress, cancelled)
+        return RestartResult(**{**result.__dict__, "version": 3}) if result else None
+    rng = random.Random(spec.seed)
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def visit(pos):
+        if cancelled and cancelled():
+            raise Stop
+        if pos not in seen:
+            if len(seen) >= budget:
+                raise Stop
+            seen[pos] = evaluate(case, spec, tuple(a.value(i) for a, i in zip(spec.axes, pos)))
+            if progress:
+                progress(len(seen), budget)
+        return seen[pos].rank
+
+    def index(axis, value):
+        if axis.values:
+            return min(range(axis.size), key=lambda i: abs(axis.value(i) - value))
+        return min(axis.size - 1, max(0, round(value * axis.scale) - axis.first))
+
+    def distance(a, b):
+        return sum(((x - y) / max(1, n - 1)) ** 2 for x, y, n in zip(a, b, sizes)) ** 0.5
+
+    n, shared, most = _restart_plan(budget)
+    try:
+        # A fifth of the budget samples the whole space as method 2 does.
+        columns = []
+        for _ in sizes:
+            col = [(i + rng.random()) / n for i in range(n)]
+            rng.shuffle(col)
+            columns.append(col)
+        names = [a.name for a in spec.axes]
+        for fractions in zip(*columns):
+            pos = [min(k - 1, int(f * k)) for f, k in zip(fractions, sizes)]
+            if "area_m2" in names and "chord_m" in names:
+                i, j = names.index("area_m2"), names.index("chord_m")
+                area, chord = spec.axes[i], spec.axes[j]
+                if not area.values and not chord.values:
+                    pos[i] = index(
+                        area, exp(log(area.low) + fractions[i] * log(area.high / area.low))
+                    )
+                    av = area.value(pos[i])
+                    lo, hi = max(chord.low, sqrt(av / 25)), min(chord.high, sqrt(av / 4))
+                    if lo <= hi:
+                        pos[j] = index(chord, lo + fractions[j] * (hi - lo))
+            visit(tuple(pos))
+
+        candidates = sorted(seen, key=lambda p: seen[p].rank, reverse=True)
+        pool = [p for p in candidates if seen[p].status != "refused"]
+        # Without a usable design in the sample, try further designs until one
+        # is found while two designs remain to refine it.
+        while most and not pool and len(seen) < budget - 2:
+            pos = tuple(rng.randrange(k) for k in sizes)
+            if pos not in seen and visit(pos)[0]:
+                pool = [pos]
+        dim = len(sizes)
+        moves = [tuple(s if j == i else 0 for j in range(dim)) for i in range(dim) for s in (1, -1)]
+        for i, j in combinations(range(dim), 2):
+            moves.extend(
+                tuple(a if k == i else b if k == j else 0 for k in range(dim))
+                for a, b in product((1, -1), repeat=2)
+            )
+        runs = []
+        for _ in range(min(most, len(pool))):
+            # Prefer high-ranked designs while keeping starts separated.
+            used = [r.start for r in runs]
+            at = pool[0]
+            if used:
+                at = max(
+                    (p for p in pool if p not in used),
+                    key=lambda p: (
+                        min(distance(p, q) for q in used)
+                        / (1 + pool.index(p) / max(1, len(candidates) // 8))
+                    ),
+                )
+            runs.append(_Restart(at, at, [max(1, k // 8) for k in sizes]))
+
+        def refine(run, end):
+            """Pattern search until end designs or single steps, keeping the step sizes."""
+            before = len(seen)
+            while len(seen) < end and not run.converged:
+                for move in moves:
+                    pos = tuple(
+                        min(k - 1, max(0, x + m * s))
+                        for x, m, s, k in zip(run.at, move, run.steps, sizes)
+                    )
+                    if pos not in seen and len(seen) >= end:
+                        run.evaluated += len(seen) - before
+                        return
+                    if visit(pos) > seen[run.at].rank:
+                        run.at = pos
+                        break
+                else:
+                    if all(s == 1 for s in run.steps):
+                        run.converged = True
+                    else:
+                        run.steps = [max(1, s // 2) for s in run.steps]
+            run.evaluated += len(seen) - before
+
+        # The starts take turns at the shared allowance. A start that
+        # converges early leaves the rest of its share to the next.
+        end = n + shared
+        for i, run in enumerate(runs):
+            left = end - len(seen)
+            if left <= 0:
+                break
+            refine(run, len(seen) + ceil(left / (len(runs) - i)))
+        # The best finish continues first, and each later start resumes its
+        # own step sizes when the one before it converges.
+        for run in sorted(runs, key=lambda r: seen[r.at].rank, reverse=True):
+            refine(run, budget)
+        # Spend any unused budget on further seeded designs.
+        while len(seen) < budget:
+            pos = tuple(rng.randrange(k) for k in sizes)
+            if pos not in seen:
+                visit(pos)
+    except Stop:
+        return None
+    result = _summary(spec, seen, len(seen) == total)
+    return RestartResult(
+        **{
+            **result.__dict__,
+            "version": 3,
+            "starts": tuple(SearchStart(seen[r.start], seen[r.at], r.evaluated) for r in runs),
+        }
+    )
+
+
 def run_search(case, spec, progress=None, cancelled=None):
     """Run the selected method with a shared budget of distinct designs."""
-    return (_run_v1 if spec.version == 1 else _run_v2)(case, spec, progress, cancelled)
+    method = {1: _run_v1, 2: _run_v2, 3: _run_v3}[spec.version]
+    return method(case, spec, progress, cancelled)
 
 
 def verify_result(case, spec, record):
@@ -736,9 +896,17 @@ def verify_result(case, spec, record):
         or len(raw_starts) > 4
         or tried != min(total, spec.designs)
         or (record["exhaustive"] and raw_starts)
-        or (not record["exhaustive"] and tried > 8 and not raw_starts)
+        or (spec.version == 2 and not record["exhaustive"] and tried > 8 and not raw_starts)
     ):
         raise ValueError("Invalid search starts.")
+    if spec.version == 3 and not record["exhaustive"]:
+        # Method 3 starts where each start can evaluate two new designs. It
+        # makes none only when it found no usable design to refine.
+        _, shared, most = _restart_plan(tried)
+        if len(raw_starts) > most or (
+            not raw_starts and shared >= 2 and counts.get("refused", 0) < tried - 2
+        ):
+            raise ValueError("Invalid search starts.")
     starts = []
     for entry in raw_starts:
         if not isinstance(entry, dict) or set(entry) != set(SearchStart.__dataclass_fields__):
@@ -760,11 +928,16 @@ def verify_result(case, spec, record):
         ):
             raise ValueError("Inconsistent search start evidence.")
         starts.append(SearchStart(start, finish, count))
-    # Each distinct start belongs to the initial sample, outside the counts
-    # of new designs evaluated by the restarts.
+    # Method 3 begins at its best usable design and never at a refused one.
+    if spec.version == 3 and any(
+        s.start.status == "refused" or s.start.rank > starts[0].start.rank for s in starts
+    ):
+        raise ValueError("Inconsistent search start evidence.")
+    # Each distinct start was evaluated before its restart, outside the
+    # counts of new designs evaluated by the restarts.
     if len(starts) + sum(s.evaluated for s in starts) > tried:
         raise ValueError("Invalid restart evaluation count.")
-    return RestartResult(**{**result.__dict__, "version": 2, "starts": tuple(starts)})
+    return RestartResult(**{**result.__dict__, "version": spec.version, "starts": tuple(starts)})
 
 
 def replay_search(case, spec):
