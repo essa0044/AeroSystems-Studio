@@ -1,0 +1,983 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+ <Document>
+  <name>QGroundControl Plan KML</name>
+  <open>1</open>
+  <Style id="BalloonStyle">
+   <BalloonStyle>
+    <text>$[description]</text>
+   </BalloonStyle>
+  </Style>
+  <Style id="MissionLineStyle">
+   <LineStyle>
+    <color>ff1c78be</color>
+    <width>4</width>
+   </LineStyle>
+  </Style>
+  <Style id="SurveyPolygonStyle">
+   <PolyStyle>
+    <color>7f008000</color>
+   </PolyStyle>
+   <LineStyle>
+    <color>7f008000</color>
+   </LineStyle>
+  </Style>
+  <Folder>
+   <name>Items</name>
+   <Placemark>
+    <name>0 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 0
+Punto de ruta
+Alt AMSL: 165.00 m
+Alt Rel: 0.00 m
+Lat: 39.2996269
+Lon: -0.6155007
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6155007,39.2996269,165.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>1 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 1
+Punto de ruta
+Alt AMSL: 215.00 m
+Alt Rel: 50.00 m
+Lat: 39.2993571
+Lon: -0.6155007
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6155007,39.2993571,215.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>2 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 2
+Punto de ruta
+Alt AMSL: 225.00 m
+Alt Rel: 60.00 m
+Lat: 39.2993568
+Lon: -0.6168030
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6168030,39.2993568,225.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>3 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 3
+Punto de ruta
+Alt AMSL: 240.00 m
+Alt Rel: 75.00 m
+Lat: 39.2993021
+Lon: -0.6194879
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6194879,39.2993021,240.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>4 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 4
+Punto de ruta
+Alt AMSL: 250.00 m
+Alt Rel: 85.00 m
+Lat: 39.2993259
+Lon: -0.6203572
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6203572,39.2993259,250.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>5 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 5
+Punto de ruta
+Alt AMSL: 250.00 m
+Alt Rel: 85.00 m
+Lat: 39.2995353
+Lon: -0.6210157
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6210157,39.2995353,250.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>6 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 6
+Punto de ruta
+Alt AMSL: 250.00 m
+Alt Rel: 85.00 m
+Lat: 39.3000468
+Lon: -0.6209256
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6209256,39.3000468,250.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>7 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 7
+Punto de ruta
+Alt AMSL: 255.00 m
+Alt Rel: 90.00 m
+Lat: 39.3004188
+Lon: -0.6206175
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6206175,39.3004188,255.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>8 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 8
+Punto de ruta
+Alt AMSL: 255.00 m
+Alt Rel: 90.00 m
+Lat: 39.3008145
+Lon: -0.6201034
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6201034,39.3008145,255.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>9 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 9
+Punto de ruta
+Alt AMSL: 260.00 m
+Alt Rel: 95.00 m
+Lat: 39.3011111
+Lon: -0.6192615
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6192615,39.3011111,260.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>10 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 10
+Punto de ruta
+Alt AMSL: 265.00 m
+Alt Rel: 100.00 m
+Lat: 39.3012016
+Lon: -0.6184528
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6184528,39.3012016,265.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>11 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 11
+Punto de ruta
+Alt AMSL: 270.00 m
+Alt Rel: 105.00 m
+Lat: 39.3010972
+Lon: -0.6177526
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6177526,39.3010972,270.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>12 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 12
+Punto de ruta
+Alt AMSL: 275.00 m
+Alt Rel: 110.00 m
+Lat: 39.3008521
+Lon: -0.6171535
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6171535,39.3008521,275.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>13 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 13
+Punto de ruta
+Alt AMSL: 275.00 m
+Alt Rel: 110.00 m
+Lat: 39.3006015
+Lon: -0.6165482
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6165482,39.3006015,275.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>14 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 14
+Punto de ruta
+Alt AMSL: 275.00 m
+Alt Rel: 110.00 m
+Lat: 39.3006937
+Lon: -0.6160084
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6160084,39.3006937,275.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>15 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 15
+Punto de ruta
+Alt AMSL: 275.00 m
+Alt Rel: 110.00 m
+Lat: 39.3008807
+Lon: -0.6154788
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6154788,39.3008807,275.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>16 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 16
+Punto de ruta
+Alt AMSL: 275.00 m
+Alt Rel: 110.00 m
+Lat: 39.3010656
+Lon: -0.6148865
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6148865,39.3010656,275.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>17 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 17
+Punto de ruta
+Alt AMSL: 285.00 m
+Alt Rel: 120.00 m
+Lat: 39.3013923
+Lon: -0.6141525
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6141525,39.3013923,285.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>18 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 18
+Punto de ruta
+Alt AMSL: 285.00 m
+Alt Rel: 120.00 m
+Lat: 39.3016408
+Lon: -0.6134699
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6134699,39.3016408,285.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>19 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 19
+Punto de ruta
+Alt AMSL: 285.00 m
+Alt Rel: 120.00 m
+Lat: 39.3020698
+Lon: -0.6132033
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6132033,39.3020698,285.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>20 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 20
+Punto de ruta
+Alt AMSL: 285.00 m
+Alt Rel: 120.00 m
+Lat: 39.3022911
+Lon: -0.6136146
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6136146,39.3022911,285.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>21 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 21
+Punto de ruta
+Alt AMSL: 280.00 m
+Alt Rel: 115.00 m
+Lat: 39.3023752
+Lon: -0.6140802
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6140802,39.3023752,280.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>22 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 22
+Punto de ruta
+Alt AMSL: 280.00 m
+Alt Rel: 115.00 m
+Lat: 39.3022256
+Lon: -0.6145037
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6145037,39.3022256,280.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>23 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 23
+Punto de ruta
+Alt AMSL: 275.00 m
+Alt Rel: 110.00 m
+Lat: 39.3018797
+Lon: -0.6149469
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6149469,39.3018797,275.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>24 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 24
+Punto de ruta
+Alt AMSL: 270.00 m
+Alt Rel: 105.00 m
+Lat: 39.3015337
+Lon: -0.6154255
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6154255,39.3015337,270.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>25 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 25
+Punto de ruta
+Alt AMSL: 270.00 m
+Alt Rel: 105.00 m
+Lat: 39.3014052
+Lon: -0.6161404
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6161404,39.3014052,270.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>26 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 26
+Punto de ruta
+Alt AMSL: 265.00 m
+Alt Rel: 100.00 m
+Lat: 39.3014180
+Lon: -0.6168787
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6168787,39.3014180,265.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>27 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 27
+Punto de ruta
+Alt AMSL: 265.00 m
+Alt Rel: 100.00 m
+Lat: 39.3014760
+Lon: -0.6172738
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6172738,39.3014760,265.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>28 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 28
+Punto de ruta
+Alt AMSL: 265.00 m
+Alt Rel: 100.00 m
+Lat: 39.3018083
+Lon: -0.6175214
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6175214,39.3018083,265.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>29 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 29
+Punto de ruta
+Alt AMSL: 265.00 m
+Alt Rel: 100.00 m
+Lat: 39.3021684
+Lon: -0.6172454
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6172454,39.3021684,265.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>30 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 30
+Punto de ruta
+Alt AMSL: 260.00 m
+Alt Rel: 95.00 m
+Lat: 39.3025038
+Lon: -0.6167163
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6167163,39.3025038,260.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>31 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 31
+Punto de ruta
+Alt AMSL: 255.00 m
+Alt Rel: 90.00 m
+Lat: 39.3028347
+Lon: -0.6157656
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6157656,39.3028347,255.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>32 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 32
+Punto de ruta
+Alt AMSL: 245.00 m
+Alt Rel: 80.00 m
+Lat: 39.3029231
+Lon: -0.6140741
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6140741,39.3029231,245.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>33 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 33
+Punto de ruta
+Alt AMSL: 235.00 m
+Alt Rel: 70.00 m
+Lat: 39.3029753
+Lon: -0.6124925
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6124925,39.3029753,235.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>34 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 34
+Punto de ruta
+Alt AMSL: 235.00 m
+Alt Rel: 70.00 m
+Lat: 39.3028255
+Lon: -0.6117929
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6117929,39.3028255,235.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>35 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 35
+Punto de ruta
+Alt AMSL: 235.00 m
+Alt Rel: 70.00 m
+Lat: 39.3024285
+Lon: -0.6116895
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6116895,39.3024285,235.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>36 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 36
+Punto de ruta
+Alt AMSL: 225.00 m
+Alt Rel: 60.00 m
+Lat: 39.3013277
+Lon: -0.6125899
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6125899,39.3013277,225.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>37 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 37
+Punto de ruta
+Alt AMSL: 225.00 m
+Alt Rel: 60.00 m
+Lat: 39.3007260
+Lon: -0.6129962
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6129962,39.3007260,225.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>38 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 38
+Punto de ruta
+Alt AMSL: 225.00 m
+Alt Rel: 60.00 m
+Lat: 39.3003729
+Lon: -0.6129026
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6129026,39.3003729,225.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>39 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 39
+Punto de ruta
+Alt AMSL: 225.00 m
+Alt Rel: 60.00 m
+Lat: 39.3002721
+Lon: -0.6123118
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6123118,39.3002721,225.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>40 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 40
+Punto de ruta
+Alt AMSL: 215.00 m
+Alt Rel: 50.00 m
+Lat: 39.3002260
+Lon: -0.6115889
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6115889,39.3002260,215.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>41 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 41
+Punto de ruta
+Alt AMSL: 215.00 m
+Alt Rel: 50.00 m
+Lat: 39.3003984
+Lon: -0.6110366
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6110366,39.3003984,215.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>42 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 42
+Punto de ruta
+Alt AMSL: 215.00 m
+Alt Rel: 50.00 m
+Lat: 39.3008655
+Lon: -0.6109658
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6109658,39.3008655,215.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>43 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 43
+Punto de ruta
+Alt AMSL: 225.00 m
+Alt Rel: 60.00 m
+Lat: 39.3014022
+Lon: -0.6111415
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6111415,39.3014022,225.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>44 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 44
+Punto de ruta
+Alt AMSL: 225.00 m
+Alt Rel: 60.00 m
+Lat: 39.3017779
+Lon: -0.6111845
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6111845,39.3017779,225.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>45 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 45
+Punto de ruta
+Alt AMSL: 225.00 m
+Alt Rel: 60.00 m
+Lat: 39.3020966
+Lon: -0.6109199
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6109199,39.3020966,225.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>46 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 46
+Punto de ruta
+Alt AMSL: 235.00 m
+Alt Rel: 70.00 m
+Lat: 39.3025997
+Lon: -0.6104569
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6104569,39.3025997,235.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>47 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 47
+Punto de ruta
+Alt AMSL: 235.00 m
+Alt Rel: 70.00 m
+Lat: 39.3028979
+Lon: -0.6099265
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6099265,39.3028979,235.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>48 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 48
+Punto de ruta
+Alt AMSL: 235.00 m
+Alt Rel: 70.00 m
+Lat: 39.3025292
+Lon: -0.6094995
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6094995,39.3025292,235.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>49 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 49
+Punto de ruta
+Alt AMSL: 235.00 m
+Alt Rel: 70.00 m
+Lat: 39.3017699
+Lon: -0.6096596
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6096596,39.3017699,235.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>50 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 50
+Punto de ruta
+Alt AMSL: 240.00 m
+Alt Rel: 75.00 m
+Lat: 39.3004515
+Lon: -0.6099280
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6099280,39.3004515,240.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>51 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 51
+Punto de ruta
+Alt AMSL: 245.00 m
+Alt Rel: 80.00 m
+Lat: 39.2997171
+Lon: -0.6102356
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6102356,39.2997171,245.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>52 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 52
+Punto de ruta
+Alt AMSL: 235.00 m
+Alt Rel: 70.00 m
+Lat: 39.2994429
+Lon: -0.6113673
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6113673,39.2994429,235.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>53 </name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 53
+Punto de ruta
+Alt AMSL: 215.00 m
+Alt Rel: 50.00 m
+Lat: 39.2993917
+Lon: -0.6143425
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6143425,39.2993917,215.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+   <Placemark>
+    <name>55 Aterrizar</name>
+    <styleUrl>#BalloonStyle</styleUrl>
+    <description><![CDATA[Index: 55
+Aterrizar
+Alt AMSL: 165.00 m
+Alt Rel: 0.00 m
+Lat: 39.2993710
+Lon: -0.6151015
+]]></description>
+    <Point>
+     <altitudeMode>absolute</altitudeMode>
+     <coordinates>-0.6151015,39.2993710,165.00</coordinates>
+     <extrude>1</extrude>
+    </Point>
+   </Placemark>
+  </Folder>
+  <Placemark>
+   <styleUrl>#MissionLineStyle</styleUrl>
+   <name>Flight Path</name>
+   <visibility>1</visibility>
+   <LookAt>
+    <latitude>39.2996269</latitude>
+    <longitude>-0.6155007</longitude>
+    <altitude>-0.62</altitude>
+    <heading>-100</heading>
+    <tilt>45</tilt>
+    <range>2500</range>
+   </LookAt>
+   <LineString>
+    <extruder>1</extruder>
+    <tessellate>1</tessellate>
+    <altitudeMode>absolute</altitudeMode>
+    <coordinates>-0.6155007,39.2996269,165.00
+-0.6155007,39.2993571,215.00
+-0.6168030,39.2993568,225.00
+-0.6194879,39.2993021,240.00
+-0.6203572,39.2993259,250.00
+-0.6210157,39.2995353,250.00
+-0.6209256,39.3000468,250.00
+-0.6206175,39.3004188,255.00
+-0.6201034,39.3008145,255.00
+-0.6192615,39.3011111,260.00
+-0.6184528,39.3012016,265.00
+-0.6177526,39.3010972,270.00
+-0.6171535,39.3008521,275.00
+-0.6165482,39.3006015,275.00
+-0.6160084,39.3006937,275.00
+-0.6154788,39.3008807,275.00
+-0.6148865,39.3010656,275.00
+-0.6141525,39.3013923,285.00
+-0.6134699,39.3016408,285.00
+-0.6132033,39.3020698,285.00
+-0.6136146,39.3022911,285.00
+-0.6140802,39.3023752,280.00
+-0.6145037,39.3022256,280.00
+-0.6149469,39.3018797,275.00
+-0.6154255,39.3015337,270.00
+-0.6161404,39.3014052,270.00
+-0.6168787,39.3014180,265.00
+-0.6172738,39.3014760,265.00
+-0.6175214,39.3018083,265.00
+-0.6172454,39.3021684,265.00
+-0.6167163,39.3025038,260.00
+-0.6157656,39.3028347,255.00
+-0.6140741,39.3029231,245.00
+-0.6124925,39.3029753,235.00
+-0.6117929,39.3028255,235.00
+-0.6116895,39.3024285,235.00
+-0.6125899,39.3013277,225.00
+-0.6129962,39.3007260,225.00
+-0.6129026,39.3003729,225.00
+-0.6123118,39.3002721,225.00
+-0.6115889,39.3002260,215.00
+-0.6110366,39.3003984,215.00
+-0.6109658,39.3008655,215.00
+-0.6111415,39.3014022,225.00
+-0.6111845,39.3017779,225.00
+-0.6109199,39.3020966,225.00
+-0.6104569,39.3025997,235.00
+-0.6099265,39.3028979,235.00
+-0.6094995,39.3025292,235.00
+-0.6096596,39.3017699,235.00
+-0.6099280,39.3004515,240.00
+-0.6102356,39.2997171,245.00
+-0.6113673,39.2994429,235.00
+-0.6143425,39.2993917,215.00
+-0.6151015,39.2993710,165.00
+</coordinates>
+   </LineString>
+  </Placemark>
+ </Document>
+</kml>
