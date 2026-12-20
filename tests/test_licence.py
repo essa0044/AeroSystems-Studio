@@ -48,6 +48,47 @@ class LicenceTests(unittest.TestCase):
             self.assertIn(limit, words)
         self.assertLess(words.index("Permission to run"), words.index("Third-party components"))
 
+    def test_windows_distribution_keeps_sources_and_replacement_rights(self):
+        licence = words(ROOT / "LICENSE")
+        for phrase in (
+            "modify the combined work for your own use",
+            "reverse engineer it to debug",
+            "relink and run",
+            "SA7035",
+            "Microsoft runtime terms",
+        ):
+            self.assertIn(phrase, licence)
+        workflow = (ROOT / ".github/workflows/windows-package.yml").read_text(encoding="utf-8")
+        for phrase in (
+            "library_sources.py",
+            "prepare_runtime.ps1",
+            "upload-libraries",
+            "libSha256",
+            "Licence.txt",
+        ):
+            self.assertIn(phrase, workflow)
+        self.assertIn(
+            "LicenseFile=", (ROOT / "tools/windows/studio.iss").read_text(encoding="utf-8")
+        )
+        self.assertIn(
+            "module_collection_mode",
+            (ROOT / "tools/windows/studio.spec").read_text(encoding="utf-8"),
+        )
+
+    def test_library_sources_refuse_a_different_archive(self):
+        from tools.windows import library_sources
+
+        with tempfile.TemporaryDirectory() as folder:
+            archive = Path(folder) / "sample"
+            archive.write_bytes(b"other version")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                library_sources.verify(archive, "0" * 64)
+            library_sources.verify(archive, hashlib.sha256(archive.read_bytes()).hexdigest())
+        self.assertEqual(len(library_sources.ARCHIVES), 5)
+        for prefix, digest in library_sources.ARCHIVES.values():
+            self.assertTrue(prefix.startswith("https://"))
+            self.assertRegex(digest, r"^[a-f0-9]{64}$")
+
     def test_uiuc_entry_covers_every_file_byte_for_byte(self):
         # The pinned hashes live in the dataset registry (roadmap 3.4): aerostudio/data/registry.json.
         for dataset, directory in (
@@ -153,7 +194,7 @@ class PackageLicenceTests(unittest.TestCase):
 
     def test_a_copy_of_studios_licence_that_differs_is_named(self):
         self.write(
-            "licenses/AeroSystems Studio/LICENSE", "All rights reserved, in an older wording."
+            "licenses/AeroSystems Studio/LICENSE", words(self.bundle / "LICENSE") + " altered."
         )
         self.assertEqual(
             self.smoke.licence_problems(self.bundle),

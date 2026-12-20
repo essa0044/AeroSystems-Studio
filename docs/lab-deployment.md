@@ -1,5 +1,7 @@
 # Deploy Studio in a managed lab
 
+Before deploying, obtain the institutional agreement and review the [terms for the Microsoft runtime](../LICENSE). Silent deployment skips the installer page. Ensure authorised distributors and end users agree to the terms before deployment.
+
 This guide is for IT staff who install AeroSystems Studio on managed Windows computers. The installer puts Studio in Program Files for every user of the computer. It installs, upgrades and removes without questions, and Studio then runs offline. The workflow that builds each installer also checks it on a fresh Windows Server 2025 runner with the commands below: it installs Studio, removes it, upgrades an older build and removes Studio again, and runs the build's own check of the installed program each time. Use a run in which every job passed. A trial in a managed lab is still to come, so read [Before institutional use](#before-institutional-use) first.
 
 ## Get the installer

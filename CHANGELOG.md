@@ -6,10 +6,11 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## 0.4.0 — 20 December 2026
 
-First Windows x64 release candidate for public evaluation. The portable ZIP and installer are unsigned.
+First Windows x64 release for public evaluation. The portable ZIP and installer are unsigned.
 
 ### Added
 
+- **[Library sources and replacement](docs/third-party-notices.md#library-sources-and-replacement).** Download matching Qt, Qt for Python and JSBSim sources alongside the Windows packages. Both packages include component notices, replaceable library files, the Visual C++ runtime inventory and the applicable terms.
 - **[MATLAB comparison](docs/benchmarks.md#repeat-the-matlab-check) (8.6).** Retain the original R2025b outputs for Cyclone and Skywalker X8 and recheck all 1,716 rows against Studio. Support and rejection reasons matched throughout.
 - **[Restarted search](docs/design-sweeps.md#four-input-check) (R4-10).** Compare up to four starts within one budget. The ten-seed trial ranged from 297.32 to 299.70 min. Method 1 still opens and replays its saved searches.
 - **[Motor temperature uncertainty](docs/uncertainty.md#electric-endurance-bands) (R4-05, R4-14).** Include motor thermal resistance in method 2 while retaining earlier results on replay. Recompute the E387 and NASA RW3 input ranges from [registered measurements](docs/datasets.md).

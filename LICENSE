@@ -21,14 +21,34 @@ These uses need a separate written agreement with the copyright holder.
 The packages are provided as they are, without warranty of any kind. As far as the law allows, the
 copyright holder is not liable for any damage that results from their use.
 
-Third-party components are not covered by this notice. They keep their own licences, and nothing
-here restricts the rights those licences give you. They are listed in docs/third-party-notices.md,
-and the Windows build ships their licence texts in its licenses folder. In particular:
+Third-party components and your rights
 
-- The UIUC E387 airfoil data in aerostudio/data/uiuc_e387/ is distributed under the GNU General
-  Public License version 2 and the UIUC Low-Speed Airfoil Tests terms in that folder. It is
+Third-party components keep their own licences. Nothing in Studio's terms restricts the rights
+those licences give you. See docs/third-party-notices.md and the licenses directory in _internal.
+
+For the avoidance of doubt, notwithstanding the restrictions above, you may modify the combined
+work for your own use and reverse engineer it to debug those modifications, as provided by the
+GNU Lesser General Public License. You may replace, relink and run interface-compatible modified
+versions of the LGPL libraries with Studio. You may copy, modify and redistribute the libraries
+under their own licences. The matching library sources are provided at no charge in the
+-library-sources.zip asset alongside each Windows release.
+
+- The UIUC E387 and SA7035 airfoil data in aerostudio/data/uiuc_e387/ and
+  aerostudio/data/uiuc_sa7035/ are distributed under the GNU General
+  Public License version 2 and the UIUC Low-Speed Airfoil Tests terms in those folders. It is
   provided free of charge, and you may copy and redistribute it under those terms.
 - Qt for Python (PySide6 and shiboken6) is used under the GNU Lesser General Public License
   version 3, and JSBSim under the GNU Lesser General Public License version 2.1. You may replace
   these libraries with modified versions as those licences allow.
 - NumPy is used under the BSD 3-Clause License.
+
+Microsoft runtime terms for Windows packages
+
+Only download, install, use or distribute a Windows package if you agree to these terms.
+The Microsoft Visual C++ runtime files are licensed for use with Studio. Microsoft reserves
+all other rights. Do not copy, publish, modify, transfer, rent, lend, sublicense or redistribute
+these files separately, bypass their technical limits, remove their notices, or reverse engineer,
+decompile or disassemble them. Respect applicable export controls. An authorised distributor
+must preserve these protections and require its recipients to agree to them. These restrictions
+apply only to the Microsoft runtime files, subject to applicable law and any overriding rights
+under third-party licences. They do not restrict your LGPL rights above.

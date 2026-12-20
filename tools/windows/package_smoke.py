@@ -9,9 +9,21 @@ from pathlib import Path
 # wheels state LGPL-3.0-only, GPL-2.0-only or GPL-3.0-only but carry none of those texts, only Qt's commercial
 # notice, so windows-package.yml downloads them from qtbase for the Qt version it packages.
 LICENCE_TEXTS = {
-    "LICENSE": ("All rights reserved",),
-    "licenses/AeroSystems Studio/LICENSE": ("All rights reserved",),
-    "docs/third-party-notices.md": ("Installed dependencies",),
+    "LICENSE": ("All rights reserved", "reverse engineer it to debug", "-library-sources.zip"),
+    "licenses/AeroSystems Studio/LICENSE": (
+        "All rights reserved",
+        "reverse engineer it to debug",
+        "-library-sources.zip",
+    ),
+    "docs/third-party-notices.md": ("Installed dependencies", "Library sources and replacement"),
+    "licenses/Library-notices.txt": (
+        "OpenSSL 3",
+        "Independent JPEG Group",
+        "The FreeType Project",
+        "Apache License",
+        "HarfBuzz",
+    ),
+    "licenses/Microsoft-runtime.json": ("Microsoft.VC143.CRT", "sha256", "MSVC/14.4"),
     "licenses/Qt/LGPL-3.0-only.txt": ("GNU LESSER GENERAL PUBLIC LICENSE Version 3, 29 June 2007",),
     "licenses/Qt/GPL-3.0-only.txt": ("GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007",),
     "licenses/Qt/GPL-2.0-only.txt": ("GNU GENERAL PUBLIC LICENSE Version 2, June 1991",),
@@ -93,6 +105,12 @@ def _check(window, bundle, report):
     assert ROOT == bundle
     problems = licence_problems(bundle)
     assert not problems, "Licence texts that the notices promise:\n" + "\n".join(problems)
+    assert not list(bundle.rglob("ucrtbase.dll"))
+    assert not list(bundle.rglob("api-ms-win-*.dll"))
+    assert not list(bundle.rglob("opengl32sw.dll"))
+    assert (bundle.parent / "Licence.txt").read_bytes() == (bundle / "LICENSE").read_bytes()
+    for package in ("PySide6", "shiboken6", "jsbsim"):
+        assert (bundle / package / "__init__.py").is_file(), package
     assert Path(jsbsim.__file__).resolve().is_relative_to(bundle)
     assert window.path == bundle / "examples" / "two-bus-survey.json"
     assert window.project.name == "Two-bus survey aircraft"

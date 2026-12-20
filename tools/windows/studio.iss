@@ -57,6 +57,9 @@ DefaultDirName={autopf}\{#AppName}
 UsePreviousAppDir=yes
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+#if BuildNumber != "0"
+LicenseFile={#SourceDir}\Licence.txt
+#endif
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExe}
 ; Setup closes a running Studio before it replaces its files, in a silent install without asking, and does not start

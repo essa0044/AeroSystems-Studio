@@ -43,5 +43,10 @@ def _show_about(window):
     box.setWindowTitle("About AeroSystems Studio")
     box.setTextFormat(Qt.PlainText)
     box.setText(f"AeroSystems Studio {__version__}\nJSBSim {flight_version} · Qt {qVersion()}")
-    box.setInformativeText("A desktop laboratory for aircraft systems, flight and mechanics.")
+    box.setInformativeText(
+        "A desktop laboratory for aircraft systems, flight and mechanics.\n\n"
+        "Qt, PySide6 and Shiboken © The Qt Company Ltd and contributors · LGPL 3\n"
+        "JSBSim © Jon S. Berndt and contributors · LGPL 2.1\n"
+        "See Help → Licences and notices for GPL and LGPL texts, library sources and replacement instructions."
+    )
     box.exec()

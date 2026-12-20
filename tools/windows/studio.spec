@@ -69,7 +69,19 @@ a = Analysis(
     pathex=[str(root), str(spec_dir)],
     binaries=binaries,
     datas=datas,
+    # Keep the LGPL modules replaceable alongside their native libraries.
+    module_collection_mode={"PySide6": "py", "shiboken6": "py", "jsbsim": "py"},
 )
+
+# Windows 10 and 11 supply the UCRT. The QWidget renderer needs no Mesa software
+# OpenGL fallback. Collect neither the system stubs nor that optional renderer.
+def application_file(entry):
+    name = Path(entry[0]).name.lower()
+    return name not in ("ucrtbase.dll", "opengl32sw.dll") and not name.startswith("api-ms-win-")
+
+
+a.binaries = [entry for entry in a.binaries if application_file(entry)]
+a.datas = [entry for entry in a.datas if application_file(entry)]
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
