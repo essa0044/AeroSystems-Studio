@@ -139,11 +139,12 @@ def replay_band(case, speed, drive, options, saved, *, cancelled=None):
     from . import endurance_uncertainty as eu
 
     fields(options, "version draws seed spread")
-    if type(options["version"]) is not int or options["version"] != eu.VERSION:
+    if type(options["version"]) is not int or options["version"] not in eu.SUPPORTED_VERSIONS:
         raise ValueError("Unsupported endurance band version.")
     fresh = eu.run(
         case,
         speed,
+        version=options["version"],
         draws=options["draws"],
         seed=options["seed"],
         spread=options["spread"],

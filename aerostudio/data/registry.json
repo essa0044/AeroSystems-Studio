@@ -47,6 +47,33 @@
           "error": 10.91,
           "unit": "%",
           "precision": 0.01
+        },
+        {
+          "condition": "Re 99,744 run withheld: drag at equal lift across 14 supported points",
+          "function": "aerostudio.aero_lab.polar_curve",
+          "inputs": {"reynolds": 99744, "supported_points": 14},
+          "statistic": "section_drag_rmse_percent",
+          "error": 26.8,
+          "unit": "%",
+          "precision": 0.1
+        },
+        {
+          "condition": "Re 199,604 run withheld: drag at equal lift across 15 supported points",
+          "function": "aerostudio.aero_lab.polar_curve",
+          "inputs": {"reynolds": 199604, "supported_points": 15},
+          "statistic": "section_drag_rmse_percent",
+          "error": 10.1,
+          "unit": "%",
+          "precision": 0.1
+        },
+        {
+          "condition": "Re 299,856 run withheld: drag at equal lift across 13 supported points",
+          "function": "aerostudio.aero_lab.polar_curve",
+          "inputs": {"reynolds": 299856, "supported_points": 13},
+          "statistic": "section_drag_rmse_percent",
+          "error": 6.8,
+          "unit": "%",
+          "precision": 0.1
         }
       ]
     },
@@ -1497,6 +1524,15 @@
           "inputs": {"cell": "RW6"},
           "statistic": "load_charge_error_percent",
           "error": 32.0,
+          "unit": "%",
+          "precision": 0.1
+        },
+        {
+          "condition": "RW3, RMS of relative charge errors across six discharges, each resistance fitted to the other five",
+          "function": "aerostudio.cell_loads.checks",
+          "inputs": {"cell": "RW3", "discharges": 6},
+          "statistic": "load_charge_rmse_percent",
+          "error": 4.6,
           "unit": "%",
           "precision": 0.1
         }

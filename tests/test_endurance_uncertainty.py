@@ -7,6 +7,44 @@ from aerostudio import aero_experiment, datasets, endurance, endurance_uncertain
 
 
 class EnduranceUncertaintyTests(unittest.TestCase):
+    def test_method_1_golden_replay_and_method_2_thermal_width(self):
+        from aerostudio import drive_limits
+
+        case = endurance.EnduranceCase()
+        old = eu.run(case, 15, draws=8, seed=57, version=1)
+        self.assertEqual(
+            old.fingerprint, "ef83dfbcd34f83bf5e600942dd6967c88b8c28135b61dec9b0c45c9fe3a4ea8b"
+        )
+        self.assertEqual(old.bands["motor_temperature_c"].p05, 43.00246685649972)
+        self.assertNotIn("motor_thermal", {i.key for i in old.inputs})
+        self.assertEqual(eu.replay(case, eu.BandResult.from_dict(old.to_dict())), old)
+        limits = drive_limits.DriveLimits(motor_k_per_w=5)
+        new = eu.run(case, 15, draws=8, seed=57, limits=limits)
+        self.assertEqual(new.version, 2)
+        thermal = {i.key: i for i in new.inputs}["motor_thermal"]
+        self.assertEqual(
+            (thermal.nominal, thermal.lower, thermal.upper, thermal.unit), (5, 4, 6, "K/W")
+        )
+        self.assertEqual(eu.replay(case, eu.BandResult.from_dict(new.to_dict())), new)
+        self.assertNotEqual(new.fingerprint, eu.fingerprint(case, 15, limits, version=1))
+        new_default = eu.run(case, 15, draws=8, seed=57)
+        for key in ("endurance_min", "range_km", "pack_power_w"):
+            self.assertEqual(new_default.bands[key].p05, old.bands[key].p05)
+            self.assertEqual(new_default.bands[key].p95, old.bands[key].p95)
+        self.assertNotEqual(
+            new_default.bands["motor_temperature_c"], old.bands["motor_temperature_c"]
+        )
+
+    def test_unsupported_method_rejected(self):
+        case = endurance.EnduranceCase()
+        for version in (0, 3, True, "1"):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                eu.run(case, 15, draws=1, version=version)
+        saved = eu.run(case, 15, draws=1).to_dict()
+        saved["version"] = 3
+        with self.assertRaises(ValueError):
+            eu.BandResult.from_dict(saved)
+
     def test_seed_zero_and_round_trip(self):
         case = endurance.EnduranceCase()
         nominal = endurance.chain(case, 15)
@@ -79,6 +117,7 @@ class EnduranceUncertaintyTests(unittest.TestCase):
         case = replace(endurance.EnduranceCase(), motor_fit=fit)
         result = eu.run(case, 15, draws=4)
         self.assertIsNone(result.bands["motor_temperature_c"].p05)
+        self.assertNotIn("motor_thermal", {i.key for i in result.inputs})
 
     def test_huge_integer_speed_is_rejected(self):
         with self.assertRaises(ValueError):

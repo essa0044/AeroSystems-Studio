@@ -12,7 +12,8 @@ import numpy as np
 from . import aero_lab, drive_limits, endurance
 from .uncertainty import EVIDENCE_HALF_WIDTHS, _ranks
 
-VERSION = 1
+VERSION = 2
+SUPPORTED_VERSIONS = (1, 2)
 DEFAULT_DRAWS = 256
 MAX_DRAWS = 2048
 MAX_SEED = 2**64 - 1
@@ -93,7 +94,7 @@ class BandResult:
         if not isinstance(data, dict) or set(data) != {f.name for f in fields(cls)}:
             raise ValueError("Invalid endurance band record.")
         _settings(data["speed_m_s"], data["draws"], data["seed"], data["spread"])
-        if type(data["version"]) is not int or data["version"] != VERSION:
+        if type(data["version"]) is not int or data["version"] not in SUPPORTED_VERSIONS:
             raise ValueError("The endurance band version is unsupported.")
         if not isinstance(data["fingerprint"], str) or len(data["fingerprint"]) != 64:
             raise ValueError("Invalid endurance band fingerprint.")
@@ -180,23 +181,34 @@ def _canonical(value):
     return value
 
 
-def fingerprint(case, speed_m_s, limits=drive_limits.DriveLimits()):
+def _version(version):
+    if type(version) is not int or version not in SUPPORTED_VERSIONS:
+        raise ValueError("The endurance band version is unsupported.")
+
+
+def fingerprint(case, speed_m_s, limits=drive_limits.DriveLimits(), *, version=VERSION):
     """Hash all model inputs, excluding the wing study's unused flight controls."""
+    _version(version)
     wing = replace(case.wing, speed_m_s=15, effective_alpha_deg=4, balance_lift=False)
-    payload = _canonical((VERSION, replace(case, wing=wing), float(speed_m_s), limits))
+    payload = _canonical((version, replace(case, wing=wing), float(speed_m_s), limits))
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
     ).hexdigest()
 
 
-def assumptions(case, speed_m_s, spread=1.0):
+def assumptions(case, speed_m_s, spread=1.0, *, limits=drive_limits.DriveLimits(), version=VERSION):
     """Uniform input ranges. Fixed design choices are intentionally excluded."""
     _settings(speed_m_s, 1, 0, spread)
+    _version(version)
+    if not isinstance(limits, drive_limits.DriveLimits):
+        raise ValueError("Invalid drive thermal settings.")
     result = []
 
     def add(key, label, nominal, width, basis, lower=0, upper=float("inf")):
         half = abs(nominal) * width * spread
-        unit = {"parasite": "m²", "kv": "rpm/V", "i0": "A", "rm": "Ω"}.get(key, "fraction")
+        unit = {"parasite": "m²", "kv": "rpm/V", "i0": "A", "rm": "Ω", "motor_thermal": "K/W"}.get(
+            key, "fraction"
+        )
         result.append(
             Input(
                 key,
@@ -281,6 +293,17 @@ def assumptions(case, speed_m_s, spread=1.0):
     else:
         width, basis = assumed, "assumed; no withheld cell recording"
     add("charge", "Available cell charge", 1, width, basis, 1e-12)
+    # Method 1 held this setting fixed. A combined motor/controller fit has no
+    # separate motor temperature, so this resistance cannot affect its outcomes.
+    if version >= 2 and case.motor_fit is None:
+        add(
+            "motor_thermal",
+            "Motor thermal resistance",
+            limits.motor_k_per_w,
+            assumed,
+            "assumed",
+            min(1e-12, limits.motor_k_per_w),
+        )
     return tuple(result)
 
 
@@ -372,17 +395,25 @@ def run(
     spread=1.0,
     limits=drive_limits.DriveLimits(),
     cancelled=None,
+    version=VERSION,
 ):
     """Run independent uniform draws. Refused draws are excluded from percentiles."""
     _settings(speed_m_s, draws, seed, spread)
     if not isinstance(limits, drive_limits.DriveLimits):
         raise ValueError("Invalid drive thermal settings.")
-    inputs = assumptions(case, speed_m_s, spread)
-    identity = fingerprint(case, speed_m_s, limits)
+    inputs = assumptions(case, speed_m_s, spread, limits=limits, version=version)
+    identity = fingerprint(case, speed_m_s, limits, version=version)
     rng = np.random.default_rng(seed)
     lows = np.array([i.lower for i in inputs])
     highs = np.array([i.upper for i in inputs])
-    samples = rng.uniform(lows, highs, size=(draws, len(inputs)))
+    # Keep method 1's random stream for the shared inputs. Method 2 draws
+    # motor thermal resistance from the subsequent part of the stream.
+    if version == 2 and inputs[-1].key == "motor_thermal":
+        shared = rng.uniform(lows[:-1], highs[:-1], size=(draws, len(inputs) - 1))
+        thermal = rng.uniform(lows[-1], highs[-1], size=draws)
+        samples = np.column_stack((shared, thermal))
+    else:
+        samples = rng.uniform(lows, highs, size=(draws, len(inputs)))
     values = {key: [] for key in OUTCOMES}
     accepted_rows, refusals = [], {}
     for sample in samples:
@@ -392,7 +423,12 @@ def run(
         sampled_case, errors = _draw_case(case, row)
         try:
             chain = endurance.chain(sampled_case, speed_m_s, errors=errors)
-            motor = drive_limits.evaluate(sampled_case, chain, limits).motor_c
+            sampled_limits = (
+                replace(limits, motor_k_per_w=row["motor_thermal"])
+                if "motor_thermal" in row
+                else limits
+            )
+            motor = drive_limits.evaluate(sampled_case, chain, sampled_limits).motor_c
         except endurance.Refused as exc:
             reason = str(exc)
             refusals[reason] = refusals.get(reason, 0) + 1
@@ -408,7 +444,7 @@ def run(
                 values[key].append(value)
     bands = {key: _band(column, accepted_rows, inputs) for key, column in values.items()}
     return BandResult(
-        VERSION,
+        version,
         identity,
         float(speed_m_s),
         draws,
@@ -430,7 +466,7 @@ def replay(case, result, *, limits=None, cancelled=None):
     # Validate even records constructed directly rather than read from JSON.
     result = BandResult.from_dict(result.to_dict())
     limits = result.limits if limits is None else limits
-    if fingerprint(case, result.speed_m_s, limits) != result.fingerprint:
+    if fingerprint(case, result.speed_m_s, limits, version=result.version) != result.fingerprint:
         raise ValueError("The endurance band belongs to different inputs.")
     return run(
         case,
@@ -440,4 +476,5 @@ def replay(case, result, *, limits=None, cancelled=None):
         spread=result.spread,
         limits=limits,
         cancelled=cancelled,
+        version=result.version,
     )

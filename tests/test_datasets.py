@@ -91,13 +91,48 @@ class RegistryTests(unittest.TestCase):
                 ):
                     self.assertLessEqual(abs(value - check["error"]), check["precision"] / 2 + 1e-9)
 
+    def test_endurance_band_widths_match_registered_withheld_errors(self):
+        from math import sqrt
+
+        from aerostudio import endurance_uncertainty as bands
+
+        section = [
+            check
+            for check in datasets.entry("uiuc-e387", self.entries)["withheld"]
+            if check["statistic"] == "section_drag_rmse_percent"
+        ]
+        self.assertEqual(tuple(check["inputs"]["reynolds"] for check in section), bands.SECTION_RE)
+        self.assertEqual(
+            tuple(round(check["error"] / 100, 3) for check in section), bands.SECTION_RMS
+        )
+        charge = [
+            check
+            for check in datasets.entry("nasa-random-loads", self.entries)["withheld"]
+            if check["statistic"] == "load_charge_rmse_percent"
+        ]
+        self.assertEqual(len(charge), 1)
+        self.assertEqual(charge[0]["inputs"], {"cell": "RW3", "discharges": 6})
+        self.assertAlmostEqual(sqrt(3) * charge[0]["error"] / 100, bands.NASA_CHARGE_WIDTH)
+
+    def test_equal_lift_and_charge_checks_reject_changed_support(self):
+        with self.assertRaisesRegex(datasets.RegistryError, "both sides"):
+            datasets._section_equal_lift(None, {"reynolds": 59885, "supported_points": 1})
+        from aerostudio import aero_lab, cell_loads
+
+        with self.assertRaisesRegex(datasets.RegistryError, "supported E387"):
+            datasets._section_equal_lift(
+                aero_lab.polar_curve, {"reynolds": 99744, "supported_points": 1}
+            )
+        with self.assertRaisesRegex(datasets.RegistryError, "discharges"):
+            datasets._load_charge_rms(cell_loads.checks, {"cell": "RW3", "discharges": 1})
+
     def test_stored_errors_are_the_published_ones(self):
         errors = {
             entry["id"]: [check["error"] for check in entry["withheld"] or ()]
             for entry in self.entries
         }
         # The Aerodynamics inspector's hold-out text (ENG-TEST-1), to two decimals.
-        self.assertEqual(errors["uiuc-e387"], [-0.67, 10.91])
+        self.assertEqual(errors["uiuc-e387"], [-0.67, 10.91, 26.8, 10.1, 6.8])
         self.assertEqual(errors["uiuc-sa7035"], [-1.21, 4.06])
         self.assertEqual(
             errors["dmegc-discharge"],
@@ -161,7 +196,9 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(errors["nasa-rw3"], [235.99, 31.8, 21.51, 4.4])
         self.assertEqual(errors["nasa-rw4-to-rw6"], [110.35, 20.6, 140.86, 24.5, 287.06, 55.7])
         # docs/endurance.md, "The cell away from 1.00 A".
-        self.assertEqual(errors["nasa-random-loads"], [23.0, 3.5, 26.1, 6.3, 30.4, 7.7, 82.6, 32.0])
+        self.assertEqual(
+            errors["nasa-random-loads"], [23.0, 3.5, 26.1, 6.3, 30.4, 7.7, 82.6, 32.0, 4.6]
+        )
         # docs/battery-data.md, "Rate model and held-out comparisons".
         self.assertEqual(errors["agm-battery-ratings"], [-0.28, -2.51, -0.17, -0.24])
         self.assertEqual(errors["equipment-catalogue"], [])

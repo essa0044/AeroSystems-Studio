@@ -192,7 +192,12 @@ class DesignSearchTests(unittest.TestCase):
         best = {}
         for seed in range(10):
             spec = search.SearchSpec(
-                axes, airspeed="chain", speed_m_s=15, limits=grid.Limits(max_mass_kg=5), seed=seed
+                axes,
+                airspeed="chain",
+                speed_m_s=15,
+                limits=grid.Limits(max_mass_kg=5),
+                seed=seed,
+                version=1,
             )
             best[seed] = search.run_search(self.case, spec).best
         short = [seed for seed, design in best.items() if design.score < 300.09 * 0.9999]
@@ -220,6 +225,46 @@ class DesignSearchTests(unittest.TestCase):
         altered = json.loads(text.replace("choose a higher Kv", "choose a bigger Kv"))
         with self.assertRaisesRegex(ValueError, "evidence differs from the current model"):
             search.verify_result(case, spec, altered)
+
+    def test_method_versions_and_restart_evidence(self):
+        axes = (
+            search.SearchAxis("area_m2", 0.2, 1.2),
+            search.SearchAxis("chord_m", 0.1, 0.3),
+            search.SearchAxis("parallel_cells", 1, 12),
+            search.SearchAxis("motor_kv_rpm_per_v", 300, 1500),
+        )
+        spec = search.SearchSpec(
+            axes, airspeed="chain", speed_m_s=15, limits=grid.Limits(max_mass_kg=5)
+        )
+        old = replace(spec, version=1)
+        old_data = old.to_dict()
+        del old_data["version"]
+        self.assertEqual(search.SearchSpec.from_dict(old_data), old)
+        old_result = search.run_search(self.case, old)
+        self.assertNotIn("starts", old_result.to_dict())
+        self.assertEqual(search.verify_result(self.case, old, old_result.to_dict()), old_result)
+        result = search.run_search(self.case, spec)
+        self.assertEqual(result, search.run_search(self.case, spec))
+        self.assertEqual(result.tried, 800)
+        self.assertEqual(len(result.starts), 4)
+        self.assertEqual(search.verify_result(self.case, spec, result.to_dict()), result)
+        record = json.loads(json.dumps(result.to_dict()))
+        with self.assertRaises(ValueError):
+            search.verify_result(self.case, spec, dict(record, starts=[]))
+        record["starts"][0]["finish"]["score"] += 1
+        with self.assertRaises(ValueError):
+            search.verify_result(self.case, spec, record)
+        record = result.to_dict()
+        record["starts"][0]["evaluated"] = 801
+        with self.assertRaises(ValueError):
+            search.verify_result(self.case, spec, record)
+
+    def test_exhaustive_method_two_has_no_restarts(self):
+        spec = search.SearchSpec((search.SearchAxis("parallel_cells", 3, 5),))
+        result = search.run_search(self.case, spec)
+        self.assertTrue(result.exhaustive)
+        self.assertEqual(result.starts, ())
+        self.assertEqual(search.verify_result(self.case, spec, result.to_dict()), result)
 
     def test_three_input_fine_grid(self):
         axes = (

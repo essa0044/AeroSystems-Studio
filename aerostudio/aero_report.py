@@ -493,8 +493,31 @@ class _Report:
                 for field in [design_sweep.INPUTS[axis.name]]
             ],
         )
+        unit = {"endurance": "min", "range": "km", "power": "W", "mass": "kg"}[spec.objective]
+        if getattr(result, "starts", ()):
+            self.text("Search starts", "h3")
+
+            def describe(point):
+                if point.status != "feasible":
+                    return point.status.capitalize()
+                return f"{abs(point.score):.6g} {unit}"
+
+            self.table(
+                ("Run", "Designs tried", "First design", "Best result"),
+                [
+                    (str(n), str(run.evaluated), describe(run.start), describe(run.finish))
+                    for n, run in enumerate(result.starts, 1)
+                ],
+            )
+            scores = [
+                abs(run.finish.score) for run in result.starts if run.finish.status == "feasible"
+            ]
+            if len(scores) >= 2:
+                self.text(
+                    f"Spread between feasible results · {max(scores) - min(scores):.5g} {unit}. "
+                    "The spread measures variation between starts. It gives no bound on the error."
+                )
         if result.best:
-            unit = {"endurance": "min", "range": "km", "power": "W", "mass": "kg"}[spec.objective]
             self.text(
                 f"Best feasible result · {abs(result.best.score):.4g} {unit} at {result.best.speed_m_s:g} m/s."
             )

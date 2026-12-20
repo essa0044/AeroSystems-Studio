@@ -40,6 +40,9 @@ An installed wheel or frozen build leaves out the test fixtures under `tests/dat
 | --- | --- | --- | --- | ---: |
 | `uiuc-e387` | Re 199,604 run withheld: c_l at α 4.15° interpolated from the other four runs, against the measured 0.779 | `aerostudio.aero_lab_panel.holdout_check`; reynolds 199604, alpha_deg 4.15 | 100 × (c_l interpolated without the run ÷ measured c_l − 1) | −0.67 % |
 | `uiuc-e387` | Re 199,604 run withheld: c_d at α 4.15° interpolated from the other four runs, against the measured 0.0141 | `aerostudio.aero_lab_panel.holdout_check`; reynolds 199604, alpha_deg 4.15 | 100 × (c_d interpolated without the run ÷ measured c_d − 1) | +10.91 % |
+| `uiuc-e387` | Re 99,744 run withheld: drag at equal lift across 14 supported points | `aerostudio.aero_lab.polar_curve`; reynolds 99744, supported_points 14 | RMS of 100 × (predicted drag at measured lift ÷ measured drag − 1) over supported points | +26.8 % |
+| `uiuc-e387` | Re 199,604 run withheld: drag at equal lift across 15 supported points | `aerostudio.aero_lab.polar_curve`; reynolds 199604, supported_points 15 | RMS of 100 × (predicted drag at measured lift ÷ measured drag − 1) over supported points | +10.1 % |
+| `uiuc-e387` | Re 299,856 run withheld: drag at equal lift across 13 supported points | `aerostudio.aero_lab.polar_curve`; reynolds 299856, supported_points 13 | RMS of 100 × (predicted drag at measured lift ÷ measured drag − 1) over supported points | +6.8 % |
 | `nasa-rw3` | Step 945, the first reference discharge after 50 random-walk cycles, predicted from step 3 | `aerostudio.measured_battery.compare`; baseline_run 3, measured_run 945 | predicted minus observed time to the 3.20 V cutoff | +235.99 s |
 | `nasa-rw3` | Step 945, the first reference discharge after 50 random-walk cycles, predicted from step 3 | `aerostudio.measured_battery.compare`; baseline_run 3, measured_run 945 | time-weighted RMS of predicted minus measured voltage over the shared loaded time | +31.8 mV |
 | `nasa-rw3` | Step 5, the initial repeat, predicted from step 3 | `aerostudio.measured_battery.compare`; baseline_run 3, measured_run 5 | predicted minus observed time to the 3.20 V cutoff | +21.51 s |
@@ -113,6 +116,7 @@ An installed wheel or frozen build leaves out the test fixtures under `tests/dat
 | `nasa-random-loads` | RW5, six discharges predicted from RW3's 1.00 A discharge and the endurance chain's 0.12 Ω | `aerostudio.cell_loads.errors`; cell RW5 | 100 × predicted minus measured charge drawn by the 3.20 V cutoff ÷ measured charge, over six discharges | +7.7 % |
 | `nasa-random-loads` | RW6, six discharges predicted from RW3's 1.00 A discharge and the endurance chain's 0.12 Ω | `aerostudio.cell_loads.errors`; cell RW6 | time-weighted RMS of predicted minus measured voltage under load, over six discharges | +82.6 mV |
 | `nasa-random-loads` | RW6, six discharges predicted from RW3's 1.00 A discharge and the endurance chain's 0.12 Ω | `aerostudio.cell_loads.errors`; cell RW6 | 100 × predicted minus measured charge drawn by the 3.20 V cutoff ÷ measured charge, over six discharges | +32.0 % |
+| `nasa-random-loads` | RW3, RMS of relative charge errors across six discharges, each resistance fitted to the other five | `aerostudio.cell_loads.checks`; cell RW3, discharges 6 | RMS of 100 × charge error ÷ measured charge over six discharges | +4.6 % |
 | `cyclone-drive` | Separate test flight, 70 of 87 seconds within the measured tunnel map | `aerostudio.cyclone.check`; flight test | mean predicted minus measured right ESC input power | −0.185 W |
 | `cyclone-drive` | Separate test flight, 70 of 87 seconds within the measured tunnel map | `aerostudio.cyclone.check`; flight test | RMS error in right ESC input power | +1.846 W |
 | `cyclone-drive` | Additional recording, 37 of 110 seconds within the measured tunnel map | `aerostudio.cyclone.check`; flight training | mean predicted minus measured right ESC input power | +0.643 W |
@@ -149,6 +153,12 @@ Evidence is `measured` for recordings, `manufacturer` for published ratings, `ca
 The [Cyclone comparison](cyclone.md) uses a separate test flight to check the electrical input of the right controller. The tunnel and the aircraft used the same propeller, motor and controller system. Run `python -m aerostudio.cyclone --csv cyclone.csv` for all 87 seconds with the exclusions. Add `--flight training` for the additional 110 seconds. Each recording has its own clock.
 
 See [measurement checks](measurement-checks.md) for the Southampton flight transfer, MIT repeats, X8 voltage response, ETH monitor agreement and two withheld UIUC CAM sweeps. These checks run offline with `python -m aerostudio.measurement_checks`.
+
+## Endurance band evidence
+
+The E387 checks withhold each interior Reynolds run and interpolate the remaining runs. For each measured lift, the predicted drag is evaluated at that same lift on the lowest-angle rising branch. Points outside the predicted lift range are excluded. The RMS of the relative drag errors is 26.8, 10.1 and 6.8 % at Re 99,744, 199,604 and 299,856 respectively. The three checks retain 14, 15 and 13 points. These are hold-outs across wider Reynolds gaps than the normal interpolation.
+
+For NASA RW3, each of six random-load discharges uses a resistance fitted to the other five. The charge error of each discharge is divided by its measured charge and the six relative errors receive equal weight in the RMS, which rounds to 4.6 %. This differs from the aggregate signed charge error in the same table. The endurance-band code uses these rounded RMS values and converts the charge RMS to a uniform half-width with √3.
 
 ## An independent propeller speed
 

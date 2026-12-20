@@ -42,7 +42,7 @@ class DesktopExtensionTests(unittest.TestCase):
         band.seed.setText("32")
         band.spread.setValue(0)
         search = panel.design_search
-        search.budget.setValue(4)
+        search.budget.setValue(24)
         search.seed.setValue(9)
         band.run_button.click()
         search.run_button.click()
@@ -67,12 +67,13 @@ class DesktopExtensionTests(unittest.TestCase):
         self.assertFalse(restored.experiment.dirty())
         self.assertIn("not repeated", restored.experiment.message.text())
         self.assertEqual(restored.endurance.band_card.seed.text(), "32")
-        self.assertEqual(restored.design_search.budget.value(), 4)
+        self.assertEqual(restored.design_search.budget.value(), 24)
         aero_experiment.verify(data, restored.experiment.data())
         html = aero_report.render(restored, include_experiment=True)
         for phrase in (
             "Endurance uncertainty",
             "Bounded design search",
+            "Search starts",
             "5th",
             "95th",
             "not repeated",
@@ -86,6 +87,34 @@ class DesktopExtensionTests(unittest.TestCase):
         for part in ("controls", "results"):
             self.assertNotIn("design_search", restored.experiment.data()[part])
             self.assertNotIn("endurance_band", restored.experiment.data()[part])
+
+    def test_earlier_band_and_search_methods_restore_without_migration(self):
+        from dataclasses import replace
+        from aerostudio import design_search, endurance_uncertainty
+
+        panel = self.run_both()
+        data = panel.experiment.data()
+        controls, results = data["controls"], data["results"]
+        controls["endurance_band"]["version"] = 1
+        case = panel.endurance.case()
+        band = endurance_uncertainty.run(
+            case,
+            panel.endurance.speed_m_s(),
+            limits=panel.endurance.drive_limits(),
+            **controls["endurance_band"],
+        )
+        results["endurance_band"] = band.to_dict()
+        spec = replace(panel.design_search.spec(), version=1)
+        controls["design_search"] = spec.to_dict()
+        results["design_search"] = design_search.run_search(case, spec).to_dict()
+        aero_experiment.save(self.path, data)
+        restored = AeroLabPanel()
+        self.addCleanup(restored.deleteLater)
+        restored.experiment.restore(self.path)
+        self.assertEqual(restored.design_search.method.currentData(), 1)
+        self.assertEqual(restored.endurance.band_card.band_result().version, 1)
+        self.assertNotIn("Search starts", aero_report.render(restored, include_experiment=True))
+        aero_experiment.verify(data, restored.experiment.data())
 
     def test_a_change_during_a_run_leaves_the_earlier_band_marked_outdated(self):
         from aerostudio.endurance_band_panel import OUTDATED

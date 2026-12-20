@@ -9,12 +9,13 @@ from aerostudio import design_search, endurance, endurance_uncertainty, lab_api
 from tests.test_aero_api import experiment, invoke
 
 
-def completed():
+def completed(*, method=None):
     # Build independent fixtures in the format emitted by the desktop.
     body = experiment(run=False)
     controls, results = (body["data"][key] for key in ("controls", "results"))
     case = endurance.EnduranceCase()
-    band = endurance_uncertainty.run(case, 15.0, seed=3, draws=8, spread=0)
+    version = {} if method is None else {"version": method}
+    band = endurance_uncertainty.run(case, 15.0, seed=3, draws=8, spread=0, **version)
     controls["endurance_band"] = {
         key: band.to_dict()[key] for key in ("version", "seed", "draws", "spread")
     }
@@ -24,6 +25,7 @@ def completed():
         speed_m_s=15.0,
         designs=2,
         seed=7,
+        **version,
         cell_mass_kg=controls["design_sweep"]["cell_mass_kg"],
         wing_mass_kg_per_m2=controls["design_sweep"]["wing_mass_kg_per_m2"],
     )
@@ -45,6 +47,20 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(fresh["design_search"]["tried"], 2)
         self.assertIn("design_search", fresh["verified"])
         self.assertEqual(invoke("flight_power", body)["status"], "no_log")
+
+    def test_saved_methods_replay_independently_of_current_defaults(self):
+        for version in (1, 2):
+            with self.subTest(version=version):
+                body = completed(method=version)
+                expected = body["data"]["results"]
+                for operation, key in (
+                    ("endurance", "endurance_band"),
+                    ("design_search", "design_search"),
+                ):
+                    actual = json.loads(lab_api.json_text(invoke(operation, body)))[key]
+                    self.assertEqual(actual["version"], version)
+                    self.assertEqual(actual, expected[key])
+                self.assertEqual("starts" in expected["design_search"], version == 2)
 
     def test_old_saves_remain_optional_and_search_requires_a_saved_request(self):
         for version in (ex.V1, ex.FORMAT):

@@ -54,6 +54,7 @@ class DesignSearchCard(QWidget):
         self.result = None
         self._spec = None
         self._job = None
+        self._jobs = {}
         self._serial = 0
         self.restored = False
         outer = QVBoxLayout(self)
@@ -106,6 +107,16 @@ class DesignSearchCard(QWidget):
         self.seed = NumberBox()
         self.seed.setDecimals(0)
         self.seed.setRange(0, 2147483647)
+        self.method = QComboBox()
+        self.method.addItem("Method 2 · Restarts", 2)
+        self.method.addItem("Method 1 · Single search", 1)
+        self.method.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        method_row = QHBoxLayout()
+        layout.addLayout(method_row)
+        method_row.addWidget(caption("Search method", self.method))
+        method_row.addWidget(self.method)
+        method_row.addStretch()
+        self.method.currentIndexChanged.connect(self.invalidate)
         for title, field in (("Design budget", self.budget), ("Seed", self.seed)):
             actions.addWidget(caption(title, field))
             actions.addWidget(field)
@@ -114,8 +125,11 @@ class DesignSearchCard(QWidget):
         self.cancel_button = button("Cancel", self.cancel)
         self.cancel_button.setAccessibleName("Cancel design search")
         self.cancel_button.setEnabled(False)
-        actions.addWidget(self.run_button)
-        actions.addWidget(self.cancel_button)
+        buttons = QHBoxLayout()
+        layout.addLayout(buttons)
+        buttons.addWidget(self.run_button)
+        buttons.addWidget(self.cancel_button)
+        buttons.addStretch()
         self.status = label("Choose ranges and run the search.", "muted")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -183,6 +197,7 @@ class DesignSearchCard(QWidget):
             self.chain.drive_limits(),
             int(self.budget.value()),
             int(self.seed.value()),
+            version=self.method.currentData(),
         )
 
     def _stop(self):
@@ -212,6 +227,7 @@ class DesignSearchCard(QWidget):
             self.status.setText(str(exc))
             return
         self._job = _Job(self._serial, case, spec)
+        self._jobs[self._serial] = self._job
         self._job.signals.progress.connect(self._progress)
         self._job.signals.done.connect(self._done)
         self._spec = spec
@@ -225,6 +241,7 @@ class DesignSearchCard(QWidget):
             self.status.setText(f"Searching {n} of {total} designs…")
 
     def _done(self, serial, result, error):
+        self._jobs.pop(serial, None)
         if serial != self._serial:
             return
         self._job = None
@@ -280,6 +297,28 @@ class DesignSearchCard(QWidget):
             lines.append(
                 "Refusals: " + ", ".join(f"{k} ({v})" for k, v in r.refusals.items()) + "."
             )
+        if isinstance(r, search.RestartResult) and r.starts:
+            unit = {"endurance": "min", "range": "km", "mass": "kg", "power": "W"}[
+                self._spec.objective
+            ]
+            finishes = [abs(s.finish.score) for s in r.starts if s.finish.status == "feasible"]
+            if finishes:
+                lines.append(
+                    f"Feasible restart finishes: {min(finishes):g}–{max(finishes):g} {unit}."
+                )
+            for i, start in enumerate(r.starts, 1):
+
+                def describe(row):
+                    values = ", ".join(
+                        grid.INPUTS[a.name].describe(v) for a, v in zip(self._spec.axes, row.values)
+                    )
+                    score = f"{abs(row.score):g} {unit}" if row.status == "feasible" else row.status
+                    return f"{values} ({score})"
+
+                lines.append(
+                    f"Start {i} ({start.evaluated} new designs) {describe(start.start)}"
+                    f" → {describe(start.finish)}."
+                )
         for witness in r.witnesses:
             if witness.refusal:
                 lines.append("Example refusal: " + witness.refusal)
@@ -307,5 +346,7 @@ class DesignSearchCard(QWidget):
         with QSignalBlocker(self.budget), QSignalBlocker(self.seed):
             self.budget.setValue(spec.designs)
             self.seed.setValue(spec.seed)
+        with QSignalBlocker(self.method):
+            self.method.setCurrentIndex(self.method.findData(spec.version))
         self._spec, self.result, self.restored = spec, verified, True
         self._show_result()

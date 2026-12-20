@@ -54,6 +54,8 @@ STATISTICS = {
     "solar_rmse_w": "RMS of the differences between pack sum and main bus power",
     "x8_voltage_rmse_mv": "RMS voltage error after a one-second initial reference",
     "x8_constant_rmse_mv": "RMS voltage error holding the initial mean voltage constant",
+    "section_drag_rmse_percent": "RMS of 100 × (predicted drag at measured lift ÷ measured drag − 1) over supported points",
+    "load_charge_rmse_percent": "RMS of 100 × charge error ÷ measured charge over six discharges",
     "cl_relative_error_percent": "100 × (c_l interpolated without the run ÷ measured c_l − 1)",
     "cd_relative_error_percent": "100 × (c_d interpolated without the run ÷ measured c_d − 1)",
     "cutoff_error_s": "predicted minus observed time to the 3.20 V cutoff",
@@ -134,6 +136,35 @@ def _section_holdout(holdout_points, inputs):
         "cl_relative_error_percent": 100 * (predicted.cl / measured.cl - 1),
         "cd_relative_error_percent": 100 * (predicted.cd / measured.cd - 1),
     }
+
+
+def _section_equal_lift(polar_curve, inputs):
+    """Withhold a whole E387 run and compare drag at each supported measured lift."""
+    from . import aero_lab
+
+    runs = aero_lab.tunnel_runs()
+    index = next((i for i, run in enumerate(runs) if run.reynolds == inputs["reynolds"]), None)
+    if index is None or index == 0 or index == len(runs) - 1:
+        raise RegistryError("The E387 hold-out needs measured runs on both sides.")
+    held = runs[index]
+    curve, _ = polar_curve(held.reynolds, (*runs[:index], *runs[index + 1 :]))
+    errors = []
+    for measured in held.points:
+        predicted = aero_lab.lift_point(curve, measured.cl)
+        if predicted is not None:
+            errors.append(100 * (predicted.cd / measured.cd - 1))
+    if len(errors) != inputs["supported_points"] or not errors:
+        raise RegistryError("The number of supported E387 equal-lift points has changed.")
+    return {"section_drag_rmse_percent": sqrt(sum(error**2 for error in errors) / len(errors))}
+
+
+def _load_charge_rms(checks, inputs):
+    """RMS of individual relative charge errors, with each discharge weighted equally."""
+    found = checks(inputs["cell"])
+    if len(found) != inputs["discharges"] or not found:
+        raise RegistryError("The number of random-load discharges has changed.")
+    errors = [100 * result.charge_error_ah / result.run.charge_ah[-1] for result in found]
+    return {"load_charge_rmse_percent": sqrt(sum(error**2 for error in errors) / len(errors))}
 
 
 def _held_out_discharge(compare, inputs):
@@ -293,6 +324,12 @@ METHODS = {
         ("cell",),
         ("cell_cutoff_error_s", "cell_voltage_rmse_mv"),
         _withheld_load,
+    ),
+    "aerostudio.aero_lab.polar_curve": Method(
+        ("reynolds", "supported_points"), ("section_drag_rmse_percent",), _section_equal_lift
+    ),
+    "aerostudio.cell_loads.checks": Method(
+        ("cell", "discharges"), ("load_charge_rmse_percent",), _load_charge_rms
     ),
     "aerostudio.aero_lab.holdout_points": Method(
         ("section", "reynolds", "alpha_deg"),

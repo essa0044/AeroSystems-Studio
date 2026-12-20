@@ -133,15 +133,17 @@ class EnduranceBandCard(QWidget):
         eu._settings(self.owner.speed_m_s(), **settings)
         return settings
 
-    def _identity(self):
-        return eu.fingerprint(self.owner.case(), self.owner.speed_m_s(), self.owner.drive_limits())
+    def _identity(self, version=eu.VERSION):
+        return eu.fingerprint(
+            self.owner.case(), self.owner.speed_m_s(), self.owner.drive_limits(), version=version
+        )
 
     def band_result(self):
         if self.result is None:
             return None
         try:
             settings = self.settings()
-            if self.result.fingerprint != self._identity() or any(
+            if self.result.fingerprint != self._identity(self.result.version) or any(
                 getattr(self.result, key) != value for key, value in settings.items()
             ):
                 return None
@@ -217,7 +219,7 @@ class EnduranceBandCard(QWidget):
     def restore_band(self, result):
         """Install an already verified result for the current case and drive settings."""
         result = eu.BandResult.from_dict(result.to_dict())
-        if self._identity() != result.fingerprint:
+        if self._identity(result.version) != result.fingerprint:
             raise ValueError("The endurance band belongs to different inputs.")
         self.cancel()
         self._restoring = True
@@ -234,7 +236,7 @@ class EnduranceBandCard(QWidget):
     def _display(self):
         result = self.result
         self.status.setText(
-            f"{result.accepted} of {result.draws} accepted · {result.refused} refused · seed {result.seed} · spread {result.spread:g}×. "
+            f"{result.accepted} of {result.draws} accepted · {result.refused} refused · seed {result.seed} · spread {result.spread:g}× · method {result.version}. "
             + "; ".join(
                 f"{n} × {reason}" if reasons == 1 else f"{n} × such as: {reason}"
                 for reason, n, reasons in eu.refusal_groups(result.refusals)
