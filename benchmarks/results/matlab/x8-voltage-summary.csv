@@ -1,0 +1,16 @@
+quantity,value
+interpreter,MATLAB 25.2.0.3360999 (R2025b) Update 7
+resistance_ohm,0.031453003340642972
+training_clips,13
+validation_clips,4
+scored,1469
+bias_v,0.0042558917182903512
+rmse_v,0.031175206090723082
+rmse_v:lateral_121_4,0.033678445139038039
+constant_rmse_v:lateral_121_4,0.081349736130228514
+rmse_v:lateral_doublet_4,0.026497850083424312
+constant_rmse_v:lateral_doublet_4,0.080265104825364489
+rmse_v:longitudinal_3211_5,0.028222775824297348
+constant_rmse_v:longitudinal_3211_5,0.11072584430003105
+rmse_v:longitudinal_doublet_4,0.034755003808590097
+constant_rmse_v:longitudinal_doublet_4,0.13918431767463418

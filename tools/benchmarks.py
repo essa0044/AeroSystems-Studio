@@ -1257,7 +1257,12 @@ def _times(runs) -> list[str]:
 
 def _unavailable(runs) -> list[str]:
     lines = ["| Comparison | Why it is unavailable | What it needs |", "| --- | --- | --- |"]
+    # The Calc/Octave record describes the tools available at the time.
+    # A separate MATLAB workflow now checks the same registered inputs.
+    matlab = RESULTS / "matlab" / "comparison.json"
     for item in runs["unavailable"]:
+        if item["comparison"] == "MATLAB" and matlab.is_file():
+            continue
         lines.append(f"| {item['comparison']} | {item['reason']} | {item['needed']} |")
     return lines
 

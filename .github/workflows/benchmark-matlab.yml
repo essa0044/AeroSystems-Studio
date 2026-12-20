@@ -1,9 +1,6 @@
-name: MATLAB benchmark (8.6 pilot)
+name: MATLAB benchmark (8.6)
 
-on:
-  push:
-    branches:
-      - dot/matlab-benchmark-8-6
+on: workflow_dispatch
 
 permissions:
   contents: read

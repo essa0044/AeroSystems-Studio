@@ -1,0 +1,77 @@
+{
+  "format": "aerostudio.matlab-benchmark.v1",
+  "commit": "712f185340998710f8704c72f098d9def7b4e2fb",
+  "cases": {
+    "cyclone-drive": {
+      "interpreter": "MATLAB 25.2.0.3360999 (R2025b) Update 7",
+      "unit": "W",
+      "points": 87,
+      "supported": 70,
+      "rejected": {
+        "airspeed": 17
+      },
+      "bias": -0.18544657827343325,
+      "rmse": 1.8459880907544377,
+      "largest_difference_from_studio": 1.4210854715202004e-14,
+      "max_allowed_difference": 1e-08,
+      "inputs": [
+        {
+          "dataset": "cyclone-drive",
+          "path": "aerostudio/data/measured_flights/cyclone_tunnel.csv",
+          "sha256": "edd6b1e3df6c825c5beabacb7aacd44b423b3cb71cdbdcb52eb6a6e8c90382d5"
+        },
+        {
+          "dataset": "cyclone-drive",
+          "path": "aerostudio/data/measured_flights/cyclone_flight.csv",
+          "sha256": "8c09dc73e710fbcb44f52365177d9381cb0b471d22a510d862687a1db7ea67d3"
+        }
+      ],
+      "attribution": {
+        "citation": "E. Ntouros, P. Kelley and E. Smeur (2025), Airspeed estimation for UAVs using only propeller feedback. TU Delft. Studio averaged wt.mat, test.mat and training.mat, corrected the probe offset and interpolated input power.",
+        "links": [
+          "https://doi.org/10.4121/8bcecbac-5478-4595-b629-4378feac6dcb",
+          "https://github.com/tudelft/propeller_airspeed_sensor/tree/6db5cc19327f0d6c31a4e51783a442704007dbc3/data/input",
+          "https://doi.org/10.1016/j.ast.2025.110999"
+        ],
+        "terms": "CC BY 4.0, adapted measurements with attribution",
+        "licence": "https://creativecommons.org/licenses/by/4.0/",
+        "notice": "docs/third-party-notices.md#cyclone-drive"
+      },
+      "script_sha256": "10c50f34f710070f237e3c951730a0b9204733fdbb7d8e5d773deeadb324796c",
+      "points_sha256": "ce2a7e23f3cdd0068e050da16d1bc1b90636442269f094e21f046967c7e8cd69",
+      "summary_sha256": "fc57f74029fe32c62ed2d1314a58c1a5fccb72235718e6e6cab4db1ac11d55a4"
+    },
+    "x8-voltage": {
+      "interpreter": "MATLAB 25.2.0.3360999 (R2025b) Update 7",
+      "unit": "V",
+      "points": 1629,
+      "supported": 1469,
+      "rejected": {
+        "reference": 160
+      },
+      "bias": 0.004255891718290351,
+      "rmse": 0.031175206090723093,
+      "largest_difference_from_studio": 7.105427357601002e-15,
+      "max_allowed_difference": 1e-09,
+      "inputs": [
+        {
+          "dataset": "x8-2023-voltage",
+          "path": "aerostudio/data/measured_flights/x8-2023-voltage.csv",
+          "sha256": "404bc4473dd2787f3e16695d1ba8ae7a4a51ed9b5c22093edc5df73d533584d1"
+        }
+      ],
+      "attribution": {
+        "citation": "B. L\u00f8w-Hansen and R. Hann, System identification campaign - Skywalker X8 UAV, DataverseNO, 2024. Electrical channels only.",
+        "links": [
+          "https://doi.org/10.18710/U4TLYV"
+        ],
+        "terms": "CC0 1.0, selected columns",
+        "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "notice": "docs/third-party-notices.md#measurement-checks"
+      },
+      "script_sha256": "688f3b8acb72058c370d19ba39d538c8fe31a0935c8b5a20228a9b567d59ebcc",
+      "points_sha256": "ae195cc86d06ef6850baacfb894b852022007b9f25ce74960b20f290acb0a8c2",
+      "summary_sha256": "1a26ce7fd4dc5931d511d4afc3cc9feb784d0b2e10307f5341412286195f99e0"
+    }
+  }
+}

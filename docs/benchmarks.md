@@ -1,6 +1,6 @@
 # Compare Studio with established tools
 
-Does Studio compute what a spreadsheet or a MATLAB script would? Roadmap 8.6 compares them on identical, supported cases. This first slice repeats two of Studio's registered measurement checks in LibreOffice Calc and in MATLAB-language scripts, which GNU Octave ran, with the same inputs, method and support rules. Every tool supports the same points and gives the same bias and RMSE to the digits shown. MATLAB itself, the eCalc calculator and the time a person takes are [not available yet](#unavailable-comparisons).
+Studio, LibreOffice Calc, GNU Octave and MATLAB repeated two registered measurement checks using the same inputs, method and support rules. All four supported the same points and gave the same bias and RMSE to the digits shown. [Aircraft calculator results and human task times](#unavailable-comparisons) remain open.
 
 ## Results
 
@@ -13,6 +13,7 @@ From TU Delft's tunnel map of the Cyclone's right drive, predict its electrical 
 | Studio | 0.4.0 | 70 of 87 | 17 for airspeed | −0.18545 W | 1.84599 W | — |
 | Spreadsheet: LibreOffice Calc | 24.2.7.2 | 70 of 87 | 17 for airspeed | −0.18545 W | 1.84599 W | 5.7e−14 W |
 | MATLAB language: GNU Octave | 8.4.0 | 70 of 87 | 17 for airspeed | −0.18545 W | 1.84599 W | 1.3e−13 W |
+| MATLAB | R2025b Update 7 | 70 of 87 | 17 for airspeed | −0.18545 W | 1.84599 W | 1.4e−14 W |
 
 Bias and RMSE are over the seconds that every tool supports. In this flight they are the same 70 seconds for each tool, and each rejects the other 17 because their airspeed is outside the tunnel's 9.93 to 18.02 m/s.
 
@@ -34,6 +35,7 @@ Fit an apparent resistance on 13 training manoeuvres of NTNU's X8 campaign. On e
 | Studio | 0.4.0 | 31.4530 mΩ | 1,469 of 1,629 | 160 in the first second | +4.2559 mV | 31.1752 mV | — |
 | Spreadsheet: LibreOffice Calc | 24.2.7.2 | 31.4530 mΩ | 1,469 of 1,629 | 160 in the first second | +4.2559 mV | 31.1752 mV | 5.2e−11 mV |
 | MATLAB language: GNU Octave | 8.4.0 | 31.4530 mΩ | 1,469 of 1,629 | 160 in the first second | +4.2559 mV | 31.1752 mV | 1.1e−11 mV |
+| MATLAB | R2025b Update 7 | 31.4530 mΩ | 1,469 of 1,629 | 160 in the first second | +4.2559 mV | 31.1752 mV | 7.1e−12 mV |
 
 Studio scores each clip on its own. The bias and RMSE above pool the 1,469 samples that every tool scores.
 
@@ -45,6 +47,14 @@ Studio scores each clip on its own. The bias and RMSE above pool the 1,469 sampl
 | longitudinal doublet, run 4 | 422 | 34.76 mV | 139.18 mV | 7.6e−13 mV |
 
 In every tool, the fitted resistance gives a lower RMSE than the constant voltage on all four clips.
+
+### Repeat the MATLAB check
+
+The [MATLAB run on Ubuntu x64](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50628015854) used R2025b Update 7 at commit `712f185`. The two scripts also ran under GNU Octave. The [MATLAB record](../benchmarks/results/matlab/comparison.json) identifies the scripts, the registered inputs, the raw point and summary files, their SHA-256 digests and the comparison tolerances.
+
+From a source checkout, run `python -m tools.matlab_benchmark_compare benchmarks/results/matlab` to check the saved MATLAB outputs against the current Studio model. This needs the Python environment only. The comparison checks the keys and rejection reasons for all 1,716 rows. For supported points it allows an absolute prediction difference of 1e−8 W for Cyclone and 1e−9 V for X8. The Cyclone extrapolation column is a separate probe and does not enter the scores. The measured errors in the tables are much larger than the differences between tools.
+
+To generate fresh predictions, start **MATLAB benchmark (8.6)** manually in GitHub Actions. Its artifact contains the four CSVs and a JSON comparison. This run measured numerical agreement only. MATLAB has no entry in the machine-time comparison below.
 
 ### Where a comparator wins or differs
 
@@ -68,7 +78,6 @@ Each program ran three times as a separate process on one Linux computer with 4 
 
 | Comparison | Why it is unavailable | What it needs |
 | --- | --- | --- |
-| MATLAB | No MATLAB licence is available here. GNU Octave 8.4.0 ran the same MATLAB-language scripts instead, so MATLAB's own interp1, textscan and mean were not run. | A MATLAB licence. Call each script in benchmarks/ with the paths that run gives Octave, then compare its points file with Studio as run does. |
 | eCalc | eCalc is closed and web-only, and its host cannot be reached from this environment, so it was not tried. | An eCalc account on a computer that can reach it, the Cyclone's motor, propeller and controller in its database, and a record of every input typed and every output read, on the seconds that Studio supports. |
 | Task time | It needs the supervised trials of roadmap 8.7. Machine time, reported separately, is not task time. | Time each participant from receiving a case's registered CSV and task sheet to a written supported count, bias and RMSE: in Studio, in a spreadsheet built from the CSV, and in a MATLAB-language script written or adapted for it, without installation. Record each participant's experience, interventions and errors. |
 
@@ -89,7 +98,7 @@ Task time will come from the [supervised trials](roadmap.md#phase-8--commercial-
 
 2. **Studio.** `python -m aerostudio.cyclone` and `python -m aerostudio.measurement_checks` print Studio's own results. The tool takes Studio's predictions from `cyclone.check()` and, for the X8, rebuilds them as V₀ − R (I − I₀) in the order of `measurement_checks.voltage_errors()`. Each clip's RMSE must then match Studio's own to one part in 10¹².
 3. **Spreadsheet.** `python -m tools.benchmarks workbook` writes the [Cyclone workbook](../benchmarks/cyclone-drive.fods) in flat ODF. It holds the registered values unchanged, Studio's method and support rules as formulas, and the counts, bias and RMSE. Its About sheet names the dataset, hashes, source and terms. LibreOffice Calc converts it to CSV without a window, with a new user profile, and the tool reads every sheet back.
-4. **MATLAB language.** [cyclone_drive.m](../benchmarks/cyclone_drive.m) and [x8_voltage.m](../benchmarks/x8_voltage.m) use only core MATLAB functions. Before a run, a static check refuses Octave's own syntax and any call that is not one of 29 core MATLAB functions, a function of the script or one of its variables. Octave then parses the script with its language-extension warning as an error, before running it. In a test, that parser refused Octave's `!`, `!=`, `++` and `+=`, but accepted `endif`, `#` comments, double-quoted strings and `printf`, so the static check is also needed. Octave cannot show that MATLAB gives the same digits. Its `textscan` read some numbers of the registered tables as a double other than the nearest one:
+4. **MATLAB language.** [cyclone_drive.m](../benchmarks/cyclone_drive.m) and [x8_voltage.m](../benchmarks/x8_voltage.m) use only core MATLAB functions. Before a run, a static check refuses Octave's own syntax and any call that is not one of 29 core MATLAB functions, a function of the script or one of its variables. Octave then parses the script with its language-extension warning as an error, before running it. In a test, that parser refused Octave's `!`, `!=`, `++` and `+=`, but accepted `endif`, `#` comments, double-quoted strings and `printf`, so the static check is also needed. The separate MATLAB run above checks agreement with MATLAB itself. Octave's `textscan` read some numbers of the registered tables as a double other than the nearest one:
 
 | Case | Numbers read | Read as a double other than the nearest | Largest difference |
 | --- | ---: | ---: | ---: |

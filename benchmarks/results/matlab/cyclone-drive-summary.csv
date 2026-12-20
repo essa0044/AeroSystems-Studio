@@ -1,0 +1,9 @@
+quantity,value
+interpreter,MATLAB 25.2.0.3360999 (R2025b) Update 7
+seconds,87
+supported,70
+rejected_airspeed,17
+rejected_rpm,0
+mean_measured_w,54.649584357142849
+bias_w,-0.18544657827343325
+rmse_w,1.8459880907544377

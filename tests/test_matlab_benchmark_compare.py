@@ -1,7 +1,8 @@
-"""Verify the comparison with genuine Octave fixtures, not a purported MATLAB run."""
+"""Check recorded MATLAB outputs and exercise error cases with GNU Octave fixtures."""
 
 import csv
 import io
+import json
 import unittest
 
 from tools import benchmarks as b
@@ -23,6 +24,29 @@ def as_csv(rows):
 
 
 class MatlabBenchmarkCompareTests(unittest.TestCase):
+    def test_recorded_matlab_run_reproduces_the_comparison(self):
+        folder = b.RESULTS / "matlab"
+        saved = json.loads((folder / "comparison.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["commit"], "712f185340998710f8704c72f098d9def7b4e2fb")
+        self.assertEqual(set(saved["cases"]), set(b.CASES))
+        for key, case in b.CASES.items():
+            run = saved["cases"][key]
+            self.assertEqual(run["inputs"], b.inputs(case))
+            self.assertEqual(run["script_sha256"], b.sha256(b.script_path(case)))
+            points = folder / f"{key}-points.csv"
+            own = folder / f"{key}-summary.csv"
+            self.assertEqual(run["points_sha256"], b.sha256(points))
+            self.assertEqual(run["summary_sha256"], b.sha256(own))
+            result = m.compare(
+                case, points.read_text(encoding="utf-8"), m.summary(own.read_text(encoding="utf-8"))
+            )
+            for metric, actual in result.items():
+                with self.subTest(case=key, metric=metric):
+                    if isinstance(actual, float):
+                        self.assertAlmostEqual(actual, run[metric], delta=1e-12)
+                    else:
+                        self.assertEqual(actual, run[metric])
+
     def test_octave_fixture_matches_both_present_studio_cases(self):
         for key, counts in {"cyclone-drive": (70, 87), "x8-voltage": (1469, 1629)}.items():
             with self.subTest(case=key):

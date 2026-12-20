@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+from statistics import fmean
 from math import isclose, isfinite
 from pathlib import Path
 
@@ -61,11 +62,15 @@ def compare(case, points_text, values, *, require_matlab=True):
             "supported": score.supported,
             "rejected_airspeed": rejected.get("airspeed", 0),
             "rejected_rpm": rejected.get("rpm", 0),
+            "mean_measured_w": fmean(p.measured for p in found.points if p.predicted is not None),
             "bias_w": score.bias,
             "rmse_w": score.rmse,
         }
     else:
+        clips = b.measurement_checks.x8_clips()
         expected = {
+            "training_clips": sum(clip.split == "training" for clip in clips),
+            "validation_clips": sum(clip.split == "validation" for clip in clips),
             "scored": score.supported,
             "bias_v": score.bias,
             "rmse_v": score.rmse,
@@ -96,14 +101,18 @@ def compare(case, points_text, values, *, require_matlab=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", type=Path, help="Directory holding the MATLAB points and summary CSVs")
+    parser.add_argument(
+        "folder", type=Path, help="Directory holding the MATLAB points and summary CSVs"
+    )
     args = parser.parse_args()
     result = {"format": "aerostudio.matlab-benchmark.v1", "commit": b._commit(), "cases": {}}
     for key, case in b.CASES.items():
         inputs = b.inputs(case)
         points = args.folder / f"{key}-points.csv"
         own = args.folder / f"{key}-summary.csv"
-        metrics = compare(case, points.read_text(encoding="utf-8"), summary(own.read_text(encoding="utf-8")))
+        metrics = compare(
+            case, points.read_text(encoding="utf-8"), summary(own.read_text(encoding="utf-8"))
+        )
         result["cases"][key] = {
             **metrics,
             "inputs": inputs,

@@ -2,6 +2,7 @@
 *.py text eol=lf
 *.md text eol=lf
 *.json text eol=lf
+benchmarks/results/matlab/*.csv text eol=lf
 *.yml text eol=lf
 *.cmd text eol=crlf
 *.png binary
