@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Uncertainty bands for the Electric endurance chain: endurance, range, pack power and motor temperature each with a stated band and the input that moves it most, from a seeded ensemble of the assumed inputs and of the errors that Studio measures on withheld data | `claude-endurance-bands` | `main` | endurance_uncertainty (new), endurance, endurance_panel, aero_report, aero_api, aero_experiment and aero_codec only if the band is saved with the design, their tests and cards, docs/endurance.md, docs/uncertainty.md and the paragraphs on Aerodynamics in docs/lab-api.md and docs/engineering-report.md. Not uncertainty.py's results, mission_energy, survey_panel or design_sweep | in progress | 2026-12-20 |
 
 ## Up next (unclaimed)
 
