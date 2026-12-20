@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   portable:
-    runs-on: windows-2025
+    # Use the VS 2022 release runtime. Exercise the resulting files on Windows 2025.
+    runs-on: windows-2022
     timeout-minutes: 30
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
