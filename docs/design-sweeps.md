@@ -64,3 +64,21 @@ A refused design never stops the sweep. The original 60 °C bay warning stays ad
 ## Limits of the search
 
 The optimum covers the entered grid and tested speeds. It can miss a better combination between grid points. The search does not establish whether a 4 m wing carries the load or whether the cells fit the bay. The motor, propeller and drag area stay the same when the aircraft grows. Check a promising design in the chain, then against a flight with the [flight power check](flight-power.md).
+
+## Search between the entered bounds
+
+The **Bounded design search** card below the sweep searches one to four inputs. Set each input's lowest and highest value and choose a design budget and seed. It shares the sweep's objective, airspeed, mass assumptions and limits. Select **Run design search** to start, or **Cancel** to discard the run. Changing an input clears the result.
+
+The search uses the card's decimal precision, including whole numbers for cells and motor Kv. Small spaces that fit the budget are checked exhaustively. Larger spaces use seeded differential evolution followed by a pattern search over individual inputs and pairs. The budget counts distinct designs. A bounded result has no guarantee of global optimality. A fixed airspeed evaluates one flight per design, while the other airspeed choices check the chain's modelled speeds.
+
+A feasible design ranks ahead of an infeasible one. Infeasible designs are ranked by the sum of their limit excesses divided by each limit's magnitude, with temperature excesses scaled by 100 °C. Refused designs rank last. The result reports the number tried, counts of limit failures and grouped refusals. A limit is listed as blocking improvement when a tried design beats the feasible winner on the objective and violates only that limit. A range endpoint can also restrict the result. If no design qualifies, inspect the closest evaluated design's violations.
+
+Saved experiments retain the search method version and seed. Opening checks the reported witness designs against the current model without repeating the full search. The headless operation repeats the search. Counts describe the original run and cannot be independently established by checking witnesses alone. A combined thrust-stand fit cannot supply separate motor or controller temperatures, so clear those limits or the fit before searching.
+
+### Four-input check
+
+A fixed 15 m/s trial varied area 0.2–1.2 m², chord 0.1–0.3 m, parallel cells 1–12 and motor Kv 300–1500 rpm/V. With a 5 kg mass limit and seed 5, the default 800-design search exceeded a manually chosen 240-point grid. The best endurance scores were 300.09 and 238.30 min respectively. The lowest power scores were 59.56 and 61.41 W, and the lowest mass scores were 3.116 and 3.500 kg. Each search took about 0.7–0.9 seconds on the test machine at fixed speed. Searching all modelled speeds is substantially slower. This comparison does not establish a global optimum.
+
+A larger budget also changes when the search switches from exploring the space to refining the winner. For example, with the default aircraft, a 10 kg mass limit, seed 5, area 0.01–20 m², chord 0.02–2 m and 1–24 cells in each direction, 800 designs gave 982.84 min and 1,200 gave 938.10 min at each design's best endurance speed. Compare several seeds before committing to a design. These extreme inputs test the search method and give no evidence that the aircraft can be built.
+
+For an infeasible design, the bounded search compares normalized excess across all modelled speeds and reports the smallest. A fixed search airspeed must be between 1 and 60 m/s.

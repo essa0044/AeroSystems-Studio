@@ -35,3 +35,29 @@ These percentages are assumed priors for exploring the effect of limited evidenc
 For the outage example, measure usable battery energy in Wh to a defined cutoff at the expected load, temperature and initial charge. This directly informs the capacity range that drives depletion time. For another scenario, follow the measurement suggestion for the input that dominates the outcome you care about. Record the test conditions with the result, especially when using a bench result to set an aircraft installation rating.
 
 The bands quantify variation under the stated priors and the current solver. The original outage example uses a synthetic battery with fixed usable energy. For a pack with discharge data, each draw scales the rated capacity and evaluates usable energy at the resulting load and scenario temperature. Temperature effects depend on the pack's published data. The bay is a single thermal mass. The ensemble holds scenario settings fixed and samples the inputs independently. [Battery evidence](battery-data.md) · [Model evidence and limits](model-evidence.md)
+
+## Electric endurance bands
+
+The Electric endurance chain has a separate seeded ensemble at the selected true airspeed. **Spread** multiplies the input half-widths. Zero spread reproduces the deterministic chain. Each input is sampled independently and uniformly around its nominal value, clipped to physical bounds where applicable. Percentiles use accepted draws only. The reported driver is the input with the largest absolute Spearman correlation with the outcome. A constant outcome has no driver.
+
+| Input | Default half-width and basis |
+| --- | --- |
+| Parasite drag area, motor Kv, no-load current, resistance | 20% assumed |
+| Span efficiency | 0.10 absolute, capped at 1 |
+| Controller efficiency | 0.05 absolute, capped at 1 |
+| E387 section drag | Square root of 3 times equal-lift withheld RMS, interpolated in log Reynolds number from 26.8%, 10.1%, 6.8% at Re 99,744, 199,604, 299,856 |
+| Computed section drag | 21% assumed from flow5 E387 comparisons near Re 200,000, also used as an assumption for other sections |
+| Whole-aircraft profile drag | 20% assumed |
+| APC shaft power | 2.8%, from 1.6% equal-thrust withheld RMS at 4,991 rpm |
+| Other measured propeller shaft power | 20% assumed |
+| Generic propeller CT and CP | 20% each, assumed independently |
+| NASA RW3 charge | 7.9%, from 4.6% withheld RMS |
+| Fitted cell charge | Square root of 3 times the RMS relative withheld time-to-cutoff error, or 20% assumed without a holdout |
+
+The measured error direction does not shift the centre. Other NASA cells missed by more than RW3. The E387 holdout doubles the gap between adjacent runs, so it can overstate interpolation error. Shaft-power error is applied at equal thrust and rejected if it exceeds the momentum-theory limit. Generic coefficient draws can also violate that limit. The default generic design at 15 m/s, seed 57 and 256 draws refused 2 draws. The APC design at its measured diameter refused none of 128 draws.
+
+Mass, altitude, airspeed, wing dimensions, propeller diameter and cell and motor counts remain fixed. Bay conductance, cell heat capacity and controller thermal resistance are omitted because they do not move these four outcomes. Motor thermal resistance is held at the selected drive setting. A thrust-stand fit cannot separate motor losses.
+
+As a check, the bundled AtlantikSolar nights gave measured powers of 39.51, 43.71 and 40.49 W. With the published avionics load added, the 256-draw bands were 39.73–57.44, 40.19–58.12 and 41.13–59.54 W. The first and third measurements lie slightly below the bands. Skywalker X8 measured 179.23 W against 105.52–161.71 W. Its published drag model misses the elevon contribution during manoeuvres. The bands do not cover that model discrepancy. The comparisons use level-flight predictions at the reported altitude and speed and do not fit the flights.
+
+The implementation is in `aerostudio/endurance_uncertainty.py`. A saved result records the version, input fingerprint, speed, draw count, seed, spread, drive settings, input ranges, refusal counts and bands. Replay checks the input fingerprint and version before rerunning.

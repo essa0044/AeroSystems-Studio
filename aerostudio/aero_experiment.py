@@ -114,7 +114,83 @@ def check_envelope(body):
     checksum = body.pop("sha256")
     if fingerprint(body) != checksum:
         raise ValueError("The experiment checksum does not match. The file may have changed.")
-    return fields(body["data"], "controls flight validation results"), body["format"]
+    data = fields(body["data"], "controls flight validation results")
+    if body["format"] == FORMAT:
+        for key in EXTENSIONS:
+            if (isinstance(data["controls"], dict) and key in data["controls"]) != (
+                isinstance(data["results"], dict) and key in data["results"]
+            ):
+                raise ValueError(f"{key} must have both inputs and results.")
+    return data, body["format"]
+
+
+# Optional v2 records. Old experiments omit both halves and retain the same JSON.
+EXTENSIONS = ("endurance_band", "design_search")
+
+
+def core_fields(data):
+    if not isinstance(data, dict):
+        raise ValueError("Expected experiment data as an object.")
+    return {key: value for key, value in data.items() if key not in EXTENSIONS}
+
+
+def replay_band(case, speed, drive, options, saved, *, cancelled=None):
+    """Derive the band from the aircraft and settings, never from saved percentiles."""
+    from . import endurance_uncertainty as eu
+
+    fields(options, "version draws seed spread")
+    if type(options["version"]) is not int or options["version"] != eu.VERSION:
+        raise ValueError("Unsupported endurance band version.")
+    fresh = eu.run(
+        case,
+        speed,
+        draws=options["draws"],
+        seed=options["seed"],
+        spread=options["spread"],
+        limits=drive,
+        cancelled=cancelled,
+    )
+    verify(saved, fresh.to_dict())
+    return fresh
+
+
+def search_spec(controls):
+    """Search and sweep share one set of aircraft, mass, speed and limit controls."""
+    from . import design_search
+
+    raw = controls["design_search"]
+    try:
+        spec = design_search.SearchSpec.from_dict(raw)
+        verify(raw, spec.to_dict())
+        sweep = controls["design_sweep"]
+        objective = sweep["objective"]
+        if objective == "auto":
+            objective = "range" if sweep["airspeed"] == "range" else "endurance"
+        verify(
+            [
+                spec.objective,
+                spec.airspeed,
+                spec.speed_m_s,
+                spec.cell_mass_kg,
+                spec.wing_mass_kg_per_m2,
+                asdict(spec.limits),
+                asdict(spec.drive),
+            ],
+            [
+                objective,
+                sweep["airspeed"],
+                controls["chain_speed_m_s"],
+                sweep["cell_mass_kg"],
+                sweep["wing_mass_kg_per_m2"],
+                sweep["limits"],
+                controls["drive_limits"],
+            ],
+        )
+    except (AttributeError, KeyError, TypeError, IndexError, ArithmeticError, ValueError) as error:
+        raise ValueError(
+            f"Invalid design search or inconsistent sweep settings. {error}"
+        ) from error
+    return spec
 
 
 def upgrade_controls(data):

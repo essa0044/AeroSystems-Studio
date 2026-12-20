@@ -309,7 +309,12 @@ def check_inputs(case, first, second):
     """Refuse a pair of inputs that this case cannot vary, with the choice to change."""
     if first == second:
         raise ValueError(f"{INPUTS[first].text} is chosen twice. Choose two different inputs.")
-    for name in (first, second):
+    check_input_names(case, (first, second))
+
+
+def check_input_names(case, names):
+    """Check only the inputs actually selected for a study."""
+    for name in names:
         if name == "propeller_diameter_m" and isinstance(case.propeller, endurance.ApcPropeller):
             raise ValueError(
                 f"The propeller diameter cannot vary with {case.propeller.name}, which was measured at "
@@ -390,6 +395,18 @@ def _speed_note(result, speed_m_s, goal):
     return ""
 
 
+def design_case(case, changes, cell_mass_kg=CELL_MASS_KG, wing_mass_kg_per_m2=WING_MASS_KG_PER_M2):
+    """Build a design using the same installed-mass rule for grids and searches."""
+    wing = replace(case.wing, **{k: v for k, v in changes.items() if k in WING_INPUTS})
+    design = replace(case, wing=wing, **{k: v for k, v in changes.items() if k not in WING_INPUTS})
+    mass = (
+        wing.mass_kg
+        + (_cells(design) - _cells(case)) * cell_mass_kg
+        + (wing.area_m2 - case.wing.area_m2) * wing_mass_kg_per_m2
+    )
+    return replace(design, wing=replace(wing, mass_kg=mass)), mass
+
+
 def sweep(
     case,
     first,
@@ -438,21 +455,14 @@ def sweep(
     designs = []
     for pair in product(*values):
         changes = dict(zip((first, second), pair))
-        wing = replace(
-            case.wing, **{name: value for name, value in changes.items() if name in WING_INPUTS}
-        )
-        design = replace(
+        design, mass = design_case(case, changes, cell_mass_kg, wing_mass_kg_per_m2)
+        text = _mass_text(
             case,
-            wing=wing,
-            **{name: value for name, value in changes.items() if name not in WING_INPUTS},
+            design,
+            changes.get("mass_kg", case.wing.mass_kg),
+            cell_mass_kg,
+            wing_mass_kg_per_m2,
         )
-        mass = (
-            wing.mass_kg
-            + (_cells(design) - _cells(case)) * cell_mass_kg
-            + (wing.area_m2 - case.wing.area_m2) * wing_mass_kg_per_m2
-        )
-        text = _mass_text(case, design, wing.mass_kg, cell_mass_kg, wing_mass_kg_per_m2)
-        design = replace(design, wing=replace(wing, mass_kg=mass))
         if not _mass_allowed(mass):
             item, shown = INPUTS["mass_kg"], f"{round(mass, 9) + 0:.7g}".replace("-", "−")
             remedy = (

@@ -5,7 +5,7 @@ Use one copy of this sheet per trial. It is a blank protocol. A completed record
 ## Prepare the trial
 
 1. Choose a participant who has never used Studio. Use a fresh Windows environment without a Studio checkout, existing Studio settings or a development environment prepared for the test. Record a participant code instead of a name.
-2. Follow the [Windows download guide](windows-download.md) together. Record the successful **Package Studio for Windows** run, ZIP name and published SHA-256. In PowerShell, compare the result of `Get-FileHash -Algorithm SHA256 -LiteralPath 'path-to-downloaded.zip'` with the published value. Stop and record a mismatch before launching.
+2. Follow the [Windows download guide](windows-download.md) together. Record the version on [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases), ZIP name and published SHA-256. In PowerShell, compare the result of `Get-FileHash -Algorithm SHA256 -LiteralPath 'path-to-downloaded.zip'` with the published value. Stop and record a mismatch before launching.
 3. Use **Extract All**. Read the version and full commit from **Build information.txt**. Open **AeroSystems Studio.exe** in the extracted folder. Record download and launch problems separately. Choose **Not now** for the optional tutor. Check that the exercises work offline.
 
 | Record | Observation |

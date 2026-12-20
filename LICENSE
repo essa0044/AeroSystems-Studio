@@ -3,8 +3,23 @@ Copyright (c) 2026 Essa Ahmad. All rights reserved.
 
 This software, including its source code, documentation and examples, is the property of the
 copyright holder. No licence is granted to use, copy, modify, merge, publish, distribute,
-sublicense or sell it, in whole or in part, except under a separate written agreement with the
-copyright holder.
+sublicense or sell it, in whole or in part, except as the permission below allows or under a
+separate written agreement with the copyright holder.
+
+Permission to run the published releases
+
+You may download the Windows packages that the copyright holder publishes at
+https://github.com/essa0044/AeroSystems-Studio/releases, and install and run them free of charge
+to evaluate Studio, or to teach or learn with it. This permission does not cover:
+
+- using Studio in commercial work, other than to evaluate it;
+- installing it on the shared or managed computers of an institution, such as a teaching lab;
+- passing the packages on to others, changed or unchanged.
+
+These uses need a separate written agreement with the copyright holder.
+
+The packages are provided as they are, without warranty of any kind. As far as the law allows, the
+copyright holder is not liable for any damage that results from their use.
 
 Third-party components are not covered by this notice. They keep their own licences, and nothing
 here restricts the rights those licences give you. They are listed in docs/third-party-notices.md,

@@ -358,8 +358,9 @@ class AeroLabOverlayTest(unittest.TestCase):
         polar_card = self.panel.plot.parentWidget()
         others = [card for card in cards if card is not polar_card]
         self.assertIn(polar_card, cards)
-        # Wing inputs, endurance, flight power, independent flight test and design sweep.
-        self.assertEqual(len(others), 5)
+        # Wing inputs, endurance, flight power, independent flight test, sweep and search.
+        self.assertEqual(len(others), 6)
+        self.assertIn(self.panel.design_search, others)
         self.assertIn(self.panel.experiment.frame, others)
 
         def narrowest():

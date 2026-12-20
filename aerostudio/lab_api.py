@@ -42,6 +42,7 @@ AERODYNAMICS = {
     "endurance": "Replay the electric endurance chain and its airspeed sweep.",
     "flight_power": "Replay the selected flight comparison and any independent flight test.",
     "design_sweep": "Replay a constrained design sweep or run the entered values of a draft.",
+    "design_search": "Repeat and verify the full bounded design search of a saved experiment.",
 }
 OPERATIONS = {
     "run": (

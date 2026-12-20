@@ -187,6 +187,22 @@ class AircraftDrag:
         return self.profile_drag_n + self.induced_drag_n + self.parasite_drag_n
 
 
+@dataclass(frozen=True)
+class ModelErrors:
+    """Relative errors in profile drag, shaft power, and available charge."""
+
+    profile_drag_fraction: float = 0.0
+    shaft_power_fraction: float = 0.0
+    charge_fraction: float = 0.0
+
+    def __post_init__(self):
+        if not all(
+            isfinite(x) and x > -1
+            for x in (self.profile_drag_fraction, self.shaft_power_fraction, self.charge_fraction)
+        ):
+            raise ValueError("Model errors must be finite and greater than −1.")
+
+
 def check_flight(wing: aero.WingCase):
     """The inputs of a WingCase that an aircraft polar still needs, as check_wing() checks them."""
     if not (isfinite(wing.altitude_m) and 0 <= wing.altitude_m <= 11_000):
@@ -239,6 +255,7 @@ def drag(
     parasite_drag_area_m2: float,
     polar=None,
     aircraft_polar: AircraftPolar | DragCoefficients | None = None,
+    errors: ModelErrors = ModelErrors(),
 ) -> Drag | AircraftDrag:
     """Level-flight drag: the wing study in level-lift mode at speed_m_s, plus q times the parasite drag area.
 
@@ -252,7 +269,10 @@ def drag(
     if not (isfinite(parasite_drag_area_m2) and parasite_drag_area_m2 >= 0):
         raise ValueError("The parasite drag area must be zero or a positive finite value.")
     if aircraft_polar is not None:
-        return _aircraft_drag(wing, speed_m_s, parasite_drag_area_m2, aircraft_polar)
+        found = _aircraft_drag(wing, speed_m_s, parasite_drag_area_m2, aircraft_polar)
+        return replace(
+            found, profile_drag_n=found.profile_drag_n * (1 + errors.profile_drag_fraction)
+        )
     try:
         result = aero.solve(replace(wing, speed_m_s=speed_m_s, balance_lift=True), polar)
     except (
@@ -269,7 +289,17 @@ def drag(
         raise Refused(
             f"{speed_m_s:.1f} m/s is outside the wing data. {exc}", outside=True, wing=end
         ) from None
-    return Drag(speed_m_s, result, result.q_pa * parasite_drag_area_m2)
+    found = Drag(speed_m_s, result, result.q_pa * parasite_drag_area_m2)
+    return (
+        replace(
+            found,
+            wing=replace(
+                result, profile_drag_n=result.profile_drag_n * (1 + errors.profile_drag_fraction)
+            ),
+        )
+        if errors.profile_drag_fraction
+        else found
+    )
 
 
 def _aircraft_drag(wing, speed_m_s, parasite_drag_area_m2, polar):
@@ -1256,7 +1286,12 @@ def _drag_steps(case, d):
     )
 
 
-def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None) -> Chain:
+def chain(
+    case: EnduranceCase,
+    speed_m_s: float,
+    curve: CellCurve | None = None,
+    errors: ModelErrors = ModelErrors(),
+) -> Chain:
     """Every step from drag to bay temperature at one airspeed, or Refused."""
     _check(case)
     cell_profile = case.cell_profile
@@ -1279,7 +1314,9 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         )
     propeller = GENERIC_PROPELLER if case.propeller is None else case.propeller
     wing = case.wing
-    d = drag(wing, speed_m_s, case.parasite_drag_area_m2, case.section_polar, case.aircraft_polar)
+    d = drag(
+        wing, speed_m_s, case.parasite_drag_area_m2, case.section_polar, case.aircraft_polar, errors
+    )
     atm = d.atmosphere
     lift, profile, induced, parasite, total = _drag_steps(case, d)
     motors = case.motors  # the texts stay as they are for one motor
@@ -1296,6 +1333,17 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
     motor_power = f"{times}motor input power" if times else "Motor input power"
     loss_source = f"Pack power − {times}motor input power"
     prop = propeller_share(case, d.total_drag_n, speed_m_s, atm.density_kg_m3)
+    if errors.shaft_power_fraction:
+        factor = 1 + errors.shaft_power_fraction
+        efficiency = prop.efficiency / factor
+        if efficiency > ideal_efficiency(prop.thrust_coefficient, prop.advance_ratio):
+            raise Refused("The perturbed propeller exceeds the momentum-theory limit.")
+        prop = replace(
+            prop,
+            shaft_power_w=prop.shaft_power_w * factor,
+            torque_n_m=prop.torque_n_m * factor,
+            efficiency=efficiency,
+        )
     kv, no_load, resistance = motor_constants(case)
     motor = motor_point(prop.torque_n_m, prop.speed_rpm, kv, no_load, resistance)
     fit = case.motor_fit
@@ -1358,6 +1406,14 @@ def chain(case: EnduranceCase, speed_m_s: float, curve: CellCurve | None = None)
         until = f"until each cell has given the {cell_profile.charge_ah[-1]:.2f} Ah that it gave in that flight"
     else:
         until = f"to the {cutoff:.2f} V cutoff"
+    if errors.charge_fraction:
+        factor = 1 + errors.charge_fraction
+        discharge = replace(
+            discharge,
+            time_s=discharge.time_s * factor,
+            charge_ah=discharge.charge_ah * factor,
+            pack_energy_wh=discharge.pack_energy_wh * factor,
+        )
     cells = case.series_cells * case.parallel_cells
     heat_w = cells * discharge.cell_current_a**2 * cell_resistance + motors * controller.loss_w
     ambient_c = atm.temperature_k - 273.15

@@ -15,6 +15,7 @@ desktop app. [Systems model evidence and assumptions](model-evidence.md#systems-
 | `endurance` | `experiment`, a complete saved Aerodynamics experiment | |
 | `flight_power` | `experiment`, a complete saved Aerodynamics experiment | |
 | `design_sweep` | `experiment`, a complete saved Aerodynamics experiment | |
+| `design_search` | `experiment` with a completed bounded design search | |
 
 `include_samples` defaults to false. Set it to true for the solver's time series.
 Projects use the same schema versions, installation limits and scenario ranges as
@@ -46,6 +47,7 @@ the file you name and prints one JSON object. The file stays unchanged.
 python -m aerostudio.lab_api endurance experiment.aero
 python -m aerostudio.lab_api flight_power experiment.aero
 python -m aerostudio.lab_api design_sweep experiment.aero
+python -m aerostudio.lab_api design_search experiment.aero
 ```
 
 Standard input also accepts the experiment JSON itself or the same
@@ -61,7 +63,7 @@ airspeed is a valid result. Check `status` and `refusal` before using its number
 Configure the client to launch the project environment's Python interpreter
 with arguments `["-m", "aerostudio.lab_mcp"]` over stdio. Install Studio into
 that interpreter or use the repository root as the process working directory.
-The server uses the MCP 2025-11-25 handshake and advertises the six operations
+The server uses the MCP 2025-11-25 handshake and advertises the seven operations
 as read-only tools. Pass the same argument objects as for the CLI. A successful
 tool call returns the result in `structuredContent` and as serialized JSON in
 `content`. A refused project returns a tool error with a message. The client
@@ -100,7 +102,9 @@ prove the source of a measurement or when a prediction was made.
   its `summary` and `steps` with units, basis and source. Each point in `sweep`
   carries its own result or refusal. The best endurance and range speeds
   come from the chain's ordinary speed sweep. Drive checks are reported
-  separately. Use `design_sweep` to enforce the optional limits.
+  separately. Use `design_sweep` or `design_search` to enforce the optional limits.
+  If the experiment contains `endurance_band`, the same seed, spread and draw
+  count reproduce the [bands](uncertainty.md#electric-endurance-bands) and refusal counts.
 - `flight_power` returns the [flight comparison](flight-power.md) with its
   per-speed errors, fit and withheld predictions. A bundled flight uses its
   published aircraft. A missing log gives `status` of `no_log`. The separate
@@ -118,6 +122,12 @@ prove the source of a measurement or when a prediction was made.
   is `no_feasible_design` and `best_values` is `null`. A saved draft with valid
   values runs once and returns `fresh_run` set to true and an empty `verified`
   list. An unfinished draft returns `status` of `draft` and the reason.
+
+- `design_search` repeats the full [bounded search](design-sweeps.md#search-between-the-entered-bounds)
+  and compares the result with the saved record. Opening the desktop file checks
+  the reported designs only. The `score` field ranks larger values first.
+  Endurance is in minutes and range in km. Negate the score for mass in kg or
+  power in W. A missing search is an error.
 
 ## Systems results
 

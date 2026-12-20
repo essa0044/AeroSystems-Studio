@@ -1,0 +1,572 @@
+"""Bounded, reproducible search of the endurance design space."""
+
+from collections import Counter
+from dataclasses import asdict, dataclass
+from itertools import product
+from math import ceil, floor, prod
+import random
+from sys import float_info
+
+from . import design_sweep as grid, drive_limits, endurance
+
+SEARCH_VERSION = 1
+DEFAULT_DESIGNS = 800
+MAX_DESIGNS = 1200
+DECIMALS = {
+    "area_m2": 3,
+    "chord_m": 3,
+    "mass_kg": 2,
+    "parasite_drag_area_m2": 4,
+    "propeller_diameter_m": 4,
+    "motor_kv_rpm_per_v": 0,
+    "series_cells": 0,
+    "parallel_cells": 0,
+}
+
+
+def _finite(value):
+    return type(value) in (int, float) and -float_info.max <= value <= float_info.max
+
+
+@dataclass(frozen=True)
+class SearchAxis:
+    name: str
+    low: float
+    high: float
+    values: tuple = ()
+
+    def __post_init__(self):
+        if self.name not in grid.INPUTS:
+            raise ValueError(f"Unknown design input: {self.name}.")
+        item = grid.INPUTS[self.name]
+        for x in (self.low, self.high):
+            if isinstance(x, bool) or not _finite(x):
+                raise ValueError(f"{item.text}: enter finite bounds.")
+        if not item.lowest <= self.low <= self.high <= item.highest:
+            raise ValueError(f"{item.text}: bounds must be ordered within the chain's range.")
+        if item.whole and (int(self.low) != self.low or int(self.high) != self.high):
+            raise ValueError(f"{item.text}: enter whole numbers.")
+        if self.values:
+            if any(not _finite(x) for x in self.values):
+                raise ValueError(f"{item.text}: invalid allowed value.")
+            if tuple(sorted(set(self.values))) != tuple(self.values):
+                raise ValueError(f"{item.text}: allowed values must be distinct and ascending.")
+            if any(
+                not _finite(x) or not self.low <= x <= self.high or (item.whole and int(x) != x)
+                for x in self.values
+            ):
+                raise ValueError(f"{item.text}: invalid allowed value.")
+        elif ceil(self.low * self.scale - 1e-8) > floor(self.high * self.scale + 1e-8):
+            raise ValueError(f"{item.text}: no values at the card's precision.")
+
+    @property
+    def scale(self):
+        return 10 ** DECIMALS[self.name]
+
+    @property
+    def first(self):
+        return ceil(self.low * self.scale - 1e-8)
+
+    @property
+    def size(self):
+        return (
+            len(self.values)
+            if self.values
+            else floor(self.high * self.scale + 1e-8) - self.first + 1
+        )
+
+    def value(self, index):
+        if self.values:
+            x = self.values[index]
+        else:
+            x = (self.first + index) / self.scale
+        return int(x) if grid.INPUTS[self.name].whole else x
+
+
+@dataclass(frozen=True)
+class SearchSpec:
+    axes: tuple[SearchAxis, ...]
+    objective: str = "endurance"
+    airspeed: str = "endurance"
+    speed_m_s: float | None = None
+    cell_mass_kg: float = grid.CELL_MASS_KG
+    wing_mass_kg_per_m2: float = grid.WING_MASS_KG_PER_M2
+    limits: grid.Limits = grid.Limits()
+    drive: drive_limits.DriveLimits = drive_limits.DriveLimits()
+    designs: int = DEFAULT_DESIGNS
+    seed: int = 0
+    version: int = SEARCH_VERSION
+
+    def __post_init__(self):
+        if type(self.version) is not int or self.version != SEARCH_VERSION:
+            raise ValueError(f"Unsupported design search version {self.version}.")
+        if not 1 <= len(self.axes) <= 4 or len({a.name for a in self.axes}) != len(self.axes):
+            raise ValueError("Choose one to four different design inputs.")
+        if (
+            self.objective not in ("endurance", "range", "mass", "power")
+            or self.airspeed not in grid.AIRSPEEDS
+        ):
+            raise ValueError("Choose a supported objective and airspeed.")
+        if self.airspeed == "chain" and not (_finite(self.speed_m_s) and 1 <= self.speed_m_s <= 60):
+            raise ValueError("The chain's airspeed must be between 1 and 60 m/s.")
+        for x in (self.cell_mass_kg, self.wing_mass_kg_per_m2):
+            if not _finite(x) or x < 0:
+                raise ValueError("Mass assumptions must be finite and non-negative.")
+        if type(self.designs) is not int or not 1 <= self.designs <= MAX_DESIGNS:
+            raise ValueError(f"Design budget must be between 1 and {MAX_DESIGNS}.")
+        if type(self.seed) is not int or not 0 <= self.seed <= 2147483647:
+            raise ValueError("Seed must be an integer from 0 to 2147483647.")
+        if not isinstance(self.limits, grid.Limits) or not isinstance(
+            self.drive, drive_limits.DriveLimits
+        ):
+            raise ValueError("Supply design and drive limits.")
+
+    def to_dict(self):
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data):
+        if (
+            not isinstance(data, dict)
+            or not isinstance(data.get("axes"), (tuple, list))
+            or not all(isinstance(a, dict) for a in data["axes"])
+        ):
+            raise ValueError("Supply the saved design search settings and axes.")
+        data = dict(data)
+        data["axes"] = tuple(
+            SearchAxis(**{**a, "values": tuple(a.get("values", ()))}) for a in data["axes"]
+        )
+        data["limits"] = grid.Limits(**data["limits"])
+        data["drive"] = drive_limits.DriveLimits(**data["drive"])
+        return cls(**data)
+
+
+def check_case(case, spec):
+    names = [a.name for a in spec.axes]
+    grid.check_input_names(case, names)
+    if case.motor_fit is not None and (
+        spec.drive.max_motor_c is not None or spec.drive.max_controller_c is not None
+    ):
+        raise ValueError(
+            "Motor and controller temperatures are unavailable from the combined thrust-stand fit. Clear the temperature limits or fit."
+        )
+
+
+def _excess(design, spec):
+    c, check, lim, drv = design.chain, design.drive_check, spec.limits, spec.drive
+    if not c:
+        return 0.0
+    rows = (
+        (design.mass_kg, lim.max_mass_kg, lim.max_mass_kg),
+        (lim.min_range_km, c.range_km, lim.min_range_km),
+        (c.peak_bay_temperature_c, lim.max_bay_c, 100),
+        (design.pack_a, lim.max_pack_a, lim.max_pack_a),
+        (check.motor_c, drv.max_motor_c, 100),
+        (check.controller_c, drv.max_controller_c, 100),
+        (check.motor_a, drv.max_motor_a, drv.max_motor_a),
+        (check.controller_a, drv.max_controller_a, drv.max_controller_a),
+    )
+    return sum(
+        (a - b) / (abs(scale) or 1)
+        for a, b, scale in rows
+        if a is not None and b is not None and drive_limits.exceeds(a, b)
+    )
+
+
+def _objective(design, objective):
+    if objective == "mass":
+        return -design.mass_kg
+    if objective == "power":
+        return -design.chain.value("Pack power")
+    return design.chain.range_km if objective == "range" else design.chain.endurance_min
+
+
+@dataclass(frozen=True)
+class Evidence:
+    values: tuple
+    status: str
+    score: float
+    excess: float
+    violations: tuple[str, ...]
+    refusal: str
+    speed_m_s: float | None
+
+    @property
+    def rank(self):
+        return (
+            {"refused": 0, "infeasible": 1, "feasible": 2}[self.status],
+            -self.excess if self.status == "infeasible" else self.score,
+        )
+
+
+def _flight(design, spec, values):
+    policy = grid._speed_policy(spec.airspeed, spec.objective)
+    if policy == "chain":
+        return grid._evaluate(values, design, policy, spec.speed_m_s, spec.limits, spec.drive)
+    try:
+        sweep = endurance.sweep(design)
+        chains = [p.chain for p in sweep.points if p.chain is not None]
+        if not chains:
+            return grid.Design(values, design, None, None, endurance.no_flight_reason(sweep))
+    except ValueError as exc:
+        return grid.Design(values, design, None, None, str(exc))
+    flights = []
+    for chain in chains:
+        check = drive_limits.evaluate(design, chain, spec.drive)
+        violations = (
+            spec.limits.violations(design.wing.mass_kg, chain, check.controller_a * design.motors)
+            + check.violations
+        )
+        flights.append(
+            grid.Design(
+                values, design, chain.speed_m_s, chain, drive_check=check, violations=violations
+            )
+        )
+    feasible = [f for f in flights if f.feasible]
+    if feasible:
+        return grid._winner(feasible, policy)
+    # For diagnosis and ranking, find the least normalized excess across speeds.
+    return min(flights, key=lambda f: (_excess(f, spec), -_objective(f, spec.objective)))
+
+
+def evaluate(case, spec, values):
+    design, mass = grid.design_case(
+        case,
+        dict(zip((a.name for a in spec.axes), values)),
+        spec.cell_mass_kg,
+        spec.wing_mass_kg_per_m2,
+    )
+    if not grid._mass_allowed(mass):
+        return Evidence(tuple(values), "refused", 0, 0, (), "Mass outside the chain's range.", None)
+    point = _flight(design, spec, tuple(values))
+    if not point.chain:
+        return Evidence(tuple(values), "refused", 0, 0, (), point.refusal, None)
+    excess = _excess(point, spec)
+    return Evidence(
+        tuple(values),
+        "infeasible" if point.violations else "feasible",
+        _objective(point, spec.objective),
+        excess,
+        point.violations,
+        "",
+        point.airspeed_m_s,
+    )
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    tried: int
+    best: Evidence | None
+    closest: Evidence | None
+    counts: dict
+    failures: dict
+    refusals: dict
+    blockers: tuple
+    edges: tuple
+    witnesses: tuple
+    exhaustive: bool
+    version: int = SEARCH_VERSION
+
+    def to_dict(self):
+        return asdict(self)
+
+
+def _summary(spec, seen, exhaustive):
+    import re
+
+    rows = list(seen.values())
+    feasible = [r for r in rows if r.status == "feasible"]
+    best = max(feasible, key=lambda r: r.rank, default=None)
+    closest = max((r for r in rows if r.status == "infeasible"), key=lambda r: r.rank, default=None)
+    failures = Counter(
+        v.split(" is ")[0] if " is " in v else re.sub(r"[-+]?\d+(?:\.\d+)?", "#", v).split(" #")[0]
+        for r in rows
+        for v in r.violations
+    )
+    refusals = {}
+    for r in rows:
+        if r.refusal:
+            key = re.sub(r"[-+]?\d+(?:\.\d+)?", "#", r.refusal)
+            count, example = refusals.get(key, (0, r))
+            refusals[key] = (count + 1, example)
+    blockers = {}
+    if best:
+        for r in rows:
+            if r.status == "infeasible" and r.score > best.score and len(r.violations) == 1:
+                key = (
+                    r.violations[0].split(" is ")[0]
+                    if " is " in r.violations[0]
+                    else re.sub(r"[-+]?\d+(?:\.\d+)?", "#", r.violations[0]).split(" #")[0]
+                )
+                blockers.setdefault(key, r)
+    edges = tuple(
+        a.name
+        for i, a in enumerate(spec.axes)
+        if best and a.size > 1 and best.values[i] in (a.value(0), a.value(a.size - 1))
+    )
+    witnesses = []
+    for r in [best, closest, *blockers.values(), *(v[1] for v in refusals.values())]:
+        if r and r not in witnesses:
+            witnesses.append(r)
+    return SearchResult(
+        len(rows),
+        best,
+        closest,
+        dict(Counter(r.status for r in rows)),
+        dict(failures),
+        {k: v[0] for k, v in refusals.items()},
+        tuple(blockers),
+        edges,
+        tuple(witnesses),
+        exhaustive,
+    )
+
+
+def run_search(case, spec, progress=None, cancelled=None):
+    """Search at most the budget of distinct designs. Cancellation returns None."""
+    check_case(case, spec)
+    sizes = [a.size for a in spec.axes]
+    budget = min(spec.designs, prod(sizes))
+    seen = {}
+    rng = random.Random(spec.seed)
+
+    class Stop(Exception):
+        pass
+
+    def visit(pos):
+        pos = tuple(pos)
+        if cancelled and cancelled():
+            raise Stop
+        if pos not in seen:
+            if len(seen) >= budget:
+                raise Stop
+            vals = tuple(a.value(i) for a, i in zip(spec.axes, pos))
+            seen[pos] = evaluate(case, spec, vals)
+            if progress:
+                progress(len(seen), budget)
+        return seen[pos].rank
+
+    def position(xs):
+        return tuple(min(n - 1, max(0, floor(x * n))) for x, n in zip(xs, sizes))
+
+    try:
+        if prod(sizes) <= spec.designs:
+            for pos in product(*(range(n) for n in sizes)):
+                visit(pos)
+        else:
+            dim = len(sizes)
+            count = min(max(8, 8 * dim), budget)
+            columns = []
+            for _ in sizes:
+                col = [(i + rng.random()) / count for i in range(count)]
+                rng.shuffle(col)
+                columns.append(col)
+            pop = []
+            for xs in zip(*columns):
+                pop.append((visit(position(xs)), list(xs)))
+            target = max(len(seen), budget // 2)
+            quiet = 0
+            while len(seen) < target and quiet < 12:
+                before = len(seen)
+                for i in range(count):
+                    if len(seen) >= target:
+                        break
+                    b, c = rng.sample([j for j in range(count) if j != i], 2)
+                    goal = pop[
+                        rng.choice(
+                            sorted(range(count), key=lambda j: pop[j][0], reverse=True)[
+                                : max(2, count // 6)
+                            ]
+                        )
+                    ][1]
+                    f = 0.4 + 0.5 * rng.random()
+                    xs = list(pop[i][1])
+                    forced = rng.randrange(dim)
+                    for j in range(dim):
+                        if j == forced or rng.random() < 0.9:
+                            xs[j] = min(
+                                1 - 1e-12,
+                                max(
+                                    0.0,
+                                    xs[j]
+                                    + f * (goal[j] - xs[j])
+                                    + f * (pop[b][1][j] - pop[c][1][j]),
+                                ),
+                            )
+                    rank = visit(position(xs))
+                    if rank >= pop[i][0]:
+                        pop[i] = rank, xs
+                quiet = quiet + 1 if len(seen) == before else 0
+            # Pattern search, including paired moves to follow constrained edges.
+            from itertools import combinations
+
+            moves = [
+                tuple(s if j == i else 0 for j in range(dim)) for i in range(dim) for s in (1, -1)
+            ]
+            for i, j in combinations(range(dim), 2):
+                moves.extend(
+                    tuple(a if k == i else b if k == j else 0 for k in range(dim))
+                    for a, b in product((1, -1), repeat=2)
+                )
+            while len(seen) < budget:
+                at = max(seen, key=lambda p: seen[p].rank)
+                steps = [max(1, n // 8) for n in sizes]
+                while True:
+                    improved = False
+                    for move in moves:
+                        pos = tuple(
+                            min(n - 1, max(0, x + m * s))
+                            for x, m, s, n in zip(at, move, steps, sizes)
+                        )
+                        if visit(pos) > seen[at].rank:
+                            at, improved = pos, True
+                            break
+                    if improved:
+                        continue
+                    if all(s == 1 for s in steps):
+                        break
+                    steps = [max(1, s // 2) for s in steps]
+                # Restart at a new point if the local search cannot spend the budget.
+                before = len(seen)
+                for _ in range(100):
+                    visit(tuple(rng.randrange(n) for n in sizes))
+                    if len(seen) > before:
+                        break
+                if len(seen) == before:
+                    break
+    except Stop:
+        if cancelled and cancelled():
+            return None
+    return _summary(spec, seen, prod(sizes) == len(seen))
+
+
+def verify_result(case, spec, record):
+    """Check saved witnesses against the model without repeating the search."""
+    from math import isclose
+    import re
+
+    check_case(case, spec)
+    keys = set(SearchResult.__dataclass_fields__)
+    if (
+        not isinstance(record, dict)
+        or set(record) != keys
+        or type(record["version"]) is not int
+        or record["version"] != SEARCH_VERSION
+    ):
+        raise ValueError("Unsupported or incomplete design search result.")
+
+    def matches(a, b):
+        if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+            return len(a) == len(b) and all(matches(x, y) for x, y in zip(a, b))
+        if isinstance(a, dict) and isinstance(b, dict):
+            return a.keys() == b.keys() and all(matches(a[k], b[k]) for k in a)
+        if type(a) in (float, int) and type(b) in (float, int):
+            return _finite(a) and _finite(b) and isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
+        return type(a) is type(b) and a == b
+
+    def read_row(data):
+        if data is None:
+            return None
+        if not isinstance(data, dict) or set(data) != set(Evidence.__dataclass_fields__):
+            raise ValueError("Invalid search evidence.")
+        values = data["values"]
+        if not isinstance(values, (tuple, list)) or len(values) != len(spec.axes):
+            raise ValueError("Invalid search evidence dimensions.")
+        for a, v in zip(spec.axes, values):
+            if not _finite(v) or not a.low <= v <= a.high:
+                raise ValueError("Search evidence lies outside the input range.")
+            if (
+                a.values
+                and v not in a.values
+                or not a.values
+                and abs(v * a.scale - round(v * a.scale)) > 1e-7
+            ):
+                raise ValueError("Search evidence is not on the input lattice.")
+        row = evaluate(case, spec, tuple(values))
+        if not matches(data, asdict(row)):
+            raise ValueError("Design search evidence differs from the current model.")
+        return row
+
+    tried = record["tried"]
+    total = prod(a.size for a in spec.axes)
+    if type(tried) is not int or not 1 <= tried <= min(spec.designs, total):
+        raise ValueError("Invalid design count.")
+    if type(record["exhaustive"]) is not bool or record["exhaustive"] != (tried == total):
+        raise ValueError("Invalid exhaustive search flag.")
+    raw = record["witnesses"]
+    if not isinstance(raw, (tuple, list)) or not 1 <= len(raw) <= tried:
+        raise ValueError("Invalid search witnesses.")
+    witnesses = tuple(read_row(r) for r in raw)
+    if any(r is None for r in witnesses) or len({r.values for r in witnesses}) != len(witnesses):
+        raise ValueError("Duplicate or empty search witnesses.")
+    best, closest = read_row(record["best"]), read_row(record["closest"])
+    if best and (best.status != "feasible" or best not in witnesses):
+        raise ValueError("Invalid best search evidence.")
+    if closest and (closest.status != "infeasible" or closest not in witnesses):
+        raise ValueError("Invalid closest search evidence.")
+    if any(r.status == "feasible" and (not best or r.rank > best.rank) for r in witnesses):
+        raise ValueError("Inconsistent best search evidence.")
+    counts, failures, refusals = (record[k] for k in ("counts", "failures", "refusals"))
+    for mapping in (counts, failures, refusals):
+        if not isinstance(mapping, dict) or any(
+            type(k) is not str or type(v) is not int or not 1 <= v <= tried
+            for k, v in mapping.items()
+        ):
+            raise ValueError("Invalid search counts.")
+    if set(counts) - {"feasible", "infeasible", "refused"} or sum(counts.values()) != tried:
+        raise ValueError("Invalid search outcome counts.")
+    if (
+        bool(best) != bool(counts.get("feasible"))
+        or bool(closest) != bool(counts.get("infeasible"))
+        or sum(refusals.values()) != counts.get("refused", 0)
+    ):
+        raise ValueError("Inconsistent search counts.")
+
+    def key(v):
+        return (
+            v.split(" is ")[0]
+            if " is " in v
+            else re.sub(r"[-+]?\d+(?:\.\d+)?", "#", v).split(" #")[0]
+        )
+
+    refusal_keys = {re.sub(r"[-+]?\d+(?:\.\d+)?", "#", r.refusal) for r in witnesses if r.refusal}
+    if set(refusals) != refusal_keys:
+        raise ValueError("Inconsistent refusal evidence.")
+    for name in ("edges", "blockers"):
+        if not isinstance(record[name], (tuple, list)) or any(
+            type(x) is not str for x in record[name]
+        ):
+            raise ValueError("Invalid search boundary evidence.")
+    edges = tuple(
+        a.name
+        for i, a in enumerate(spec.axes)
+        if best and a.size > 1 and best.values[i] in (a.value(0), a.value(a.size - 1))
+    )
+    blockers = tuple(
+        dict.fromkeys(
+            key(r.violations[0])
+            for r in witnesses
+            if best and r.status == "infeasible" and r.score > best.score and len(r.violations) == 1
+        )
+    )
+    if tuple(record["edges"]) != edges or set(record["blockers"]) != set(blockers):
+        raise ValueError("Inconsistent search boundary evidence.")
+    if any(key(v) not in failures for r in witnesses for v in r.violations):
+        raise ValueError("Inconsistent limit evidence.")
+    return SearchResult(
+        tried,
+        best,
+        closest,
+        dict(counts),
+        dict(failures),
+        dict(refusals),
+        tuple(record["blockers"]),
+        edges,
+        witnesses,
+        record["exhaustive"],
+    )
+
+
+def replay_search(case, spec):
+    """Repeat the complete seeded search."""
+    return run_search(case, spec)

@@ -25,7 +25,7 @@ UNITS = {
     "km": "range_km min_range_km",
     "kg": "mass_kg max_mass_kg cell_mass_kg",
     "kg/m²": "wing_mass_kg_per_m2",
-    "°C": "peak_bay_temperature_c max_bay_c motor_c controller_c max_motor_c max_controller_c",
+    "°C": "peak_bay_temperature_c max_bay_c motor_c motor_temperature_c controller_c max_motor_c max_controller_c",
     "K/W": "motor_k_per_w controller_k_per_w",
     "A": "peak_pack_current_a max_pack_a motor_a controller_a max_motor_a max_controller_a",
     "V": "voltage_v",
@@ -217,7 +217,7 @@ def _comparison(case, data, saved):
     }
 
 
-def _sweep(case, speed, drive, options, saved):
+def _sweep_inputs(options):
     ex.fields(
         options,
         "inputs values airspeed cell_mass_kg wing_mass_kg_per_m2 view recalculate objective limits",
@@ -253,6 +253,11 @@ def _sweep(case, speed, drive, options, saved):
             "max_pack_a": (0, 10000),
         },
     )
+    return names, values, objective, airspeed, limits
+
+
+def _sweep(case, speed, drive, options, saved):
+    names, values, objective, airspeed, limits = _sweep_inputs(options)
     draft = not options["recalculate"]
     if draft:
         _verify(
@@ -344,15 +349,48 @@ def invoke(operation, envelope):
         data, version = ex.check_envelope(envelope)
         legacy = version == ex.V1
         controls = ex.upgrade_controls(data["controls"]) if legacy else data["controls"]
-        case, speed, drive = _inputs(controls)
+        case, speed, drive = _inputs(ex.core_fields(controls))
         saved = ex.fields(
-            data["results"],
+            data["results"] if legacy else ex.core_fields(data["results"]),
             "wing chain sweep designs comparison" + ("" if legacy else " optimisation"),
         )
         if not legacy:
             ex.fields(saved["optimisation"], "operating_point airspeeds best_values designs")
         if operation == "endurance":
             result = _endurance(case, speed, drive, saved)
+            if "endurance_band" in controls:
+                band = ex.replay_band(
+                    case,
+                    speed,
+                    drive,
+                    controls["endurance_band"],
+                    data["results"]["endurance_band"],
+                )
+                result["endurance_band"] = band.to_dict()
+                result["verified"].append("endurance_band")
+        elif operation == "design_search":
+            from . import design_search
+
+            if "design_search" not in controls:
+                raise ValueError("This experiment has no saved design search.")
+            _sweep_inputs(controls["design_sweep"])
+            spec = ex.search_spec(controls)
+            fresh = design_search.replay_search(case, spec)
+            ex.verify(data["results"]["design_search"], fresh.to_dict())
+            result = {
+                "status": "evaluated" if fresh.best else "no_feasible_design",
+                "verified": ["design_search"],
+                "settings": spec.to_dict(),
+                "objective_unit": {"endurance": "min", "range": "km", "mass": "kg", "power": "W"}[
+                    spec.objective
+                ],
+                "best_value": abs(fresh.best.score) if fresh.best else None,
+                "design_search": fresh.to_dict(),
+                "inputs": [
+                    {"name": axis.name, "unit": design_sweep.INPUTS[axis.name].unit}
+                    for axis in spec.axes
+                ],
+            }
         elif operation == "flight_power":
             result = _comparison(case, data, saved)
         elif operation == "design_sweep":

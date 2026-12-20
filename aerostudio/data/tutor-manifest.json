@@ -48,6 +48,7 @@
 {"id": "uncertainty#where-the-input-ranges-come-from", "path": "docs/uncertainty.md", "heading": "Where the input ranges come from", "sha256": "d150e1c44052b0bf0a6490360469f9e21adfc331eb05dc8f6039f46de50b7534"},
 {"id": "uncertainty#read-the-results", "path": "docs/uncertainty.md", "heading": "Read the results", "sha256": "bb8c16ab80ec3f54a4c9119fa5f58c1167bbdf4952ed9651bd079b15c42080d6"},
 {"id": "uncertainty#what-to-measure-next", "path": "docs/uncertainty.md", "heading": "What to measure next", "sha256": "17a96f4fb81b7fc4ca5f461ee01cf4822d57052a8f6aa94541db73a7114027a8"},
+{"id": "uncertainty#electric-endurance-bands", "path": "docs/uncertainty.md", "heading": "Electric endurance bands", "sha256": "bf2fcdb7e1624468f3ab997db1345cbbd79c23c93b732faf07fc9484798f12c0"},
 {"id": "prediction-records#prediction-records", "path": "docs/prediction-records.md", "heading": "Prediction records", "sha256": "87229883dc23aaedbd238fb63563c66897dc39c791869ae648066a7a97d8a2a3"},
 {"id": "prediction-records#record-the-outage-example", "path": "docs/prediction-records.md", "heading": "Record the outage example", "sha256": "78524c323530f3ce31dbca22555fc9ca7590754b8e62772c619327e684bfe5b0"},
 {"id": "prediction-records#attach-a-measurement", "path": "docs/prediction-records.md", "heading": "Attach a measurement", "sha256": "d0cfbe7fda53420ccb4226fd3616ed6e3ebd130bd813b12e78833c455fb99e20"},
@@ -118,6 +119,7 @@
 {"id": "endurance#why-the-best-endurance-speed-can-differ-from-the-minimum-power-speed", "path": "docs/endurance.md", "heading": "Why the best-endurance speed can differ from the minimum-power speed", "sha256": "f053b39d53b41b2cf49c166943b4daf9377ad5bfdba0101fe7cbb2e6d8627c90"},
 {"id": "endurance#export", "path": "docs/endurance.md", "heading": "Export", "sha256": "1915d3988805f5988705e94bf33206b1189cb59db2d9a931bff6b2b9a371c311"},
 {"id": "endurance#validity-limits", "path": "docs/endurance.md", "heading": "Validity limits", "sha256": "5eae6b977b3703081a5d729cf2fc8440705a94dcc3787f4777464ec9a093348a"},
+{"id": "endurance#uncertainty-bands", "path": "docs/endurance.md", "heading": "Uncertainty bands", "sha256": "358dc20ee0f4784c2929046e684141af795a3fe42d82f44bd1aced05d4703251"},
 {"id": "flight-power#flight-power-check", "path": "docs/flight-power.md", "heading": "Flight power check", "sha256": "228168656169a8b1bbd8ad6c23af61343f1b27ba84912dbf1dd5c294e39f350d"},
 {"id": "flight-power#save-and-reopen-an-experiment", "path": "docs/flight-power.md", "heading": "Save and reopen an experiment", "sha256": "e865566a17e225e2c5813fcff1c99b2631f0031328334fce0ec41a819099cbf7"},
 {"id": "flight-power#test-a-prediction-on-a-second-flight", "path": "docs/flight-power.md", "heading": "Test a prediction on a second flight", "sha256": "0ab0442c7c47bd2ea268c819da023c0aec4900c17f79267ac367708dade1f5ce"},
@@ -147,6 +149,8 @@
 {"id": "design-sweeps#what-refuses-a-design", "path": "docs/design-sweeps.md", "heading": "What refuses a design", "sha256": "c456725a1fb9786f29384f8cfe5645bc4544cd48178e7a706d98495fe934c6b4"},
 {"id": "design-sweeps#export", "path": "docs/design-sweeps.md", "heading": "Export", "sha256": "6d7edc63b9622f8210fb269a2248449121c6192b6c974423526b43053373bc9d"},
 {"id": "design-sweeps#limits-of-the-search", "path": "docs/design-sweeps.md", "heading": "Limits of the search", "sha256": "c432ebab9cbbea1dc01b985c7a8b25eb03ed5a7f566a1b1721f39d1311fb649a"},
+{"id": "design-sweeps#search-between-the-entered-bounds", "path": "docs/design-sweeps.md", "heading": "Search between the entered bounds", "sha256": "e243b31bc4f2066b7503293fc6b40309a4c8d41a61d8390ffe0247e071aa0d0b"},
+{"id": "design-sweeps#four-input-check", "path": "docs/design-sweeps.md", "heading": "Four-input check", "sha256": "72a39e80af92f292f6c2c39597df784948e5b63b136acabb02c49ece9d62d5b7"},
 {"id": "aerodynamics-data#e387-wing-study", "path": "docs/aerodynamics-data.md", "heading": "E387 wing study", "sha256": "85637585657264ce128e7a97c74a14796245c74908235b8650f6844dbda63c49"},
 {"id": "aerodynamics-data#import-a-wing-from-openvsp", "path": "docs/aerodynamics-data.md", "heading": "Import a wing from OpenVSP", "sha256": "27d5735ac4453b1804b6d8937c292dbe7d9d8c6ff18e802a66be2eb8e14e1d21"},
 {"id": "aerodynamics-data#aerodynamics-experiments", "path": "docs/aerodynamics-data.md", "heading": "Aerodynamics experiments", "sha256": "05bc77695095853394f1feca42595d151d8127ef1691c6cc6447e802f6fcac67"},
@@ -221,5 +225,6 @@
 {"id": "survey-missions#fly-the-plan-with-qgroundcontrol-and-sitl", "path": "docs/survey-missions.md", "heading": "Fly the plan with QGroundControl and SITL", "sha256": "c9743c8d499091884a605a36ffc6985c8d2a55ededaac256d1592f62bc8bed6a"},
 {"id": "survey-missions#what-the-simulator-showed", "path": "docs/survey-missions.md", "heading": "What the simulator showed", "sha256": "44e020b9621e9b841944bacb068bef289f892d9ea2ff869efcf4be6b9a1145e6"},
 {"id": "survey-missions#assumptions-and-limits", "path": "docs/survey-missions.md", "heading": "Assumptions and limits", "sha256": "cf15f3df7c0bf67fcb50b0d18f521ab4b3b81233dcc034b397ea62be0eb39a1e"},
+{"id": "survey-missions#energy-over-the-whole-flight", "path": "docs/survey-missions.md", "heading": "Energy over the whole flight", "sha256": "bec745389205697cc1c3f15c8e03bba688c332ba170b4b05061ea6addc40ffd0"},
 {"id": "survey-missions#what-the-tests-check", "path": "docs/survey-missions.md", "heading": "What the tests check", "sha256": "7dda6104fe445443ad8ea77fddc2574e5cb89e90b1e6e18dab5bcdfd0515c7cc"}
 ]}

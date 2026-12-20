@@ -2,12 +2,13 @@
 
 A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, reconcile a battery prediction with measured data, compare trainer cruise responses, or study survey aircraft flying in wind.
 
-**Windows x64:** download the ZIP from a successful build, extract it, and open **AeroSystems Studio.exe**. [Windows builds on `main`](https://github.com/essa0044/AeroSystems-Studio/actions/workflows/windows-package.yml?query=branch%3Amain) · [Download instructions](docs/windows-download.md)
+**Windows x64** · Get the portable ZIP from [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases). Extract it and open **AeroSystems Studio.exe**. [Download instructions](docs/windows-download.md)
 
 ## Start an experiment
 
 In **Experiments**, choose **Start two-flight test** to check a power prediction against two recorded AtlantikSolar flights. Freeze the prediction, fit it on the speed sweep and test it on the dawn flight. The [five offline labs](docs/university-labs.md) include [worked answers for instructors](docs/teaching-notes.md). The [first experiments](docs/first-experiments.md) also cover trainer flight, crosswind and battery temperature.
 
+- **Electric aircraft design** lets you [search up to four input ranges](docs/design-sweeps.md#search-between-the-entered-bounds), inspect [uncertainty in your endurance estimate](docs/uncertainty.md#electric-endurance-bands) and [budget energy for the journey to and from a survey](docs/survey-missions.md#energy-over-the-whole-flight).
 - **Measured Battery Lab** compares a prediction made from one NASA RW3 discharge with a separate measured discharge. In the post-cycling case it overpredicts time to the 3.20 V cutoff by 236 s and gives a 31.8 mV voltage RMSE. Export the recorded inputs and results as JSON and a one-page PDF. [Lab exercise and measurement provenance](docs/measured-battery-lab.md)
 - **Trainer flight** runs the Cessna 172P and Piper J-3 Cub. Compare their response to the same throttle step at each aircraft's trimmed cruise speed, inspect the chart and switch replay aircraft. [Cruise assumptions and worked comparison](docs/trainer-flight.md)
 - **DC feeder** calculates voltage, current and losses for a selected regulated branch. In the worked example a 12 V source supplies 1.00 A, while the 5 V instrument draws 1.904 A and the converter input sees 11.90 V. [Worked feeder balance and equations](docs/dc-feeder.md)
@@ -39,9 +40,11 @@ Press **F1** for the current workspace’s guide. **Help → Ask the guides…**
 
 ## Download or run from source
 
-On **Windows x64**, use the portable build from the public repository’s GitHub Actions workflow. Sign in to GitHub to download the ZIP, then extract it and open **AeroSystems Studio.exe**. [Download and installation guide](docs/windows-download.md)
+For Windows x64, choose the ZIP and its SHA-256 list from the same version on [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases). Verify the checksum before extracting the files. The Windows builds are unsigned. [Download and installation guide](docs/windows-download.md)
 
-For managed computers, the same run has an installer that puts Studio in Program Files for every user and installs, upgrades and removes it silently. [Deploy Studio in a managed lab](docs/lab-deployment.md)
+The [licence](LICENSE) permits free evaluation, teaching and learning with the published Windows packages. Commercial work beyond evaluation, redistribution and installation on an institution’s shared or managed computers require a separate written agreement.
+
+For authorised managed installations, the installer deploys Studio to Program Files for all users. [Deploy Studio in a managed lab](docs/lab-deployment.md)
 
 To run from source on **Windows**, install 64-bit Python 3.12 with the Python launcher, then double-click **Launch Studio.cmd** in this folder.
 

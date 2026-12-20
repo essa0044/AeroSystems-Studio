@@ -4,12 +4,12 @@ import csv
 import io
 import unittest
 from dataclasses import replace
-from math import cos, radians
+from math import cos, hypot, radians, sin, sqrt
 from pathlib import Path
 
 import numpy as np
 
-from aerostudio import __version__, cell_profile, endurance, measured_import
+from aerostudio import __version__, cell_profile, endurance, measured_import, survey
 from aerostudio import mission_energy as me
 from aerostudio.survey_mission import (
     LEG_COLUMNS,
@@ -46,6 +46,149 @@ SHORT = MissionCase(
 
 
 class MissionEnergyTests(unittest.TestCase):
+    def test_whole_flight_adds_legs_and_landing_reserve(self):
+        design = desktop_design()
+        result = fly_mission(EXAMPLE)
+        flight = me.WholeFlight()
+        energy = me.mission_energy(result, design, flight=flight)
+        self.assertEqual([leg.kind for leg in energy.legs[:2]], ["Climb", "Way out"])
+        self.assertEqual(
+            [leg.kind for leg in energy.legs[-3:]], ["Way back", "Descent", "Landing reserve"]
+        )
+        self.assertEqual(
+            [leg.leg_number for leg in energy.legs], list(range(1, len(energy.legs) + 1))
+        )
+        self.assertAlmostEqual(energy.total_time_s, sum(leg.time_s for leg in energy.legs))
+        self.assertAlmostEqual(energy.required_energy_wh, sum(leg.energy_wh for leg in energy.legs))
+        self.assertEqual(energy.legs[-1].time_s, 300.0)
+        self.assertAlmostEqual(energy.legs[-1].energy_wh, energy.level_power_w * 300 / 3600)
+
+    def test_whole_flight_climb_work_and_constant_wind_ways(self):
+        design = desktop_design()
+        for wind in ("Calm", "Steady crosswind"):
+            result = fly_mission(replace(EXAMPLE, wind=wind))
+            flight = me.WholeFlight(home_east_m=-4000, home_north_m=-1000, climb_mps=1.5)
+            e = me.mission_energy(result, design, 3, flight=flight)
+            climb, out = e.legs[:2]
+            back, descent, reserve = e.legs[-3:]
+            drag = endurance.drag(
+                design.wing,
+                15,
+                design.parasite_drag_area_m2,
+                design.section_polar,
+                design.aircraft_polar,
+            ).total_drag_n
+            climb_s = EXAMPLE.height_above_ground_m / 1.5
+            self.assertAlmostEqual(climb.time_s, climb_s)
+            # The mechanical work divided by pack-to-propulsive efficiency equals battery work.
+            propulsive = drag * 15 + design.wing.mass_kg * 9.80665 * 1.5
+            power = me._flight_power(design, 15, 1.5, 0)[0]
+            efficiency = propulsive / power
+            expected = (
+                design.wing.mass_kg * 9.80665 * EXAMPLE.height_above_ground_m + drag * 15 * climb_s
+            ) / efficiency / 3600 + 3 * climb_s / 3600
+            self.assertAlmostEqual(climb.energy_wh, expected, places=10)
+            for leg in (out, back):
+                if leg.time_s:
+                    self.assertGreater(leg.ground_distance_m, 0)
+                    self.assertAlmostEqual(leg.energy_wh, e.level_power_w * leg.time_s / 3600)
+            if wind == "Calm":
+                home = (flight.home_east_m, flight.home_north_m)
+                distance = hypot(
+                    home[0] - result.paths[0].points[0][0], home[1] - result.paths[0].points[0][1]
+                )
+                self.assertAlmostEqual(climb.ground_distance_m, sqrt(15**2 - 1.5**2) * climb_s)
+                self.assertAlmostEqual(out.time_s, (distance - climb.ground_distance_m) / 15)
+            self.assertAlmostEqual(reserve.energy_wh, e.level_power_w * 5 / 60)
+            self.assertAlmostEqual(e.mean_power_w, e.required_energy_wh * 3600 / e.total_time_s)
+            self.assertAlmostEqual(e.reserve_wh, e.usable_energy_wh - e.required_energy_wh)
+            self.assertEqual(descent.kind, "Descent")
+
+    def test_whole_flight_variable_wind_matches_fine_integration(self):
+        for wind in ("Variable wind", "Sheared crosswind"):
+            result = fly_mission(replace(EXAMPLE, wind=wind, line_heading_deg=37))
+            flight = me.WholeFlight(home_east_m=-4000, home_north_m=-1000, climb_mps=1.5)
+            e = me.mission_energy(result, desktop_design(), flight=flight)
+            # Independent 0.02 s integration of the outbound way, from the first line backwards.
+            psi = radians(37)
+            ce, se = cos(psi), sin(psi)
+            point = result.paths[0].points[0]
+            home = (
+                flight.home_east_m * ce - flight.home_north_m * se,
+                flight.home_east_m * se + flight.home_north_m * ce,
+            )
+            distance = hypot(home[0] - point[0], home[1] - point[1])
+            ue = ((home[0] - point[0]) * ce + (home[1] - point[1]) * se) / distance
+            un = (-(home[0] - point[0]) * se + (home[1] - point[1]) * ce) / distance
+            east0 = (point[0] - EXAMPLE.area_width_m / 2) * ce + (
+                point[1] - EXAMPLE.area_length_m / 2
+            ) * se
+            t = d = 0.0
+            for duration, horizontal in (
+                (e.legs[1].time_s, 15),
+                (e.legs[0].time_s, sqrt(15**2 - 1.5**2)),
+            ):
+                left = duration
+                while left > 1e-8:
+                    dt = min(0.02, left)
+                    east, north = survey.wind_mps(wind, -t, east0 + d * ue)
+                    cross, along = east * un - north * ue, -east * ue - north * un
+                    d += (sqrt(horizontal**2 - cross**2) + along) * dt
+                    t += dt
+                    left -= dt
+            self.assertAlmostEqual(d, distance, delta=0.15)
+
+    def test_short_way_climbs_in_circles_and_reserve_can_run_out(self):
+        result = fly_mission(EXAMPLE)
+        p = result.paths[0].points[0]
+        flight = me.WholeFlight(home_east_m=p[0], home_north_m=p[1], landing_reserve_min=0)
+        e = me.mission_energy(result, desktop_design(), flight=flight)
+        self.assertEqual(e.legs[1].time_s, 0)
+        self.assertAlmostEqual(e.legs[0].ground_distance_m, sqrt(15**2 - 1) * 200)
+        flight = replace(flight, landing_reserve_min=e.reserve_min + 2)
+        e = me.mission_energy(result, desktop_design(), flight=flight)
+        self.assertTrue(e.insufficient)
+        self.assertIn("gets home", e.shortfall)
+        self.assertIn("landing reserve", e.shortfall)
+
+    def test_climb_limits_and_descent_power(self):
+        design = desktop_design()
+        for d, speed, rate, limit, allowed in (
+            (design, 15, 1.7, "cells", 1.6),
+            (design, 18, 1.4, "propeller data", 1.3),
+            (replace(design, series_cells=3, parallel_cells=8), 15, 1.7, "motor voltage", 1.6),
+        ):
+            with self.subTest(limit=limit):
+                with self.assertRaises(me.EnergyRefused) as caught:
+                    me._whole_powers(d, speed, me.WholeFlight(climb_mps=rate), 0)
+                self.assertIn(limit, str(caught.exception))
+                self.assertIn(f"{allowed:.1f} m/s", str(caught.exception))
+                me._whole_powers(d, speed, me.WholeFlight(climb_mps=allowed), 0)
+        with self.assertRaisesRegex(me.EnergyRefused, "No climb rate"):
+            me._whole_powers(design, 20.4, me.WholeFlight(climb_mps=0.1), 0)
+        powered, glide = me._flight_power(design, 15, -0.5, 2)
+        self.assertGreater(powered, 2)
+        self.assertEqual(me._flight_power(design, 15, -1.1, 2)[0], 2)
+        self.assertEqual(me._flight_power(design, 15, -1.1, 0)[0], 0)
+        with self.assertRaisesRegex(me.EnergyRefused, "Glide at 1.1 m/s"):
+            me._whole_powers(
+                endurance.EnduranceCase(parallel_cells=6), 15, me.WholeFlight(descent_mps=0.9), 0
+            )
+
+    def test_whole_flight_off_has_identical_csv(self):
+        result = fly_mission(EXAMPLE)
+        design = desktop_design()
+        self.assertEqual(
+            me.energy_csv(me.mission_energy(result, design)),
+            me.energy_csv(me.mission_energy(result, design, flight=None)),
+        )
+        e = me.mission_energy(result, design, flight=me.WholeFlight())
+        rows = list(csv.DictReader(io.StringIO(me.energy_csv(e))))
+        self.assertEqual(rows[0]["line_number"], "")
+        self.assertEqual(rows[0]["vertical_rate_mps"], "1.0")
+        self.assertEqual(rows[-2]["vertical_rate_mps"], "-1.0")
+        self.assertEqual(rows[0]["flight_home_east_m"], "-5000.0")
+
     @classmethod
     def setUpClass(cls):
         cls.design = desktop_design()

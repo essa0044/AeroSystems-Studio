@@ -42,6 +42,7 @@ from . import (
 from .atomic_file import atomic_write
 from .drag_coefficients import MAX_REFERENCE, ORIGINS, DragCoefficients
 from .flight_battery import FlightBattery
+from .endurance_band_panel import EnduranceBandCard
 from .number_box import NumberBox, NumberDialog, ask_number
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
@@ -856,6 +857,8 @@ class EnduranceCard(QWidget):
             + 2
         )
         layout.addWidget(self.table)
+        self.band_card = EnduranceBandCard(self)
+        layout.addWidget(self.band_card)
         for spin in self.inputs.values():
             spin.valueChanged.connect(self.update_sweep)
         self.propeller_choice.currentIndexChanged.connect(self.change_propeller)
@@ -960,6 +963,8 @@ class EnduranceCard(QWidget):
 
     def _drive_changed(self):
         # A limit edit affects the design sweep but leaves the solved power and endurance intact.
+        if hasattr(self, "band_card"):
+            self.band_card.invalidate()
         self._show_drive_check()
         self.changed.emit()
 
@@ -1024,6 +1029,9 @@ class EnduranceCard(QWidget):
             aircraft_polar=self.aircraft_polar,
             **{name: spin.value() for name, spin in self.inputs.items()},
         )
+
+    def speed_m_s(self):
+        return self.chain_speed.value()
 
     def set_wing(self, wing, section_polar=None):
         """Follow the wing study's inputs and section data. Its own airspeed, angle and mode leave the card
@@ -1090,6 +1098,8 @@ class EnduranceCard(QWidget):
         self.changed.emit()
 
     def update_chain(self, *_):
+        if hasattr(self, "band_card"):
+            self.band_card.invalidate()
         speed = self.chain_speed.value()
         self.chain = None
         self.chart.speed_m_s = speed

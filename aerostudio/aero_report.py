@@ -403,6 +403,115 @@ class _Report:
             )
             self.text(card.summary.text())
 
+    def uncertainty_band(self, result):
+        from .endurance_uncertainty import OUTCOMES
+
+        if result is None:
+            return
+        self.text("Endurance uncertainty", "h2")
+        self.text(
+            f"{result.accepted} of {result.draws} draws accepted at {result.speed_m_s:g} m/s · "
+            f"{result.refused} refused · seed {result.seed} · spread {result.spread:g}× · method {result.version}."
+        )
+        self.text(
+            "Percentiles describe accepted draws under the chosen input assumptions. "
+            "The strongest association is the largest absolute Spearman rank correlation."
+        )
+        self.table(
+            ("Quantity", "5th", "Median", "95th", "Strongest association", "Rank correlation"),
+            [
+                (
+                    f"{label} ({unit})",
+                    _n(band.p05),
+                    _n(band.p50),
+                    _n(band.p95),
+                    band.driver or "Unavailable",
+                    _n(band.correlation, 3),
+                )
+                for key, (label, unit) in OUTCOMES.items()
+                for band in [result.bands[key]]
+            ],
+        )
+        self.table(
+            ("Input", "Low", "Nominal", "High", "Basis"),
+            [
+                (
+                    f"{i.label} ({i.unit})" if i.unit else i.label,
+                    f"{i.lower:g}",
+                    f"{i.nominal:g}",
+                    f"{i.upper:g}",
+                    i.basis,
+                )
+                for i in result.inputs
+            ],
+        )
+        if result.refusals:
+            self.table(("Reason for refusal", "Draws"), result.refusals)
+
+    def search(self, card):
+        result = card.result
+        if result is None:
+            return
+        spec = card.spec()
+        self.text("Bounded design search", "h2")
+        self.text(
+            f"{design_sweep.OBJECTIVES[spec.objective]} · {result.tried} designs tried · "
+            f"budget {spec.designs} · seed {spec.seed} · method {spec.version}."
+        )
+        self.text(
+            "All combinations evaluated."
+            if result.exhaustive
+            else "The best design is the best found within this budget. A better design may exist."
+        )
+        if card.restored:
+            self.text(
+                "Reopened experiment. The saved design evidence was checked. The full search was not repeated."
+            )
+        self.text(
+            " · ".join(
+                f"{result.counts.get(key, 0)} {key}"
+                for key in ("feasible", "infeasible", "refused")
+            )
+        )
+        chosen = result.best or result.closest
+        self.table(
+            ("Input", "Lowest", "Highest", "Best feasible" if result.best else "Closest to limits"),
+            [
+                (
+                    f"{field.text} ({field.unit})" if field.unit else field.text,
+                    f"{axis.low:g}",
+                    f"{axis.high:g}",
+                    f"{chosen.values[i]:g}" if chosen else "—",
+                )
+                for i, axis in enumerate(spec.axes)
+                for field in [design_sweep.INPUTS[axis.name]]
+            ],
+        )
+        if result.best:
+            unit = {"endurance": "min", "range": "km", "power": "W", "mass": "kg"}[spec.objective]
+            self.text(
+                f"Best feasible result · {abs(result.best.score):.4g} {unit} at {result.best.speed_m_s:g} m/s."
+            )
+        else:
+            self.text("No feasible design found.")
+            if chosen:
+                for violation in chosen.violations:
+                    self.text(violation)
+        if result.edges:
+            self.text(
+                "At a search boundary · "
+                + ", ".join(design_sweep.INPUTS[k].text for k in result.edges)
+            )
+        if result.blockers:
+            self.text("Limits blocking a better tested design · " + ", ".join(result.blockers))
+        if result.failures:
+            self.table(("Limit exceeded", "Designs"), sorted(result.failures.items()))
+        if result.refusals:
+            self.table(("Refusal group", "Designs"), sorted(result.refusals.items()))
+            for witness in result.witnesses:
+                if witness.refusal:
+                    self.text(witness.refusal)
+
     def sweep(self, card):
         self.text("02   Design sweep", "h2")
         limits, grid = card.limits(), card.result
@@ -767,7 +876,9 @@ def render(panel, *, include_experiment=False) -> str:
     if getattr(panel, "vsp_geometry", None) is not None:
         report.text("OpenVSP reference at import", "h3")
         report.text(panel.vsp_geometry.summary())
+    report.uncertainty_band(panel.endurance.band_card.band_result())
     report.sweep(panel.design_sweep)
+    report.search(panel.design_search)
     report.text("Reading the flight evidence", "h3")
     report.text(
         "Power error is predicted minus recorded battery power. Bias is the mean error, also given in "

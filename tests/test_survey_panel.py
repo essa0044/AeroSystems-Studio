@@ -191,13 +191,13 @@ class SurveyPanelTests(unittest.TestCase):
         bool_duration = json.loads(json.dumps(good))
         bool_duration["case"]["duration_s"] = True
         for name, content, message in (
-            ("schema version 5", {**good, "schema_version": 5}, "version 1, 2, 3 or 4"),
-            ("boolean schema version", {**good, "schema_version": True}, "version 1, 2, 3 or 4"),
+            ("schema version 6", {**good, "schema_version": 6}, "version 1, 2, 3, 4 or 5"),
+            ("boolean schema version", {**good, "schema_version": True}, "version 1, 2, 3, 4 or 5"),
             ("more than 64 KiB", oversize, "64 KiB"),
             ("NaN airspeed", nan_airspeed, "Could not open"),
             ("boolean duration", bool_duration, "Could not open"),
             ("not JSON", b"{", "Could not open"),
-            ("not an object", "[1]", "version 1, 2, 3 or 4"),
+            ("not an object", "[1]", "version 1, 2, 3, 4 or 5"),
         ):
             with self.subTest(name):
                 text = self._open(content)
@@ -909,7 +909,8 @@ class MissionPanelTests(unittest.TestCase):
             path = Path(folder) / "log.csv"
             with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
                 m.export_log_button.click()
-            rows = list(csv.reader(path.open(encoding="utf-8", newline="")))
+            with path.open(encoding="utf-8", newline="") as stream:
+                rows = list(csv.reader(stream))
         self.assertEqual(tuple(rows[0]), LOG_COLUMNS)
         self.assertEqual(len(rows), 7)
         self.assertEqual(
@@ -1198,6 +1199,35 @@ class MissionPanelTests(unittest.TestCase):
 
     def choose_chain(self):
         self.mission.source_choice.setCurrentText(mission_energy.CHAIN_SOURCE)
+
+    def test_whole_flight_controls_table_and_scenario_round_trip(self):
+        m = self.mission
+        self.assertFalse(m.whole_energy.isEnabled())
+        self.panel.set_design_source(desktop_design)
+        self.choose_chain()
+        self.assertTrue(m.whole_energy.isEnabled())
+        self.assertFalse(m.whole_energy.isChecked())
+        self.assertTrue(all(not box.isEnabled() for box in m.flight_inputs.values()))
+        m.whole_energy.setChecked(True)
+        self.assertTrue(all(box.isEnabled() for box in m.flight_inputs.values()))
+        m.flight_inputs["home_east_m"].setValue(-4200)
+        m.inputs["airspeed_mps"].setValue(15)
+        m.fly_button.click()
+        self.assertIsNotNone(m.energy)
+        self.assertIn("landing reserve", m.summary.text())
+        self.assertEqual(m.legs_table.rowCount(), len(m.result.legs) + 6)
+        self.assertEqual(m.legs_table.item(0, 1).text(), "Climb")
+        self.assertEqual(m.legs_table.item(len(m.energy.legs) - 1, 1).text(), "Landing reserve")
+        with TemporaryDirectory() as folder:
+            path, data = self.save(folder)
+            self.assertEqual(data["schema_version"], 5)
+            self.assertEqual(data["mission_flight"]["home_east_m"], -4200)
+            m.whole_energy.setChecked(False)
+            self.open(path)
+        self.assertTrue(m.whole_energy.isChecked())
+        self.assertEqual(m.flight_inputs["home_east_m"].value(), -4200)
+        m.set_inputs(MissionCase())
+        self.assertFalse(m.whole_energy.isChecked())
 
     def test_battery_power_from_starts_with_the_assumed_cruise_power(self):
         m = self.mission

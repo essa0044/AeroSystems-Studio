@@ -1,0 +1,176 @@
+import json
+import unittest
+from dataclasses import replace
+
+from aerostudio import design_search as search, design_sweep as grid, endurance
+
+
+class DesignSearchTests(unittest.TestCase):
+    def setUp(self):
+        self.case = endurance.EnduranceCase()
+
+    def test_guide_matches_grid_and_roundtrip(self):
+        lim = grid.Limits(5, 100, 50, 6)
+        drive = search.drive_limits.DriveLimits(
+            max_motor_c=40, max_motor_a=8, max_controller_c=42, max_controller_a=6
+        )
+        axes = (
+            search.SearchAxis("area_m2", 0.4, 1.2, (0.4, 0.6, 0.8, 1.2)),
+            search.SearchAxis("parallel_cells", 3, 12, (3, 6, 12)),
+        )
+        spec = search.SearchSpec(axes, limits=lim, drive=drive)
+        result = search.run_search(self.case, spec)
+        reference = grid.sweep(
+            self.case,
+            "area_m2",
+            axes[0].values,
+            "parallel_cells",
+            axes[1].values,
+            limits=lim,
+            drive=drive,
+            objective="endurance",
+        )
+        self.assertEqual(result.best.values, reference.best.values)
+        self.assertAlmostEqual(result.best.score, reference.best.chain.endurance_min)
+        self.assertEqual(result.tried, 12)
+        self.assertTrue(result.exhaustive)
+        record = json.loads(json.dumps(result.to_dict()))
+        self.assertEqual(search.verify_result(self.case, spec, record), result)
+        record["best"]["score"] += 1
+        with self.assertRaises(ValueError):
+            search.verify_result(self.case, spec, record)
+        self.assertEqual(search.SearchSpec.from_dict(json.loads(json.dumps(spec.to_dict()))), spec)
+
+    def test_seed_budget_and_cancel(self):
+        spec = search.SearchSpec(
+            (
+                search.SearchAxis("area_m2", 0.4, 0.8),
+                search.SearchAxis("parallel_cells", 3, 8),
+                search.SearchAxis("chord_m", 0.15, 0.25),
+            ),
+            airspeed="chain",
+            speed_m_s=15,
+            designs=24,
+            seed=7,
+        )
+        for seed in (-1, 2147483648, True):
+            with self.assertRaises(ValueError):
+                replace(spec, seed=seed)
+        with self.assertRaises(ValueError):
+            search.SearchSpec.from_dict({"axes": [None]})
+        a = search.run_search(self.case, spec)
+        self.assertEqual(a, search.run_search(self.case, spec))
+        self.assertLessEqual(a.tried, 24)
+        self.assertFalse(a.exhaustive)
+        self.assertEqual(search.verify_result(self.case, spec, a.to_dict()), a)
+        progress = []
+        self.assertIsNone(
+            search.run_search(
+                self.case, spec, lambda n, t: progress.append(n), lambda: len(progress) >= 2
+            )
+        )
+        self.assertEqual(progress, [1, 2])
+        self.assertTrue(all(int(w.values[1]) == w.values[1] for w in a.witnesses))
+
+    def test_limits_and_whole_numbers(self):
+        spec = search.SearchSpec(
+            (search.SearchAxis("parallel_cells", 3, 5),),
+            airspeed="chain",
+            speed_m_s=15,
+            limits=grid.Limits(max_mass_kg=0),
+        )
+        result = search.run_search(self.case, spec)
+        self.assertIsNone(result.best)
+        self.assertIsNotNone(result.closest)
+        self.assertIn("Mass", result.failures)
+        with self.assertRaises(ValueError):
+            search.SearchAxis("parallel_cells", 2.5, 4)
+        with self.assertRaises(ValueError):
+            search.SearchSpec((spec.axes[0], spec.axes[0]))
+
+    def test_four_inputs_against_manual_candidates(self):
+        axes = (
+            search.SearchAxis("area_m2", 0.2, 1.2),
+            search.SearchAxis("chord_m", 0.1, 0.3),
+            search.SearchAxis("parallel_cells", 1, 12),
+            search.SearchAxis("motor_kv_rpm_per_v", 300, 1500),
+        )
+        for goal in ("endurance", "power", "mass"):
+            spec = search.SearchSpec(
+                axes,
+                objective=goal,
+                airspeed="chain",
+                speed_m_s=15,
+                limits=grid.Limits(max_mass_kg=5),
+                seed=5,
+            )
+            result = search.run_search(self.case, spec)
+            from itertools import product
+
+            manual = max(
+                (
+                    search.evaluate(self.case, spec, values)
+                    for values in product(
+                        (0.4, 0.6, 0.8, 1.0),
+                        (0.15, 0.2, 0.25),
+                        (3, 6, 9, 12),
+                        (300, 600, 900, 1200, 1500),
+                    )
+                ),
+                key=lambda r: r.rank,
+            )
+            self.assertEqual(result.tried, 800)
+            self.assertGreaterEqual(result.best.score, manual.score)
+
+    def test_locked_inputs_and_malformed_records(self):
+        spec = search.SearchSpec(
+            (search.SearchAxis("parallel_cells", 3, 4),), airspeed="chain", speed_m_s=15
+        )
+        result = search.run_search(self.case, spec)
+        for key in ("best", "witnesses", "edges", "blockers", "counts"):
+            record = result.to_dict()
+            del record[key]
+            with self.assertRaises(ValueError):
+                search.verify_result(self.case, spec, record)
+        locked = replace(self.case, aircraft_polar=object())
+        search.check_case(locked, spec)
+        with self.assertRaises(ValueError):
+            search.check_case(locked, replace(spec, axes=(search.SearchAxis("area_m2", 0.4, 0.5),)))
+        for bad in (float("nan"), float("inf"), 10**400, True):
+            with self.assertRaises(ValueError):
+                search.SearchAxis("area_m2", bad, 1)
+
+    def test_speed_bounds_and_closest_flight(self):
+        axis = search.SearchAxis("parallel_cells", 4, 4)
+        for speed in (0, 0.99, 60.01, 1e308, float("nan")):
+            with self.assertRaises(ValueError):
+                search.SearchSpec((axis,), airspeed="chain", speed_m_s=speed)
+        spec = search.SearchSpec((axis,), limits=grid.Limits(min_range_km=150, max_bay_c=30))
+        result = search.run_search(self.case, spec)
+        self.assertIsNone(result.best)
+        self.assertIsNotNone(result.closest)
+        design, _ = grid.design_case(self.case, {"parallel_cells": 4})
+        candidates = []
+        for point in endurance.sweep(design).points:
+            if point.chain is not None:
+                chain = point.chain
+                check = search.drive_limits.evaluate(design, chain, spec.drive)
+                flight = grid.Design((4,), design, chain.speed_m_s, chain, drive_check=check)
+                candidates.append(search._excess(flight, spec))
+        self.assertAlmostEqual(result.closest.excess, min(candidates))
+
+    def test_three_input_fine_grid(self):
+        axes = (
+            search.SearchAxis("area_m2", 0.4, 0.8, (0.4, 0.5, 0.6, 0.7, 0.8)),
+            search.SearchAxis("parallel_cells", 3, 6),
+            search.SearchAxis("chord_m", 0.18, 0.22, (0.18, 0.19, 0.2, 0.21, 0.22)),
+        )
+        spec = search.SearchSpec(axes, airspeed="chain", speed_m_s=15, designs=100)
+        exact = search.run_search(self.case, spec)
+        approx = search.run_search(self.case, replace(spec, designs=80))
+        self.assertTrue(exact.exhaustive)
+        self.assertGreaterEqual(approx.best.score, exact.best.score * 0.995)
+
+
+if __name__ == "__main__":
+    unittest.main()

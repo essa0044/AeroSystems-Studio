@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 from . import __version__, aero_lab as aero, charts, polar_import
 from .aero_experiment_panel import ExperimentBar
 from .design_sweep_panel import DesignSweepCard
+from .design_search_panel import DesignSearchCard
 from .endurance_panel import EnduranceCard
 from .flight_power_panel import FlightPowerCard
 from .number_box import NumberBox
@@ -422,6 +423,8 @@ class AeroLabPanel(QWidget):
             self.endurance
         )  # roadmap 6.4; it varies the chain's inputs
         layout.addWidget(self.design_sweep)
+        self.design_search = DesignSearchCard(self.endurance, self.design_sweep)
+        layout.addWidget(self.design_search)
         for spin in self.inputs.values():
             spin.valueChanged.connect(self.update_case)
         self.mode.currentIndexChanged.connect(self.update_case)
@@ -429,6 +432,11 @@ class AeroLabPanel(QWidget):
         self.section.currentIndexChanged.connect(self.update_case)
         self.update_case()
         self.experiment = ExperimentBar(self)
+
+    def stop_work(self):
+        self.endurance.band_card.cancel()
+        if self.design_search.running:
+            self.design_search.cancel()
 
     def reset(self):
         # Leave level-lift mode first and restore every input before solving once; otherwise each

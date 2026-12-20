@@ -45,6 +45,13 @@ def capture(panel):
             "recalculate": sweep.result is not None,
         },
     }
+    band = card.band_card.band_result()
+    if band is not None:
+        data["endurance_band"] = {
+            name: getattr(band, name) for name in ("version", "seed", "draws", "spread")
+        }
+    if panel.design_search.result is not None:
+        data["design_search"] = panel.design_search.spec().to_dict()
     if getattr(panel, "vsp_geometry", None) is not None:
         from . import vsp_geometry
 

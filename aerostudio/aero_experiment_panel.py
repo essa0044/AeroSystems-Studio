@@ -96,7 +96,53 @@ def _results(panel, *, version=ex.FORMAT):
         results["optimisation"] = ex.optimisation(
             card.case(), card.drive_limits(), card.chain, card.result, panel.design_sweep.result
         )
+        band = card.band_card.band_result()
+        if band is not None:
+            results["endurance_band"] = band.to_dict()
+        if panel.design_search.result is not None:
+            results["design_search"] = panel.design_search.result.to_dict()
     return results
+
+
+def _restore_band(panel, controls, saved, parent):
+    """Run the bounded replay away from Qt and install only a verified band."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QProgressDialog
+
+    card = panel.endurance
+    args = (
+        card.case(),
+        card.chain_speed.value(),
+        card.drive_limits(),
+        controls["endurance_band"],
+        saved,
+    )
+    if parent is None:
+        fresh = ex.replay_band(*args)
+    else:
+        stop = Event()
+        progress = QProgressDialog("Checking saved endurance bands…", "Cancel", 0, 0, parent)
+        progress.setWindowTitle("Open experiment")
+        progress.setAutoClose(False)
+        timer = QTimer(progress)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(ex.replay_band, *args, cancelled=stop.is_set)
+            timer.timeout.connect(lambda: progress.accept() if future.done() else None)
+            timer.start(30)
+            try:
+                if not progress.exec():
+                    stop.set()
+                    raise ValueError("Opening was cancelled.")
+                fresh = future.result()
+            finally:
+                timer.stop()
+                progress.deleteLater()
+    card.band_card.restore_band(fresh)
+    if card.band_card.band_result() is None:
+        raise ValueError("The saved band settings cannot be shown in this version.")
 
 
 class ExperimentBar(QWidget):
@@ -471,13 +517,23 @@ class ExperimentBar(QWidget):
         )
         return True
 
-    def restore(self, path):
+    def restore(self, path, *, parent=None):
         data, version = ex.read_for_replay(path)
-        aero_controls.restore(self.panel, data["controls"], legacy=version == ex.V1)
+        controls = data["controls"]
+        legacy = version == ex.V1
+        aero_controls.restore(
+            self.panel, controls if legacy else ex.core_fields(controls), legacy=legacy
+        )
         _restore_flight(self.check, data["flight"])
         record = ex.restore_validation(data["validation"])
         if record and record.aircraft and record.aircraft not in PAIRS:
             raise ValueError("The frozen aircraft has no matching pair of flights.")
+        if "endurance_band" in controls:
+            _restore_band(self.panel, controls, data["results"]["endurance_band"], parent)
+        if "design_search" in controls:
+            self.panel.design_search.restore(
+                ex.search_spec(controls), data["results"]["design_search"]
+            )
         ex.verify(data["results"], _results(self.panel, version=version))
         self._display(record)
         self.path = path
@@ -485,6 +541,11 @@ class ExperimentBar(QWidget):
         self.message.setText(
             _breakable(
                 f"Opened {path.name}. Recomputed results match the saved experiment."
+                + (
+                    " Search evidence checked. The full search was not repeated."
+                    if "design_search" in controls
+                    else ""
+                )
                 + (
                     " This earlier file has all design and drive limits off."
                     if version == ex.V1
@@ -503,7 +564,7 @@ class ExperimentBar(QWidget):
         fresh = type(self.panel)()
         QGuiApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            fresh.experiment.restore(Path(filename))
+            fresh.experiment.restore(Path(filename), parent=self.panel)
         except (
             OSError,
             ValueError,

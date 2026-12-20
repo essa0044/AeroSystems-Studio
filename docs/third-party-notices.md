@@ -2,7 +2,7 @@
 
 ## Studio's own code
 
-AeroSystems Studio's own code, documentation and examples are proprietary and all rights are reserved under [LICENSE](../LICENSE), in the repository root and in the Windows build. Everything listed below keeps its own licence, and LICENSE does not restrict the rights those licences give you.
+AeroSystems Studio's own code, documentation and examples are proprietary and all rights are reserved under [LICENSE](../LICENSE), in the repository root and in the Windows build. LICENSE lets you run the published Windows packages to evaluate Studio, or to teach or learn with it. Everything listed below keeps its own licence, and LICENSE does not restrict the rights those licences give you.
 
 ## Third-party notices
 

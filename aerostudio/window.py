@@ -294,6 +294,7 @@ class Studio(QMainWindow):
     def replace_experiment(self, panel):
         """Install a verified experiment at the same stack index, leaving the aircraft project alone."""
         old = self.aero
+        old.stop_work()
         index = self.pages.indexOf(old)
         self._workspace_by_panel[panel] = self._workspace_by_panel.pop(old)
         self.pages.removeWidget(old)
@@ -552,6 +553,7 @@ class Studio(QMainWindow):
         ):
             self.reconciliation.stop_work()  # its re-runs and bundle checks must not outlive the window
             self.instructor.stop_work()  # nor may grading
+            self.aero.stop_work()
             event.accept()
         else:
             event.ignore()

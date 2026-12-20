@@ -311,3 +311,11 @@ In the default case the propeller works near its best advance ratio, and both sp
   - The model does not include temperature, ageing, cell imbalance or wiring resistance. Only a battery measured in flight includes its wiring.
 - **The bay.** One lumped temperature, which indicates whether cooling matters but is not a cell thermal model.
 - **The sweep.** The speeds are 0.5 m/s apart, so the best speeds are known to ±0.25 m/s.
+
+## Uncertainty bands
+
+At the chain table airspeed, select **Run endurance bands**. Set **Draws**, **Seed** and **Spread** first. The window remains responsive and **Cancel** stops the run between draws. Changes to the design, airspeed, drive settings or band settings mark a displayed result as outdated. Run again before saving it with an experiment.
+
+The table reports the 5th, 50th and 95th percentiles for endurance, range, pack power and motor temperature. The most influential input is the one with the largest absolute Spearman correlation among accepted draws. Refused draws are counted and their reasons shown. A thrust-stand fit combines motor and controller losses, so motor temperature is unavailable. These bands describe the selected input assumptions and model errors. They are not certified limits or guarantees of coverage.
+
+See [uncertainty inputs and validation](uncertainty.md#electric-endurance-bands) for the sampling assumptions and measured-flight checks.

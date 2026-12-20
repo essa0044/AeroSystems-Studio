@@ -21,12 +21,12 @@ import hashlib
 import io
 import json
 from dataclasses import dataclass, field, replace
-from math import fsum, isfinite
+from math import ceil, cos, fsum, hypot, inf, isfinite, radians, sin, sqrt
 from numbers import Real
 
 import numpy as np
 
-from . import __version__, endurance
+from . import __version__, endurance, flight_power, survey
 from .survey_mission import INPUT_RANGES, MissionResult
 
 CHAIN_SOURCE = "Electric endurance chain"
@@ -64,11 +64,51 @@ class EnergyRefused(ValueError):
     """The design cannot fly this mission: the sentence says what to change."""
 
 
+FLIGHT_INPUTS = (
+    ("home_east_m", "Home east of start-left", " m", -100000.0, 100000.0, 1),
+    ("home_north_m", "Home north of start-left", " m", -100000.0, 100000.0, 1),
+    ("climb_mps", "Climb rate", " m/s", 0.1, 10.0, 1),
+    ("descent_mps", "Descent rate", " m/s", 0.1, 10.0, 1),
+    ("landing_reserve_min", "Landing reserve", " min", 0.0, 60.0, 1),
+)
+
+
+@dataclass(frozen=True)
+class WholeFlight:
+    """Home in metres east/north of the start-left corner, rates in m/s, reserve in minutes."""
+
+    home_east_m: float = -5000.0
+    home_north_m: float = 0.0
+    climb_mps: float = 1.0
+    descent_mps: float = 1.0
+    landing_reserve_min: float = 5.0
+
+    def __post_init__(self):
+        for name, title, unit, low, high, _ in FLIGHT_INPUTS:
+            value = getattr(self, name)
+            # Home and rate limits bound numerical integration. A longer reserve
+            # is also useful for testing exhaustion without changing the route.
+            if name == "landing_reserve_min":
+                if not _real(value) or not 0 <= value <= np.finfo(float).max / 60:
+                    raise ValueError("The landing reserve must be finite and non-negative.")
+                continue
+            if not _real(value) or not low <= value <= high:
+                raise ValueError(f"{title} must be between {low:g} and {high:g}{unit}.")
+
+
+WHOLE_ASSUMPTIONS = tuple(text for text in ASSUMPTIONS if not text.startswith("No climb")) + (
+    "Flat ground at home's height, no takeoff run or flare, and no turns onto or off the ways are assumed.",
+    "Climb and descent use level-flight drag; a stopped propeller adds no drag in the glide.",
+    "Climb or descent that does not fit on the way is flown in circles over home at the same rate.",
+    "The landing reserve is flown in level circles over home.",
+)
+
+
 @dataclass(frozen=True)
 class EnergyLeg:
     leg_number: int
     kind: str  # "Line" or "Turn"
-    line_number: int
+    line_number: int | None
     direction: str
     ground_distance_m: float
     time_s: float
@@ -109,6 +149,7 @@ class MissionEnergy:
     design_columns: dict = field(compare=False, repr=False)
     assumptions: tuple[str, ...] = ASSUMPTIONS
     provenance: dict = field(default_factory=dict, compare=False, repr=False)  # more CSV columns
+    flight: WholeFlight | None = None
 
     def row(self, name):
         found = next((row for row in self.rows if row.name == name), None)
@@ -203,7 +244,196 @@ def _turn_design(design, n):
 
 
 def _leg_name(leg):
+    if leg.line_number is None:
+        return f"leg {leg.leg_number} ({leg.kind})"
     return f"leg {leg.leg_number} ({'line' if leg.kind == 'Line' else 'turn to line'} {leg.line_number})"
+
+
+def _flight_power(design, speed, rate, aux):
+    """Power and glide sink rate at level-flight drag, with the three climb limits in order."""
+    drag = endurance.drag(
+        design.wing,
+        speed,
+        design.parasite_drag_area_m2,
+        design.section_polar,
+        design.aircraft_polar,
+    ).total_drag_n
+    glide = drag * speed / (design.wing.mass_kg * 9.80665)
+    if rate < 0 and -rate >= glide:
+        return aux, glide
+    cutoff = design.series_cells * getattr(design.cell_profile, "cutoff_v", endurance.CUTOFF_V)
+    args = (design, speed, design.wing.altitude_m, rate)
+    area = design.parasite_drag_area_m2
+    try:
+        watts = flight_power.battery_power_w(*args, inf, area) + aux
+    except endurance.Refused as exc:
+        return ("propeller data", str(exc)), glide
+    try:
+        if watts > 0:
+            discharge(design, watts)
+    except endurance.Refused as exc:
+        return ("cells", str(exc)), glide
+    try:
+        flight_power.battery_power_w(*args, cutoff, area)
+    except endurance.Refused as exc:
+        return (
+            "motor voltage",
+            str(exc).replace(
+                "that the flight's battery held on average", "available at the pack's cutoff"
+            ),
+        ), glide
+    return watts, glide
+
+
+def _whole_powers(design, speed, flight, aux):
+    climb, _ = _flight_power(design, speed, flight.climb_mps, aux)
+    if isinstance(climb, tuple):
+        reason, detail = climb
+        highest = 0.0
+        for tenth in range(ceil(flight.climb_mps * 10) - 1, 0, -1):
+            candidate, _ = _flight_power(design, speed, tenth / 10, aux)
+            if not isinstance(candidate, tuple):
+                highest = tenth / 10
+                break
+        advice = (
+            f"Set the climb rate to {highest:.1f} m/s or less."
+            if highest
+            else "No climb rate of 0.1 m/s works at this airspeed. Change the airspeed or design."
+        )
+        verb = "refuse" if reason in ("cells", "propeller data") else "refuses"
+        raise EnergyRefused(
+            f"The {reason} {verb} a climb of {flight.climb_mps:g} m/s at {speed:g} m/s. "
+            f"{advice} {detail}"
+        )
+    descent, glide = _flight_power(design, speed, -flight.descent_mps, aux)
+    if isinstance(descent, tuple):
+        reason, detail = descent
+        verb = "refuse" if reason in ("cells", "propeller data") else "refuses"
+        raise EnergyRefused(
+            f"The {reason} {verb} the descent at {flight.descent_mps:g} m/s. "
+            f"Glide at {ceil(glide * 10) / 10:.1f} m/s or faster with the motor off. {detail}"
+        )
+    return climb, descent
+
+
+def _way(result, flight, speed, outbound):
+    """Integrate from the survey toward home, using the survey clock and one-second wind steps."""
+    case = result.plan.case
+    psi = radians(case.line_heading_deg)
+    ce, se = cos(psi), sin(psi)
+    home = (
+        flight.home_east_m * ce - flight.home_north_m * se,
+        flight.home_east_m * se + flight.home_north_m * ce,
+    )
+    point = result.paths[0].points[0] if outbound else result.paths[-1].points[-1]
+    de, dn = home[0] - point[0], home[1] - point[1]
+    distance = hypot(de, dn)
+    height = case.height_above_ground_m
+    rate = flight.climb_mps if outbound else flight.descent_mps
+    vertical_time = height / rate
+    horizontal = sqrt(max(0.0, speed * speed - rate * rate))
+    if distance == 0:
+        return vertical_time, horizontal * vertical_time, 0.0, 0.0
+    # Unit vector from the survey to home, in geographic east/north.
+    ue, un = (de * ce + dn * se) / distance, (-de * se + dn * ce) / distance
+    sign = -1 if outbound else 1
+    direction = (sign * ue, sign * un)
+    clock = 0.0 if outbound else result.total_time_s
+    east0 = (point[0] - case.area_width_m / 2) * ce + (point[1] - case.area_length_m / 2) * se
+
+    def ground(t, d, horizontal):
+        east, north = survey.wind_mps(case.wind, t, east0 + d * ue)
+        ve, vn = direction
+        cross = east * vn - north * ve
+        along = east * ve + north * vn
+        try:
+            velocity = survey.lane_velocity("Wind correction", horizontal, cross, along, 0.0, 0.0)[
+                1
+            ]
+        except ValueError:
+            velocity = 0.0
+        if velocity <= 0:
+            raise EnergyRefused(
+                "The wind leaves no headway on the way home or out. Change the home point or airspeed."
+            )
+        return velocity
+
+    def advance(t, d, duration, horizontal):
+        elapsed = 0.0
+        while elapsed < duration and d < distance:
+            dt = min(1.0, duration - elapsed)
+            v = ground(t + sign * elapsed, d, horizontal)
+            v = ground(t + sign * (elapsed + dt / 2), d + v * dt / 2, horizontal)
+            if d + v * dt >= distance:
+                return distance, elapsed + (distance - d) / v
+            d += v * dt
+            elapsed += dt
+        return min(d, distance), elapsed
+
+    if case.wind in ("Calm", "Steady crosswind"):
+        vertical_speed = ground(clock, 0.0, horizontal)
+        level_speed = ground(clock, 0.0, speed)
+        vertical_distance = vertical_speed * vertical_time
+        if vertical_distance >= distance:
+            circles = vertical_time - distance / vertical_speed
+            return vertical_time, distance + circles * horizontal, 0.0, 0.0
+        level_distance = distance - vertical_distance
+        return vertical_time, vertical_distance, level_distance, level_distance / level_speed
+    d, used = advance(clock, 0.0, vertical_time, horizontal)
+    if d >= distance - 1e-8:
+        # The remaining climb/descent is in circles over home.
+        return vertical_time, distance + (vertical_time - used) * horizontal, 0.0, 0.0
+    # Level flight is nearest the survey. Find its duration such that the following
+    # climb/descent ends at home. Integration runs backwards for the outbound way.
+    # Bisection repeatedly integrates the same level leg. Reuse its whole seconds
+    # and integrate only the final fraction and the changing vertical segment.
+    level = [0.0]
+
+    def level_leg(duration):
+        seconds = int(duration)
+        while len(level) <= seconds:
+            elapsed = len(level) - 1
+            d, _ = advance(clock + sign * elapsed, level[-1], 1.0, speed)
+            if d >= distance:
+                return distance
+            level.append(d)
+        return advance(clock + sign * seconds, level[seconds], duration - seconds, speed)[0]
+
+    low, high = 0.0, distance / max(speed - 10.0, 0.1) + vertical_time + 1
+    for _ in range(36):
+        mid = (low + high) / 2
+        d = level_leg(mid)
+        if d < distance:
+            d, _ = advance(clock + sign * mid, d, vertical_time, horizontal)
+        if d < distance - 1e-8:
+            low = mid
+        else:
+            high = mid
+    level_time = high
+    d = level_leg(level_time)
+    return vertical_time, max(0.0, distance - d), d, level_time
+
+
+def _extra_legs(result, design, speed, flight, aux):
+    if max(flight.climb_mps, flight.descent_mps) >= speed:
+        raise EnergyRefused("Climb and descent rates must be below the true airspeed.")
+    climb_w, descent_w = _whole_powers(design, speed, flight, aux)
+    out_vertical, out_distance, out_level_distance, out_time = _way(result, flight, speed, True)
+    back_vertical, back_distance, back_level_distance, back_time = _way(
+        result, flight, speed, False
+    )
+    return (
+        ("Climb", out_distance, out_vertical, climb_w),
+        ("Way out", out_level_distance, out_time, None),
+        ("Way back", back_level_distance, back_time, None),
+        ("Descent", back_distance, back_vertical, descent_w),
+        (
+            "Landing reserve",
+            speed * flight.landing_reserve_min * 60,
+            flight.landing_reserve_min * 60,
+            None,
+        ),
+    )
 
 
 def mission_energy(
@@ -211,6 +441,7 @@ def mission_energy(
     design: endurance.EnduranceCase,
     auxiliary_power_w: float = 0.0,
     *,
+    flight: WholeFlight | None = None,
     auxiliary_source: str = USER_LOAD,
     provenance: dict | None = None,
 ) -> MissionEnergy:
@@ -226,6 +457,8 @@ def mission_energy(
     if auxiliary_power_w < 0:
         raise ValueError("The auxiliary load must be zero or more watts.")
     aux = float(auxiliary_power_w)
+    if flight is not None and not isinstance(flight, WholeFlight):
+        raise ValueError("Expected whole-flight inputs.")
     plan = result.plan
     speed, bank, n = plan.case.airspeed_mps, plan.case.max_bank_deg, plan.load_factor
     has_turns = any(leg.kind == "Turn" for leg in result.legs)
@@ -288,6 +521,36 @@ def mission_energy(
                 total,
             )
         )
+    if flight is not None:
+        climb, way_out, way_back, descent, reserve_leg = _extra_legs(
+            result, design, speed, flight, aux
+        )
+        survey_legs = legs
+        legs = []
+        total = start = 0.0
+        starts = []
+
+        def append_extra(spec):
+            nonlocal total, start
+            kind, distance, duration, power = spec
+            power = level_w if power is None else power
+            wh = power * duration / 3600
+            total += wh
+            starts.append(start)
+            start += duration
+            legs.append(
+                EnergyLeg(len(legs) + 1, kind, None, "", distance, duration, 0.0, power, wh, total)
+            )
+
+        append_extra(climb)
+        append_extra(way_out)
+        for leg in survey_legs:
+            total += leg.energy_wh
+            starts.append(start)
+            start += leg.time_s
+            legs.append(replace(leg, leg_number=len(legs) + 1, cumulative_energy_wh=total))
+        for spec in (way_back, descent, reserve_leg):
+            append_extra(spec)
     time_s = fsum(leg.time_s for leg in legs)
     required = fsum(leg.energy_wh for leg in legs)
     mean_w = required * 3600 / time_s
@@ -313,6 +576,12 @@ def mission_energy(
             f"It runs out on {_leg_name(leg)}, {shortfall_time / 60:.1f} min into the mission. Fly a smaller area, "
             f"add cells in parallel in Aerodynamics, or lower the auxiliary load."
         )
+        if flight is not None and leg.kind == "Landing reserve":
+            minutes = (usable - before) / leg.mean_power_w * 60
+            shortfall = (
+                f"The aircraft gets home, but the battery lasts only {minutes:.1f} of "
+                f"{flight.landing_reserve_min:g} min of landing reserve."
+            )
     endurance_step = level.step("Endurance")
     pack = level.step("Pack power")
     rows = [
@@ -354,6 +623,13 @@ def mission_energy(
         ),
         endurance.Step("Reserve", reserve, "Wh", "model", "Usable energy − required energy"),
     ]
+    if flight is not None:
+        rows = [
+            replace(row, source="Survey lines and turns, climb, ways, descent and landing reserve")
+            if row.name == "Required energy"
+            else row
+            for row in rows
+        ]
     warnings = [f"Level flight: {text}" for text in level.warnings]
     if turn is not None:
         warnings += [f"Turns at n = {n:.3f}: {text}" for text in turn.warnings]
@@ -390,7 +666,9 @@ def mission_energy(
         flown,
         design_fingerprint(design),
         endurance.case_columns(design),
+        assumptions=ASSUMPTIONS if flight is None else WHOLE_ASSUMPTIONS,
         provenance=dict(provenance or {}),
+        flight=flight,
     )
 
 
@@ -433,15 +711,36 @@ def energy_csv(energy: MissionEnergy) -> str:
     totals["warnings"] = " | ".join(energy.warnings)
     totals["assumptions"] = " | ".join(energy.assumptions)
     totals["design_sha256"] = energy.design_sha256
+    if energy.flight is not None:
+        from dataclasses import asdict
+
+        totals.update({f"flight_{name}": value for name, value in asdict(energy.flight).items()})
     totals.update(energy.provenance)
     conditions = {f"design_{name}": value for name, value in energy.design_columns.items()}
     conditions["studio_version"] = __version__
     conditions.pop("design_studio_version", None)
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer)
-    writer.writerow([*LEG_COLUMNS, *totals, *conditions])
+    extra_columns = ("vertical_rate_mps",) if energy.flight is not None else ()
+    writer.writerow([*LEG_COLUMNS, *extra_columns, *totals, *conditions])
     for leg in energy.legs:
+        rate = (
+            (
+                energy.flight.climb_mps
+                if leg.kind == "Climb"
+                else -energy.flight.descent_mps
+                if leg.kind == "Descent"
+                else 0.0
+            )
+            if energy.flight is not None
+            else None
+        )
         writer.writerow(
-            [*(getattr(leg, name) for name in LEG_COLUMNS), *totals.values(), *conditions.values()]
+            [
+                *(getattr(leg, name) for name in LEG_COLUMNS),
+                *([rate] if extra_columns else []),
+                *totals.values(),
+                *conditions.values(),
+            ]
         )
     return buffer.getvalue()

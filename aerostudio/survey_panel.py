@@ -755,6 +755,13 @@ def _mission_summary(result, energy=None):
     )
     if energy is None:
         return summary
+    if energy.flight is not None:
+        summary = (
+            f"{text[0].upper()}{text[1:]}\n{len(result.plan.lines)} lines and "
+            f"{len(result.plan.turns)} turns  ·  {energy.total_time_s / 60:.1f} min  ·  "
+            f"{sum(leg.ground_distance_m for leg in energy.legs) / 1000:.2f} km over the ground  ·  "
+            f"{energy.required_energy_wh:.1f} Wh including the ways, climb, descent and landing reserve"
+        )
     turn = (
         ""
         if energy.turn_power_w is None
@@ -830,7 +837,9 @@ def read_scenario(payload):
         data = json.loads(payload)
     except RecursionError:
         raise ValueError("The scenario nests its values too deeply to be read.") from None
-    if len(payload) > 65536 and not (isinstance(data, dict) and data.get("schema_version") == 4):
+    if len(payload) > 65536 and not (
+        isinstance(data, dict) and data.get("schema_version") in (4, 5)
+    ):
         raise ValueError("Survey files without electric designs must be 64 KiB or smaller.")
     if isinstance(data, dict) and "type" not in data and "components" in data:
         # Aircraft projects are .json files too, and they carry no type field (SHELL-21).
@@ -842,10 +851,14 @@ def read_scenario(payload):
         not isinstance(data, dict)
         or data.get("type") != "aerostudio.survey"
         or type(data.get("schema_version")) is not int
-        or data.get("schema_version") not in (1, 2, 3, 4)
+        or data.get("schema_version") not in (1, 2, 3, 4, 5)
     ):
-        raise ValueError("Choose a version 1, 2, 3 or 4 AeroSystems Studio survey scenario.")
-    if data["schema_version"] == 4:
+        raise ValueError("Choose a version 1, 2, 3, 4 or 5 AeroSystems Studio survey scenario.")
+    if data["schema_version"] == 5:
+        _read_flight(data)
+    elif "mission_flight" in data:
+        raise ValueError("Whole-flight inputs require survey version 5.")
+    if data["schema_version"] in (4, 5):
         what = "The electric design of this survey scenario (electric_snapshot)"
         if data.get("electric_snapshot") is None:
             raise ValueError(f"{what} is missing.")
@@ -871,6 +884,28 @@ def read_scenario(payload):
     warnings = _scenario_warnings(data, current, baseline) if data["schema_version"] >= 2 else []
     mission, anchor = _read_mission(data) if data["schema_version"] >= 3 else (MissionCase(), None)
     return data, current, baseline, warnings, mission, anchor
+
+
+FLIGHT_INPUTS = mission_energy.FLIGHT_INPUTS
+
+
+def _read_flight(data):
+    values = data.get("mission_flight")
+    if not isinstance(values, dict) or set(values) != {item[0] for item in FLIGHT_INPUTS}:
+        raise ValueError(
+            "The survey whole-flight inputs (mission_flight) are missing or incomplete."
+        )
+    for name, title, _, low, high, decimals in FLIGHT_INPUTS:
+        value = values[name]
+        if (
+            type(value) not in (int, float)
+            or not low <= value <= high
+            or round(value, decimals) != value
+        ):
+            raise ValueError(
+                f"Survey whole-flight input mission_flight.{name} ({title}) must be between {low:g} and {high:g}, with at most {decimals} decimal place."
+            )
+    return mission_energy.WholeFlight(**values)
 
 
 class _MissionMap(QWidget):
@@ -1136,6 +1171,7 @@ class _MissionSection(QWidget):
             self.inputs[name] = control
         box.addLayout(grid)
         self._add_energy_controls(box)
+        self._add_flight_controls(box)
         self.plan_text = label("", "muted")
         self.plan_text.setWordWrap(True)
         box.addWidget(self.plan_text)
@@ -1272,6 +1308,65 @@ class _MissionSection(QWidget):
         self.saved_load = False
         self._replan()
 
+    def _add_flight_controls(self, box):
+        self.whole_energy = QCheckBox("Include climb, ways and landing reserve")
+        self.whole_energy.setAccessibleName("Include whole-flight energy")
+        self.whole_energy.setToolTip(
+            "Include the flight from home and back in the electric energy estimate."
+        )
+        box.addWidget(self.whole_energy)
+        self.flight_inputs = {}
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        defaults = mission_energy.WholeFlight()
+        for i, (name, title, unit, low, high, decimals) in enumerate(FLIGHT_INPUTS):
+            control = NumberBox()
+            control.setDecimals(decimals)
+            control.setRange(low, high)
+            control.setSuffix(unit)
+            control.setValue(getattr(defaults, name))
+            control.setKeyboardTracking(False)
+            control.setAccessibleName(f"Whole flight {title.lower()}")
+            control.valueChanged.connect(self._replan)
+            caption = label(title, "muted")
+            caption.setBuddy(control)
+            grid.addWidget(caption, 2 * (i // 3), i % 3)
+            grid.addWidget(control, 2 * (i // 3) + 1, i % 3)
+            grid.setColumnStretch(i % 3, 1)
+            self.flight_inputs[name] = control
+        box.addLayout(grid)
+        self.whole_energy.toggled.connect(self._apply_flight_controls)
+        self.whole_energy.toggled.connect(self._replan)
+        self._apply_flight_controls()
+
+    def _apply_flight_controls(self, *_):
+        chain = self.uses_chain()
+        self.whole_energy.setEnabled(chain)
+        self.whole_energy.setToolTip(
+            "Include the flight from home and back in the electric energy estimate."
+            if chain
+            else "Choose the Electric endurance chain to include the whole flight."
+        )
+        enabled = chain and self.whole_energy.isChecked()
+        for control in self.flight_inputs.values():
+            control.setEnabled(enabled)
+            reason = (
+                "Home is measured east and north from the area's start-left corner."
+                if enabled
+                else "Choose the Electric endurance chain, then enable whole-flight energy."
+                if not chain
+                else "Enable Include climb, ways and landing reserve to edit these inputs."
+            )
+            control.setToolTip(reason)
+            control.setAccessibleDescription(reason)
+
+    def flight_settings(self):
+        if not self.uses_chain() or not self.whole_energy.isChecked():
+            return None
+        return mission_energy.WholeFlight(
+            **{name: box.value() for name, box in self.flight_inputs.items()}
+        )
+
     def uses_shared(self):
         return self.source_choice.currentText() == electric.SOURCE
 
@@ -1319,6 +1414,7 @@ class _MissionSection(QWidget):
     def _apply_source(self):
         """Enable the inputs that the chosen source uses, and say why the others are not."""
         chain = self.uses_chain()
+        self._apply_flight_controls()
         tip = self.ASSUMED_TIP.format(
             source=mission_energy.CHAIN_SOURCE, assumed=mission_energy.ASSUMED_SOURCE
         )
@@ -1490,9 +1586,15 @@ class _MissionSection(QWidget):
         self.log_table.hide()
         box.addWidget(self.log_table)
 
-    def set_inputs(self, case, anchor=None, aircraft=None):
+    def set_inputs(self, case, anchor=None, aircraft=None, flight=None):
         """Show a scenario's mission inputs and anchor (None: not set). A loaded flight log is closed."""
         self.dataset = None
+        with QSignalBlocker(self.whole_energy):
+            self.whole_energy.setChecked(flight is not None)
+        defaults = flight or mission_energy.WholeFlight()
+        for name, control in self.flight_inputs.items():
+            with QSignalBlocker(control):
+                control.setValue(getattr(defaults, name))
         with QSignalBlocker(self.source_choice), QSignalBlocker(self.auxiliary):
             if aircraft is None:
                 self.source_choice.setCurrentText(mission_energy.ASSUMED_SOURCE)
@@ -1575,7 +1677,11 @@ class _MissionSection(QWidget):
             if self.uses_chain():
                 aircraft = self.aircraft()
                 energy = mission_energy.mission_energy(
-                    result, aircraft.design, aircraft.auxiliary_w, **aircraft.sources()
+                    result,
+                    aircraft.design,
+                    aircraft.auxiliary_w,
+                    flight=self.flight_settings(),
+                    **aircraft.sources(),
                 )
         except ValueError as exc:
             self.summary.setText(f"The mission could not be flown. {exc}")
@@ -1717,33 +1823,59 @@ class _MissionSection(QWidget):
         # With the Electric endurance chain its power and energy replace the assumed ones.
         priced = result.legs if self.energy is None else self.energy.legs
         total_wh = result.total_energy_wh if self.energy is None else self.energy.required_energy_wh
-        rows = [
-            (
-                str(leg.leg_number),
-                leg.kind,
-                str(leg.line_number),
-                leg.direction,
-                f"{leg.ground_speed_mps:.1f}",
-                f"{leg.ground_distance_m:,.0f}",
-                f"{leg.time_s:.1f}",
-                f"{price.mean_power_w:,.0f}",
-                f"{price.energy_wh:.2f}",
-                "" if leg.peak_cross_track_m is None else f"{leg.peak_cross_track_m:.1f}",
-            )
-            for leg, price in zip(result.legs, priced, strict=True)
-        ]
+        if self.energy is not None and self.energy.flight is not None:
+            rows = []
+            for price in priced:
+                leg = result.legs[price.leg_number - 3] if price.line_number is not None else None
+                rows.append(
+                    (
+                        str(price.leg_number),
+                        price.kind,
+                        "" if price.line_number is None else str(price.line_number),
+                        "" if leg is None else leg.direction,
+                        f"{price.ground_distance_m / price.time_s if price.time_s else 0:.1f}",
+                        f"{price.ground_distance_m:,.0f}",
+                        f"{price.time_s:.1f}",
+                        f"{price.mean_power_w:,.0f}",
+                        f"{price.energy_wh:.2f}",
+                        ""
+                        if leg is None or leg.peak_cross_track_m is None
+                        else f"{leg.peak_cross_track_m:.1f}",
+                    )
+                )
+        else:
+            rows = [
+                (
+                    str(leg.leg_number),
+                    leg.kind,
+                    str(leg.line_number),
+                    leg.direction,
+                    f"{leg.ground_speed_mps:.1f}",
+                    f"{leg.ground_distance_m:,.0f}",
+                    f"{leg.time_s:.1f}",
+                    f"{price.mean_power_w:,.0f}",
+                    f"{price.energy_wh:.2f}",
+                    "" if leg.peak_cross_track_m is None else f"{leg.peak_cross_track_m:.1f}",
+                )
+                for leg, price in zip(result.legs, priced, strict=True)
+            ]
         peaks = [
             leg.peak_cross_track_m for leg in result.legs if leg.peak_cross_track_m is not None
         ]
-        time_s = result.total_time_s
+        time_s = result.total_time_s if self.energy is None else self.energy.total_time_s
+        distance = (
+            result.total_distance_m
+            if self.energy is None
+            else sum(leg.ground_distance_m for leg in priced)
+        )
         rows.append(
             (
                 "Total",
                 "",
                 "",
                 f"{len(result.plan.lines)} lines, {len(result.plan.turns)} turns",
-                f"{result.total_distance_m / time_s:.1f}",
-                f"{result.total_distance_m:,.0f}",
+                f"{distance / time_s:.1f}",
+                f"{distance:,.0f}",
                 f"{time_s:.1f}",
                 f"{total_wh * 3600 / time_s:,.0f}",
                 f"{total_wh:.2f}",
@@ -2494,6 +2626,10 @@ class SurveyPanel(QWidget):
                 self._file_message(f"Could not save scenario. {error}")
                 return
             data["schema_version"] = 4
+            flight = self.mission.flight_settings()
+            if flight is not None:
+                data["schema_version"] = 5
+                data["mission_flight"] = asdict(flight)
         payload = (json.dumps(data, indent=2) + "\n").encode("utf-8")
         if len(payload) > electric.MAX_BYTES:
             self._file_message("Could not save scenario. The electric design exceeds 2 MB.")
@@ -2527,7 +2663,7 @@ class SurveyPanel(QWidget):
             data, current, baseline, warnings, mission, anchor = read_scenario(payload)
             aircraft = (
                 electric.read_snapshot(data["electric_snapshot"])
-                if data["schema_version"] == 4
+                if data["schema_version"] in (4, 5)
                 else None
             )
         except (
@@ -2560,7 +2696,8 @@ class SurveyPanel(QWidget):
         self.baseline = baseline
         self.clear.setEnabled(baseline is not None)
         self._rebuild()
-        self.mission.set_inputs(mission, anchor, aircraft)  # older files: the defaults
+        flight = _read_flight(data) if data["schema_version"] == 5 else None
+        self.mission.set_inputs(mission, anchor, aircraft, flight)  # older files: the defaults
         message = f"Opened {Path(name).name}."
         if warnings:
             message += "\nWarning: " + "\n".join(warnings)
