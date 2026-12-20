@@ -105,8 +105,10 @@ prove the source of a measurement or when a prediction was made.
   per-speed errors, fit and withheld predictions. A bundled flight uses its
   published aircraft. A missing log gives `status` of `no_log`. The separate
   `validation` result, when present, replays the frozen prediction, the flight A
-  fit and any flight B test. Flight B is scored without refitting. A missing
-  measurement or unsupported prediction is `null`.
+  fit and any flight B test. Flight B is scored without refitting. If it
+  [repeats flight A](flight-power.md#test-a-prediction-on-a-second-flight),
+  `warnings` says that the test is not independent. A missing measurement or
+  unsupported prediction is `null`.
 - `design_sweep` returns the [grid](design-sweeps.md) in row order. The
   `inputs` list names the two quantities and units for each row's `values`
   and for `best_values`. Each design gives its evaluated performance, limit

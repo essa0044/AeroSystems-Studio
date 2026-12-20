@@ -412,7 +412,8 @@ class ManifestTests(unittest.TestCase):
         root = Path(folder.name)
         (root / "aerostudio" / "data").mkdir(parents=True)
         (root / "docs").mkdir()
-        for path in tutor.GUIDES:
+        # With pyproject.toml it counts as a checkout, whichever test asks first (resources.checkout() is cached)
+        for path in ("pyproject.toml", *tutor.GUIDES):
             shutil.copyfile(ROOT / path, root / path)
         patch = mock.patch.object(resources, "ROOT", root)
         patch.start()

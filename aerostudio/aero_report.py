@@ -640,10 +640,8 @@ class _Report:
         if after is None:
             self.text("Flight B pending. An independent flight has yet to test the calibration.")
             return
-        if flight_validation.same_measurements(first.log, after.log):
-            self.text(
-                f"{flight_validation.SAME_FLIGHT} It is not an independent test.", style="warn"
-            )
+        if note := flight_validation.copy_note(record):
+            self.text(note, style="warn")
         self.text(
             "Both models predict the same flight B conditions. Neither model uses B to fit the drag area."
         )

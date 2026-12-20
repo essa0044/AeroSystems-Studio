@@ -25,6 +25,8 @@ from aerostudio import (
     measured_flights,
     measured_import,
 )
+from tests.test_flight_power import sample_log
+from tests.test_flight_validation import table
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -145,6 +147,21 @@ class AeroApiTests(unittest.TestCase):
         body["data"]["validation"]["scores"]["predicted"]["count"] = 0
         with self.assertRaisesRegex(ValueError, "reproduce"):
             invoke("flight_power", body)
+
+    def test_a_flight_b_that_repeats_flight_a_comes_with_a_warning(self):
+        body = experiment()
+        settings = flight_power.Settings(avionics_power_w=5)
+        frozen = flight_validation.freeze(endurance.EnduranceCase(), settings)
+        first = flight_validation.calibrate(frozen, sample_log())
+        copy = replace(sample_log(), source_name="copy.csv", source_sha256="0" * 64)
+        warning = "Flight B has the same measured battery power as flight A. It is not an independent test."
+        for log, warnings in ((copy, [warning]), (table("15,100,360,0.2,15\n"), [])):
+            with self.subTest(log.source_name):
+                record = flight_validation.test_flight(first, log, replay=True)
+                body["data"]["validation"] = ex.validation_data(record)
+                result = invoke("flight_power", body)
+                self.assertEqual(result["warnings"], warnings)
+                self.assertEqual(result["validation"]["predicted"]["count"], record.predicted.count)
 
     def test_bundled_flight_uses_its_own_aircraft_and_finite_wire_values(self):
         body = experiment(flight="atlantiksolar-curve")

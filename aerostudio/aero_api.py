@@ -197,16 +197,19 @@ def _comparison(case, data, saved):
                 speed_power_w=point.speed_power_w,
                 speed_refusal=point.speed_refusal,
             )
+    warnings = list(check.warnings if check else log.warnings if log else ())
     record = ex.restore_validation(data["validation"])
     if record:
         verified.append("validation")
+        if note := flight_validation.copy_note(record):
+            warnings.append(note)
     return {
         "status": "no_log" if log is None else "refused" if check is None else "evaluated",
         "aircraft": key,
         "check_version": flight_power.CHECK_VERSION,
         "settings": asdict(settings),
         "refusal": refusal,
-        "warnings": list(check.warnings if check else log.warnings if log else ()),
+        "warnings": warnings,
         "comparison": comparison,
         "verified": verified,
         "prediction_sha256": data["validation"]["prediction_sha256"] if record else None,

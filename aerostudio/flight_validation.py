@@ -10,6 +10,11 @@ from . import endurance, flight_power, measured_flights
 from .flight_power import FlightLog, PointTable, PowerCheck, Settings
 
 SAME_FLIGHT = "Flight B has the same measured battery power as flight A."
+# How far a copy with rounded numbers may be from its flight. One decimal in volts and amperes changes the power of
+# examples/measured/flight-power.csv, at 3.5 to 14 A, by 0.6 % of its largest value at most, but that of an aircraft at
+# 1 A by more than 1 %. Two separate stretches of 20 s of the Skywalker X8's flight differ by 4.9 % or more somewhere.
+SAME_LOG = 0.01  # of the largest power, at every second
+SAME_TABLE = 0.001  # of each number: a table has few, and two true flights may agree to 1 %
 
 
 @dataclass(frozen=True)
@@ -74,16 +79,30 @@ def _check_source(record, log, aircraft):
 
 def same_measurements(first: FlightLog | PointTable, second: FlightLog | PointTable) -> bool:
     """Whether two flights hold the same battery power, and two tables the same airspeeds too, as when one file is
-    saved again. A spreadsheet rounds long numbers, so a difference beyond the sixth digit does not count."""
+    saved again, also with slightly rounded numbers (SAME_LOG and SAME_TABLE)."""
     if type(first) is not type(second):
         return False
+    logs = isinstance(first, FlightLog)
     one, other = (
-        np.asarray(log.power_w, dtype=float)
-        if isinstance(log, FlightLog)
-        else np.array([(w.airspeed_m_s, w.power_w) for w in log.windows], dtype=float)
-        for log in (first, second)
+        np.asarray(
+            flight.power_w if logs else [(w.airspeed_m_s, w.power_w) for w in flight.windows],
+            dtype=float,
+        )
+        for flight in (first, second)
     )
-    return one.shape == other.shape and np.allclose(one, other, rtol=1e-6, atol=0, equal_nan=True)
+    if one.shape != other.shape:
+        return False
+    if logs:
+        near = SAME_LOG * np.nanmax(np.abs((one, other)), initial=0)
+        return np.allclose(one, other, rtol=0, atol=near, equal_nan=True)
+    return np.allclose(one, other, rtol=SAME_TABLE, atol=0, equal_nan=True)
+
+
+def copy_note(record: Validation) -> str:
+    """What to say of a saved test whose flight B repeats flight A, as an earlier Studio accepted it, or ""."""
+    if record.predicted and same_measurements(record.first.log, record.predicted.log):
+        return f"{SAME_FLIGHT} It is not an independent test."
+    return ""
 
 
 def calibrate(record: Validation, log: FlightLog | PointTable, aircraft: str = "") -> Validation:
@@ -168,8 +187,8 @@ def summary(record: Validation, *, include_test_scores=True) -> str:
     )
     if record.predicted:
         before, after = record.baseline, record.predicted
-        if same_measurements(first.log, after.log):
-            lines.append(f"{SAME_FLIGHT} It is not an independent test.")
+        if note := copy_note(record):
+            lines.append(note)
         if include_test_scores:
             lines.append(_score("Flight B, original", before))
             lines.append(_score("Flight B, fit from A", after))

@@ -138,23 +138,26 @@ class ValidationTests(unittest.TestCase):
         head, *rows = csv.reader(io.StringIO(FLIGHT_SAMPLE.read_text(encoding="utf-8")))
         volts = head.index("Battery voltage (V)")
 
-        def exported(digits):
-            """The sample log with long decimals, as many loggers write them, in this many significant digits."""
+        def exported(volts_as=".17g", amps_as=""):
+            """The sample log with long voltages, as many loggers write them, and both numbers in these formats."""
             out = io.StringIO()
             csv.writer(out).writerow(head)
             for row in rows:
-                long = f"{float(row[volts]) * 1.0123456789:.{digits}g}"
-                csv.writer(out).writerow([*row[:volts], long, *row[volts + 1 :]])
+                long = format(float(row[volts]) * 1.0123456789, volts_as)
+                amps = format(float(row[volts + 1]), amps_as)
+                csv.writer(out).writerow([*row[:volts], long, amps, *row[volts + 2 :]])
             return out.getvalue().encode()
 
-        raw = exported(17)
+        raw = exported()
         a = fv.calibrate(self.frozen, log_from(raw))
         for name, copy in (
             ("one more blank line", raw + b"\r\n"),
             ("other line ends", raw.replace(b"\r\n", b"\n")),
             ("a byte-order mark", b"\xef\xbb\xbf" + raw),
             ("another note", raw.replace(b"synthetic", b"flight B")),
-            ("rounded by a spreadsheet", exported(10)),
+            ("rounded by a spreadsheet", exported(".10g")),
+            ("two decimals", exported(".2f", ".2f")),
+            ("one decimal", exported(".1f", ".1f")),
         ):
             log = log_from(copy)
             with self.subTest(name):
@@ -162,12 +165,25 @@ class ValidationTests(unittest.TestCase):
                 with self.assertRaises(ValueError) as refusal:
                     fv.test_flight(a, log)
                 self.assertEqual(str(refusal.exception), f"{COPY} Choose a different flight for B.")
-        # One second more power, or a part of the log, is for a person to judge
+        # One second with 5 % more power, or a part of the log, is for a person to judge
         changed = np.array(a.first.log.power_w)
-        changed[100] *= 1.001
+        changed[100] *= 1.05
         for log in (replace(a.first.log, power_w=changed), self.log):
             other = replace(log, source_sha256="0" * 64)
             self.assertIsNotNone(fv.test_flight(a, other).predicted)
+
+    def test_no_two_stretches_of_a_real_flight_count_as_the_same(self):
+        # Every pair of separate 20 s of the Skywalker X8's flight: a true second flight is not refused by chance
+        log = mf.flight("skywalker-x8").log
+        power = np.array(log.power_w)
+        starts = [s for s in range(len(power) - 19) if not np.isnan(power[s : s + 20]).any()]
+        self.assertGreater(len(starts), 200)
+        pieces = [(s, replace(log, power_w=power[s : s + 20])) for s in starts[::2]]
+        for start, piece in pieces:
+            self.assertTrue(fv.same_measurements(piece, piece))
+            for other, second in pieces:
+                if other >= start + 20:
+                    self.assertFalse(fv.same_measurements(piece, second), (start, other))
 
     def test_a_table_in_another_order_is_not_another_flight(self):
         a = fv.calibrate(self.frozen, self.other)
@@ -176,6 +192,12 @@ class ValidationTests(unittest.TestCase):
         for rows in ("15,100,360,0.2,15\n18,141,455,-0.1,14\n", "15,100,360,0.2,15\n"):
             with self.subTest(rows):
                 self.assertIsNotNone(fv.test_flight(a, table(rows)).predicted)
+        # Slightly rounded numbers are not another flight either. One with 1 % more power at each speed is
+        a = fv.calibrate(self.frozen, table("15.004,100.04,360,0.2,15\n18,139.96,455,-0.1,14\n"))
+        with self.assertRaisesRegex(ValueError, COPY):
+            fv.test_flight(a, table("15.00,100.0,360,0.2,15\n18.0,140.0,455,-0.1,14\n"))
+        repeat = table("15.00,101.0,360,0.2,15\n18.0,141.4,455,-0.1,14\n")
+        self.assertIsNotNone(fv.test_flight(a, repeat).predicted)
         # A log and a table are never compared: a table of a log's own averages is for a person to judge
         self.assertFalse(fv.same_measurements(self.log, self.other))
 
