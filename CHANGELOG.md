@@ -4,6 +4,10 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+### Fixed
+
+- **[Search comparison](docs/design-sweeps.md#four-input-check) (R5-01).** The four-input check gives the median of each search method as well as its range. With 800 designs, method 2 finished below method 1 on 8 of the 10 seeds, 0.36% short at the median. With 1,200 designs it gave 299.95–300.09 min on every seed.
+
 ## 0.4.0 — 20 December 2026
 
 First Windows x64 release for public evaluation. The portable ZIP and installer are unsigned.

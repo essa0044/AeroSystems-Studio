@@ -85,7 +85,7 @@ A fixed 15 m/s trial varied area 0.2–1.2 m², chord 0.1–0.3 m, parallel cell
 
 The seed matters. With method 1 and seeds 0 to 9, eight endurance searches ended within 0.01% of 300.09 min, near 0.33 m², 0.115 m, 11 cells and 442 rpm/V. Seeds 0 and 8 stopped 11% short, at 267.14 min with 0.612 m², 0.18 m, 10 cells and 439 rpm/V.
 
-With method 2, the same seeds 0 through 9 gave 299.45, 299.11, 298.90, 299.70, 299.50, 298.69, 297.32, 298.68, 299.50 and 298.05 min. The spread was 2.38 min, and the lowest result was about 0.92% below the best known 300.09 min. This is a measured comparison on this problem, with no bound on error for another problem. Method 2 spends part of its budget on diverse starts and can finish below method 1 on a seed where method 1 finds a better basin.
+With method 2, the same seeds 0 through 9 gave 299.45, 299.11, 298.90, 299.70, 299.50, 298.69, 297.32, 298.68, 299.50 and 298.05 min. The spread was 2.38 min, and the lowest result was about 0.92% below the best known 300.09 min. This is a measured comparison on this problem, with no bound on error for another problem. Method 2 spends part of its budget on diverse starts, which here left each start too few designs to converge. It finished below method 1 on 8 of the 10 seeds, and its median result was 0.36% below 300.09 min, against 0.003% for method 1. With 1,200 designs, method 2 gave 299.95–300.09 min on the same seeds, while method 1 still stopped at 267.14 min on seeds 0 and 8.
 
 At seed 5, method 1 and method 2 respectively gave 300.09 and 298.69 min, 59.56 and 57.85 W, and 3.116 and 3.116 kg for the three objectives. Each objective was searched separately under the same bounds and 5 kg limit.
 

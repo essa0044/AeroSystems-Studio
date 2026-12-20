@@ -151,7 +151,7 @@
 {"id": "design-sweeps#export", "path": "docs/design-sweeps.md", "heading": "Export", "sha256": "6d7edc63b9622f8210fb269a2248449121c6192b6c974423526b43053373bc9d"},
 {"id": "design-sweeps#limits-of-the-search", "path": "docs/design-sweeps.md", "heading": "Limits of the search", "sha256": "c432ebab9cbbea1dc01b985c7a8b25eb03ed5a7f566a1b1721f39d1311fb649a"},
 {"id": "design-sweeps#search-between-the-entered-bounds", "path": "docs/design-sweeps.md", "heading": "Search between the entered bounds", "sha256": "89da7ef808e50ecd641882f6f94b71e1c792690b3ec078bc802ee6fda0b40411"},
-{"id": "design-sweeps#four-input-check", "path": "docs/design-sweeps.md", "heading": "Four-input check", "sha256": "17430b96c42c9dd63832d49e78b792b0b7b1af29a8eff179e6afcf01b68747b7"},
+{"id": "design-sweeps#four-input-check", "path": "docs/design-sweeps.md", "heading": "Four-input check", "sha256": "673b4d7bc5a11228d019d10838dd065c273965b3470bd867a19de7af14b97836"},
 {"id": "aerodynamics-data#e387-wing-study", "path": "docs/aerodynamics-data.md", "heading": "E387 wing study", "sha256": "85637585657264ce128e7a97c74a14796245c74908235b8650f6844dbda63c49"},
 {"id": "aerodynamics-data#import-a-wing-from-openvsp", "path": "docs/aerodynamics-data.md", "heading": "Import a wing from OpenVSP", "sha256": "27d5735ac4453b1804b6d8937c292dbe7d9d8c6ff18e802a66be2eb8e14e1d21"},
 {"id": "aerodynamics-data#aerodynamics-experiments", "path": "docs/aerodynamics-data.md", "heading": "Aerodynamics experiments", "sha256": "05bc77695095853394f1feca42595d151d8127ef1691c6cc6447e802f6fcac67"},
