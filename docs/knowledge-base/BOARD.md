@@ -24,6 +24,11 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Finish the reviewed 0.4.0 candidate from 6d84202 | `codex-release` | `main` | Release snapshot, CLI and saved experiment integration, reports, documentation, tests, knowledge base and verified packages | in progress | 2026-12-20 |
+| Search method 2 with restarts (R4-10) | `codex-release` | `main` | design_search, design_search_panel, guide and tests. Retain method 1 for earlier experiments. | in progress | 2026-12-20 |
+| Motor thermal resistance in band method 2 (R4-05) | `codex-release` | `main` | endurance_uncertainty, endurance_band_panel, guide and tests. Retain saved method 1. | in progress | 2026-12-20 |
+| Register E387 and RW3 band widths (R4-14) | `codex-release` | `main` | dataset registry, datasets, generated tables and tests | in progress | 2026-12-20 |
+| MATLAB comparison (8.6) from 712f185 | `codex-release` | `main` | Review recorded evidence and integrate the benchmark workflow, comparison tool, guide and tests. | in progress | 2026-12-20 |
 
 ## Up next (unclaimed)
 
@@ -31,9 +36,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| Design search method 2 with restarts ([R4-10](../review-2026-12.md#r4-10--the-search-can-stop-11--short-of-the-best-design-and-the-guide-gave-no-tolerance)) | `aerostudio/design_search.py` (`SEARCH_VERSION` 2), the search card, the search section of `docs/design-sweeps.md`, `tests/test_design_search.py` | Start the search more than once and report how far apart the starts ended. Seeds 0 and 8 of the guide's four-input check must reach 300.09 min | Keep method 1 so that saved searches replay and reopen; `test_a_seed_can_stop_short_of_the_best_design` pins method 1. Ask Essa whether the handover's 0.5 % aim is a release condition. |
-| Endurance band method 2: draw the motor's thermal resistance ([R4-05](../review-2026-12.md#r4-05--the-motors-thermal-resistance-is-not-drawn-so-the-motor-temperature-band-is-too-narrow)) | `aerostudio/endurance_uncertainty.py` (`VERSION` 2), the band section of `docs/uncertainty.md`, `tests/test_endurance_uncertainty.py` | 20 % on the drive setting's motor K/W, which moves the default motor temperature by 6.8 °C | Saved method 1 bands must replay unchanged on the desktop and headless (`aero_experiment.replay_band`). |
-| Register the E387 and NASA widths of the bands ([R4-14](../review-2026-12.md#r4-14--the-e387-and-nasa-widths-are-not-in-the-register)) | `aerostudio/data/registry.json`, `aerostudio/datasets.py`, the generated tables of `docs/datasets.md`, `tests/test_datasets.py`, `tests/test_endurance_uncertainty.py` | Two statistics with methods that recompute them: the E387 equal-lift RMS at three Reynolds numbers and NASA RW3's charge RMS of 4.6 % over six random-load discharges | As 281761c did for the propeller: tie `SECTION_RMS` and `NASA_CHARGE_WIDTH` to the register with a test, without changing their values. |
 | 8.5 · Characterise one aircraft | registry, source intake and flight guide | Complete matched-aircraft measurements | Extend the 7.7 dataset claim once the missing inputs arrive. |
 | 8.6 · Independent benchmarks | [Recorded benchmark results](../benchmarks.md) and follow-up | MATLAB, eCalc and human task time | Calc and GNU Octave already cover Cyclone and X8. Record common supported inputs and comparable conditions. |
 | 8.7 · Supervised trials | [Protocol](../supervised-trials.md) and [blank CSV](../../examples/trial-observations.csv) | Students and lecturers, including time to grade | Needs participants. Keep 1.7 and 7.7 evidence distinct. |
