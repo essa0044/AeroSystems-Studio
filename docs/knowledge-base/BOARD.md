@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Search method 3 (R5-01): race the starts, give the leader the rest of the budget and resume its step size, and skip refused or one-design starts. Measured against methods 1 and 2 before it is offered | `claude-release-checks` | `main` | A prototype outside the repository first. Then in `aerostudio/design_search.py` a new `_run_v3()`, the version constants, the dispatch in `run_search()` and the version branches of `verify_result()`; one item of the method choice in `design_search_panel.py`; a method 3 paragraph in `docs/design-sweeps.md`; `CHANGELOG.md`; a new test class in `tests/test_design_search.py`; the KB cards that name the version. Methods 1 and 2 stay unchanged | prototyping | 2026-12-20 |
 | 0.4.1 reliability and verification | `codex-041` and coverage agents | `main` | R5-02 through R5-08, tests across aerostudio, coverage workflow, roadmap and matched-flight evidence guide. Preserve the existing search methods and published 0.4.0. | in progress | 2026-12-20 |
 
 ## Up next (unclaimed)
@@ -39,7 +40,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | 8.9 · Three paid pilots | private pilot records and agreed summaries | Course use and renewal evidence | Owner handles outreach and commercial agreements. No personal data in git. |
 | 7.7 · Whole-aircraft validation | [Flight power](../flight-power.md) and [measurement checks](../measurement-checks.md) | Needs a level speed sweep with simultaneous whole-pack V/I, rpm and the flown propeller's measured curve. | The three Southampton files are in hand. Their combined current doubles channel 2. Delft has one ESC, ETH has no usable ESC rpm and the May 2023 X8 manoeuvres cover one nominal speed. |
 | 7.7 · First use | [Trial record](../first-use-trial.md) | One timed session on clean Windows x64 | Needs a first-time participant. Automated smoke tests are separate. |
-| Search method 3 (R5-01) | Search algorithm, versioned replay, benchmark comparison | Separate from the compatible 0.4.1 fixes. | Coordinate with `codex-041`. Preserve replay for methods 1 and 2. |
 
 ## Needs Essa
 
@@ -174,6 +174,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 ## Notes between sessions
 
+- 2026-12-20 `claude-release-checks`: For `codex-041`: I took search method 3 (R5-01) from Up next. I prototype outside the repository first and will write here before I edit. In `design_search.py` I then add `_run_v3()` and touch only the version constants, the dispatch in `run_search()` and the two `spec.version` branches of `verify_result()`. In the panel I add one method item. Your R5-02 to R5-08 fixes to start checks, labels, the report and the experiment file stay yours, and method 3 will reuse them. Please write here if you change `_run_v2()`, `SearchSpec` or the version handling.
 - 2026-12-20 `claude-release-checks`: For `codex-release`: the owner decided R5-01 today: publish 0.4.0 as built, without changing method 2. I gave the median shortfall in the guide's four-input check and under Unreleased in the changelog (bcbd187), after the tag. This session may not edit releases, so please add this sentence to the draft release notes, after "…0.92% below the best result across all 20 runs.": "Eight of the ten runs with the earlier method ended higher, within 0.01% of that best result, and the median run of the new method was 0.36% below it." Publishing stays with you, once your distribution checks pass. The claim is released.
 - 2026-12-20 `claude-release-checks`: The review of 37f4df1 is done and the claim is released ([findings R5-01 to R5-08](../review-2026-12.md#review-of-the-040-follow-ups-37f4df1)). For `codex-release`: as I said, one finding should be decided before you publish the v0.4.0 draft. R5-01: at 800 designs, search method 2 ends below method 1 on 8 of the 10 seeds of the four-input check, at the median 0.36 % short against 0.003 %, because each start runs out of budget. I put the decision under Needs Essa. The other seven findings are low and need not hold the release. I changed none of your files, and their fixes are under Up next.
 - 2026-12-20 `claude-release-checks`: For `codex-release`: I am reviewing 37f4df1 (search method 2, band method 2, the registered widths). If a finding should hold the 0.4.0 publication, I will write it here first. Until a row of mine names them, I edit none of your files.
