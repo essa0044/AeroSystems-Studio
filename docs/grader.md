@@ -109,7 +109,7 @@ For each study bundle, the grader:
 
 1. reads `aircraft.json` and checks that it carries the student's values;
 2. repeats the study in memory with the checks of `python -m aerostudio.studies` ([Share a case with a teammate](workbench-guide.md#share-a-case-with-a-teammate)). An aircraft file edited after export, or a study from another solver or catalogue, cannot be repeated;
-3. exports the repeated study and compares every number in `cases.csv`, `intervals.csv` and `samples.csv` with the bundle's, and, when the bundle holds a bench comparison, `measurement_comparison.csv` and `comparison.json`. It also checks that `installed_equipment.json` matches the aircraft.
+3. exports the repeated study and compares every number in `cases.csv`, `intervals.csv` and `samples.csv` with the bundle's, and, when the bundle holds a bench comparison, `measurement_comparison.csv` and `comparison.json`. A case with more than one row in `cases.csv` is a mismatch, and its first row is compared, so a repeated row cannot hide an edited one. It also checks that `installed_equipment.json` matches the aircraft.
 
 For each prediction record, the grader:
 
@@ -139,7 +139,7 @@ bo,bo-study.zip,C01 final_soc_pct,20.555555555555557,20.555555555555557,%,0.01,p
 cy,,study bundle,cy*.zip,no file,,,missing
 ```
 
-Checks are named after what they compare: `parameter scenario.ambient_c`, `hash chain`, `C01 peak_temp_c` for a `cases.csv` cell, `samples.csv temp_c` for a whole column, `peak_temp_c p50` for a prediction percentile and `time_to_empty_min observed` for its run count. A reconciliation bundle's rows are `headless check`, `C1 re-run`, `C1 parameter …` and its statistics, such as `peak_temp_c bias` ([section 6](#6-reconciliation-bundles)). A column check shows its first disagreement, or else its largest difference, and names the case and row when the two cells differ. A submission made with another student's aircraft fails its `parameter` checks.
+Checks are named after what they compare: `parameter scenario.ambient_c`, `hash chain`, `C01 peak_temp_c` for a `cases.csv` cell, `C01 case` for a case that is absent, added or repeated, `samples.csv temp_c` for a whole column, `peak_temp_c p50` for a prediction percentile and `time_to_empty_min observed` for its run count. A reconciliation bundle's rows are `headless check`, `C1 re-run`, `C1 parameter …` and its statistics, such as `peak_temp_c bias` ([section 6](#6-reconciliation-bundles)). A column check shows its first disagreement, or else its largest difference, and names the case and row when the two cells differ. A submission made with another student's aircraft fails its `parameter` checks.
 
 `report-summary.csv` has one row per student, and one for files that match no roster ID, with the number of files, checks and each status. Its `result` is the most serious status: `error`, then `mismatch`, then `missing`, then `pass`.
 

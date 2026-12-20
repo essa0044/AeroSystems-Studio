@@ -936,6 +936,48 @@ class SubmissionSafetyTest(unittest.TestCase):
                     grader.parse_assignment(data, EXAMPLE)
 
 
+class RepeatedCaseTest(unittest.TestCase):
+    """A case repeated in cases.csv: the first row is compared and the repetition is a mismatch, whichever row the
+    student edited."""
+
+    def test_a_repeated_case_row_is_a_mismatch_and_cannot_hide_an_edited_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            submissions = Path(folder)
+            assignment = grader.load_assignment(EXAMPLE)
+            genuine = submissions / "genuine.zip"
+            study_bundle(grader.student_project(assignment, "s1"), genuine)
+
+            def repeated(edited_first):
+                def edit(data):
+                    header, case = list(csv.reader(io.StringIO(data.decode("utf-8"))))
+                    warmer = list(csv.reader(io.StringIO(warmer_first_case(data).decode("utf-8"))))[
+                        1
+                    ]
+                    text = io.StringIO()
+                    csv.writer(text).writerows(
+                        [header, warmer, case] if edited_first else [header, case, warmer]
+                    )
+                    return text.getvalue().encode("utf-8")
+
+                return edit
+
+            for name, edited_first in (("s1-a-study.zip", True), ("s1-b-study.zip", False)):
+                shutil.copy(genuine, submissions / name)
+                edit_entry(submissions / name, "cases.csv", repeated(edited_first))
+            genuine.unlink()
+            rows = grader.grade(assignment, ("s1",), submissions)
+        for name, edited_first in (("s1-a-study.zip", True), ("s1-b-study.zip", False)):
+            checks = {row.check: row for row in rows if row.file == name}
+            with self.subTest(file=name):
+                self.assertEqual(
+                    (checks["C01 case"].expected, checks["C01 case"].found), ("one row", "2 rows")
+                )
+                self.assertEqual(
+                    sorted(check for check, row in checks.items() if row.status != "pass"),
+                    ["C01 case", "C01 peak_temp_c"] if edited_first else ["C01 case"],
+                )
+
+
 class CommandLineTest(unittest.TestCase):
     def test_assign_and_grade_end_to_end_from_another_directory(self):
         with tempfile.TemporaryDirectory() as folder:

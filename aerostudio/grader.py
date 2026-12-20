@@ -762,12 +762,18 @@ def _compare_table(name, expected, found, report):
         report.text(f"{name} columns", ", ".join(header), ", ".join(found_header))
         return
     if name == "cases.csv":  # one row per case and column
-        submitted = {row[0]: row for row in found_rows if row}
+        submitted = {}
+        for other in found_rows:
+            if other:
+                submitted.setdefault(other[0], []).append(other)
         for row in rows:
-            other = submitted.pop(row[0], None)
-            if other is None:
+            others = submitted.pop(row[0], [])
+            if not others:
                 report.text(f"{row[0]} case", "present", "absent")
                 continue
+            if len(others) > 1:  # a repeated row must not hide an edited one
+                report.text(f"{row[0]} case", "one row", f"{len(others)} rows")
+            other = others[0]
             for index, column in enumerate(header[1:], 1):
                 report.cell(
                     f"{row[0]} {column}",
@@ -775,8 +781,10 @@ def _compare_table(name, expected, found, report):
                     row[index],
                     other[index] if index < len(other) else "",
                 )
-        for key in submitted:
-            report.text(f"{key} case", "absent", "present")
+        for key, others in submitted.items():
+            report.text(
+                f"{key} case", "absent", "present" if len(others) == 1 else f"{len(others)} rows"
+            )
         return
     report.number(f"{name} rows", len(rows), len(found_rows), "rows")
     if len(rows) != len(found_rows) or not rows:
