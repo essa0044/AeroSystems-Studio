@@ -23,39 +23,47 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-TYPED = re.compile(r"[-+]?[\d.,]*")  # a number being typed; anything else is left to Qt
+# A number being typed, and the exponent of a pasted one such as 8,6E-03. Anything else is left to Qt.
+TYPED = re.compile(r"([-+]?[\d.,]*)([eE][-+]?\d+)?")
 THOUSANDS = re.compile(r"[-+]?[1-9]\d{0,2}[.,]\d{3}")  # one mark that may separate thousands
 # Thousands that are grouped throughout, such as 1,234,567 or 1.234,5
 GROUPED = re.compile(r"[-+]?[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*(?:(?!\1)[.,]\d*)?")
-# In a list, what may be one number with a decimal comma: 12,5 or 1.500,5 but not 12.5,20 or 12,5.5
-LISTED = re.compile(r"(?<![\d.])([-+]?(?:\d{1,3}(?:\.\d{3})+|\d+)),(\d+)(?![\d.])")
+# In a list, what may be one number with a decimal comma: 12,5 or 1.500,5 or 8,6E-03, but not
+# 12.5,20 or 12,5.5 or 1e-3,5
+LISTED = re.compile(
+    r"(?<![\d.eE])(?<![eE][-+])([-+]?(?:\d{1,3}(?:\.\d{3})+|\d+)),(\d+(?:[eE][-+]?\d+)?)(?![\d.])"
+)
 HINT_MS = 250  # Qt hides a tooltip on the click or Tab that leaves the box, so show it afterwards
 SEEN_MS = 1000  # an Enter or OK sooner after a question than this does not answer it
 
 
 def reading(text: str, decimal: str, group: str) -> str | None:
-    """The typed number with decimal as its only mark, or None where its marks have no single
-    meaning. decimal and group are the decimal mark and thousands separator of the box's locale."""
-    marks = [character for character in text if character in ".,"]
+    """The typed number, a text that fits TYPED, with decimal as its only mark, or None where its
+    marks have no single meaning. decimal and group are the decimal mark and thousands separator of
+    the box's locale."""
+    number, exponent = TYPED.fullmatch(text).groups("")
+    marks = [character for character in number if character in ".,"]
     if not marks or marks == [decimal] or marks.count(decimal) > 1:
         return text  # Qt refuses a second decimal mark as it is typed
     if len(marks) == 1:
-        if marks[0] == group and THOUSANDS.fullmatch(text):
+        if marks[0] == group and THOUSANDS.fullmatch(number):
             return None
-        return text.replace(marks[0], decimal)
-    grouped = GROUPED.fullmatch(text)
-    return grouped and re.sub("[.,]", decimal, text.replace(grouped[1], ""))
+        return number.replace(marks[0], decimal) + exponent
+    grouped = GROUPED.fullmatch(number)
+    return grouped and re.sub("[.,]", decimal, number.replace(grouped[1], "")) + exponent
 
 
-def number_question(number: str, decimal: str) -> str:
+def number_question(text: str, decimal: str) -> str:
     """What to ask about a typed number for which reading() finds no single meaning."""
+    number, exponent = TYPED.fullmatch(text).groups("")
     if THOUSANDS.fullmatch(number):
         whole, part = re.split("[.,]", number)
         small = f"{whole}{decimal}{part}".rstrip("0").rstrip(".,")
         return (
-            f"{number} can mean {whole}{part} or {small}. Write it without a thousands separator."
+            f"{text} can mean {whole}{part}{exponent} or {small}{exponent}. "
+            "Write it without a thousands separator."
         )
-    return f"{number} is not a number. Use one decimal mark and no thousands separator."
+    return f"{text} is not a number. Use one decimal mark and no thousands separator."
 
 
 def list_question(text: str, decimal: str) -> str:

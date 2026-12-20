@@ -380,13 +380,17 @@ class PredictionPanelTests(PanelTestCase):
         self.addCleanup(dialog.deleteLater)
         dialog.outcome.setCurrentIndex(dialog.outcome.findData("time_to_empty_min"))
         dialog.method.setPlainText("Bench discharge at 390 W.")
-        for locale, typed in ((german, "1.200"), (english, "1,200")):
+        for locale, typed, meant in (
+            (german, "1.200", "1200 or 1,2"),
+            (english, "1,200", "1200 or 1.2"),
+            (english, "1,200E0", "1200E0 or 1.2E0"),
+        ):
             with self.subTest(typed):
                 dialog.setLocale(locale)
                 dialog.value.setText(typed)
                 dialog.attach_button.click()
                 self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
-                self.assertIn(f"{typed} can mean 1200 or 1", dialog.error.text())
+                self.assertIn(f"{typed} can mean {meant}. ", dialog.error.text())
         for locale, typed, value in (
             (german, "16,5", 16.5),
             (german, "16.5", 16.5),
@@ -395,6 +399,8 @@ class PredictionPanelTests(PanelTestCase):
             (english, "16.5", 16.5),
             (english, "1.225", 1.225),
             (english, "1.6e1", 16.0),
+            (english, "1,65E1", 16.5),
+            (german, "1.65E1", 16.5),
         ):
             with self.subTest(typed, locale=locale.name()):
                 dialog.setLocale(locale)

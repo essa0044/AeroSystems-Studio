@@ -465,6 +465,8 @@ class FormTests(PanelTestCase):
         for place, typed, meant in (
             (english, "1,500", "1500 or 1.5"),
             (german, "1.500", "1500 or 1,5"),
+            (english, "1,500e-3", "1500e-3 or 1.5e-3"),
+            (german, "1.500E+03", "1500E+03 or 1,5E+03"),
         ):
             panel.setLocale(place)
             for field, name in (
@@ -493,9 +495,10 @@ class FormTests(PanelTestCase):
                 ("1.5e-3", 0.0015),
                 ("1,5e-3", 0.0015),
                 ("12,5,5", "12,5,5"),
+                ("9" * 5000, "9" * 5000),  # more digits than Python converts
             ):
                 row.step.setText(typed)
-                with self.subTest(typed, place=place.name()):
+                with self.subTest(typed[:20], place=place.name()):
                     (parameter,) = panel.form_data()["parameters"]
                     self.assertEqual(
                         (parameter["step"], type(parameter["step"])), (value, type(value))

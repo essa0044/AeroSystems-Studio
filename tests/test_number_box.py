@@ -1,5 +1,6 @@
 """Decimal inputs read a point or a comma as the decimal mark, and never drop one silently."""
 
+import ast
 import os
 import random
 import re
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import delete
 
 from aerostudio import aircraft_polar, editor, endurance_panel, number_box, stability_import
+from aerostudio import instructor_panel, prediction_panel
 from aerostudio.aero_lab import WingCase
 from aerostudio.number_box import NumberBox, NumberDialog, ask_number, list_question, reading
 
@@ -63,6 +65,21 @@ class ReadingTests(unittest.TestCase):
     def test_a_comma_is_a_decimal_mark_where_it_separates_nothing(self):
         self.check(",", "\u202f", {"1.225": "1,225"})  # French: a narrow space separates thousands
         self.check(".", "'", {"1,225": "1.225"})  # Swiss
+
+    def test_an_exponent_stays_with_the_number_before_it(self):
+        self.check(
+            ".",
+            ",",
+            {
+                "8,6E-03": "8.6E-03",
+                "8.6E-03": "8.6E-03",
+                "-2,5e+1": "-2.5e+1",
+                "2e5": "2e5",
+                "1,234,567e-3": "1234567e-3",
+                "1,500e-3": None,
+            },
+        )
+        self.check(",", ".", {"8.6E-03": "8,6E-03", "8,6E-03": "8,6E-03", "1.500E+03": None})
 
     def test_complete_grouping_is_read_in_either_style(self):
         for decimal, group in ((".", ","), (",", ".")):
@@ -244,6 +261,56 @@ class NumberBoxTests(unittest.TestCase):
         QTest.keyClick(box, Qt.Key.Key_Return)
         self.assertEqual(box.value(), 16.5)
 
+    def test_a_pasted_exponent_does_not_cost_the_decimal_mark(self):
+        # 8.6E-03 as a paper, another tool or a spreadsheet writes it had become 0.086 on a German system
+        def paste(locale, text):
+            box = self.box(locale)
+            box.setDecimals(6)
+            box.selectAll()
+            box.lineEdit().insert(text)
+            with (
+                patch.object(number_box, "HINT_MS", 0),
+                patch.object(number_box.QToolTip, "showText") as shown,
+            ):
+                QTest.keyClick(box, Qt.Key.Key_Return)
+                self.app.processEvents()
+            return box.value(), [call.args[1] for call in shown.call_args_list]
+
+        for locale in (ENGLISH, GERMAN, FRENCH):
+            for text, value in (("8,6E-03", 0.0086), ("8.6E-03", 0.0086), ("1,25e2", 125.0)):
+                with self.subTest(text, locale=locale.name()):
+                    self.assertEqual(paste(locale, text), (value, []))
+        for locale, text in ((ENGLISH, "1,500E-03"), (GERMAN, "1.500E-03")):
+            with self.subTest(text, locale=locale.name()):
+                value, (hint,) = paste(locale, text)
+                self.assertEqual(value, 20.0)
+                small = f"1{locale.decimalPoint()}5E-03"
+                self.assertIn(f"{text} can mean 1500E-03 or {small}.", hint)
+
+    def test_a_text_field_reads_a_number_as_the_box_does(self):
+        rng = random.Random(20261220)
+        box = self.box(suffix="")
+        box.setRange(-1e9, 1e9)
+        box.setDecimals(15)
+        for locale in (ENGLISH, GERMAN, FRENCH):
+            box.setLocale(locale)
+            for _ in range(300):
+                text = "".join(rng.choices("0123456789.,.,", k=rng.randint(1, 8)))
+                text = rng.choice(("", "-")) + text + rng.choice(("", "", f"e{rng.randint(-3, 3)}"))
+                box.setValue(777.125)
+                box.lineEdit().setText(text)
+                box.interpretText()
+                for panel in (instructor_panel, prediction_panel):
+                    with self.subTest(text, locale=locale.name(), panel=panel.__name__):
+                        value, question = panel._number(text, locale)
+                        self.assertEqual(question, box._question)
+                        if box.value() == 777.125:  # asked about, or not a number
+                            self.assertNotIsInstance(value, (int, float))
+                        else:
+                            self.assertIsInstance(value, (int, float))
+                            near = 1e-9 * max(1, abs(value))
+                            self.assertAlmostEqual(value, box.value(), delta=near)
+
     def test_the_range_still_holds(self):
         box = self.box(high=50.0)
         self.assertEqual(self.enter(box, "49,5"), 49.5)
@@ -272,19 +339,37 @@ class NumberBoxTests(unittest.TestCase):
         self.assertTrue(issubclass(NumberBox, QDoubleSpinBox))
 
     def test_every_text_field_for_numbers_asks_too(self):
-        # A text field's number read with float() alone takes 1,500 for 1.5 or refuses it without saying why.
-        readers = {
-            path.name: path.read_text(encoding="utf-8")
-            for path in SOURCES.glob("*.py")
-            if re.search(r"\bQLineEdit\(", path.read_text(encoding="utf-8"))
-            and re.search(r"\bfloat\((?!\")|\.toDouble\(", path.read_text(encoding="utf-8"))
-        }
-        self.assertLessEqual(
-            {"instructor_panel.py", "prediction_panel.py", "study_panel.py"}, set(readers)
+        # A text field's number read with float() alone takes 1,500 for 1.5 or refuses it without saying why. Every
+        # function of a module with text fields that makes a number of a text is listed here. Before you add one, let
+        # it ask with reading() or list_question(), and test that it does.
+        def called(node):
+            """The names of the functions called in it, float() only where it reads something that can change."""
+            calls = (part for part in ast.walk(node) if isinstance(part, ast.Call))
+            return {
+                getattr(call.func, "id", getattr(call.func, "attr", ""))
+                for call in calls
+                if not (call.args and isinstance(call.args[0], ast.Constant))
+            }
+
+        readers = {}
+        for path in SOURCES.glob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            if "QLineEdit" not in called(tree):
+                continue
+            classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
+            for node in (*tree.body, *(part for item in classes for part in item.body)):
+                if isinstance(node, ast.FunctionDef) and called(node) & {"float", "toDouble"}:
+                    readers[path.name, node.name] = called(node)
+        self.assertEqual(
+            set(readers),
+            {
+                ("instructor_panel.py", "_number"),
+                ("prediction_panel.py", "_number"),
+                ("study_panel.py", "recipe"),  # start() asks first
+            },
         )
-        for name, source in readers.items():
-            with self.subTest(name):
-                self.assertRegex(source, r"(?<!def )\b(reading|list_question)\(")
+        for name in ("instructor_panel.py", "prediction_panel.py"):
+            self.assertLessEqual({"reading", "number_question"}, readers[name, "_number"])
 
 
 class ListQuestionTests(unittest.TestCase):
@@ -299,6 +384,8 @@ class ListQuestionTests(unittest.TestCase):
             (",", "12.5,20,5", "20.5", "20", "5"),
             (".", "12,5, 20", "12.5", "12", "5"),  # the other comma has a space after it
             (".", "0.5, 2,5", "2.5", "2", "5"),
+            (",", "8,6E-03", "8.6E-03", "8", "6E-03"),
+            (".", "1,5e-3, 2", "1.5e-3", "1", "5e-3"),
         ):
             with self.subTest(text, decimal=decimal):
                 question = list_question(text, decimal)
@@ -317,6 +404,9 @@ class ListQuestionTests(unittest.TestCase):
             (".", ""),
             (",", "12,"),
             (",", "12; 5"),
+            (",", "1e-3,5"),  # an exponent has no decimals
+            (",", "1E5,20"),
+            (".", "1e+2,5, 20"),
         ):
             with self.subTest(text, decimal=decimal):
                 self.assertEqual(list_question(text, decimal), "")

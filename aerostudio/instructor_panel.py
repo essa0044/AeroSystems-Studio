@@ -56,18 +56,13 @@ def _number(text, locale):
     assignment file holds it: a whole number as an integer, any other number as a float. Anything else stays text,
     which the grader refuses, naming the field. The question is "" unless the marks have no single meaning."""
     typed, decimal = text.strip(), locale.decimalPoint()
-    if TYPED.fullmatch(typed):
-        plain = reading(typed, decimal, locale.groupSeparator())
-        if plain is None:
-            return typed, number_question(typed, decimal)
-    else:  # such as 1,5e-3, where no mark separates thousands
-        plain = typed.replace(",", decimal) if "." not in typed else typed
+    plain = reading(typed, decimal, locale.groupSeparator()) if TYPED.fullmatch(typed) else typed
+    if plain is None:
+        return typed, number_question(typed, decimal)
     plain = plain.replace(decimal, ".")
-    if _WHOLE.fullmatch(plain):
-        return int(plain), ""
     try:
-        return float(plain), ""
-    except ValueError:
+        return int(plain) if _WHOLE.fullmatch(plain) else float(plain), ""
+    except ValueError:  # also a whole number with more digits than Python converts
         return typed, ""
 
 
