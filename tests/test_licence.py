@@ -17,6 +17,13 @@ class LicenceTests(unittest.TestCase):
         self.assertIn("All rights reserved", text)
         self.assertIn("docs/third-party-notices.md", text)
         self.assertIn("aerostudio/data/uiuc_e387/", text)
+        # Essa's decision of 20 December 2026: people may run the published packages, within limits
+        words = " ".join(text.split())
+        self.assertIn("to evaluate Studio, or to teach or learn with it", words)
+        self.assertIn("AeroSystems-Studio/releases", words)
+        for limit in ("commercial work", "managed computers of an institution", "to others"):
+            self.assertIn(limit, words)
+        self.assertLess(words.index("Permission to run"), words.index("Third-party components"))
 
     def test_uiuc_entry_covers_every_file_byte_for_byte(self):
         # The pinned hashes live in the dataset registry (roadmap 3.4): aerostudio/data/registry.json.

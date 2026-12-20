@@ -89,6 +89,6 @@ For an installation problem, send the Setup or removal log and `Build informatio
 
 ## Before institutional use
 
-- **Licence.** Studio's [LICENSE](../LICENSE) reserves all rights: use in a lab needs a separate written agreement with the copyright holder. The owner's commercial licence and the review of the third-party licences that the Windows build redistributes are still pending. [Licences and notices](third-party-notices.md)
+- **Licence.** Studio's [LICENSE](../LICENSE) lets people run the published packages to evaluate Studio, or to teach or learn with it. Installing Studio on an institution's shared or managed computers, such as a teaching lab, needs a separate written agreement with the copyright holder. The owner's commercial licence and the review of the third-party licences that the Windows build redistributes are still pending. [Licences and notices](third-party-notices.md)
 - **Signing.** Until the owner adds a code-signing certificate to the build, Studio's executable, the installer and its uninstaller are unsigned. SmartScreen then names no publisher, and an application control policy (AppLocker or App Control for Business) must allow Studio by path or hash. With the certificate, the build signs those three files; the libraries in `_internal` keep their makers' signatures, or none. Check a signed build in PowerShell with `Get-AuthenticodeSignature`.
 - **Managed lab trial.** The build's check runs on a fresh runner as an administrator. Deployment through your own tools, standard user accounts and a lab image have not been tried yet.
