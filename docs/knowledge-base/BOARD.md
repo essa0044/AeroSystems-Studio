@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| 0.4.0 distribution review and publication | `codex-release` | `main` | Licence exceptions, upstream sources, packaged notices, build verification, release assets, tests and guides. Publish only once distribution checks pass. | in progress | 2026-12-20 |
 
 ## Up next (unclaimed)
 
