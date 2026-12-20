@@ -4,6 +4,10 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+### Fixed
+
+- **Whole-flight survey energy (R4-01, R4-02).** With a battery measured in flight, a climb is now limited by the lowest voltage of that battery's discharge at the climb's power, as the Electric endurance chain limits level flight, instead of a 3.20 V cutoff that such a battery does not have. The old limit refused climbs that the battery could fly and let others through. A refused climb says "at the end of the discharge". The survey summary calls the energy left after the landing reserve the **reserve beyond the landing reserve**, and it now says "transit legs", like the CSV's assumptions and the guide.
+
 ### Tests
 
 - Each Windows build's package check now finds every licence text that LICENSE and the [notices page](docs/third-party-notices.md) promise: Studio's licence, Qt's LGPL 3, GPL 3 and GPL 2 texts, JSBSim's LGPL 2.1 with the GeographicLib and libexpat notices, NumPy's licences with those of the components it bundles, CPython's and PyInstaller's, and the registered terms of the bundled data, byte for byte. A missing text, or an error page or another licence in its place, fails the build before its ZIP or installer can be published.

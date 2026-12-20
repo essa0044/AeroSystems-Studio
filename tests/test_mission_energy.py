@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from aerostudio import __version__, cell_profile, endurance, measured_import, survey
+from aerostudio import __version__, cell_profile, endurance, flight_battery, measured_import, survey
 from aerostudio import mission_energy as me
 from aerostudio.survey_mission import (
     LEG_COLUMNS,
@@ -174,6 +174,36 @@ class MissionEnergyTests(unittest.TestCase):
             me._whole_powers(
                 endurance.EnduranceCase(parallel_cells=6), 15, me.WholeFlight(descent_mps=0.9), 0
             )
+
+    def test_a_battery_measured_in_flight_limits_the_climb_at_its_lowest_voltage(self):
+        # endurance.chain() gives a battery measured in flight no cutoff: its motor has the lowest voltage of that
+        # battery's discharge at the power. This design's motor needs 9.67 V for 1.7 m/s, more than three of the
+        # chain's own cells give at their 3.20 V cutoff, so only the flight's battery can tell whether it climbs.
+        curve = endurance.reference_cell_curve()
+        design = replace(desktop_design(), series_cells=3, parallel_cells=8)
+        self.assertEqual(me._flight_power(design, 15, 1.7, 0)[0][0], "motor voltage")
+        for shift_v, climbs in ((0.3, True), (0.0, False)):
+            battery = flight_battery.FlightBattery(
+                "cell",
+                "0" * 64,
+                (1, 1),
+                7200.0,
+                curve.charge_ah,
+                curve.voltage_v + shift_v,
+                curve.current_a,
+                endurance.CELL_RESISTANCE_OHM,
+                (0.5, 4.0),
+                0.0,
+            )
+            flown = replace(design, cell_profile=battery)
+            with self.subTest(shift_v=shift_v):
+                endurance.chain(flown, 15)
+                power, _ = me._flight_power(flown, 15, 1.7, 0)
+                if climbs:
+                    self.assertIsInstance(power, float)
+                else:
+                    self.assertEqual(power[0], "motor voltage")
+                    self.assertIn("that the pack holds at the end of the discharge", power[1])
 
     def test_whole_flight_off_has_identical_csv(self):
         result = fly_mission(EXAMPLE)

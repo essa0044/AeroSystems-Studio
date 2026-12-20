@@ -261,7 +261,6 @@ def _flight_power(design, speed, rate, aux):
     glide = drag * speed / (design.wing.mass_kg * 9.80665)
     if rate < 0 and -rate >= glide:
         return aux, glide
-    cutoff = design.series_cells * getattr(design.cell_profile, "cutoff_v", endurance.CUTOFF_V)
     args = (design, speed, design.wing.altitude_m, rate)
     area = design.parasite_drag_area_m2
     try:
@@ -269,18 +268,23 @@ def _flight_power(design, speed, rate, aux):
     except endurance.Refused as exc:
         return ("propeller data", str(exc)), glide
     try:
-        if watts > 0:
-            discharge(design, watts)
+        battery = discharge(design, watts) if watts > 0 else None
     except endurance.Refused as exc:
         return ("cells", str(exc)), glide
+    if isinstance(design.cell_profile, endurance.FlightBattery):
+        # As in endurance.chain(): a battery measured in flight has no cutoff, so the motor has the
+        # lowest voltage of its discharge at this power.
+        cell_v = inf if battery is None else float(battery.cell_voltage_v.min())
+        where = "that the pack holds at the end of the discharge"
+    else:
+        cell_v = getattr(design.cell_profile, "cutoff_v", endurance.CUTOFF_V)
+        where = "available at the pack's cutoff"
     try:
-        flight_power.battery_power_w(*args, cutoff, area)
+        flight_power.battery_power_w(*args, design.series_cells * cell_v, area)
     except endurance.Refused as exc:
         return (
             "motor voltage",
-            str(exc).replace(
-                "that the flight's battery held on average", "available at the pack's cutoff"
-            ),
+            str(exc).replace("that the flight's battery held on average", where),
         ), glide
     return watts, glide
 

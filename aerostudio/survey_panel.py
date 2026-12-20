@@ -760,18 +760,20 @@ def _mission_summary(result, energy=None):
             f"{text[0].upper()}{text[1:]}\n{len(result.plan.lines)} lines and "
             f"{len(result.plan.turns)} turns  ·  {energy.total_time_s / 60:.1f} min  ·  "
             f"{sum(leg.ground_distance_m for leg in energy.legs) / 1000:.2f} km over the ground  ·  "
-            f"{energy.required_energy_wh:.1f} Wh including the ways, climb, descent and landing reserve"
+            f"{energy.required_energy_wh:.1f} Wh including the transit legs, climb, descent and landing reserve"
         )
     turn = (
         ""
         if energy.turn_power_w is None
         else f", turns {energy.turn_power_w:.1f} W at n = {energy.load_factor:.3f}"
     )
+    # With the whole flight, the landing reserve is already in the required energy.
+    reserve = "reserve" if energy.flight is None else "reserve beyond the landing reserve"
     summary += (
         f"\n{mission_energy.CHAIN_SOURCE}: level {energy.level_power_w:.1f} W{turn}, auxiliary load "
         f"{energy.auxiliary_power_w:g} W assumed  ·  usable {energy.usable_energy_wh:.1f} Wh at the mean "
-        f"{energy.mean_power_w:.1f} W  ·  reserve {energy.reserve_wh:.1f} Wh, {100 * energy.reserve_fraction:.1f} %, "
-        f"{energy.reserve_min:.1f} min of level flight"
+        f"{energy.mean_power_w:.1f} W  ·  {reserve} {energy.reserve_wh:.1f} Wh, "
+        f"{100 * energy.reserve_fraction:.1f} %, {energy.reserve_min:.1f} min of level flight"
     )
     source = energy.row("Auxiliary load").source
     if source != mission_energy.USER_LOAD:
