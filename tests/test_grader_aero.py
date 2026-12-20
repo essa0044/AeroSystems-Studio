@@ -59,13 +59,14 @@ def bundled(*, test=True):
     return fv.test_flight(record, b.log, b.key) if test else record
 
 
-def own(second=None, *, fit=True):
+def own(second=None, *, fit=True, replay=False):
     """The user's own aircraft frozen with 5 W of avionics and fitted on examples/measured/flight-power.csv as flight
-    A, as tests/test_aero_experiment.py does, then tested on `second` if given."""
+    A, as tests/test_aero_experiment.py does, then tested on `second` if given. With replay, `second` may be a copy of
+    flight A, which an earlier Studio accepted."""
     record = fv.freeze(endurance.EnduranceCase(), flight_power.Settings(avionics_power_w=5))
     if fit:
         record = fv.calibrate(record, own_log())
-    return record if second is None else fv.test_flight(record, second)
+    return record if second is None else fv.test_flight(record, second, replay=replay)
 
 
 def second_table():
@@ -74,8 +75,8 @@ def second_table():
 
 
 def resaved(folder):
-    """flight-power.csv saved again under another name: another source hash, the same measurements. Studio accepts it
-    as flight B, because the hashes differ."""
+    """flight-power.csv saved again under another name: another source hash, the same measurements. Studio refuses it
+    as flight B, and replays a saved test on it."""
     path = folder / "flight-power-copy.csv"
     path.write_bytes(SAMPLE.read_bytes() + b"\n")
     return own_log(path)
@@ -232,7 +233,7 @@ class ClassSetTest(unittest.TestCase):
         save(folder / "s03-frozen.aero", own(fit=False))
         save(folder / "s04-calibrated.aero", own())
         save(folder / "s05-nothing-frozen.aero", None)
-        save(folder / "s07-reused.aero", own(resaved(root)))
+        save(folder / "s07-reused.aero", own(resaved(root), replay=True))
         save(folder / "s08-same-source.aero", mine, same_source)
         save(folder / "s09-score.aero", mine, better_score)
         save(folder / "s10-input.aero", mine, more_avionics)

@@ -25,7 +25,6 @@ from dataclasses import astuple, dataclass
 from decimal import Decimal
 from pathlib import Path
 
-import numpy as np
 
 from . import (
     aero_codec,
@@ -1121,13 +1120,6 @@ def _flight_name(log, key):
     return f"own flight {_label(log.source_name, 60)}, SHA-256 {log.source_sha256[:12]}…"
 
 
-def _measured(log):
-    """What a flight measured: a log's one-second battery power, or a table's airspeeds and powers."""
-    if isinstance(log, flight_power.FlightLog):
-        return "log", np.asarray(log.power_w, dtype=float)
-    return "table", np.array([(w.airspeed_m_s, w.power_w) for w in log.windows], dtype=float)
-
-
 def _reused(first, second):
     """Why flight B is flight A again, or "": the same source by its SHA-256, two extracts of one bundled recording, or
     the same measurements saved again, such as the same log under another name."""
@@ -1136,12 +1128,7 @@ def _reused(first, second):
         return "the same source as flight A"
     if frozenset((key_a, key_b)) in ONE_RECORDING:
         return f"part of the same recording as flight A, {key_a}"
-    (kind_a, values_a), (kind_b, values_b) = _measured(log_a), _measured(log_b)
-    if (
-        kind_a == kind_b
-        and values_a.shape == values_b.shape
-        and np.array_equal(values_a, values_b, equal_nan=True)
-    ):
+    if flight_validation.same_measurements(log_a, log_b):
         return "the same measured battery power as flight A"
     return ""
 
@@ -1161,7 +1148,7 @@ def _replay(record, first, second):
             refusals["B"] = "not tested, as Studio refuses flight A"
         else:
             try:
-                record = flight_validation.test_flight(record, *second[:2])
+                record = flight_validation.test_flight(record, *second[:2], replay=True)
             except ValueError as exc:
                 refusals["B"] = str(exc)
     return record, refusals

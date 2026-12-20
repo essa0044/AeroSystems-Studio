@@ -120,7 +120,7 @@
 {"id": "endurance#validity-limits", "path": "docs/endurance.md", "heading": "Validity limits", "sha256": "5eae6b977b3703081a5d729cf2fc8440705a94dcc3787f4777464ec9a093348a"},
 {"id": "flight-power#flight-power-check", "path": "docs/flight-power.md", "heading": "Flight power check", "sha256": "228168656169a8b1bbd8ad6c23af61343f1b27ba84912dbf1dd5c294e39f350d"},
 {"id": "flight-power#save-and-reopen-an-experiment", "path": "docs/flight-power.md", "heading": "Save and reopen an experiment", "sha256": "e865566a17e225e2c5813fcff1c99b2631f0031328334fce0ec41a819099cbf7"},
-{"id": "flight-power#test-a-prediction-on-a-second-flight", "path": "docs/flight-power.md", "heading": "Test a prediction on a second flight", "sha256": "f8585810b85e85d6ae06db4707a3ff456d5c9542ef93ad980690953d010e2c3f"},
+{"id": "flight-power#test-a-prediction-on-a-second-flight", "path": "docs/flight-power.md", "heading": "Test a prediction on a second flight", "sha256": "ab1d9f0ec53e40b55fbb4529510bd10c353d8b3c4758192f74080b4a30086a2d"},
 {"id": "flight-power#what-the-log-needs", "path": "docs/flight-power.md", "heading": "What the log needs", "sha256": "662b11bdcb906869695100a377daf3df36df0af0f2608f73e61074b1e970c107"},
 {"id": "flight-power#a-table-of-steady-points", "path": "docs/flight-power.md", "heading": "A table of steady points", "sha256": "cc3b0ca6e1402345053413cea715e57c1d52b01f124785163d1a4cc1edbf9439"},
 {"id": "flight-power#flying-the-test", "path": "docs/flight-power.md", "heading": "Flying the test", "sha256": "19ae5e478062a703fd16358120028387afcb8e6d99964a061279cec20fc300ba"},

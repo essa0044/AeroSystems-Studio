@@ -1,19 +1,34 @@
 """Frozen inputs, calibration on one flight and an independent power check on another."""
 
+import csv
+import io
 import json
+import tempfile
 import unittest
 from dataclasses import FrozenInstanceError, replace
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 
 from aerostudio import flight_power as fp, flight_validation as fv, measured_flights as mf
-from tests.test_flight_power import CASE, PINNED_AREA_M2, flight, sample_log
+from aerostudio import measured_import
+from tests.test_flight_power import CASE, FLIGHT_SAMPLE, PINNED_AREA_M2, flight, sample_log
+
+COPY = "Flight B has the same measured battery power as flight A."
 
 
 def table(rows):
     header = "TAS (m/s),Battery power (W),Altitude (m),Climb (m/s),Battery voltage (V)\n"
     return fp.read_points((header + rows).encode(), "points.csv")
+
+
+def log_from(raw):
+    """The flight log in these bytes, read as Test on flight B… reads a file."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "copy.csv"
+        path.write_bytes(raw)
+        return fp.read_log(measured_import.import_file(path))
 
 
 def bundled(key):
@@ -118,6 +133,61 @@ class ValidationTests(unittest.TestCase):
             fv.test_flight(a, renamed)
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             fv.calibrate(self.frozen, replace(self.log, source_sha256=""))
+
+    def test_saving_a_flight_again_does_not_make_another_flight(self):
+        head, *rows = csv.reader(io.StringIO(FLIGHT_SAMPLE.read_text(encoding="utf-8")))
+        volts = head.index("Battery voltage (V)")
+
+        def exported(digits):
+            """The sample log with long decimals, as many loggers write them, in this many significant digits."""
+            out = io.StringIO()
+            csv.writer(out).writerow(head)
+            for row in rows:
+                long = f"{float(row[volts]) * 1.0123456789:.{digits}g}"
+                csv.writer(out).writerow([*row[:volts], long, *row[volts + 1 :]])
+            return out.getvalue().encode()
+
+        raw = exported(17)
+        a = fv.calibrate(self.frozen, log_from(raw))
+        for name, copy in (
+            ("one more blank line", raw + b"\r\n"),
+            ("other line ends", raw.replace(b"\r\n", b"\n")),
+            ("a byte-order mark", b"\xef\xbb\xbf" + raw),
+            ("another note", raw.replace(b"synthetic", b"flight B")),
+            ("rounded by a spreadsheet", exported(10)),
+        ):
+            log = log_from(copy)
+            with self.subTest(name):
+                self.assertNotEqual(log.source_sha256, a.first.log.source_sha256)
+                with self.assertRaises(ValueError) as refusal:
+                    fv.test_flight(a, log)
+                self.assertEqual(str(refusal.exception), f"{COPY} Choose a different flight for B.")
+        # One second more power, or a part of the log, is for a person to judge
+        changed = np.array(a.first.log.power_w)
+        changed[100] *= 1.001
+        for log in (replace(a.first.log, power_w=changed), self.log):
+            other = replace(log, source_sha256="0" * 64)
+            self.assertIsNotNone(fv.test_flight(a, other).predicted)
+
+    def test_a_table_in_another_order_is_not_another_flight(self):
+        a = fv.calibrate(self.frozen, self.other)
+        with self.assertRaisesRegex(ValueError, COPY):
+            fv.test_flight(a, table("18,140,455,-0.1,14\n15,100,360,0.2,15\n"))
+        for rows in ("15,100,360,0.2,15\n18,141,455,-0.1,14\n", "15,100,360,0.2,15\n"):
+            with self.subTest(rows):
+                self.assertIsNotNone(fv.test_flight(a, table(rows)).predicted)
+        # A log and a table are never compared: a table of a log's own averages is for a person to judge
+        self.assertFalse(fv.same_measurements(self.log, self.other))
+
+    def test_a_saved_test_on_a_copy_is_replayed_and_not_called_independent(self):
+        a = fv.calibrate(self.frozen, self.log)
+        copy = replace(self.log, source_name="copy.csv", source_sha256="0" * 64)
+        with self.assertRaisesRegex(ValueError, COPY):
+            fv.test_flight(a, copy)
+        again = fv.test_flight(a, copy, replay=True)
+        self.assertEqual(again.predicted.count, 4)
+        self.assertIn(f"{COPY} It is not an independent test.", fv.summary(again).splitlines())
+        self.assertNotIn("not an independent", fv.summary(fv.test_flight(a, self.other)))
 
     def test_no_scores_for_missing_points_and_malformed_sources(self):
         with self.assertRaisesRegex(ValueError, "SHA-256"):

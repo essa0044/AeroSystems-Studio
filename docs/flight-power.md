@@ -32,7 +32,7 @@ Use **Flight test** at the top of **Aerodynamics** to reach the flight controls.
 
 For [ETH Zurich's AtlantikSolar](#atlantiksolar), the fit on 16 of 20 speeds changes the extra drag area from 0.01160 to about 0.00342 m². On the seven dawn speeds, mean power bias falls from +13.7% to +2.6% and RMSE from 6.97 W to 2.89 W. Reversing the flights gives −3.5% bias on the 16 supported speeds. The fitted area can absorb errors in the propeller and other inputs.
 
-The prediction identifier covers the model and settings. The saved reference curve uses level flight at the entered altitude and omits the voltage limit because the log is still unknown. Scoring uses the flight's actual conditions where supplied. A different file hash alone cannot establish that two recordings come from different flights. Check the aircraft, instrumentation, airspeed signal and test conditions yourself. A second export of the same flight is not independent.
+The prediction identifier covers the model and settings. The saved reference curve uses level flight at the entered altitude and omits the voltage limit because the log is still unknown. Scoring uses the flight's actual conditions where supplied. Studio refuses a flight B with the same file hash or the same measured battery power as flight A, such as one log saved twice. It does not recognise a copy that was cut or exported at another logging rate. A second export of the same flight is not independent, so check the aircraft, instrumentation, airspeed signal and test conditions yourself.
 
 ## What the log needs
 

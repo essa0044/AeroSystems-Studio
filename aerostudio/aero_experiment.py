@@ -278,7 +278,7 @@ def restore_validation(data):
     if data["first"] is not None:
         record = flight_validation.calibrate(record, *read_source(data["first"]))
     if data["second"] is not None:
-        record = flight_validation.test_flight(record, *read_source(data["second"]))
+        record = flight_validation.test_flight(record, *read_source(data["second"]), replay=True)
     verify(data["scores"], flight_validation.results(record))
     return record
 

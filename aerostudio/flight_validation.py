@@ -4,8 +4,12 @@ import re
 from dataclasses import dataclass, replace
 from math import isfinite
 
+import numpy as np
+
 from . import endurance, flight_power, measured_flights
 from .flight_power import FlightLog, PointTable, PowerCheck, Settings
+
+SAME_FLIGHT = "Flight B has the same measured battery power as flight A."
 
 
 @dataclass(frozen=True)
@@ -68,6 +72,20 @@ def _check_source(record, log, aircraft):
         )
 
 
+def same_measurements(first: FlightLog | PointTable, second: FlightLog | PointTable) -> bool:
+    """Whether two flights hold the same battery power, and two tables the same airspeeds too, as when one file is
+    saved again. A spreadsheet rounds long numbers, so a difference beyond the sixth digit does not count."""
+    if type(first) is not type(second):
+        return False
+    one, other = (
+        np.asarray(log.power_w, dtype=float)
+        if isinstance(log, FlightLog)
+        else np.array([(w.airspeed_m_s, w.power_w) for w in log.windows], dtype=float)
+        for log in (first, second)
+    )
+    return one.shape == other.shape and np.allclose(one, other, rtol=1e-6, atol=0, equal_nan=True)
+
+
 def calibrate(record: Validation, log: FlightLog | PointTable, aircraft: str = "") -> Validation:
     """Fit the extra drag area once, on at least two distinct supported airspeeds."""
     if record.first:
@@ -83,13 +101,18 @@ def calibrate(record: Validation, log: FlightLog | PointTable, aircraft: str = "
     return replace(record, first=first)
 
 
-def test_flight(record: Validation, log: FlightLog | PointTable, aircraft: str = "") -> Validation:
-    """Predict B at its logged conditions. Neither model is fitted to any part of B."""
+def test_flight(
+    record: Validation, log: FlightLog | PointTable, aircraft: str = "", *, replay: bool = False
+) -> Validation:
+    """Predict B at its logged conditions. Neither model is fitted to any part of B. A copy of flight A is refused,
+    except in the replay of a saved test, whose summary() then says that B is not independent."""
     if record.first is None or record.first.fitted_drag_area_m2 is None:
         raise ValueError("Fit flight A before testing flight B.")
     if record.predicted:
         raise ValueError("Flight B is already tested. Freeze a new prediction to start again.")
     _check_source(record, log, aircraft)
+    if not replay and same_measurements(record.first.log, log):
+        raise ValueError(f"{SAME_FLIGHT} Choose a different flight for B.")
     calibrated = replace(record.case, parasite_drag_area_m2=record.first.fitted_drag_area_m2)
 
     def predict(case):
@@ -145,6 +168,8 @@ def summary(record: Validation, *, include_test_scores=True) -> str:
     )
     if record.predicted:
         before, after = record.baseline, record.predicted
+        if same_measurements(first.log, after.log):
+            lines.append(f"{SAME_FLIGHT} It is not an independent test.")
         if include_test_scores:
             lines.append(_score("Flight B, original", before))
             lines.append(_score("Flight B, fit from A", after))

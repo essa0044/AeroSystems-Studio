@@ -229,7 +229,7 @@ The summary counts checks. Select a student to inspect each row.
 | experiment file | Studio can read the file and verify its checksum. A checksum mismatch is reported even when further checks are possible. |
 | frozen prediction | The ID agrees with the frozen aircraft, settings and prediction. |
 | calibration | The experiment supplies flight A for calibration. |
-| independent flight | B is present and Studio can distinguish it from A. Renaming a file does not create an independent flight. |
+| independent flight | B is present and Studio can distinguish it from A. Renaming a file or saving it again does not create an independent flight. |
 | support | The saved selection of scored and rejected points agrees with the recomputed selection. |
 | scores | Studio recomputes the level-power curve and results, including the errors before and after calibration. It compares numbers with the replay tolerance of 10⁻⁹ absolute or relative. |
 

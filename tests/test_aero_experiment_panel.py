@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
-from aerostudio import aero_experiment as ex
+from aerostudio import aero_experiment as ex, flight_validation as fv
 from aerostudio.window import Studio
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "measured" / "flight-power.csv"
@@ -86,6 +86,34 @@ class DesktopExperiments(unittest.TestCase):
         final = self.open()
         self.assertEqual(final.experiment.record.predicted.count, 2)
         self.assertFalse(final.experiment.test_button.isEnabled())
+
+    def test_a_copy_of_flight_a_is_refused_as_b_and_named_in_an_older_file(self):
+        bar = self.w.aero.experiment
+        copy = self.path.with_name("copy.csv")
+        copy.write_bytes(SAMPLE.read_bytes() + b"\n")
+        bar.freeze_button.click()
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(SAMPLE), "")):
+            self.w.aero.flight_power.open_button.click()
+        bar.fit_button.click()
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(copy), "")):
+            bar.test_button.click()
+            self.assertTrue(bar.problem.isVisible())
+            self.assertEqual(
+                bar.problem.text().replace("\u200b", ""),
+                "Flight B has the same measured battery power as flight A. "
+                "Choose a different flight for B.",
+            )
+            self.assertIsNone(bar.record.predicted)
+            self.assertTrue(bar.test_button.isEnabled())
+            with patch.object(fv, "same_measurements", return_value=False):  # as Studio once did
+                bar.test_button.click()
+                self.assertNotIn("not an independent", bar.score.text())
+        self.assertEqual(bar.record.predicted.log.source_name, "copy.csv")
+        before = fv.results(bar.record)
+        self.save()
+        reopened = self.open().experiment
+        self.assertEqual(fv.results(reopened.record), before)
+        self.assertIn("It is not an independent test.", reopened.score.text())
 
     def test_measured_flights_and_frozen_record_round_trip(self):
         p = self.w.aero

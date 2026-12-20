@@ -537,6 +537,19 @@ class EngineeringReportTests(unittest.TestCase):
         self.assertIn("Working flight comparison", text)
         self.assertIn(card.description, text)
 
+    def test_a_test_on_a_copy_of_flight_a_is_not_called_independent(self):
+        frozen = flight_validation.freeze(CASE, flight_power.Settings(avionics_power_w=5))
+        first = flight_validation.calibrate(frozen, sample_log())
+        copy = replace(sample_log(), source_name="copy.csv", source_sha256="0" * 64)
+        for log, independent in ((copy, False), (table("15,100,360,0.2,15\n"), True)):
+            self.bar._display(flight_validation.test_flight(first, log, replay=True))
+            with self.subTest(log.source_name):
+                self.assertEqual(
+                    "Flight B has the same measured battery power as flight A. "
+                    "It is not an independent test." not in self.report().text,
+                    independent,
+                )
+
     def test_excluded_points_and_user_text_are_preserved_without_active_content(self):
         attack = '<img src="local" onerror="bad()"> & <script>bad()</script>'
         log = replace(sample_log(), source_name=attack, simulator="Test simulator")
