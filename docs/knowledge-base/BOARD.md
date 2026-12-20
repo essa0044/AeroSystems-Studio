@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| The Windows package check (`--package-smoke`) also checks every licence text that LICENSE and the notices page promise, so a build that lost one fails before anyone downloads it. Verified on a branch's Package Studio for Windows run before `main` | `claude-release-checks` | `main` | `tools/windows/package_smoke.py`, `tests/test_licence.py`, the package_smoke row in `docs/knowledge-base/modules.md`, the test_licence and `windows-package.yml` lines in `docs/knowledge-base/tests.md`, one line in `CHANGELOG.md` | in progress | 2026-12-20 |
 
 ## Up next (unclaimed)
 
