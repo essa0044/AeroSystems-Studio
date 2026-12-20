@@ -25,6 +25,7 @@ SHIPPED = {
     "NumPy": "licenses/numpy/",
     "CPython": "licenses/CPython/",
     "PyInstaller": "licenses/pyinstaller/",
+    "setuptools": "licenses/setuptools/",
 }
 
 
@@ -238,6 +239,8 @@ class PackageLicenceTests(unittest.TestCase):
             '"libexpat-LICENSE.txt"',
             '"numpy"',
             '"pyinstaller"',
+            '"setuptools"',
+            '"_vendor"',
         ):
             self.assertIn(target, spec)
 

@@ -38,13 +38,22 @@ for name in (
     datas.append((str(source), str(Path("jsbsim") / destination.relative_to(jsbsim_dir))))
 
 # Preserve upstream notices and the JSBSim version used by Help → About.
-for package in ("PySide6-Essentials", "shiboken6", "numpy", "jsbsim", "pyinstaller"):
+for package in ("PySide6-Essentials", "shiboken6", "numpy", "jsbsim", "pyinstaller", "setuptools"):
     dist = distribution(package)
-    metadata = next(path for path in dist.files if path.name == "METADATA")
+    metadata = next(path for path in dist.files if len(path.parts) == 2 and path.name == "METADATA")
     for path in dist.files:
         if path.parts[:2] == (metadata.parts[0], "licenses") or (
             len(path.parts) == 2 and path.parts[0] == metadata.parts[0]
             and path.name.lower().startswith(("license", "copying"))
+        ):
+            target = Path("licenses") / package / Path(*path.parts[1:-1])
+            datas.append((str(dist.locate_file(path)), str(target)))
+        # The freezer may include modules from setuptools' vendored distributions.
+        # Keep their individual notices, even when only part of a library is used.
+        if (
+            package == "setuptools"
+            and path.parts[:2] == ("setuptools", "_vendor")
+            and path.name.lower().startswith(("license", "copying", "notice", "authors"))
         ):
             target = Path("licenses") / package / Path(*path.parts[1:-1])
             datas.append((str(dist.locate_file(path)), str(target)))

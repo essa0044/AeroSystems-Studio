@@ -21,6 +21,13 @@ LICENCE_TEXTS = {
     "licenses/numpy/licenses/LICENSE.txt": ("NumPy Developers",),
     "licenses/CPython/LICENSE.txt": ("PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2",),
     "licenses/pyinstaller/licenses/COPYING.txt": ("The PyInstaller licensing terms",),
+    "licenses/setuptools/licenses/LICENSE": (
+        "Permission is hereby granted, free of charge",
+        "to deal in the Software without restriction",
+    ),
+    "licenses/setuptools/_vendor/packaging-24.2.dist-info/LICENSE.BSD": (
+        "Donald Stufft and individual contributors",
+    ),
 }
 
 
