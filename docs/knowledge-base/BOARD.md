@@ -24,6 +24,10 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Prepare v0.4.0 from handover 5c27d2b | `codex-release` | `main` | Release texts, package, licence draft review, SpeedyBee line endings, knowledge base and tests. Owner confirmation before publication. | in progress | 2026-12-20 |
+| Endurance uncertainty bands | `codex-release` | `main` | endurance, endurance_panel, new uncertainty module and tests, guides | in progress | 2026-12-20 |
+| Whole-flight survey energy (7.3) | `codex-release` | `main` | mission_energy, survey_panel, tests and guide | in progress | 2026-12-20 |
+| Bounded design search (7.4) | `codex-release` | `main` | design_sweep, new design_search and panel, tests and guide. One integrator for both extensions in aero_controls, aero_experiment, aero_experiment_panel, aero_api, aero_report, window and lab API. | in progress | 2026-12-20 |
 
 ## Up next (unclaimed)
 
@@ -31,10 +35,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| Release v0.4.0 and push the v0.3.0 marker tag, as Essa asked on 2026-12-20 | [Handover note](https://github.com/essa0044/AeroSystems-Studio/blob/handover/release-0.4.0/docs/handover-release-0.4.0.md) on the branch `handover/release-0.4.0` | Release texts, one build that passes, two tags and a GitHub release | Paused before anything was tagged or published. Pushing to `main` is open. Claim the row before you go on. |
-| Uncertainty bands for the Electric endurance chain: endurance, range, pack power and motor temperature each with a band and the input that moves it most | [Handover note](https://github.com/essa0044/AeroSystems-Studio/blob/handover/release-0.4.0/docs/handover-endurance-bands.md) on the branch `handover/release-0.4.0`, with the errors measured on withheld data, proposed half-widths and the next steps | A new module, the endurance card, the report, the headless result and an optional field in `.aero` | Paused at Essa's request before any code was written, so its files are free again. `claude-endurance-bands` has stopped. Claim the row before you go on. |
-| 7.3, extended: survey energy over the whole flight, with the climb from a home point, the ways there and back, the descent and a landing reserve | [Handover note](https://github.com/essa0044/AeroSystems-Studio/blob/handover/release-0.4.0/docs/handover-whole-flight-energy.md) on the branch `handover/release-0.4.0`. mission_energy, survey_panel, their tests and cards, docs/survey-missions.md | The design and the climb limits are written down. No code or tests yet. | Paused on 2026-12-20, as Essa asked. Claim the row before you go on. Not endurance, flight_power, survey_mission, design_sweep or mission_export. |
-| 7.4, extended: **Optimise** searches up to four of the eight sweep inputs between a lowest and a highest value, with a bounded, seeded search in the background | [Handover note](https://github.com/essa0044/AeroSystems-Studio/blob/handover/release-0.4.0/docs/handover-design-search.md) on the branch `handover/release-0.4.0`, with a prototype of the search methods and their first results | A new module and card, then saving and the headless result. The plan is written down. No product code or tests yet | Paused on 2026-12-20, as Essa asked, so its files are free again. `claude-design-search` has stopped. Claim the row before you go on. The uncertainty bands would change aero_api, aero_controls and aero_experiment as well. |
 | 8.5 · Characterise one aircraft | registry, source intake and flight guide | Complete matched-aircraft measurements | Extend the 7.7 dataset claim once the missing inputs arrive. |
 | 8.6 · Independent benchmarks | [Recorded benchmark results](../benchmarks.md) and follow-up | MATLAB, eCalc and human task time | Calc and GNU Octave already cover Cyclone and X8. Record common supported inputs and comparable conditions. |
 | 8.7 · Supervised trials | [Protocol](../supervised-trials.md) and [blank CSV](../../examples/trial-observations.csv) | Students and lecturers, including time to grade | Needs participants. Keep 1.7 and 7.7 evidence distinct. |
