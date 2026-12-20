@@ -215,8 +215,8 @@ The pilot goals are targets. There is no assumption that a department will buy, 
 
 ## Decisions for the owner
 
-1. **Integration.** Done on 13 December 2026: `main` was fast-forwarded to e75715c, which holds Phase 1 and every earlier branch, and everyone now works from it. The owner chose to mark 4711275 with v0.3.0 as a reviewed historical version. The first release is v0.4.0 after a passing CI run and release evidence. [Release decision](next-steps.md#decisions-for-the-owner)
-2. **Release form.** Publish an unsigned Windows x64 ZIP, managed installer and SHA-256 list together on [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases) after verifying all three against the same commit. Production signing and a supervised managed-lab trial remain open.
+1. **Integration.** Done on 13 December 2026: `main` was fast-forwarded to e75715c, which holds Phase 1 and every earlier branch, and everyone now works from it. The owner chose to mark 4711275 with v0.3.0 as a reviewed historical version. The first public release was [v0.4.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.0) at 03cc35c on 20 December 2026. [Release decision](next-steps.md#decisions-for-the-owner)
+2. **Release form.** Build 271 includes the unsigned Windows x64 ZIP, installer, matching [library sources](third-party-notices.md#library-sources-and-replacement) and SHA-256 list. The [Windows checks](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50643212087) tested the extracted ZIP, library replacement, installation, upgrade and removal. Production signing and a supervised managed-lab trial remain open.
 
 ## Measures of progress
 

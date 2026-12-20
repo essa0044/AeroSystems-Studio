@@ -60,7 +60,7 @@ The shared branch includes the survey scenario version check (FS-6) and the desk
 
 ### Private Windows build review (1.7)
 
-On a clean Windows x64 machine, follow the [download guide](windows-download.md) for the version on GitHub Releases. Before publication use the matching candidate ZIP. Open the extracted executable and use the offline guides, try a trainer comparison and export the measured battery exercise. Record the ZIP's version and commit alongside the checks. The workflow smoke test exercises the extracted build on a Windows runner before upload. [Windows download guide](windows-download.md) · [First experiments](first-experiments.md)
+On a clean Windows x64 machine, follow the [download guide](windows-download.md) for the version on GitHub Releases. Open the extracted executable and use the offline guides, try a trainer comparison and export the measured battery exercise. Record the ZIP's version and commit alongside the checks. The workflow smoke test exercises the extracted build on a Windows runner before upload. [Windows download guide](windows-download.md) · [First experiments](first-experiments.md)
 
 ## Recently completed
 
@@ -162,5 +162,5 @@ The workspace registry, project-change notification and public model functions f
 ## Decisions for the owner
 
 1. **Licence (SHELL-02, ENG-LIC-1, fixed).** Studio's own code is all rights reserved under `LICENSE`. Essa decided on 20 December 2026 that it lets people run the published Windows packages for evaluation and teaching. Before a paid release, a lawyer drafts the commercial licence and reviews the LGPL obligations of the Windows build.
-2. **Release tags.** The owner chose `v0.3.0` as a historical marker at `4711275` only. Its Ubuntu tests crashed at process exit and its Windows check was cancelled. It has no package or changelog. Prepare `v0.4.0` as the first public release from one verified `main` commit. Check the Windows ZIP, installer, checksum list and third-party notices together before publishing. See [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases) for published versions.
+2. **Release tags.** The owner chose `v0.3.0` as a historical marker at `4711275` only. Its Ubuntu tests crashed at process exit and its Windows check was cancelled. It has no package or changelog. [Studio v0.4.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.0) shipped at `03cc35c` on 20 December 2026. Its unsigned Windows x64 ZIP, installer, matching library sources and checksum list came from the [same verified build](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50643212087). Keep the matching sources available with the binaries. The historical marker remains untagged.
 3. **Clean-up.** `claude/wip-flight-turn` is gone from GitHub. Three superseded branches remain: `docs/correct-pr-status`, `wip/handoff-2026-12-14` and `handover/phase-8-wip`. No work in them is missing from `main`, so delete them when you like.

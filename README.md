@@ -2,7 +2,7 @@
 
 A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, reconcile a battery prediction with measured data, compare trainer cruise responses, or study survey aircraft flying in wind.
 
-**Windows x64** · Get the portable ZIP from [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases). Extract it and open **AeroSystems Studio.exe**. [Download instructions](docs/windows-download.md)
+**Windows x64** · Read the [terms](LICENSE) and get [Studio 0.4.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.0) for evaluation, teaching or learning. Choose the **-windows-x64.zip** file, check its SHA-256, extract it and open **AeroSystems Studio.exe**. The Windows builds are unsigned. [Download instructions](docs/windows-download.md)
 
 ## Start an experiment
 
@@ -40,7 +40,7 @@ Press **F1** for the current workspace’s guide. **Help → Ask the guides…**
 
 ## Download or run from source
 
-For Windows x64, choose the ZIP and its SHA-256 list from the same version on [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases). Verify the checksum before extracting the files. The Windows builds are unsigned. [Download and installation guide](docs/windows-download.md)
+For Windows x64, choose **-windows-x64.zip** and the SHA-256 list from the same version on [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases). The separate **-library-sources.zip** provides [the matching third-party code and notices](docs/third-party-notices.md#library-sources-and-replacement). Verify the checksum before extracting the files. The Windows builds are unsigned. [Download and installation guide](docs/windows-download.md)
 
 The [licence](LICENSE) permits free evaluation, teaching and learning with the published Windows packages. Commercial work beyond evaluation, redistribution and installation on an institution’s shared or managed computers require a separate written agreement.
 
