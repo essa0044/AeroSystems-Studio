@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| 0.4.1 reliability and verification | `codex-041` and coverage agents | `main` | R5-02 through R5-08, tests across aerostudio, coverage workflow, roadmap and matched-flight evidence guide. Preserve the existing search methods and published 0.4.0. | in progress | 2026-12-20 |
 
 ## Up next (unclaimed)
 
@@ -38,7 +39,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | 8.9 · Three paid pilots | private pilot records and agreed summaries | Course use and renewal evidence | Owner handles outreach and commercial agreements. No personal data in git. |
 | 7.7 · Whole-aircraft validation | [Flight power](../flight-power.md) and [measurement checks](../measurement-checks.md) | Needs a level speed sweep with simultaneous whole-pack V/I, rpm and the flown propeller's measured curve. | The three Southampton files are in hand. Their combined current doubles channel 2. Delft has one ESC, ETH has no usable ESC rpm and the May 2023 X8 manoeuvres cover one nominal speed. |
 | 7.7 · First use | [Trial record](../first-use-trial.md) | One timed session on clean Windows x64 | Needs a first-time participant. Automated smoke tests are separate. |
-| Follow-ups R5-02 to R5-08 to the search and band methods ([findings](../review-2026-12.md#review-of-the-040-follow-ups-37f4df1)), and a search method 3 that gives the best start more of the budget (R5-01) | `design_search.py`, `design_search_panel.py`, `aero_report.py`, `aero_experiment.py`, `docs/design-sweeps.md`, `CHANGELOG.md`, `tests/test_design_search.py` and `tests/test_endurance_uncertainty.py` | Small: wording, a guide sentence and tests | The 0.4.0 release is complete. These files are available for the follow-ups. Choosing starts or splitting the budget differently (R5-01, R5-02, R5-05) changes the results, so it needs search version 3, and methods 1 and 2 must keep replaying. |
+| Search method 3 (R5-01) | Search algorithm, versioned replay, benchmark comparison | Separate from the compatible 0.4.1 fixes. | Coordinate with `codex-041`. Preserve replay for methods 1 and 2. |
 
 ## Needs Essa
 
