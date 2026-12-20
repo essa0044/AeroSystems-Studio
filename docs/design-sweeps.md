@@ -73,7 +73,7 @@ The search uses the card's decimal precision, including whole numbers for cells 
 
 A feasible design ranks ahead of an infeasible one. Infeasible designs are ranked by the sum of their limit excesses divided by each limit's magnitude, with temperature excesses scaled by 100 °C. Refused designs rank last. The result reports the number tried, counts of limit failures and grouped refusals. A limit is listed as blocking improvement when a tried design beats the feasible winner on the objective and violates only that limit. A range endpoint can also restrict the result. If no design qualifies, inspect the closest evaluated design's violations.
 
-Saved experiments retain the search method version and seed. Opening checks the reported witness designs against the current model without repeating the full search. The headless operation repeats the search. Counts describe the original run and cannot be independently established by checking witnesses alone. A combined thrust-stand fit cannot supply separate motor or controller temperatures, so clear those limits or the fit before searching.
+Saved experiments retain the search method version and seed. Opening checks the winner, closest alternative and examples of each reported limit failure and refusal against the current model. It checks the counts against those examples without repeating the full search. The headless operation repeats the search. Counts describe the original run and cannot be independently established by checking witnesses alone. A combined thrust-stand fit cannot supply separate motor or controller temperatures, so clear those limits or the fit before searching.
 
 ### Four-input check
 

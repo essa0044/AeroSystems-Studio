@@ -140,6 +140,27 @@ class DesignSearchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 search.SearchAxis("area_m2", bad, 1)
 
+    def test_limit_counts_need_evidence_and_cannot_exceed_failed_designs(self):
+        spec = search.SearchSpec(
+            (search.SearchAxis("parallel_cells", 3, 5),),
+            airspeed="chain",
+            speed_m_s=15,
+            limits=grid.Limits(max_mass_kg=0.1, min_range_km=2000),
+        )
+        result = search.run_search(self.case, spec)
+        self.assertEqual(result.failures, {"Mass": 3, "Range": 3})
+        self.assertEqual(search.verify_result(self.case, spec, result.to_dict()), result)
+        for failures in ({"Mass": 3, "Range": 3, "Unspecified": 1}, {"Mass": 1, "Range": 1}):
+            with self.assertRaises(ValueError):
+                search.verify_result(self.case, spec, dict(result.to_dict(), failures=failures))
+        mixed = replace(spec, limits=grid.Limits(max_mass_kg=self.case.wing.mass_kg))
+        result = search.run_search(self.case, mixed)
+        self.assertIsNotNone(result.best)
+        self.assertIsNotNone(result.closest)
+        self.assertEqual(search.verify_result(self.case, mixed, result.to_dict()), result)
+        with self.assertRaises(ValueError):
+            search.verify_result(self.case, mixed, dict(result.to_dict(), failures={"Mass": 3}))
+
     def test_speed_bounds_and_closest_flight(self):
         axis = search.SearchAxis("parallel_cells", 4, 4)
         for speed in (0, 0.99, 60.01, 1e308, float("nan")):

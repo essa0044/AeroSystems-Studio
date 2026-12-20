@@ -97,9 +97,9 @@ class WholeFlight:
 
 
 WHOLE_ASSUMPTIONS = tuple(text for text in ASSUMPTIONS if not text.startswith("No climb")) + (
-    "Flat ground at home's height, no takeoff run or flare, and no turns onto or off the ways are assumed.",
+    "Flat ground at home's height, no takeoff run or flare, and no turns onto or off the transit legs are assumed.",
     "Climb and descent use level-flight drag; a stopped propeller adds no drag in the glide.",
-    "Climb or descent that does not fit on the way is flown in circles over home at the same rate.",
+    "Climb or descent that does not fit on the transit leg is flown in circles over home at the same rate.",
     "The landing reserve is flown in level circles over home.",
 )
 
@@ -354,7 +354,7 @@ def _way(result, flight, speed, outbound):
             velocity = 0.0
         if velocity <= 0:
             raise EnergyRefused(
-                "The wind leaves no headway on the way home or out. Change the home point or airspeed."
+                "The wind prevents progress between home and the survey. Change the home point or airspeed."
             )
         return velocity
 
@@ -384,7 +384,7 @@ def _way(result, flight, speed, outbound):
         # The remaining climb/descent is in circles over home.
         return vertical_time, distance + (vertical_time - used) * horizontal, 0.0, 0.0
     # Level flight is nearest the survey. Find its duration such that the following
-    # climb/descent ends at home. Integration runs backwards for the outbound way.
+    # climb/descent ends at home. Integration runs backwards for the outbound leg.
     # Bisection repeatedly integrates the same level leg. Reuse its whole seconds
     # and integrate only the final fraction and the changing vertical segment.
     level = [0.0]
@@ -625,7 +625,9 @@ def mission_energy(
     ]
     if flight is not None:
         rows = [
-            replace(row, source="Survey lines and turns, climb, ways, descent and landing reserve")
+            replace(
+                row, source="Survey lines and turns, climb, transit, descent and landing reserve"
+            )
             if row.name == "Required energy"
             else row
             for row in rows

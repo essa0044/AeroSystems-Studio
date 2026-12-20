@@ -1309,7 +1309,7 @@ class _MissionSection(QWidget):
         self._replan()
 
     def _add_flight_controls(self, box):
-        self.whole_energy = QCheckBox("Include climb, ways and landing reserve")
+        self.whole_energy = QCheckBox("Include climb, transit and landing reserve")
         self.whole_energy.setAccessibleName("Include whole-flight energy")
         self.whole_energy.setToolTip(
             "Include the flight from home and back in the electric energy estimate."
@@ -1355,7 +1355,7 @@ class _MissionSection(QWidget):
                 if enabled
                 else "Choose the Electric endurance chain, then enable whole-flight energy."
                 if not chain
-                else "Enable Include climb, ways and landing reserve to edit these inputs."
+                else "Select “Include climb, transit and landing reserve” to edit these inputs."
             )
             control.setToolTip(reason)
             control.setAccessibleDescription(reason)

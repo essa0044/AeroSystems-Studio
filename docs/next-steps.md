@@ -10,6 +10,7 @@ Last updated 20 December 2026. This page is the hand-off for everyone working on
 | `docs/correct-pr-status` | Superseded: three board edits of 15 December that later board entries replaced. Nothing in it is missing from `main`, so it can be deleted. |
 | `wip/handoff-2026-12-14` | Superseded: an unfinished, untested state of SHELL-08, the open-project order and the stability import with several results. All of it landed on `main` in later commits, so it can be deleted. |
 | `handover/phase-8-wip` | Superseded: 8.4, 8.6 and 8.8 as they stood when work on them paused on 19 December. All three are finished on `main`. Only the branch's handover note is not there, so it can be deleted. |
+| `handover/release-0.4.0` | The approved licence and SpeedyBee line endings are on `main` with the three completed design features. The branch retains historical handover notes and experiments. |
 
 The other branches that earlier notes name were deleted on GitHub (checked on 20 December 2026). Their work is in `main`, including 4711275, the proposed v0.3.0 marker.
 

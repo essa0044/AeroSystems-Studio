@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 from itertools import product
 from math import ceil, floor, prod
 import random
+import re
 from sys import float_info
 
 from . import design_sweep as grid, drive_limits, endurance
@@ -271,20 +272,25 @@ class SearchResult:
         return asdict(self)
 
 
-def _summary(spec, seen, exhaustive):
-    import re
+def _limit_name(violation):
+    if " is " in violation:
+        return violation.split(" is ")[0]
+    return re.sub(r"[-+]?\d+(?:\.\d+)?", "#", violation).split(" #")[0]
 
+
+def _summary(spec, seen, exhaustive):
     rows = list(seen.values())
     feasible = [r for r in rows if r.status == "feasible"]
     best = max(feasible, key=lambda r: r.rank, default=None)
     closest = max((r for r in rows if r.status == "infeasible"), key=lambda r: r.rank, default=None)
-    failures = Counter(
-        v.split(" is ")[0] if " is " in v else re.sub(r"[-+]?\d+(?:\.\d+)?", "#", v).split(" #")[0]
-        for r in rows
-        for v in r.violations
-    )
+    failures = Counter()
+    examples = {}
     refusals = {}
     for r in rows:
+        for violation in r.violations:
+            name = _limit_name(violation)
+            failures[name] += 1
+            examples.setdefault(name, r)
         if r.refusal:
             key = re.sub(r"[-+]?\d+(?:\.\d+)?", "#", r.refusal)
             count, example = refusals.get(key, (0, r))
@@ -293,19 +299,20 @@ def _summary(spec, seen, exhaustive):
     if best:
         for r in rows:
             if r.status == "infeasible" and r.score > best.score and len(r.violations) == 1:
-                key = (
-                    r.violations[0].split(" is ")[0]
-                    if " is " in r.violations[0]
-                    else re.sub(r"[-+]?\d+(?:\.\d+)?", "#", r.violations[0]).split(" #")[0]
-                )
-                blockers.setdefault(key, r)
+                blockers.setdefault(_limit_name(r.violations[0]), r)
     edges = tuple(
         a.name
         for i, a in enumerate(spec.axes)
         if best and a.size > 1 and best.values[i] in (a.value(0), a.value(a.size - 1))
     )
     witnesses = []
-    for r in [best, closest, *blockers.values(), *(v[1] for v in refusals.values())]:
+    for r in [
+        best,
+        closest,
+        *blockers.values(),
+        *examples.values(),
+        *(v[1] for v in refusals.values()),
+    ]:
         if r and r not in witnesses:
             witnesses.append(r)
     return SearchResult(
@@ -443,7 +450,6 @@ def run_search(case, spec, progress=None, cancelled=None):
 def verify_result(case, spec, record):
     """Check saved witnesses against the model without repeating the search."""
     from math import isclose
-    import re
 
     check_case(case, spec)
     keys = set(SearchResult.__dataclass_fields__)
@@ -499,13 +505,14 @@ def verify_result(case, spec, record):
     witnesses = tuple(read_row(r) for r in raw)
     if any(r is None for r in witnesses) or len({r.values for r in witnesses}) != len(witnesses):
         raise ValueError("Duplicate or empty search witnesses.")
-    best, closest = read_row(record["best"]), read_row(record["closest"])
-    if best and (best.status != "feasible" or best not in witnesses):
+    # Rebuild the summary of the saved subset. Every named reason needs an
+    # actual example, and no example can beat the stated best or closest.
+    subset = _summary(spec, {r.values: r for r in witnesses}, False)
+    best, closest = subset.best, subset.closest
+    if not matches(record["best"], asdict(best) if best else None):
         raise ValueError("Invalid best search evidence.")
-    if closest and (closest.status != "infeasible" or closest not in witnesses):
+    if not matches(record["closest"], asdict(closest) if closest else None):
         raise ValueError("Invalid closest search evidence.")
-    if any(r.status == "feasible" and (not best or r.rank > best.rank) for r in witnesses):
-        raise ValueError("Inconsistent best search evidence.")
     counts, failures, refusals = (record[k] for k in ("counts", "failures", "refusals"))
     for mapping in (counts, failures, refusals):
         if not isinstance(mapping, dict) or any(
@@ -522,37 +529,28 @@ def verify_result(case, spec, record):
     ):
         raise ValueError("Inconsistent search counts.")
 
-    def key(v):
-        return (
-            v.split(" is ")[0]
-            if " is " in v
-            else re.sub(r"[-+]?\d+(?:\.\d+)?", "#", v).split(" #")[0]
-        )
-
-    refusal_keys = {re.sub(r"[-+]?\d+(?:\.\d+)?", "#", r.refusal) for r in witnesses if r.refusal}
-    if set(refusals) != refusal_keys:
-        raise ValueError("Inconsistent refusal evidence.")
+    for saved, observed in (
+        (counts, subset.counts),
+        (failures, subset.failures),
+        (refusals, subset.refusals),
+    ):
+        if saved.keys() != observed.keys() or any(saved[k] < n for k, n in observed.items()):
+            raise ValueError("Search counts disagree with the saved examples.")
+    # Each design can fail a particular limit at most once.
+    infeasible = counts.get("infeasible", 0)
+    unseen = infeasible - subset.counts.get("infeasible", 0)
+    if sum(failures.values()) - sum(subset.failures.values()) < unseen or any(
+        n > subset.failures[k] + unseen for k, n in failures.items()
+    ):
+        raise ValueError("Inconsistent limit evidence.")
     for name in ("edges", "blockers"):
         if not isinstance(record[name], (tuple, list)) or any(
             type(x) is not str for x in record[name]
         ):
             raise ValueError("Invalid search boundary evidence.")
-    edges = tuple(
-        a.name
-        for i, a in enumerate(spec.axes)
-        if best and a.size > 1 and best.values[i] in (a.value(0), a.value(a.size - 1))
-    )
-    blockers = tuple(
-        dict.fromkeys(
-            key(r.violations[0])
-            for r in witnesses
-            if best and r.status == "infeasible" and r.score > best.score and len(r.violations) == 1
-        )
-    )
-    if tuple(record["edges"]) != edges or set(record["blockers"]) != set(blockers):
+    edges = subset.edges
+    if tuple(record["edges"]) != edges or sorted(record["blockers"]) != sorted(subset.blockers):
         raise ValueError("Inconsistent search boundary evidence.")
-    if any(key(v) not in failures for r in witnesses for v in r.violations):
-        raise ValueError("Inconsistent limit evidence.")
     return SearchResult(
         tried,
         best,

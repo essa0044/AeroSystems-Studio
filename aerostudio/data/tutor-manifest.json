@@ -149,7 +149,7 @@
 {"id": "design-sweeps#what-refuses-a-design", "path": "docs/design-sweeps.md", "heading": "What refuses a design", "sha256": "c456725a1fb9786f29384f8cfe5645bc4544cd48178e7a706d98495fe934c6b4"},
 {"id": "design-sweeps#export", "path": "docs/design-sweeps.md", "heading": "Export", "sha256": "6d7edc63b9622f8210fb269a2248449121c6192b6c974423526b43053373bc9d"},
 {"id": "design-sweeps#limits-of-the-search", "path": "docs/design-sweeps.md", "heading": "Limits of the search", "sha256": "c432ebab9cbbea1dc01b985c7a8b25eb03ed5a7f566a1b1721f39d1311fb649a"},
-{"id": "design-sweeps#search-between-the-entered-bounds", "path": "docs/design-sweeps.md", "heading": "Search between the entered bounds", "sha256": "e243b31bc4f2066b7503293fc6b40309a4c8d41a61d8390ffe0247e071aa0d0b"},
+{"id": "design-sweeps#search-between-the-entered-bounds", "path": "docs/design-sweeps.md", "heading": "Search between the entered bounds", "sha256": "751077a56a0d35e65bd03eb2834aef23292e7b880611fb189c499133b189e820"},
 {"id": "design-sweeps#four-input-check", "path": "docs/design-sweeps.md", "heading": "Four-input check", "sha256": "72a39e80af92f292f6c2c39597df784948e5b63b136acabb02c49ece9d62d5b7"},
 {"id": "aerodynamics-data#e387-wing-study", "path": "docs/aerodynamics-data.md", "heading": "E387 wing study", "sha256": "85637585657264ce128e7a97c74a14796245c74908235b8650f6844dbda63c49"},
 {"id": "aerodynamics-data#import-a-wing-from-openvsp", "path": "docs/aerodynamics-data.md", "heading": "Import a wing from OpenVSP", "sha256": "27d5735ac4453b1804b6d8937c292dbe7d9d8c6ff18e802a66be2eb8e14e1d21"},
@@ -225,6 +225,6 @@
 {"id": "survey-missions#fly-the-plan-with-qgroundcontrol-and-sitl", "path": "docs/survey-missions.md", "heading": "Fly the plan with QGroundControl and SITL", "sha256": "c9743c8d499091884a605a36ffc6985c8d2a55ededaac256d1592f62bc8bed6a"},
 {"id": "survey-missions#what-the-simulator-showed", "path": "docs/survey-missions.md", "heading": "What the simulator showed", "sha256": "44e020b9621e9b841944bacb068bef289f892d9ea2ff869efcf4be6b9a1145e6"},
 {"id": "survey-missions#assumptions-and-limits", "path": "docs/survey-missions.md", "heading": "Assumptions and limits", "sha256": "cf15f3df7c0bf67fcb50b0d18f521ab4b3b81233dcc034b397ea62be0eb39a1e"},
-{"id": "survey-missions#energy-over-the-whole-flight", "path": "docs/survey-missions.md", "heading": "Energy over the whole flight", "sha256": "bec745389205697cc1c3f15c8e03bba688c332ba170b4b05061ea6addc40ffd0"},
+{"id": "survey-missions#energy-over-the-whole-flight", "path": "docs/survey-missions.md", "heading": "Energy over the whole flight", "sha256": "19b4b902d43bd2f7a3d254a3537193798cb547ab90141cedb2b213b8afb4de09"},
 {"id": "survey-missions#what-the-tests-check", "path": "docs/survey-missions.md", "heading": "What the tests check", "sha256": "7dda6104fe445443ad8ea77fddc2574e5cb89e90b1e6e18dab5bcdfd0515c7cc"}
 ]}
