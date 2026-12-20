@@ -204,7 +204,10 @@ def _read(path, limit, subject):
 
 
 def _is_number(value):
-    return type(value) in (int, float) and math.isfinite(value)
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:  # an integer too large for a float
+        return False
 
 
 def _component(project, identifier):
@@ -547,11 +550,23 @@ def student_project(assignment, student_id) -> model.Project:
     return project
 
 
+_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+_PLAIN_NUMBER = re.compile(r"[+-]?(?:(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|inf|nan)")
+
+
+def _cell(value):
+    """A spreadsheet reads a cell that starts with =, +, -, @, a tab or a carriage return as a formula. Such text,
+    which can come from a submission's file name or content, is written with an apostrophe first. Numbers stay."""
+    if isinstance(value, str) and value.startswith(_FORMULA) and not _PLAIN_NUMBER.fullmatch(value):
+        return "'" + value
+    return value
+
+
 def _write_csv(path, header, rows):
     text = io.StringIO()
     writer = csv.writer(text)
     writer.writerow(header)
-    writer.writerows(rows)
+    writer.writerows([_cell(value) for value in row] for row in rows)
     with atomic_write(path) as handle:
         handle.write(text.getvalue().encode("utf-8"))
 
@@ -1610,6 +1625,12 @@ def _zip_kind(entry, deliverables):
     return asked[0] if len(asked) == 1 else "study"
 
 
+def _file_name(entry):
+    """The name as the report gives it. Bytes that are not UTF-8 are written as escapes such as \\xff, so that one
+    such name does not stop the report from being written."""
+    return os.fsencode(entry.name).decode("utf-8", "backslashreplace")
+
+
 def _reason(exc):
     if isinstance(exc, (ValueError, OSError)) and str(exc):
         return str(exc)
@@ -1626,7 +1647,7 @@ _GRADERS = {
 
 def _grade_file(assignment, student, values, entry):
     """The rows for one file. Its report's kind names the deliverable it is graded as, or None."""
-    report = _Report(student, entry.name, assignment.tolerances)
+    report = _Report(student, _file_name(entry), assignment.tolerances)
     suffix = entry.suffix.lower()
     regular = entry.is_file() and not entry.is_symlink()
     if suffix == ".json":
@@ -1672,7 +1693,7 @@ def grade(assignment, students, folder, progress=None) -> list[Row]:
         files, values, kinds = owners.get(student, []), assigned_values(assignment, student), set()
         for entry in files:
             if progress is not None:
-                progress(graded, total, entry.name)
+                progress(graded, total, _file_name(entry))
             graded += 1
             report = _grade_file(assignment, student, values, entry)
             kinds.add(report.kind)
@@ -1686,7 +1707,7 @@ def grade(assignment, students, folder, progress=None) -> list[Row]:
     rows += [
         Row(
             "",
-            entry.name,
+            _file_name(entry),
             "student ID",
             "a roster student_id at the start of the name",
             "none",

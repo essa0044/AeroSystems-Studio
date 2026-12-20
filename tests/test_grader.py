@@ -860,6 +860,82 @@ class ClassSetTest(unittest.TestCase):
         self.assertEqual(int(self.summary["s2"]["files"]), 4)
 
 
+class SubmissionSafetyTest(unittest.TestCase):
+    """What reaches the teacher's spreadsheet and the form, whatever a submission or an assignment holds."""
+
+    def test_text_a_spreadsheet_would_run_starts_with_an_apostrophe_and_numbers_stay(self):
+        rows = [
+            grader.Row(
+                "s1", "=HYPERLINK(1).zip", "+C01 case", "-0.5", "-cmd|x", "°C", "1e-05", "pass"
+            ),
+            grader.Row("s1", "s1.json", "@SUM(1)", "-inf", "\tx", "", "+2.5e+20", "mismatch"),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "report.csv"
+            grader.write_report(rows, path)
+            written = [list(row.values()) for row in report(path)]
+        self.assertEqual(
+            written,
+            [
+                [
+                    "s1",
+                    "'=HYPERLINK(1).zip",
+                    "'+C01 case",
+                    "-0.5",
+                    "'-cmd|x",
+                    "°C",
+                    "1e-05",
+                    "pass",
+                ],
+                ["s1", "s1.json", "'@SUM(1)", "-inf", "'\tx", "", "+2.5e+20", "mismatch"],
+            ],
+        )
+
+    def test_a_name_that_is_not_utf8_is_escaped_and_the_report_is_still_written(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            submissions = root / "submissions"
+            submissions.mkdir()
+            try:
+                with open(os.fsencode(submissions) + b"/s1-\xff.zip", "wb") as handle:
+                    handle.write(b"PK not a zip")
+            except (OSError, UnicodeError):
+                self.skipTest("This file system keeps only UTF-8 names.")
+            (submissions / "=HYPERLINK(1).zip").write_bytes(b"PK not a zip")
+            names = []
+            rows = grader.grade(
+                grader.load_assignment(EXAMPLE),
+                ("s1",),
+                submissions,
+                lambda graded, total, name: names.append(name),
+            )
+            grader.write_report(rows, root / "report.csv")
+            written = report(root / "report.csv")
+        self.assertEqual(names, ["s1-\\xff.zip"])
+        self.assertEqual(
+            [(row["file"], row["status"]) for row in written],
+            [("s1-\\xff.zip", "error"), ("", "missing"), ("'=HYPERLINK(1).zip", "error")],
+        )
+
+    def test_a_whole_number_too_large_for_a_float_is_refused_naming_the_field(self):
+        for place, reason in (
+            (
+                ("parameters", 0, "high"),
+                r"Parameter 1 \(scenario.ambient_c\): 'high' must be a finite",
+            ),
+            (("tolerances", "peak_temp_c", "absolute"), r"peak_temp_c.absolute must be a finite"),
+        ):
+            with self.subTest(place=place):
+                data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+                *parents, key = place
+                target = data
+                for parent in parents:
+                    target = target[parent]
+                target[key] = 10**400
+                with self.assertRaisesRegex(ValueError, reason):
+                    grader.parse_assignment(data, EXAMPLE)
+
+
 class CommandLineTest(unittest.TestCase):
     def test_assign_and_grade_end_to_end_from_another_directory(self):
         with tempfile.TemporaryDirectory() as folder:

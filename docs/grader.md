@@ -121,7 +121,7 @@ Student files are untrusted. The grader reads them with Studio's size limits (pr
 
 ## 5. Read the report
 
-`report.csv` has one row per check, with the columns `student_id, file, check, expected, found, unit, tolerance, status`. *Expected* comes from the assignment or the re-run, and *found* from the submission. The status is:
+`report.csv` has one row per check, with the columns `student_id, file, check, expected, found, unit, tolerance, status`. *Expected* comes from the assignment or the re-run, and *found* from the submission. A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@` as a formula, so such text, which a submission's name or content can hold, starts with an apostrophe in the report, such as `'=HYPERLINK(…)`. Numbers are written as they are. A file name that is not valid UTF-8 is written with escapes, such as `ada-\xff.zip`. The status is:
 
 | Status | Meaning |
 | --- | --- |

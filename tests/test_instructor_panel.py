@@ -454,6 +454,21 @@ class FormTests(PanelTestCase):
         row.high.setText("30")
         self.assertTrue(panel.save_button.isEnabled())
 
+    def test_a_whole_number_too_large_for_a_float_is_refused_in_the_form(self):
+        panel = self.panel()
+        self.assertTrue(panel.set_aircraft(self.aircraft()))
+        panel.title_field.setText("Outage")
+        panel.seed_field.setText("7")
+        row = panel.add_parameter("scenario.fault_min", "5", "30", "1")
+        panel.deliverable_boxes["study"].setChecked(True)
+        row.high.setText("9" * 400)
+        self.assertEqual(
+            panel.assignment_note.text(),
+            "Studio cannot save this assignment yet. Parameter 1 (scenario.fault_min): 'high' must be "
+            "a finite number.",
+        )
+        self.assertFalse(panel.save_button.isEnabled())
+
     def test_a_number_that_may_have_a_thousands_separator_is_asked_about(self):
         panel = self.panel()
         self.assertTrue(panel.set_aircraft(self.aircraft()))
