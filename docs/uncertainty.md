@@ -42,22 +42,22 @@ The Electric endurance chain has a separate seeded ensemble at the selected true
 
 | Input | Default half-width and basis |
 | --- | --- |
-| Parasite drag area, motor Kv, no-load current, resistance | 20% assumed |
+| Parasite drag area, motor Kv, no-load current, resistance | 20% assumed, also for a drag area fitted to a measured flight |
 | Span efficiency | 0.10 absolute, capped at 1 |
 | Controller efficiency | 0.05 absolute, capped at 1 |
 | E387 section drag | Square root of 3 times equal-lift withheld RMS, interpolated in log Reynolds number from 26.8%, 10.1%, 6.8% at Re 99,744, 199,604, 299,856 |
 | Computed section drag | 21% assumed from flow5 E387 comparisons near Re 200,000, also used as an assumption for other sections |
 | Whole-aircraft profile drag | 20% assumed |
-| APC shaft power | 2.8%, from 1.6% equal-thrust withheld RMS at 4,991 rpm |
+| APC shaft power | 2.8%, from 1.6% equal-thrust withheld RMS at 4,991 rpm (`uiuc-apc-4991` in the [dataset register](datasets.md)) |
 | Other measured propeller shaft power | 20% assumed |
 | Generic propeller CT and CP | 20% each, assumed independently |
-| NASA RW3 charge | 7.9%, from 4.6% withheld RMS |
+| NASA RW3 charge | 8.0%, from 4.6% withheld RMS |
 | Fitted cell charge | Square root of 3 times the RMS relative withheld time-to-cutoff error, or 20% assumed without a holdout |
 
 The measured error direction does not shift the centre. Other NASA cells missed by more than RW3. The E387 holdout doubles the gap between adjacent runs, so it can overstate interpolation error. Shaft-power error is applied at equal thrust and rejected if it exceeds the momentum-theory limit. Generic coefficient draws can also violate that limit. The default generic design at 15 m/s, seed 57 and 256 draws refused 2 draws. The APC design at its measured diameter refused none of 128 draws.
 
-Mass, altitude, airspeed, wing dimensions, propeller diameter and cell and motor counts remain fixed. Bay conductance, cell heat capacity and controller thermal resistance are omitted because they do not move these four outcomes. Motor thermal resistance is held at the selected drive setting. A thrust-stand fit cannot separate motor losses.
+Mass, altitude, airspeed, wing dimensions, propeller diameter and cell and motor counts remain fixed. Bay conductance, cell heat capacity and controller thermal resistance are omitted because they do not move these four outcomes. Motor thermal resistance is held at the selected drive setting, so the motor temperature band leaves out its error: 20% more than the default 3.0 K/W raises the default design's motor temperature at 15 m/s by 6.8 °C, from 49.0 °C. A thrust-stand fit cannot separate motor losses.
 
-As a check, the bundled AtlantikSolar nights gave measured powers of 39.51, 43.71 and 40.49 W. With the published avionics load added, the 256-draw bands were 39.73–57.44, 40.19–58.12 and 41.13–59.54 W. The first and third measurements lie slightly below the bands. Skywalker X8 measured 179.23 W against 105.52–161.71 W. Its published drag model misses the elevon contribution during manoeuvres. The bands do not cover that model discrepancy. The comparisons use level-flight predictions at the reported altitude and speed and do not fit the flights.
+As a check, the bundled AtlantikSolar nights gave measured powers of 39.51, 43.71 and 40.49 W. With the published avionics load added, the 256-draw bands were 39.73–57.44, 40.19–58.12 and 41.13–59.54 W. The first and third measurements lie slightly below the bands. Skywalker X8 measured 179.23 W against 105.71–161.40 W. Its published drag model misses the elevon contribution during manoeuvres. The bands do not cover that model discrepancy. The comparisons use level-flight predictions at the reported altitude and speed and do not fit the flights.
 
-The implementation is in `aerostudio/endurance_uncertainty.py`. A saved result records the version, input fingerprint, speed, draw count, seed, spread, drive settings, input ranges, refusal counts and bands. Replay checks the input fingerprint and version before rerunning.
+The implementation is in `aerostudio/endurance_uncertainty.py`. A saved result records the version, input fingerprint, speed, draw count, seed, spread, drive settings, input ranges, refusal counts and bands. The workspace and the report count refusal reasons that differ only in their numbers together and quote one of them; the saved result keeps each reason. Replay checks the input fingerprint and version before rerunning.

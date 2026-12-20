@@ -87,6 +87,47 @@ class DesktopExtensionTests(unittest.TestCase):
             self.assertNotIn("design_search", restored.experiment.data()[part])
             self.assertNotIn("endurance_band", restored.experiment.data()[part])
 
+    def test_a_change_during_a_run_leaves_the_earlier_band_marked_outdated(self):
+        from aerostudio.endurance_band_panel import OUTDATED
+
+        band = self.w.aero.endurance.band_card
+        band.draws.setValue(8)
+        band.run_button.click()
+        self.assertTrue(wait_until(lambda: band.job is None, 30000))
+        earlier = band.band_result()
+        self.assertIsNotNone(earlier, band.status.text())
+        band.draws.setValue(band.draws.maximum())
+        band.run_button.click()
+        self.assertIsNotNone(band.job)
+        speed = self.w.aero.endurance.chain_speed
+        speed.setValue(speed.value() + 1)
+        self.assertTrue(wait_until(lambda: band.job is None, 30000))
+        # The table still shows the earlier band, so the status must not read only "Run cancelled.".
+        self.assertEqual(band.status.text(), OUTDATED)
+        self.assertIs(band.result, earlier)
+        self.assertIsNone(band.band_result())
+
+    def test_reasons_that_differ_only_in_their_numbers_are_counted_together(self):
+        from dataclasses import replace
+
+        from aerostudio import endurance, endurance_uncertainty as eu
+
+        case = replace(
+            endurance.EnduranceCase(), series_cells=2, parallel_cells=8, motor_kv_rpm_per_v=900
+        )
+        result = eu.run(case, 15, draws=32, seed=3)
+        report = aero_report._Report(None)
+        report.uncertainty_band(result)
+        html = "".join(report.html)
+        self.assertIn("Reasons that differ only in their numbers are counted together", html)
+        self.assertIn("<td>8</td>", html)
+        self.assertEqual(html.count("The motor needs"), 1)
+        band = self.w.aero.endurance.band_card
+        band.result = result
+        band._display()
+        self.assertIn("8 × such as: The motor needs 6.48 V", band.status.text())
+        self.assertIn("1 × At 15.0 m/s the propeller efficiency", band.status.text())
+
     def test_editing_a_saved_band_does_not_replace_the_open_experiment(self):
         from PySide6.QtWidgets import QFileDialog
 

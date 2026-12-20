@@ -180,6 +180,47 @@ class DesignSearchTests(unittest.TestCase):
                 candidates.append(search._excess(flight, spec))
         self.assertAlmostEqual(result.closest.excess, min(candidates))
 
+    def test_a_seed_can_stop_short_of_the_best_design(self):
+        # docs/design-sweeps.md, "Four-input check": eight of seeds 0 to 9 end within 0.01 % of 300.09 min and
+        # two stop 11 % short.
+        axes = (
+            search.SearchAxis("area_m2", 0.2, 1.2),
+            search.SearchAxis("chord_m", 0.1, 0.3),
+            search.SearchAxis("parallel_cells", 1, 12),
+            search.SearchAxis("motor_kv_rpm_per_v", 300, 1500),
+        )
+        best = {}
+        for seed in range(10):
+            spec = search.SearchSpec(
+                axes, airspeed="chain", speed_m_s=15, limits=grid.Limits(max_mass_kg=5), seed=seed
+            )
+            best[seed] = search.run_search(self.case, spec).best
+        short = [seed for seed, design in best.items() if design.score < 300.09 * 0.9999]
+        self.assertEqual(short, [0, 8])
+        for seed in short:
+            self.assertAlmostEqual(best[seed].score, 267.14, places=2)
+            self.assertEqual(best[seed].values, (0.612, 0.18, 10, 439))
+        self.assertAlmostEqual(best[5].score, 300.09, places=2)
+
+    def test_saved_evidence_with_corrected_wording_still_opens(self):
+        # Studio once advised a lower Kv for a motor-voltage shortfall; a file that holds that sentence opens.
+        case = replace(self.case, series_cells=2, parallel_cells=8, motor_kv_rpm_per_v=900)
+        spec = search.SearchSpec(
+            (search.SearchAxis("motor_kv_rpm_per_v", 300, 1500),),
+            airspeed="chain",
+            speed_m_s=15,
+            designs=40,
+            seed=1,
+        )
+        result = search.run_search(case, spec)
+        text = json.dumps(result.to_dict())
+        self.assertIn("choose a higher Kv", text)
+        saved = json.loads(text.replace("choose a higher Kv", "choose a lower Kv"))
+        self.assertEqual(search.verify_result(case, spec, saved), result)
+        altered = json.loads(text.replace("choose a higher Kv", "choose a bigger Kv"))
+        with self.assertRaisesRegex(ValueError, "evidence differs from the current model"):
+            search.verify_result(case, spec, altered)
+
     def test_three_input_fine_grid(self):
         axes = (
             search.SearchAxis("area_m2", 0.4, 0.8, (0.4, 0.5, 0.6, 0.7, 0.8)),

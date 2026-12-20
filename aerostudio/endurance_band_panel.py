@@ -19,6 +19,8 @@ from . import endurance_uncertainty as eu
 from .number_box import NumberBox
 from .theme import caption, label
 
+OUTDATED = "Inputs changed. Displayed bands are outdated. Run again."
+
 
 class _Signals(QObject):
     done = Signal(object, str)
@@ -153,7 +155,7 @@ class EnduranceBandCard(QWidget):
         if self.job is not None:
             self.cancel()
         if self.result is not None:
-            self.status.setText("Inputs changed. Displayed bands are outdated. Run again.")
+            self.status.setText(OUTDATED)
         else:
             self.status.setText("Run bands at the chain table airspeed.")
 
@@ -196,7 +198,9 @@ class EnduranceBandCard(QWidget):
             self._display()
             return
         if error or job.stop.is_set():
-            self.status.setText(error or "Run cancelled.")
+            # A change of input stops the run; the table still shows the earlier band, which is now outdated.
+            stale = job.stop.is_set() and self.result is not None and self.band_result() is None
+            self.status.setText(OUTDATED if stale else error or "Run cancelled.")
             return
         try:
             current = (
@@ -231,7 +235,10 @@ class EnduranceBandCard(QWidget):
         result = self.result
         self.status.setText(
             f"{result.accepted} of {result.draws} accepted · {result.refused} refused · seed {result.seed} · spread {result.spread:g}×. "
-            + ("; ".join(f"{n} × {reason}" for reason, n in result.refusals))
+            + "; ".join(
+                f"{n} × {reason}" if reasons == 1 else f"{n} × such as: {reason}"
+                for reason, n, reasons in eu.refusal_groups(result.refusals)
+            )
         )
         self.table.setRowCount(len(eu.OUTCOMES))
         for row, (key, (name, unit)) in enumerate(eu.OUTCOMES.items()):

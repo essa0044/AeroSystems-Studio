@@ -77,7 +77,9 @@ Saved experiments retain the search method version and seed. Opening checks the 
 
 ### Four-input check
 
-A fixed 15 m/s trial varied area 0.2–1.2 m², chord 0.1–0.3 m, parallel cells 1–12 and motor Kv 300–1500 rpm/V. With a 5 kg mass limit and seed 5, the default 800-design search exceeded a manually chosen 240-point grid. The best endurance scores were 300.09 and 238.30 min respectively. The lowest power scores were 59.56 and 61.41 W, and the lowest mass scores were 3.116 and 3.500 kg. Each search took about 0.7–0.9 seconds on the test machine at fixed speed. Searching all modelled speeds is substantially slower. This comparison does not establish a global optimum.
+A fixed 15 m/s trial varied area 0.2–1.2 m², chord 0.1–0.3 m, parallel cells 1–12 and motor Kv 300–1500 rpm/V. With a 5 kg mass limit and seed 5, the default 800-design search exceeded a manually chosen 240-point grid of areas 0.4, 0.6, 0.8 and 1.0 m², chords 0.15, 0.2 and 0.25 m, 3, 6, 9 and 12 cells and Kv 300 to 1500 rpm/V in steps of 300. The best endurance scores were 300.09 and 238.30 min respectively. The lowest power scores were 59.56 and 61.41 W, and the lowest mass scores were 3.116 and 3.500 kg. Each search took about 0.7–0.9 seconds on the test machine at fixed speed. Searching all modelled speeds is substantially slower. This comparison does not establish a global optimum.
+
+The seed matters. With seeds 0 to 9, eight of these endurance searches ended within 0.01% of 300.09 min, near 0.33 m², 0.115 m, 11 cells and 442 rpm/V. Seeds 0 and 8 stopped 11% short, at 267.14 min with 0.612 m², 0.18 m, 10 cells and 439 rpm/V.
 
 A larger budget also changes when the search switches from exploring the space to refining the winner. For example, with the default aircraft, a 10 kg mass limit, seed 5, area 0.01–20 m², chord 0.02–2 m and 1–24 cells in each direction, 800 designs gave 982.84 min and 1,200 gave 938.10 min at each design's best endurance speed. Compare several seeds before committing to a design. These extreme inputs test the search method and give no evidence that the aircraft can be built.
 

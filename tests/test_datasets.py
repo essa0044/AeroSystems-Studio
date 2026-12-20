@@ -122,7 +122,8 @@ class RegistryTests(unittest.TestCase):
         )
         self.assertEqual(errors["poplar-cantilever"], [-48.20])
         self.assertEqual(errors["uiuc-apc-12x8"], [0.000030, -0.000209, -0.000310, -0.000249])
-        self.assertEqual(errors["uiuc-apc-4991"], [0.004836, 0.002301])
+        # The last one is the 1.6 % of docs/uncertainty.md, "Electric endurance bands".
+        self.assertEqual(errors["uiuc-apc-4991"], [0.004836, 0.002301, 1.64])
         self.assertEqual(errors["external-lifepo4-bench"], [-0.105, 2.107])
         # docs/flight-power.md, "Measured flights".
         self.assertEqual(
@@ -192,9 +193,11 @@ class RegistryTests(unittest.TestCase):
         inside = [j for j in observed.knots() if low <= j <= high]
         self.assertEqual((len(observed.knots()), len(inside)), (16, 6))
         self.assertEqual((inside[0], inside[-1]), (0.355113, 0.473468))
-        ct, cp = datasets.withheld_error(held["id"])
+        ct, cp, power = datasets.withheld_error(held["id"])
         self.assertAlmostEqual(ct, 0.0048360975725, places=12)
         self.assertAlmostEqual(cp, 0.0023008763033, places=12)
+        # Shaft power at equal thrust, in percent; the ratio does not depend on the air density.
+        self.assertAlmostEqual(power, 1.642879161989, places=10)
 
     def test_checkout_only_propeller_is_required_in_source_and_skipped_when_not_installed(self):
         held = datasets.entry("uiuc-apc-4991", self.entries)

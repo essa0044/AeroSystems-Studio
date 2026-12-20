@@ -947,6 +947,30 @@ class ControllerPoint:
     loss_w: float
 
 
+# Sentences that Studio no longer writes, each with the one it writes now. Saved endurance bands and design
+# searches compare their refusal sentences exactly, so a corrected sentence is listed here and a file that holds
+# the old one still reopens.
+RETIRED_WORDING = {
+    # A lower Kv needs more voltage for the same speed; a higher one, or more cells in series, needs less.
+    "Add cells in series or choose a lower Kv.": "Add cells in series or choose a higher Kv.",
+}
+
+
+def current_wording(value):
+    """value with every retired sentence replaced, through the strings, keys and items of dicts, lists and tuples."""
+    if isinstance(value, str):
+        for old, new in RETIRED_WORDING.items():
+            value = value.replace(old, new)
+        return value
+    if isinstance(value, dict):
+        return {current_wording(k): current_wording(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [current_wording(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(current_wording(v) for v in value)
+    return value
+
+
 def controller_point(
     motor_voltage_v, motor_input_power_w, efficiency, pack_voltage_v, when="at its cutoff"
 ) -> ControllerPoint:
@@ -957,7 +981,7 @@ def controller_point(
     if duty > 1:
         raise Refused(
             f"The motor needs {motor_voltage_v:.2f} V, more than the {pack_voltage_v:.2f} V the pack "
-            f"holds {when} (duty {duty:.2f}). Add cells in series or choose a lower Kv."
+            f"holds {when} (duty {duty:.2f}). Add cells in series or choose a higher Kv."
         )
     power = motor_input_power_w / efficiency
     return ControllerPoint(duty, power, power - motor_input_power_w)

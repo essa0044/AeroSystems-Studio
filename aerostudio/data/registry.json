@@ -795,6 +795,18 @@
           "error": 0.002301,
           "unit": "1",
           "precision": 1e-06
+        },
+        {
+          "condition": "Entire 4991 rpm run withheld. Find the shaft power that the two-speed model needs for each supported row's measured thrust at its airspeed. The endurance bands draw this error.",
+          "function": "aerostudio.endurance.apc_reference_propeller",
+          "inputs": {
+            "rpm": 4991,
+            "supported_rows": 6
+          },
+          "statistic": "propeller_power_rmse_percent",
+          "error": 1.64,
+          "unit": "%",
+          "precision": 0.01
         }
       ]
     },

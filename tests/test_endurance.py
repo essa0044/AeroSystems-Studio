@@ -367,6 +367,24 @@ class MotorControllerBatteryTests(unittest.TestCase):
             chain(EnduranceCase(series_cells=1), 15.0)
         self.assertIn("duty", str(caught.exception))
 
+    def test_the_motor_voltage_advice_cures_the_shortfall(self):
+        # A lower Kv needs more voltage for the same speed, so the refusal asks for a higher one. Two cells in
+        # series at 15 m/s: 800 rpm/V needs 6.59 V of the 6.40 V that the pack holds at its cutoff, 900 rpm/V flies.
+        short = EnduranceCase(series_cells=2, parallel_cells=8, motor_kv_rpm_per_v=800)
+        with self.assertRaises(Refused) as caught:
+            chain(short, 15.0)
+        self.assertIn("Add cells in series or choose a higher Kv.", str(caught.exception))
+        with self.assertRaises(Refused):
+            chain(replace(short, motor_kv_rpm_per_v=700), 15.0)
+        chain(replace(short, motor_kv_rpm_per_v=900), 15.0)
+        chain(replace(short, series_cells=3), 15.0)
+        self.assertEqual(
+            endurance.current_wording(
+                {"Add cells in series or choose a lower Kv.": ["… choose a lower Kv.", 1]}
+            ),
+            {"Add cells in series or choose a higher Kv.": ["… choose a lower Kv.", 1]},
+        )
+
     def test_constant_power_on_a_flat_curve_lasts_energy_over_power(self):
         result = constant_power_discharge(50.0, 4, 2, flat_curve(), resistance_ohm=0.0)
         self.assertAlmostEqual(result.endurance_s, 4 * 2 * 3.7 * 2.0 / 50.0 * 3600, places=6)

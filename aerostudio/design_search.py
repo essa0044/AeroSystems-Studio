@@ -452,6 +452,8 @@ def verify_result(case, spec, record):
     from math import isclose
 
     check_case(case, spec)
+    # A saved refusal may hold a sentence that Studio has since corrected.
+    record = endurance.current_wording(record)
     keys = set(SearchResult.__dataclass_fields__)
     if (
         not isinstance(record, dict)

@@ -1,7 +1,9 @@
+import json
 import unittest
 from dataclasses import replace
+from math import sqrt
 
-from aerostudio import endurance, endurance_uncertainty as eu
+from aerostudio import aero_experiment, datasets, endurance, endurance_uncertainty as eu
 
 
 class EnduranceUncertaintyTests(unittest.TestCase):
@@ -95,3 +97,74 @@ class EnduranceUncertaintyTests(unittest.TestCase):
         self.assertEqual(inputs["kv"].unit, "rpm/V")
         result = eu.run(case, 15, draws=4)
         self.assertEqual(result, eu.BandResult.from_dict(result.to_dict()))
+
+    def test_input_widths_follow_their_evidence(self):
+        inputs = {i.key: i for i in eu.assumptions(endurance.EnduranceCase(), 15)}
+        bounds = {key: (i.lower, i.upper) for key, i in inputs.items()}
+        # docs/uncertainty.md, "Electric endurance bands": ±20 % where nothing was measured, ±0.10 of span
+        # efficiency, ±0.05 of controller efficiency up to 1, and √3 × 4.6 % of NASA RW3's charge.
+        for key, nominal in (("parasite", 0.006), ("ct", 1), ("cp", 1), ("kv", 700), ("i0", 0.6)):
+            with self.subTest(key=key):
+                self.assertAlmostEqual(bounds[key][0], 0.8 * nominal, places=12)
+                self.assertAlmostEqual(bounds[key][1], 1.2 * nominal, places=12)
+        self.assertEqual(bounds["span"], (0.85 - 0.10, 0.85 + 0.10))
+        self.assertEqual(bounds["controller"], (0.95 - 0.05, 1.0))
+        self.assertEqual(bounds["charge"], (1 - sqrt(3) * 0.046, 1 + sqrt(3) * 0.046))
+        # The E387 equal-lift RMS at the default wing's Reynolds number, about 17 %.
+        self.assertAlmostEqual(inputs["section"].upper - 1, 0.1709, places=4)
+        self.assertEqual(inputs["section"].basis, "E387 equal-lift withheld RMS")
+        apc = replace(endurance.EnduranceCase(), propeller=endurance.apc_reference_propeller())
+        shaft = {i.key: i for i in eu.assumptions(apc, 15)}["shaft"]
+        self.assertEqual(
+            (shaft.lower, shaft.upper), (1 - eu.APC_POWER_WIDTH, 1 + eu.APC_POWER_WIDTH)
+        )
+        self.assertEqual(shaft.basis, "APC equal-thrust withheld RMS")
+
+    def test_the_propeller_width_is_the_registered_error(self):
+        # A changed register entry must change the band's version too, so the two are tied here.
+        (check,) = [
+            check
+            for check in datasets.entry("uiuc-apc-4991")["withheld"]
+            if check["statistic"] == "propeller_power_rmse_percent"
+        ]
+        self.assertEqual((check["error"], check["unit"]), (1.64, "%"))
+        self.assertEqual(eu.APC_POWER_WIDTH, sqrt(3) * round(check["error"] / 100, 3))
+
+    def test_refusals_that_differ_only_in_their_numbers_are_counted_together(self):
+        # 900 rpm/V on two cells is short of voltage in about a quarter of the draws, each by its own amount.
+        case = replace(
+            endurance.EnduranceCase(), series_cells=2, parallel_cells=8, motor_kv_rpm_per_v=900
+        )
+        result = eu.run(case, 15, draws=32, seed=3)
+        self.assertEqual((result.refused, len(result.refusals)), (9, 9))
+        groups = eu.refusal_groups(result.refusals)
+        self.assertEqual([(draws, reasons) for _, draws, reasons in groups], [(8, 8), (1, 1)])
+        self.assertTrue(groups[0][0].startswith("The motor needs 6.48 V, more than the 6.40 V"))
+        self.assertIn("exceeds the momentum-theory limit", groups[1][0])
+        # Each draw keeps its own numbers in the result.
+        self.assertEqual(sum(count for _, count in result.refusals), 9)
+
+    def test_a_saved_band_with_corrected_wording_still_replays(self):
+        case = replace(
+            endurance.EnduranceCase(), series_cells=2, parallel_cells=8, motor_kv_rpm_per_v=900
+        )
+        result = eu.run(case, 15, draws=32, seed=3)
+        options = {
+            "version": result.version,
+            "draws": result.draws,
+            "seed": result.seed,
+            "spread": result.spread,
+        }
+        text = json.dumps(result.to_dict())
+        self.assertIn("choose a higher Kv", text)
+        for written, opens in (("choose a lower Kv", True), ("choose a bigger Kv", False)):
+            saved = json.loads(text.replace("choose a higher Kv", written))
+            with self.subTest(written=written):
+                if opens:
+                    fresh = aero_experiment.replay_band(case, 15, result.limits, options, saved)
+                    self.assertEqual(fresh, result)
+                else:
+                    with self.assertRaisesRegex(
+                        ValueError, "cannot reproduce the saved experiment"
+                    ):
+                        aero_experiment.replay_band(case, 15, result.limits, options, saved)

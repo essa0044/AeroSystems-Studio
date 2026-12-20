@@ -468,7 +468,9 @@ class ChainTests(unittest.TestCase):
 # The sums over the default sweep's 61 rows of each step's column, and the SHA-256 of the header and of every other column
 # except the Studio version. Pinned from main before roadmap 6.2 (f8ee65b). Measuring the cell's resistance, 0.12 ohm in
 # place of an assumed 0.08, changed only the starting current, endurance, range, bay heat, bay temperature and texts.
-MAIN_TEXT_SHA256 = "5a3520b168477458983d6337a889742b050707cd9a868ee5b67695766f16d5d9"
+# The motor-voltage advice of the 14 refused rows then asked for a higher Kv in place of a lower one (R4-03 of
+# docs/review-2026-12.md); with the old sentence the digest is 5a3520b1….
+MAIN_TEXT_SHA256 = "6070483ffe2643b375fdfd06de277f16ff906b192c40a93840719ff575d5c86c"
 MAIN_SUMS = {
     "air_density_kg_m3": 25.72500038061,
     "wing_lift_coefficient": 12.01994908513,

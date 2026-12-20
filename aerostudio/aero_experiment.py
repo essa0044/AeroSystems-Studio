@@ -228,7 +228,8 @@ def _matches(a, b):
 
 
 def verify(saved, current):
-    if not _matches(saved, current):
+    # A saved refusal may hold a sentence that Studio has since corrected (endurance.RETIRED_WORDING).
+    if not _matches(endurance.current_wording(saved), current):
         raise ValueError(
             "The current model cannot reproduce the saved experiment. Check the Studio version and data sources."
         )

@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass, fields, is_dataclass, replace
 import hashlib
 import json
 from math import isfinite, log, sqrt
+import re
 from sys import float_info
 
 import numpy as np
@@ -24,6 +25,8 @@ OUTCOMES = {
 }
 SECTION_RE = (99744, 199604, 299856)
 SECTION_RMS = (0.268, 0.101, 0.068)
+# √3 × the 1.6 % RMS error of the shaft power at equal thrust over the withheld 4,991 rpm APC run. The register
+# holds it as propeller_power_rmse_percent of uiuc-apc-4991 (data/registry.json); a test ties the two.
 APC_POWER_WIDTH = sqrt(3) * 0.016
 NASA_CHARGE_WIDTH = sqrt(3) * 0.046
 COMPUTED_SECTION_WIDTH = 0.21
@@ -328,6 +331,17 @@ def _draw_case(case, row):
     return replace(case, **changes), endurance.ModelErrors(
         row["section"] - 1, row.get("shaft", 1) - 1, row["charge"] - 1
     )
+
+
+def refusal_groups(refusals):
+    """(one of the reasons, draws, reasons) for each group of refusal reasons that differ only in their numbers,
+    most draws first. Each draw's own numbers stay in the result; this only shortens what Studio shows."""
+    groups = {}
+    for reason, count in refusals:
+        key = re.sub(r"[-+]?\d+(?:\.\d+)?", "#", reason)
+        example, draws, reasons = groups.get(key, (reason, 0, 0))
+        groups[key] = (example, draws + count, reasons + 1)
+    return sorted(groups.values(), key=lambda group: (-group[1], group[0]))
 
 
 def _band(values, draws, inputs):

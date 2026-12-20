@@ -28,6 +28,7 @@ FORMAT = "aerostudio.dataset-registry.v1"
 NOTICES = "docs/third-party-notices.md"
 DATA_FOLDERS = ("aerostudio/data", "tests/data")  # every file under these must be registered
 APC_VALIDATION = "validation-source-intake/uiuc-apc-12in/apce_12x8_0625od_4991.txt"
+DENSITY = 1.225  # kg/m³, for the propeller's power at equal thrust; the ratio does not depend on it
 EVIDENCE = ("measured", "manufacturer", "catalogue", "simulated")
 ROLES = ("data", "terms")
 ENTRY_FIELDS = (
@@ -69,6 +70,8 @@ STATISTICS = {
     "propeller_cp_error": "interpolated C_P minus withheld C_P",
     "propeller_ct_rmse": "RMS of predicted minus measured C_T across supported rows",
     "propeller_cp_rmse": "RMS of predicted minus measured C_P across supported rows",
+    "propeller_power_rmse_percent": "RMS of 100 × (shaft power the model needs for the measured thrust ÷ measured "
+    "shaft power − 1) across supported rows",
     "bench_switch_time_error_s": "mean reference shutoff midpoint minus withheld shutoff midpoint",
     "bench_voltage_rmse_mv": "time-weighted RMS voltage error over shared loaded time",
     "esc_bias_w": "mean predicted minus measured right ESC input power",
@@ -201,19 +204,33 @@ def _propeller_sweep(reference, inputs):
     if held.sha256 in (model.low.sha256, model.high.sha256):
         raise RegistryError("The withheld APC run is part of the model.")
     low, high = model.advance_ratio_range
+    n, d = rpm / 60, model.diameter_m
     residuals = []
     for j in held.knots():
         if low <= j <= high:
-            speed_m_s = j * rpm * model.diameter_m / 60
-            _, coefficients = model.bracket(speed_m_s, model.diameter_m)
+            speed_m_s = j * n * d
+            _, coefficients = model.bracket(speed_m_s, d)
             ct, cp = coefficients(j)
             measured_ct, measured_cp = held.coefficients(j)
-            residuals.append((ct - measured_ct, cp - measured_cp))
+            # The endurance band draws this error: the shaft power that the model needs for the measured thrust
+            # at the row's airspeed. Thrust and power both scale with the air density, so the ratio does not
+            # depend on it.
+            thrust_n = DENSITY * n**2 * d**4 * measured_ct
+            try:
+                point = endurance.propeller_point(model, thrust_n, speed_m_s, d, DENSITY)
+            except endurance.Refused as error:
+                raise RegistryError(
+                    f"The model refuses a supported row of the 4991 rpm run: {error}"
+                ) from error
+            power = 100 * (point.shaft_power_w / (DENSITY * n**3 * d**5 * measured_cp) - 1)
+            residuals.append((ct - measured_ct, cp - measured_cp, power))
     if not residuals or len(residuals) != inputs["supported_rows"]:
         raise RegistryError("The number of supported rows in the withheld APC run has changed.")
     return {
         key: sqrt(sum(row[i] ** 2 for row in residuals) / len(residuals))
-        for i, key in enumerate(("propeller_ct_rmse", "propeller_cp_rmse"))
+        for i, key in enumerate(
+            ("propeller_ct_rmse", "propeller_cp_rmse", "propeller_power_rmse_percent")
+        )
     }
 
 
@@ -266,7 +283,7 @@ METHODS = {
     ),
     "aerostudio.endurance.apc_reference_propeller": Method(
         ("rpm", "supported_rows"),
-        ("propeller_ct_rmse", "propeller_cp_rmse"),
+        ("propeller_ct_rmse", "propeller_cp_rmse", "propeller_power_rmse_percent"),
         _propeller_sweep,
     ),
     "aerostudio.cantilever_check.held_out_check": Method(

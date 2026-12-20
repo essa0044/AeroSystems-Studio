@@ -404,7 +404,7 @@ class _Report:
             self.text(card.summary.text())
 
     def uncertainty_band(self, result):
-        from .endurance_uncertainty import OUTCOMES
+        from .endurance_uncertainty import OUTCOMES, refusal_groups
 
         if result is None:
             return
@@ -446,7 +446,13 @@ class _Report:
             ],
         )
         if result.refusals:
-            self.table(("Reason for refusal", "Draws"), result.refusals)
+            groups = refusal_groups(result.refusals)
+            if any(reasons > 1 for _, _, reasons in groups):
+                self.text(
+                    "Reasons that differ only in their numbers are counted together, and each row quotes one "
+                    "of them."
+                )
+            self.table(("Reason for refusal", "Draws"), [(reason, n) for reason, n, _ in groups])
 
     def search(self, card):
         result = card.result
