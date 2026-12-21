@@ -81,7 +81,7 @@ bo,bo.json,35.0,23.0,70c1fd4759
 cy,cy.json,35.5,11.0,36354f4595
 ```
 
-Each value is drawn by `random.Random("<seed>:<student_id>")`, for example `outage-2026:ada`, on the grid `low`, `low + step`, … up to `high`. The same assignment and roster give the same values on every run and every computer, so you can run `assign` again to recreate a lost file. Adding a student does not change anyone else's values.
+Each value is drawn by `random.Random("<seed>:<student_id>")`, for example `outage-2026:ada`, on the grid `low`, `low + step`, … up to `high`. The same assignment and roster give the same values on every run and every computer, so you can run `assign` again to recreate a lost file. Adding a student does not change anyone else's values. `assign` replaces files of those names, so give it a folder of its own, not the folder of submissions. **Assign to folder…** in Studio asks first.
 
 ## 3. Collect the submissions
 
