@@ -1,6 +1,6 @@
 # Compare Studio with established tools
 
-Studio, LibreOffice Calc, GNU Octave and MATLAB repeated two registered measurement checks using the same inputs, method and support rules. All four supported the same points and gave the same bias and RMSE to the digits shown. [Aircraft calculator results and human task times](#unavailable-comparisons) remain open.
+Studio, LibreOffice Calc, GNU Octave, MATLAB and [AeroSandbox](#aircraft-calculator-check) repeated two registered measurement checks. On the common cases all five tools supported the same points and gave the same bias and RMSE to the digits shown. A third check compares Studio and AeroSandbox on measured propeller speeds. [eCalc and human task times](#unavailable-comparisons) remain open.
 
 ## Results
 
@@ -48,6 +48,37 @@ Studio scores each clip on its own. The bias and RMSE above pool the 1,469 sampl
 
 In every tool, the fitted resistance gives a lower RMSE than the constant voltage on all four clips.
 
+### Aircraft calculator check
+
+[AeroSandbox 4.2.10](https://pypi.org/project/AeroSandbox/4.2.10/) ran in a separate Python environment. The [calculation script](../tools/aerosandbox_cases.py) imports no Studio code. The [record](../benchmarks/results/aerosandbox.json) keeps every prediction or exclusion, the external script and input hashes, versions, attribution and timings. Studio 0.4.1 checked the same inputs. A positive bias means the calculation overestimates the measurement.
+
+| Case and tool | Scored | Excluded | Bias | RMSE | Largest difference from Studio |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Cyclone drive, AeroSandbox | 70 of 87 | 17 outside the airspeed range | −0.18545 W | 1.84599 W | 1.5e−14 W or less |
+| X8 voltage, AeroSandbox | 1,469 of 1,629 | 160 reference samples | +4.2559 mV | 31.1752 mV | 3.6e−12 mV or less |
+| X8 propulsion, Studio | 65 of 65 | None | +12.35961 W | 13.10969 W | — |
+| X8 propulsion, AeroSandbox | 65 of 65 | None | +12.35948 W | 13.10957 W | 0.000157 W or less |
+
+**Two repeated calculations.** On Cyclone the script uses AeroSandbox linear interpolators for the measured rpm and airspeed strips. On the 2023 X8 clips its [least-squares fit](https://aerosandbox.readthedocs.io/en/master/autoapi/aerosandbox/modeling/fitting/index.html) estimates a resistance of 31.4530 mΩ from the demeaned training data. The held-out voltage reference uses only the first 40 readings per clip. These cases check implementations of the same calculations.
+
+**One aircraft propulsion calculation.** The 2024 [NTNU X8 campaign](https://doi.org/10.18710/NNHVBP) supplies a different experiment. The comparison shares Studio's 65 steady 10-second windows, selected before either prediction. Each tool uses the measured airspeed, altitude, battery voltage and shaft rpm. Neither receives measured power as a model input. The [source and changes to the measurements](third-party-notices.md#measured-flights) include the 0.3556 m propeller's measured curve. Speed spans 17.51 to 19.00 m/s at one nominal cruise condition.
+
+AeroSandbox uses its ISA atmosphere. For each window the script interpolates the power coefficient within the tested advance ratios, computes shaft torque and calls the [electric motor calculator](https://aerosandbox.readthedocs.io/en/master/autoapi/aerosandbox/library/propulsion_electric/index.html) with the shaft rpm and torque. The motor has 608 rpm/V and 0.017 Ω resistance. Both calculations assume 1.6 A no-load current, 95% controller efficiency and no auxiliary power. Both check the required motor voltage against the pack voltage. The comparison scores each window separately. The [flight guide](flight-power.md#skywalker-x8) scores a single averaged condition, so its bias differs.
+
+**What explains the gap?** With the same air density in both calculations the maximum difference falls below 1e−9 W. Using AeroSandbox's own density and changing only no-load current from 1.6 A to 1.1 or 2.1 A changes mean power by −4.61 or +4.61 W. Both original models miss measured power by much more than they differ from each other. The tiny numerical advantage for AeroSandbox does not establish a practical accuracy advantage. These windows cannot distinguish a motor error from propeller or controller error and do not replace [two matched flights](matched-flight-validation.md).
+
+#### Reproduce the aircraft calculator check
+
+In the Studio environment run `python -m tools.aerosandbox_benchmark` to verify the registered files and rescore the saved output. For fresh predictions run these commands from the checkout in PowerShell. AeroSandbox stays outside Studio's package and dependencies.
+
+```powershell
+python -m venv ../asb-check
+../asb-check/Scripts/python.exe -m pip install aerosandbox==4.2.10
+python -m tools.aerosandbox_benchmark --python ../asb-check/Scripts/python.exe
+```
+
+On Linux substitute `../asb-check/bin/python` for the executable. Only use `--record` when deliberately replacing the comparison. The script starts three new processes and requires identical outputs. On Windows x64 the median external process took 2.288 s for all three cases and sensitivity checks combined. It includes startup and excludes Studio's window selection. The measurements below used a different machine and workload. Human task time still needs a supervised trial.
+
 ### Repeat the MATLAB check
 
 The [MATLAB run on Ubuntu x64](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50628015854) used R2025b Update 7 at commit `712f185`. The two scripts also ran under GNU Octave. The [MATLAB record](../benchmarks/results/matlab/comparison.json) identifies the scripts, the registered inputs, the raw point and summary files, their SHA-256 digests and the comparison tolerances.
@@ -58,7 +89,7 @@ To generate fresh predictions, start **MATLAB benchmark (8.6)** manually in GitH
 
 ### Where a comparator wins or differs
 
-- **No comparator is more accurate.** In both cases each tool supports the same points as Studio and rejects the others for the same reasons. Its predictions differ from Studio's by at most 1.3e−13 W and 5.2e−14 V, more than ten orders of magnitude below the RMSE. With the same method and inputs, none can win on accuracy.
+- **The two repeated calculations agree.** In both cases each tool supports the same points as Studio and rejects the others for the same reasons. Its predictions differ from Studio's by at most 1.3e−13 W and 5.2e−14 V, more than ten orders of magnitude below the RMSE. With the same method and inputs, none can win on accuracy.
 - **GNU Octave was quicker on the X8 case,** at 0.09 s against Studio's 0.19 s, start-up included. On the Cyclone case Studio was quickest, at 0.17 s against 0.26 s for LibreOffice and 0.36 s for Octave. Every program finished within a second. This is [machine time](#machine-time), not the time a person takes.
 - **Octave reads some numbers differently.** Its `textscan` read 136 of the Cyclone tables' 400 numbers, and 9,555 of the X8 table's 20,481, as a double other than the nearest one, by up to 3 units in the last place. Python's `float()`, which Studio uses, returns the nearest. With a different order of arithmetic, this is enough for the differences above. For the same reason the X8 script checks its time axis to 1e-9 s, where Studio checks it exactly.
 - **LibreOffice writes at most 15 significant digits** to CSV. Its largest differences from Studio, 5.7e−14 W and 5.2e−14 V, are about half a unit in the 15th digit, the size of that rounding.
@@ -75,6 +106,8 @@ Each program ran three times as a separate process on one Linux computer with 4 
 | x8-voltage | 0.19 s | 0.71 s | 0.09 s |
 
 ## Unavailable comparisons
+
+The table reproduces the original benchmark environment's availability record. In the 0.4.1 follow-up the [eCalc propCalc guide](https://www.ecalc.ch/calcinclude/help/propcalchelp.htm) was accessible. It describes component inputs and thrust at a chosen flight speed. A comparable prediction of right controller input at the recorded rpm was still unavailable. No eCalc score is claimed.
 
 | Comparison | Why it is unavailable | What it needs |
 | --- | --- | --- |

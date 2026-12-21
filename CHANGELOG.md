@@ -6,6 +6,10 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## 0.4.1 — In development
 
+### Verification
+
+- **[Aircraft calculator benchmark](docs/benchmarks.md#aircraft-calculator-check) (8.6).** AeroSandbox repeats the Cyclone and X8 electrical checks. Studio and AeroSandbox also score propulsion power on 65 X8 windows. The recorded outputs can be checked without installing the external calculator.
+
 ### Fixed
 
 - **[Search replay and reporting](docs/design-sweeps.md#optimise-under-limits).** Explain short restarts, distinguish newly evaluated designs from revisits, and count feasible finishes. Earlier controls without a version use method 1. Command-line replay checks all restart counts and their order. Historical search and band fixtures guard compatibility.
