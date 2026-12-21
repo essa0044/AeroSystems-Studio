@@ -2,12 +2,12 @@
 
 Before deploying, obtain the institutional agreement and review the [terms for the Microsoft runtime](../LICENSE). Silent deployment skips the installer page. Ensure authorised distributors and end users agree to the terms before deployment.
 
-This guide is for IT staff who install AeroSystems Studio on managed Windows computers. The installer puts Studio in Program Files for every user of the computer. It installs, upgrades and removes without questions, and Studio then runs offline. The workflow that builds each installer also checks it on a fresh Windows Server 2025 runner with the commands below: it installs Studio, removes it, upgrades an older build and removes Studio again, and runs the build's own check of the installed program each time. Use a run in which every job passed. A trial in a managed lab is still to come, so read [Before institutional use](#before-institutional-use) first.
+This guide is for IT staff who install AeroSystems Studio on managed Windows computers. The installer puts Studio in Program Files for every user of the computer. It installs, upgrades and removes without questions, and Studio then runs offline. The workflow that builds each installer also checks it on a fresh Windows Server 2025 runner with the commands below: it installs Studio, removes it, upgrades an older build and removes Studio again, and runs the build's own check of the installed program each time. Use a run in which every required job passed. Protected signing is optional while the releases are unsigned. A trial in a managed lab is still to come, so read [Before institutional use](#before-institutional-use) first.
 
 ## Get the installer
 
 1. Confirm your institution has a written agreement covering managed deployment. Open [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases) and choose the approved version.
-2. Under **Assets**, download `AeroSystems-Studio-<version>-<commit>-windows-x64-setup.exe` and the matching `-SHA256SUMS.txt` file. The commit field is the first 12 characters of the Git commit. The installer is unsigned.
+2. Under **Assets**, download `AeroSystems-Studio-<version>-<commit>-windows-x64-setup.exe` and the matching `-SHA256SUMS.txt` file. The commit field is the first 12 characters of the Git commit. Downloads are unsigned unless signing was enabled for that build.
 3. Check the file before you deploy it, in PowerShell:
 
    ```powershell
@@ -111,5 +111,19 @@ For an installation problem, send the Setup or removal log and `Build informatio
 ## Before institutional use
 
 - **Licence.** Studio's [LICENSE](../LICENSE) lets people run the published packages to evaluate Studio, or to teach or learn with it. Installing Studio on an institution's shared or managed computers, such as a teaching lab, needs a separate written agreement with the copyright holder. The owner's commercial licence and the review of the third-party licences that the Windows build redistributes are still pending. [Licences and notices](third-party-notices.md)
-- **Signing.** Until the owner adds a code-signing certificate to the build, Studio's executable, the installer and its uninstaller are unsigned. SmartScreen then names no publisher, and an application control policy (AppLocker or App Control for Business) must allow Studio by hash, or by path in a folder that users cannot change. With the certificate, the build signs those three files; the libraries in `_internal` keep their makers' signatures, or none. Check a signed build in PowerShell with `Get-AuthenticodeSignature`.
+- **Signing.** The default build leaves Studio's executable, the installer and its uninstaller unsigned. SmartScreen then names no publisher, and an application control policy (AppLocker or App Control for Business) must allow Studio by hash, or by path in a folder that users cannot change. Protected signing signs those three files; the libraries in `_internal` keep their makers' signatures, or none. Check a signed build in PowerShell with `Get-AuthenticodeSignature`.
 - **Managed lab trial.** The build's check runs on a fresh runner as an administrator. Deployment through your own tools, standard user accounts and a lab image have not been tried yet.
+
+## Configure protected signing (repository owner)
+
+The unsigned build needs no signing settings. The workflow rehearses signing with its own throwaway certificate on a fresh runner, including Studio, Setup and its uninstaller.
+
+Before enabling release signing, configure the GitHub repository as follows.
+
+1. In **Settings → Environments**, create an environment named `windows-signing`. Restrict its deployment branches to `main` only, with no tag access. Add required reviewers and prevent self-review if your plan supports those options and an independent reviewer is available. Review the commit and workflow before approving a signing run. [GitHub environment protection](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+2. Add the certificate and password as **environment secrets** in `windows-signing`, named `WINDOWS_SIGNING_PFX_BASE64` (the PFX file encoded as Base64) and `WINDOWS_SIGNING_PASSWORD`. Keep the credentials out of repository-wide or organisation-wide secrets.
+3. After the environment is protected, set the repository Actions variable `WINDOWS_SIGNING_ENABLED` to `true`. A run on `main` then needs both secrets and a successful signing job before publishing Studio's ZIP and Setup. Until then, ordinary builds publish unsigned downloads. A run on a different branch remains unsigned.
+
+The freeze job installs Python packages and tests the unsigned executable before uploading its frozen ZIP. A separate signing job checks that input's checksum and commit, then signs on a clean Windows runner using the installed Windows SDK and Inno Setup. The credentials are confined to that job and the SignTool command receives a certificate thumbprint from the temporary certificate import. No Studio executable is launched there. A separate publishing job checks the returned ZIP and installer against their recorded checksums. The existing fresh-runner tests exercise the exact published ZIP and installer, including upgrade and removal.
+
+The signing rehearsal does not access the owner's environment. Leave `WINDOWS_SIGNING_ENABLED` unset until the real certificate can be supplied and its protected environment configured.

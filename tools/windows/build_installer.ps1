@@ -39,13 +39,17 @@ if (-not (Test-Path -LiteralPath (Join-Path $Source 'AeroSystems Studio.exe'))) 
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 $OutputDir = (Resolve-Path -LiteralPath $OutputDir).Path
 
-# The newest Inno Setup where its installer puts it, for all users or for one, then one on PATH. A package manager's
-# shim on PATH would report its own version, not Inno Setup's.
-$compiler = Get-ChildItem -ErrorAction SilentlyContinue -Path "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe",
-    "$env:ProgramFiles\Inno Setup*\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup*\ISCC.exe" |
+$haveCertificate = [bool] $env:WINDOWS_SIGNING_PFX_BASE64
+$havePassword = [bool] $env:WINDOWS_SIGNING_PASSWORD
+$protectedSigning = $env:GITHUB_ACTIONS -eq 'true' -and ($haveCertificate -or $havePassword)
+# The newest installed Inno Setup. CI signing uses only the machine installation; local and unsigned builds
+# can also find a user's own installation or a compiler on PATH.
+$locations = @("${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe")
+if (-not $protectedSigning) { $locations += "$env:LOCALAPPDATA\Programs\Inno Setup*\ISCC.exe" }
+$compiler = Get-ChildItem -ErrorAction SilentlyContinue -Path $locations |
     Sort-Object { $_.VersionInfo.ProductVersion -as [version] } -Descending |
     Select-Object -First 1 -ExpandProperty FullName
-if (-not $compiler) {
+if (-not $compiler -and -not $protectedSigning) {
     $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
     if ($command) {
         $compiler = $command.Source
@@ -63,8 +67,6 @@ $arguments = @(
     "/DOutputDir=$OutputDir",
     "/DOutputBaseName=$Name"
 )
-$haveCertificate = [bool] $env:WINDOWS_SIGNING_PFX_BASE64
-$havePassword = [bool] $env:WINDOWS_SIGNING_PASSWORD
 if ($haveCertificate -and $havePassword) {
     # The sign tool "studio" of studio.iss: sign.ps1, in the PowerShell that runs this script. Inno Setup replaces $q
     # with a quote and $f with the quoted file to sign, and passes on the environment with the certificate.
