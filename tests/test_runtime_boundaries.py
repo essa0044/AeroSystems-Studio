@@ -100,6 +100,7 @@ class RuntimeEdges(unittest.TestCase):
             patch("PySide6.QtWidgets.QApplication") as qt,
             patch("aerostudio.window.Studio") as studio,
             patch("aerostudio.theme.apply_theme"),
+            patch("aerostudio.wheel_guard.install_wheel_guard") as wheel_guard,
             patch("aerostudio.crashes.install_crash_handler"),
             patch("aerostudio.crashes.install_log_handler"),
             patch.object(sys, "argv", ["studio"]),
@@ -116,6 +117,7 @@ class RuntimeEdges(unittest.TestCase):
                 application.exec.assert_not_called()
 
             self.assertEqual(desktop.main(on_ready=ready), 0)
+            wheel_guard.assert_called_once_with(app)
 
     def test_inspector_rejects_unknown_mode_and_escapes_battery_warnings(self):
         project = outage("cspower_cs12_15", 16.56, 0, 45)

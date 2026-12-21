@@ -21,6 +21,7 @@ class EntryPointTests(unittest.TestCase):
             patch("PySide6.QtWidgets.QApplication") as qt,
             patch("aerostudio.window.Studio") as studio,
             patch("aerostudio.theme.apply_theme"),
+            patch("aerostudio.wheel_guard.install_wheel_guard"),
             patch.object(crashes, "install_crash_handler"),
             patch.object(crashes, "install_log_handler"),
         ):

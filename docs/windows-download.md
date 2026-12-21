@@ -16,7 +16,7 @@ The Windows x64 build is an unsigned portable application. Keep each version in 
 
 Installation on an institution’s shared or managed computers requires a separate written agreement. The installer from the same release includes the ZIP’s files. [Deploy Studio in a managed lab](lab-deployment.md)
 
-Windows may warn about the unsigned executable. Confirm the source and file hash before proceeding. A matching checksum confirms the downloaded bytes match the listed file. It does not authenticate a publisher.
+Windows may warn about the unsigned executable with **Windows protected your PC**. Confirm the source and file hash before proceeding. Then select **More info**, check that the app is `AeroSystems Studio.exe` from an unknown publisher, and select **Run anyway**. A matching checksum confirms the downloaded bytes match the listed file. It does not authenticate a publisher.
 
 Open **Help → Licences and notices** to see data attribution and dependency sources. The extracted `_internal/licenses` folder contains dependency licence texts. The original wind-tunnel notices accompany the E387 and SA7035 measurements in `_internal/aerostudio/data/uiuc_e387` and `_internal/aerostudio/data/uiuc_sa7035`.
 

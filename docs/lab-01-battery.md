@@ -15,11 +15,11 @@ Before reading the results, rank three tests from smallest to largest expected r
 ## Procedure
 
 1. Open **Measured battery**. In **NASA run**, choose **Initial repeat · RW3 step 5**. Check the baseline name and write down its predicted cutoff in minutes.
-2. Copy the readings above the plot into the first row. Both cutoff error and voltage residual use prediction minus measurement. A positive timing error means the prediction promised extra time.
-3. Choose **After 50 random-walk cycles · RW3 step 945**. Fill the second row. Compare the lower plot near the beginning and the end. Note the cell sensor temperature range for this run and the repeat.
-4. Choose **Export run data…** and save this comparison as `rw3-945.json`. Then select **Another cell · RW4 step 3** and complete the third row.
+2. Copy the readings above the plot into the RW3 step 5 row of the Record table at the end of this sheet, on paper or in your own copy. Both cutoff error and voltage residual use prediction minus measurement. A positive timing error means the prediction promised extra time.
+3. Choose **After 50 random-walk cycles · RW3 step 945**. Fill the RW3 step 945 row. Compare the lower plot near the beginning and the end. Note the cell sensor temperature range for this run and the repeat.
+4. Choose **Export run data…** and save this comparison as `rw3-945.json`. Then select **Another cell · RW4 step 3** and fill the RW4 step 3 row.
 5. Calculate each signed percentage as **100 × cutoff error in seconds ÷ (60 × measured minutes)**. Use the displayed error in seconds because the minutes are rounded. Mark each absolute error of 2% or less as a pass.
-6. Choose **Open run…** and reopen `rw3-945.json`. Check the measured run name and the cutoff error against your second row.
+6. Choose **Open run…** and reopen `rw3-945.json`. Check the measured run name and the cutoff error against your RW3 step 945 row.
 
 ## Record
 

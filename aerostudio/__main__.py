@@ -22,11 +22,13 @@ def main(*, on_ready=None):
     from PySide6.QtWidgets import QApplication
 
     from .theme import apply_theme
+    from .wheel_guard import install_wheel_guard
     from .window import Studio
 
     app = QApplication(sys.argv[:1])
     app.setApplicationName("AeroSystems Studio")
     apply_theme(app)
+    install_wheel_guard(app)
     window = Studio()
     if args.project:
         window.open_project(args.project)

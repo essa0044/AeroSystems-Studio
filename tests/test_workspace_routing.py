@@ -87,6 +87,7 @@ class WorkspaceRoutingTests(unittest.TestCase):
             patch("PySide6.QtWidgets.QApplication") as app,
             patch("aerostudio.window.Studio") as studio,
             patch("aerostudio.theme.apply_theme"),
+            patch("aerostudio.wheel_guard.install_wheel_guard"),
             patch("aerostudio.crashes.install_crash_handler"),
             patch("aerostudio.crashes.install_log_handler"),
             patch.object(cli.sys, "argv", ["aerostudio", "--workspace", "library"]),
