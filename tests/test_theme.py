@@ -57,6 +57,12 @@ class ThemeFontTests(unittest.TestCase):
             self.assertEqual(font.family(), expected)
             self.assertEqual(QFontInfo(font).family(), expected)
 
+    def test_a_computer_with_none_of_the_families_uses_its_own_interface_font(self):
+        system = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
+        with patch.object(theme.QFontDatabase, "families", return_value=["Symbol"]):
+            font = ui_font(13)
+        self.assertEqual((font.family(), font.pointSize()), (system.family(), 13))
+
     def test_painted_text_does_not_name_a_font_family(self):
         # A named family that is not installed falls back to Tahoma or a symbol font. Painters copy the
         # widget font instead, which follows the theme.
