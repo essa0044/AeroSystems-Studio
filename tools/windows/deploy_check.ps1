@@ -5,18 +5,25 @@ Installs, upgrades and removes AeroSystems Studio with its installer, as docs/la
 .DESCRIPTION
 The deploy-installer job of .github/workflows/windows-package.yml runs this on a fresh Windows runner with the
 installers and the ZIP that the build uploaded (roadmap 8.8). Run it only on a test computer without Studio: it
-removes Studio at the end. In 64-bit PowerShell 7, as an administrator:
+removes Studio at the end, and the folder "Lab Apps" that it makes on the system drive. In 64-bit PowerShell 7, as an
+administrator:
 
  1. A silent install puts Studio under Program Files, with one Start menu shortcut for every user and one entry in
     Installed apps for this build. The program folder holds the ZIP's files, byte for byte, and the uninstaller, and
     the build's own package check passes on the installed executable. The check also reports where Studio keeps
-    each user's files, which must be where the guide says.
+    each user's files, which must be where the guide says. Users can change none of Studio's files and folders, and
+    none of the folders above them.
  2. A user's settings and crash log are put there, as Studio writes them.
  3. The guide's removal command takes away the folder, the shortcut and the entry, and keeps the user's files.
- 4. An older build, installed into a folder chosen with /DIR=, is upgraded by this build's installer run without
-    /DIR=. The upgrade stays in that folder with one entry for the new version, leaves no file of the older build
-    behind and passes the package check, and the user's files stay as they were.
- 5. The quiet removal command that Installed apps keeps removes it from there, and keeps the user's files.
+ 4. Users can change a new folder on the system drive, which is why the guide prepares a folder outside Program Files.
+    The guide's command prepares "Lab Apps" there, and an older build, installed into a folder in it with /DIR=, is
+    upgraded by this build's installer run without /DIR=. The upgrade stays in that folder with one entry for the new
+    version, leaves no file of the older build behind and passes the package check, users can change none of it, and
+    the user's files stay as they were.
+ 5. This build's installer, run with /DIR= and another folder in "Lab Apps", moves the entry and the shortcut there
+    and leaves the first folder as it was. The check then deletes that folder, as the guide says to do to move Studio
+    out of a folder that users could change.
+ 6. The quiet removal command that Installed apps keeps removes it from there, and keeps the user's files.
 
 .EXAMPLE
 pwsh -File tools\windows\deploy_check.ps1 -Setup .\AeroSystems-Studio-0.4.0-windows-x64-setup.exe `
@@ -66,7 +73,25 @@ $publisher = $Matches[1]
 $entry = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{$appId}_is1"
 $programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $defaultFolder = Join-Path $programFiles $appName
-$chosenFolder = Join-Path $env:SystemDrive "Lab Apps\$appName"
+# A folder outside Program Files, prepared as docs/lab-deployment.md says, and two folders that Setup makes in it
+$labFolder = Join-Path $env:SystemDrive 'Lab Apps'
+$chosenFolder = Join-Path $labFolder $appName
+$movedFolder = Join-Path $labFolder "Moved\$appName"
+# The permissions that the guide gives a folder outside Program Files: Administrators and SYSTEM full control and
+# Users read and run, for the folder and everything in it, and nothing inherited from the drive
+$protection = '/inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"'
+# The accounts that may change Studio, as in Program Files: Administrators, SYSTEM, TrustedInstaller, and the
+# administrator who runs this check, whom Windows 10 and 11 make the owner of what they create
+$trusted = @('S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464',
+    [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+# The rights that change a file or a folder: write or append data, which in a folder add a file or a folder, write
+# attributes or extended attributes, delete, delete what a folder holds, change the permissions or the owner, and the
+# generic rights that include them
+$changeRights = 0x2 -bor 0x4 -bor 0x10 -bor 0x100 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor
+    0x10000000 -bor 0x40000000
+# Windows lets every user add a folder to a drive's root. Nobody else may delete or rename one there, or change the
+# root's permissions or owner.
+$rootRights = 0x40 -bor 0x40000 -bor 0x80000 -bor 0x10000000
 $shortcut = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\$appName.lnk"
 # Each user's files, as docs/lab-deployment.md names them
 $userSettings = Join-Path $env:APPDATA "$appName\settings.ini"
@@ -94,6 +119,81 @@ function Install-Studio([string] $Installer, [string] $Name, [string[]] $Extra =
     Invoke-Silent $Installer ($silent + @(('/LOG="{0}"' -f $log)) + $Extra) $Name
     if (-not (Test-Path -LiteralPath $log)) {
         throw "Setup wrote no log at $log."
+    }
+}
+
+function Get-AccountName([string] $Sid) {
+    try {
+        return ([Security.Principal.SecurityIdentifier] $Sid).Translate([Security.Principal.NTAccount]).Value
+    }
+    catch {
+        return $Sid
+    }
+}
+
+function Get-Changers([string] $Path, [long] $Rights = $changeRights) {
+    # Each account other than $trusted that may change this file or folder, with the rights that let it, and the owner
+    # if it is such an account, since an owner may always change the permissions
+    $acl = Get-Acl -LiteralPath $Path
+    $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if ($owner -notin $trusted) {
+        "owned by $(Get-AccountName $owner)"
+    }
+    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        # An entry that applies only to what a folder holds is checked there
+        $inheritOnly = $rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly
+        if ($rule.AccessControlType -ne 'Allow' -or $inheritOnly -or $rule.IdentityReference.Value -in $trusted) {
+            continue
+        }
+        if ([long] $rule.FileSystemRights -band $Rights) {
+            "$(Get-AccountName $rule.IdentityReference.Value) may $($rule.FileSystemRights)"
+        }
+    }
+}
+
+function Test-Protected([string] $Folder) {
+    # As in Program Files, users may read and run Studio but change none of its files and folders, and none of the
+    # folders above them, since a user who renames one of those can put a folder of their own in its place
+    $items = @(Get-Item -LiteralPath $Folder -Force) + @(Get-ChildItem -LiteralPath $Folder -Recurse -Force)
+    $found = @(foreach ($item in $items) { Get-Changers $item.FullName | ForEach-Object { "$($item.FullName): $_" } })
+    $above = Split-Path -Parent $Folder
+    while (Split-Path -Parent $above) {
+        $found += @(Get-Changers $above | ForEach-Object { "$above`: $_" })
+        $above = Split-Path -Parent $above
+    }
+    $found += @(Get-Changers $above $rootRights | ForEach-Object { "$above`: $_" })
+    if ($found.Count) {
+        throw ("Users can change Studio in $Folder`:`n" + (@($found | Select-Object -First 20) -join "`n"))
+    }
+    Write-Host "Users can change none of the $($items.Count) files and folders in $Folder, nor the folders above it."
+}
+
+function Test-NewFolderOnDrive {
+    # Why the guide prepares a folder outside Program Files: users can change a new folder on the system drive
+    $probe = Join-Path $env:SystemDrive ('studio-permission-probe-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $probe | Out-Null
+    try {
+        $found = @(Get-Changers $probe)
+    }
+    finally {
+        Remove-Item -LiteralPath $probe -Force
+    }
+    if (-not $found.Count) {
+        throw "Users cannot change a new folder on $env:SystemDrive here, as docs/lab-deployment.md says they can."
+    }
+    Write-Host "A new folder on $env:SystemDrive, without the guide's permissions: $($found -join '; ')"
+}
+
+function New-ProtectedFolder([string] $Folder) {
+    # The guide's command for a folder outside Program Files, as a Command Prompt runs it. mkdir stops it if the folder
+    # exists.
+    $command = 'mkdir "{0}" && icacls "{0}" {1}' -f $Folder, $protection
+    Write-Host "Prepare $Folder`: $command"
+    $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
+    $process = [Diagnostics.Process]::Start([Diagnostics.ProcessStartInfo]::new($cmd, "/d /c `"$command`""))
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) {
+        throw "The guide's command could not prepare $Folder (exit code $($process.ExitCode))."
     }
 }
 
@@ -300,7 +400,7 @@ try {
         throw 'Studio is already installed here. Run this check on a computer without Studio.'
     }
     # A portable copy can already have settings even without an installed copy.
-    foreach ($folder in $defaultFolder, $chosenFolder, $userSettings, $userCrashLog, $shortcut) {
+    foreach ($folder in $defaultFolder, $labFolder, $chosenFolder, $userSettings, $userCrashLog, $shortcut) {
         if (Test-Path -LiteralPath $folder) {
             throw "$folder exists. Run this check on a computer without Studio."
         }
@@ -320,6 +420,7 @@ try {
     Install-Studio $Setup 'install'
     Test-Entry $defaultFolder $Version
     Test-Build $defaultFolder 'installed'
+    Test-Protected $defaultFolder
     Write-Host '::endgroup::'
 
     Write-Host "::group::2. A user's own files"
@@ -342,7 +443,9 @@ try {
     Test-UserFiles
     Write-Host '::endgroup::'
 
-    Write-Host '::group::4. Upgrade an older build in a folder chosen with /DIR='
+    Write-Host '::group::4. Upgrade an older build in a folder outside Program Files, prepared as the guide says'
+    Test-NewFolderOnDrive
+    New-ProtectedFolder $labFolder
     Install-Studio $OlderSetup 'install-older-build' @(('/DIR="{0}"' -f $chosenFolder))
     Test-Entry $chosenFolder $OlderVersion
     Install-Studio $Setup 'upgrade'
@@ -351,12 +454,29 @@ try {
     }
     Test-Entry $chosenFolder $Version
     Test-Build $chosenFolder 'upgraded'
+    Test-Protected $chosenFolder
     Test-UserFiles
     Write-Host '::endgroup::'
 
-    Write-Host '::group::5. Remove with the quiet removal command of Installed apps'
-    Remove-Studio $chosenFolder 'remove-quietly' -Quiet
+    Write-Host '::group::5. Move it to another folder with /DIR=, and delete the first'
+    Install-Studio $Setup 'move' @(('/DIR="{0}"' -f $movedFolder))
+    Test-Entry $movedFolder $Version
+    Test-Build $movedFolder 'moved'
+    Test-Protected $movedFolder
+    # Setup leaves the first folder as it was, and the guide says to delete it rather than run its uninstaller
+    Test-SameFiles $chosenFolder
+    Remove-Item -LiteralPath $chosenFolder -Recurse -Force
     Test-UserFiles
+    Write-Host '::endgroup::'
+
+    Write-Host '::group::6. Remove with the quiet removal command of Installed apps'
+    Remove-Studio $movedFolder 'remove-quietly' -Quiet
+    Test-UserFiles
+    $left = @(Get-ChildItem -LiteralPath $labFolder -Recurse -File -Force | ForEach-Object FullName)
+    if ($left.Count) {
+        throw "Files remain in $labFolder after removal:`n$($left -join "`n")"
+    }
+    Remove-Item -LiteralPath $labFolder -Recurse -Force
     Write-Host '::endgroup::'
 }
 catch {
@@ -369,8 +489,9 @@ catch {
     throw
 }
 
-$message = "Installed Studio $Version silently with the ZIP's files, removed it and upgraded build $OlderVersion to it " +
-    "in a chosen folder, and removed it again. Each user's settings and crash log were kept."
+$message = "Installed Studio $Version silently with the ZIP's files, removed it, upgraded build $OlderVersion to it " +
+    "in a prepared folder outside Program Files, moved it to another folder and removed it again. Users could change " +
+    "none of Studio's files and folders, and each user's settings and crash log were kept."
 Write-Host $message
 if ($env:GITHUB_STEP_SUMMARY) {
     $message >> $env:GITHUB_STEP_SUMMARY
