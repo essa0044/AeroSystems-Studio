@@ -284,6 +284,40 @@ class WindowsInstallerTests(unittest.TestCase):
         self.assertEqual(guide.count(SILENT), 2)  # to install and to remove
         self.assertIn("$silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')", script)
 
+    def test_a_folder_outside_program_files_is_prepared_and_checked_as_the_guide_says(self):
+        guide = LAB.read_text(encoding="utf-8")
+        script = (WINDOWS / "deploy_check.ps1").read_text(encoding="utf-8")
+        (protection,) = re.findall(r"^\$protection = '(.+)'$", script, re.M)
+        # Administrators and SYSTEM may change everything and Users read and run, and nothing comes from the drive
+        self.assertEqual(
+            protection,
+            '/inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" '
+            '"*S-1-5-32-545:(OI)(CI)RX"',
+        )
+        # The check runs the guide's command through cmd.exe, where mkdir stops it if the folder exists
+        self.assertIn(f'\nmkdir "D:\\Apps" && icacls "D:\\Apps" {protection}\n', guide)
+        self.assertIn(
+            """$command = 'mkdir "{0}" && icacls "{0}" {1}' -f $Folder, $protection""", script
+        )
+        self.assertIn('/DIR="D:\\Apps\\AeroSystems Studio"', guide)
+        self.assertNotIn('Add `/DIR="', guide)  # no folder without the permissions
+        main = script.split("\ntry {\n", 1)[1]
+        self.assertLess(
+            main.index("New-ProtectedFolder $labFolder"), main.index("'install-older-build'")
+        )
+        self.assertLess(
+            main.index("Test-NewFolderOnDrive"), main.index("New-ProtectedFolder $labFolder")
+        )
+        for folder in ("$defaultFolder", "$chosenFolder", "$movedFolder"):
+            self.assertIn(f"\n    Test-Protected {folder}\n", main)
+        self.assertIn("$chosenFolder = Join-Path $labFolder $appName", script)
+        self.assertIn('$movedFolder = Join-Path $labFolder "Moved\\$appName"', script)
+        # Logs go where only administrators can create a file, not where a user can create one of the same name
+        logs = re.findall(r'/LOG="([^"]+)"', guide)
+        self.assertEqual(len(logs), 2)
+        for log in logs:
+            self.assertRegex(log, r"^C:\\Windows\\Logs\\aerosystems-studio-(install|remove)\.log$")
+
     def test_removal_keeps_each_users_files_where_the_guide_says(self):
         guide = LAB.read_text(encoding="utf-8")
         script = (WINDOWS / "deploy_check.ps1").read_text(encoding="utf-8")
