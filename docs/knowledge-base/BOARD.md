@@ -25,6 +25,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Search method 3 (R5-01): ranked restarts that keep their step sizes. Measured against methods 1 and 2 before it is offered | `claude-release-checks` | `claude/search-method-3` | `aerostudio/design_search.py` (new `_run_v3()` and `_restart_plan()`, the version constants, the dispatch in `run_search()` and the version 3 checks of `verify_result()`); one item of the method choice in `design_search_panel.py`; method 3 in `docs/design-sweeps.md` and `docs/lab-api.md`; `CHANGELOG.md` under Unreleased; a new test class in `tests/test_design_search.py`; the method assertion in `tests/test_aero_extension_panels.py`; the design_search cards. Methods 1 and 2 stay unchanged | ready on the branch at 99984c2 (full suite passed). Held for 0.5.0: merge after 0.4.1 is published | 2026-12-20 |
+| Pin the lines that only the fuzzer's random cases cover (CI coverage) | `claude-release-checks` | `main` | `tests/test_aircraft_polar.py` (a Latin-1 polar, numbers that `float()` alone would read, a fixed-speed set's export) and `tests/test_flight_logs.py` (a ULog format with a malformed field); the tests card. No product code | in progress | 2026-12-21 |
 
 ## Up next (unclaimed)
 

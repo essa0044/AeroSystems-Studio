@@ -105,6 +105,15 @@ class LayoutTests(unittest.TestCase):
         self.assertAlmostEqual(found.lift_constant, LIFT_CONSTANT, delta=1e-3)
         self.check_rows(found, rows)
 
+    def test_a_file_that_is_not_utf_8_is_read_as_latin_1(self):
+        # A name typed in a Windows code page, such as É and é in Latin-1, is not valid UTF-8.
+        raw = xflr5(simple_rows(), plane="Planeur Élan", polar="T1-15.0 m/s-é").decode()
+        raw = raw.encode("latin-1")
+        self.assertRaises(UnicodeDecodeError, raw.decode, "utf-8")
+        found = read(raw)
+        self.assertEqual((found.plane, found.polar), ("Planeur Élan", "T1-15.0 m/s-é"))
+        self.check_rows(found, simple_rows())
+
     def test_flow5_text_and_csv(self):
         rows = simple_rows()
         for separator in ("  ", ", ", "; ", "\t "):
@@ -539,6 +548,19 @@ class RefusalTests(unittest.TestCase):
                 xflr5(rows).replace(b" 0.500000", b"      nan"),
                 "line 11: CL is 'nan', not a finite",
             ),
+            # float() alone would read the next two as 500000 and 0.5.
+            "underscore in a number": (
+                xflr5(rows).replace(b" 0.500000", b" 0_500000"),
+                "line 11: CL is '0_500000', not a finite",
+            ),
+            "digits of another script": (
+                xflr5(rows).replace(b" 0.500000", " ٠.٥".encode()),
+                "line 11: CL is '٠.٥', not a finite",
+            ),
+            "not-a-number of the Windows C runtime": (
+                xflr5(rows).replace(b" 0.500000", b"  -1.#IND"),
+                "line 11: CL is '-1.#IND', not a finite",
+            ),
             "cut row": (
                 xflr5(rows)[:-40],
                 "line 14 has 10 values under 13 column headings.*export it again",
@@ -782,6 +804,14 @@ class ChainTests(unittest.TestCase):
                 columns["aircraft_polar_mach"],
             ),
             ("200000 | 300000", 0.2, "0"),
+        )
+        columns = endurance.case_columns(EnduranceCase(aircraft_polar=fixed_speeds(12.0, 28.0)))
+        self.assertEqual(
+            {
+                name: columns[f"aircraft_polar_{name}"]
+                for name in ("kind", "speeds_m_s", "masses_kg")
+            },
+            {"kind": "fixed-speed", "speeds_m_s": "12 | 28", "masses_kg": ""},
         )
 
     def test_without_a_polar_only_empty_columns_are_added_at_the_end(self):

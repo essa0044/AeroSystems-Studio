@@ -499,6 +499,14 @@ class UlogTests(unittest.TestCase):
                 "byte 16: F (format) message is not 'name:type field;...': 'no colon'.",
             ),
             (
+                ulog(fmt("t:uint64_t timestamp;float 1x;")),
+                "byte 16: F (format) message is not 'name:type field;...': 't:uint64_t timestamp;float 1x;'.",
+            ),
+            (
+                ulog(fmt("t:uint64_t timestamp;float[x] y;")),
+                "byte 16: F (format) message is not 'name:type field;...': 't:uint64_t timestamp;float[x] y;'.",
+            ),
+            (
                 ulog(fmt("loop:uint64_t timestamp;loop inner;"), add(0, 0, "loop")),
                 "byte 16: F (format) message for 'loop' nests itself through 'loop'.",
             ),
