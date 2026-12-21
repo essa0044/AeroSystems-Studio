@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| 0.5.0 · Owner-requested usability work: the owner finds each page too full and says a new user is lost. A shorter sidebar and start page, Aerodynamics split into steps, and sources, assumptions and method text behind one control on each page. No calculation, file format or result changes | `claude-release-checks` | `main` | `window.py`, `workspaces.py`, `home_panel.py`, `theme.py`, a new shared disclosure module, every `*_panel.py`, `editor.py`, `architecture.py`, `experiments.py`, their tests, the guides and labs that quote moved controls, `tools/screenshots.py` and the README images | in progress | 2026-12-21 |
 
 ## Up next (unclaimed)
 
