@@ -21,21 +21,31 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from . import crashes, grader, model
 from .number_box import TYPED, number_question, reading
-from .theme import button, caption, card, label, warn
-from .uncertainty_panel import _note, _table
+from .page import (
+    Disclosure,
+    Fields,
+    Notice,
+    Prose,
+    Steps,
+    fill_page,
+    in_a_row,
+    primary,
+    rows,
+    title_row,
+)
+from .theme import button, card, label, plain_tooltip, warn
+from .uncertainty_panel import _table
 
 ASSIGNMENT_FILTER = "Assignment (*.json)"
 PROJECT_FILTER = "Aircraft project (*.json)"
@@ -44,7 +54,7 @@ REPORT_FILTER = "Grading report (*.csv)"
 STOP_SECONDS = (
     1  # what closing Studio waits for the file being graded before the pool join takes over
 )
-NO_AIRCRAFT = "Choose the base aircraft with Choose aircraft…."
+NO_AIRCRAFT = "Choose the base aircraft."
 GRADING = "Grading is under way."  # why a control waits
 NUMBER_WIDTH = 92
 UNIT_WIDTH = 44
@@ -103,8 +113,8 @@ def _listed(words):
     return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 
 
-def _plural(count, word):
-    return f"{count} {word}{'' if count == 1 else 's'}"
+def _plural(count, word, words=""):
+    return f"{count} {word if count == 1 else words or word + 's'}"
 
 
 def _with_article(words):
@@ -119,7 +129,7 @@ class _Row(QWidget):
         line = QHBoxLayout(self)
         line.setContentsMargins(0, 0, 0, 0)
         self.choice = QComboBox()
-        self.choice.setMinimumContentsLength(28)
+        self.choice.setMinimumContentsLength(12)
         self.choice.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
@@ -255,71 +265,71 @@ class InstructorPanel(QWidget):
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        column = QVBoxLayout(body)
-        column.setContentsMargins(0, 0, 4, 0)
+        self.steps = Steps()
+        outer.addWidget(self.steps)
+        page = self.steps.add_step("Assignment", "What students work on and what they hand in.")
+        page.addWidget(self._assignment_card())
+        page.addStretch(1)
+        self.students_card, self.grading_card = self._students_card(), self._grading_card()
+        for title, tip, frame in (
+            (
+                "Students",
+                "Who takes part, and the aircraft each of them gets.",
+                self.students_card,
+            ),
+            ("Grading", "Check what the students handed in.", self.grading_card),
+        ):
+            page = self.steps.add_step(title, tip)
+            page.addWidget(frame, 1)
+            page.addStretch()
+        self.summary_table.selectionModel().currentChanged.connect(self._show_checks)
+        self.title_field.textChanged.connect(self._changed)
+        self.seed_field.textChanged.connect(self._changed)
+        self._saved_data = self.form_data()
+        self._changed()
+        self._show_results()
 
-        # Assignment
+    def _assignment_card(self):
+        """The form. What every assignment needs comes first; parameters and tolerances are in closed rows."""
         frame, col = card()
-        column.addWidget(frame)
-        header = QHBoxLayout()
-        col.addLayout(header)
-        header.addWidget(label("Assignment", "section"))
-        header.addStretch()
         self.new_button = button("New assignment", self.new_assignment)
         self.open_button = button("Open assignment…", self.open_dialog)
-        self.save_button = button("Save assignment", lambda: self.save_assignment(), "primary")
         self.save_as_button = button("Save as…", lambda: self.save_assignment(choose=True))
-        for widget in (self.new_button, self.open_button, self.save_button, self.save_as_button):
-            header.addWidget(widget)
-        self.file_note = _note()
+        col.addLayout(
+            title_row("Assignment", self.new_button, self.open_button, self.save_as_button)
+        )
+        self.file_note = Prose()
         col.addWidget(self.file_note)
-        grid = QGridLayout()
-        col.addLayout(grid)
+        names = Fields(least=260, most=2)
         self.title_field = QLineEdit()
         self.title_field.setAccessibleName("Assignment title")
         self.title_field.setMaxLength(160)
         self.title_field.setPlaceholderText("1–160 characters")
-        grid.addWidget(caption("Title", self.title_field), 0, 0)
-        grid.addWidget(self.title_field, 0, 1, 1, 2)
-        self.aircraft_note = _note("No aircraft chosen.")
-        self.aircraft_button = button("Choose aircraft…", self.choose_aircraft)
-        self.aircraft_button.setAccessibleName("Choose base aircraft")
-        grid.addWidget(label("Base aircraft", "muted"), 1, 0)
-        grid.addWidget(self.aircraft_note, 1, 1)
-        grid.addWidget(self.aircraft_button, 1, 2)
         self.seed_field = QLineEdit()
         self.seed_field.setAccessibleName("Seed")
         self.seed_field.setMaxLength(200)
-        self.seed_field.setPlaceholderText(
-            "Any text. Keep it private if students should not work out each other's values."
+        self.seed_field.setPlaceholderText("Any text, kept private")
+        self.seed_field.setToolTip(
+            "Studio draws each student's values from this text and their student_id. Keep it private if students "
+            "should not work out each other's values."
         )
-        grid.addWidget(caption("Seed", self.seed_field), 2, 0)
-        grid.addWidget(self.seed_field, 2, 1, 1, 2)
-        grid.setColumnStretch(1, 1)
+        names.add("Title", self.title_field)
+        names.add("Seed", self.seed_field)
+        col.addWidget(names)
+        col.addWidget(label("Base aircraft", "muted"))
+        self.aircraft_note = Prose()
+        self.aircraft_button = button("Choose aircraft…", self.choose_aircraft)
+        self.aircraft_button.setAccessibleName("Choose base aircraft")
+        line = QHBoxLayout()
+        line.addWidget(self.aircraft_button)
+        line.addWidget(self.aircraft_note, 1)
+        line.addStretch()
+        col.addLayout(line)
 
-        col.addWidget(label("Parameters", "eyebrow"))
-        col.addLayout(self._headings("Path", ("Low", "High", "Step")))
-        self.parameter_box = QVBoxLayout()
-        col.addLayout(self.parameter_box)
-        self.add_parameter_button = button("Add parameter", lambda: self.add_parameter())
-        col.addWidget(self.add_parameter_button, 0, Qt.AlignmentFlag.AlignLeft)
-        col.addWidget(
-            _note(
-                "Each student's value is drawn from low, low + step, … up to high, from the seed and their "
-                "student_id. Low and high must be values the aircraft accepts. An assignment that asks only for "
-                "Aerodynamics experiments needs no parameters."
-            )
-        )
-
-        col.addWidget(label("Deliverables", "eyebrow"))
+        col.addWidget(label("Deliverables: what each student hands in", "muted"))
         boxes = QGridLayout()
-        col.addLayout(boxes)
+        boxes.setHorizontalSpacing(24)
+        boxes.setColumnStretch(2, 1)
         self.deliverable_boxes = {}
         for index, (kind, (name, suffix)) in enumerate(grader.DELIVERABLES.items()):
             box = QCheckBox(f"{name.capitalize()} ({suffix})")
@@ -327,83 +337,97 @@ class InstructorPanel(QWidget):
             box.toggled.connect(self._changed)
             boxes.addWidget(box, *divmod(index, 2))
             self.deliverable_boxes[kind] = box
-        self.experiment_note = _note(
+        col.addLayout(boxes)
+        self.experiment_note = Prose(
             "Ask for student_id.aero with a frozen prediction, a calibration flight and a different test flight. "
             "Studio recomputes support and scores. The experiment uses its own inputs and replay tolerance. "
             "Assigned parameters and tolerances apply only to other deliverables."
         )
         col.addWidget(self.experiment_note)
 
-        col.addWidget(label("Tolerances", "eyebrow"))
-        col.addLayout(self._headings("Quantity", ("Absolute",)))
-        self.tolerance_box = QVBoxLayout()
-        col.addLayout(self.tolerance_box)
+        self.parameter_box, self.tolerance_box = QVBoxLayout(), QVBoxLayout()
+        self.add_parameter_button = button("Add parameter", lambda: self.add_parameter())
         self.add_tolerance_button = button("Add tolerance", lambda: self.add_tolerance())
-        col.addWidget(self.add_tolerance_button, 0, Qt.AlignmentFlag.AlignLeft)
-        col.addWidget(
-            _note(
-                "A quantity without a tolerance must match to floating-point rounding: a relative 10⁻⁹, or an "
-                "absolute 10⁻¹² near zero. Measured, predicted and residual columns use the tolerance of their "
-                "channel, such as temp_c."
-            )
+        self.parameters_row = Disclosure(
+            "Parameters",
+            "Each student's value is drawn from low, low + step, … up to high, from the seed and their student_id. "
+            "Low and high must be values the aircraft accepts. An assignment that asks only for Aerodynamics "
+            "experiments needs no parameters.",
+            self._headings("Path", ("Low", "High", "Step")),
+            self.parameter_box,
+            in_a_row(self.add_parameter_button),
         )
-        self.assignment_note = _note()
+        self.tolerances_row = Disclosure(
+            "Tolerances",
+            "A quantity without a tolerance must match to floating-point rounding: a relative 10⁻⁹, or an absolute "
+            "10⁻¹² near zero. Measured, predicted and residual columns use the tolerance of their channel, such as "
+            "temp_c.",
+            self._headings("Quantity", ("Absolute",)),
+            self.tolerance_box,
+            in_a_row(self.add_tolerance_button),
+        )
+        col.addLayout(rows(self.parameters_row, self.tolerances_row))
+        self.assignment_note = Notice()
         col.addWidget(self.assignment_note)
+        self.save_button = button("Save assignment", lambda: self.save_assignment(), "primary")
+        col.addLayout(in_a_row(self.save_button))
+        return frame
 
-        # Students
+    def _students_card(self):
         frame, col = card()
-        column.addWidget(frame)
-        header = QHBoxLayout()
-        col.addLayout(header)
-        header.addWidget(label("Students", "section"))
-        header.addStretch()
-        self.roster_button = button("Import roster…", self.import_roster_dialog)
-        self.assign_button = button("Assign to folder…", self.assign_dialog, "primary")
-        header.addWidget(self.roster_button)
-        header.addWidget(self.assign_button)
-        self.roster_note = _note("Import a roster: a CSV file with a student_id column.")
+        self.roster_button = button("Import roster…", self.import_roster_dialog, "primary")
+        self.assign_button = button("Assign to folder…", self.assign_dialog)
+        col.addLayout(title_row("Students", self.roster_button, self.assign_button))
+        self.roster_note = Prose()
         col.addWidget(self.roster_note)
+        self.assign_problem = Notice()  # what is missing before Assign to folder…
+        col.addWidget(self.assign_problem)
         self.students_table = _table("Students", ["student_id"], ())
-        col.addWidget(self.students_table)
+        col.addWidget(self.students_table, 1)
+        col.addStretch()
+        return frame
 
-        # Grading
+    def _grading_card(self):
+        """One row for each student, and under it the checks of the chosen one. Both wait for a grading."""
         frame, col = card()
-        column.addWidget(frame)
-        header = QHBoxLayout()
-        col.addLayout(header)
-        header.addWidget(label("Grading", "section"))
-        header.addStretch()
         self.grade_button = button("Grade submissions…", self.grade_dialog, "primary")
         self.stop_button = button("Stop grading", self.stop_grading)
         self.export_button = button("Export report…", self.export_dialog)
-        for widget in (self.grade_button, self.stop_button, self.export_button):
-            header.addWidget(widget)
-        self.progress_note = _note(
+        col.addLayout(title_row("Grading", self.grade_button, self.stop_button, self.export_button))
+        self.summary_note = label()
+        self.summary_note.setWordWrap(True)
+        col.addWidget(self.summary_note)
+        self.progress_note = Prose(
             "Grade a folder of submissions. A file belongs to the student whose student_id starts its name."
         )
         col.addWidget(self.progress_note)
+        self.grade_problem = Notice()  # what is missing before Grade submissions…
+        col.addWidget(self.grade_problem)
         self.summary_table = _table("Grading summary", list(grader.SUMMARY_COLUMNS), ())
-        col.addWidget(self.summary_table)
-        self.summary_note = _note()
-        col.addWidget(self.summary_note)
+        col.addWidget(self.summary_table, 1)
         self.checks_caption = label("Checks", "eyebrow")
+        self.checks_caption.setTextFormat(Qt.TextFormat.PlainText)
         col.addWidget(self.checks_caption)
         self.checks_table = _table("Checks", list(grader.COLUMNS[1:]), (1, 3))
         self.checks_table.setMinimumHeight(240)
-        col.addWidget(self.checks_table)
-        col.addWidget(
-            _note(
-                "Expected comes from the assignment or the re-run, found from the submission. pass: within the "
-                "tolerance; mismatch: outside it, or a check that finds a difference; missing: no file for a "
-                "deliverable, or a stage that an experiment lacks; error: a file that could not be checked, or a "
-                "check that could not be made, with the reason."
-            )
+        col.addWidget(self.checks_table, 2)
+        self.legend_row = Disclosure(
+            "What the checks compare",
+            "Expected comes from the assignment or the re-run, found from the submission.",
+            "pass: within the tolerance. mismatch: outside it, or a check that finds a difference.",
+            "missing: no file for a deliverable, or a stage that an experiment lacks. error: a file that could not "
+            "be checked, or a check that could not be made, with the reason.",
         )
-        self.summary_table.selectionModel().currentChanged.connect(self._show_checks)
-        self.title_field.textChanged.connect(self._changed)
-        self.seed_field.textChanged.connect(self._changed)
-        self._saved_data = self.form_data()
-        self._changed()
+        col.addWidget(self.legend_row)
+        col.addStretch()
+        self.results = (
+            self.summary_note,
+            self.summary_table,
+            self.checks_caption,
+            self.checks_table,
+            self.legend_row,
+        )
+        return frame
 
     @staticmethod
     def _headings(first, numbers):
@@ -524,6 +548,18 @@ class InstructorPanel(QWidget):
                 None  # the values shown after Assign to folder… are no longer the form's
             )
         self._assignment, self._problem = assignment, problem
+        count = len(self.parameter_rows)
+        self.parameters_row.set_hint(
+            f"{_plural(count, 'value')} drawn for each student"
+            if count
+            else "none: every student gets the same aircraft"
+        )
+        count = len(self.tolerance_rows)
+        self.tolerances_row.set_hint(
+            f"for {_plural(count, 'quantity', 'quantities')}"
+            if count
+            else "none: results must match to rounding"
+        )
         if problem:
             self.assignment_note.setText(f"Studio cannot save this assignment yet. {problem}")
         else:
@@ -532,7 +568,12 @@ class InstructorPanel(QWidget):
             handed = _listed(
                 _with_article(grader.DELIVERABLES[kind][0]) for kind in assignment.deliverables
             )
-            self.assignment_note.setText(f"Ready: {values}, and {handed} to hand in.")
+            done = self._spec_path is not None and not self.unsaved
+            self.assignment_note.setText(
+                f"Ready: {values}, and {handed} to hand in. "
+                f"{'It is saved.' if done else 'Save it, then'} "
+                f"{'Go' if done else 'go'} on to Students."
+            )
         self._refresh()
 
     def _quantities(self) -> dict:
@@ -630,7 +671,8 @@ class InstructorPanel(QWidget):
             else {f"scenario.{field}": unit for field, unit in grader.SCENARIO_UNITS.items()}
         )
         name = project.name if project else "cannot be loaded"
-        self.aircraft_note.setText(f"{path} ({name})")
+        self.aircraft_note.setText(f"{path.name} ({name})")
+        self.aircraft_note.setToolTip(plain_tooltip(str(path)))
         for row in self.parameter_rows:
             _fill_combo(row.path, self._paths, row.chosen)
 
@@ -652,7 +694,8 @@ class InstructorPanel(QWidget):
                 None,
             )
             self._order = []
-            self.aircraft_note.setText("No aircraft chosen.")
+            self.aircraft_note.clear()
+            self.aircraft_note.setToolTip("")
         finally:
             self._filling = False
 
@@ -698,6 +741,11 @@ class InstructorPanel(QWidget):
         self._changed()
         self._forget_results("the assignment changed")
         if problem:
+            for row in (
+                self.parameters_row,
+                self.tolerances_row,
+            ):  # what the reason names is in sight
+                row.set_open(True)
             warn(
                 self,
                 "Assignment needs changes",
@@ -974,13 +1022,13 @@ class InstructorPanel(QWidget):
             rows, lines = result
             self._graded = (*self._source, rows, lines)
             spec, roster, _, folder = self._source
-            self.progress_note.setText(
-                f"Graded {folder} with {spec.name} and {roster.name}. Export report… writes the report and "
-                "summary that the command line writes."
-            )
+            self.progress_note.setText(f"Graded {folder} with {spec.name} and {roster.name}.")
         self._show_results()
 
     def _show_results(self):
+        for widget in self.results:
+            widget.setHidden(self._graded is None)
+        fill_page(self.grading_card, self._graded is not None)
         if self._graded is None:
             _refill(self.summary_table, grader.SUMMARY_COLUMNS, [])
             self.summary_note.setText("")
@@ -1091,12 +1139,16 @@ class InstructorPanel(QWidget):
             else f"The grader would refuse it: {reason}"
         )
         self.save_as_button.setToolTip(self.save_button.toolTip())
-        if self._spec_path is None:
-            self.file_note.setText("Not saved yet.")
-        elif self.unsaved:
-            self.file_note.setText(f"{self._spec_path} (changed since it was saved or opened)")
-        else:
-            self.file_note.setText(str(self._spec_path))
+        saved = self._spec_path is not None
+        changed = self.unsaved
+        self.file_note.setVisible(saved)
+        if saved:
+            self.file_note.setText(
+                f"{self._spec_path.name}{' (changed since it was saved or opened)' if changed else ''}"
+            )
+            self.file_note.setToolTip(plain_tooltip(str(self._spec_path)))
+        self.new_button.setVisible(saved or changed)
+        self.save_as_button.setVisible(saved)
         grading = self.job is not None
         stopping = grading and self.job.stop.is_set()
         missing = (
@@ -1108,6 +1160,17 @@ class InstructorPanel(QWidget):
             if self._roster_path is None
             else ""
         )
+        listed = self._roster_path is not None
+        primary(self.roster_button, not listed)
+        primary(self.assign_button, listed)
+        self.assign_button.setVisible(listed)
+        self.students_table.setVisible(listed)
+        fill_page(self.students_card, listed)
+        waits = "" if grading else f"Finish the assignment first. {reason}" if not ready else ""
+        self.assign_problem.setText(waits if listed else "")
+        self.grade_problem.setText(
+            waits or ("" if grading or listed else "Import a roster under Students first.")
+        )
         self.assign_button.setEnabled(not missing)
         self.assign_button.setToolTip(
             missing
@@ -1117,6 +1180,9 @@ class InstructorPanel(QWidget):
                 else "Write each student's aircraft and assignment.csv into a folder."
             )
         )
+        self.grade_button.setVisible(not grading)
+        self.stop_button.setVisible(grading)
+        self.export_button.setVisible(self._graded is not None)
         self.grade_button.setEnabled(not missing)
         self.grade_button.setToolTip(
             missing or "Re-run and check every file in a folder of submissions."

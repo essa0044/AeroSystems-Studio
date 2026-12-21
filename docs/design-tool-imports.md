@@ -6,7 +6,7 @@ The imported values describe whatever model the tool was given. They apply to th
 
 ## Where Studio uses it
 
-1. In **Configuration**, choose **Import neutral point…** beside the static margin and pick the tool's output file.
+1. In **Configuration**, open **Stability and inertia**, choose **Import neutral point…** and pick the tool's output file.
 2. The dialog shows what the file holds: the tool, the run case, the moment reference (AVL `Xref`, VSPAERO `Xcg_`), the reference area, chord and span, the flight condition, the derivatives and the neutral point. Neither format states the tool version or its length unit, so the dialog asks for both. It also asks for the station of the tool's origin in Studio.
 3. The dialog converts the neutral point and the moment reference to Studio stations as you type, and repeats any validity warnings. **OK** stays disabled while the neutral point would lie outside the 8 m airframe.
 

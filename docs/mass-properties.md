@@ -8,7 +8,7 @@ The signed envelope margin in metres is `min(CG − 2.85, 3.45 − CG)`. A posit
 
 Pitch inertia measures how strongly the aircraft resists a change in pitch rate. The model calculates it about the transverse axis through the loaded CG. The empty airframe starts with intrinsic pitch inertia about its own CG, `690 × 1.50² = 1,552.5 kg·m²`. Moving that inertia to the loaded axis adds `690 × (3.15 − CG)²` by the parallel-axis theorem. Each equipment item contributes `mᵢ × (xᵢ − CG)²`, treating it as a point mass on the longitudinal station line. Doubling a mass's distance from the axis quadruples its inertia contribution.
 
-The static margin is the distance from the loaded CG to the airframe's aerodynamic neutral point, as a fraction of the wing's mean aerodynamic chord. Configuration shows it beside the envelope, with a warning below 5 % MAC and an error when it is negative. At the aft limit it is 6.3 % MAC. Its assumed wing and tail, vortex-lattice method, validation and limitations are in [Static margin](static-margin.md).
+The static margin is the distance from the loaded CG to the airframe's aerodynamic neutral point, as a fraction of the wing's mean aerodynamic chord. Configuration shows it under the envelope, beside **Stability and inertia**, with a warning below 5 % MAC and an error when it is negative. At the aft limit it is 6.3 % MAC. Its assumed wing and tail, vortex-lattice method, validation and limitations are in [Static margin](static-margin.md).
 
 ## Worked exercise
 

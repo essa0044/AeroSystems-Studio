@@ -1,19 +1,21 @@
 # Trainer flight
 
-Select **Cessna 172P** or **Piper J-3 Cub** in Trainer flight. **Run flight** trims the selected aircraft for level flight in the standard atmosphere, then integrates its response in JSBSim. Choose a throttle reduction or leave the controls at their trim settings. To add a crosswind, set a wind target from 270° true. Wind ramps toward true east from 5 to 10 seconds.
+Select **Cessna 172P** or **Piper J-3 Cub** in Trainer flight. **Run flight** trims the selected aircraft for level flight in the standard atmosphere, then integrates its response in JSBSim. Under **Experiment**, choose a throttle reduction or leave the controls at their trim settings. **Altitude, speed, wind and loading** holds the other inputs. To add a crosswind there, set a wind target from 270° true. Wind ramps toward true east from 5 to 10 seconds.
+
+Under the replay, **The flight in numbers** lists what changed over the run, and **Flight physics at this moment** explains the sample that the replay shows.
 
 | JSBSim model | Cruise altitude MSL | Calibrated airspeed | Loading |
 |---|---:|---:|---|
 | [Cessna 172P](https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/c172p/c172p.xml) | 2,000–6,000 ft, default 4,000 ft | 80–105 KCAS, default 95 KCAS | 180 lb left-seat pilot and 200 lb initial fuel. Optionally add up to 54 kg at the model's baggage station, 95 in aft of datum. |
 | [Piper J-3 Cub](https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/J3Cub/J3Cub.xml) | 2,500–3,500 ft, default 3,000 ft | 60–67 KCAS, default 65 KCAS | 137.22 lb centreline pilot and 65 lb initial fuel. The model defines no baggage point mass. |
 
-These are experiment input ranges checked for cruise trim in JSBSim 1.3.3. The survey editor's equipment is combined at the Cessna's baggage station when selected, so the editor's distributed mass and station do not carry across directly. The optional wings-level PI controller was tuned for the Cessna and is available on that aircraft.
+These are experiment input ranges checked for cruise trim in JSBSim 1.3.3. The survey editor's equipment is combined at the Cessna's baggage station when selected, so the editor's distributed mass and station do not carry across directly. The optional wings-level PI controller, **Hold wings level**, was tuned for the Cessna and is available on that aircraft.
 
 ## Compare the throttle step
 
-Choose **Compare throttle step**. Both models trim at 3,000 ft MSL, at their own default cruise speeds, with model-standard pilot and fuel, zero added payload and calm air. Each starts at its own trimmed throttle position. At 5 seconds both throttle commands drop by 15 percentage points. Elevator, aileron and rudder commands stay at their trimmed values. The run lasts 40 seconds. The comparison fills the experiment controls with these settings for the selected aircraft.
+Choose **Compare both aircraft**. Both models trim at 3,000 ft MSL, at their own default cruise speeds, with model-standard pilot and fuel, zero added payload and calm air. Each starts at its own trimmed throttle position. At 5 seconds both throttle commands drop by 15 percentage points. Elevator, aileron and rudder commands stay at their trimmed values. The run lasts 40 seconds. The comparison fills the experiment controls with these settings for the selected aircraft.
 
-The teal trace shows the experiment's selected aircraft and the amber trace shows the other model. Choose a chart channel to inspect each model's response. The replay selector switches the illustrative exterior, geographic track, sample readouts and model notes between the two runs. **Export CSV…** exports the replayed aircraft with the model identifier, case conditions, units and successive telemetry samples.
+The teal trace shows the experiment's selected aircraft and the amber trace shows the other model. Choose a chart channel to inspect each model's response. The list beside **Replay**, which appears with a comparison, switches the illustrative exterior, geographic track, sample readouts and model notes between the two runs. **Export CSV…** exports the replayed aircraft with the model identifier, case conditions, units and successive telemetry samples.
 
 | JSBSim 1.3.3, at 40 seconds | Cessna 172P at 95 KCAS | Piper J-3 Cub at 65 KCAS |
 |---|---:|---:|
@@ -26,8 +28,8 @@ The teal trace shows the experiment's selected aircraft and the amber trace show
 
 ## Export a JSBSim aircraft
 
-With the trainer and loading selected, click **Export JSBSim aircraft…**.
-This exports the current inputs, not the replayed aircraft or the last run;
+With the trainer and loading selected, open **Use this aircraft in JSBSim** and
+click **Export JSBSim aircraft…**. This exports the current inputs, not the replayed aircraft or the last run;
 a completed run is not required. The ZIP contains the aircraft XML, required
 engine, propeller and control data, upstream notices and `provenance.json`.
 Extract it into an empty directory and follow the included `README.txt` to

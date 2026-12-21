@@ -14,17 +14,21 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
     QComboBox,
+    QHeaderView,
     QLabel,
     QPushButton,
     QScrollArea,
     QSpinBox,
     QStackedWidget,
+    QTableView,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from aerostudio import page
-from aerostudio.theme import apply_theme, label
+from aerostudio.theme import apply_theme, card, label
 from tests.fonts import load_fonts
 
 
@@ -74,6 +78,18 @@ def squeezed(widget):
                 name = child.text() if hasattr(child, "text") else child.accessibleName()
                 cramped.append((name or child.accessibleName(), child.width(), needed))
     return cramped
+
+
+def cut_tables(widget):
+    """The visible tables of a set height that cut the last row they show."""
+    cut = []
+    for table in widget.findChildren(QTableView):
+        if table.isVisible() and table.minimumHeight() == table.maximumHeight():
+            room = table.viewport().height()
+            last = table.rowAt(room - 1)
+            if last >= 0 and table.rowViewportPosition(last) + table.rowHeight(last) > room:
+                cut.append((table.accessibleName(), last + 1))
+    return cut
 
 
 class PageTestCase(unittest.TestCase):
@@ -163,6 +179,109 @@ class TextTests(PageTestCase):
         # The layout asks at its own width. An answer for that width would cut off the last lines.
         self.assertEqual(text.heightForWidth(1600), text.heightForWidth(page.READING_WIDTH))
         self.assertGreater(text.heightForWidth(400), text.heightForWidth(page.READING_WIDTH))
+
+
+class CardTests(PageTestCase):
+    def test_one_button_at_a_time_is_green(self):
+        self.enterContext(themed(self.app))
+        chosen = QPushButton("Next")
+        chosen.setFocusPolicy(Qt.NoFocus)  # a focus ring would change the picture as well
+        self.window(chosen)
+        before = chosen.grab().toImage()
+        page.primary(chosen)
+        self.assertEqual(chosen.property("role"), "primary")
+        self.assertNotEqual(chosen.grab().toImage(), before)  # the new style shows at once
+        page.primary(chosen, False)
+        self.assertEqual(chosen.grab().toImage(), before)
+
+    def test_a_long_title_takes_two_lines_rather_than_push_its_buttons_out(self):
+        actions = [QPushButton("Export bundle…"), QPushButton("Export PDF…")]
+        row = page.title_row("Differences and improvements", *actions)
+        heading = row.itemAt(0).widget()
+        self.assertEqual(heading.property("role"), "section")
+        holder = QWidget()
+        holder.setLayout(row)
+        window = self.window(holder, size=(900, 200))
+        one_line = heading.heightForWidth(heading.width())
+        window.resize(sum(a.sizeHint().width() for a in actions) + 160, 200)
+        self.settle()
+        self.assertGreater(heading.heightForWidth(heading.width()), one_line)
+        for action in actions:
+            self.assertGreaterEqual(action.width(), action.sizeHint().width())
+        own = label("A label of the page", "section")
+        row = page.title_row(own)
+        self.assertIs(row.itemAt(0).widget(), own)
+
+    def test_a_card_is_as_tall_as_its_contents_until_it_has_a_chart_to_show(self):
+        frame, column = card()
+        column.addWidget(QLabel("Run the scenario to see a chart."))
+        holder = QWidget()
+        layout = page.scrolling(QVBoxLayout(holder))
+        layout.addWidget(frame, 1)
+        layout.addStretch()
+        page.fill_page(frame, False)
+        self.window(holder, size=(700, 600))
+        self.assertIsInstance(page.scrolling_page(frame), QScrollArea)
+        self.assertLess(frame.height(), 120)
+        page.fill_page(frame)
+        self.settle()
+        self.assertGreater(frame.height(), 500)
+
+
+class TableTests(PageTestCase):
+    def table(self, rows, most=None):
+        table = page.whole_rows(QTableWidget(0, 3), most)
+        table.setAccessibleName("Lines")
+        window = self.window(table)
+        window.layout().addStretch(1)
+        self.fill(table, rows)
+        return window, table
+
+    def fill(self, table, rows):
+        table.setRowCount(rows)
+        for row in range(rows):
+            table.setItem(
+                row, 1, QTableWidgetItem("the aircraft turns into the wind on every line")
+            )
+        self.settle()
+
+    def test_a_table_is_as_tall_as_its_rows(self):
+        window, table = self.table(4)
+        four = table.height()
+        self.assertEqual(table.verticalScrollBar().maximum(), 0)
+        window.resize(
+            250, 500
+        )  # too narrow for three columns, so a scroll bar takes some of the height
+        self.settle()
+        self.assertGreater(table.horizontalScrollBar().maximum(), 0)
+        self.assertGreater(table.height(), four)
+        self.assertEqual(table.verticalScrollBar().maximum(), 0)
+        self.assertEqual(cut_tables(window), [])
+        self.fill(table, 1)
+        self.assertLess(table.height(), four)
+
+    def test_a_table_follows_its_rows_as_their_text_wraps(self):
+        window, table = self.table(3)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        heights = []
+        for width in (1000, 300):
+            window.resize(width, 500)
+            self.settle()
+            table.resizeRowsToContents()
+            self.settle()
+            heights.append(table.height())
+            self.assertEqual(table.verticalScrollBar().maximum(), 0)
+        self.assertGreater(heights[1], heights[0])
+
+    def test_a_long_table_shows_its_first_rows_and_scrolls(self):
+        window, table = self.table(20, most=5)
+        room = table.viewport().height()
+        self.assertEqual(table.rowViewportPosition(5), room)
+        self.assertGreater(table.verticalScrollBar().maximum(), 0)
+        self.assertEqual(cut_tables(window), [])
+        table.setFixedHeight(table.height() - 5)
+        self.settle()
+        self.assertEqual(cut_tables(window), [("Lines", 5)])
 
 
 class FieldsTests(PageTestCase):

@@ -5,8 +5,8 @@ Use the systems uncertainty experiment to see how uncertainty in equipment ratin
 ## Run the outage example
 
 1. Use **Project → Open project…** to load `examples/survey-generator-outage.json`. The scenario runs for 45 minutes and disconnects generation at minute 15. [Example project](../examples/survey-generator-outage.json)
-2. Select **Uncertainty** under **Analysis** in the sidebar. Set **Seed** to 57, **Samples** to 512 and **Spread** to 1. Review **Evidence inputs** to see what the experiment will vary, the range used for each input and the evidence behind the nominal value.
-3. Select **Run ensemble**. Use **Time history** to inspect the pointwise bands and **Outcome** to inspect scalar results. For time to empty, backup battery capacity ranks first with these settings. The input's measurement suggestion describes a way to narrow its range.
+2. Select **Uncertainty** under **Analysis** in the sidebar. Open **Samples, seed and spread** and set **Seed** to 57, **Samples** to 512 and **Spread** to 1. **Ratings and their ranges** shows what the experiment will vary, the range used for each input and the evidence behind the nominal value.
+3. Select **Run ensemble**. Use **Outcome** to inspect scalar results and **Time history** to inspect the pointwise bands. **What matters most** ranks the inputs for the chosen outcome. For time to empty, backup battery capacity ranks first with these settings. Its measurement suggestion describes a way to narrow its range.
 4. Repeat with the same project and settings to reproduce the ensemble. Set **Spread** to 0 and rerun to recover the deterministic traces and results. The battery supplies the 390 W load from minute 15 until minute `15 + 60 × 180 / 390 = 42.69`. That is 27.69 minutes of backup power, with 15 Wh of demand left unserved by minute 45.
 5. To freeze the ensemble before a test and compare measurements with it afterwards, select **Record prediction…**. [Prediction records](prediction-records.md)
 

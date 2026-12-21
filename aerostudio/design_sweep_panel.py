@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 from . import design_sweep
 from .endurance_panel import optional_limit, optional_value
 from .number_box import NumberBox, list_question
-from .page import NO_LIMIT, Columns, Disclosure, Fields, Prose, in_a_row, rows
+from .page import NO_LIMIT, Columns, Disclosure, Fields, Prose, in_a_row, rows, whole_rows
 from .theme import button, caption, card, label, plain_tooltip
 
 
@@ -277,8 +277,7 @@ class DesignSweepCard(QWidget):
         header.setSectionResizeMode(QHeaderView.Stretch)
         self.table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
         self.table.currentCellChanged.connect(self.show_detail)
-        self.table.horizontalScrollBar().rangeChanged.connect(self._fit_height)
-        view.addWidget(self.table)
+        view.addWidget(whole_rows(self.table))
         self.detail = self._text()
         view.addWidget(self.detail)
         layout.addStretch(1)
@@ -452,7 +451,6 @@ class DesignSweepCard(QWidget):
         self.show_detail()
         self.export.setEnabled(True)
         self.grid_view.show()
-        self._fit_height()
 
     def fill_grid(self, *_):
         """Every design's value of the quantity chosen under Show, with the best design marked in words."""
@@ -491,16 +489,6 @@ class DesignSweepCard(QWidget):
                     item.setForeground(REFUSED_INK)
                     item.setToolTip(plain_tooltip(design.refusal))
                 self.table.setItem(row, column, item)
-
-    def _fit_height(self, *_):
-        """Tall enough for every row, so that the grid does not scroll inside the scrolling page."""
-        table, bar = self.table, self.table.horizontalScrollBar()
-        table.setFixedHeight(
-            table.horizontalHeader().sizeHint().height()
-            + table.verticalHeader().length()
-            + 2 * table.frameWidth()
-            + (bar.sizeHint().height() if bar.maximum() else 0)
-        )
 
     def show_detail(self, *_):
         row, column = self.table.currentRow(), self.table.currentColumn()

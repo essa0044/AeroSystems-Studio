@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QSaveFile, QThreadPool
 from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QApplication, QFileDialog, QWidget
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from aerostudio import (
     measured_battery_panel as battery_ui,
@@ -84,12 +84,6 @@ class ReportFailureTests(unittest.TestCase):
         self.assertIn("No supporting file", d.file_label.text())
 
     def test_study_busy_guard_and_battery_warning_and_chart_overlay(self):
-        # During construction a selection signal may arrive before the plot exists.
-        partial = StudyPanel.__new__(StudyPanel)
-        QWidget.__init__(partial)
-        self.addCleanup(partial.deleteLater)
-        partial.render_case()
-        self.assertFalse(hasattr(partial, "plot"))
         p = self.widget(StudyPanel)
         project = outage("cspower_cs12_15", 70, 0, 300)
         backup = model.make_component("battery")

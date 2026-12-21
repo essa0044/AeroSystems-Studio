@@ -140,6 +140,31 @@ class Disclosure(QWidget):
         self.opened.emit(opened)
 
 
+def primary(control, chosen=True):
+    """Make a button the page's one green button, or an ordinary one again."""
+    control.setProperty("role", "primary" if chosen else "")
+    control.style().unpolish(control)
+    control.style().polish(control)
+
+
+def title_row(title, *actions):
+    """A card's title with its actions to the right. Where there is little room, the title takes two lines."""
+    row = QHBoxLayout()
+    heading = label(title, "section") if isinstance(title, str) else title
+    heading.setWordWrap(True)
+    row.addWidget(heading, 1)
+    for action in actions:
+        row.addWidget(action)
+    return row
+
+
+def fill_page(widget, fills=True):
+    """Let a card with a long table or a chart take the rest of its page. Otherwise it is as tall as its contents."""
+    policy = widget.sizePolicy()
+    policy.setVerticalPolicy(QSizePolicy.Policy.Expanding if fills else QSizePolicy.Policy.Maximum)
+    widget.setSizePolicy(policy)
+
+
 def in_a_row(*controls):
     """Controls side by side at their own widths, from the left."""
     row = QHBoxLayout()
@@ -147,6 +172,28 @@ def in_a_row(*controls):
         row.addWidget(control)
     row.addStretch(1)
     return row
+
+
+def whole_rows(table, most=None):
+    """Keep a table as tall as its rows, so that it does not scroll inside the page. With most, that many of them."""
+    header, bar = table.verticalHeader(), table.horizontalScrollBar()
+    # A header tells of a row's new size before it has it, so the height is set a moment later.
+    soon = QTimer(table, singleShot=True, interval=0)
+
+    def fit():
+        many = most is not None and header.count() > most
+        table.setFixedHeight(
+            table.horizontalHeader().sizeHint().height()
+            + (header.sectionPosition(most) if many else header.length())
+            + (bar.sizeHint().height() if bar.maximum() else 0)
+            + 2 * table.frameWidth()
+        )
+
+    soon.timeout.connect(fit)
+    for changed in (header.sectionCountChanged, header.sectionResized, bar.rangeChanged):
+        changed.connect(lambda *_: soon.start())
+    fit()
+    return table
 
 
 def sources(*contents):
@@ -239,6 +286,20 @@ class Columns(QWidget):
         self._place()
 
 
+def scrolling(place):
+    """Add a page that scrolls to a layout or a stack, and return the page's own layout."""
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    body = QWidget()
+    area.setWidget(body)
+    page = QVBoxLayout(body)
+    page.setContentsMargins(0, 0, 5, 0)
+    page.setSpacing(9)
+    place.addWidget(area)
+    return page
+
+
 class Steps(QWidget):
     """Tabs for a workspace with more than one task. Each step scrolls on its own."""
 
@@ -260,17 +321,9 @@ class Steps(QWidget):
 
     def add_step(self, title, tip=""):
         """Add a tab and return the layout of its page."""
-        area = QScrollArea()
-        area.setWidgetResizable(True)
-        area.setFrameShape(QFrame.Shape.NoFrame)
-        body = QWidget()
-        area.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 5, 0)
-        layout.setSpacing(9)
-        self.stack.addWidget(area)
+        page = scrolling(self.stack)
         self.bar.setTabToolTip(self.bar.addTab(title), tip)
-        return layout
+        return page
 
     def current(self):
         """The title of the step that is showing."""

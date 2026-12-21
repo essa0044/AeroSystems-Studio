@@ -3,14 +3,10 @@
 import csv
 import io
 
-from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker, Qt
+from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
-    QFrame,
-    QGridLayout,
-    QHBoxLayout,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -18,7 +14,8 @@ from PySide6.QtWidgets import (
 from .dc_feeder import Feeder, calculate_feeder, export_rows
 from .model import effective_spec
 from .number_box import NumberBox
-from .theme import button, caption, card, label, warn
+from .page import Columns, Disclosure, Fields, Notice, Prose, scrolling, sources, title_row
+from .theme import button, card, label, warn
 
 
 def _quantity(low, high, value, suffix, decimals=2):
@@ -30,18 +27,6 @@ def _quantity(low, high, value, suffix, decimals=2):
     return spin
 
 
-def _field(grid, row, col, name, control):
-    grid.addWidget(caption(name, control), row * 2, col)
-    grid.addWidget(control, row * 2 + 1, col)
-
-
-def _note():
-    note = label("", "muted")
-    note.setWordWrap(True)
-    note.setTextFormat(Qt.PlainText)
-    return note
-
-
 class FeederPanel(QWidget):
     def __init__(self):
         super().__init__()
@@ -51,74 +36,93 @@ class FeederPanel(QWidget):
         self.case = self.result = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 5, 0)
-
-        circuit, top = card()
-        layout.addWidget(circuit)
-        top.addWidget(label("Source → copper pair → converter → instrument", "section"))
-        grid = QGridLayout()
-        top.addLayout(grid)
-        self.mode = QComboBox()
-        self.mode.addItems(("12 V reference bench", "Installed equipment"))
-        self.area = _quantity(0.01, 100, 1, " mm²")
-        self.source = QComboBox()
-        self.load = QComboBox()
-        for box in (self.source, self.load):
-            box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.voltage = _quantity(0.1, 1000, 12, " V")
-        self.rail = _quantity(0.1, 1000, 5, " V")
-        self.demand = _quantity(0, 100000, self.bench_load_w, " W", 3)
-        self.efficiency = _quantity(0.1, 100, 80, " %")
-        self.extra = _quantity(0, 1000, 0, " m")
-        self.drop = _quantity(0.1, 49.9, 3, " %")
-        for i, (name, control) in enumerate(
-            (
-                ("Circuit", self.mode),
-                ("Conductor area", self.area),
-                ("Installed source", self.source),
-                ("Installed load", self.load),
-                ("Source voltage", self.voltage),
-                ("Regulated rail", self.rail),
-                ("Load demand", self.demand),
-                ("Converter efficiency", self.efficiency),
-                ("Extra one-way routing", self.extra),
-                ("Allowed feeder drop", self.drop),
-            )
-        ):
-            _field(grid, i // 2, i % 2, name, control)
-        self.route = _note()
-        top.addWidget(self.route)
-
-        results, details = card()
-        layout.addWidget(results)
-        header = QHBoxLayout()
-        details.addLayout(header)
-        header.addWidget(label("Branch power balance", "section"))
-        header.addStretch()
-        self.export = button("Export calculation…", self.export_csv)
-        header.addWidget(self.export)
-        self.balance = label("", "metric")
-        self.balance.setWordWrap(True)
-        details.addWidget(self.balance)
-        self.currents = _note()
-        self.sizing = _note()
-        self.status = _note()
-        for note in (self.currents, self.sizing, self.status):
-            details.addWidget(note)
-        layout.addStretch()
+        layout = scrolling(outer)
+        layout.addWidget(Columns(self._circuit_card(), self._result_card()))
+        layout.addStretch(1)
         self.demand.valueChanged.connect(self.update_bench_demand)
         for spin in (self.voltage, self.rail, self.efficiency, self.area, self.extra, self.drop):
             spin.valueChanged.connect(self.refresh)
         for combo in (self.mode, self.source, self.load):
             combo.currentIndexChanged.connect(self.refresh)
         self.refresh()
+
+    def _circuit_card(self):
+        """The cable and what it feeds. The voltages, the efficiency and the drop limit are in a closed row."""
+        frame, col = card()
+        col.addWidget(label("Circuit", "section"))
+        col.addWidget(
+            Prose("Current runs from the source through a copper pair and a converter to the load.")
+        )
+        self.mode = QComboBox()
+        self.mode.addItems(("12 V reference bench", "Installed equipment"))
+        self.source, self.load = QComboBox(), QComboBox()
+        for box in (self.source, self.load):
+            box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.area = _quantity(0.01, 100, 1, " mm²")
+        self.demand = _quantity(0, 100000, self.bench_load_w, " W", 3)
+        self.extra = _quantity(0, 1000, 0, " m")
+        self.voltage = _quantity(0.1, 1000, 12, " V")
+        self.rail = _quantity(0.1, 1000, 5, " V")
+        self.efficiency = _quantity(0.1, 100, 80, " %")
+        self.drop = _quantity(0.1, 49.9, 3, " %")
+        circuit, cable = Fields(least=215), Fields(least=130)
+        self.installed_fields = Fields(least=215)  # hidden for the bench
+        limits = Fields(least=130)
+        for place, name, control in (
+            (circuit, "Circuit", self.mode),
+            (self.installed_fields, "Installed source", self.source),
+            (self.installed_fields, "Installed load", self.load),
+            (cable, "Conductor area", self.area),
+            (cable, "Load demand", self.demand),
+            (cable, "Extra one-way routing", self.extra),
+            (limits, "Source voltage", self.voltage),
+            (limits, "Regulated rail", self.rail),
+            (limits, "Converter efficiency", self.efficiency),
+            (limits, "Allowed feeder drop", self.drop),
+        ):
+            place.add(name, control)
+            control.setAccessibleName(name)
+        for fields in (circuit, self.installed_fields, cable):
+            col.addWidget(fields)
+        self.route = Prose()
+        col.addWidget(self.route)
+        col.addWidget(Disclosure("Voltages, efficiency and drop limit", limits))
+        col.addStretch(1)
+        return frame
+
+    def _result_card(self):
+        """What the source must supply, and where the difference goes."""
+        frame, col = card()
+        self.export = button("Export calculation…", self.export_csv)
+        col.addLayout(title_row("Branch power balance", self.export))
+        self.balance = label("", "metric")
+        self.balance.setWordWrap(True)
+        col.addWidget(self.balance)
+        self.sizing = Notice()  # whether the cable keeps to the drop limit
+        col.addWidget(self.sizing)
+        self.warning = Notice(warning=True)  # a cable or a source that is too small
+        col.addWidget(self.warning)
+        self.readings = Fields(least=125)
+        col.addWidget(self.readings)
+        self.source_current, self.input_voltage, self.wire_loss, self.converter_loss = (
+            self.readings.add(title, label("—", "metric"))
+            for title in ("Source current", "Converter input", "Wire loss", "Converter loss")
+        )
+        self.supply = Prose()
+        col.addWidget(self.supply)
+        self.figures = (self.balance, self.export, self.readings, self.supply)
+        col.addWidget(
+            sources(
+                "Steady-state branch calculation. The voltages, the converter efficiency and the drop limit are "
+                "assumptions.",
+                "Annealed copper at 20 °C, 1/58 Ω·mm²/m, from the NBS Copper Wire Tables, Circular 31. The loop is "
+                "twice the one-way length.",
+                "Left out: connectors, heating, how much current the insulation allows, and protection. The minimum "
+                "area answers only the question of the voltage drop.",
+            )
+        )
+        col.addStretch(1)
+        return frame
 
     def update_bench_demand(self, value):
         if self.mode.currentIndex() == 0:
@@ -146,16 +150,11 @@ class FeederPanel(QWidget):
 
     def refresh(self, *_):
         installed = self.mode.currentIndex() == 1
-        self.source.setEnabled(installed)
-        self.load.setEnabled(installed)
+        self.installed_fields.setVisible(installed)
         self.demand.setReadOnly(installed)
         source_limit = None
         base_length = 2.9
         self.case = self.result = None
-        self.export.setEnabled(False)
-        self.currents.clear()
-        self.sizing.clear()
-        self.status.clear()
         if installed:
             src = self.parts.get(self.source.currentData())
             load = self.parts.get(self.load.currentData())
@@ -163,7 +162,7 @@ class FeederPanel(QWidget):
                 with QSignalBlocker(self.demand):
                     self.demand.setValue(0)
                 self.route.clear()
-                self.balance.setText("Connect a source and a load in Configuration.")
+                self._refuse("Connect a source and a load in Configuration.")
                 return
             src_spec = effective_spec(src)
             source_limit = (
@@ -194,33 +193,41 @@ class FeederPanel(QWidget):
         try:
             r = calculate_feeder(self.case)
         except ValueError as exc:
-            self.balance.setText(str(exc))
+            self._refuse(str(exc))
             return
         self.result = r
-        self.export.setEnabled(True)
+        for widget in self.figures:
+            widget.show()
         self.balance.setText(f"{r.source_w:,.3f} W source  →  {load_w:,.3f} W load")
-        self.currents.setText(
-            f"Source current {r.source_a:.4g} A · Load current {r.load_a:.4g} A\n"
-            f"Converter input {r.converter_input_v:.4g} V · Regulated output {self.case.rail_v:g} V\n"
-            f"Wire loss {r.wire_loss_w:.4g} W · Converter loss {r.converter_loss_w:.4g} W"
-        )
+        self.source_current.setText(f"{r.source_a:.4g} A")
+        self.input_voltage.setText(f"{r.converter_input_v:.4g} V")
+        self.wire_loss.setText(f"{r.wire_loss_w:.4g} W")
+        self.converter_loss.setText(f"{r.converter_loss_w:.4g} W")
+        supply = f"The load takes {r.load_a:.4g} A at {self.case.rail_v:g} V."
         drop_v = self.case.source_v - r.converter_input_v
-        verdict = "within" if self.case.area_mm2 >= r.minimum_area_mm2 else "above"
-        self.sizing.setText(
-            f"Feeder drop {drop_v:.4g} V ({100 * drop_v / self.case.source_v:.3g}%), "
-            f"{verdict} the {self.drop.value():g}% budget. Minimum area for this drop budget "
+        enough = self.case.area_mm2 >= r.minimum_area_mm2
+        sizing = (
+            f"Feeder drop {drop_v:.4g} V ({100 * drop_v / self.case.source_v:.3g} %), "
+            f"{'within' if enough else 'above'} the {self.drop.value():g} % budget. Minimum area for this budget: "
             f"{r.minimum_area_mm2:.4g} mm² per conductor."
         )
-        notes = [
-            "Steady-state branch calculation. Converter efficiency and regulated voltage are assumptions."
-        ]
+        self.sizing.setText(sizing if enough else "")
+        warnings = [] if enough else [sizing]
         if source_limit is not None:
-            available = "exceeds" if r.source_w > source_limit else "is within"
-            notes.insert(
-                0,
-                f"Required input power {available} the selected source's {source_limit:g} W rating.",
-            )
-        self.status.setText(" ".join(notes))
+            rating = f"the selected source's {source_limit:g} W rating."
+            if r.source_w > source_limit:
+                warnings.append(f"The required input power exceeds {rating}")
+            else:
+                supply += f" The required input power is within {rating}"
+        self.warning.setText("\n".join(warnings))
+        self.supply.setText(supply)
+
+    def _refuse(self, reason):
+        """Say why there is no operating point, in place of its figures."""
+        for widget in self.figures:
+            widget.hide()
+        self.sizing.clear()
+        self.warning.setText(reason)
 
     def export_csv(self):
         if self.result is None:

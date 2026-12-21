@@ -20,11 +20,11 @@ Residual means predicted voltage minus measured voltage at the same elapsed time
 
 ## Student exercise
 
-1. Select the initial repeat. Record each cutoff time, the signed cutoff error and voltage RMSE. Predict how the residual near the discharge knee will change after cycling.
+1. Under **NASA run**, select the initial repeat. Record each cutoff time, the signed cutoff error and voltage RMSE. Predict how the residual near the discharge knee will change after cycling.
 2. Select the post-cycling run. Compare the residuals at 60, 100 and 115 minutes. Explain what happens near the knee and whether the baseline overpredicts or underpredicts runtime.
 3. Identify the conditions both runs share and one difference besides elapsed cycling. Explain what a controlled repeat would need to measure to attribute the change.
 4. Select another cell. Compare its cutoff error with that of RW3's own initial repeat. Explain how much of it comes from the cell, and what that means for a battery built from many cells.
-5. Save **Export one-page PDF** and **Export run data** together. The A4 report records the inputs, plot, residual, observed result and version. The JSON contains both complete input traces, units in field names, checksums, model version and full-precision results. For the NASA runs it also credits the dataset, its authors and NASA Ames Research Center, and points to the third-party notices for the terms. A teammate can open the JSON using **Open run** in the measured battery lab.
+5. Save **Export one-page PDF…** and **Export run data…** together. The A4 report records the inputs, plot, residual, observed result and version. The JSON contains both complete input traces, units in field names, checksums, model version and full-precision results. For the NASA runs it also credits the dataset, its authors and NASA Ames Research Center, and points to the third-party notices for the terms. A teammate can open the JSON with **Open run…** under **Use your own data**.
 
 ### Instructor values
 
@@ -40,11 +40,11 @@ At 60, 100 and 115 minutes, the repeat residual is 0, +3 and +10 mV. The later r
 
 All three other cells reach the cutoff sooner than RW3 predicts, by 1.5 to 4.1 % of their time against 0.3 % for RW3's own repeat. RW6 was tested two months after the others. RW3 alone is therefore too favourable a stand-in for these cells, and more so under heavier loads ([endurance guide](endurance.md#the-cell-away-from-100-a)). Three cells are too few to say how much cells differ in general.
 
-With the optional PyBaMM extra, **Compare with PyBaMM…** sets a published cell's physics-based discharge beside the selected run, with the papers to cite: see [PyBaMM cell models](pybamm-cells.md).
+With the optional PyBaMM extra, **Compare with a battery model** below the plot sets a published cell's physics-based discharge beside the selected run, with the papers to cite: see [PyBaMM cell models](pybamm-cells.md).
 
 ## Import your own two recordings
 
-Use **CSV format** for the schema and **Import CSV pair** to select the earlier full discharge first and the held-out measurement second. Use two recordings from one cell under matching conditions and choose a cell whose approved test conditions match the lab envelope. CSV cannot establish chemistry, cell identity, state of health, ambient condition or sensor calibration. You supply those controls.
+Open **Use your own data**. **CSV format** shows the schema. **Import CSV pair…** asks for the earlier full discharge first and the held-out measurement second. Use two recordings from one cell under matching conditions and choose a cell whose approved test conditions match the lab envelope. CSV cannot establish chemistry, cell identity, state of health, ambient condition or sensor calibration. You supply those controls.
 
 Save each recording as CSV UTF-8, with or without a byte-order mark, or as Excel's Unicode Text, a tab-separated UTF-16 .txt file. Commas, semicolons or tabs may separate the columns, and a file separated by semicolons or tabs may use decimal commas; use one decimal mark throughout, without thousands separators, as for [bench traces](workbench-guide.md#compare-a-recorded-trace). Enter the exact header below, optionally followed by a `temperature_c` column with finite values on every row. Use positive amperes, volts, and elapsed seconds from the first loaded observation. The following three lines are an example of the format.
 
@@ -57,11 +57,11 @@ time_s,voltage_v,current_a
 
 Files can contain 3 to 20,000 sample rows and up to 2 MB. Time must increase strictly from 0 s to at most 18,000 s. Accepted voltage is 3.00–4.25 V and the first loaded reading must be 3.95–4.25 V. Every recorded current must be 0.95–1.05 A. If present, the cell-sensor reading must be 15–40 °C. End at the first cutoff crossing or earlier for a partial held-out measurement. Omit post-cutoff rest or discharge rows. The earlier baseline must reach 3.20 V.
 
-A bench recording with other column names can be imported if each column names its unit, such as `Time (s),Voltage (mV),Current (mA),Temperature (°C)`, in any order. Studio reads it as [measured data](measured-data.md), converts it to seconds, volts, amperes and °C, and then checks it against the same limits. Every row needs a voltage and current reading, and the voltage must be measured: a column such as `Voltage setpoint (V)` is refused because it is commanded. The run details then show where each lab column came from, for example `voltage_v measured, from 'Voltage (mV)'`. [`examples/measured/bench-discharge.csv`](../examples/measured/bench-discharge.csv) is a synthetic example in mV and mA. A run exported from such a pair stores the converted samples and the SHA-256 of each original file, as for any other import.
+A bench recording with other column names can be imported if each column names its unit, such as `Time (s),Voltage (mV),Current (mA),Temperature (°C)`, in any order. Studio reads it as [measured data](measured-data.md), converts it to seconds, volts, amperes and °C, and then checks it against the same limits. Every row needs a voltage and current reading, and the voltage must be measured: a column such as `Voltage setpoint (V)` is refused because it is commanded. **The two recordings** then shows where each lab column came from, for example `voltage_v measured, from 'Voltage (mV)'`. [`examples/measured/bench-discharge.csv`](../examples/measured/bench-discharge.csv) is a synthetic example in mV and mA. A run exported from such a pair stores the converted samples and the SHA-256 of each original file, as for any other import.
 
 ## Reopen a shared run
 
-Select **Open run** and choose the JSON created by **Export run data**. The lab checks the format and method version, validates both traces against the lab conditions and recalculates the result directly from the samples. The saved metrics and the dataset credit are included for reference, and files exported before the credit was added still open. Runs claiming NASA provenance must match the bundled comparison data. For user-supplied runs, the stored hashes identify the source CSVs reported in the export.
+Under **Use your own data**, select **Open run…** and choose the JSON created by **Export run data…**. The lab checks the format and method version, validates both traces against the lab conditions and recalculates the result directly from the samples. The saved metrics and the dataset credit are included for reference, and files exported before the credit was added still open. Runs claiming NASA provenance must match the bundled comparison data. For user-supplied runs, the stored hashes identify the source CSVs reported in the export.
 
 Run files can contain up to 20,000 samples per trace and take up to 10 MB. The lab keeps the active comparison if reopening fails and shows the reason above the plot.
 

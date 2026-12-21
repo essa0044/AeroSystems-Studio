@@ -15,6 +15,8 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 
 from aerostudio.flight import DT_HZ, run_flight
 from aerostudio.flight_panel import CHANNELS, FlightPanel, channel_values
+from aerostudio.page import Disclosure
+from tests.test_page import offered
 
 
 class FlightPanelTests(unittest.TestCase):
@@ -48,6 +50,41 @@ class FlightPanelTests(unittest.TestCase):
             sleep(0.02)
             self.app.processEvents()
         self.assertIsNone(self.panel.job)
+
+    def test_what_belongs_to_a_flight_appears_with_the_first_one(self):
+        p = self.panel
+        of_a_flight = (p.export, p.stats_row, p.physics_row)
+        for widget in (*of_a_flight, p.overlay, p.replay_aircraft, p.status, p.problem):
+            self.assertFalse(offered(widget), widget)
+        p.duration.setValue(15)
+        self.fly()
+        for widget in of_a_flight:
+            self.assertTrue(offered(widget), widget)
+        self.assertFalse(offered(p.overlay) or offered(p.replay_aircraft) or offered(p.status))
+        # The rows say what they hold before anyone opens them.
+        self.assertRegex(
+            p.stats_row.hint.text(),
+            r"^altitude [+-]\d+ ft, airspeed [+-]\d+\.\d kt, heading [+-]\d+\.\d°$",
+        )
+        p._display_sample(7)
+        self.assertEqual(p.physics_row.hint.text(), "at 7 s")
+        self.assertTrue(p.explanation.text().startswith("At 7 s, true airspeed is "))
+        # The Cub has not flown, so its preview has no figures of a flight.
+        p.aircraft.setCurrentIndex(p.aircraft.findData("J3Cub"))
+        self.assertFalse(offered(p.physics_row))
+
+    def test_a_changed_input_says_that_the_replay_is_of_the_last_run(self):
+        p = self.panel
+        p.duration.setValue(15)
+        self.assertFalse(offered(p.status))  # nothing has been flown yet
+        self.fly()
+        p.speed.setValue(90)
+        self.assertEqual(
+            p.status.text(), "Inputs changed. The replay and the chart still show the last run."
+        )
+        self.assertTrue(offered(p.status))
+        p.speed.setValue(95)
+        self.assertFalse(offered(p.status))
 
     def test_exports_the_selected_aircraft_and_load_without_a_completed_flight(self):
         p = self.panel
@@ -95,8 +132,7 @@ class FlightPanelTests(unittest.TestCase):
         self.assertEqual(p._case().payload_kg, 0)
         self.assertEqual((p.altitude.value(), p.speed.value()), (3000, 65))
         self.assertEqual((p.speed.minimum(), p.speed.maximum()), (60, 67))
-        self.assertFalse(p.loading.isEnabled())
-        self.assertFalse(p.wings.isEnabled())
+        self.assertFalse(offered(p.loading) or offered(p.wings))  # only the Cessna has them
         self.assertFalse(p._case().wings_level)
         self.assertIsNot(p.replay.view.faces, cessna_mesh)
         p.run_button.click()
@@ -107,7 +143,13 @@ class FlightPanelTests(unittest.TestCase):
         self.assertTrue(p.comparison_queued)
         self.wait_for_flight()
         self.assertFalse(p.comparison_queued)
-        self.assertIn("Comparison complete", p.status.text())
+        self.assertEqual(p.status.text(), "")
+        self.assertTrue(offered(p.replay_aircraft))
+        self.assertEqual(
+            [p.replay_aircraft.itemText(i) for i in range(p.replay_aircraft.count())],
+            ["Piper J-3 Cub", "Cessna 172P"],
+        )
+        self.assertEqual(p.overlay.text(), "Overlay the other aircraft")
         self.assertEqual(p.result.case.aircraft, "J3Cub")
         self.assertEqual(p.previous.case.aircraft, "c172p")
         for run in (p.result, p.previous):
@@ -134,9 +176,16 @@ class FlightPanelTests(unittest.TestCase):
             self.assertEqual(first["model"], "J3Cub")
             self.assertEqual(first["case_airspeed_kcas"], "65")
         p.replay_aircraft.setCurrentIndex(1)
+        p.aircraft.setCurrentIndex(0)  # choosing an aircraft also shows its half of the comparison
+        self.assertEqual(p.replay.view.aircraft, "c172p")
+        self.assertTrue(offered(p.loading) and offered(p.wings))
+        p.aircraft.setCurrentIndex(1)
+        self.assertEqual(p.replay.view.aircraft, "J3Cub")
+        p.replay_aircraft.setCurrentIndex(1)
         p.run_button.click()
         self.wait_for_flight()
         self.assertEqual(p.replay.view.aircraft, "J3Cub")
+        self.assertFalse(offered(p.replay_aircraft))
 
     def test_directions_plot_continuously_through_north(self):
         def plotted(*headings):
@@ -199,10 +248,8 @@ class FlightPanelTests(unittest.TestCase):
 
     def test_csv_export_header_units_and_one_row_per_sample(self):
         p = self.panel
-        self.assertFalse(p.export.isEnabled())
         p.duration.setValue(15)
         self.fly()
-        self.assertTrue(p.export.isEnabled())
         header, rows = self.export_rows()
         self.assertEqual(
             header,
@@ -267,12 +314,12 @@ class FlightPanelTests(unittest.TestCase):
             self.wait_for_flight()
         self.assertEqual(p.status.text(), "JSBSim exploded")  # no earlier run, so no suffix
         self.assertIsNone(p.result)
-        self.assertFalse(p.export.isEnabled())
+        self.assertFalse(offered(p.export))
         self.assertTrue(p.run_button.isEnabled())
         self.assertTrue(p.aircraft.isEnabled())
         p.duration.setValue(15)
         self.fly()
-        self.assertIn("Run complete", p.status.text())
+        self.assertEqual(p.status.text(), "")
         with (
             patch("aerostudio.flight_panel.run_flight", side_effect=RuntimeError("second failure")),
             self.assertLogs("aerostudio.flight_panel", "ERROR"),
@@ -280,10 +327,10 @@ class FlightPanelTests(unittest.TestCase):
             p.run_button.click()
             self.wait_for_flight()
         self.assertEqual(
-            p.status.text(), "second failure The chart still shows the last completed run."
+            p.status.text(), "second failure The replay and the chart still show the last run."
         )
         self.assertIsNotNone(p.result)
-        self.assertTrue(p.export.isEnabled())
+        self.assertTrue(offered(p.export))
 
     def test_payload_limit_of_54_kg_gates_the_run_button(self):
         p = self.panel
@@ -291,15 +338,19 @@ class FlightPanelTests(unittest.TestCase):
             with self.subTest(mass_kg=mass):
                 p.set_payload(mass, 2.4)
                 self.assertEqual(p.run_button.isEnabled(), allowed)
-                if allowed:
-                    self.assertNotIn("0–54 kg", p.status.text())
-                else:
-                    self.assertIn("This experiment accepts 0–54 kg", p.status.text())
+                self.assertEqual(offered(p.problem), not allowed)
+        self.assertEqual(
+            p.problem.text(),
+            "The Cessna can carry 0–54 kg here. Choose an empty baggage station under Altitude, "
+            "speed, wind and loading, or remove equipment in Configuration.",
+        )
+        names = [row.toggle.text() for row in p.findChildren(Disclosure)]
+        self.assertIn("Altitude, speed, wind and loading", names)
         # An empty baggage station makes an over-limit editor payload irrelevant.
         p.loading.setCurrentIndex(1)
         self.assertEqual(p._case().payload_kg, 0)
         self.assertTrue(p.run_button.isEnabled())
-        self.assertNotIn("0–54 kg", p.status.text())
+        self.assertFalse(offered(p.problem))
         # The Cub ignores the editor payload entirely.
         p.loading.setCurrentIndex(0)
         self.assertFalse(p.run_button.isEnabled())
@@ -324,14 +375,13 @@ class FlightPanelTests(unittest.TestCase):
     def test_overlay_is_enabled_by_a_second_run_and_shows_the_previous_run(self):
         p = self.panel
         p.duration.setValue(15)
-        self.assertFalse(p.overlay.isEnabled())
         self.fly()
-        self.assertFalse(p.overlay.isEnabled())  # nothing to overlay on the first run
+        self.assertFalse(offered(p.overlay))  # nothing to overlay on the first run
         first = p.result
         p.speed.setValue(90)
         self.fly()
         self.assertIs(p.previous, first)
-        self.assertTrue(p.overlay.isEnabled())
+        self.assertTrue(offered(p.overlay))
         self.assertFalse(p.overlay.isChecked())
         self.assertEqual(p.overlay.text(), "Overlay previous run")
         self.assertIsNone(p.chart.previous)

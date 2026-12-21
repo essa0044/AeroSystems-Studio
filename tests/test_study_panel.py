@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QSplitter
 
 from aerostudio import model
 from aerostudio.study_panel import StudyPanel
+from tests.test_page import offered
 
 UNEXPECTED = "An unexpected solver error occurred."
 
@@ -84,6 +85,48 @@ class StudyPanelTests(unittest.TestCase):
     def keys(self):
         return [self.panel.table.item(row, 0).text() for row in range(self.panel.table.rowCount())]
 
+    def test_the_plan_says_how_many_runs_the_lists_make(self):
+        p = self.panel
+        self.assertEqual(p.plan.text(), "9 runs of 45 min, one for every combination.")
+        p.temps.setText("20")
+        p.onsets.setText("5")
+        self.assertEqual(p.plan.text(), "1 run of 45 min, one for every combination.")
+        for unfinished in ("20,", "warm"):
+            p.temps.setText(unfinished)
+            self.assertEqual(p.plan.text(), "One run of 45 min for every combination.")
+        self.project.scenario.duration_min = 30
+        p.refresh_status()
+        self.assertIn("of 30 min", p.plan.text())
+
+    def test_without_a_fault_there_are_no_onsets_to_fill_in(self):
+        p = self.panel
+        self.assertEqual(p.fault.currentText(), "Generator outage")
+        self.assertTrue(offered(p.onsets))
+        p.fault.setCurrentText("None")
+        self.assertFalse(offered(p.onsets))
+        self.assertEqual(p.plan.text(), "3 runs of 45 min, one for every combination.")
+
+    def test_the_cases_replace_the_prompt_when_the_study_has_run(self):
+        p = self.panel
+        results = (p.table, p.channel, p.plot, p.notes, p.inspect, p.export, p.import_btn)
+        self.assertEqual(
+            p.summary.text(), "Run the study to compare its cases in a table and a chart."
+        )
+        for widget in (*results, p.clear, p.status):
+            self.assertFalse(offered(widget), widget)
+        study = self.run_matrix("20, 30", "5")
+        self.assertEqual(
+            p.summary.text(), f"2 cases of {self.project.name} · Snapshot {study.fingerprint}"
+        )
+        for widget in results:
+            self.assertTrue(offered(widget), widget)
+        self.assertFalse(offered(p.clear) or offered(p.status))
+        self.run_matrix("20", "5")
+        self.assertTrue(p.summary.text().startswith(f"1 case of {self.project.name}"))
+        p.bind(model.default_project())  # another aircraft has no study yet
+        for widget in results:
+            self.assertFalse(offered(widget), widget)
+
     def test_run_change_inputs_import_measurements_and_export_frozen_results(self):
         p = self.panel
         p.temps.setText("20, 30")
@@ -110,6 +153,7 @@ class StudyPanelTests(unittest.TestCase):
                 p.import_btn.click()
             self.assertAlmostEqual(p.match.rmse, 2)
             self.assertAlmostEqual(p.match.bias, 2)
+            self.assertTrue(offered(p.clear))
             target = Path(folder) / "class-study.zip"
             with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
                 p.export.click()
@@ -122,6 +166,7 @@ class StudyPanelTests(unittest.TestCase):
             self.assertAlmostEqual(p.match.bias, 2)
             p.clear.click()
             self.assertIsNone(p.trace)
+            self.assertFalse(offered(p.clear))
 
     def test_a_comma_that_may_be_a_decimal_mark_is_asked_about(self):
         p = self.panel

@@ -1,11 +1,11 @@
 # Reconciliation report
 
-Compare measurements with predictions across several test conditions. Each condition is one prediction record: one aircraft and scenario, predicted before its test, with the measurements attached afterwards. For each outcome, the **Reconciliation** workspace under **Engineering** reports how far the predicted medians were from what you measured and whether a bias correction carries to a condition it was not estimated from. For the condition with the largest difference, it also names the inputs that the condition's ensemble associates most with the predicted outcome. Studio computes every number. You write the explanations and planned improvements.
+Compare measurements with predictions across several test conditions. Each condition is one prediction record: one aircraft and scenario, predicted before its test, with the measurements attached afterwards. For each outcome, the **Reconciliation** workspace under **Reports** says how far the predicted medians were from what you measured and whether a bias correction carries to a condition it was not estimated from. For the condition with the largest difference, it also names the inputs that the condition's ensemble associates most with the predicted outcome. Studio computes every number. You write the explanations and planned improvements.
 
 ## Build the outage example report
 
 1. Use **Project → Open project…** to load `examples/survey-generator-outage.json`. In **Systems lab**, set **Ambient temperature** to 15 °C. [Example project](../examples/survey-generator-outage.json)
-2. In **Uncertainty**, set **Seed** to 57, **Samples** to 512 and **Spread** to 1, then select **Run ensemble**. Select **Record prediction…** and save the record as `outage-15C.json`. [Worked uncertainty experiment](uncertainty.md)
+2. In **Uncertainty**, open **Samples, seed and spread**, set **Seed** to 57, **Samples** to 512 and **Spread** to 1, then select **Run ensemble**. Select **Record prediction…** and save the record as `outage-15C.json`. [Worked uncertainty experiment](uncertainty.md)
 3. Repeat steps 1 and 2 at 20 °C and 25 °C, and save `outage-20C.json` and `outage-25C.json`. Studio numbers the conditions C1, C2 and so on in order of prediction time, so these records become C1, C2 and C3.
 4. After each test, open its record in **Predictions** and use **Attach measurement…** to attach the time to empty and the peak bay temperature. In this example the values are illustrative numbers typed by the student, not measurements, and each record marks them "entered by student". C2's time to empty is the 37.5 min from [Prediction records](prediction-records.md).
 
@@ -15,13 +15,14 @@ Compare measurements with predictions across several test conditions. Each condi
    | C2 | 20 | 37.5 | 31.0 |
    | C3 | 25 | 39.0 | 35.0 |
 
-5. Select **Reconciliation** under **Engineering**, select **Add prediction records…** and choose the three files. Studio shows "Re-running 1536 samples to check reproduction…" while it re-runs each record's ensemble in the background, then "Reproduction checked: 3 reproduced." The **Reproduction** column gives each condition's result.
+5. Select **Reconciliation** under **Reports**, select **Add prediction records…** and choose the three files. Studio shows "Re-running 1536 samples to check reproduction…" while it re-runs each record's ensemble in the background, then "Reproduction checked: 3 reproduced." The **Reproduction** column gives each condition's result.
+6. With the first record, the workspace shows its three steps: **Conditions** lists the tests, **Agreement** compares them with the predictions, and **Explain and export** is your part.
 
 Studio refuses a record that does not verify or has no measurements yet. It also refuses a record that holds the same prediction, or the same aircraft and scenario, as a condition already in the report. Repeated tests of one condition belong in one record, as further measurements. A report holds up to 40 conditions. **Remove condition** takes the selected condition out of the report and numbers the rest again.
 
 ## Read the agreement
 
-**Agreement by outcome** has one row for each outcome with a counted measurement. In the example it reads:
+In the **Agreement** step, **Agreement by outcome** has one row for each outcome with a counted measurement. In the example it reads:
 
 | Outcome | Scored (n) | Inside band | Bias (median − measured) | RMSE | Held-out RMSE after bias correction | Largest discrepancy |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -32,7 +33,7 @@ An error is the predicted median minus the measured value, so a positive error m
 
 Withholding needs at least 2 scored conditions, and every figure shows its n. A few conditions give fragile estimates: one more test can change the bias, the RMSE and, most of all, the held-out RMSE.
 
-**Predicted versus measured** plots one outcome at a time. Choose it with **Plotted outcome**. Measured values run across and predicted medians up, on one range in the outcome's unit, and each bar spans the 5th to 95th percentile of its condition's ensemble. Points above the dashed 1:1 line were over-predicted. A caption below the legend names any condition left out, such as a battery that outlasted the scenario. **Withheld conditions** lists, for the plotted outcome, each condition's error, the bias from the other conditions and the error after correcting by that bias. For peak bay temperature:
+**Predicted versus measured** plots one outcome at a time. Choose it with **Plotted outcome**. Measured values run across and predicted medians up, on one range in the outcome's unit, and each bar spans the 5th to 95th percentile of its condition's ensemble. Points above the dashed 1:1 line were over-predicted. A caption below the legend names any condition left out, such as a battery that outlasted the scenario. Open **Withheld conditions** for the plotted outcome. It lists each condition's error, the bias from the other conditions and the error after correcting by that bias. For peak bay temperature:
 
 | Withheld condition | Median − measured | Bias from the other conditions | Error after correcting by that bias |
 | --- | --- | --- | --- |
@@ -40,7 +41,7 @@ Withholding needs at least 2 scored conditions, and every figure shows its n. A 
 | C2 | +3.81 °C | +4.06 °C | -0.25 °C |
 | C3 | +4.81 °C | +3.56 °C | +1.25 °C |
 
-**Counted and superseded measurements** lists every measurement in every record. For each outcome, only the latest measurement in each record counts, and earlier ones are marked as superseded. A measurement after the scenario end, or of an outcome that was not predicted, is counted but not scored. Notes below the table say how a band was formed. In the example, C1's time-to-empty band covers the 331 of 512 runs that emptied within 45 min. Studio does not average across outcomes, because each has its own unit.
+**Counted and superseded measurements** opens a list of every measurement in every record. For each outcome, only the latest measurement in each record counts, and earlier ones are marked as superseded. A measurement after the scenario end, or of an outcome that was not predicted, is counted but not scored. Notes below the table say how a band was formed. In the example, C1's time-to-empty band covers the 331 of 512 runs that emptied within 45 min. Studio does not average across outcomes, because each has its own unit.
 
 Conditions predicted with different solver or ensemble method versions, or with different spreads, are not refused. One plain line above the statistics names them, in the workspace and in every export.
 
@@ -57,7 +58,7 @@ For C1's peak bay temperature, the other two errors average +4.31 °C, so its he
 
 ## Differences and improvements
 
-**Differences and improvements** has two rows for each outcome. **Difference** names the largest discrepancy, the conditions below and above their bands and the statistics. **Improvement** ranks, for the condition with the largest discrepancy, the inputs whose sampled values its re-run ensemble associates most strongly with the outcome, by Spearman ρ: the first three and any that tie with the third. Each input shows its evidence basis and, where Studio's data holds one, a suggested measurement. For peak bay temperature in the example, **Bay ventilation fan — cooling conductance** ranks first, with evidence basis synthetic. The association holds within the ensemble and does not show the cause of the difference. Studio ranks inputs only when the re-run reproduces the record.
+In the **Explain and export** step, **Differences and improvements** has two rows for each outcome. **Difference** names the largest discrepancy, the conditions below and above their bands and the statistics. **Improvement** ranks, for the condition with the largest discrepancy, the inputs whose sampled values its re-run ensemble associates most strongly with the outcome, by Spearman ρ: the first three and any that tie with the third. Each input shows its evidence basis and, where Studio's data holds one, a suggested measurement. For peak bay temperature in the example, **Bay ventilation fan — cooling conductance** ranks first, with evidence basis synthetic. The association holds within the ensemble and does not show the cause of the difference. Studio ranks inputs only when the re-run reproduces the record.
 
 Select a row and write its **Explanation** or **Planned improvement** in the box below the table, up to 2,000 characters each. Studio stores a pasted non-breaking or other special space as a plain space. When the title or a text holds a character that a report cannot hold, such as a zero-width space, a note beside it says so, and the exports stay unavailable until you remove it.
 

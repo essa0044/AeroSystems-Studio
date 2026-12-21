@@ -41,7 +41,7 @@ Check the steering result against the four displayed rows. Expect nine bench cas
 |---|---|
 | Open **Help → Workspace guide** offline and read the current workspace instructions. | |
 | Use **Compare trainers** and inspect both altitudes at 5 s and 40 s in the [trainer exercise](first-experiments.md#trainer-flight). | |
-| In [Measured battery](measured-battery-lab.md), export the one-page PDF and run data. Open the PDF and use **Open run** to check the JSON reproduces the cutoff error. | |
+| In [Measured battery](measured-battery-lab.md), export the one-page PDF and run data. Open the PDF. Under **Use your own data**, use **Open run…** to check the JSON reproduces the cutoff error. | |
 | Record evidence file names and any follow-up issues. | |
 
 Retain the completed record with the build identity and evidence. A successful automated package check confirms the tested build launches. Only a timed human trial can establish first-use completion.

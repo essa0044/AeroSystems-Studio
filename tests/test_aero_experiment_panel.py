@@ -89,6 +89,21 @@ class DesktopExperiments(unittest.TestCase):
         self.assertFalse(self.w.aero.experiment.dirty())
         return self.w.aero
 
+    def test_only_looking_around_asks_nothing_on_the_way_out(self):
+        p = self.w.aero
+        p.inspector.setChecked(True)
+        p.channel.setCurrentIndex(1)
+        p.design_sweep.show_box.setCurrentIndex(1)
+        with patch.object(QMessageBox, "question") as asked:
+            self.assertTrue(p.experiment.confirm_changes())
+        asked.assert_not_called()
+        self.save()
+        self.assertTrue(
+            self.open().inspector.isChecked()
+        )  # and a saved experiment still keeps them
+        self.assertEqual(self.w.aero.channel.currentIndex(), 1)
+        self.assertEqual(self.w.aero.design_sweep.show_box.currentIndex(), 1)
+
     def test_saved_calibration_survives_live_refit_and_fresh_panel(self):
         p = self.w.aero
         self.assertFalse(p.experiment.dirty())

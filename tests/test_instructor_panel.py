@@ -26,10 +26,12 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QLineEdit,
     QMessageBox,
+    QPushButton,
 )
 
 from aerostudio import grader
 from aerostudio.instructor_panel import InstructorPanel
+from aerostudio.page import Disclosure
 from aerostudio.window import Studio
 from tests.test_grader import (
     edit_entry,
@@ -39,6 +41,7 @@ from tests.test_grader import (
     write_roster,
 )
 from tests import test_grader_aero as aero
+from tests.test_page import offered
 from tests.test_project_dialogs import box_title
 from tests.test_reconciliation_panel import Warnings, wait_until
 
@@ -434,8 +437,8 @@ class FormTests(PanelTestCase):
         )
         # Nothing to assign, grade or export yet, and each disabled control says why
         for widget, reason in (
-            (panel.assign_button, "Choose the base aircraft with Choose aircraft…."),
-            (panel.grade_button, "Choose the base aircraft with Choose aircraft…."),
+            (panel.assign_button, "Choose the base aircraft."),
+            (panel.grade_button, "Choose the base aircraft."),
             (panel.stop_button, "Nothing is being graded."),
             (panel.export_button, "Grade a folder of submissions first."),
         ):
@@ -674,6 +677,8 @@ class FormTests(PanelTestCase):
         self.assertEqual(len(panel.parameter_rows), 2)
         self.assertFalse(panel.save_button.isEnabled())
         self.assertIn(str(refusal.exception), panel.assignment_note.text())
+        # Whatever the reason names is in sight.
+        self.assertTrue(panel.parameters_row.is_open() and panel.tolerances_row.is_open())
         self.assertTrue(panel.set_aircraft(self.aircraft()))
         self.assertTrue(panel.save_button.isEnabled())
         self.assertTrue(panel.save_assignment())
@@ -710,6 +715,96 @@ class FormTests(PanelTestCase):
             self.assertFalse(panel.save_assignment(choose=True))
         self.assertEqual(warnings.shown[0][0], box_title("Save failed"))
         self.assertEqual(aircraft.read_bytes(), before)
+
+
+class PageTests(PanelTestCase):
+    """Three steps, each with its next button in green, that show what there is to do and to see."""
+
+    RESULTS = ("summary_note", "summary_table", "checks_caption", "checks_table", "legend_row")
+
+    def green(self, card):
+        buttons = card.findChildren(QPushButton)
+        return [b.text() for b in buttons if offered(b) and b.property("role") == "primary"]
+
+    def test_a_new_workspace_shows_only_what_can_be_done_yet(self):
+        panel = self.panel()
+        titles = [panel.steps.bar.tabText(i) for i in range(panel.steps.bar.count())]
+        self.assertEqual(titles, ["Assignment", "Students", "Grading"])
+        self.assertEqual(panel.steps.current(), "Assignment")
+        waiting = ("new_button", "save_as_button", "file_note", "experiment_note", "assign_button")
+        waiting += ("assign_problem", "students_table", "stop_button", "export_button")
+        for name in (*waiting, *self.RESULTS):
+            self.assertFalse(offered(getattr(panel, name)), name)
+        self.assertEqual(
+            panel.assignment_note.text(),
+            "Studio cannot save this assignment yet. Choose the base aircraft.",
+        )
+        self.assertEqual(
+            panel.grade_problem.text(),
+            "Finish the assignment first. Choose the base aircraft.",
+        )
+        self.assertEqual(self.green(panel.students_card), ["Import roster…"])
+        self.assertEqual(self.green(panel.grading_card), ["Grade submissions…"])
+        self.assertEqual(
+            (panel.parameters_row.hint.text(), panel.tolerances_row.hint.text()),
+            (
+                "none: every student gets the same aircraft",
+                "none: results must match to rounding",
+            ),
+        )
+        panel.title_field.setText("Outage")  # now there is something to start again from
+        self.assertTrue(offered(panel.new_button))
+        panel.deliverable_boxes["aero"].setChecked(True)
+        self.assertTrue(offered(panel.experiment_note))
+
+    def test_each_step_leads_to_the_next_one(self):
+        panel = self.panel()
+        self.assertTrue(panel.open_assignment(copied_spec(self.directory / "spec")))
+        self.assertEqual(panel.file_note.text(), "assignment-outage.json")
+        self.assertIn(str(self.directory), panel.file_note.toolTip())
+        self.assertTrue(offered(panel.file_note) and offered(panel.save_as_button))
+        ready = "Ready: 2 parameters for each student, and a study bundle and a prediction record to hand in."
+        self.assertEqual(panel.assignment_note.text(), f"{ready} It is saved. Go on to Students.")
+        self.assertEqual(panel.parameters_row.hint.text(), "2 values drawn for each student")
+        self.assertEqual(
+            panel.tolerances_row.hint.text(), f"for {len(panel.tolerance_rows)} quantities"
+        )
+        self.assertFalse(panel.parameters_row.is_open() or panel.tolerances_row.is_open())
+        self.assertEqual(panel.grade_problem.text(), "Import a roster under Students first.")
+
+        panel.title_field.setText("Renamed")
+        self.assertEqual(
+            panel.file_note.text(),
+            "assignment-outage.json (changed since it was saved or opened)",
+        )
+        self.assertEqual(panel.assignment_note.text(), f"{ready} Save it, then go on to Students.")
+
+        write_roster(self.directory / "roster.csv", "ada")
+        self.assertTrue(panel.import_roster(self.directory / "roster.csv"))
+        self.assertEqual(self.green(panel.students_card), ["Assign to folder…"])
+        self.assertTrue(offered(panel.students_table))
+        self.assertFalse(offered(panel.assign_problem) or offered(panel.grade_problem))
+
+        panel.title_field.clear()  # an assignment that cannot be used says so on every step
+        reason = panel.assignment_note.text().split("yet. ", 1)[1]
+        for note in (panel.assign_problem, panel.grade_problem):
+            self.assertTrue(offered(note))
+            self.assertEqual(note.text(), f"Finish the assignment first. {reason}")
+
+    def test_results_appear_with_what_their_words_mean(self):
+        spec, roster, folder = class_set(self.directory)
+        panel = self.opened(spec, roster)
+        self.graded(panel, folder)
+        for name in (*self.RESULTS, "export_button", "grade_button"):
+            self.assertTrue(offered(getattr(panel, name)), name)
+        self.assertFalse(offered(panel.stop_button))
+        self.assertEqual(
+            panel.progress_note.text(), f"Graded {folder} with {spec.name} and roster.csv."
+        )
+        self.assertTrue(panel.import_roster(roster))  # the results were of the roster before it
+        for name in (*self.RESULTS, "export_button"):
+            self.assertFalse(offered(getattr(panel, name)), name)
+        self.assertIn("were cleared because the roster changed", panel.progress_note.text())
 
 
 class RosterTests(PanelTestCase):
@@ -807,9 +902,10 @@ class GradingTests(PanelTestCase):
             self.assertTrue(panel.grade_folder(folder))
             self.assertTrue(entered.wait(20))
             self.app.processEvents()
-            self.assertFalse(panel.grade_button.isEnabled())
+            self.assertFalse(panel.grade_button.isEnabled() or offered(panel.grade_button))
             self.assertFalse(panel.assign_button.isEnabled())
-            self.assertTrue(panel.stop_button.isEnabled())
+            self.assertTrue(panel.stop_button.isEnabled() and offered(panel.stop_button))
+            self.assertFalse(offered(panel.grade_problem))
             self.assertIn("Grading file 1 of 6: s1-prediction.json", panel.progress_note.text())
             waiting = (
                 panel.new_button,
@@ -834,7 +930,8 @@ class GradingTests(PanelTestCase):
         self.assertIn("Grading stopped", panel.progress_note.text())
         self.assertEqual(panel.summary_table.model().rows, [])
         self.assertFalse(panel.export_button.isEnabled())
-        self.assertTrue(panel.grade_button.isEnabled())
+        self.assertTrue(panel.grade_button.isEnabled() and offered(panel.grade_button))
+        self.assertFalse(offered(panel.stop_button) or offered(panel.summary_table))
         self.assertIn("student_id column", panel.roster_button.toolTip())
         self.assertNotIn("under way", panel.new_button.toolTip() + panel.open_button.toolTip())
 
@@ -882,7 +979,12 @@ class GuideTests(PanelTestCase):
             panel.export_button,
         ):
             self.assertIn(f"**{widget.text()}**", section)
+        steps = [panel.steps.bar.tabText(index) for index in range(panel.steps.bar.count())]
+        closed = [row.toggle.text() for row in panel.findChildren(Disclosure)]
+        self.assertEqual((len(steps), len(closed)), (3, 3))
         for words in ("Title", "Base aircraft", "Seed", "Low", "High", "Step", "Deliverables"):
+            self.assertIn(f"**{words}**", section)
+        for words in steps + closed:
             self.assertIn(f"**{words}**", section)
 
 

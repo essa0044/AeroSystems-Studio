@@ -9,19 +9,15 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
-    QFrame,
-    QGridLayout,
-    QHBoxLayout,
-    QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from . import __version__, charts, model
 from .number_box import NumberBox
+from .page import READING_WIDTH, Columns, Fields, Notice, Prose, scrolling, sources, title_row
 from .structures import MATERIALS, SAFETY_THRESHOLD, solve
-from .theme import CHART_GREY, CHART_TEAL, card, label
+from .theme import CHART_GREY, CHART_TEAL, button, card, label, warn
 
 SCALE_HEADROOM = 1.15  # the vertical axis ends 15% beyond the largest tip deflection it has to show
 
@@ -84,26 +80,27 @@ class StructurePanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.project = None
-        main = QVBoxLayout(self)
-        main.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        main.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 4, 0)
-        inputs, top = card()
-        layout.addWidget(inputs)
-        top.addWidget(label("Cantilever bench fixture", "section"))
-        blurb = label(
-            "Clamp one end of a rectangular beam and hang the test mass from the free end.", "muted"
+        self.baseline = None  # snapshot of the pinned beam: its inputs and its BeamResult
+        self.current = None
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        layout = scrolling(outer)
+        layout.addWidget(Columns(self._beam_card(), self._result_card()))
+        layout.addStretch(1)
+        for spin in (self.mass, self.span, self.width_input, self.depth_input):
+            spin.valueChanged.connect(self.refresh)
+        self.load.currentIndexChanged.connect(self.refresh)
+        self.material.currentIndexChanged.connect(self.refresh)
+        self.weight.toggled.connect(self.refresh)
+        self.lock_scale.toggled.connect(self.refresh)
+        self.refresh()
+
+    def _beam_card(self):
+        frame, col = card()
+        col.addWidget(label("Cantilever bench fixture", "section"))
+        col.addWidget(
+            Prose("Clamp one end of a rectangular beam and hang the test mass from the free end.")
         )
-        blurb.setWordWrap(True)
-        top.addWidget(blurb)
-        grid = QGridLayout()
-        top.addLayout(grid)
         self.material = QComboBox()
         for key, mat in MATERIALS.items():
             self.material.addItem(mat.name, key)
@@ -115,73 +112,66 @@ class StructurePanel(QWidget):
         self.span = self._spin(50, 1000, 400, " mm")
         self.width_input = self._spin(5, 100, 30, " mm")
         self.depth_input = self._spin(2, 60, 10, " mm")
-        for i, (caption, widget) in enumerate(
-            [
-                ("Material", self.material),
-                ("End load", self.load),
-                ("Manual mass", self.mass),
-                ("Free span", self.span),
-                ("Section width", self.width_input),
-                ("Vertical depth", self.depth_input),
-            ]
+        choices, sizes = Fields(least=215), Fields(least=130)
+        self.mass_field = Fields(least=215)  # hidden for a component, which has its own mass
+        for place, name, control in (
+            (choices, "Material", self.material),
+            (choices, "End load", self.load),
+            (self.mass_field, "Manual mass", self.mass),
+            (sizes, "Free span", self.span),
+            (sizes, "Section width", self.width_input),
+            (sizes, "Vertical depth", self.depth_input),
         ):
-            row, col = divmod(i, 3)
-            grid.addWidget(label(caption, "muted"), row * 2, col)
-            widget.setAccessibleName(caption)
-            grid.addWidget(widget, row * 2 + 1, col)
-            grid.setColumnStretch(col, 1)
+            place.add(name, control)
+            control.setAccessibleName(name)
+        for fields in (choices, self.mass_field, sizes):
+            col.addWidget(fields)
         self.weight = QCheckBox("Include beam self-weight")
         self.weight.setChecked(True)
-        top.addWidget(self.weight)
-        chart, graph = card()
-        layout.addWidget(chart)
-        graph.addWidget(label("Static deflection", "section"))
-        self.summary = label()
-        self.summary.setWordWrap(True)
-        graph.addWidget(self.summary)
-        self.plot = BeamPlot()
-        graph.addWidget(self.plot)
-        controls = QHBoxLayout()
-        graph.addLayout(controls)
-        self.pin_baseline = QPushButton("Pin as baseline")
+        col.addWidget(self.weight)
+        col.addStretch(1)
+        return frame
+
+    def _result_card(self):
+        """How far the beam bends and whether it holds. The equations and the material's data are in a closed row."""
+        frame, col = card()
+        self.pin_baseline = button("Pin as baseline", self.pin)
         self.pin_baseline.setToolTip(
             "Keep this beam's curve on the plot to compare later changes against it."
         )
-        self.clear_baseline = QPushButton("Clear baseline")
+        self.clear_baseline = button("Clear baseline", self.unpin)
+        self.export_csv = button("Export deflection CSV…", self.export_deflection)
+        col.addLayout(
+            title_row("Static deflection", self.pin_baseline, self.clear_baseline, self.export_csv)
+        )
+        self.warning = Notice(warning=True)  # what a check finds wrong with this beam
+        col.addWidget(self.warning)
+        readings = Fields(least=140)
+        col.addWidget(readings)
+        self.tip, self.stress, self.moment, self.safety = (
+            readings.add(title, label("—", "metric"))
+            for title in ("Tip deflection", "Root bending stress", "Root moment", "Safety factor")
+        )
+        self.safety.setToolTip("The yield stress over the stress at the clamp.")
+        self.pinned = Prose()
+        col.addWidget(self.pinned)
+        self.plot = BeamPlot()
+        col.addWidget(self.plot)
         self.lock_scale = QCheckBox("Lock vertical scale")
         self.lock_scale.setToolTip(
             "Keep the deflection axis from shrinking when a stiffer beam is chosen."
         )
-        self.export_csv = QPushButton("Export deflection CSV…")
-        for widget in (self.pin_baseline, self.clear_baseline, self.lock_scale):
-            controls.addWidget(widget)
-        controls.addStretch()
-        controls.addWidget(self.export_csv)
-        self.cue = label("", "muted")
-        self.cue.setWordWrap(True)
-        graph.addWidget(self.cue)
-        self.show_details = QCheckBox("Show equations and material data")
-        graph.addWidget(self.show_details)
+        col.addWidget(self.lock_scale)
+        self.cue = Prose()
+        col.addWidget(self.cue)
         self.details = label()
         self.details.setWordWrap(True)
+        self.details.setMaximumWidth(READING_WIDTH)
         self.details.setOpenExternalLinks(True)
         self.details.setTextInteractionFlags(Qt.TextBrowserInteraction)
-        self.details.hide()
-        graph.addWidget(self.details)
-        layout.addStretch()
-        self.show_details.toggled.connect(self.details.setVisible)
-        for spin in (self.mass, self.span, self.width_input, self.depth_input):
-            spin.valueChanged.connect(self.refresh)
-        self.load.currentIndexChanged.connect(self.refresh)
-        self.material.currentIndexChanged.connect(self.refresh)
-        self.weight.toggled.connect(self.refresh)
-        self.baseline = None  # snapshot of the pinned beam: its inputs and its BeamResult
-        self.current = None
-        self.pin_baseline.clicked.connect(self.pin)
-        self.clear_baseline.clicked.connect(self.unpin)
-        self.lock_scale.toggled.connect(self.refresh)
-        self.export_csv.clicked.connect(self.export_deflection)
-        self.refresh()
+        col.addWidget(sources(self.details))
+        col.addStretch(1)
+        return frame
 
     @staticmethod
     def _spin(lo, hi, value, suffix, decimals=1):
@@ -279,11 +269,11 @@ class StructurePanel(QWidget):
             or output.write(payload) != len(payload)
             or not output.commit()
         ):
-            self.cue.setText(f"Export failed. {output.errorString()}")
+            warn(self, "Export failed", output.errorString())
 
     def refresh(self):
         key = self.load.currentData()
-        self.mass.setEnabled(key is None)
+        self.mass_field.setVisible(key is None)
         end_mass = self.mass.value()
         if key and self.project:
             part = next((p for p in self.project.components if p.id == key), None)
@@ -315,24 +305,24 @@ class StructurePanel(QWidget):
             if self.lock_scale.isChecked()
             else None
         )
-        self.clear_baseline.setEnabled(self.baseline is not None)
+        self.clear_baseline.setVisible(self.baseline is not None)
         self.plot.update()
-        summary = (
-            f"Tip deflection  {1000 * r.tip_m:.4g} mm      Root bending stress  "
-            f"{r.stress_pa / 1e6:.4g} MPa      Root moment  {r.moment_nm:.4g} N·m"
-        )
+        self.tip.setText(f"{1000 * r.tip_m:.4g} mm")
+        self.stress.setText(f"{r.stress_pa / 1e6:.4g} MPa")
+        self.moment.setText(f"{r.moment_nm:.4g} N·m")
+        self.safety.setText(f"{r.safety_factor:.4g}" if r.stress_pa > 0 else "—")
+        pinned = ""
         if self.baseline:
             b = self.baseline
-            summary += (
-                f"\nBaseline (dashed)  tip deflection {1000 * b['result'].tip_m:.4g} mm  ·  "
+            pinned = (
+                f"Baseline (dashed): tip deflection {1000 * b['result'].tip_m:.4g} mm  ·  "
                 f"{b['material'].name}, span {b['span_mm']:g} mm, width {b['width_mm']:g} mm, "
                 f"depth {b['depth_mm']:g} mm, end mass {b['end_mass_kg']:g} kg"
                 f"{'' if b['self_weight'] else ', self-weight off'}"
             )
-        self.summary.setText(summary)
-        cues = [
-            f"Span/depth {r.span_depth_ratio:.3g}  ·  Tip deflection/span {r.tip_span_ratio:.2%}."
-        ]
+        self.pinned.setText(pinned)
+        self.pinned.setVisible(bool(pinned))
+        cues = []
         if r.span_depth_ratio < 10:
             cues.append("This short beam can show significant shear deflection.")
         if r.tip_span_ratio > 0.05:
@@ -357,23 +347,21 @@ class StructurePanel(QWidget):
                 f"The lateral-torsional buckling margin, {1 / r.buckling_utilisation:.2f}, is below "
                 f"{SAFETY_THRESHOLD:g}."
             )
-        if len(cues) == 1:
-            if r.stress_pa > 0:
-                buckling = (
-                    f" and a buckling margin of {1 / r.buckling_utilisation:.2f}"
-                    if r.buckling_utilisation > 0
-                    else ""
-                )
-                cues.append(
-                    f"No check flags this beam: safety factor {r.safety_factor:.2f} against yield{buckling}."
-                )
-            else:
-                cues.append("No check flags this beam: it carries no load.")
-        cues.append(
-            "Not checked: fatigue, creep, stress concentrations, local buckling, and clamp and "
-            "attachment stresses."
+        self.warning.setText("\n".join(cues))
+        found = ""
+        if not cues and r.stress_pa > 0:
+            buckling = (
+                f" and a buckling margin of {1 / r.buckling_utilisation:.2f}"
+                if r.buckling_utilisation > 0
+                else ""
+            )
+            found = f"No check flags this beam: safety factor {r.safety_factor:.2f} against yield{buckling}. "
+        elif not cues:
+            found = "No check flags this beam: it carries no load. "
+        self.cue.setText(
+            f"{found}Not checked: fatigue, creep, stress concentrations, local buckling, and clamp and attachment "
+            f"stresses. Span/depth {r.span_depth_ratio:.3g}, tip deflection/span {r.tip_span_ratio:.2%}."
         )
-        self.cue.setText(" ".join(cues))
         if r.buckling_end_load_n < float("inf"):
             buckling = (
                 "A section deeper than it is wide can buckle sideways and twist. The lateral second "

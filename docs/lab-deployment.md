@@ -75,7 +75,7 @@ Studio makes a network request only when a user asks for one:
 
 - **Help → Set up the tutor…** sends one GET request to Ollama on the same computer, at `http://127.0.0.1:11434/api/tags`. The optional tutor needs [Ollama](https://ollama.com), which the installer does not include. [Set up the tutor](tutor.md#set-up-the-tutor)
 - Once the tutor is set up, **Help → Ask the guides…** can send the question, the excerpts that it quotes from Studio's guides, the model's name and a fixed instruction to a model. By default this is Ollama on the same computer. A request to the same computer never goes through a proxy. A user can also choose a server outside the computer, such as Anthropic's API at `https://api.anthropic.com`. Such a server needs an `https://` address and the user's permission for each question, and a key, if it needs one, comes from an environment variable that the user names. Those requests go through the proxy that the `HTTPS_PROXY` variable or the manual proxy setting of Windows names; Studio does not read a proxy auto-configuration script. Studio sends no project data. [What Studio sends](tutor.md#ask-a-model-to-explain-the-excerpts)
-- A web link in a guide, or **NASA source** in Measured battery, opens the default browser.
+- A web link in a guide, or **NASA source** under **Sources and method** in Measured battery, opens the default browser.
 
 Studio sends no telemetry, usage statistics, crash reports or update checks. PyBaMM is not part of the Windows build. When Studio runs from source with the optional PyBaMM models, it turns off PyBaMM's usage data before PyBaMM loads.
 

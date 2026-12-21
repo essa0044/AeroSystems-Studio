@@ -20,12 +20,9 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
-    QFrame,
-    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QPlainTextEdit,
-    QScrollArea,
     QSpinBox,
     QTableView,
     QVBoxLayout,
@@ -34,6 +31,19 @@ from PySide6.QtWidgets import (
 
 from . import charts, crashes, model, predictions
 from .number_box import NumberBox
+from .page import (
+    Columns,
+    Disclosure,
+    Fields,
+    Notice,
+    Prose,
+    in_a_row,
+    rows,
+    scrolling,
+    sources,
+    title_row,
+    whole_rows,
+)
 from .theme import (
     CHART_AMBER,
     CHART_GREY,
@@ -54,8 +64,10 @@ from .uncertainty import (
     assumptions_for,
     run_uncertainty,
 )
+from .workspaces import WORKSPACES_BY_KEY
 
 RECORD_FILTER = "Prediction record (*.json)"
+SCENARIO_WORKSPACE = WORKSPACES_BY_KEY["systems"].label
 
 
 HISTORIES = {
@@ -103,20 +115,48 @@ class _Rows(QAbstractTableModel):
         self.endResetModel()
 
 
+class _Table(QTableView):
+    """A table whose flexible columns share the room that the others leave. Where that is too little to read them,
+    they keep a least width and the table scrolls sideways."""
+
+    LEAST = 110  # pixels
+
+    def __init__(self, headers, flexible):
+        super().__init__()
+        self.flexible = flexible
+        self.setModel(_Rows(headers, self))
+        self.model().modelReset.connect(self._share)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._share()
+
+    def _share(self):
+        header = self.horizontalHeader()
+        taken = self.verticalScrollBar().sizeHint().width()  # whether it shows now or not
+        for column in range(header.count()):
+            if column not in self.flexible:
+                taken += header.sectionSize(column)
+        roomy = self.width() - taken >= self.LEAST * len(self.flexible)
+        for column in self.flexible:
+            if roomy:
+                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+            else:
+                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+                header.resizeSection(column, self.LEAST)
+
+
 def _table(name, headers, flexible):
-    view = QTableView()
+    view = _Table(headers, flexible)
     view.setAccessibleName(name)
-    view.setModel(_Rows(headers, view))
     view.setAlternatingRowColors(True)
     view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     view.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     view.verticalHeader().hide()
-    view.setMinimumHeight(155)
+    view.setMinimumHeight(155)  # it takes more where its page has room
     header = view.horizontalHeader()
     header.setResizeContentsPrecision(60)
     header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-    for column in flexible:
-        header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
     return view
 
 
@@ -349,120 +389,133 @@ class UncertaintyPanel(QWidget):
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 4, 0)
+        layout = scrolling(outer)
+        layout.addWidget(Columns(self._setup_card(), self._result_card()))
+        layout.addStretch(1)
+        self._show_result()
 
-        setup, col = card()
-        layout.addWidget(setup)
-        header = QHBoxLayout()
-        col.addLayout(header)
-        header.addWidget(label("Ensemble settings", "section"))
-        header.addStretch()
-        self.record_button = button("Record prediction…", self.record_prediction)
-        self.record_button.setEnabled(False)
-        self.record_button.setToolTip(
-            "Run an ensemble first, then record its prediction before you test."
+    def _setup_card(self):
+        """The scenario and the run. The numbers that fix the random draws are in a closed row."""
+        frame, col = card()
+        col.addWidget(label("Vary the ratings", "section"))
+        col.addWidget(
+            Prose(
+                "No rating is exact. Studio runs your scenario many times, and each run gives every rating another "
+                "value from its range."
+            )
         )
-        header.addWidget(self.record_button)
+        self.scenario_context = _note()
+        col.addWidget(self.scenario_context)
+        self.fault_warning = Notice(warning=True)  # a fault set after the run ends (review SC-07)
+        col.addWidget(self.fault_warning)
         self.run_button = button("Run ensemble", self.start, "primary")
         self.run_button.setEnabled(False)
-        header.addWidget(self.run_button)
-        form = QGridLayout()
-        col.addLayout(form)
+        col.addLayout(in_a_row(self.run_button))
+        self.status = _note()
+        col.addWidget(self.status)
         self.seed = QSpinBox()
         self.seed.setRange(0, 2_147_483_647)
+        self.seed.setToolTip("The same seed gives the same draws, so that a run can be repeated.")
         self.samples = QSpinBox()
         self.samples.setRange(MIN_SAMPLES, MAX_SAMPLES)
         self.samples.setValue(DEFAULT_SAMPLES)
+        self.samples.setToolTip("How many times the scenario is run.")
         self.spread = NumberBox()
         self.spread.setRange(0, MAX_SCALE)
         self.spread.setSingleStep(0.25)
         self.spread.setValue(1)
         self.spread.setSuffix(" ×")
         self.spread.setToolTip("Multiplier on each evidence-based range. Zero uses nominal inputs.")
-        for index, (name, control) in enumerate(
-            (
-                ("Seed", self.seed),
-                ("Samples", self.samples),
-                ("Spread", self.spread),
-            )
+        numbers = Fields(least=130)
+        for name, control in (
+            ("Samples", self.samples),
+            ("Seed", self.seed),
+            ("Spread", self.spread),
         ):
-            form.addWidget(caption(name, control), 0, index)
-            form.addWidget(control, 1, index)
+            numbers.add(name, control)
+            control.setAccessibleName(name)
             control.valueChanged.connect(self.refresh_status)
-        self.scenario_context = _note()
-        col.addWidget(self.scenario_context)
-        self.fault_warning = label()  # a fault set after the run ends (review finding SC-07)
-        self.fault_warning.setTextFormat(Qt.TextFormat.PlainText)
-        self.fault_warning.setWordWrap(True)
-        self.fault_warning.hide()
-        col.addWidget(self.fault_warning)
-        self.status = _note()
-        col.addWidget(self.status)
+        col.addWidget(Disclosure("Samples, seed and spread", numbers))
+        col.addStretch(1)
+        return frame
 
-        evidence, col = card()
-        layout.addWidget(evidence)
-        col.addWidget(label("Evidence inputs", "section"))
-        col.addWidget(
-            _note(
-                "Each range is an independent uniform sampling assumption. "
-                "Select a row to see its source and a measurement that could narrow the range."
-            )
-        )
-        self.evidence = _table(
-            "Evidence inputs", ("Input", "Evidence basis", "Nominal", "Sampling range"), (0,)
-        )
-        col.addWidget(self.evidence)
-        self.evidence_detail = _note()
-        col.addWidget(self.evidence_detail)
-        self.evidence.selectionModel().currentChanged.connect(self._show_evidence)
-
-        histories, col = card()
-        layout.addWidget(histories)
-        self.channel = self._selector(col, "Time history", HISTORIES)
-        col.addWidget(
-            _note(
-                "Shaded area shows the pointwise 5th–95th percentiles. Solid line shows the median."
-            )
-        )
-        self.plot = _BandPlot()
-        col.addWidget(self.plot)
-        self.channel.currentIndexChanged.connect(self._show_history)
-
-        outcomes, col = card()
-        layout.addWidget(outcomes)
-        self.outcome = self._selector(col, "Outcome", OUTCOMES)
+    def _result_card(self):
+        """How far one outcome can move, its time history and, in closed rows, what moves it and where the ranges
+        come from."""
+        frame, col = card()
+        self.record_button = button("Record prediction…", self.record_prediction)
+        col.addLayout(title_row("Range of results", self.record_button))
+        self.prompt = Prose("Run the ensemble to see how far each result could move.")
+        col.addWidget(self.prompt)
+        self.results = QWidget()
+        col.addWidget(self.results)
+        found = QVBoxLayout(self.results)
+        found.setContentsMargins(0, 0, 0, 0)
+        found.setSpacing(9)
+        self.outcome = self._selector(found, "Outcome", OUTCOMES)
+        readings = Fields(least=125)
+        found.addWidget(readings)
+        self.readings = [
+            readings.add(title, label("—", "metric"))
+            for title in ("5th percentile", "Median", "95th percentile")
+        ]
         self.summary = _note()
-        col.addWidget(self.summary)
-        col.addWidget(label("Sensitivity ranking", "section"))
+        found.addWidget(self.summary)
+        self.channel = self._selector(found, "Time history", HISTORIES)
+        self.plot = _BandPlot()
+        found.addWidget(self.plot)
+        found.addWidget(
+            Prose("The band holds the middle 90 % of the runs, and the line is the median.")
+        )
+
         self.ranking = _table(
             "Sensitivity ranking",
             ("Rank", "Input", "Spearman ρ", "Measurement to narrow the range"),
             (1, 3),
         )
-        col.addWidget(self.ranking)
         self.rank_note = _note()
-        col.addWidget(self.rank_note)
+        self.ranking_row = Disclosure("What matters most", self.ranking, self.rank_note)
+        self.evidence = _table(
+            "Ratings and their ranges",
+            ("Input", "Evidence basis", "Nominal", "Sampling range"),
+            (0,),
+        )
+        for table in (self.ranking, self.evidence):
+            whole_rows(table, 12)
+        self.evidence_detail = _note()
+        self.evidence_row = Disclosure(
+            "Ratings and their ranges",
+            "Select a rating to see its source and a measurement that could narrow its range.",
+            self.evidence,
+            self.evidence_detail,
+        )
+        col.addLayout(
+            rows(
+                self.ranking_row,
+                self.evidence_row,
+                sources(
+                    "Every rating is drawn on its own, and evenly, from its range. The width of the range is an "
+                    "assumption that follows from the evidence: narrow for a manufacturer's value, wide for a "
+                    "teaching value.",
+                    "The percentiles are taken at each moment on its own, so the edge of the band is not one run. "
+                    "They show the spread of the model under these assumptions, not a confidence interval.",
+                    "The ranking uses the Spearman rank correlation between a rating and the outcome. It shows an "
+                    "association within the runs, not a cause.",
+                ),
+            )
+        )
+        col.addStretch(1)
+        self.evidence.selectionModel().currentChanged.connect(self._show_evidence)
+        self.channel.currentIndexChanged.connect(self._show_history)
         self.outcome.currentIndexChanged.connect(self._show_outcome)
-        self._show_history()
-        self._show_outcome()
+        return frame
 
     @staticmethod
     def _selector(layout, name, items):
-        row = QHBoxLayout()
-        layout.addLayout(row)
         selector = QComboBox()
         for key, (title, unit) in items.items():
             selector.addItem(f"{title} ({unit})", key)
-        row.addWidget(caption(name, selector))
-        row.addWidget(selector)
-        row.addStretch()
+        layout.addLayout(in_a_row(caption(name, selector), selector))
         return selector
 
     def bind(self, project):
@@ -471,8 +524,7 @@ class UncertaintyPanel(QWidget):
         self.result = self._result_project = None
         self._preview_components = None
         self.refresh_status()
-        self._show_history()
-        self._show_outcome()
+        self._show_result()
 
     def _settings(self):
         return self.samples.value(), self.seed.value(), self.spread.value()
@@ -487,15 +539,15 @@ class UncertaintyPanel(QWidget):
         if late:
             fault += " (after the run ends)"
         self.scenario_context.setText(
-            f"{scene.duration_min:g} min duration · {scene.ambient_c:g} °C ambient · {fault}"
+            f"The scenario in {SCENARIO_WORKSPACE}: {scene.duration_min:g} min duration · "
+            f"{scene.ambient_c:g} °C ambient · {fault}"
         )
         self.fault_warning.setText(
-            f"Warning: {scene.fault} at {scene.fault_min:g} min is after the run ends at "
+            f"{scene.fault} at {scene.fault_min:g} min is after the run ends at "
             f"{scene.duration_min:g} min, so it does not happen in any run of the ensemble."
             if late
             else ""
         )
-        self.fault_warning.setHidden(not late)
         if (
             self.project.components != self._preview_components
             or scale != self._preview_scale
@@ -520,6 +572,7 @@ class UncertaintyPanel(QWidget):
                     for a in self._assumptions
                 ]
             )
+            self.evidence_row.set_hint(f"{len(self._assumptions)} ratings vary")
             if self._assumptions:
                 self.evidence.selectRow(0)
             self._show_evidence()
@@ -554,7 +607,8 @@ class UncertaintyPanel(QWidget):
         )
         if self._preview_error:
             message = f"{message} {self._preview_error}".strip()
-        self.status.setText(message or "Run an ensemble using the current aircraft and scenario.")
+        self.status.setText(message)
+        self.status.setVisible(bool(message))
 
     def _show_evidence(self, *_):
         row = self.evidence.currentIndex().row()
@@ -590,20 +644,31 @@ class UncertaintyPanel(QWidget):
         if serial == self._serial:
             if error:
                 self.refresh_status()
-                old_status = self.status.text() if self.result else ""
-                self.status.setText(f"Ensemble failed. {error} {old_status}".strip())
+                self.status.setText(f"Ensemble failed. {error} {self.status.text()}".strip())
+                self.status.show()
                 return
-            self.result, self._result_project = result, job.project
+            first, self.result, self._result_project = self.result is None, result, job.project
+            if first and not result.outcomes[self.outcome.currentData()].observed:
+                self.outcome.setCurrentIndex(
+                    self.outcome.findData("peak_temp_c")
+                )  # always observed
+            self._show_result()
+        self.refresh_status()
+
+    def _show_result(self):
+        """Show what the runs found, or before a run what to do first."""
+        found = self.result is not None
+        self.prompt.setHidden(found)
+        for widget in (self.results, self.record_button, self.ranking_row):
+            widget.setVisible(found)
+        if found:
             self._show_history()
             self._show_outcome()
-        self.refresh_status()
 
     def _show_history(self, *_):
         field = self.channel.currentData()
         title, unit = HISTORIES[field]
-        if self.result is None:
-            self.plot.set_series((), None, title, unit, "Run an ensemble to see time histories.")
-        elif field == "soc_pct" and not self.result.outcomes["final_soc_pct"].observed:
+        if field == "soc_pct" and not self.result.outcomes["final_soc_pct"].observed:
             self.plot.set_series(
                 (), None, title, unit, "Battery charge is unavailable without connected storage."
             )
@@ -614,36 +679,31 @@ class UncertaintyPanel(QWidget):
 
     def _show_outcome(self, *_):
         self.ranking.model().replace([])
-        if self.result is None:
-            self.summary.setText("Run an ensemble to calculate outcome percentiles.")
-            self.rank_note.clear()
-            return
+        self.ranking_row.set_hint("")
         key = self.outcome.currentData()
         outcome = self.result.outcomes[key]
         _, unit = OUTCOMES[key]
+        for reading, value in zip(self.readings, (outcome.p05, outcome.p50, outcome.p95)):
+            reading.setText(f"{value:.4g} {unit}" if outcome.observed else "—")
         no_storage = (
             key in ("time_to_empty_min", "final_soc_pct")
             and not self.result.outcomes["final_soc_pct"].observed
         )
-        if no_storage:
-            self.summary.setText("Unavailable without connected storage.")
-            self.rank_note.clear()
-            return
         summary = ""
-        if outcome.observed:
-            summary = (
-                f"5th percentile {outcome.p05:.4g} {unit} · Median {outcome.p50:.4g} {unit} · "
-                f"95th percentile {outcome.p95:.4g} {unit}."
-            )
-        if key == "time_to_empty_min":
-            censored = self.result.samples - outcome.observed
+        if no_storage:
+            summary = "Unavailable without connected storage."
+        elif key == "time_to_empty_min":
             summary = (
                 f"{outcome.observed} of {self.result.samples} runs reached empty. "
-                f"{censored} still charged at scenario end. {summary}"
+                f"{self.result.samples - outcome.observed} still charged at scenario end."
             )
             if outcome.observed:
                 summary += " Percentiles and ranking use runs that reached empty."
-        self.summary.setText(summary.strip())
+        self.summary.setText(summary)
+        self.summary.setVisible(bool(summary))
+        if no_storage:
+            self.rank_note.clear()
+            return
         if outcome.sensitivity:
             self.ranking.model().replace(
                 [
@@ -656,6 +716,7 @@ class UncertaintyPanel(QWidget):
                     for rank, entry in enumerate(outcome.sensitivity, 1)
                 ]
             )
+            self.ranking_row.set_hint(outcome.sensitivity[0].assumption.label)
             message = "Sorted by absolute Spearman rank correlation."
         elif not outcome.observed:
             message = "Ranking unavailable because no depletion was observed."

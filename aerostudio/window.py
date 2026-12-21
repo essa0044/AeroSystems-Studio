@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
-    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -115,7 +114,7 @@ class Studio(QMainWindow):
         self.report_action = menu.addAction("Export engineering report…", self.export_report)
         self.geometry_action = menu.addAction("Import OpenVSP geometry…", self.import_geometry)
         top.addWidget(menu_button)
-        self.save_button = button("Save", self.save, "primary")
+        self.save_button = button("Save", self.save)  # the page's own action is the green one
         self.save_button.setToolTip(
             "Save the aircraft configuration, systems scenario and electrical load schedule"
         )
@@ -159,7 +158,6 @@ class Studio(QMainWindow):
         self.project_changed.connect(self.structures.bind)
         self.project_changed.connect(self.feeder.bind)
         self.architecture.selected.connect(self.inspect_part)
-        self.experiments.open_survey.connect(lambda: self.show_workspace("survey"))
         # Resolve the current panel at capture time. Opening an experiment replaces the old panel.
         self.survey.set_design_source(lambda: self.aero.endurance.case())
         self.uncertainty.prediction_saved.connect(self.open_prediction)
@@ -352,9 +350,7 @@ class Studio(QMainWindow):
         elif key == "measured-battery":
             self.show_workspace(key)
             # Lab 1 and the lab guide both start by choosing a NASA run.
-            runs = self.measured_battery.runs
-            self.measured_battery.findChild(QScrollArea).ensureWidgetVisible(runs)
-            runs.setFocus(Qt.OtherFocusReason)
+            go_to(self.measured_battery.runs, focus=True)
 
     def open_prediction(self, path):
         self.show_workspace("predictions")

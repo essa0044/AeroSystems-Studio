@@ -73,16 +73,14 @@ class WorkspaceRoutingTests(unittest.TestCase):
                         window.details_button.click()
                         inspector.assert_called_once_with(window.project, mode=mode, parent=window)
 
-    def test_survey_signal_and_legacy_index_select_the_same_workspace(self):
+    def test_a_legacy_index_selects_the_workspace_that_it_always_did(self):
         window = Studio()
         self.addCleanup(window.close)
         window.show_page(2)
         self.assertIs(window.pages.currentWidget(), window.experiments)
-        window.experiments.open_survey.emit()
-        self.assertIs(window.pages.currentWidget(), window.survey)
-        self.assertEqual(window.current_workspace.key, "survey")
         window.show_page(4)
         self.assertIs(window.pages.currentWidget(), window.survey)
+        self.assertEqual(window.current_workspace.key, "survey")
 
     def test_cli_passes_workspace_key_to_studio(self):
         with (

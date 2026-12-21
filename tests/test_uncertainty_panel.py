@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from aerostudio import model, uncertainty, uncertainty_panel
 from aerostudio.uncertainty_panel import UncertaintyPanel
+from tests.test_page import offered
 
 
 class UncertaintyPanelTests(unittest.TestCase):
@@ -45,6 +46,35 @@ class UncertaintyPanelTests(unittest.TestCase):
         self.assertIsNone(self.panel.job)
         self.assertIsNotNone(self.panel.result, self.panel.status.text())
 
+    def percentiles(self, key):
+        outcome = self.panel.result.outcomes[key]
+        return outcome.p05, outcome.p50, outcome.p95
+
+    def test_the_results_replace_the_prompt_at_the_first_run(self):
+        panel = self.panel
+        results = (panel.outcome, panel.plot, panel.ranking_row, panel.record_button)
+        self.assertEqual(
+            panel.prompt.text(), "Run the ensemble to see how far each result could move."
+        )
+        self.assertTrue(offered(panel.prompt))
+        for widget in (*results, panel.status):
+            self.assertFalse(offered(widget), widget)
+        # What the ratings are and where they come from can be read before a run.
+        self.assertTrue(offered(panel.evidence_row))
+        count = panel.evidence.model().rowCount()
+        self.assertEqual(panel.evidence_row.hint.text(), f"{count} ratings vary")
+        panel.samples.setValue(8)
+        panel.run_button.click()
+        self.assertTrue(offered(panel.status))
+        self.wait_for_ensemble()
+        self.assertFalse(offered(panel.prompt))
+        for widget in results:
+            self.assertTrue(offered(widget), widget)
+        panel.bind(model.default_project())  # another aircraft has not been run
+        self.assertTrue(offered(panel.prompt))
+        for widget in results:
+            self.assertFalse(offered(widget), widget)
+
     def test_outcome_selector_uses_the_shared_outcome_units(self):
         self.assertIs(uncertainty_panel.OUTCOMES, uncertainty.OUTCOMES)
         self.assertEqual(
@@ -73,17 +103,22 @@ class UncertaintyPanelTests(unittest.TestCase):
         self.assertIn("seed 103", panel.status.text())
         self.assertIn("still charged at scenario end", panel.summary.text())
         self.assertIn("Percentiles and ranking use runs that reached empty", panel.summary.text())
+        for reading, value in zip(panel.readings, self.percentiles("time_to_empty_min")):
+            self.assertEqual(reading.text(), f"{value:.4g} min")
         ranking = panel.ranking.model()
         self.assertEqual(ranking.index(0, 0).data(), "1")
         self.assertIn("capacity", ranking.index(0, 1).data().lower())
         self.assertTrue(ranking.index(0, 3).data())
+        self.assertEqual(panel.ranking_row.hint.text(), ranking.index(0, 1).data())
 
         panel.channel.setCurrentIndex(panel.channel.findData("unserved_w"))
         self.assertEqual(panel.plot.unit, "W")
         self.assertIsNotNone(panel.plot.band)
         self.assertFalse(panel.plot.grab().isNull())
         panel.outcome.setCurrentIndex(panel.outcome.findData("energy_unserved_wh"))
-        self.assertIn("Wh", panel.summary.text())
+        for reading, value in zip(panel.readings, self.percentiles("energy_unserved_wh")):
+            self.assertEqual(reading.text(), f"{value:.4g} Wh")
+        self.assertFalse(offered(panel.summary))  # every run counts, so there is nothing to add
 
         first = panel.result
         panel.run_button.click()
@@ -113,6 +148,21 @@ class UncertaintyPanelTests(unittest.TestCase):
         self.assertEqual(panel.result.temp_c.p50[0], self.project.scenario.ambient_c)
         self.assertEqual(panel.result.temp_c.p05, panel.result.temp_c.p95)
 
+    def test_a_battery_that_never_runs_empty_leaves_nothing_to_rank(self):
+        panel = self.panel
+        self.assertEqual(self.project.scenario.fault, "None")  # so the generator carries the loads
+        panel.samples.setValue(8)
+        panel.run_button.click()
+        self.wait_for_ensemble()
+        panel.outcome.setCurrentIndex(panel.outcome.findData("time_to_empty_min"))
+        self.assertEqual([reading.text() for reading in panel.readings], ["—"] * 3)
+        self.assertEqual(
+            panel.summary.text(), "0 of 8 runs reached empty. 8 still charged at scenario end."
+        )
+        self.assertEqual(panel.ranking.model().rowCount(), 0)
+        self.assertEqual(panel.ranking_row.hint.text(), "")
+        self.assertIn("no depletion was observed", panel.rank_note.text())
+
     def test_no_connected_storage_preserves_other_channels(self):
         panel = self.panel
         for component in self.project.components:
@@ -122,9 +172,15 @@ class UncertaintyPanelTests(unittest.TestCase):
         panel.samples.setValue(8)
         panel.run_button.click()
         self.wait_for_ensemble()
-        self.assertIn("without connected storage", panel.summary.text())
-        panel.outcome.setCurrentIndex(panel.outcome.findData("final_soc_pct"))
-        self.assertIn("without connected storage", panel.summary.text())
+        # The page opens with an outcome that every aircraft has.
+        self.assertEqual(panel.outcome.currentData(), "peak_temp_c")
+        self.assertTrue(all(reading.text().endswith(" °C") for reading in panel.readings))
+        for unavailable in ("time_to_empty_min", "final_soc_pct"):
+            panel.outcome.setCurrentIndex(panel.outcome.findData(unavailable))
+            self.assertEqual(panel.summary.text(), "Unavailable without connected storage.")
+            self.assertTrue(offered(panel.summary))
+            self.assertEqual([reading.text() for reading in panel.readings], ["—"] * 3)
+            self.assertEqual((panel.ranking_row.hint.text(), panel.rank_note.text()), ("", ""))
         panel.channel.setCurrentIndex(panel.channel.findData("soc_pct"))
         self.assertIn("without connected storage", panel.plot.accessibleDescription())
         self.assertIsNone(panel.plot.band)
@@ -133,7 +189,25 @@ class UncertaintyPanelTests(unittest.TestCase):
         panel.channel.setCurrentIndex(panel.channel.findData("temp_c"))
         self.assertIsNotNone(panel.plot.band)
         panel.outcome.setCurrentIndex(panel.outcome.findData("peak_temp_c"))
-        self.assertIn("°C", panel.summary.text())
+        self.assertFalse(offered(panel.summary))
+
+    def test_a_narrow_table_scrolls_sideways_rather_than_crush_its_words(self):
+        headers = ("Rank", "Input", "Measurement to narrow the range")
+        table = uncertainty_panel._table("Ranking", headers, (1, 2))
+        self.addCleanup(table.deleteLater)
+        table.model().replace([("1", "Battery capacity", "A bench discharge at 390 W")])
+        header, least = table.horizontalHeader(), table.LEAST
+        for width, crowded in ((700, False), (240, True), (700, False)):
+            with self.subTest(width=width):
+                table.resize(width, 200)
+                table.show()
+                self.app.processEvents()
+                sizes = [header.sectionSize(column) for column in (1, 2)]
+                if crowded:
+                    self.assertEqual(sizes, [least, least])
+                else:
+                    self.assertGreater(min(sizes), least)
+                self.assertEqual(table.horizontalScrollBar().maximum() > 0, crowded)
 
     def test_fault_after_the_run_ends_is_named_as_a_warning(self):
         """No run of the ensemble reaches a fault set after the run ends, so the panel warns (review finding SC-07)."""
@@ -150,9 +224,10 @@ class UncertaintyPanelTests(unittest.TestCase):
         self.assertEqual(panel.fault_warning.textFormat(), Qt.TextFormat.PlainText)
         self.assertEqual(
             panel.fault_warning.text(),
-            "Warning: Generator outage at 1000 min is after the run ends at "
+            "Generator outage at 1000 min is after the run ends at "
             "45 min, so it does not happen in any run of the ensemble.",
         )
+        self.assertEqual(panel.fault_warning.property("role"), "warning")
         scene.fault_min = 45.0
         panel.refresh_status()
         self.assertTrue(panel.scenario_context.text().endswith("Generator outage at 45 min"))

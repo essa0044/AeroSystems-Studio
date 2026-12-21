@@ -28,6 +28,6 @@ Accept ±0.01 min, ±0.1 s, ±0.1 mV and ±0.02 percentage points. Allow ±0.6 s
 
 ## Troubleshooting
 
-If the answer is roughly 60 times too large, check the minutes-to-seconds conversion. If **Open run…** restores RW4, reselect step 945 and export the JSON again. The active comparison is the one saved.
+If the answer is roughly 60 times too large, check the minutes-to-seconds conversion. If **Open run…**, under **Use your own data**, restores RW4, reselect step 945 and export the JSON again. The active comparison is the one saved.
 
 [Teaching notes](teaching-notes.md)

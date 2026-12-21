@@ -13,12 +13,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEventLoop, QLocale, QThreadPool, QTimer
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QLabel
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QLabel, QPushButton
 
 from aerostudio import model, predictions, uncertainty
 from aerostudio.prediction_panel import AttachMeasurementDialog, PredictionPanel
 from aerostudio.uncertainty_panel import RecordPredictionDialog, UncertaintyPanel
 from aerostudio.window import Studio
+from tests.test_page import offered
 
 OUTAGE = Path(__file__).resolve().parents[1] / "examples" / "survey-generator-outage.json"
 
@@ -127,9 +128,9 @@ class RecordPredictionTests(PanelTestCase):
     def test_recording_needs_a_current_ensemble(self):
         record = self.panel.record_button
         self.assertEqual((record.text(), record.isEnabled()), ("Record prediction…", False))
-        self.assertIn("Run an ensemble first", record.toolTip())
+        self.assertFalse(offered(record))
         self.run_ensemble()
-        self.assertTrue(record.isEnabled())
+        self.assertTrue(offered(record) and record.isEnabled())
         self.panel.seed.setValue(58)
         self.assertFalse(record.isEnabled())
         self.assertIn("Run the ensemble again", record.toolTip())
@@ -220,30 +221,47 @@ class PredictionPanelTests(PanelTestCase):
             self.panel.open_button.click()
         self.assertTrue(wait_until(lambda: self.panel.job is None))
 
+    def green(self):
+        buttons = self.panel.findChildren(QPushButton)
+        return [b.text() for b in buttons if offered(b) and b.property("role") == "primary"]
+
     def test_open_shows_the_frozen_prediction_and_reproduces_it_in_the_background(self):
         panel = self.panel
-        self.assertFalse(panel.attach_button.isEnabled() or panel.copy_button.isEnabled())
-        self.assertIn("Open a prediction record", panel.summary.text())
+        self.assertTrue(offered(panel.prompt))
+        self.assertIn("Record one in Uncertainty, do the test, then come back", panel.prompt.text())
+        needs_a_record = (panel.attach_button, panel.copy_button, panel.summary, panel.outcomes)
+        for widget in needs_a_record:
+            self.assertFalse(offered(widget), widget)
+        self.assertEqual(self.green(), ["Open prediction record…"])
         with patch.object(QFileDialog, "getOpenFileName", return_value=(str(self.path), "")):
             panel.open_button.click()
         self.assertEqual(panel.reproduction.text(), "Re-running 64 samples to check reproduction…")
         self.assertIsNotNone(panel.job)
+        self.assertEqual(panel.checks_row.hint.text(), "verified, checking")
         self.assertTrue(wait_until(lambda: panel.job is None))
+        self.assertFalse(offered(panel.prompt))
+        for widget in needs_a_record:
+            self.assertTrue(offered(widget), widget)
+        self.assertEqual(self.green(), ["Attach measurement…"])
+        self.assertEqual(panel.checks_row.hint.text(), "verified, reproduced")
+        self.assertFalse(offered(panel.warning))
         self.assertTrue(
             panel.reproduction.text().startswith(
                 "Reproduced exactly: re-running 64 samples with seed 57"
             )
         )
         record = predictions.load_record(self.path)
-        summary = panel.summary.text()
         for text in (
             "prediction.json",
-            "64 samples · seed 57 · spread 1×",
             "Hypothesis: Capacity sets the time to empty.",
-            f"Prediction SHA-256 {record.prediction_sha256}",
-            "Recorded 20",
+            "recorded 20",
         ):
-            self.assertIn(text, summary)
+            self.assertIn(text, panel.summary.text())
+        for text in (
+            "64 samples · seed 57 · spread 1×",
+            f"Prediction SHA-256 {record.prediction_sha256}",
+        ):
+            self.assertIn(text, panel.details.text())
         self.assertEqual(
             panel.integrity.text(),
             "Verified: the prediction matches its SHA-256 and 0 attached measurements are intact.",
@@ -266,6 +284,7 @@ class PredictionPanelTests(PanelTestCase):
             ("Predicted outcomes", "Measurements compared with the prediction"),
         )
         self.assertTrue(panel.attach_button.isEnabled() and panel.copy_button.isEnabled())
+        self.assertFalse(offered(panel.measurements))
         self.assertEqual(panel.measurement_detail.text(), "No measurements attached yet.")
 
     def test_attaching_compares_the_value_and_keeps_the_prediction(self):
@@ -512,6 +531,11 @@ class PredictionPanelTests(PanelTestCase):
                 "Not reproduced: largest difference 1 min in the time to empty median."
             )
         )
+        # What weakens the record is on the page, although its checks are in a closed row.
+        self.assertEqual(self.panel.checks_row.hint.text(), "not verified, not reproduced")
+        self.assertTrue(offered(self.panel.warning))
+        for text in (self.panel.integrity.text(), self.panel.reproduction.text()):
+            self.assertIn(text, self.panel.warning.text())
         with Dialogs(AttachMeasurementDialog) as dialogs:
             self.panel.attach()
         self.assertEqual(dialogs.shown, [])
@@ -548,6 +572,8 @@ class PredictionPanelTests(PanelTestCase):
             f"Not re-run: Ensemble method version {uncertainty.ENSEMBLE_VERSION} → "
             f"{uncertainty.ENSEMBLE_VERSION + 1}. The prediction is shown as recorded.",
         )
+        self.assertEqual(self.panel.checks_row.hint.text(), "verified, not run again")
+        self.assertFalse(offered(self.panel.warning))
 
     def test_record_without_a_battery_offers_only_bay_and_bus_outcomes(self):
         project = model.load_project(OUTAGE)

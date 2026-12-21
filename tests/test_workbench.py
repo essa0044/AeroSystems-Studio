@@ -127,8 +127,9 @@ class WorkbenchTests(unittest.TestCase):
         nominal = lab.baseline
         lab.fault.setCurrentText("Generator outage")
         lab.fault_at.setValue(0)
-        self.assertIn("changed", lab.legend.text().lower())
+        self.assertIn("configuration has changed", lab.stale.text())
         execute.click()
+        self.assertEqual(lab.stale.text(), "")
         self.assertIs(lab.baseline, nominal)
         self.assertEqual(nominal.project.scenario.fault, "None")
         self.assertNotEqual(nominal.fingerprint, lab.last.fingerprint)
@@ -184,11 +185,11 @@ class WorkbenchTests(unittest.TestCase):
             self.assertIn(f"baseline,{original.fingerprint},", csv_text)
             self.assertIn(f"current,{lab.last.fingerprint},", csv_text)
 
-    def test_open_survey_from_systems_and_identify_model(self):
+    def test_the_survey_flight_moves_only_while_its_page_is_open(self):
         lab = self.window.experiments
         self.window.nav[2].click()
         self.assertIn(self.window.project.name, lab.aircraft_info.text())
-        self.button(lab, "Open survey flight").click()
+        self.window.nav_by_key["survey"].click()
         self.assertIs(self.window.pages.currentWidget(), self.window.survey)
         self.assertEqual(self.window.heading.text(), "Survey flight")
         self.assertTrue(self.window.survey.timer.isActive())

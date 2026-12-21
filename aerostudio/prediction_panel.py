@@ -12,21 +12,34 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLineEdit,
     QPlainTextEdit,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from . import crashes, measured_import, model, predictions, studies
 from .number_box import TYPED, number_question, reading
+from .page import (
+    Disclosure,
+    Notice,
+    Prose,
+    in_a_row,
+    primary,
+    rows,
+    scrolling,
+    sources,
+    title_row,
+    whole_rows,
+)
 from .theme import button, caption, card, label, warn
 from .uncertainty import OUTCOMES
 from .uncertainty_panel import HISTORIES, RECORD_FILTER, _BandPlot, _note, _table
+from .workspaces import WORKSPACES_BY_KEY
+
+RECORDING_WORKSPACE = WORKSPACES_BY_KEY["uncertainty"].label
 
 
 def _number(text, locale):
@@ -209,74 +222,55 @@ class PredictionPanel(QWidget):
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 4, 0)
+        layout = scrolling(outer)
+        layout.addWidget(self._record_card())
+        self.compared = self._compared_card()  # there is nothing to compare before a record is open
+        layout.addWidget(self.compared)
+        layout.addStretch(1)
+        self._show_history()
+        self._show_record()
 
-        top, col = card()
-        layout.addWidget(top)
-        header = QHBoxLayout()
-        col.addLayout(header)
-        header.addWidget(label("Prediction record", "section"))
-        header.addStretch()
-        self.copy_button = button("Copy prediction SHA-256", self.copy_hash)
+    def _record_card(self):
+        """The record that is open and whether it can be trusted. Its settings and its hash are in a closed row."""
+        frame, col = card()
         self.attach_button = button("Attach measurement…", self.attach)
-        self.open_button = button("Open prediction record…", self.open_dialog, "primary")
-        for widget in (self.copy_button, self.attach_button, self.open_button):
-            header.addWidget(widget)
+        self.open_button = button("Open prediction record…", self.open_dialog)
+        col.addLayout(title_row("Prediction record", self.attach_button, self.open_button))
+        self.prompt = Prose(
+            f"A record keeps what you predicted before a test. Record one in {RECORDING_WORKSPACE}, do the test, "
+            "then come back here to add what you measured."
+        )
+        col.addWidget(self.prompt)
         self.summary = _note()
+        col.addWidget(self.summary)
         self.integrity = _note()
         self.reproduction = _note()
-        self.action_note = _note()
-        for widget in (self.summary, self.integrity, self.reproduction, self.action_note):
-            col.addWidget(widget)
-        self.action_note.hide()
+        self.warning = Notice(warning=True)  # a record that is changed, or does not reproduce
+        col.addWidget(self.warning)
+        self.action_note = Notice()
+        col.addWidget(self.action_note)
+        self.details = _note()
+        self.copy_button = button("Copy prediction SHA-256", self.copy_hash)
+        self.checks_row = Disclosure(
+            "Checks and settings",
+            self.integrity,
+            self.reproduction,
+            self.details,
+            in_a_row(self.copy_button),
+        )
+        col.addWidget(self.checks_row)
+        return frame
 
-        outcomes, col = card()
-        layout.addWidget(outcomes)
+    def _compared_card(self):
+        """The predicted bands and what was measured. The time history is in a closed row."""
+        frame, col = card()
         col.addWidget(label("Predicted outcomes", "section"))
         self.outcomes = _table(
             "Predicted outcomes",
             ("Outcome", "5th percentile", "Median", "95th percentile", "Runs observed"),
             (0,),
         )
-        col.addWidget(self.outcomes)
-        col.addWidget(
-            _note(
-                "Bands are the 5th to 95th percentiles of the ensemble under the recorded input ranges. "
-                "They show the spread of the model under assumed priors, not a confidence interval."
-            )
-        )
-
-        history, col = card()
-        layout.addWidget(history)
-        col.addWidget(label("Reproduced time history", "section"))
-        toolbar = QHBoxLayout()
-        col.addLayout(toolbar)
-        self.history_channel = QComboBox()
-        self.history_channel.setAccessibleName("Time history channel")
-        toolbar.addWidget(caption("Channel", self.history_channel))
-        toolbar.addWidget(self.history_channel)
-        toolbar.addStretch()
-        self.import_trace_button = button("Compare bench CSV…", self.import_trace)
-        self.clear_trace_button = button("Clear trace", self.clear_trace)
-        toolbar.addWidget(self.import_trace_button)
-        toolbar.addWidget(self.clear_trace_button)
-        self.history_chart = _BandPlot()
-        self.history_chart.setAccessibleName("Reproduced prediction time history")
-        col.addWidget(self.history_chart)
-        self.trace_note = _note()
-        col.addWidget(self.trace_note)
-        self.history_channel.currentIndexChanged.connect(self._show_history)
-        self._show_history()
-
-        measured, col = card()
-        layout.addWidget(measured)
+        col.addWidget(whole_rows(self.outcomes))
         col.addWidget(label("Measurements compared with the prediction", "section"))
         self.measurements = _table(
             "Measurements compared with the prediction",
@@ -293,11 +287,42 @@ class PredictionPanel(QWidget):
             ),
             (6,),
         )
-        col.addWidget(self.measurements)
+        col.addWidget(whole_rows(self.measurements, 8))
         self.measurement_detail = _note()
         col.addWidget(self.measurement_detail)
         self.measurements.selectionModel().currentChanged.connect(self._show_measurement)
-        self._show_record()
+        col.addLayout(
+            rows(
+                self._history_row(),
+                sources(
+                    "Bands are the 5th to 95th percentiles of the ensemble under the recorded input ranges. "
+                    "They show the spread of the model under assumed priors, not a confidence interval."
+                ),
+            )
+        )
+        return frame
+
+    def _history_row(self):
+        self.history_channel = QComboBox()
+        self.history_channel.setAccessibleName("Time history channel")
+        self.import_trace_button = button("Compare bench CSV…", self.import_trace)
+        self.clear_trace_button = button("Clear trace", self.clear_trace)
+        self.history_chart = _BandPlot()
+        self.history_chart.setAccessibleName("Reproduced prediction time history")
+        self.trace_note = _note()
+        self.history_channel.currentIndexChanged.connect(self._show_history)
+        return Disclosure(
+            "Reproduced time history",
+            in_a_row(
+                caption("Channel", self.history_channel),
+                self.history_channel,
+                self.import_trace_button,
+                self.clear_trace_button,
+            ),
+            self.history_chart,
+            self.trace_note,
+            hint="compare it with a bench CSV",
+        )
 
     def open_dialog(self):
         path, _ = QFileDialog.getOpenFileName(self, "Open prediction record", "", RECORD_FILTER)
@@ -325,28 +350,25 @@ class PredictionPanel(QWidget):
 
     def _show_record(self):
         record = self.record
-        self.copy_button.setEnabled(bool(record and record.verified))
+        self.prompt.setHidden(record is not None)
+        for widget in (self.summary, self.attach_button, self.checks_row, self.compared):
+            widget.setVisible(record is not None)
+        primary(self.open_button, record is None)  # the next thing to do is the page's green button
+        primary(self.attach_button, record is not None)
         if record is None:
-            self.summary.setText(
-                "Open a prediction record, or record one in the Uncertainty workspace before "
-                "you test."
-            )
-            self.attach_button.setEnabled(False)
-            self.outcomes.model().replace([])
-            self._comparisons = []
-            self.measurements.model().replace([])
-            self._show_measurement()
             return
+        self.copy_button.setEnabled(record.verified)
         prediction = record.prediction
         method, versions = prediction["method"], prediction["versions"]
         name = prediction["aircraft"].get("name")
         self.summary.setText(
-            f"{Path(self.path).name}\n"
-            f"{name if isinstance(name, str) else 'Unnamed aircraft'} · {method['samples']} samples · "
-            f"seed {method['seed']} · spread {method['spread']:g}×\n"
-            f"Recorded {prediction['created_utc']} with Studio {versions['studio']}\n"
-            f"Hypothesis: {prediction['hypothesis'] or 'none recorded.'}\n"
-            f"Prediction SHA-256 {record.prediction_sha256}"
+            f"{Path(self.path).name} · {name if isinstance(name, str) else 'Unnamed aircraft'} · "
+            f"recorded {prediction['created_utc']}\n"
+            f"Hypothesis: {prediction['hypothesis'] or 'none recorded.'}"
+        )
+        self.details.setText(
+            f"Recorded with Studio {versions['studio']} · {method['samples']} samples · seed {method['seed']} · "
+            f"spread {method['spread']:g}×\nPrediction SHA-256 {record.prediction_sha256}"
         )
         count = len(record.measurements)
         if record.verified:
@@ -400,12 +422,13 @@ class PredictionPanel(QWidget):
         )
         if self._comparisons:
             self.measurements.selectRow(len(self._comparisons) - 1)
+        self.measurements.setVisible(bool(self._comparisons))
         self._show_measurement()
 
     def _show_measurement(self, *_):
         row = self.measurements.currentIndex().row()
         if not 0 <= row < len(self._comparisons):
-            self.measurement_detail.setText("No measurements attached yet." if self.record else "")
+            self.measurement_detail.setText("No measurements attached yet.")
             return
         item = self._comparisons[row]
         file = self.record.measurements[row]["file"]
@@ -429,16 +452,19 @@ class PredictionPanel(QWidget):
         except Exception:
             logging.getLogger(__name__).exception("Reproduction plan failed")
             self.plan = None
-            self.reproduction.setText(
+            self._show_reproduction(
+                "not reproduced",
                 crashes.unexpected_error_message(
                     "Studio could not check whether this prediction reproduces."
-                )
+                ),
             )
             return
         if not self.plan.runnable:
-            self.reproduction.setText(predictions.not_run(self.plan).message)
+            self._show_reproduction("not run again", predictions.not_run(self.plan).message)
             return
-        self.reproduction.setText(f"Re-running {self.plan.samples} samples to check reproduction…")
+        self._show_reproduction(
+            "checking", f"Re-running {self.plan.samples} samples to check reproduction…"
+        )
         self.job = _Rerun(self._serial, self.plan)
         self.job.signals.done.connect(self._finish)
         QThreadPool.globalInstance().start(self.job)
@@ -448,14 +474,26 @@ class PredictionPanel(QWidget):
             return
         self.job = None
         if error:
-            self.reproduction.setText(f"Reproduction check failed. {error}")
+            self._show_reproduction("not reproduced", f"Reproduction check failed. {error}")
         else:
             result, nominal = runs
             assessment = predictions.assess(self.record, self.plan, result)
-            self.reproduction.setText(assessment.message)
-            if self.record.verified and assessment.status in ("exact", "rounding"):
+            same = assessment.status in ("exact", "rounding")
+            self._show_reproduction("reproduced" if same else "not reproduced", assessment.message)
+            if self.record.verified and same:
                 self._ensemble, self._nominal = result, nominal
                 self._set_history_channels()
+
+    def _show_reproduction(self, outcome, message):
+        """Say in the closed row whether Studio gets the recorded prediction again, and in a word beside it. What
+        weakens the record is also a warning on the page."""
+        self.reproduction.setText(message)
+        verified = self.record.verified
+        self.checks_row.set_hint(f"{'verified' if verified else 'not verified'}, {outcome}")
+        weak = [] if verified else [self.integrity.text()]
+        if outcome == "not reproduced":
+            weak.append(message)
+        self.warning.setText("\n".join(weak))
 
     def _set_history_channels(self):
         with QSignalBlocker(self.history_channel):
@@ -556,8 +594,6 @@ class PredictionPanel(QWidget):
         self._say(f"Attached measurement {len(record.measurements)} to {Path(self.path).name}.")
 
     def copy_hash(self):
-        if not self.copy_button.isEnabled():
-            return
         QGuiApplication.clipboard().setText(self.record.prediction_sha256)
         self._say(
             "Copied the prediction SHA-256. Submit it before you test, so that the record can be checked "
@@ -566,4 +602,3 @@ class PredictionPanel(QWidget):
 
     def _say(self, text):
         self.action_note.setText(text)
-        self.action_note.setVisible(bool(text))

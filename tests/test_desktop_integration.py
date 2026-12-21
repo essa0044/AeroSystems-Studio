@@ -12,6 +12,7 @@ from aerostudio import model
 from aerostudio.guides import GUIDES, Guides
 from aerostudio.window import PAGES, Studio
 from aerostudio.workspaces import WORKSPACES
+from tests.test_page import offered
 
 
 class DesktopIntegrationTests(unittest.TestCase):
@@ -93,7 +94,7 @@ class DesktopIntegrationTests(unittest.TestCase):
         w.nav[w.pages.indexOf(w.structures)].click()
         fixture = w.structures
         fixture.load.setCurrentIndex(fixture.load.findData(part.id))
-        self.assertFalse(fixture.mass.isEnabled())
+        self.assertFalse(offered(fixture.mass))
         initial = model.effective_spec(part).mass_kg
         self.assertAlmostEqual(fixture.plot.result.load_n, 9.80665 * initial)
         w.nav[w.pages.indexOf(w.editor)].click()

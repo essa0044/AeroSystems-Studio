@@ -34,26 +34,37 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
     QMenu,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from . import __version__
 from . import charts
-from . import measured_battery as lab, pybamm_cells
+from . import measured_battery as lab, pybamm_cells, resources
+from .page import (
+    OWN_DATA,
+    Columns,
+    Disclosure,
+    Fields,
+    Notice,
+    Prose,
+    in_a_row,
+    rows,
+    scrolling,
+    sources,
+    title_row,
+)
 from .theme import (
     CHART,
     CHART_AMBER,
     CHART_GREY,
     CHART_LIMIT,
     CHART_TEAL,
+    button,
+    caption,
     card,
     label,
     sized_font,
@@ -73,6 +84,10 @@ IMPORTED_PROMPT = (
     "Where does your prediction first diverge from your measurement? Use the voltage residual and "
     "any observed cutoff to discuss how well the earlier discharge predicts the held-out run."
 )
+QUESTION = (
+    "How well does one discharge predict the next? The first recording is the prediction. Choose a second one to "
+    "test it. The cutoff is the moment the battery falls to 3.20 V."
+)
 # Excel saves its Unicode Text export as .txt.
 RECORDING_FILES = "CSV (*.csv);;Text (*.txt *.tsv);;All files (*)"
 
@@ -81,6 +96,11 @@ def _prompt(result):
     if not result.baseline.source:
         return IMPORTED_PROMPT
     return OTHER_CELL_PROMPT if lab.of_another_cell(result) else NASA_PROMPT
+
+
+def _short_name(trace):
+    """A recording's name without its laboratory and date: "RW3 step 945". A user's file keeps its own name."""
+    return trace.name.removeprefix("NASA ").split(" (")[0] if trace.source else trace.name
 
 
 def _line(painter, points, project, color, width=1.6, style=Qt.SolidLine):
@@ -323,105 +343,122 @@ class DischargePlot(QWidget):
 
 
 class MeasuredBatteryPanel(QWidget):
+    """One recorded discharge as the prediction of another: the recording to choose, and the answer beside it."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.traces = lab.reference_traces()
         self.result = None
+        self.pybamm = self.pybamm_job = None
+        self.pybamm_serial = 0
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(12)
+        scrolling(outer).addWidget(Columns(self._recording_card(), self._result_card()), 1)
+        self._select_reference()
 
-        sources = QHBoxLayout()
-        run_label = QLabel("&NASA run")
+    def _recording_card(self):
+        frame, layout = card()
+        layout.addWidget(label("Recorded discharge", "section"))
+        layout.addWidget(Prose(QUESTION))
         self.runs = QComboBox()
-        run_label.setBuddy(self.runs)
-        self.runs.addItem("After 50 random-walk cycles · RW3 step 945", "945")
+        self.runs.setAccessibleName("NASA run")
+        self.runs.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.runs.setMinimumContentsLength(14)  # a long name must not widen the page
+        self.runs.addItem("After 50 cycles · RW3 step 945", "945")
         self.runs.addItem("Initial repeat · RW3 step 5", "5")
         self.runs.addItem("Another cell · RW4 step 3", "RW4-3")
         self.runs.addItem("Another cell · RW5 step 3", "RW5-3")
-        self.runs.addItem("Another cell, two months later · RW6 step 6", "RW6-6")
+        self.runs.addItem("Another cell, later · RW6 step 6", "RW6-6")
         self.runs.currentIndexChanged.connect(self._select_reference)
-        sources.addWidget(run_label)
-        sources.addWidget(self.runs, 1)
-        open_button = QPushButton("Open run…")
-        open_button.clicked.connect(self._open_run)
-        sources.addWidget(open_button)
-        import_button = QPushButton("Import CSV pair…")
-        import_button.clicked.connect(self._import_pair)
-        sources.addWidget(import_button)
-        layout.addLayout(sources)
+        layout.addWidget(caption("&NASA run", self.runs))
+        layout.addWidget(self.runs)
+        layout.addWidget(
+            Disclosure(
+                OWN_DATA,
+                "Import two recordings of one cell, the earlier one first, or reopen a comparison saved with "
+                "Export run data.",
+                in_a_row(
+                    button("Import CSV pair…", self._import_pair),
+                    button("CSV format", self._show_schema),
+                ),
+                in_a_row(button("Open run…", self._open_run)),
+            )
+        )
+        layout.addStretch(1)
+        return frame
 
-        controls = QHBoxLayout()
-        for title, action in (
-            ("CSV format", self._show_schema),
-            ("NASA source", lambda: QDesktopServices.openUrl(QUrl(lab.SOURCE))),
-            ("Export run data…", self._export_run),
-            ("Export one-page PDF…", self._export_report),
-        ):
-            button = QPushButton(title)
-            button.clicked.connect(action)
-            controls.addWidget(button)
-        controls.addStretch()
-        layout.addLayout(controls)
+    def _result_card(self):
+        frame, layout = card()
+        layout.addLayout(
+            title_row(
+                "Predicted and measured discharge",
+                button("Export run data…", self._export_run),
+                button("Export one-page PDF…", self._export_report),
+            )
+        )
+        self.feedback = Notice()
+        layout.addWidget(self.feedback)
+        readings = Fields(least=125)
+        layout.addWidget(readings)
+        self.readings = [
+            readings.add(title, label("—", "metric"))
+            for title in (
+                "Predicted cutoff",
+                "Measured cutoff",
+                "Cutoff error",
+                "Voltage error (RMSE)",
+            )
+        ]
+        self.result_details = Prose()
+        layout.addWidget(self.result_details)
+        self.plot = DischargePlot()
+        layout.addWidget(self.plot, 1)
+        self.run_details = Prose()
+        self.recordings_row = Disclosure("The two recordings", self.run_details)
+        self.exercise = Prose()
+        self.bounds = Prose()
+        layout.addLayout(
+            rows(
+                self.recordings_row,
+                Disclosure("Question to discuss", self.exercise),
+                self._battery_model(),
+                sources(
+                    self.bounds,
+                    in_a_row(
+                        button("NASA source", lambda: QDesktopServices.openUrl(QUrl(lab.SOURCE)))
+                    ),
+                ),
+            )
+        )
+        return frame
 
-        # Compare with PyBaMM… (roadmap 2.2) has a row of its own, so that it never widens the page.
-        self.pybamm = self.pybamm_job = None
-        self.pybamm_serial = 0
+    def _battery_model(self):
+        """Compare with PyBaMM… (roadmap 2.2). The Windows build cannot load PyBaMM, so there the row is hidden."""
         self.pybamm_button = QPushButton("Compare with PyBaMM…")
         menu = QMenu(self.pybamm_button)
         for cell in pybamm_cells.PARAMETER_SETS:
             action = menu.addAction(f"{cell.label} · {cell.form}, {cell.capacity_ah:.2f} A·h")
             action.triggered.connect(lambda _=False, cell=cell: self._compare_pybamm(cell))
         self.pybamm_button.setMenu(menu)
-        if pybamm_cells.available():
-            self.pybamm_button.setToolTip(
-                f"Runs PyBaMM's {pybamm_cells.MODEL} for a published cell, a different cell from the measured "
-                "one, at the measured run's current and temperature, and lists the papers to cite."
-            )
-        else:
-            self.pybamm_button.setEnabled(False)
-            self.pybamm_button.setToolTip(
-                f"Needs the optional {pybamm_cells.EXTRA} extra, which the Windows build leaves out. Install it "
-                f"in Studio's environment, from the repository root: {pybamm_cells.INSTALL}"
-            )
-        pybamm_row = QHBoxLayout()
-        pybamm_row.addWidget(self.pybamm_button)
-        pybamm_row.addStretch()
-        layout.addLayout(pybamm_row)
-
-        summary, summary_layout = card()
-        self.run_details = label("", "detail")
-        self.run_details.setTextFormat(Qt.PlainText)
-        self.run_details.setWordWrap(True)
-        self.result_details = label("", "detail")
-        self.result_details.setWordWrap(True)
-        summary_layout.addWidget(self.run_details)
-        summary_layout.addWidget(self.result_details)
-        layout.addWidget(summary)
-
-        self.feedback = label("", "detail")
-        self.feedback.setTextFormat(Qt.PlainText)
-        self.feedback.setWordWrap(True)
-        self.feedback.hide()
-        layout.addWidget(self.feedback)
-
-        self.plot = DischargePlot()
-        layout.addWidget(self.plot, 1)
-        self.bounds = label("", "detail")
-        self.bounds.setWordWrap(True)
-        layout.addWidget(self.bounds)
-        self.exercise = label("", "detail")
-        self.exercise.setWordWrap(True)
-        layout.addWidget(self.exercise)
-        self._select_reference()
+        available = pybamm_cells.available()
+        self.pybamm_button.setEnabled(available)
+        self.model_status = Notice()
+        self.model_details = Prose()
+        self.model_details.hide()
+        self.model_row = Disclosure(
+            "Compare with a battery model",
+            f"Runs PyBaMM's {pybamm_cells.MODEL} for a published cell, a different cell from the measured one, "
+            "at the measured run's current and temperature, and lists the papers to cite."
+            if available
+            else f"This needs the optional {pybamm_cells.EXTRA} extra. Install it in Studio's environment, from "
+            f"the repository root: {pybamm_cells.INSTALL}",
+            in_a_row(self.pybamm_button),
+            self.model_status,
+            self.model_details,
+            hint="" if available else "not installed",
+        )
+        self.model_row.setHidden(resources.bundle() is not None)
+        return self.model_row
 
     def _select_reference(self):
         run = self.runs.currentData()
@@ -431,39 +468,71 @@ class MeasuredBatteryPanel(QWidget):
     def _display(self, result):
         self.result = result
         self.plot.result = result
+        self.feedback.clear()
+        self._show_result()
         # A PyBaMM curve ran at the previous run's current and temperature.
-        self.pybamm = self.plot.model = None
         self.pybamm_serial += 1
-        self._show_texts()
-        self.exercise.setText(_prompt(result))
-        self.feedback.hide()
+        self._show_model(None)
 
-    def _show_texts(self):
+    def _show_result(self):
         result = self.result
-        self.plot.update()
-        source = "Bundled NASA runs" if result.baseline.source else "User-supplied runs"
-        lines = [source]
+        predicted, observed = result.baseline.cutoff_s, result.measured.cutoff_s
+        for reading, text in zip(
+            self.readings,
+            (
+                f"{predicted / 60:.2f} min",
+                "Not recorded" if observed is None else f"{observed / 60:.2f} min",
+                "—" if observed is None else f"{result.cutoff_error_s:+.1f} s",
+                f"{result.rmse_v * 1000:.1f} mV",
+            ),
+            strict=True,
+        ):
+            reading.setText(text)
+        details = (
+            f"Over the {result.common_s / 60:.2f} min that both recordings cover: mean residual "
+            f"{result.bias_v * 1000:+.1f} mV, peak absolute error {result.max_error_v * 1000:.1f} mV. "
+            "Each error is prediction minus measurement."
+        )
+        if observed is None:
+            details = "The measurement ends above 3.20 V, so its cutoff is unknown. " + details
+        self.result_details.setText(details)
+        lines = ["Bundled NASA runs" if result.baseline.source else "User-supplied runs"]
         for role, trace in (("Baseline", result.baseline), ("Measured", result.measured)):
             lines.append(f"{role}  {trace.name} · {trace.temperature}")
             if trace.provenance:  # a recording with units in its headers (roadmap 3.2)
                 lines.append("    " + "; ".join(trace.provenance))
-        results = [_cutoff_text(result), _voltage_text(result)]
-        bounds = lab.bounds(result)
-        if self.pybamm:
-            run, comparison = self.pybamm
-            lines.append(pybamm_cells.run_text(run))
-            results.append(pybamm_cells.result_text(run, comparison))
-            bounds += "\n\n" + pybamm_cells.limits_text(run)
         self.run_details.setText("\n".join(lines))
-        self.result_details.setText("\n".join(results))
-        self.bounds.setText(bounds)
+        self.recordings_row.set_hint(
+            f"{_short_name(result.baseline)} predicts {_short_name(result.measured)}"
+        )
+        self.exercise.setText(_prompt(result))
+        self.bounds.setText(lab.bounds(result))
+
+    def _show_model(self, comparison):
+        """The PyBaMM curve on the chart and its texts in the row, or neither."""
+        self.pybamm = comparison
+        self.plot.model = comparison and comparison[0]
+        self.plot.update()
+        self.model_status.clear()
+        self.model_details.setVisible(comparison is not None)
+        if comparison:
+            run, result = comparison
+            self.model_details.setText(
+                "\n\n".join(
+                    (
+                        pybamm_cells.result_text(run, result),
+                        pybamm_cells.run_text(run),
+                        pybamm_cells.limits_text(run),
+                    )
+                )
+            )
 
     def _compare_pybamm(self, cell):
         job = _PyBaMMRun(cell, self.result.measured, self.pybamm_serial)
         self.pybamm_job = job
         job.signals.done.connect(self._pybamm_done)
         self.pybamm_button.setEnabled(False)
-        self._show_feedback(f"Running PyBaMM's {pybamm_cells.MODEL} for {cell.label}…")
+        self.model_status.setText(f"Running PyBaMM's {pybamm_cells.MODEL} for {cell.label}…")
         QThreadPool.globalInstance().start(job)
 
     def _pybamm_done(self, serial, result, error):
@@ -472,16 +541,12 @@ class MeasuredBatteryPanel(QWidget):
         if serial != self.pybamm_serial:
             return
         if result is None:
-            self._show_feedback(error)
-            return
-        self.feedback.hide()
-        self.pybamm = result
-        self.plot.model = result[0]
-        self._show_texts()
+            self.model_status.setText(error)
+        else:
+            self._show_model(result)
 
     def _show_feedback(self, message):
         self.feedback.setText(str(message))
-        self.feedback.show()
 
     def _show_schema(self):
         dialog = QDialog(self)

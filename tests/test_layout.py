@@ -1,0 +1,183 @@
+"""Every workspace in the real window: what a new user meets there, and that all of it fits the smallest window."""
+
+import os
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QPoint
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+)
+
+from aerostudio.flight import FlightCase, run_flight
+from aerostudio.page import OWN_DATA, SOURCES, Disclosure, Steps
+from aerostudio.window import Studio
+from aerostudio.workspaces import WORKSPACES
+from tests.test_instructor_panel import class_set
+from tests.test_page import cut_tables, open_rows, squeezed, themed
+from tests.test_prediction_panel import attach_with, make_record, wait_until
+from tests.test_reconciliation_panel import guide_bundle
+
+ROOT = Path(__file__).parents[1]
+SMALLEST, USUAL = (
+    (900, 600),
+    (1330, 823),
+)  # the least size of the window, and what most screens show
+WORDS = 150  # on a page before a row is opened; what does not fit belongs in a row
+
+
+def words(page):
+    """How many words a page shows, without the lines, arrows and dots between them."""
+    text = " ".join(
+        re.sub(r"<[^>]+>", " ", widget.text())
+        for kind in (QLabel, QPushButton)
+        for widget in page.findChildren(kind)
+        if widget.isVisible()
+    )
+    return len(re.findall(r"[^\s·|—–/→]+", text))
+
+
+class LayoutTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.enterContext(themed(self.app))
+        self.window = Studio()
+        self.window.flight.first_visit = False  # no flight of its own accord
+        self.addCleanup(self.close)
+
+    def close(self):
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Discard):
+            self.window.close()
+        self.window.deleteLater()
+
+    def settle(self):
+        for _ in range(5):  # a new width reaches a page through one layout after another
+            self.app.processEvents()
+
+    def pages(self, size):
+        """Show each workspace, and each step of it, and give its name and its page."""
+        self.window.resize(*size)
+        self.window.show()
+        for workspace in WORKSPACES:
+            self.window.show_workspace(workspace.key)
+            page = self.window.pages.currentWidget()
+            steps = page.findChild(Steps)
+            self.settle()
+            if steps is None or not steps.bar.isVisible():
+                yield workspace.label, page
+                continue
+            for index in range(steps.bar.count()):
+                steps.bar.setCurrentIndex(index)
+                self.settle()
+                yield f"{workspace.label}, {steps.current()}", steps.stack.widget(index)
+
+    def assert_fits(self):
+        """Nothing is cut, and no page has to be scrolled sideways, with every row open."""
+        for name, page in self.pages(SMALLEST):
+            with self.subTest(page=name):
+                open_rows(page)
+                self.settle()
+                self.assertEqual(squeezed(self.window), [])
+                self.assertEqual(cut_tables(page), [])
+                areas = [page] if isinstance(page, QScrollArea) else page.findChildren(QScrollArea)
+                self.assertEqual({a.horizontalScrollBar().maximum() for a in areas} - {0}, set())
+
+    def test_a_new_user_meets_few_words_one_green_button_and_closed_sources(self):
+        for name, page in self.pages(USUAL):
+            with self.subTest(page=name):
+                self.assertLessEqual(words(page), WORDS)
+                buttons = page.findChildren(QPushButton)
+                green = [b for b in buttons if b.isVisible() and b.property("role") == "primary"]
+                self.assertLessEqual(len(green), 1, [b.text() for b in green])
+                every = page.findChildren(Disclosure)
+                self.assertFalse([row.toggle.text() for row in every if row.is_open()])
+                # Down each card: its own rows, then files of one's own, then where it all comes from.
+                cards = {}
+                for row in sorted(every, key=lambda row: row.mapTo(page, QPoint()).y()):
+                    if row.isVisible():
+                        cards.setdefault(row.parentWidget(), []).append(row.toggle.text())
+                for titles in cards.values():
+                    last = [title for title in (OWN_DATA, SOURCES) if title in titles]
+                    self.assertEqual(titles[len(titles) - len(last) :], last)
+
+    def test_every_page_fits_the_smallest_window_before_it_has_results(self):
+        self.assert_fits()
+        with patch.object(QMessageBox, "question") as asked:
+            self.assertTrue(self.window.close())
+        asked.assert_not_called()  # looking at every page and into every row changed nothing
+
+    def test_every_page_fits_the_smallest_window_with_its_results(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        folder = Path(folder.name)
+        window = self.window
+        window.experiments.run()
+        window.experiments.pin_run()
+        window.project.scenario.fault = "Generator outage"
+        window.experiments.run()
+        window.studies.start()
+        window.uncertainty.samples.setValue(8)
+        window.uncertainty.start()
+        case = {"altitude_ft": 3000, "airspeed_kcas": 90, "duration_s": 15}
+        cub = run_flight(FlightCase(aircraft="J3Cub", **(case | {"airspeed_kcas": 65})))
+        window.flight._compared(run_flight(FlightCase(**case)), cub)
+        window.structures.pin()
+        window.survey.compare.setChecked(True)
+        window.survey.mission.fly()
+        log = Path("examples", "measured", "survey-mission-flown.gpx")
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(ROOT / log), "")):
+            window.survey.mission.open_log()
+        window.start_experiment("flight-test")
+        flight_test = window.aero.experiment
+        for step in (flight_test.freeze, flight_test.fit, flight_test.test_second):
+            step()
+        window.aero.design_sweep.run_sweep()
+        spec, roster, submissions = class_set(folder)
+        window.instructor.open_assignment(spec)
+        window.instructor.import_roster(roster)
+        window.instructor.grade_folder(submissions)
+        record = make_record(folder / "prediction.json", samples=8)
+        window.predictions.open_record(record)
+        with patch("aerostudio.prediction_panel.AttachMeasurementDialog.exec", attach_with()):
+            window.predictions.attach()
+        bundle = folder / "report.zip"
+        bundle.write_bytes(guide_bundle())
+        window.reconciliation.open_bundle(bundle)
+        panels = (
+            window.studies,
+            window.uncertainty,
+            window.predictions,
+            window.reconciliation,
+            window.instructor,
+        )
+        self.assertTrue(wait_until(lambda: not any(panel.job for panel in panels)))
+        for found in (
+            window.survey.mission.legs_table.rowCount(),
+            window.survey.mission.log_table.rowCount(),
+            flight_test.points.rowCount(),
+            window.aero.design_sweep.result,
+            window.studies.study,
+            window.uncertainty.result,
+            window.predictions.record.measurements,
+            window.reconciliation.conditions,
+            window.instructor._graded,
+        ):
+            self.assertTrue(found)
+        self.assert_fits()
+
+
+if __name__ == "__main__":
+    unittest.main()

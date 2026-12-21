@@ -45,25 +45,26 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QAbstractScrollArea,
     QComboBox,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from . import __version__, charts, crashes, predictions, reconciliation
+from .page import Disclosure, Notice, Prose, Steps, rows, sources, title_row, whole_rows
 from .theme import CHART, CHART_GREY, CHART_TEAL, button, caption, card, label, ui_font, warn
 from .uncertainty import OUTCOMES
 from .uncertainty_panel import RECORD_FILTER, _note, _table
+from .workspaces import WORKSPACES_BY_KEY
 
+RECORDING_WORKSPACE = WORKSPACES_BY_KEY["uncertainty"].label
+MEASURING_WORKSPACE = WORKSPACES_BY_KEY["predictions"].label
 BUNDLE_FILTER = "Reconciliation bundle (*.zip)"
 HTML_FILTER = "HTML page (*.html)"
 PDF_FILTER = "PDF document (*.pdf)"
@@ -496,18 +497,14 @@ def _two_lines(header) -> str:
     return f"{header[:middle]}\n{header[middle + 1 :]}"
 
 
-def _report_table(name, headers, flexible, *, wrap=False, short=False):
-    """A table of the report: long headers on two lines; with wrap, rows as tall as their wrapped text; with short,
-    the table as tall as its few rows, such as one row for each outcome."""
+def _report_table(name, headers, flexible, *, wrap=False):
+    """A table of the report: long headers on two lines, and with wrap, rows as tall as their wrapped text."""
     view = _table(name, [_two_lines(header) for header in headers], flexible)
     if wrap:
         view.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         view.setVerticalScrollMode(
             QAbstractItemView.ScrollMode.ScrollPerPixel
         )  # a row can be taller than the view
-    if short:
-        view.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents)
-        view.setMinimumHeight(0)
     return view
 
 
@@ -539,129 +536,134 @@ class ReconciliationPanel(QWidget):
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        column = QVBoxLayout(body)
-        column.setContentsMargins(0, 0, 4, 0)
+        self.steps = Steps()  # its tabs appear with the first condition
+        outer.addWidget(self.steps)
+        self.progress = Notice()  # what has just happened, in every step
+        self.steps.layout().insertWidget(1, self.progress)
+        for name, tip, make in (
+            ("Conditions", "The tests that the report compares", self._conditions_card),
+            ("Agreement", "How far the predictions were from what was measured", self._agreement),
+            ("Explain and export", "Write your part and hand the report in", self._explanations),
+        ):
+            step = self.steps.add_step(name, tip)
+            step.addWidget(make())
+            step.addStretch(1)
 
-        top, col = card()
-        column.addWidget(top)
-        header = QHBoxLayout()
-        col.addLayout(header)
-        header.addWidget(label("Report", "section"))
-        header.addStretch()
+        self.conditions_table.selectionModel().currentChanged.connect(self._refresh_remove)
+        self.plotted.currentIndexChanged.connect(self._show_chart)
+        self.difference_table.selectionModel().currentChanged.connect(self._select_text)
+        self.text_box.textChanged.connect(self._text_changed)
+        self.title_field.textChanged.connect(self._apply_text)
+        self._refresh()
+
+    def _conditions_card(self):
+        frame, col = card()
+        self.remove_button = button("Remove condition", self.remove_condition)
         self.open_button = button("Open bundle…", self.open_bundle_dialog)
         self.open_button.setToolTip(
             "Open a reconciliation bundle. Studio restores its records and text, recomputes "
             "every number and warns about any difference."
         )
-        self.export_bundle_button = button("Export bundle…", self.export_bundle)
-        self.export_html_button = button("Export HTML…", self.export_html)
-        self.export_pdf_button = button("Export PDF…", self.export_pdf)
-        for widget in (
-            self.open_button,
-            self.export_bundle_button,
-            self.export_html_button,
-            self.export_pdf_button,
-        ):
-            header.addWidget(widget)
-        row = QHBoxLayout()
-        col.addLayout(row)
-        self.title_field = QLineEdit()
-        self.title_field.setAccessibleName("Report title")
-        self.title_field.setMaxLength(reconciliation.TITLE_CHARACTERS)
-        self.title_field.setPlaceholderText(reconciliation.DEFAULT_TITLE)
-        row.addWidget(caption("Report title", self.title_field))
-        row.addWidget(self.title_field, 1)
-        self.title_problem = (
-            _note()
-        )  # beside the title, as the export buttons' tooltips also give it
-        col.addWidget(self.title_problem)
-        self.progress = _note()
-        self.kept_note = _note()
-        col.addWidget(self.progress)
-        col.addWidget(self.kept_note)
-
-        conditions, col = card()
-        column.addWidget(conditions)
-        header = QHBoxLayout()
-        col.addLayout(header)
-        header.addWidget(label("Conditions", "section"))
-        header.addStretch()
-        self.remove_button = button("Remove condition", self.remove_condition)
         self.add_button = button("Add prediction records…", self.add_dialog, "primary")
         self.add_button.setToolTip(
             "Add verified prediction records with measurements. Each record is one test condition."
         )
-        header.addWidget(self.remove_button)
-        header.addWidget(self.add_button)
+        col.addLayout(
+            title_row("Conditions", self.remove_button, self.open_button, self.add_button)
+        )
+        col.addWidget(
+            Prose(
+                "Each prediction record with a measurement is one test condition. The report shows how far off the "
+                "predictions were."
+            )
+        )
+        self.prompt = Prose(
+            f"No records yet? Record a prediction in {RECORDING_WORKSPACE}, do the test, then add what you "
+            f"measured in {MEASURING_WORKSPACE}."
+        )
+        col.addWidget(self.prompt)
         self.conditions_table = _report_table(
             "Conditions", reconciliation.CONDITION_HEADERS, (2, 4), wrap=True
         )
-        self.conditions_table.setMinimumHeight(210)
-        col.addWidget(self.conditions_table)
-        col.addWidget(_note(reconciliation.MEASURED_NOTE))
+        col.addWidget(whole_rows(self.conditions_table, 12))
+        return frame
 
-        agreement, col = card()
-        column.addWidget(agreement)
+    def _agreement(self):
+        """The statistics and the chart. Each condition's part in them is in closed rows."""
+        frame, col = card()
         col.addWidget(label("Agreement by outcome", "section"))
-        self.flag_note = (
-            _note()
-        )  # the version flag: one plain line above the statistics, as in every export
-        self.flag_note.setProperty("role", "")
+        self.flag_note = Notice()  # one plain line above the statistics, as in every export
         col.addWidget(self.flag_note)
         self.agreement_table = _report_table(
-            "Agreement by outcome", reconciliation.AGREEMENT_HEADERS, (7,), wrap=True, short=True
+            "Agreement by outcome", reconciliation.AGREEMENT_HEADERS, (7,), wrap=True
         )
-        col.addWidget(self.agreement_table)
-        col.addWidget(_note(reconciliation.STATISTICS_NOTE))
-
-        plot, col = card()
-        column.addWidget(plot)
-        header = QHBoxLayout()
-        col.addLayout(header)
-        header.addWidget(label("Predicted versus measured", "section"))
-        header.addStretch()
+        col.addWidget(whole_rows(self.agreement_table))
         self.plotted = QComboBox()
         self.plotted.setAccessibleName("Plotted outcome")
-        header.addWidget(caption("Plotted outcome", self.plotted))
-        header.addWidget(self.plotted)
+        col.addLayout(
+            title_row(
+                "Predicted versus measured", caption("Plotted outcome", self.plotted), self.plotted
+            )
+        )
         self.chart = PredictedMeasuredChart()
         col.addWidget(self.chart)
-        self.withheld_caption = label("Withheld conditions", "muted")
-        col.addWidget(self.withheld_caption)
         self.withheld_table = _report_table(
-            "Withheld conditions", reconciliation.WITHHELD_HEADERS, (3,), short=True
+            "Withheld conditions", reconciliation.WITHHELD_HEADERS, (3,)
         )
-        col.addWidget(self.withheld_table)
         self.withheld_note = _note()
-        col.addWidget(self.withheld_note)
-
-        measured, col = card()
-        column.addWidget(measured)
-        col.addWidget(label("Counted and superseded measurements", "section"))
+        self.withheld_row = Disclosure(
+            "Withheld conditions", whole_rows(self.withheld_table, 12), self.withheld_note
+        )
         self.measurement_table = _report_table(
             "Counted and superseded measurements", reconciliation.MEASUREMENT_HEADERS, (9,)
         )
-        col.addWidget(self.measurement_table)
-        self.measured_note = (
-            _note()
-        )  # compare()'s notes, such as the runs a time-to-empty band covers
-        col.addWidget(self.measured_note)
+        # compare()'s notes, such as the runs a time-to-empty band covers
+        self.measured_note = _note()
         self.files_note = _note()
-        col.addWidget(self.files_note)
+        self.measured_row = Disclosure(
+            "Counted and superseded measurements",
+            whole_rows(self.measurement_table, 12),
+            self.measured_note,
+            self.files_note,
+        )
+        col.addLayout(
+            rows(
+                self.withheld_row,
+                self.measured_row,
+                sources(reconciliation.STATISTICS_NOTE, reconciliation.MEASURED_NOTE),
+            )
+        )
+        return frame
 
-        differences, col = card()
-        column.addWidget(differences)
-        col.addWidget(label("Differences and improvements", "section"))
+    def _explanations(self):
+        """The student's part: the report's title, an explanation for each difference, and the exports."""
+        frame, col = card()
+        self.export_bundle_button = button("Export bundle…", self.export_bundle, "primary")
+        self.export_html_button = button("Export HTML…", self.export_html)
+        self.export_pdf_button = button("Export PDF…", self.export_pdf)
+        col.addLayout(
+            title_row(
+                "Differences and improvements",
+                self.export_bundle_button,
+                self.export_html_button,
+                self.export_pdf_button,
+            )
+        )
+        self.title_field = QLineEdit()
+        self.title_field.setAccessibleName("Report title")
+        self.title_field.setMaxLength(reconciliation.TITLE_CHARACTERS)
+        self.title_field.setPlaceholderText(reconciliation.DEFAULT_TITLE)
+        row = QHBoxLayout()
+        row.addWidget(caption("Report title", self.title_field))
+        row.addWidget(self.title_field, 1)
+        col.addLayout(row)
+        # beside the title, as the export buttons' tooltips also give it
+        self.title_problem = Notice(warning=True)
+        col.addWidget(self.title_problem)
         self.difference_table = _report_table(
             "Differences and improvements", reconciliation.DIFFERENCE_HEADERS, (2, 3, 4), wrap=True
         )
-        self.difference_table.setMinimumHeight(360)  # its summaries run to several lines
+        self.difference_table.setMinimumHeight(300)  # its summaries run to several lines
         col.addWidget(self.difference_table)
         self.text_box = QPlainTextEdit()
         self.text_box.setAccessibleName("Explanation")
@@ -672,18 +674,10 @@ class ReconciliationPanel(QWidget):
         col.addWidget(self.text_box)
         self.text_problem = _note()
         col.addWidget(self.text_problem)
-        col.addWidget(_note(reconciliation.RUBRIC_NOTE))
-
-        self.conditions_table.selectionModel().currentChanged.connect(self._refresh_remove)
-        self.plotted.currentIndexChanged.connect(self._show_chart)
-        self.difference_table.selectionModel().currentChanged.connect(self._select_text)
-        self.text_box.textChanged.connect(self._text_changed)
-        self.title_field.textChanged.connect(self._apply_text)
-        self._say(
-            "Add prediction records with measurements. Each verified record is one test condition, numbered "
-            "C1… by prediction time."
-        )
-        self._refresh()
+        self.kept_note = _note()
+        col.addWidget(self.kept_note)
+        col.addWidget(sources(reconciliation.RUBRIC_NOTE))
+        return frame
 
     # State
 
@@ -713,20 +707,26 @@ class ReconciliationPanel(QWidget):
 
     def _refresh(self):
         report = self.report
+        started = bool(report.conditions)
+        if not started:
+            self.steps.show_step("Conditions")
+        for widget in (self.steps.bar, self.conditions_table, self.remove_button):
+            widget.setVisible(started)
+        self.prompt.setHidden(started)
         self.conditions_table.model().replace(reconciliation.condition_rows(report))
-        flag = report.results["flag"]
-        self.flag_note.setText(flag or "")
-        self.flag_note.setVisible(bool(flag))
+        self.flag_note.setText(report.results["flag"] or "")
         self.agreement_table.model().replace(
             [reconciliation.agreement_cells(entry) for entry in report.results["outcomes"]]
         )
-        rows = reconciliation.comparisons(report)
-        self.measurement_table.model().replace(reconciliation.measurement_cells(report, rows))
+        compared = reconciliation.comparisons(report)
+        self.measurement_table.model().replace(reconciliation.measurement_cells(report, compared))
         notes = reconciliation.measurement_notes(
-            report, rows
+            report, compared
         )  # under the table, as report_html() prints them
         self.measured_note.setText("\n".join(notes))
         self.measured_note.setVisible(bool(notes))
+        count = f"{len(notes)} note{'' if len(notes) == 1 else 's'}"
+        self.measured_row.set_hint(f"with {count} on the predicted bands" if notes else "")
         self._show_files()
         self._fill_plotted()
         self._show_differences()
@@ -832,14 +832,14 @@ class ReconciliationPanel(QWidget):
         key = self.plotted.currentData()
         self.chart.plot(self.report, key)
         entry = self.report.outcome_results(key) if key else None
-        rows = reconciliation.withheld_cells(entry) if entry else []
-        self.withheld_table.model().replace(rows)
-        self.withheld_caption.setVisible(entry is not None)
-        self.withheld_table.setVisible(bool(rows))
+        withheld = reconciliation.withheld_cells(entry) if entry else []
+        self.withheld_table.model().replace(withheld)
+        self.withheld_row.setVisible(entry is not None)
+        self.withheld_table.setVisible(bool(withheld))
         self.withheld_note.setText(
-            f"{reconciliation.agreement_cells(entry)[6]}." if entry and not rows else ""
+            f"{reconciliation.agreement_cells(entry)[6]}." if entry and not withheld else ""
         )
-        self.withheld_note.setVisible(bool(entry and not rows))
+        self.withheld_note.setVisible(bool(entry and not withheld))
 
     def _row_of(self, target):
         """The Differences and improvements row of an (outcome, field) pair, or None if the report has none."""
@@ -890,9 +890,7 @@ class ReconciliationPanel(QWidget):
         self._show_text_problem()
 
     def _show_text_problem(self):
-        title = _problem(self.report.title, None)
-        self.title_problem.setText(title or "")
-        self.title_problem.setVisible(bool(title))
+        self.title_problem.setText(_problem(self.report.title, None) or "")
         problem = _problem(
             "", self.report.text
         )  # an empty title stands for the default one, which the core takes

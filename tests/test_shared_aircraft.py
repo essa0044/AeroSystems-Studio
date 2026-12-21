@@ -15,6 +15,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from aerostudio import electric_aircraft as electric, endurance, model, mission_energy
 from aerostudio.window import Studio
+from tests.test_page import offered
 
 
 def sample():
@@ -178,7 +179,7 @@ class DesktopLinks(unittest.TestCase):
         self.p.components.remove(self.part)
         self.w.changed()
         self.assertIsNone(m.energy)
-        self.assertFalse(m.export_button.isEnabled())
+        self.assertFalse(offered(m.export_button))
         self.assertIn("removed", m.design_text.text())
         m.source_choice.setCurrentText(mission_energy.CHAIN_SOURCE)
         self.assertEqual(m.design, original)
@@ -269,8 +270,10 @@ class DesktopLinks(unittest.TestCase):
 
     def test_the_fixed_load_says_who_sets_it_and_the_normal_tip_returns(self):
         box = self.w.survey.mission.auxiliary
-        self.assertIn("Not used: the assumed cruise power", box.toolTip())
+        self.assertFalse(offered(box))  # the assumed cruise power includes it
         m = self.link()
+        self.assertTrue(offered(box))
+        self.assertFalse(box.isEnabled() or offered(m.take_design_button))
         for text in (box.toolTip(), box.accessibleDescription()):
             for token in ("Project → Shared electric aircraft…", "rated power", "Configuration"):
                 self.assertIn(token, text)

@@ -11,9 +11,7 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import (
-    QCoreApplication,
     QElapsedTimer,
-    QEvent,
     QIODevice,
     QPointF,
     QRectF,
@@ -29,19 +27,15 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
-    QFrame,
-    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QMenu,
     QPushButton,
-    QScrollArea,
     QSizePolicy,
     QSlider,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -87,7 +81,22 @@ from .survey_mission import (
     mission_settings,
     plan_mission,
 )
-from .theme import CHART_DARK, bearing, button, card, label, signed, sized_font
+from .page import (
+    OWN_DATA,
+    Columns,
+    Disclosure,
+    Fields,
+    Notice,
+    Prose,
+    Steps,
+    go_to,
+    in_a_row,
+    rows,
+    sources,
+    title_row,
+    whole_rows,
+)
+from .theme import CHART_DARK, bearing, button, caption, card, label, signed, sized_font
 
 
 def _expected_errors(result):
@@ -405,24 +414,24 @@ class _TransectMap(QWidget):
         if self.comparison and len(self.current.tracks) > 1:
             legend += [("Solid: aircraft 1", None, None), ("Dashed: aircraft 2", None, None)]
         placed, x, row = [], 14.0, 0
-        for caption, color, style in legend:
-            size = (22 if color else 0) + metrics.horizontalAdvance(caption)
+        for text, color, style in legend:
+            size = (22 if color else 0) + metrics.horizontalAdvance(text)
             if x > 14 and x + size > self.width() - 60:
                 x, row = 14.0, row + 1
-            placed.append((x, row, caption, color, style))
+            placed.append((x, row, text, color, style))
             x += size + 16
         return placed
 
     def _legend(self, p, scale, legend):
         width, height = self.width(), self.height()
-        for x, row, caption, color, style in legend:
+        for x, row, text, color, style in legend:
             y = 16 + 18 * row
             if color:
                 p.setPen(QPen(QColor(color), 1.8, style))
                 p.drawLine(QPointF(x, y), QPointF(x + 18, y))
                 x += 22
             p.setPen(QColor("#c4d2da"))
-            p.drawText(QPointF(x, y + 4), caption)
+            p.drawText(QPointF(x, y + 4), text)
         p.setPen(QColor("#d2dfe5"))
         p.drawText(QRectF(width - 50, 5, 39, 20), Qt.AlignmentFlag.AlignCenter, "N →")
         metres = _scale_distance(68 / scale)
@@ -636,37 +645,52 @@ MISSION_INPUTS = (
     ("cruise_power_w", "Cruise power, assumed", " W", 0),
     ("induced_drag_fraction", "Induced share kᵢ, assumed", "", 2),
 )
+CAMERA_INPUTS = ("line_heading_deg", "cross_track_fov_deg", "sidelap_percent", "max_bank_deg")
+ASSUMED_INPUTS = ("cruise_power_w", "induced_drag_fraction")
+MISSION_TIPS = {
+    "cruise_power_w": "Battery power on the lines and in the straight part of a turn, assumed.",
+    "induced_drag_fraction": "The induced share of cruise drag kᵢ, which raises the power in a turn with n², assumed.",
+}
+FLY_PROMPT = "Fly mission to see the coverage, gaps, achieved sidelap and energy."
 LEG_HEADERS = (
     "Leg",
     "Kind",
     "Line",
     "Direction",
-    "Ground speed (m/s)",
-    "Ground distance (m)",
-    "Time (s)",
-    "Mean power (W)",
-    "Energy (Wh)",
-    "Peak cross-track (m)",
-)
+    "Ground\nspeed (m/s)",
+    "Ground\ndistance (m)",
+    "Time\n(s)",
+    "Mean\npower (W)",
+    "Energy\n(Wh)",
+    "Peak cross-\ntrack (m)",
+)  # on two lines, to fit beside the inputs
 LEG_ROWS_SHOWN = 10
 LOG_TRACK = "#ffffff"  # the logged track, dotted, so the flown line under it stays visible
 LOG_HEADERS = (
     "Line",
     "Fixes",
-    "Simulated max (m)",
-    "Logged max (m)",
-    "Simulated RMS (m)",
-    "Logged RMS (m)",
-    "Logged mean, right + (m)",
-    "Simulated time (s)",
-    "Logged time (s)",
+    "Simulated\nmax (m)",
+    "Logged\nmax (m)",
+    "Simulated\nRMS (m)",
+    "Logged\nRMS (m)",
+    "Logged mean,\nright + (m)",
+    "Simulated\ntime (s)",
+    "Logged\ntime (s)",
 )
 LOG_FILTER = "Flight logs (*.gpx *.csv *.ulg *.bin);;All files (*)"
+LOG_METHOD = (
+    "A flight log's fixes are placed east and north of the anchor, then turned by the line heading. A fix counts for "
+    "the nearest line when it lies within half the line spacing of it and along the line's length, run-ins included. "
+    "For a GPX file the log's origin is its first fix."
+)
 ANCHOR_DECIMALS = 7  # about 1 cm
 
 
+def _covered_percent(coverage):
+    return math.floor(coverage.coverage_percent * 10) / 10  # never round a gap up to 100 %
+
+
 def _coverage_text(c):
-    shown = math.floor(c.coverage_percent * 10) / 10  # never round a gap up to 100 %
     gaps = (
         "no gaps"
         if not c.gap_area_m2
@@ -677,7 +701,7 @@ def _coverage_text(c):
         if c.sidelap_min_percent is None
         else f"  ·  achieved sidelap min {c.sidelap_min_percent:.1f} %, mean {c.sidelap_mean_percent:.1f} %"
     )
-    return f"coverage {shown:.1f} %  ·  {gaps}{sidelap}"
+    return f"coverage {_covered_percent(c):.1f} %  ·  {gaps}{sidelap}"
 
 
 def _log_provenance(c):
@@ -778,10 +802,14 @@ def _mission_summary(result, energy=None):
     source = energy.row("Auxiliary load").source
     if source != mission_energy.USER_LOAD:
         summary += f"\nAuxiliary load: {source}."
-    warnings = ([energy.shortfall] if energy.insufficient else []) + list(energy.warnings)
-    if warnings:
-        summary += "\nWarning: " + "\n".join(warnings)
     return summary
+
+
+def _energy_warnings(energy):
+    """What the Electric endurance chain warns about in a mission's energy: a battery too small first."""
+    if energy is None:
+        return []
+    return ([energy.shortfall] if energy.insufficient else []) + list(energy.warnings)
 
 
 def _design_text(design, flown, reason, fingerprint):
@@ -1123,34 +1151,32 @@ class _MissionSection(QWidget):
         self.anchor_set = False
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(Columns(self._mission_card(), self._result_card()), 1)
+        self._apply_source()
+        self._replan()
+
+    def _mission_card(self):
+        """The area, the wind and the button. The camera's inputs and the battery's are in closed rows."""
         frame, box = card()
-        outer.addWidget(frame)
-        heading = QHBoxLayout()
-        heading.addWidget(label("Survey mission", "section"))
-        heading.addStretch(1)
-        self.whole = QCheckBox("Show the whole flight")
-        self.whole.setToolTip(
-            "Show the run-ins and turns beyond the area as well as the area itself."
+        box.addWidget(label("Survey mission", "section"))
+        box.addWidget(
+            Prose(
+                "A camera aircraft covers an area in parallel lines. Set the area and the wind, then fly the "
+                "mission to see what the camera misses."
+            )
         )
-        heading.addWidget(self.whole)
-        box.addLayout(heading)
-        note = label(
-            "Plan a lawnmower over a rectangle, fly every line with a steering method in a wind field above and "
-            "every turn at the bank limit, drifting with the wind, then see where the camera's swaths leave gaps. "
-            "The camera records on the lines only. Cruise power and the induced share of cruise drag kᵢ are "
-            "assumptions, not data of a particular aircraft.",
-            "muted",
-        )
-        note.setWordWrap(True)
-        box.addWidget(note)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(3)
+        area, choices, camera = Fields(least=130), Fields(least=200), Fields(least=130)
+        self.assumed_fields = Fields(least=130)
+        places = {
+            **dict.fromkeys(("wind", "strategy"), choices),
+            **dict.fromkeys(CAMERA_INPUTS, camera),
+            **dict.fromkeys(ASSUMED_INPUTS, self.assumed_fields),
+        }
         limits = {name: (low, high) for name, _, low, high, _ in INPUT_RANGES}
         limits["line_heading_deg"] = (0.0, 359.9)
         defaults = MissionCase()
         self.inputs = {}
-        for i, (name, title, unit, detail) in enumerate(MISSION_INPUTS):
+        for name, title, unit, detail in MISSION_INPUTS:
             if unit is None:
                 control = QComboBox()
                 control.addItems(detail)
@@ -1164,61 +1190,65 @@ class _MissionSection(QWidget):
                 control.setSuffix(unit)
                 control.setKeyboardTracking(False)
                 control.valueChanged.connect(self._replan)
-            caption = label(title, "muted")
-            caption.setBuddy(control)
             control.setAccessibleName(f"Mission {title[0].lower()}{title[1:]}")
-            grid.addWidget(caption, 2 * (i // 3), i % 3)
-            grid.addWidget(control, 2 * (i // 3) + 1, i % 3)
-            grid.setColumnStretch(i % 3, 1)
-            self.inputs[name] = control
-        box.addLayout(grid)
-        self._add_energy_controls(box)
-        self._add_flight_controls(box)
-        self.plan_text = label("", "muted")
-        self.plan_text.setWordWrap(True)
-        box.addWidget(self.plan_text)
-        actions = QHBoxLayout()
+            control.setToolTip(MISSION_TIPS.get(name, ""))
+            self.inputs[name] = places.get(name, area).add(title, control)
+        box.addWidget(area)
+        box.addWidget(choices)
         self.fly_button = button("Fly mission", self.fly, "primary")
-        self.export_button = button("Export legs CSV…", self.export_legs)
-        self.export_plan_button = button(
-            "Export QGroundControl plan and SITL wind…", self.export_plan
+        box.addLayout(in_a_row(self.fly_button))
+        box.addLayout(rows(Disclosure("Camera, lines and turns", camera), self._energy_row()))
+        box.addStretch(1)
+        return frame
+
+    def _result_card(self):
+        """What the camera covered. The plan, the legs, the exports and a flight log are in closed rows."""
+        frame, box = card()
+        self.whole = QCheckBox("Show the whole flight")
+        self.whole.setToolTip(
+            "Show the run-ins and turns beyond the area as well as the area itself."
         )
-        self.export_plan_button.setToolTip(
-            "Write the planned lines as a QGroundControl plan for an ArduPilot plane, and the steady wind as "
-            "ArduPilot SITL parameters in a file beside it. A planning aid, not a flight-ready mission: add a "
-            "takeoff and a landing in QGroundControl and check the altitudes against terrain and airspace."
-        )
-        actions.addWidget(self.fly_button)
-        actions.addWidget(self.export_button)
-        actions.addStretch(1)
-        box.addLayout(actions)
-        interchange = (
-            QHBoxLayout()
-        )  # its own row: the plain name is long and must not widen the page
-        interchange.addWidget(self.export_plan_button)
-        self.export_faults_button = button("Export SITL faults…", self.export_faults)
-        self.export_faults_button.setToolTip(
-            "Write ArduPilot SITL parameter files that stop the engine, halve its throttle, or take away the "
-            "airspeed sensor, the satellite fix or the radio link, and one that ends them all. Load one in flight in "
-            "the simulator to see what the autopilot does with the mission."
-        )
-        interchange.addWidget(self.export_faults_button)
-        interchange.addStretch(1)
-        box.addLayout(interchange)
-        self.summary = label()
-        self.summary.setTextFormat(Qt.TextFormat.PlainText)  # it names the project's equipment
-        self.summary.setWordWrap(True)
-        box.addWidget(self.summary)
-        self.file_status = label("", "muted")
-        self.file_status.setTextFormat(Qt.TextFormat.PlainText)
-        self.file_status.setWordWrap(
-            True
-        )  # an export's refusal is a sentence or two: wrap it, never widen the page
-        self.file_status.hide()
+        box.addLayout(title_row("Camera coverage", self.whole))
+        self.file_status = Notice()
         box.addWidget(self.file_status)
+        self.problem = Notice(warning=True)  # why there is no result, or what weakens it
+        box.addWidget(self.problem)
+        self.prompt = Prose(FLY_PROMPT)
+        box.addWidget(self.prompt)
+        self.readings = Fields(least=120)
+        box.addWidget(self.readings)
+        self.energy_caption = label("", "muted")
+        self.metrics = [
+            self.readings.add(title, label("—", "metric"))
+            for title in ("Area covered", "Gaps", "Flight time", self.energy_caption)
+        ]
         self.map = _MissionMap()
         self.whole.toggled.connect(self.map.set_whole_flight)
-        box.addWidget(self.map)
+        box.addWidget(self.map, 1)
+        self.summary = Prose()  # it names the project's equipment
+        self.details_row = Disclosure("Coverage and energy in detail", self.summary)
+        self.plan_text = Prose()
+        self.export_button = button("Export legs CSV…", self.export_legs)
+        self.lines_row = Disclosure(
+            "Lines and turns", self.plan_text, self._legs_table(), in_a_row(self.export_button)
+        )
+        box.addLayout(
+            rows(
+                self.details_row,
+                self.lines_row,
+                self._planner_row(),
+                self._log_row(),
+                sources(
+                    "Every line is flown in the wind field with the steering method, and every turn at the bank "
+                    "limit, drifting with the wind. The camera records on the lines only. Cruise power and the "
+                    "induced share of cruise drag kᵢ are assumptions, not data of a particular aircraft.",
+                    LOG_METHOD,
+                ),
+            )
+        )
+        return frame
+
+    def _legs_table(self):
         self.legs_table = QTableWidget(0, len(LEG_HEADERS))
         self.legs_table.setHorizontalHeaderLabels(LEG_HEADERS)
         self.legs_table.setAccessibleName(
@@ -1230,22 +1260,34 @@ class _MissionSection(QWidget):
         header = self.legs_table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setStretchLastSection(True)
-        box.addWidget(self.legs_table)
-        self._add_log_controls(box)
-        self._apply_source()
-        self._replan()
+        return whole_rows(self.legs_table, LEG_ROWS_SHOWN)
 
-    ASSUMED_TIP = (
-        "Not used: the {source} gives the battery power from the design taken from Aerodynamics. Choose {assumed} in "
-        "Battery power from to use this assumption."
-    )
+    def _planner_row(self):
+        self.export_plan_button = button(
+            "Export QGroundControl plan and SITL wind…", self.export_plan
+        )
+        self.export_plan_button.setToolTip(
+            "Write the planned lines as a QGroundControl plan for an ArduPilot plane, and the steady wind as "
+            "ArduPilot SITL parameters in a file beside it. A planning aid, not a flight-ready mission: add a "
+            "takeoff and a landing in QGroundControl and check the altitudes against terrain and airspace."
+        )
+        self.export_faults_button = button("Export SITL faults…", self.export_faults)
+        self.export_faults_button.setToolTip(
+            "Write ArduPilot SITL parameter files that stop the engine, halve its throttle, or take away the "
+            "airspeed sensor, the satellite fix or the radio link, and one that ends them all. Load one in flight in "
+            "the simulator to see what the autopilot does with the mission."
+        )
+        return Disclosure(
+            "Export to a flight planner",
+            "For an ArduPilot plane and its simulator. A planning aid, not a flight-ready mission: add a takeoff and "
+            "a landing, and check the altitudes against terrain and airspace.",
+            in_a_row(self.export_plan_button),
+            in_a_row(self.export_faults_button),
+        )
+
     AUXILIARY_TIP = (
         f"A constant battery load besides propulsion, such as the camera, autopilot and radio, added to the "
         f"{mission_energy.CHAIN_SOURCE}'s power in level flight and in turns. Assumed."
-    )
-    ASSUMED_AUXILIARY_TIP = (
-        f"Not used: the assumed cruise power is the whole battery power, so include the camera, autopilot and radio "
-        f"in it. Choose {mission_energy.CHAIN_SOURCE} in Battery power from to enter their load here."
     )
     SHARED_AUXILIARY_TIP = (
         "Set by the project: the rated power of the enabled equipment selected under Project → Shared electric "
@@ -1253,24 +1295,19 @@ class _MissionSection(QWidget):
         f"load here, choose {mission_energy.CHAIN_SOURCE} in Battery power from."
     )
 
-    def _add_energy_controls(self, box):
-        """Battery power from, the auxiliary load, Take design from Aerodynamics and the design's line (7.3)."""
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(3)
+    def _energy_row(self):
+        """Battery power from, and the inputs of the chosen source: assumed figures or a design (7.3)."""
         chain, assumed = mission_energy.CHAIN_SOURCE, mission_energy.ASSUMED_SOURCE
         self.source_choice = QComboBox()
         self.source_choice.addItems(mission_energy.SOURCES)
-        self.source_choice.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.source_choice.setMinimumContentsLength(12)  # the longer choice must not widen the page
         self.source_choice.setAccessibleName("Mission battery power from")
         self.source_choice.setToolTip(
-            f"{assumed}: the cruise power and kᵢ entered above. {chain}: the battery power of the design taken from "
+            f"{assumed}: a cruise power and kᵢ entered below. {chain}: the battery power of the design taken from "
             f"the Aerodynamics workspace, at the mission's true airspeed, with turns at the bank limit's load factor."
         )
         self.source_choice.currentIndexChanged.connect(self._source_changed)
+        source = Fields(least=200)
+        source.add("Battery power from", self.source_choice)
         self.auxiliary = NumberBox()
         self.auxiliary.setDecimals(4)
         self.auxiliary.setRange(0.0, 10_000.0)
@@ -1281,29 +1318,24 @@ class _MissionSection(QWidget):
         self.manual_auxiliary_w = 0.0
         self.auxiliary.valueChanged.connect(self._auxiliary_changed)
         self.take_design_button = button("Take design from Aerodynamics", self.take_design)
-        self.take_design_button.setAccessibleName("Take design from Aerodynamics")
-        for column, (title, control) in enumerate(
-            (
-                ("Battery power from", self.source_choice),
-                ("Auxiliary load, assumed", self.auxiliary),
-            )
-        ):
-            caption = label(title, "muted")
-            caption.setBuddy(control)
-            grid.addWidget(caption, 0, column)
-            grid.addWidget(control, 1, column)
-            grid.setColumnStretch(column, 1)
-        grid.setColumnStretch(2, 1)
-        box.addLayout(grid)
-        take = QHBoxLayout()  # its own row: the plain name is long and must not widen the page
-        take.addWidget(self.take_design_button)
-        take.addStretch(1)
-        box.addLayout(take)
-        self.design_text = label("", "muted")
-        self.design_text.setTextFormat(Qt.TextFormat.PlainText)
-        self.design_text.setWordWrap(True)
-        self.design_text.hide()
+        self.take_design_button.setToolTip(
+            f"Take the {chain}'s current design from the Aerodynamics workspace. Later changes there are not "
+            "followed: take it again to update."
+        )
+        self.design_text = Prose()
+        load = Fields(least=200)
+        load.add("Auxiliary load, assumed", self.auxiliary)
+        self.chain_box = QWidget()
+        box = QVBoxLayout(self.chain_box)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.addLayout(in_a_row(self.take_design_button))
         box.addWidget(self.design_text)
+        box.addWidget(load)
+        self._add_flight_controls(box)
+        self.energy_row = Disclosure(
+            "Battery energy", source, self.assumed_fields, self.chain_box, hint=assumed
+        )
+        return self.energy_row
 
     def _auxiliary_changed(self, value):
         self.manual_auxiliary_w = value
@@ -1318,10 +1350,9 @@ class _MissionSection(QWidget):
         )
         box.addWidget(self.whole_energy)
         self.flight_inputs = {}
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(12)
+        self.flight_fields = Fields(least=130)
         defaults = mission_energy.WholeFlight()
-        for i, (name, title, unit, low, high, decimals) in enumerate(FLIGHT_INPUTS):
+        for name, title, unit, low, high, decimals in FLIGHT_INPUTS:
             control = NumberBox()
             control.setDecimals(decimals)
             control.setRange(low, high)
@@ -1329,38 +1360,16 @@ class _MissionSection(QWidget):
             control.setValue(getattr(defaults, name))
             control.setKeyboardTracking(False)
             control.setAccessibleName(f"Whole flight {title.lower()}")
+            if title.startswith("Home"):
+                control.setToolTip(
+                    "Home is measured east and north from the area's start-left corner."
+                )
             control.valueChanged.connect(self._replan)
-            caption = label(title, "muted")
-            caption.setBuddy(control)
-            grid.addWidget(caption, 2 * (i // 3), i % 3)
-            grid.addWidget(control, 2 * (i // 3) + 1, i % 3)
-            grid.setColumnStretch(i % 3, 1)
-            self.flight_inputs[name] = control
-        box.addLayout(grid)
-        self.whole_energy.toggled.connect(self._apply_flight_controls)
+            self.flight_inputs[name] = self.flight_fields.add(title, control)
+        self.flight_fields.hide()
+        box.addWidget(self.flight_fields)
+        self.whole_energy.toggled.connect(self.flight_fields.setVisible)
         self.whole_energy.toggled.connect(self._replan)
-        self._apply_flight_controls()
-
-    def _apply_flight_controls(self, *_):
-        chain = self.uses_chain()
-        self.whole_energy.setEnabled(chain)
-        self.whole_energy.setToolTip(
-            "Include the flight from home and back in the electric energy estimate."
-            if chain
-            else "Choose the Electric endurance chain to include the whole flight."
-        )
-        enabled = chain and self.whole_energy.isChecked()
-        for control in self.flight_inputs.values():
-            control.setEnabled(enabled)
-            reason = (
-                "Home is measured east and north from the area's start-left corner."
-                if enabled
-                else "Choose the Electric endurance chain, then enable whole-flight energy."
-                if not chain
-                else "Select “Include climb, transit and landing reserve” to edit these inputs."
-            )
-            control.setToolTip(reason)
-            control.setAccessibleDescription(reason)
 
     def flight_settings(self):
         if not self.uses_chain() or not self.whole_energy.isChecked():
@@ -1414,38 +1423,19 @@ class _MissionSection(QWidget):
         self._apply_source()
 
     def _apply_source(self):
-        """Enable the inputs that the chosen source uses, and say why the others are not."""
-        chain = self.uses_chain()
-        self._apply_flight_controls()
-        tip = self.ASSUMED_TIP.format(
-            source=mission_energy.CHAIN_SOURCE, assumed=mission_energy.ASSUMED_SOURCE
-        )
-        for name, default in (
-            (
-                "cruise_power_w",
-                "Battery power on the lines and in the straight part of a turn, assumed.",
-            ),
-            (
-                "induced_drag_fraction",
-                "The induced share of cruise drag kᵢ, which raises the power in a turn with n², assumed.",
-            ),
-        ):
-            self.inputs[name].setEnabled(not chain)
-            self.inputs[name].setToolTip(tip if chain else default)
-        self.auxiliary.setEnabled(chain and not self.uses_shared())
-        unused = self.SHARED_AUXILIARY_TIP if self.uses_shared() else self.ASSUMED_AUXILIARY_TIP
-        reason = "" if self.auxiliary.isEnabled() else unused
-        self.auxiliary.setToolTip(reason or self.AUXILIARY_TIP)
-        self.auxiliary.setAccessibleDescription(reason)
+        """Show the inputs of the chosen source, and the design that gives the battery power."""
+        chain, shared = self.uses_chain(), self.uses_shared()
+        self.energy_row.set_hint(self.source_choice.currentText())
+        self.assumed_fields.setVisible(not chain)
+        self.chain_box.setVisible(chain)
+        self.auxiliary.setEnabled(not shared)
+        self.auxiliary.setToolTip(self.SHARED_AUXILIARY_TIP if shared else self.AUXILIARY_TIP)
+        self.auxiliary.setAccessibleDescription(self.SHARED_AUXILIARY_TIP if shared else "")
         with QSignalBlocker(self.auxiliary):
-            self.auxiliary.setValue(0 if self.uses_shared() else self.manual_auxiliary_w)
-        take = self.take_design_button
-        if self.uses_shared():
-            take.setEnabled(False)
-            take.setToolTip(
-                "Use Project → Shared electric aircraft… to change the design and equipment."
-            )
-            self.design_text.show()
+            self.auxiliary.setValue(0 if shared else self.manual_auxiliary_w)
+        self.take_design_button.setVisible(not shared)
+        self.take_design_button.setEnabled(self.design_source is not None)
+        if shared:
             try:
                 linked = self.aircraft()
             except ValueError as exc:
@@ -1454,31 +1444,17 @@ class _MissionSection(QWidget):
                 with QSignalBlocker(self.auxiliary):
                     self.auxiliary.setValue(linked.auxiliary_w)
                 self.design_text.setText(
-                    f"Shared with {self.shared_project.name}. {linked.summary()} Project equipment overrides the assumed auxiliary load. SHA-256 {mission_energy.design_fingerprint(linked.design)[:12]}."
+                    f"Shared with {self.shared_project.name}. {linked.summary()} Project equipment overrides the "
+                    f"assumed auxiliary load. SHA-256 {mission_energy.design_fingerprint(linked.design)[:12]}. "
+                    "Use Project → Shared electric aircraft… to change the design and equipment."
                 )
-            return
-        if self.design_source is None:
-            take.setEnabled(False)
-            take.setToolTip(
-                "No Aerodynamics workspace is connected to this Survey flight panel, so there is no design to take. "
-                "Open Survey flight in Studio's window."
-            )
-        else:
-            take.setEnabled(chain)
-            take.setToolTip(
-                f"Take the {mission_energy.CHAIN_SOURCE}'s current design from the Aerodynamics workspace. Later "
-                "changes there are not followed: take it again to update."
-                if chain
-                else f"Choose {mission_energy.CHAIN_SOURCE} in Battery power from to take a design."
-            )
-        self.design_text.setVisible(chain)
-        if chain and self.design is not None:
-            self.design_text.setText(self.snapshot_text)
-        if chain and self.design is None:
+        elif self.design is None:
             self.design_text.setText(
                 "No design yet: Take design from Aerodynamics to price the mission with the "
                 f"{mission_energy.CHAIN_SOURCE}."
             )
+        else:
+            self.design_text.setText(self.snapshot_text)
 
     def _source_changed(self, *_):
         self._apply_source()
@@ -1515,29 +1491,15 @@ class _MissionSection(QWidget):
             self.snapshot_origin = "Aerodynamics"
             self.snapshot_text = text
             self.design_text.setText(text)
-        self.design_text.show()
         self._replan()
 
-    def _add_log_controls(self, box):
+    def _log_row(self):
         """Compare with flight log…: the anchor, the buttons, the provenance, the summary and the per-line table."""
-        box.addWidget(label("Compare with a flight log", "section"))
-        note = label(
-            "Lay a flight log's GPS track over the plan. The anchor is the latitude and longitude of the plan's "
-            "origin, the area's start-left corner: on the start edge, at the left edge facing the line heading, so "
-            "the south-west corner for lines heading 000°. The first log loaded sets it to the log's origin (for a "
-            "GPX file, its first fix); enter the corner if the log starts elsewhere. Each fix is placed east and "
-            "north of the anchor, then turned by the line heading. A fix counts for the nearest line when it lies "
-            "within half the line spacing of it and along the line's length, run-ins included.",
-            "muted",
-        )
-        note.setWordWrap(True)
-        box.addWidget(note)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(3)
+        fields = Fields(least=200)
         self.anchor_inputs = []
-        for column, (title, limit) in enumerate(
-            (("Anchor latitude, north +", 90.0), ("Anchor longitude, east +", 180.0))
+        for title, limit in (
+            ("Anchor latitude, north +", 90.0),
+            ("Anchor longitude, east +", 180.0),
         ):
             control = NumberBox()
             control.setDecimals(ANCHOR_DECIMALS)
@@ -1545,36 +1507,18 @@ class _MissionSection(QWidget):
             control.setSuffix("°")
             control.setKeyboardTracking(False)
             control.valueChanged.connect(self._anchor_edited)
-            caption = label(title, "muted")
-            caption.setBuddy(control)
             control.setAccessibleName(f"Survey mission {title[0].lower()}{title[1:]}")
-            grid.addWidget(caption, 0, column)
-            grid.addWidget(control, 1, column)
-            grid.setColumnStretch(column, 1)
-            self.anchor_inputs.append(control)
-        grid.setColumnStretch(2, 1)
-        box.addLayout(grid)
-        actions = QHBoxLayout()
+            self.anchor_inputs.append(fields.add(title, control))
         self.log_button = button("Compare with flight log…", self.open_log)
         self.log_button.setToolTip(
             "Load a GPS track (GPX, or a CSV with east_m and north_m) and compare it with "
             "the plan and the simulated flight."
         )
         self.export_log_button = button("Export log comparison CSV…", self.export_log)
-        actions.addWidget(self.log_button)
-        actions.addWidget(self.export_log_button)
-        actions.addStretch(1)
-        box.addLayout(actions)
-        self.log_status = label("", "muted")
-        self.log_status.setTextFormat(Qt.TextFormat.PlainText)
-        self.log_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.log_status.setWordWrap(True)
-        self.log_status.hide()
-        box.addWidget(self.log_status)
+        self.log_status = Notice()
         self.log_summary = label()
         self.log_summary.setWordWrap(True)
         self.log_summary.hide()
-        box.addWidget(self.log_summary)
         self.log_table = QTableWidget(0, len(LOG_HEADERS))
         self.log_table.setHorizontalHeaderLabels(LOG_HEADERS)
         self.log_table.setAccessibleName(
@@ -1585,14 +1529,26 @@ class _MissionSection(QWidget):
         header = self.log_table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setStretchLastSection(True)
+        whole_rows(self.log_table)
         self.log_table.hide()
-        box.addWidget(self.log_table)
+        return Disclosure(
+            OWN_DATA,
+            "Lay a flight log's GPS track over the plan and compare every line. The anchor places the plan on the "
+            "Earth: it is the area's start-left corner, facing the line heading. The first log sets it to where the "
+            "log starts, so correct it if the flight began elsewhere.",
+            fields,
+            in_a_row(self.log_button, self.export_log_button),
+            self.log_status,
+            self.log_summary,
+            self.log_table,
+        )
 
     def set_inputs(self, case, anchor=None, aircraft=None, flight=None):
         """Show a scenario's mission inputs and anchor (None: not set). A loaded flight log is closed."""
         self.dataset = None
         with QSignalBlocker(self.whole_energy):
             self.whole_energy.setChecked(flight is not None)
+        self.flight_fields.setVisible(flight is not None)
         defaults = flight or mission_energy.WholeFlight()
         for name, control in self.flight_inputs.items():
             with QSignalBlocker(control):
@@ -1642,36 +1598,40 @@ class _MissionSection(QWidget):
     def _replan(self, *_):
         """Plan from the inputs; a changed input clears the flight, and a plan the model refuses explains why."""
         self.result = self.energy = None
-        self.export_button.setEnabled(False)
-        self.file_status.hide()
-        self._fill_legs(None)
+        self.file_status.clear()
+        self._show_result()
         self._update_log()
         try:
             self.plan = plan_mission(self.mission_case())
         except ValueError as exc:
             self.plan = None
-            self.log_button.setEnabled(False)
-            self.export_plan_button.setEnabled(False)
-            self.export_faults_button.setEnabled(False)
-            self.plan_text.setText(f"This mission cannot be planned. {exc}")
-            self.fly_button.setEnabled(False)
-            self.summary.setText("")
+            self.problem.setText(f"This mission cannot be planned. {exc}")
             self.map.set_mission(None, message=str(exc))
-            return
-        self.plan_text.setText(_plan_text(self.plan, self.uses_chain()))
-        self.fly_button.setEnabled(True)
-        self.log_button.setEnabled(True)
-        self.export_plan_button.setEnabled(True)
-        self.export_faults_button.setEnabled(True)
-        self.summary.setText("Fly mission to see the coverage, gaps, achieved sidelap and energy.")
-        self.map.set_mission(self.plan)
+        else:
+            count = len(self.plan.lines)
+            self.plan_text.setText(_plan_text(self.plan, self.uses_chain()))
+            self.lines_row.set_hint(
+                f"{count} line{'s' * (count > 1)}, {self.plan.spacing_m:.1f} m apart"
+            )
+            self.map.set_mission(self.plan)
+        planned = self.plan is not None
+        self.lines_row.setVisible(planned)
+        self.prompt.setVisible(planned)
+        for control in (
+            self.fly_button,
+            self.log_button,
+            self.export_plan_button,
+            self.export_faults_button,
+        ):
+            control.setEnabled(planned)
 
     def fly(self):
         if self.uses_chain() and not self.uses_shared() and self.design is None:
-            self.summary.setText(
+            self.problem.setText(
                 f"The mission could not be flown. Take design from Aerodynamics first: the "
                 f"{mission_energy.CHAIN_SOURCE} needs a design for the battery power."
             )
+            go_to(self.take_design_button)
             return
         energy = None
         try:
@@ -1686,14 +1646,45 @@ class _MissionSection(QWidget):
                     **aircraft.sources(),
                 )
         except ValueError as exc:
-            self.summary.setText(f"The mission could not be flown. {exc}")
+            self.problem.setText(f"The mission could not be flown. {exc}")
             return
         self.result, self.energy = result, energy
-        self.summary.setText(_mission_summary(result, energy))
-        self._fill_legs(result)
-        self.export_button.setEnabled(True)
+        self._show_result()
         self.map.set_mission(result.plan, result)
         self._update_log()
+
+    def _show_result(self):
+        """The readings, what weakens them and the details of a flight, or none before one."""
+        result, energy = self.result, self.energy
+        flown = result is not None
+        for widget in (self.readings, self.details_row, self.legs_table, self.export_button):
+            widget.setVisible(flown)
+        self.prompt.setVisible(not flown)
+        self.problem.setText("\n".join(_energy_warnings(energy)))
+        self._fill_legs(result)
+        if not flown:
+            return
+        coverage = result.coverage
+        seconds = result.total_time_s if energy is None else energy.total_time_s
+        used_wh = result.total_energy_wh if energy is None else energy.required_energy_wh
+        for reading, text in zip(
+            self.metrics,
+            (
+                f"{_covered_percent(coverage):.1f} %",
+                f"{coverage.gap_area_m2:,.0f} m²" if coverage.gap_area_m2 else "None",
+                f"{seconds / 60:.1f} min",
+                f"{used_wh:.1f} Wh",
+            ),
+            strict=True,
+        ):
+            reading.setText(text)
+        self.energy_caption.setText(
+            "Energy, assumed power" if energy is None else "Battery energy needed"
+        )
+        self.summary.setText(_mission_summary(result, energy))
+        self.details_row.set_hint(
+            "" if energy is None else f"battery reserve {100 * energy.reserve_fraction:.1f} %"
+        )
 
     def open_log(self):
         """Compare with flight log…: read a log with measured_import and compare it, flying the mission first."""
@@ -1706,7 +1697,7 @@ class _MissionSection(QWidget):
         except (OSError, ValueError) as exc:
             self.dataset = None
             self._update_log()
-            self._log_message(f"Could not compare {Path(name).name} with the plan. {exc}")
+            self.log_status.setText(f"Could not compare {Path(name).name} with the plan. {exc}")
             return
         self.dataset = dataset
         if not self.anchor_set:
@@ -1717,10 +1708,6 @@ class _MissionSection(QWidget):
                 return
         self._update_log()
 
-    def _log_message(self, text):
-        self.log_status.setText(text)
-        self.log_status.setVisible(bool(text))
-
     def _update_log(self):
         """Compare the loaded log with the flown mission. A refusal says why and clears the comparison."""
         self.comparison = None
@@ -1729,10 +1716,10 @@ class _MissionSection(QWidget):
         self.log_summary.hide()
         self._fill_log_table(None)
         if self.dataset is None:
-            self._log_message("")
+            self.log_status.setText("")
             return
         if self.result is None:
-            self._log_message(
+            self.log_status.setText(
                 f"Flight log {self.dataset.source_name} is loaded. Fly mission to compare it with "
                 "this plan."
             )
@@ -1740,10 +1727,12 @@ class _MissionSection(QWidget):
         try:
             comparison = compare_log(self.result, self.dataset, self.anchor())
         except ValueError as exc:
-            self._log_message(f"Could not compare {self.dataset.source_name} with the plan. {exc}")
+            self.log_status.setText(
+                f"Could not compare {self.dataset.source_name} with the plan. {exc}"
+            )
             return
         self.comparison = comparison
-        self._log_message(_log_provenance(comparison))
+        self.log_status.setText(_log_provenance(comparison))
         self.log_summary.setText(_log_summary(comparison))
         self.log_summary.show()
         self._fill_log_table(comparison)
@@ -1786,11 +1775,6 @@ class _MissionSection(QWidget):
                     item.setFont(bold)
                 table.setItem(r, c, item)
         table.resizeRowsToContents()
-        table.setFixedHeight(
-            table.horizontalHeader().sizeHint().height()
-            + 2 * table.frameWidth()
-            + sum(table.rowHeight(i) for i in range(len(rows)))
-        )
         table.show()
 
     def export_log(self):
@@ -1812,15 +1796,11 @@ class _MissionSection(QWidget):
         else:
             message = f"Exported {Path(name).name}."
         self.file_status.setText(message)
-        self.file_status.show()
 
     def _fill_legs(self, result):
         table = self.legs_table
         if result is None:
             table.setRowCount(0)
-            table.setFixedHeight(
-                table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth() + 4
-            )
             return
         # With the Electric endurance chain its power and energy replace the assumed ones.
         priced = result.legs if self.energy is None else self.energy.legs
@@ -1897,12 +1877,6 @@ class _MissionSection(QWidget):
                     item.setFont(bold)
                 table.setItem(r, c, item)
         table.resizeRowsToContents()
-        shown = min(len(rows), LEG_ROWS_SHOWN)
-        table.setFixedHeight(
-            table.horizontalHeader().sizeHint().height()
-            + 2 * table.frameWidth()
-            + sum(table.rowHeight(i) for i in range(shown))
-        )
 
     def export_legs(self):
         if self.result is None:
@@ -1928,7 +1902,6 @@ class _MissionSection(QWidget):
         else:
             message = f"Exported {Path(name).name}."
         self.file_status.setText(message)
-        self.file_status.show()
 
     def export_plan(self):
         """Export QGroundControl plan and SITL wind…: the planned lines as a .plan, the steady wind beside it."""
@@ -1941,7 +1914,7 @@ class _MissionSection(QWidget):
         try:
             plan_text = plan_json(self.plan, anchor)
         except ValueError as exc:
-            self._file_message(f"Could not export the QGroundControl plan. {exc}")
+            self.file_status.setText(f"Could not export the QGroundControl plan. {exc}")
             return
         try:
             wind_text, refusal = sitl_wind_parameters(self.plan.case), None
@@ -1968,7 +1941,7 @@ class _MissionSection(QWidget):
                 if error is not None
                 else f"Exported {Path(name).name} and {wind_name.name}."
             )
-        self._file_message(message)
+        self.file_status.setText(message)
 
     def export_faults(self):
         """Export SITL faults…: a parameter file for each fault and one that ends them all, in one folder."""
@@ -1981,37 +1954,27 @@ class _MissionSection(QWidget):
         for name, text in files.items():
             error = self._write_file(str(Path(folder) / name), text)
             if error is not None:
-                self._file_message(f"Could not export {name}, so the set is incomplete. {error}")
+                self.file_status.setText(
+                    f"Could not export {name}, so the set is incomplete. {error}"
+                )
                 return
-        self._file_message(
+        self.file_status.setText(
             f"Exported {len(files)} SITL fault files to {Path(folder).name or folder}. In the simulator, load "
             f"one in flight with MAVProxy's param load, and {SITL_CLEAR_FAULTS} to end it."
         )
 
     def _ask_for_anchor(self):
-        """No anchor yet: say how to set one under the anchor's fields, scroll them into view and focus the latitude."""
-        self.file_status.hide()
-        self._log_message(
+        """No anchor yet: open the row with the anchor's fields, say how to set one and focus the latitude."""
+        self.file_status.clear()
+        self.log_status.setText(
             "Set the anchor to export the QGroundControl plan: enter the latitude and longitude of the area's "
             "start-left corner in Anchor latitude, north + and Anchor longitude, east + above, or open a scenario or "
             "a flight log that sets it. Then export again."
         )
         field = self.anchor_inputs[0]
-        area = self.parentWidget()
-        while area is not None and not isinstance(area, QScrollArea):
-            area = area.parentWidget()
-        if area is not None:
-            QCoreApplication.sendPostedEvents(
-                None, QEvent.Type.LayoutRequest
-            )  # place the message before scrolling
-            area.ensureWidgetVisible(self.log_status)
-            area.ensureWidgetVisible(field)
-        field.setFocus(Qt.FocusReason.OtherFocusReason)
+        go_to(self.log_status)
+        go_to(field, focus=True)
         field.selectAll()
-
-    def _file_message(self, text):
-        self.file_status.setText(text)
-        self.file_status.show()
 
     @staticmethod
     def _write_file(name, text):
@@ -2049,50 +2012,120 @@ class SurveyPanel(QWidget):
         self.timer.timeout.connect(self._tick)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        outer.addWidget(scroll)
-        container = QWidget()
-        scroll.setWidget(container)
-        body = QVBoxLayout(container)
-        body.setContentsMargins(1, 1, 6, 2)
-        body.setSpacing(8)
-        controls, config = card()
-        body.addWidget(controls)
-        row = QGridLayout()
-        row.setHorizontalSpacing(12)
-        row.setVerticalSpacing(3)
-        config.addLayout(row)
-        self.strategy = self._combo(STRATEGIES)
-        self.wind = self._combo(WINDS, "Steady crosswind")
-        self.layout_choice = self._combo(LAYOUTS, "Line abreast")
-        for i, (name, control) in enumerate(
-            (
-                ("Flight strategy", self.strategy),
-                ("Sampling formation", self.layout_choice),
-                ("Wind field", self.wind),
-            )
-        ):
-            self._field(row, name, control, i)
+        self.steps = Steps()
+        outer.addWidget(self.steps)
         self.scenario_menu = QPushButton("Scenario")
         self.scenario_menu.setAccessibleName("Survey scenario file")
+        self.scenario_menu.setToolTip("Open or save the inputs of both steps.")
         menu = QMenu(self.scenario_menu)
         menu.addAction("Open survey scenario…", self.open_scenario)
         menu.addAction("Save survey scenario…", self.save_scenario)
         self.scenario_menu.setMenu(menu)
-        row.addWidget(self.scenario_menu, 1, 3)
+        self.steps.top.addWidget(self.scenario_menu)
+        self.file_status = Notice()
+        self.steps.layout().insertWidget(1, self.file_status)
+        self.steps.add_step(
+            "Steering", "How the wind moves an aircraft off its lane, and how to steer against it."
+        ).addWidget(Columns(self._steering_card(), self._flight_card()), 1)
+        self.mission = _MissionSection()
+        self.steps.add_step(
+            "Mission", "Plan a photo survey of an area, fly it and see what the camera covers."
+        ).addWidget(self.mission, 1)
+        self.steps.bar.currentChanged.connect(lambda _: self._set_playing(False))
+        for combo in (self.strategy, self.wind, self.layout_choice):
+            combo.currentIndexChanged.connect(self._rebuild)
+        for spin in (self.spacing, self.duration, self.airspeed):
+            spin.valueChanged.connect(self._rebuild)
+        self.track.currentIndexChanged.connect(self._show_sample)
+        self.method.opened.connect(self._show_sample)
+        self.compare.toggled.connect(self._rebuild)
+        self.tolerance.valueChanged.connect(self._update_comparison)
+        self._rebuild()
+
+    def _steering_card(self):
+        frame, layout = card()
+        layout.addWidget(label("Steering in wind", "section"))
+        layout.addWidget(
+            Prose(
+                "The aircraft should fly straight north along its lane, but the wind pushes it sideways. Choose how "
+                "it steers and see how far it drifts."
+            )
+        )
+        choices = Fields(least=215)
+        layout.addWidget(choices)
+        self.strategy = self._combo(STRATEGIES)
+        self.wind = self._combo(WINDS, "Steady crosswind")
+        self.layout_choice = self._combo(LAYOUTS, "Line abreast")
         self.compare = QCheckBox("Compare all steering methods")
         self.compare.setToolTip("Fly every steering method in the same wind and starting geometry.")
-        row.addWidget(self.compare, 2, 0, 1, 4)  # its own row, so the grid keeps its width
-        self.file_status = label("", "muted")
-        self.file_status.setTextFormat(Qt.TextFormat.PlainText)
-        self.file_status.setWordWrap(True)
-        config.addWidget(self.file_status)
-        self.file_status.hide()
+        layout.addWidget(self.compare)
+        numbers = Fields(least=130)
+        self.airspeed = self._spin(15, 75, 35, " m/s", decimal=True)
+        self.spacing = self._spin(10, 500, 180, " m", decimal=True)
+        self.duration = self._spin(10, 300, 90, " s")
+        for place, name, control in (
+            (choices, "Flight strategy", self.strategy),
+            (choices, "Wind field", self.wind),
+            (choices, "Sampling formation", self.layout_choice),
+            (numbers, "True airspeed", self.airspeed),
+            (numbers, "Lane spacing", self.spacing),
+            (numbers, "Run duration", self.duration),
+        ):
+            control.setAccessibleName(name)
+            place.add(name, control)
+        layout.addWidget(Disclosure("Speed, spacing and duration", numbers))
+        layout.addStretch(1)
+        return frame
 
+    def _flight_card(self):
+        """The replay and how far off its lane the aircraft is. Its telemetry and equations are in closed rows."""
+        frame, layout = card()
+        self.shown = label("", "section")
+        self.pin = button("Pin baseline", self.pin_baseline)
+        self.clear = button("Clear baseline", self.clear_baseline)
+        self.clear.hide()
+        layout.addLayout(title_row(self.shown, self.pin, self.clear))
+        readings = Fields(least=120)
+        layout.addWidget(readings)
+        self.error_caption = label("", "muted")
+        self.readings = [
+            readings.add(title, label("—", "metric"))
+            for title in (self.error_caption, "Peak error", "Typical error (RMS)", "Ground speed")
+        ]
+        for reading in self.readings[1:3]:
+            reading.setToolTip("Over the whole run and every aircraft.")
+        self.change = Prose()  # against the pinned baseline
+        self.change.hide()
+        layout.addWidget(self.change)
         self.map = _TransectMap()
-        body.addWidget(self.map, 1)
+        layout.addWidget(self.map, 1)
+        layout.addLayout(self._playback())
+        layout.addWidget(self._comparison())
+        self.track = QComboBox()
+        self.track.setAccessibleName("Telemetry aircraft")
+        self.follow = QCheckBox("Follow aircraft")
+        self.follow.toggled.connect(self._follow)
+        self.telemetry = label()
+        self.telemetry.setWordWrap(True)
+        self.whole_run = Prose()
+        self.equations = Prose()
+        self.method = sources(
+            self.equations,
+            "Each aircraft samples independently at constant altitude and airspeed. The model prescribes "
+            "local wind. Samples are one second apart; heading hold and the two correction methods use "
+            "one-second steps and line tracking 0.25 s steps. Roll dynamics, sensor errors, terrain "
+            "and interaction between aircraft are outside this model.",
+            "Every method in a comparison flies the same airspeed, starting positions, wind field and duration. "
+            f"A method counts as settled once its error stays inside the tolerance band for {SETTLE_DWELL_S:g} s to the "
+            f"end of the run, or a full {WIND_CYCLE_S['Variable wind']:g} s cycle in variable wind.",
+        )
+        self.telemetry_row = Disclosure(
+            "Flight telemetry", in_a_row(self.track, self.follow), self.telemetry, self.whole_run
+        )
+        layout.addLayout(rows(self.telemetry_row, self.method))
+        return frame
+
+    def _playback(self):
         playback = QHBoxLayout()
         self.play = button("Play", self.toggle_playback, "primary")
         self.play.setMinimumWidth(66)
@@ -2107,31 +2140,29 @@ class SurveyPanel(QWidget):
         self.time.setMinimumWidth(87)
         for control in (self.play, self.restart, self.speed, self.slider, self.time):
             playback.addWidget(control, 1 if control is self.slider else 0)
-        body.addLayout(playback)
-        self.compare_card, comparing = card()
-        body.addWidget(self.compare_card)
-        heading = QHBoxLayout()
-        heading.addWidget(label("Steering comparison", "section"))
-        heading.addStretch(1)
-        tolerance_label = label("Lane tolerance", "muted")
-        heading.addWidget(tolerance_label)
+        return playback
+
+    def _comparison(self):
+        """Every steering method's error over time and in a table, while all are compared."""
+        self.compare_card = QWidget()
+        comparing = QVBoxLayout(self.compare_card)
+        comparing.setContentsMargins(0, 6, 0, 0)
+        comparing.setSpacing(9)
         self.tolerance = self._spin(1, 200, 10, " m", decimal=True)
         self.tolerance.setDecimals(1)
         self.tolerance.setAccessibleName("Lane tolerance")
-        tolerance_label.setBuddy(self.tolerance)
-        heading.addWidget(self.tolerance)
         self.export_compare = button("Export comparison CSV…", self.export_comparison)
-        heading.addWidget(self.export_compare)
-        comparing.addLayout(heading)
-        note = label(
-            "Every method flies the same airspeed, starting positions, wind field and duration. "
-            "The shaded band is the lane tolerance. Click the chart to move the playhead. "
-            f"A method counts as settled once its error stays inside the band for {SETTLE_DWELL_S:g} s "
-            f"to the end of the run, or a full {WIND_CYCLE_S['Variable wind']:g} s cycle in variable wind.",
-            "muted",
+        comparing.addLayout(
+            title_row(
+                "Steering comparison",
+                caption("Lane tolerance", self.tolerance),
+                self.tolerance,
+                self.export_compare,
+            )
         )
-        note.setWordWrap(True)
-        comparing.addWidget(note)
+        comparing.addWidget(
+            Prose("The shaded band is the lane tolerance. Click the chart to move the playhead.")
+        )
         self.error_chart = _ErrorChart()
         self.error_chart.seek.connect(self._chart_seek)
         comparing.addWidget(self.error_chart)
@@ -2140,11 +2171,11 @@ class SurveyPanel(QWidget):
             [
                 "Steering method",
                 "Aircraft",
-                "Peak error (m)",
-                "RMS error (m)",
-                "Final error (m)",
-                "Outside tolerance (s)",
-                "Settled after (s)",
+                "Peak\nerror (m)",
+                "RMS\nerror (m)",
+                "Final\nerror (m)",
+                "Outside\ntolerance (s)",
+                "Settled\nafter (s)",
             ]
         )
         self.metrics.horizontalHeaderItem(6).setToolTip(
@@ -2156,95 +2187,12 @@ class SurveyPanel(QWidget):
         self.metrics.verticalHeader().setVisible(False)
         self.metrics.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.metrics.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.metrics.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         header = self.metrics.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        comparing.addWidget(self.metrics)
+        comparing.addWidget(whole_rows(self.metrics))
         self.compare_card.hide()
-        details, info = card()
-        body.addWidget(details)
-        self.mission = _MissionSection()
-        body.addWidget(self.mission)
-        header = QHBoxLayout()
-        header.addWidget(label("Flight telemetry", "section"))
-        header.addStretch(1)
-        self.track = QComboBox()
-        self.track.setAccessibleName("Telemetry aircraft")
-        self.follow = QCheckBox("Follow aircraft")
-        self.follow.toggled.connect(self._follow)
-        header.addWidget(self.track)
-        header.addWidget(self.follow)
-        info.addLayout(header)
-        self.telemetry = label()
-        self.telemetry.setWordWrap(True)
-        info.addWidget(self.telemetry)
-        tools = QHBoxLayout()
-        self.pin = button("Pin baseline", self.pin_baseline)
-        self.clear = button("Clear baseline", self.clear_baseline)
-        self.clear.setEnabled(False)
-        tools.addWidget(self.pin)
-        tools.addWidget(self.clear)
-        tools.addStretch(1)
-        self.more = QToolButton()
-        self.more.setText("Model details")
-        self.more.setCheckable(True)
-        self.more.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.more.setArrowType(Qt.ArrowType.RightArrow)
-        self.more.setAccessibleName("Show model details and experiment parameters")
-        tools.addWidget(self.more)
-        info.addLayout(tools)
-        self.comparison = label("", "muted")
-        self.comparison.setWordWrap(True)
-        info.addWidget(self.comparison)
-        self.advanced = QWidget()
-        advanced = QVBoxLayout(self.advanced)
-        advanced.setContentsMargins(0, 8, 0, 0)
-        more_fields = QGridLayout()
-        self.airspeed = self._spin(15, 75, 35, " m/s", decimal=True)
-        self.spacing = self._spin(10, 500, 180, " m", decimal=True)
-        self.duration = self._spin(10, 300, 90, " s")
-        for i, (name, widget) in enumerate(
-            (
-                ("True airspeed", self.airspeed),
-                ("Lane spacing", self.spacing),
-                ("Run duration", self.duration),
-            )
-        ):
-            self._field(more_fields, name, widget, i)
-        advanced.addLayout(more_fields)
-        self.equations = label()
-        self.equations.setWordWrap(True)
-        advanced.addWidget(self.equations)
-        limits = label(
-            "Each aircraft samples independently at constant altitude and airspeed. The model prescribes "
-            "local wind. Samples are one second apart; heading hold and the two correction methods use "
-            "one-second steps and line tracking 0.25 s steps. Roll dynamics, sensor errors, terrain "
-            "and interaction between aircraft are outside this model.",
-            "muted",
-        )
-        limits.setWordWrap(True)
-        advanced.addWidget(limits)
-        info.addWidget(self.advanced)
-        self.advanced.hide()
-        self.more.toggled.connect(self._show_details)
-        for combo in (self.strategy, self.wind, self.layout_choice):
-            combo.currentIndexChanged.connect(self._rebuild)
-        for spin in (self.spacing, self.duration, self.airspeed):
-            spin.valueChanged.connect(self._rebuild)
-        self.track.currentIndexChanged.connect(self._show_sample)
-        self.compare.toggled.connect(self._rebuild)
-        self.tolerance.valueChanged.connect(self._update_comparison)
-        self._rebuild()
-
-    @staticmethod
-    def _field(grid, name, widget, column):
-        title = label(name, "muted")
-        title.setBuddy(widget)
-        widget.setAccessibleName(name)
-        grid.addWidget(title, 0, column)
-        grid.addWidget(widget, 1, column)
-        grid.setColumnStretch(column, 1)
+        return self.compare_card
 
     @staticmethod
     def _combo(values, default=None):
@@ -2274,11 +2222,6 @@ class SurveyPanel(QWidget):
     def hideEvent(self, event):
         self._set_playing(False)
         super().hideEvent(event)
-
-    def _show_details(self, checked):
-        self.advanced.setVisible(checked)
-        self.more.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow)
-        self._show_sample()
 
     def _follow(self, checked):
         self.map.is_following = checked
@@ -2346,6 +2289,7 @@ class SurveyPanel(QWidget):
 
     def start_crosswind_experiment(self):
         case = SurveyCase(layout="Line abreast")
+        self.steps.show_step("Steering")
         with ExitStack() as stack:
             for control in (
                 self.strategy,
@@ -2421,7 +2365,11 @@ class SurveyPanel(QWidget):
                 f"   ·   Measured between aircraft {separation:.1f} m"
             )
         self.telemetry.setText(telemetry)
-        if not self.advanced.isVisible() and not self.more.isChecked():
+        whose = f", {track.name}" if len(self.result.tracks) > 1 else ""
+        self.error_caption.setText(f"Error now{whose}")
+        self.readings[0].setText(f"{signed(s.cross_track_m)} m")
+        self.readings[3].setText(f"{s.groundspeed_mps:.1f} m/s")
+        if not self.method.is_open():
             return
         psi = math.radians(s.heading_deg)
         if self.result.case.strategy == "Heading hold":
@@ -2463,13 +2411,11 @@ class SurveyPanel(QWidget):
 
     def pin_baseline(self):
         self.baseline = self.result
-        self.clear.setEnabled(True)
         self._refresh_map()
         self._describe_comparison()
 
     def clear_baseline(self):
         self.baseline = None
-        self.clear.setEnabled(False)
         self._refresh_map()
         self._describe_comparison()
 
@@ -2535,10 +2481,6 @@ class SurveyPanel(QWidget):
                     item.setToolTip(settled_tip)
                 self.metrics.setItem(r, c, item)
         self.metrics.resizeRowsToContents()
-        height = self.metrics.horizontalHeader().sizeHint().height() + 2 * self.metrics.frameWidth()
-        self.metrics.setFixedHeight(
-            height + sum(self.metrics.rowHeight(i) for i in range(len(rows)))
-        )
 
     def export_comparison(self):
         if not self.compared:
@@ -2559,12 +2501,17 @@ class SurveyPanel(QWidget):
             or output.write(payload) != len(payload)
             or not output.commit()
         ):
-            self._file_message(f"Could not export the comparison. {output.errorString()}")
+            self.file_status.setText(f"Could not export the comparison. {output.errorString()}")
             return
-        self._file_message(f"Exported {Path(name).name}.")
+        self.file_status.setText(f"Exported {Path(name).name}.")
 
     def _describe_comparison(self):
+        """The errors of the whole run, and their change from the pinned baseline."""
         r = self.result
+        name = f": {r.case.strategy}" if self.compared else ""
+        self.shown.setText(f"Drift from the lane{name}")
+        self.readings[1].setText(f"{r.max_cross_track_m:.1f} m")
+        self.readings[2].setText(f"{r.rms_cross_track_m:.1f} m")
         shown = f"{r.case.strategy}  ·  " if self.compared else ""
         pooled = "  (pooled over all aircraft)" if len(r.tracks) > 1 else ""
         msg = (
@@ -2578,22 +2525,24 @@ class SurveyPanel(QWidget):
                     r.tracks, r.track_max_cross_track_m, r.track_rms_cross_track_m
                 )
             )
-        if self.baseline and self.compared:
-            msg += "\nThe pinned baseline is hidden while every steering method is compared."
-        elif self.baseline:
-            b = self.baseline
-            c = b.case
-            msg += (
-                f"\nBaseline  ·  {c.strategy} / {c.layout} / {c.wind} / {c.airspeed_mps:g} m/s / "
-                f"{c.duration_s} s / {c.spacing_m:g} m spacing"
-                f"\nChange from baseline  ·  Peak {signed(r.max_cross_track_m - b.max_cross_track_m)} m  ·  "
-                f"RMS {signed(r.rms_cross_track_m - b.rms_cross_track_m)} m"
+        self.whole_run.setText(msg)
+        b = self.baseline
+        self.clear.setVisible(b is not None)
+        self.change.setVisible(b is not None)
+        if b is None:
+            return
+        if self.compared:
+            self.change.setText(
+                "The pinned baseline is hidden while every steering method is compared."
             )
-        self.comparison.setText(msg)
-
-    def _file_message(self, message):
-        self.file_status.setText(message)
-        self.file_status.setVisible(True)
+            return
+        c = b.case
+        self.change.setText(
+            f"Change from baseline  ·  Peak {signed(r.max_cross_track_m - b.max_cross_track_m)} m  ·  "
+            f"RMS {signed(r.rms_cross_track_m - b.rms_cross_track_m)} m\n"
+            f"Baseline  ·  {c.strategy} / {c.layout} / {c.wind} / {c.airspeed_mps:g} m/s / "
+            f"{c.duration_s} s / {c.spacing_m:g} m spacing"
+        )
 
     def save_scenario(self):
         name, _ = QFileDialog.getSaveFileName(
@@ -2625,7 +2574,7 @@ class SurveyPanel(QWidget):
             try:
                 data["electric_snapshot"] = electric.snapshot(self.mission.aircraft())
             except (ValueError, ArithmeticError) as error:
-                self._file_message(f"Could not save scenario. {error}")
+                self.file_status.setText(f"Could not save scenario. {error}")
                 return
             data["schema_version"] = 4
             flight = self.mission.flight_settings()
@@ -2634,7 +2583,7 @@ class SurveyPanel(QWidget):
                 data["mission_flight"] = asdict(flight)
         payload = (json.dumps(data, indent=2) + "\n").encode("utf-8")
         if len(payload) > electric.MAX_BYTES:
-            self._file_message("Could not save scenario. The electric design exceeds 2 MB.")
+            self.file_status.setText("Could not save scenario. The electric design exceeds 2 MB.")
             return
         output = QSaveFile(name)
         if (
@@ -2642,12 +2591,12 @@ class SurveyPanel(QWidget):
             or output.write(payload) != len(payload)
             or not output.commit()
         ):
-            self._file_message(f"Could not save scenario. {output.errorString()}")
+            self.file_status.setText(f"Could not save scenario. {output.errorString()}")
             return
         message = f"Saved {Path(name).name}."
         if self.mission.uses_chain():
             message += f" Saved the {mission_energy.CHAIN_SOURCE} design and auxiliary load as a separate snapshot."
-        self._file_message(message)
+        self.file_status.setText(message)
 
     def set_design_source(self, source):
         """Give Survey flight the Aerodynamics workspace's design, for Battery power from (7.3)."""
@@ -2677,7 +2626,7 @@ class SurveyPanel(QWidget):
             KeyError,
             IndexError,
         ) as exc:
-            self._file_message(f"Could not open scenario. {exc}")
+            self.file_status.setText(f"Could not open scenario. {exc}")
             return
         self._set_playing(False)
         case = current.case
@@ -2696,7 +2645,6 @@ class SurveyPanel(QWidget):
                 widget.setValue(value)
             widget.blockSignals(False)
         self.baseline = baseline
-        self.clear.setEnabled(baseline is not None)
         self._rebuild()
         flight = _read_flight(data) if data["schema_version"] == 5 else None
         self.mission.set_inputs(mission, anchor, aircraft, flight)  # older files: the defaults
@@ -2705,4 +2653,4 @@ class SurveyPanel(QWidget):
             message += "\nWarning: " + "\n".join(warnings)
         elif data["schema_version"] == 1:
             message += "\nThis scenario has no saved cross-track errors for verification."
-        self._file_message(message)
+        self.file_status.setText(message)

@@ -1,6 +1,6 @@
 # DC feeder
 
-Open **DC feeder** and select **12 V reference bench**. A 12 V source feeds a 5 V instrument through two copper conductors and a converter. Change conductor area, route length or converter efficiency to see how much power the source must deliver.
+Open **DC feeder** and select **12 V reference bench**. A 12 V source feeds a 5 V instrument through two copper conductors and a converter. Change the conductor area or the routing to see how much power the source must deliver. **Voltages, efficiency and drop limit** holds the converter efficiency and the other assumptions.
 
 ## Check the reference by hand
 
@@ -10,7 +10,7 @@ For a 3% drop budget the minimum area is 0.284 mm² per conductor. Try 0.25 mm²
 
 ## Use installed equipment
 
-Select **Installed equipment**, then choose a connected source and load from the active project. The installed load sets the demand in watts. The one-way length starts at the absolute difference between the two longitudinal stations. Add any extra one-way routing for bends or cross-airframe runs. The panel compares the required input power with the selected source's rating. You supply both voltages and converter efficiency. **Export calculation** writes the circuit identifiers, inputs, assumptions and results to a CSV. Each quantity name ends in its unit, as in `area_mm2`, `loop_ohm` or `efficiency_fraction`, and fractions run from 0 to 1. The assumption rows give the copper resistivity in Ω·mm²/m at 20 °C with no temperature correction, and the loop length, which is twice the one-way length.
+Select **Installed equipment**, then choose a connected source and load from the active project. The installed load sets the demand in watts. The one-way length starts at the absolute difference between the two longitudinal stations. Add any extra one-way routing for bends or cross-airframe runs. The page compares the required input power with the selected source's rating. You supply both voltages and converter efficiency. **Export calculation…** writes the circuit identifiers, inputs, assumptions and results to a CSV. Each quantity name ends in its unit, as in `area_mm2`, `loop_ohm` or `efficiency_fraction`, and fractions run from 0 to 1. The assumption rows give the copper resistivity in Ω·mm²/m at 20 °C with no temperature correction, and the loop length, which is twice the one-way length.
 
 ## Equations and limits
 

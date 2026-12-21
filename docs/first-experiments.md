@@ -16,7 +16,7 @@ Select a lab in **University labs**, then choose **Open worksheet** to read the 
 ## Trainer flight
 
 1. Choose **Compare trainers**. Studio trims the Cessna 172P and Piper J-3 Cub for their own cruise speeds at 3,000 ft, then cuts both throttle commands by 15 percentage points at 5 seconds.
-2. Select **Altitude MSL (ft)** in the results chart. Use the replay slider to inspect each aircraft at 5 and 40 seconds. Which one loses more altitude? Switch the replay aircraft to see each model's flight path and bank.
+2. Select **Altitude MSL (ft)** in the results chart. Use the replay slider to inspect each aircraft at 5 and 40 seconds. Which one loses more altitude? Switch the aircraft in the list beside **Replay** to see each model's flight path and bank.
 3. Use the **Trainer flight** guide for the starting conditions and expected results. Export each aircraft's telemetry to compare the values side by side. [Trainer flight guide](trainer-flight.md)
 
 ## Crosswind survey

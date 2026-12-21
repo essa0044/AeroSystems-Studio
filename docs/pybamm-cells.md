@@ -1,6 +1,6 @@
 # PyBaMM cell models
 
-In **Measured battery**, **Compare with PyBaMM…** sets a physics-based discharge from [PyBaMM](https://pybamm.org) beside the measured run and lists the papers that PyBaMM asks you to cite for it. The PyBaMM cell is always a different cell from the measured one: a published cell whose parameters come from the literature. Its curve shows what that cell does under the lab's load. It is not a prediction of RW3 or of any other measured cell, and every label says so.
+In **Measured battery**, the row **Compare with a battery model** sets a physics-based discharge from [PyBaMM](https://pybamm.org) beside the measured run and lists the papers that PyBaMM asks you to cite for it. The PyBaMM cell is always a different cell from the measured one: a published cell whose parameters come from the literature. Its curve shows what that cell does under the lab's load. It is not a prediction of RW3 or of any other measured cell, and every label says so.
 
 ## Install the optional extra
 
@@ -10,14 +10,14 @@ PyBaMM (BSD-3-Clause) is an optional extra. A normal install, CI's main checks a
 python -m pip install -e ".[pybamm]"
 ```
 
-The extra pins PyBaMM 26.12.1.0 with its own `cite` extra, which adds pybtex (MIT) to format the citations. Without them, **Compare with PyBaMM…** is disabled and its tooltip gives this command. Studio does not import PyBaMM at start-up, only when you run it. Before that first import, Studio sets `PYBAMM_DISABLE_TELEMETRY=true` unless you have set it yourself, so PyBaMM neither asks on the terminal whether to send usage data nor sends any. See the [installed dependencies](third-party-notices.md#installed-dependencies) for the licences.
+The extra pins PyBaMM 26.12.1.0 with its own `cite` extra, which adds pybtex (MIT) to format the citations. Without them, the row says that PyBaMM is not installed and gives this command. The Windows build leaves the row out. Studio does not import PyBaMM at start-up, only when you run it. Before that first import, Studio sets `PYBAMM_DISABLE_TELEMETRY=true` unless you have set it yourself, so PyBaMM neither asks on the terminal whether to send usage data nor sends any. See the [installed dependencies](third-party-notices.md#installed-dependencies) for the licences.
 
 ## Use the control
 
 1. Open **Measured battery** and select a run under **NASA run**, or import or open one. PyBaMM is compared with the selected run's measurement: RW3, or one of the other cells.
-2. Click **Compare with PyBaMM…** and choose a parameter set. PyBaMM runs off the interface thread, in about one to two seconds after its first import; the control waits until it finishes.
+2. Open **Compare with a battery model** below the plot, click **Compare with PyBaMM…** and choose a parameter set. PyBaMM runs off the interface thread, in about one to two seconds after its first import; the control waits until it finishes.
 3. The voltage plot gains a grey dotted curve labelled with the set and its cell, followed by "a different cell". The time axis extends to PyBaMM's cutoff. The residual plot below it still shows the lab's own prediction.
-4. The run details name the cell and the run's conditions. The results gain one line: PyBaMM's time to 3.20 V, the measured time, PyBaMM − measured in minutes, and the voltage RMSE and mean difference in mV over the shared time. Below the chart, the limits are followed by the citations that PyBaMM reports for this run.
+4. The row shows the result: PyBaMM's time to 3.20 V, the measured time, PyBaMM − measured in minutes, and the voltage RMSE and mean difference in mV over the shared time. Below it are the cell and the run's conditions, the limits and the citations that PyBaMM reports for this run.
 
 Selecting another run removes the curve, which was computed for the previous run's current and temperature. The one-page PDF and **Export run data** leave the PyBaMM curve out.
 

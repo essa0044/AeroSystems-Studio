@@ -128,9 +128,7 @@ class StudyBoundaryTests(unittest.TestCase):
 
     def test_prediction_file_dialog_cancel_and_attachment_write_failure(self):
         p = self.widget(PredictionPanel)
-        p.attach()
-        p.copy_hash()
-        p.import_trace()
+        p.import_trace()  # nothing to compare a trace with yet
         with TemporaryDirectory() as folder:
             path = make_record(Path(folder) / "record.json", samples=8)
             with patch.object(QFileDialog, "getOpenFileName", return_value=("", "")):

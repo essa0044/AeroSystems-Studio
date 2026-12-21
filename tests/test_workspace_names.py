@@ -63,7 +63,8 @@ class WorksheetNameTests(unittest.TestCase):
         for path in (self.ROOT / "aerostudio").glob("*.py"):
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                    strings.add(node.value.replace("&&", "&"))
+                    # a column's title can stand on two lines
+                    strings.add(node.value.replace("&&", "&").replace("\n", " "))
         program = "\n".join(strings)
         docs = self.ROOT / "docs"
         sheets = [

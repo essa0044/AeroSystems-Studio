@@ -12,12 +12,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QFileDialog,
-    QFrame,
-    QGridLayout,
-    QHBoxLayout,
     QHeaderView,
     QLineEdit,
-    QScrollArea,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -27,6 +23,18 @@ from PySide6.QtWidgets import (
 
 from . import charts, crashes, model
 from .number_box import NumberBox, list_question
+from .page import (
+    OWN_DATA,
+    Columns,
+    Disclosure,
+    Fields,
+    Notice,
+    Prose,
+    fill_page,
+    in_a_row,
+    scrolling,
+    title_row,
+)
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
 from .theme import (
@@ -35,7 +43,6 @@ from .theme import (
     CHART_LIMIT,
     CHART_TEAL,
     button,
-    caption,
     card,
     label,
     warn,
@@ -102,9 +109,6 @@ class _ResponsePlot(QWidget):
         p = QPainter(self)
         metrics = charts.begin(p, self)
         bounds = QRectF(self.rect())
-        if not self.study:
-            charts.draw_message(p, bounds, "Run a study to compare responses.")
-            return
         cases = self.study.cases
         field = self.field
         if field == "soc_pct" and not cases[0].has_storage:
@@ -163,64 +167,64 @@ class StudyPanel(QWidget):
         self.serial = 0
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 4, 0)
-        setup, col = card()
-        layout.addWidget(setup)
-        header = QHBoxLayout()
-        col.addLayout(header)
-        header.addWidget(label("Environmental test matrix", "section"))
-        header.addStretch()
-        self.run_button = button("Run study", self.start, "primary")
-        header.addWidget(self.run_button)
-        form = QGridLayout()
-        col.addLayout(form)
+        page = scrolling(outer)
+        self.columns = Columns(self._cases_card(), self._comparison_card())
+        page.addWidget(self.columns, 1)
+        page.addStretch()
+        for edit in (self.temps, self.onsets):
+            edit.textChanged.connect(self.refresh_status)
+        self.fault.currentTextChanged.connect(self.refresh_status)
+        self.temp_limit.valueChanged.connect(self.refresh_status)
+        self.reserve.valueChanged.connect(self.refresh_status)
+        self.table.currentCellChanged.connect(self.render_case)
+        self.channel.currentIndexChanged.connect(self.render_case)
+
+    def _cases_card(self):
+        frame, col = card()
+        col.addWidget(label("Cases to run", "section"))
+        self.plan = Prose()
+        col.addWidget(self.plan)
         self.temps = QLineEdit()
         self.fault = QComboBox()
         self.fault.addItems(model.FAULTS)
         self.onsets = QLineEdit()
         self.temp_limit = self.spin(-80, 250, 45, " °C")
         self.reserve = self.spin(0, 100, 20, " %")
-        for i, (name, control) in enumerate(
-            [
-                ("Ambient cases (°C)", self.temps),
-                ("Fault", self.fault),
-                ("Onsets (min)", self.onsets),
-                ("Bay limit", self.temp_limit),
-                ("Charge floor", self.reserve),
-            ]
-        ):
-            form.addWidget(caption(name, control), 0, i)
-            form.addWidget(control, 1, i)
         for edit in (self.temps, self.onsets):
             edit.setMaxLength(100)
             edit.setToolTip(
                 "Separate up to eight values with commas. Write decimals with a point, such as 12.5, 20."
             )
-            edit.textChanged.connect(self.refresh_status)
-        self.fault.currentTextChanged.connect(self.refresh_status)
-        self.temp_limit.valueChanged.connect(self.refresh_status)
-        self.reserve.valueChanged.connect(self.refresh_status)
-        self.status = label("", "muted")
-        self.status.setTextFormat(Qt.PlainText)
-        self.status.setWordWrap(True)
+        self.temp_limit.setToolTip("The study lists when the bay is hotter than this.")
+        self.reserve.setToolTip("The study lists when the battery's charge is below this.")
+        choices, limits = Fields(least=215), Fields(least=130)
+        self.onsets_field = Fields(least=215)  # hidden without a fault
+        for place, name, control in (
+            (choices, "Ambient cases (°C)", self.temps),
+            (choices, "Fault", self.fault),
+            (self.onsets_field, "Onsets (min)", self.onsets),
+            (limits, "Bay limit", self.temp_limit),
+            (limits, "Charge floor", self.reserve),
+        ):
+            control.setAccessibleName(name)
+            place.add(name, control)
+        for fields in (choices, self.onsets_field, limits):
+            col.addWidget(fields)
+        self.run_button = button("Run study", self.start, "primary")
+        col.addLayout(in_a_row(self.run_button))
+        self.status = Notice()
         col.addWidget(self.status)
-        results, data = card()
-        layout.addWidget(results, 1)
-        bar = QHBoxLayout()
-        data.addLayout(bar)
-        bar.addWidget(label("Case comparison", "section"))
-        bar.addStretch()
+        col.addStretch(1)
+        return frame
+
+    def _comparison_card(self):
+        """The cases, and the chosen one's history over the others. Before a study it says what to do."""
+        frame, data = card()
         self.inspect = button("Explore case", self.inspect_case)
         self.export = button("Export study…", self.export_zip)
-        bar.addWidget(self.inspect)
-        bar.addWidget(self.export)
+        data.addLayout(title_row("Case comparison", self.inspect, self.export))
+        self.summary = Prose()
+        data.addWidget(self.summary)
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(
             ["Case", "Ambient", "Fault onset", "Peak bay", "Final charge", "Unserved"]
@@ -238,39 +242,39 @@ class StudyPanel(QWidget):
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setAccessibleName("Case comparison")
         self.table.setMinimumHeight(90)
-        self.table.currentCellChanged.connect(self.render_case)
         chart = QWidget()
         chart_column = QVBoxLayout(chart)
         chart_column.setContentsMargins(0, 0, 0, 0)
         chart_column.setSpacing(data.spacing())
         # The reader divides the card between the cases and their chart (review finding SHELL-20).
-        split = QSplitter(Qt.Orientation.Vertical)
-        split.setChildrenCollapsible(False)
-        split.setHandleWidth(data.spacing())
-        split.addWidget(self.table)
-        split.addWidget(chart)
-        split.setStretchFactor(0, 1)
-        split.setStretchFactor(1, 1)
-        data.addWidget(split, 1)
-        channel_row = QHBoxLayout()
-        chart_column.addLayout(channel_row)
+        self.split = QSplitter(Qt.Orientation.Vertical)
+        self.split.setChildrenCollapsible(False)
+        self.split.setHandleWidth(data.spacing())
+        self.split.addWidget(self.table)
+        self.split.addWidget(chart)
+        self.split.setStretchFactor(0, 1)
+        self.split.setStretchFactor(1, 1)
+        data.addWidget(self.split, 1)
         self.channel = QComboBox()
         for key, (title, unit) in CHANNELS.items():
             self.channel.addItem(f"{title} ({unit})", key)
         self.channel.setAccessibleName("Case comparison channel")
-        channel_row.addWidget(self.channel)
-        channel_row.addStretch()
-        self.import_btn = button("Compare bench CSV…", self.import_trace)
-        self.clear = button("Clear trace", self.clear_trace)
-        channel_row.addWidget(self.import_btn)
-        channel_row.addWidget(self.clear)
+        chart_column.addLayout(in_a_row(self.channel))
         self.plot = _ResponsePlot()
         chart_column.addWidget(self.plot, 1)
-        self.notes = label("", "muted")
-        self.notes.setWordWrap(True)
-        self.notes.setTextFormat(Qt.PlainText)
+        self.notes = Prose()
         chart_column.addWidget(self.notes)
-        self.channel.currentIndexChanged.connect(self.render_case)
+        self.import_btn = button("Compare bench CSV…", self.import_trace)
+        self.clear = button("Clear trace", self.clear_trace)
+        self.own_data = Disclosure(
+            OWN_DATA,
+            "Lay a recording over the chosen channel. The CSV file needs a time_min column and temp_c, soc_pct or "
+            "unserved_w. Time zero must be the same event in the recording and the run.",
+            in_a_row(self.import_btn, self.clear),
+        )
+        data.addWidget(self.own_data)
+        data.addStretch()
+        return frame
 
     @staticmethod
     def spin(lo, hi, value, suffix):
@@ -314,31 +318,36 @@ class StudyPanel(QWidget):
     def refresh_status(self, *args):
         if not self.project:
             return
-        self.onsets.setEnabled(self.fault.currentText() != "None")
+        self.onsets_field.setVisible(self.fault.currentText() != "None")
         self.run_button.setEnabled(self.job is None)
+        try:
+            recipe = self.recipe()
+        except ValueError:
+            recipe = None
+        runs = len(recipe.ambient_c) * len(recipe.fault_min) if recipe else 0
+        each = f"of {self.project.scenario.duration_min:g} min"
+        self.plan.setText(
+            f"{runs} {'run' if runs == 1 else 'runs'} {each}, one for every combination."
+            if runs
+            else f"One run {each} for every combination."
+        )
         if self.job:
             message = "Running the case matrix…"
-        elif not self.study:
-            message = f"One run for every combination. Aircraft scenario duration {self.project.scenario.duration_min:g} min."
+        elif self.study and (recipe != self.study.recipe or self.study.aircraft != self.project):
+            message = "Inputs have changed. Run again to update the results."
         else:
-            try:
-                stale = self.recipe() != self.study.recipe or self.study.aircraft != self.project
-            except ValueError:
-                stale = True
-            message = (
-                f"{len(self.study.cases)} cases completed for {self.study.aircraft.name} · "
-                f"Snapshot {self.study.fingerprint}."
-            )
-            if stale:
-                message += " Inputs have changed. Run again to update the results."
+            message = ""
         self.status.setText(message)
 
     def start(self):
         if self.job:
             return
-        for name, edit in (("Ambient cases", self.temps), ("Onsets", self.onsets)):
+        lists = [("Ambient cases", self.temps)]
+        if self.fault.currentText() != "None":  # otherwise the onsets are hidden, and not used
+            lists.append(("Onsets", self.onsets))
+        for name, edit in lists:
             question = list_question(edit.text(), edit.locale().decimalPoint())
-            if question and edit.isEnabled():
+            if question:
                 self.status.setText(f"{name}: {question}")
                 return
         try:
@@ -405,8 +414,6 @@ class StudyPanel(QWidget):
         return None if self.study is None or item is None else item.data(Qt.ItemDataRole.UserRole)
 
     def render_case(self, *args):
-        if not hasattr(self, "plot"):
-            return
         self.match = None
         index = self.case_index()
         active = index is not None
@@ -414,8 +421,15 @@ class StudyPanel(QWidget):
         self.plot.field = field = self.channel.currentData()
         self.plot.index = index if active else -1
         self.plot.match = None
-        for widget in (self.inspect, self.export, self.import_btn):
-            widget.setEnabled(active)
+        self.summary.setText(
+            f"{len(self.study.cases)} {'case' if len(self.study.cases) == 1 else 'cases'} of "
+            f"{self.study.aircraft.name} · Snapshot {self.study.fingerprint}"
+            if active
+            else "Run the study to compare its cases in a table and a chart."
+        )
+        for widget in (self.inspect, self.export, self.split, self.own_data):
+            widget.setVisible(active)
+        fill_page(self.columns, active)
         self.clear.setVisible(self.trace is not None)
         message = ""
         if active:
@@ -496,6 +510,6 @@ class StudyPanel(QWidget):
         try:
             export_study(self.study, path, comparison)
             self.refresh_status()
-            self.status.setText(self.status.text() + f" Exported {Path(path).name}.")
+            self.status.setText(f"{self.status.text()} Exported {Path(path).name}.".strip())
         except (ValueError, OSError) as exc:
             warn(self, "Export failed", str(exc))

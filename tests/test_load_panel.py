@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 from aerostudio import model
 from aerostudio.load_panel import LoadPanel
 from aerostudio.window import Studio
+from tests.test_page import offered
 
 
 class LoadPanelTests(unittest.TestCase):
@@ -60,27 +61,34 @@ class LoadPanelTests(unittest.TestCase):
     def test_case_controls_show_source_failure_and_emergency_results(self):
         panel = self.panel
         battery = next(part for part in self.project.components if part.kind == "battery")
-        self.assertIn("43.3%", panel.utilization.text())
-        self.assertIn("80% rule of thumb", panel.utilization.text())
-        self.assertFalse(panel.failed_source.isEnabled())
+        self.assertEqual(panel.utilization.text(), "43.3 %")
+        self.assertEqual(
+            panel.note.text(), "Generator use is within the 80 % rule of thumb (AC 43.13-1B)."
+        )
+        self.assertFalse(offered(panel.failed_source) or offered(panel.target))
         panel.state.setCurrentIndex(panel.state.findData("generator_failed"))
-        self.assertTrue(panel.failed_source.isEnabled())
+        self.assertTrue(offered(panel.failed_source))
         self.assertEqual(panel.result.generation_limit_w, 0)
         panel.failed_source.setCurrentIndex(panel.failed_source.findData(battery.id))
         self.assertEqual(panel.result.battery_limit_w, 0)
         self.assertEqual(panel.result.generation_limit_w, 900)
-        self.assertTrue(panel.utilization.isHidden())
+        self.assertEqual(panel.utilization.text(), "—")
+        self.assertFalse(offered(panel.note))
 
         panel.state.setCurrentIndex(panel.state.findData("emergency"))
-        self.assertFalse(panel.failed_source.isEnabled())
+        self.assertTrue(offered(panel.target) and not offered(panel.failed_source))
         self.assertEqual(panel.buses.item(0, 3).text(), "135.0")
         self.assertEqual(panel.buses.item(1, 2).text(), "255.0")
-        self.assertIn("42.4 min", panel.endurance.text())
-        self.assertIn("target met", panel.endurance.text())
+        self.assertEqual(panel.endurance.text(), "42.4 min")
+        self.assertEqual(panel.note.text(), "The 30.0 min endurance target is met.")
+        self.assertEqual(
+            panel.verdict.text(),
+            "135.0 W on the main bus is switched off. Everything else is served.",
+        )
         self.assertIn("Ideal storage", panel.battery_detail.text())
         panel.target.setValue(45)
         self.assertEqual(self.project.emergency_target_min, 45)
-        self.assertIn("target missed", panel.endurance.text())
+        self.assertEqual(panel.note.text(), "The 45.0 min endurance target is missed.")
 
     def test_profiled_battery_shows_effects_of_temperature_and_selected_load(self):
         battery = model.make_component("cspower_cs12_15")
@@ -111,9 +119,52 @@ class LoadPanelTests(unittest.TestCase):
         self.assertIn("2.76 A", panel.battery_detail.text())
 
         panel.ambient.setValue(-80)
-        for warning in panel.result.battery_endurance.warnings:
-            self.assertIn(warning, panel.battery_detail.text())
         self.assertTrue(panel.result.battery_endurance.warnings)
+        for warning in panel.result.battery_endurance.warnings:
+            self.assertIn(warning, panel.warning.text())
+        self.assertTrue(offered(panel.warning))
+
+    def test_the_verdict_says_in_a_sentence_which_loads_are_served(self):
+        panel = self.panel
+        self.assertEqual(panel.verdict.text(), "Every load is served.")
+        self.assertFalse(offered(panel.warning))
+        self.assertEqual(panel.active_row.hint.text(), f"{len(panel.result.loads)} in this case")
+        self.assertEqual(panel.endurance.text(), "No draw")  # the generator carries everything
+        self.assertEqual(panel.generation_caption.text(), "Generation, of 900.0 W")
+        self.assertEqual(panel.battery_caption.text(), "Battery, of 600.0 W")
+
+        generator = next(part for part in self.project.components if part.kind == "generator")
+        generator.generation_w = 100  # too little for any load on its own
+        battery = next(part for part in self.project.components if part.kind == "battery")
+        battery.enabled = False
+        panel.refresh_status()
+        self.assertFalse(offered(panel.verdict))
+        self.assertEqual(
+            panel.warning.text(),
+            "190.0 W of essential demand cannot be served. "
+            "135.0 W on the main bus is switched off.",
+        )
+        self.assertEqual(panel.endurance.text(), "Unavailable")
+
+        for part in self.project.components:
+            part.enabled = part is generator
+        panel.refresh_status()
+        self.assertEqual(
+            panel.verdict.text(), "No connected loads are scheduled for this phase and time band."
+        )
+        panel.state.setCurrentIndex(panel.state.findData("emergency"))
+        self.assertEqual(
+            panel.note.text(),
+            "The 30.0 min endurance target does not apply, because no essential load is on.",
+        )
+
+    def test_a_short_load_has_no_endurance_and_no_battery_row(self):
+        panel = self.panel
+        panel.state.setCurrentIndex(panel.state.findData("emergency"))
+        self.assertTrue(offered(panel.battery_row))
+        panel.band.setCurrentIndex(panel.band.findData("5s"))
+        self.assertEqual(panel.endurance.text(), "—")
+        self.assertFalse(offered(panel.battery_row) or offered(panel.note))
 
     def test_disconnecting_selected_source_refreshes_failure_case(self):
         panel = self.panel

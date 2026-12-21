@@ -14,6 +14,7 @@ from aerostudio import model
 from aerostudio.structures import G, MATERIALS, solve
 from aerostudio import __version__
 from aerostudio.structures_panel import StructurePanel
+from tests.test_page import offered
 
 
 class BenchTests(unittest.TestCase):
@@ -110,15 +111,20 @@ class BenchTests(unittest.TestCase):
                 (w.mass, mass),
             ):
                 spin.setValue(value)
-            return w.cue.text()
+            self.assertIn("Not checked: fatigue, creep", w.cue.text())
+            return w.warning.text()
 
-        for text in (cue("steel304", 600, 5, 20, 25), cue("al5052", 300, 5, 20, 25)):
-            self.assertIn("so the beam yields", text)
-            self.assertNotIn("passes", text)
+        for flagged in (
+            cue("steel304", 600, 5, 20, 25),
+            cue("al5052", 300, 5, 20, 25),
+        ):
+            self.assertIn("so the beam yields", flagged)
         self.assertIn("so the beam would twist sideways", cue("al5052", 1000, 5, 60, 25))
-        self.assertIn("No check flags this beam: safety factor", cue("al5052", 400, 30, 10, 1))
-        self.assertIn("Not checked: fatigue, creep", w.cue.text())
-        w.show_details.setChecked(True)
+        self.assertTrue(offered(w.warning))
+        self.assertNotIn("No check flags", w.cue.text())
+        self.assertEqual(cue("al5052", 400, 30, 10, 1), "")
+        self.assertFalse(offered(w.warning))
+        self.assertIn("No check flags this beam: safety factor", w.cue.text())
         self.assertIn("AS/NZS 1734", w.details.text())
         self.assertIn("at least as wide as it is deep", w.details.text())
 
@@ -139,7 +145,7 @@ class BenchTests(unittest.TestCase):
         self.assertAlmostEqual(w.plot.result.load_n, 2.5 * G)
         self.assertEqual(w.span.value(), 350)
         self.assertEqual(w.material.currentData(), "pomc")
-        self.assertFalse(w.mass.isEnabled())
+        self.assertFalse(offered(w.mass))  # the component has a mass of its own
         w.resize(820, 620)
         w.show()
         app.processEvents()
@@ -147,7 +153,7 @@ class BenchTests(unittest.TestCase):
         p.components.remove(sensor)
         w.bind(p)
         self.assertIsNone(w.load.currentData())
-        self.assertTrue(w.mass.isEnabled())
+        self.assertTrue(offered(w.mass))
 
 
 class PanelControlTests(unittest.TestCase):
@@ -175,24 +181,26 @@ class PanelControlTests(unittest.TestCase):
         w = self.w
         w.weight.setChecked(False)
         self.assertIsNone(w.plot.baseline)
-        self.assertFalse(w.clear_baseline.isEnabled())
+        self.assertFalse(offered(w.clear_baseline) or offered(w.pinned))
         free_scale = w.plot.scale_mm()
         w.pin_baseline.click()
         base_tip = w.plot.result.tip_m
         self.assertEqual(w.plot.baseline, w.plot.result)
-        self.assertTrue(w.clear_baseline.isEnabled())
+        self.assertTrue(offered(w.clear_baseline) and offered(w.pinned))
         w.depth_input.setValue(20)
         self.assertAlmostEqual(w.plot.baseline.tip_m, base_tip)
         self.assertAlmostEqual(w.plot.result.tip_m, base_tip / 8, delta=1e-9)
         # The deeper beam is drawn on the baseline's scale, 1.15 times its tip deflection, not on its own.
         self.assertAlmostEqual(w.plot.scale_mm(), 1000 * base_tip * 1.15)
         self.assertAlmostEqual(w.plot.scale_mm(), free_scale)
-        self.assertIn("Baseline", w.summary.text())
+        self.assertTrue(w.pinned.text().startswith("Baseline (dashed): tip deflection "))
+        self.assertIn("depth 10 mm, end mass 1 kg, self-weight off", w.pinned.text())
         w.show()
         self.app.processEvents()
         self.assertFalse(w.plot.grab().isNull())
         w.clear_baseline.click()
         self.assertIsNone(w.plot.baseline)
+        self.assertFalse(offered(w.clear_baseline) or offered(w.pinned))
         self.assertAlmostEqual(w.plot.scale_mm(), 1000 * w.plot.result.tip_m * 1.15)
 
     def test_lock_scale_holds_the_scale_and_grows_only_to_fit(self):

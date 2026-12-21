@@ -266,20 +266,13 @@ class AircraftViewport(QWidget):
     selected = Signal(str)
     _PRESETS = {"iso": (-36, 27), "top": (0, 90), "side": (0, 0), "front": (-90, 0)}
 
-    def __init__(self, parent=None, *, preview=False):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self._preview = preview
-        if preview:
-            self.setFixedSize(126, 78)
-            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        else:
-            self.setMinimumSize(250, 220)
+        self.setMinimumSize(250, 220)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus if preview else Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
-        self.setAccessibleName(
-            "Generic survey airframe" if preview else "Aircraft installation viewport"
-        )
+        self.setAccessibleName("Aircraft installation viewport")
         self._faces = _aircraft()
         self._markers = []
         self._selected = None
@@ -289,7 +282,6 @@ class AircraftViewport(QWidget):
         self._dragged = False
         self._buttons = {}
         self._controls = QWidget(self)
-        self._controls.setHidden(preview)
         layout = QHBoxLayout(self._controls)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
@@ -353,7 +345,7 @@ class AircraftViewport(QWidget):
         self._right = (ca, sa, 0)
         self._up = (-sa * se, ca * se, ce)
         self._eye = (sa * ce, -ca * ce, se)
-        margin_x, margin_y = (8, 8) if self._preview else (24, 76)
+        margin_x, margin_y = 24, 76
         self._scale = (
             min(
                 (self.width() - margin_x) / self._fit_width,
@@ -484,9 +476,8 @@ class AircraftViewport(QWidget):
                 # Matching outlines seal subpixel gaps between adjacent polygons.
                 p.setPen(QPen(f.color, 0.55))
                 p.drawPolygon(QPolygonF([projected[pt] for pt in f.points]))
-            if not self._preview:
-                self._draw_markers(p)
-                self._hud(p)
+            self._draw_markers(p)
+            self._hud(p)
         finally:
             p.end()
 

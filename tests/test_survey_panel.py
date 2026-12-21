@@ -16,10 +16,11 @@ import numpy as np
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QSlider
+from PySide6.QtWidgets import QApplication, QFileDialog, QSlider
 
 from aerostudio import __version__, mission_energy
 from aerostudio.measured_import import import_file
+from aerostudio.page import scrolling_page
 from aerostudio.survey import COMPARISON_COLUMNS, STRATEGIES, model_parameters
 from aerostudio.survey_mission import (
     INPUT_RANGES,
@@ -31,6 +32,7 @@ from aerostudio.survey_mission import (
 from aerostudio.survey_panel import BAND_EDGE, BAND_FILL, CHART_BACKGROUND, MISSION_GAP, SurveyPanel
 from aerostudio.theme import sized_font
 from tests.test_mission_energy import desktop_design
+from tests.test_page import offered, open_rows, squeezed, themed
 
 
 SAMPLE = Path(__file__).parent.parent / "examples" / "measured" / "survey-mission-flown.gpx"
@@ -98,15 +100,19 @@ class SurveyPanelTests(unittest.TestCase):
         self.assertIs(p.baseline, original)
         self.assertIs(p.map.baseline, original)
         self.assertAlmostEqual(p.result.max_cross_track_m, 0)
-        self.assertIn("Change from baseline", p.comparison.text())
-        p.more.click()
-        self.assertTrue(p.advanced.isVisible())
+        self.assertIn("Change from baseline", p.change.text())
+        self.assertTrue(p.change.isVisible())
+        self.assertFalse(p.equations.isVisible())
+        p.method.toggle.click()
+        self.assertTrue(p.equations.isVisible())
         self.assertIn("vE = V sin", p.equations.text())
         p.layout_choice.setCurrentText("Solo")
         self.assertEqual(p.track.count(), 1)
         self.assertFalse(p.spacing.isEnabled())
         p.clear.click()
         self.assertIsNone(p.map.baseline)
+        self.assertFalse(offered(p.change))
+        self.assertFalse(offered(p.clear))  # there is nothing left to clear
 
     def test_scenario_round_trip_and_bad_baseline_preserves_current_run(self):
         p = self.panel
@@ -242,12 +248,15 @@ class SurveyPanelTests(unittest.TestCase):
     def test_multi_aircraft_readout_labels_pooled_values_and_lists_each_aircraft(self):
         p = self.panel
         p.layout_choice.setCurrentText("Solo")
-        self.assertNotIn("pooled", p.comparison.text())
-        self.assertNotIn("Aircraft 1", p.comparison.text())
+        self.assertNotIn("pooled", p.whole_run.text())
+        self.assertNotIn("Aircraft 1", p.whole_run.text())
+        self.assertEqual(p.error_caption.text(), "Error now")
         p.wind.setCurrentText("Sheared crosswind")
         p.spacing.setValue(180)
         p.layout_choice.setCurrentText("Line abreast")
-        text = p.comparison.text()
+        text = p.whole_run.text()
+        self.assertEqual([m.text() for m in p.readings[1:3]], ["710.2 m", "362.0 m"])
+        self.assertEqual(p.error_caption.text(), "Error now, Aircraft 1")
         self.assertIn("Peak absolute lane error 710.2 m  ·  RMS lane error 362.0 m  (pooled", text)
         self.assertIn("Aircraft 1  ·  peak 584.7 m  ·  RMS 308.5 m", text)
         self.assertIn("Aircraft 2  ·  peak 710.2 m  ·  RMS 408.5 m", text)
@@ -312,7 +321,7 @@ class SurveyPanelTests(unittest.TestCase):
         p = self.panel
         p.wind.setCurrentText("Sheared crosswind")
         p.strategy.setCurrentText("Gradual wind correction")
-        p.more.click()
+        p.method.set_open(True)
         p.slider.setValue(170)
         first = p.telemetry.text()
         p.track.setCurrentIndex(1)
@@ -332,13 +341,13 @@ class SurveyPanelTests(unittest.TestCase):
         self.assertAlmostEqual(p.playhead, (start + p.slider.pageStep()) / 10)
 
     def test_each_method_has_one_name(self):
-        # The selector, model details, comparison table, chart legends and CSV use the names that
+        # The selector, the equations, the comparison table, chart legends and CSV use the names that
         # scenario files store, so a student never has to match two names for one method.
         p = self.panel
         self.assertEqual(
             [p.strategy.itemText(i) for i in range(p.strategy.count())], list(STRATEGIES)
         )
-        p.more.setChecked(True)
+        p.method.set_open(True)
         for strategy in STRATEGIES:
             p.strategy.setCurrentText(strategy)
             self.assertTrue(p.equations.text().count(strategy), strategy)
@@ -382,7 +391,10 @@ class SurveyPanelTests(unittest.TestCase):
             p.pin.toolTip(), "Turn off Compare all steering methods to pin a baseline."
         )
         self.assertTrue(p.telemetry.text().startswith("Gradual wind correction  ·  Aircraft 1\n"))
-        self.assertTrue(p.comparison.text().startswith("Gradual wind correction  ·  Full run"))
+        self.assertTrue(p.whole_run.text().startswith("Gradual wind correction  ·  Full run"))
+        self.assertEqual(p.shown.text(), "Drift from the lane: Gradual wind correction")
+        p.compare.setChecked(False)
+        self.assertEqual(p.shown.text(), "Drift from the lane")
 
     def test_map_legend_explains_line_styles_and_wraps(self):
         p = self.panel
@@ -415,7 +427,7 @@ class SurveyPanelTests(unittest.TestCase):
         p = self.panel
         p.strategy.setCurrentText("Line tracking")
         self.assertEqual(p.result.case.strategy, "Line tracking")
-        p.more.click()
+        p.method.set_open(True)
         self.assertIn("Line tracking aims at its lane 150 m ahead", p.equations.text())
         self.assertNotIn("Gradual wind correction", p.equations.text())
 
@@ -423,9 +435,20 @@ class SurveyPanelTests(unittest.TestCase):
         if self.panel.timer.isActive():
             self.panel.play.click()
 
+    def test_the_replay_stops_in_the_other_step_and_a_prepared_case_returns_to_it(self):
+        p = self.panel
+        self.assertEqual(p.steps.current(), "Steering")
+        self.assertTrue(p.timer.isActive())
+        p.steps.show_step("Mission")
+        self.assertFalse(p.timer.isActive())
+        p.start_crosswind_experiment()
+        self.assertEqual(p.steps.current(), "Steering")
+        self.assertTrue(p.compare.isChecked() and p.compare_card.isVisible())
+        self.assertTrue(p.timer.isActive())
+
     def test_comparison_controls_do_not_widen_the_page(self):
         # Studio's 900 px minimum window leaves the page about 675 px; the controls must still fit.
-        content = self.panel.findChild(QScrollArea).widget()
+        content = scrolling_page(self.panel.strategy).widget()
 
         def narrowest():
             self.app.processEvents()
@@ -514,7 +537,7 @@ class SurveyPanelTests(unittest.TestCase):
 
     def test_readouts_never_show_negative_zero(self):
         p = self.panel
-        p.more.setChecked(True)  # Model details: equations as well as telemetry
+        p.method.set_open(True)  # the equations as well as the telemetry
         negative_zero = r"-0(\.0+)?(?![\d.])"
         for strategy in STRATEGIES:
             for wind in ("Calm", "Steady crosswind"):
@@ -522,7 +545,7 @@ class SurveyPanelTests(unittest.TestCase):
                 p.wind.setCurrentText(wind)
                 for t in (0, 45, 60, 90):
                     p._seek(t)
-                    for text in (p.telemetry.text(), p.equations.text()):
+                    for text in (p.telemetry.text(), p.equations.text(), p.readings[0].text()):
                         self.assertNotRegex(text, negative_zero, (strategy, wind, t))
                         self.assertNotIn("360.0°", text)
 
@@ -637,6 +660,7 @@ class MissionPanelTests(unittest.TestCase):
         self.panel = SurveyPanel()
         self.panel.resize(670, 470)
         self.panel.show()
+        self.panel.steps.show_step("Mission")
         self.app.processEvents()
         self.mission = self.panel.mission
         for name, value in (
@@ -664,9 +688,24 @@ class MissionPanelTests(unittest.TestCase):
         m = self.mission
         self.assertIn("Footprint 173.2 m", m.plan_text.text())
         self.assertIn("skip", m.plan_text.text())
-        self.assertFalse(m.export_button.isEnabled())
+        self.assertEqual(m.lines_row.hint.text(), "5 lines, 121.2 m apart")
+        self.assertIn("Fly mission", m.prompt.text())
+        self.assertTrue(m.prompt.isVisible())
+        for widget in (m.readings, m.details_row, m.legs_table, m.export_button):
+            self.assertFalse(offered(widget))  # nothing to read before the mission is flown
         m.fly_button.click()
         result = m.result
+        self.assertFalse(offered(m.prompt))
+        self.assertEqual(
+            [reading.text() for reading in m.metrics],
+            [
+                "100.0 %",
+                "None",
+                f"{result.total_time_s / 60:.1f} min",
+                f"{result.total_energy_wh:.1f} Wh",
+            ],
+        )
+        self.assertEqual(m.energy_caption.text(), "Energy, assumed power")
         self.assertEqual(result.plan.case, m.mission_case())
         self.assertEqual(result.plan.case.wind, "Steady crosswind")
         self.assertEqual(result.coverage.coverage_percent, 100.0)
@@ -692,11 +731,13 @@ class MissionPanelTests(unittest.TestCase):
         # A changed input replans and clears the flight.
         m.inputs["strategy"].setCurrentText("Heading hold")
         self.assertIsNone(m.result)
-        self.assertFalse(m.export_button.isEnabled())
+        self.assertFalse(offered(m.export_button))
         self.assertEqual(m.legs_table.rowCount(), 0)
-        self.assertIn("Fly mission", m.summary.text())
+        self.assertTrue(offered(m.prompt))
+        self.assertFalse(offered(m.readings))
         m.fly_button.click()
         coverage = m.result.coverage
+        self.assertEqual(m.metrics[1].text(), f"{coverage.gap_area_m2:,.0f} m²")
         self.assertLess(coverage.coverage_percent, 100.0)
         self.assertIn(
             f"Coverage {math.floor(coverage.coverage_percent * 10) / 10:.1f} %", m.summary.text()
@@ -741,28 +782,39 @@ class MissionPanelTests(unittest.TestCase):
         m.inputs["height_above_ground_m"].setValue(20.0)
         m.inputs["area_width_m"].setValue(2000.0)
         m.inputs["sidelap_percent"].setValue(80.0)
-        self.assertIn("This mission cannot be planned. This plan needs", m.plan_text.text())
-        self.assertIn("lines", m.plan_text.text())
+        self.assertIn("This mission cannot be planned. This plan needs", m.problem.text())
+        self.assertIn("lines", m.problem.text())
+        self.assertTrue(m.problem.isVisible())
         self.assertFalse(m.fly_button.isEnabled())
+        self.assertFalse(offered(m.lines_row))
         m.map.grab()
         m.inputs["height_above_ground_m"].setValue(150.0)  # 54 lines 34.6 m apart
         self.assertTrue(m.fly_button.isEnabled())
+        self.assertFalse(m.problem.isVisible())
+        self.assertTrue(m.lines_row.hint.text().startswith("54 lines, "))
         self.assertIn("54 lines", m.plan_text.text())
 
-    def test_mission_controls_do_not_widen_the_page(self):
-        # As for the comparison controls, the check is relative: fonts and styles widen every control on
-        # Windows (953 px for this page there, against 572 px offscreen on Linux), so no fixed width holds.
-        content = self.panel.findChild(QScrollArea).widget()
-
-        def narrowest():
-            self.app.processEvents()
-            return content.minimumSizeHint().width()
-
-        with_mission = narrowest()
-        self.mission.hide()
-        without_mission = narrowest()
-        self.mission.show()
-        self.assertLessEqual(with_mission, without_mission)
+    def test_both_steps_fit_the_narrowest_window(self):
+        """Every row open, a mission flown on a design, a log compared: nothing is cut off or runs over the edge."""
+        self.enterContext(themed(self.app))
+        m = self.mission
+        self.panel.set_design_source(desktop_design)
+        m.set_inputs(MissionCase(airspeed_mps=15.0), (45.0, -30.0))
+        self.choose_chain()
+        m.whole_energy.setChecked(True)
+        self.compare()
+        self.assertIsNotNone(m.comparison)
+        self.assertIsNotNone(m.energy)
+        self.panel.compare.setChecked(True)
+        open_rows(self.panel)
+        self.panel.resize(689, 468)
+        for step in ("Steering", "Mission"):
+            self.panel.steps.show_step(step)
+            for _ in range(5):  # a new width reaches the page through one layout after another
+                self.app.processEvents()
+            area = self.panel.steps.stack.currentWidget()
+            self.assertEqual(squeezed(area), [], step)
+            self.assertEqual(area.horizontalScrollBar().maximum(), 0, step)
 
     # Scenario files keep the mission inputs (schema 3); older files load with the defaults.
 
@@ -980,23 +1032,6 @@ class MissionPanelTests(unittest.TestCase):
         self.assertIsNone(m.map.log)
         self.assertTrue(m.log_table.isHidden())
 
-    def test_log_comparison_does_not_widen_the_page(self):
-        # Relative to the page's other cards, as above: never a fixed pixel width.
-        self.mission.set_inputs(MissionCase(), (45.0, -30.0))
-        self.compare()
-        self.assertIsNotNone(self.mission.comparison)
-        content = self.panel.findChild(QScrollArea).widget()
-
-        def narrowest():
-            self.app.processEvents()
-            return content.minimumSizeHint().width()
-
-        with_log = narrowest()
-        self.mission.hide()
-        without_mission = narrowest()
-        self.mission.show()
-        self.assertLessEqual(with_log, without_mission)
-
     # Export QGroundControl plan and SITL wind…
 
     def export_plan(self, path):
@@ -1006,13 +1041,14 @@ class MissionPanelTests(unittest.TestCase):
 
     def in_view(self, widget):
         """Whether a widget lies wholly inside the page's scrolled view, top to bottom."""
-        viewport = self.panel.findChild(QScrollArea).viewport()
+        self.app.processEvents()
+        viewport = scrolling_page(self.mission).viewport()
         top = widget.mapTo(viewport, QPoint(0, 0)).y()
         return widget.isVisible() and 0 <= top and top + widget.height() <= viewport.height()
 
     def test_export_plan_writes_the_plan_and_the_sitl_wind_beside_it(self):
         m = self.mission
-        content = self.panel.findChild(QScrollArea).widget()
+        content = scrolling_page(self.mission).widget()
         self.app.processEvents()
         narrowest = content.minimumSizeHint().width()
         m.set_inputs(MissionCase(), (45.0, -30.0))  # the default scenario with an anchor
@@ -1093,7 +1129,7 @@ class MissionPanelTests(unittest.TestCase):
             return dialog
 
         self.assertEqual(m.export_faults_button.text(), "Export SITL faults…")
-        content = self.panel.findChild(QScrollArea).widget()
+        content = scrolling_page(self.mission).widget()
         self.app.processEvents()
         with_button = content.minimumSizeHint().width()
         m.export_faults_button.hide()
@@ -1126,7 +1162,7 @@ class MissionPanelTests(unittest.TestCase):
 
     def test_export_plan_asks_for_the_anchor_and_keeps_state_on_a_write_error(self):
         m = self.mission
-        content = self.panel.findChild(QScrollArea).widget()
+        content = scrolling_page(self.mission).widget()
         self.app.processEvents()
         narrowest = content.minimumSizeHint().width()
         self.assertIsNone(m.anchor())
@@ -1202,14 +1238,15 @@ class MissionPanelTests(unittest.TestCase):
 
     def test_whole_flight_controls_table_and_scenario_round_trip(self):
         m = self.mission
-        self.assertFalse(m.whole_energy.isEnabled())
+        self.assertFalse(offered(m.whole_energy))
         self.panel.set_design_source(desktop_design)
         self.choose_chain()
-        self.assertTrue(m.whole_energy.isEnabled())
+        self.assertTrue(offered(m.whole_energy))
         self.assertFalse(m.whole_energy.isChecked())
-        self.assertTrue(all(not box.isEnabled() for box in m.flight_inputs.values()))
+        self.assertFalse(any(offered(box) for box in m.flight_inputs.values()))
         m.whole_energy.setChecked(True)
-        self.assertTrue(all(box.isEnabled() for box in m.flight_inputs.values()))
+        self.assertTrue(all(offered(box) for box in m.flight_inputs.values()))
+        self.assertIn("start-left corner", m.flight_inputs["home_east_m"].toolTip())
         m.flight_inputs["home_east_m"].setValue(-4200)
         m.inputs["airspeed_mps"].setValue(15)
         m.fly_button.click()
@@ -1229,8 +1266,10 @@ class MissionPanelTests(unittest.TestCase):
             self.open(path)
         self.assertTrue(m.whole_energy.isChecked())
         self.assertEqual(m.flight_inputs["home_east_m"].value(), -4200)
+        self.assertTrue(offered(m.flight_fields))
         m.set_inputs(MissionCase())
         self.assertFalse(m.whole_energy.isChecked())
+        self.assertFalse(offered(m.flight_fields))
 
     def test_battery_power_from_starts_with_the_assumed_cruise_power(self):
         m = self.mission
@@ -1239,38 +1278,39 @@ class MissionPanelTests(unittest.TestCase):
             [mission_energy.ASSUMED_SOURCE, mission_energy.CHAIN_SOURCE],
         )
         self.assertEqual(m.source_choice.currentText(), mission_energy.ASSUMED_SOURCE)
+        self.assertEqual(m.energy_row.hint.text(), mission_energy.ASSUMED_SOURCE)
         for control in (m.inputs["cruise_power_w"], m.inputs["induced_drag_fraction"]):
-            self.assertTrue(control.isEnabled())
-        self.assertFalse(m.auxiliary.isEnabled())
+            self.assertTrue(offered(control))
+            self.assertIn("assumed", control.toolTip())
+        for control in (m.auxiliary, m.take_design_button, m.design_text):
+            self.assertFalse(offered(control))  # only the chain uses them
         self.assertIn("against 600 W in cruise", m.plan_text.text())
-        for control in (m.source_choice, m.auxiliary, m.take_design_button):
+        for control in (m.source_choice, m.auxiliary):
             self.assertTrue(control.accessibleName())
             self.assertTrue(control.toolTip())
-        for text in (m.auxiliary.toolTip(), m.auxiliary.accessibleDescription()):
-            self.assertIn("Not used", text)  # a disabled input says why, and what enables it
-            self.assertIn(f"Choose {mission_energy.CHAIN_SOURCE}", text)
         self.assertEqual(m.auxiliary.value(), 0.0)
         self.assertEqual(m.auxiliary.suffix(), " W")
 
-    def test_the_chain_disables_the_assumed_inputs_and_needs_a_design_source(self):
+    def test_the_chain_replaces_the_assumed_inputs_and_needs_a_design_source(self):
         m = self.mission
         self.choose_chain()
+        self.assertEqual(m.energy_row.hint.text(), mission_energy.CHAIN_SOURCE)
         for control in (m.inputs["cruise_power_w"], m.inputs["induced_drag_fraction"]):
-            self.assertFalse(control.isEnabled())
-            self.assertIn(mission_energy.CHAIN_SOURCE, control.toolTip())
-        self.assertTrue(m.auxiliary.isEnabled())
-        self.assertNotIn("Not used", m.auxiliary.toolTip())
+            self.assertFalse(offered(control))
+        self.assertTrue(offered(m.auxiliary) and m.auxiliary.isEnabled())
         self.assertEqual(m.auxiliary.accessibleDescription(), "")
         # Built alone, the panel has no Aerodynamics workspace to take a design from.
         self.assertFalse(m.take_design_button.isEnabled())
         self.assertIn("Aerodynamics", m.take_design_button.toolTip())
         self.assertNotIn("600 W", m.plan_text.text())
         self.assertNotIn("cruise", m.plan_text.text())
+        self.assertFalse(m.energy_row.is_open())
         m.fly_button.click()
         self.assertIsNone(m.result)
-        self.assertIn("Take design from Aerodynamics", m.summary.text())
+        self.assertIn("Take design from Aerodynamics", m.problem.text())
+        self.assertTrue(m.energy_row.is_open())  # where the design is taken
         self.assertEqual(m.legs_table.rowCount(), 0)
-        self.assertFalse(m.export_button.isEnabled())
+        self.assertFalse(offered(m.export_button))
 
     def test_a_design_taken_from_aerodynamics_prices_the_mission(self):
         m = self.mission
@@ -1298,7 +1338,12 @@ class MissionPanelTests(unittest.TestCase):
         self.assertIn(f"{energy.reserve_min:.1f} min", summary)
         self.assertIn(f"{energy.required_energy_wh:.1f} Wh", summary)
         self.assertNotIn(f"{m.result.total_energy_wh:.1f} Wh", summary)
-        self.assertNotIn("Warning", summary)
+        self.assertFalse(offered(m.problem))
+        self.assertEqual(m.energy_caption.text(), "Battery energy needed")
+        self.assertEqual(m.metrics[3].text(), f"{energy.required_energy_wh:.1f} Wh")
+        self.assertEqual(
+            m.details_row.hint.text(), f"battery reserve {100 * energy.reserve_fraction:.1f} %"
+        )
         rows = len(energy.legs)
         self.assertEqual(m.legs_table.rowCount(), rows + 1)
         self.assertEqual(m.legs_table.item(0, 7).text(), f"{energy.legs[0].mean_power_w:,.0f}")
@@ -1337,18 +1382,19 @@ class MissionPanelTests(unittest.TestCase):
         self.assertIn("SHA-256", m.design_text.text())
         m.fly_button.click()  # 22 m/s from setUp
         self.assertIsNone(m.result)
-        self.assertFalse(m.export_button.isEnabled())
-        summary = m.summary.text()
-        self.assertTrue(summary.startswith("The mission could not be flown."))
-        self.assertIn("between 15.0 and 20.0 m/s", summary)  # the turns end it at 20.0
+        self.assertFalse(offered(m.export_button))
+        problem = m.problem.text()
+        self.assertTrue(problem.startswith("The mission could not be flown."))
+        self.assertIn("between 15.0 and 20.0 m/s", problem)  # the turns end it at 20.0
         m.inputs["airspeed_mps"].setValue(15.0)
         m.inputs["height_above_ground_m"].setValue(60.0)
         m.inputs["area_width_m"].setValue(2000.0)
         m.inputs["area_length_m"].setValue(3000.0)
         m.fly_button.click()
         self.assertTrue(m.energy.insufficient)
-        self.assertIn("\nWarning: Insufficient energy", m.summary.text())
-        self.assertIn(f"leg {m.energy.shortfall_leg}", m.summary.text())
+        self.assertTrue(m.problem.isVisible())
+        self.assertTrue(m.problem.text().startswith("Insufficient energy"))
+        self.assertIn(f"leg {m.energy.shortfall_leg}", m.problem.text())
 
     def test_scenarios_keep_the_chain_and_auxiliary_load(self):
         m = self.mission
@@ -1365,7 +1411,7 @@ class MissionPanelTests(unittest.TestCase):
         self.assertEqual(m.auxiliary.value(), 0)
         self.assertEqual(m.design, desktop_design())
         self.assertEqual(m.source_choice.currentText(), mission_energy.CHAIN_SOURCE)
-        self.assertFalse(m.inputs["cruise_power_w"].isEnabled())
+        self.assertFalse(offered(m.inputs["cruise_power_w"]))
 
     def test_the_cards_default_design_is_the_guides(self):
         from aerostudio.aero_lab_panel import AeroLabPanel
@@ -1406,7 +1452,7 @@ class MissionPanelTests(unittest.TestCase):
             self.assertIn("There is no design yet.", panel.mission.design_text.text())
             panel.mission.fly_button.click()
             self.assertIsNone(panel.mission.result)
-            self.assertIn("Take design from Aerodynamics", panel.mission.summary.text())
+            self.assertIn("Take design from Aerodynamics", panel.mission.problem.text())
         finally:
             panel.deleteLater()
 

@@ -4,15 +4,15 @@ Record what the model predicts before a test, then attach what you measure. A pr
 
 ## Record the outage example
 
-1. Open `examples/survey-generator-outage.json` and select **Uncertainty**. Set **Seed** to 57, **Samples** to 512 and **Spread** to 1, then select **Run ensemble**. [Worked uncertainty experiment](uncertainty.md) · [Example project](../examples/survey-generator-outage.json)
-2. Select **Record prediction…**. The button is available while the displayed ensemble matches the current aircraft and settings. The dialog lists the predicted bands:
+1. Open `examples/survey-generator-outage.json` and select **Uncertainty**. Under **Samples, seed and spread**, set **Seed** to 57, **Samples** to 512 and **Spread** to 1, then select **Run ensemble**. [Worked uncertainty experiment](uncertainty.md) · [Example project](../examples/survey-generator-outage.json)
+2. Select **Record prediction…**. The button appears with the results, and is available while they match the current aircraft and settings. The dialog lists the predicted bands:
    - time to empty 34.11–44.45 min, median 39.67 min, from the 331 of 512 runs that emptied within the 45 min scenario
    - peak bay temperature 30.62–40.21 °C, median 34.81 °C
    - unserved energy 0–71.62 Wh, median 17.37 Wh
    - final battery charge 0–19.97 %, median 0 %
-3. Optionally type a **Hypothesis**, for example "Battery capacity sets the time to empty". Select **Save prediction…** and choose a file name. The record opens in **Predictions** under **Engineering**.
-4. Studio shows "Re-running 512 samples to check reproduction…" and then "Reproduced exactly". The integrity line confirms that the prediction matches its SHA-256.
-5. Select **Copy prediction SHA-256** and submit the hash to your instructor before the test. You can keep the file. Later, the hash shows that the prediction has not changed since you submitted it.
+3. Optionally type a **Hypothesis**, for example "Battery capacity sets the time to empty". Select **Save prediction…** and choose a file name. The record opens in **Predictions** under **Reports**.
+4. Studio checks the record and re-runs its 512 samples. The hint beside **Checks and settings** then reads "verified, reproduced". Open the row for the details: "Reproduced exactly", and a line that confirms that the prediction matches its SHA-256.
+5. In the same row, select **Copy prediction SHA-256** and submit the hash to your instructor before the test. You can keep the file. Later, the hash shows that the prediction has not changed since you submitted it.
 
 ## Attach a measurement
 
@@ -36,11 +36,11 @@ To compare measurements with predictions across several test conditions, one rec
 
 The SHA-256 detects any change to the frozen prediction: the aircraft, the settings, the input ranges, the bands or the hypothesis. It is not a signature, because anyone can edit a file and recompute the hash. It shows that a prediction came first only when it matches a hash that was submitted before the test. Times come from the computer's clock.
 
-Each measurement is chained to the one before it. Editing, removing or reordering an earlier measurement is detected. Removing the newest measurements is not. A record that fails a check opens read-only, lists the problem and cannot take more measurements.
+Each measurement is chained to the one before it. Editing, removing or reordering an earlier measurement is detected. Removing the newest measurements is not. A record that fails a check opens read-only, with a warning that lists the problem, and cannot take more measurements.
 
 ## Reproduction
 
-When a record opens, Studio loads its aircraft and checks the solver version, the ensemble method version, the model fingerprint and the sampled input ranges. If any of them differ, Studio lists the change, such as "Ensemble method version 1 → 2", and shows the prediction as recorded without re-running it. Otherwise it re-runs the ensemble in the background and reports one of three results:
+When a record opens, Studio loads its aircraft and checks the solver version, the ensemble method version, the model fingerprint and the sampled input ranges. If any of them differ, Studio lists the change, such as "Ensemble method version 1 → 2", and shows the prediction as recorded without re-running it. Otherwise it re-runs the ensemble in the background and reports one of three results under **Checks and settings**:
 
 - **Reproduced exactly**: every percentile and observed-run count is identical.
 - **Reproduced within floating-point rounding**: the run counts are identical and every percentile agrees with its recorded value within a relative 1e-9, or an absolute 1e-12 near zero. A different processor, operating system or library build can cause such differences. The message gives the largest difference with its unit.
@@ -50,7 +50,7 @@ A record of 1024 samples of the battery-temperature bench takes about 15 s to re
 
 ## Compare a time history with a bench CSV
 
-When a verified record reproduces exactly or within rounding, **Reproduced time history** shows the ensemble median and the 5th–95th percentile band at each time, alongside the nominal run of the frozen aircraft. Studio regenerates these curves from the record's aircraft and settings. The record's hash covers the saved scalar outcomes, while the time-series curves are generated for this view.
+When a verified record reproduces exactly or within rounding, open **Reproduced time history**. It shows the ensemble median and the 5th–95th percentile band at each time, alongside the nominal run of the frozen aircraft. Studio regenerates these curves from the record's aircraft and settings. The record's hash covers the saved scalar outcomes, while the time-series curves are generated for this view.
 
 Choose **Bay temperature**, **Battery charge**, or **Unserved power**, then select **Compare bench CSV…**. Use the same elapsed-time origin as the scenario and a `time_min` column. Name the measured column `temp_c` for degrees Celsius, `soc_pct` for percent (0–100), or `unserved_w` for watts. Battery charge is available when the frozen aircraft has connected storage. The CSV reader uses the same units and formats as **Trade studies**. [Bench trace format](workbench-guide.md)
 

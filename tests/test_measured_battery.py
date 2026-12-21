@@ -13,10 +13,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np
 from PySide6.QtGui import QPainter
 from PySide6.QtCore import QThreadPool
-from PySide6.QtWidgets import QApplication, QScrollArea
+from PySide6.QtWidgets import QApplication
 
 from aerostudio import measured_battery as lab, measured_battery_panel, pybamm_cells
 from aerostudio.measured_battery_panel import MeasuredBatteryPanel
+from aerostudio.page import Prose
+from tests.test_page import offered, open_rows, squeezed, themed
 
 ROOT = Path(__file__).resolve().parents[1]
 CSV = "time_s,voltage_v,current_a\n0,4.1,1\n30,3.8,1\n60,3.19,1\n"
@@ -509,7 +511,11 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
                 panel._import_pair()
             self.assertEqual(panel.result.measured.name, heldout.name)
             self.assertIsNone(panel.result.measured.cutoff_s)
-            self.assertIn("measured cutoff unobserved", panel.result_details.text())
+            self.assertEqual(
+                [reading.text() for reading in panel.readings[1:3]], ["Not recorded", "—"]
+            )
+            self.assertIn("so its cutoff is unknown", panel.result_details.text())
+            self.assertEqual(panel.recordings_row.hint.text(), "earlier.csv predicts heldout.csv")
             with patch(
                 "PySide6.QtWidgets.QFileDialog.getOpenFileName",
                 side_effect=[
@@ -555,6 +561,34 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
                 self.assertIs(panel.plot.result, prior)
                 self.assertEqual(panel.runs.currentIndex(), -1)
                 self.assertIn("valid UTF-8", panel.feedback.text())
+
+    def test_the_answer_comes_first_and_its_evidence_is_in_closed_rows(self):
+        self.enterContext(themed(self.app))
+        panel = MeasuredBatteryPanel()
+        self.addCleanup(panel.close)
+        for size in ((1100, 730), (689, 468)):  # beside each other, and in the narrowest window
+            panel.resize(*size)
+            panel.show()
+            self.app.processEvents()
+            self.assertEqual(squeezed(panel), [], size)
+        self.assertEqual(
+            [reading.text() for reading in panel.readings],
+            ["120.55 min", "116.62 min", "+236.0 s", "31.8 mV"],
+        )
+        self.assertEqual(
+            panel.result_details.text(),
+            "Over the 116.62 min that both recordings cover: mean residual +14.7 mV, peak absolute error "
+            "206.5 mV. Each error is prediction minus measurement.",
+        )
+        self.assertEqual(panel.recordings_row.hint.text(), "RW3 step 3 predicts RW3 step 945")
+        for text in (panel.run_details, panel.exercise, panel.bounds):
+            self.assertFalse(text.isVisible())
+            self.assertTrue(offered(text))
+        open_rows(panel)
+        self.app.processEvents()
+        self.assertEqual(squeezed(panel), [])
+        for text in (panel.run_details, panel.exercise, panel.bounds):
+            self.assertTrue(text.isVisible())
 
     def test_the_report_names_the_cell_compared(self):
         drawn = []
@@ -623,19 +657,21 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
             self.app.processEvents()
         return discharge
 
-    def test_compare_with_pybamm_needs_the_extra_and_keeps_the_page_width(self):
+    def test_compare_with_pybamm_needs_the_extra(self):
         panel = self._pybamm_panel(available=False)
-        button = panel.pybamm_button
-        self.assertEqual(button.text(), "Compare with PyBaMM…")
-        self.assertFalse(button.isEnabled())
-        self.assertIn(f"optional {pybamm_cells.EXTRA} extra", button.toolTip())
-        self.assertIn(pybamm_cells.INSTALL, button.toolTip())
-        content = panel.findChild(QScrollArea).widget()
-        self.app.processEvents()
-        with_button = content.minimumSizeHint().width()
-        button.hide()
-        self.app.processEvents()
-        self.assertLessEqual(with_button, content.minimumSizeHint().width())
+        self.assertEqual(panel.pybamm_button.text(), "Compare with PyBaMM…")
+        self.assertFalse(panel.pybamm_button.isEnabled())
+        self.assertEqual(panel.model_row.hint.text(), "not installed")
+        text = panel.model_row.body.findChild(Prose).text()
+        self.assertIn(f"optional {pybamm_cells.EXTRA} extra", text)
+        self.assertIn(pybamm_cells.INSTALL, text)
+        self.assertTrue(offered(panel.pybamm_button))
+        self.assertEqual(self._pybamm_panel().model_row.hint.text(), "")
+
+    def test_the_windows_build_leaves_out_the_row_that_it_cannot_use(self):
+        with patch("aerostudio.resources.bundle", return_value=Path("build")):
+            panel = self._pybamm_panel(available=False)
+        self.assertFalse(offered(panel.pybamm_button))
 
     def test_a_pybamm_discharge_adds_a_labelled_trace_its_results_and_citations(self):
         panel = self._pybamm_panel()
@@ -653,17 +689,19 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
         current, temperature, _ = pybamm_cells.conditions(panel.result.measured)
         discharge.assert_called_once_with(cell, current, temperature)
         self.assertIs(panel.plot.model, fake)
-        self.assertIn(cell.label + ". PyBaMM cutoff 150.00 min", panel.result_details.text())
-        self.assertIn("PyBaMM − measured +33.38 min", panel.result_details.text())
-        self.assertIn("A different cell from the measured one", panel.run_details.text())
-        self.assertTrue(panel.bounds.text().endswith(citation))
-        self.assertTrue(panel.feedback.isHidden())
+        self.assertTrue(offered(panel.model_details))
+        text = panel.model_details.text()
+        self.assertTrue(text.startswith(cell.label + ". PyBaMM cutoff 150.00 min"))
+        self.assertIn("PyBaMM − measured +33.38 min", text)
+        self.assertIn("A different cell from the measured one", text)
+        self.assertTrue(text.endswith(citation))
+        self.assertTrue(panel.model_status.isHidden())
         self.assertTrue(panel.pybamm_button.isEnabled())
         panel.resize(900, 1000)
         self.assertFalse(panel.plot.grab().isNull())  # paints the third trace and its legend
         panel.runs.setCurrentIndex(1)  # the curve was for the other run's current and temperature
         self.assertIsNone(panel.plot.model)
-        self.assertNotIn("PyBaMM", panel.result_details.text() + panel.bounds.text())
+        self.assertFalse(offered(panel.model_details))
         panel._pybamm_done(
             panel.pybamm_serial - 1, (fake, None), ""
         )  # a run for an earlier selection
@@ -673,7 +711,7 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
         panel = self._pybamm_panel()
         with self.assertLogs(measured_battery_panel.__name__, "ERROR"):
             self._run_pybamm(panel, side_effect=ValueError("no convergence"))
-        self.assertIn("no convergence", panel.feedback.text())
-        self.assertFalse(panel.feedback.isHidden())
+        self.assertIn("no convergence", panel.model_status.text())
+        self.assertTrue(offered(panel.model_status))
         self.assertIsNone(panel.plot.model)
         self.assertTrue(panel.pybamm_button.isEnabled())

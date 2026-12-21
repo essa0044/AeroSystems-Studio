@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
+    QPushButton,
 )
 
 from aerostudio import model, predictions, reconciliation, uncertainty
@@ -45,6 +46,7 @@ from aerostudio.reconciliation_panel import (
 )
 from aerostudio.theme import CHART_GREY, CHART_TEAL, ui_font
 from aerostudio.window import Studio
+from tests.test_page import offered
 from tests.test_project_dialogs import box_title
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -294,6 +296,36 @@ class ConditionTests(PanelTestCase):
         )
         self.assertIn("kept only in bundles", panel.kept_note.text())
 
+    def test_the_steps_appear_with_the_first_condition(self):
+        panel = self.panel()
+        titles = [panel.steps.bar.tabText(i) for i in range(panel.steps.bar.count())]
+        self.assertEqual(titles, ["Conditions", "Agreement", "Explain and export"])
+        for step, title in enumerate(titles):
+            with self.subTest(title):
+                buttons = panel.steps.stack.widget(step).findChildren(QPushButton)
+                green = [b.text() for b in buttons if b.property("role") == "primary"]
+                self.assertLessEqual(len(green), 1)
+        waiting = (panel.steps.bar, panel.conditions_table, panel.remove_button, panel.progress)
+        for widget in waiting:
+            self.assertFalse(offered(widget), widget)
+        self.assertIn("Record a prediction in Uncertainty, do the test", panel.prompt.text())
+        self.assertTrue(offered(panel.prompt))
+
+        panel.add_records(self.write(GUIDE_FILES[0]))
+        for widget in waiting:
+            self.assertTrue(offered(widget), widget)
+        self.assertFalse(offered(panel.prompt))
+        self.assertEqual(panel.steps.current(), "Conditions")
+        self.assertTrue(wait_until(lambda: panel.job is None))
+        self.assertTrue(offered(panel.withheld_row))
+
+        panel.steps.show_step("Agreement")
+        panel.conditions_table.selectRow(0)
+        panel.remove_condition()  # without a condition there is one step, so Studio goes back to it
+        self.assertEqual(panel.steps.current(), "Conditions")
+        self.assertFalse(offered(panel.steps.bar) or offered(panel.withheld_row))
+        self.assertTrue(offered(panel.prompt))
+
     def test_records_become_conditions_and_refused_files_get_a_plain_warning(self):
         panel = self.panel()
         broken = self.directory / "not-a-record.json"
@@ -466,6 +498,8 @@ class ConditionTests(PanelTestCase):
         self.assertEqual(
             (panel.flag_note.text(), panel.flag_note.textFormat()), (flag, Qt.TextFormat.PlainText)
         )
+        panel.steps.show_step("Agreement")
+        self.app.processEvents()
         self.assertTrue(panel.flag_note.isVisible())
         self.assertLessEqual(
             panel.flag_note.geometry().bottom(), panel.agreement_table.geometry().top()
@@ -526,6 +560,13 @@ class MeasurementTests(PanelTestCase):
         panel = self.scored(*GUIDE_FILES, OUTLASTED)
         notes = reconciliation.measurement_notes(panel.report)
         self.assertEqual(len(notes), 4)
+        # The closed row says that there is something to read about the bands.
+        row = panel.measured_row
+        self.assertEqual(row.toggle.text(), "Counted and superseded measurements")
+        self.assertEqual(row.hint.text(), "with 4 notes on the predicted bands")
+        panel.steps.show_step("Agreement")
+        row.set_open(True)
+        self.app.processEvents()
         note = panel.measured_note
         self.assertEqual(
             (note.text(), note.textFormat()), ("\n".join(notes), Qt.TextFormat.PlainText)
@@ -793,6 +834,7 @@ class TextTests(PanelTestCase):
             self.assertTrue(panel.export_bundle())
         self.assertEqual(bundle_index(target)["report"]["title"], "Outage report at 15–25 °C")
 
+        panel.steps.show_step("Explain and export")
         panel.title_field.setText("Outage​report")  # a zero-width space, which the core refuses
         message = "The report title contains a control character."
         self.assertEqual(
@@ -801,7 +843,7 @@ class TextTests(PanelTestCase):
         self.assertEqual(
             {(button.isEnabled(), button.toolTip()) for button in buttons}, {(False, message)}
         )
-        # Beside the title, not under the Explanation box at the foot of the workspace.
+        # Beside the title, not under the Explanation box at the foot of the step.
         self.assertIs(panel.title_problem.parentWidget(), panel.title_field.parentWidget())
         self.assertLess(
             panel.title_problem.y() - panel.title_field.y(), 3 * panel.title_field.height()

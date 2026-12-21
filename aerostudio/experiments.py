@@ -10,19 +10,26 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
-    QGridLayout,
-    QHBoxLayout,
-    QMenu,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from . import charts, model
 from .number_box import NumberBox
-from .theme import CHART, CHART_AMBER, CHART_TEAL, button, caption, card, label, signed, warn
-from .viewport import AircraftViewport
+from .page import (
+    Columns,
+    Disclosure,
+    Fields,
+    Notice,
+    Prose,
+    fill_page,
+    in_a_row,
+    scrolling,
+    sources,
+    title_row,
+)
 from .science import ModelInspector, fixed
+from .theme import CHART, CHART_AMBER, CHART_TEAL, button, card, label, signed, warn
 
 
 CHANNELS = {
@@ -182,7 +189,6 @@ class Plot(QWidget):
 
 class Experiments(QWidget):
     changed = Signal()
-    open_survey = Signal()
 
     def __init__(self):
         super().__init__()
@@ -191,102 +197,91 @@ class Experiments(QWidget):
         self.loading = False
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 4, 0)
-        controls, top = card()
-        layout.addWidget(controls)
-        aircraft = QHBoxLayout()
-        top.addLayout(aircraft)
-        aircraft.addWidget(AircraftViewport(preview=True))
-        identity = QVBoxLayout()
-        identity.setSpacing(2)
-        aircraft.addLayout(identity, 1)
-        identity.addWidget(label("SYSTEMS MODEL", "eyebrow"))
-        identity.addWidget(label("Generic survey airframe", "section"))
-        self.aircraft_info = label("", "muted")
-        self.aircraft_info.setTextFormat(Qt.PlainText)
-        self.aircraft_info.setWordWrap(True)
-        identity.addWidget(self.aircraft_info)
-        aircraft.addWidget(button("Open survey flight", lambda: self.open_survey.emit()))
-        form = QGridLayout()
-        top.addLayout(form)
+        page = scrolling(outer)
+        self.columns = Columns(self._scenario_card(), self._results_card())
+        page.addWidget(self.columns, 1)
+        page.addStretch()
+        for spin in (self.duration, self.ambient, self.fault_at):
+            spin.valueChanged.connect(self.edit)
+        self.fault.currentTextChanged.connect(self.edit)
+        self.channel.currentTextChanged.connect(self.redraw)
+
+    def _scenario_card(self):
+        frame, col = card()
+        col.addWidget(label("Set up the run", "section"))
+        self.aircraft_info = Prose()
+        col.addWidget(self.aircraft_info)
         self.duration = self.spin(0.1, 1440, " min")
         self.ambient = self.spin(-80, 80, " °C")
         self.fault = QComboBox()
         self.fault.addItems(model.FAULTS)
         self.fault_at = self.spin(0, 1440, " min")
-        for i, (name, control) in enumerate(
-            [
-                ("Duration", self.duration),
-                ("Ambient temperature", self.ambient),
-                ("Fault", self.fault),
-                ("Fault onset", self.fault_at),
-            ]
+        numbers, choices = Fields(least=130), Fields(least=215)
+        self.onset_field = Fields(least=215)  # hidden without a fault
+        for place, name, control in (
+            (numbers, "Duration", self.duration),
+            (numbers, "Ambient temperature", self.ambient),
+            (choices, "Fault", self.fault),
+            (self.onset_field, "Fault onset", self.fault_at),
         ):
-            form.addWidget(caption(name, control), 0, i)
-            form.addWidget(control, 1, i)
-        for spin in (self.duration, self.ambient, self.fault_at):
-            spin.valueChanged.connect(self.edit)
-        self.fault.currentTextChanged.connect(self.edit)
-        self.fault_warning = label()  # a fault set after the run ends (review finding SC-07)
-        self.fault_warning.setTextFormat(Qt.PlainText)
-        self.fault_warning.setWordWrap(True)
-        self.fault_warning.hide()
-        top.addWidget(self.fault_warning)
-        actions = QHBoxLayout()
-        top.addLayout(actions)
-        actions.addWidget(button("Run scenario", self.run, "primary"))
-        self.pin = button("Pin run as baseline", self.pin_run)
-        actions.addWidget(self.pin)
-        self.clear = button("Clear baseline", self.clear_baseline)
-        actions.addWidget(self.clear)
-        actions.addStretch()
-        snapshots = button("Snapshots", lambda: None)
-        menu = QMenu(snapshots)
-        self.save_snapshot_action = menu.addAction(
-            "Save last run configuration…", self.save_snapshot
+            control.setAccessibleName(name)
+            place.add(name, control)
+        for fields_ in (numbers, choices, self.onset_field):
+            col.addWidget(fields_)
+        self.fault_warning = Notice(warning=True)  # a fault after the run ends (finding SC-07)
+        col.addWidget(self.fault_warning)
+        col.addLayout(in_a_row(button("Run scenario", self.run, "primary")))
+        self.stale = Notice()
+        col.addWidget(self.stale)
+        self.save_snapshot_button = button("Save last run configuration…", self.save_snapshot)
+        col.addWidget(
+            Disclosure(
+                "Compare with a saved configuration",
+                "Run a saved aircraft project as the baseline, or save the one behind the last run.",
+                in_a_row(button("Load configuration as baseline…", self.load_baseline)),
+                in_a_row(self.save_snapshot_button),
+            )
         )
-        menu.addAction("Load configuration as baseline…", self.load_baseline)
-        snapshots.setMenu(menu)
-        actions.addWidget(snapshots)
+        col.addStretch(1)
+        return frame
+
+    def _results_card(self):
+        """The last run over time, with a pinned one beside it. Before a run it says what to do."""
+        frame, details = card()
+        self.pin = button("Pin run as baseline", self.pin_run)
+        self.clear = button("Clear baseline", self.clear_baseline)
+        self.explore = button("Explore this run", self.inspect_run)
+        self.explore.setToolTip("The run's equipment, operating state and equations.")
         self.export = button("Export CSV…", self.export_csv)
-        actions.addWidget(self.export)
-        results, details = card()
-        layout.addWidget(results, 1)
-        row = QHBoxLayout()
-        details.addLayout(row)
-        row.addWidget(label("Run results", "section"))
-        row.addStretch()
+        details.addLayout(title_row("Run results", self.pin, self.clear, self.explore, self.export))
+        self.prompt = Prose(
+            "Run the scenario to see how the battery and the equipment bay respond over time."
+        )
+        details.addWidget(self.prompt)
+        self.readings = Fields(least=150)
+        self.final_charge, self.peak_temp, self.unserved = (
+            self.readings.add(title, label("—", "metric"))
+            for title in ("Final charge", "Peak bay temperature", "Unserved energy")
+        )
+        details.addWidget(self.readings)
         self.channel = QComboBox()
         self.channel.addItems(CHANNELS)
         self.channel.setAccessibleName("Run results channel")
-        row.addWidget(self.channel)
-        self.explore = button("Explore this run", self.inspect_run)
-        row.addWidget(self.explore)
-        self.summary = label()
-        self.summary.setWordWrap(True)
-        details.addWidget(self.summary)
+        details.addLayout(in_a_row(self.channel))
         self.plot = Plot()
         self.plot.inspect_fraction.connect(self.inspect_chart)
         details.addWidget(self.plot, 1)
-        self.legend = label("", "muted")
-        self.legend.setTextFormat(Qt.PlainText)  # project names come from shared files
-        self.legend.setWordWrap(True)
+        self.legend = Prose()
         details.addWidget(self.legend)
-        self.note = label(
-            "The battery starts full. Named battery models use manufacturer discharge ratings. "
-            "Ambient temperature sets the pack temperature for models with temperature data.",
-            "muted",
+        self.method = sources(
+            "Generators support the demand first. The battery starts full and supplies the rest up to its discharge "
+            "limit. Named battery models use manufacturer discharge ratings.",
+            "The equipment bay has one thermal mass. The ambient temperature also sets the pack temperature for "
+            "battery models with temperature data.",
         )
-        self.note.setWordWrap(True)
-        details.addWidget(self.note)
-        self.channel.currentTextChanged.connect(self.redraw)
+        details.addWidget(self.method)
+        details.addStretch()
+        return frame
 
     @staticmethod
     def spin(lo, hi, suffix):
@@ -305,7 +300,7 @@ class Experiments(QWidget):
         self.ambient.setValue(s.ambient_c)
         self.fault.setCurrentText(s.fault)
         self.fault_at.setValue(s.fault_min)
-        self.fault_at.setEnabled(s.fault != "None")
+        self.onset_field.setVisible(s.fault != "None")
         self.loading = False
         self.show_fault_warning()
         self.redraw()
@@ -318,7 +313,7 @@ class Experiments(QWidget):
         s.ambient_c = self.ambient.value()
         s.fault = self.fault.currentText()
         s.fault_min = self.fault_at.value()
-        self.fault_at.setEnabled(s.fault != "None")
+        self.onset_field.setVisible(s.fault != "None")
         self.show_fault_warning()
         self.changed.emit()
 
@@ -326,12 +321,11 @@ class Experiments(QWidget):
         s = self.project.scenario
         late = model.fault_after_run(s)
         self.fault_warning.setText(
-            f"Warning: {s.fault} at {s.fault_min:g} min is after the run ends at "
+            f"{s.fault} at {s.fault_min:g} min is after the run ends at "
             f"{s.duration_min:g} min, so it does not happen in this run."
             if late
             else ""
         )
-        self.fault_warning.setHidden(not late)
 
     def run(self):
         self.last = Experiment.capture(self.project)
@@ -403,8 +397,8 @@ class Experiments(QWidget):
                     self.ambient.setValue(self.project.scenario.ambient_c)
             budget = model.analyze(self.project)
             self.aircraft_info.setText(
-                f"{self.project.name}  ·  {len(self.project.components)} installations  ·  "
-                f"{budget.mass_kg:,.1f} kg\nElectrical bus and equipment-bay temperature"
+                f"{self.project.name} · {len(self.project.components)} installations · "
+                f"{budget.mass_kg:,.1f} kg"
             )
         self.plot.channel = self.channel.currentText()
         self.plot.runs = [r for r in (self.baseline, self.last) if r]
@@ -413,29 +407,38 @@ class Experiments(QWidget):
             CHANNELS[self.plot.channel][0] != "soc_pct" or self.last.has_storage
         )
         self.plot.update()
-        self.export.setEnabled(bool(self.last))
-        self.explore.setEnabled(bool(self.last))
+        ran = self.last is not None
+        self.prompt.setVisible(not ran)
+        for widget in (
+            self.export,
+            self.explore,
+            self.save_snapshot_button,
+            self.readings,
+            self.channel,
+            self.plot,
+            self.legend,
+            self.method,
+        ):
+            widget.setVisible(ran)
+        fill_page(self.columns, ran)
         self.plot.setCursor(Qt.PointingHandCursor if self.plot.inspectable else Qt.ArrowCursor)
         self.plot.setToolTip(
             "Click a time to inspect the teal run." if self.plot.inspectable else ""
         )
-        self.save_snapshot_action.setEnabled(bool(self.last))
-        self.pin.setEnabled(self.last is not None and self.last is not self.baseline)
-        self.clear.setEnabled(bool(self.baseline))
-        if self.last is None:
-            self.summary.setText("Ready to run")
-            self.legend.clear()
+        self.pin.setVisible(ran and self.last is not self.baseline)
+        self.clear.setVisible(self.baseline is not None)
+        self.stale.setText(
+            "The configuration has changed. Run again to update the results."
+            if ran and self.last.project != self.project
+            else ""
+        )
+        if not ran:
             return
         run = self.last.result
-        charge = (
-            f"{run.final_soc_pct:.1f}%"
-            if self.last.has_storage
-            else f"N/A ({self.last.storage_note})"
-        )
-        self.summary.setText(
-            f"Final charge   {charge}       Peak bay temperature   "
-            f"{run.peak_temp_c:.1f} °C       Unserved energy   {fixed(run.energy_unserved_wh)} Wh"
-        )
+        self.final_charge.setText(f"{run.final_soc_pct:.1f}%" if self.last.has_storage else "N/A")
+        self.final_charge.setToolTip(self.last.storage_note)
+        self.peak_temp.setText(f"{run.peak_temp_c:.1f} °C")
+        self.unserved.setText(f"{fixed(run.energy_unserved_wh)} Wh")
 
         def desc(rec):
             s = rec.project.scenario
@@ -458,11 +461,9 @@ class Experiments(QWidget):
             )
             lines.append(
                 f"Change from baseline    Charge {charge}   ·   "
-                f"Peak {run.peak_temp_c - b.peak_temp_c:+.1f} °C   ·   "
+                f"Peak {signed(run.peak_temp_c - b.peak_temp_c)} °C   ·   "
                 f"Unserved {signed(run.energy_unserved_wh - b.energy_unserved_wh)} Wh"
             )
-        if self.last.project != self.project:
-            lines.insert(0, "Configuration changed. Run again to update results.")
         self.legend.setText("\n".join(lines))
 
     def export_csv(self):

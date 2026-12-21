@@ -27,7 +27,7 @@ from . import (
 )
 from . import measured_flights, measured_import
 from .flight_power_panel import LOG_FILES, _breakable, _count
-from .page import Disclosure, Notice, Prose, go_to, rows
+from .page import Disclosure, Notice, Prose, go_to, primary, rows, whole_rows
 from .theme import card, label
 
 
@@ -40,13 +40,6 @@ def _step(button, blocked):
     """Enable one button of the flight test, or say in its tooltip what enables it."""
     button.setEnabled(not blocked)
     button.setToolTip(blocked)
-
-
-def _primary(button, chosen):
-    """Make a button the page's green one, or an ordinary one."""
-    button.setProperty("role", "primary" if chosen else "")
-    button.style().unpolish(button)
-    button.style().polish(button)
 
 
 def _verdict(record):
@@ -269,8 +262,7 @@ class ExperimentBar(QWidget):
         )
         self.points.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.points.verticalHeader().hide()
-        self.points.setMinimumHeight(190)
-        self.details = Disclosure("Flight B at each airspeed", self.points)
+        self.details = Disclosure("Flight B at each airspeed", whole_rows(self.points, 12))
         layout.addLayout(rows(self.notes_row, self.details))
         return frame
 
@@ -372,7 +364,7 @@ class ExperimentBar(QWidget):
         _step(self.test_button, test)
         _step(self.clear_button, clear)
         for button in (self.freeze_button, self.fit_button, self.test_button):
-            _primary(button, button.isEnabled())
+            primary(button, button.isEnabled())
         self.clear_button.setVisible(record is not None)
         self.evidence.setVisible(record is not None)
         self.test_button.setText("Test on flight B…")
@@ -476,9 +468,12 @@ class ExperimentBar(QWidget):
     def _inputs(self):
         # Avoid re-encoding a long recording on every close. Imported signals are immutable.
         log, settings = _own(self.check)
+        controls = aero_controls.capture(self.panel)
+        # A row opened to read it, or another curve on a chart, is no change to the experiment.
+        del controls["inspector"], controls["channel"], controls["design_sweep"]["view"]
         return ex.fingerprint(
             {
-                "controls": aero_controls.capture(self.panel),
+                "controls": controls,
                 "aircraft": self.check.flight.currentData(),
                 "settings": aero_codec.encode(self.check.check_settings()),
                 "own_settings": aero_codec.encode(settings),

@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QGridLayout,
-    QHBoxLayout,
     QHeaderView,
     QLineEdit,
     QPushButton,
@@ -44,7 +43,18 @@ from .drag_coefficients import MAX_REFERENCE, ORIGINS, DragCoefficients
 from .flight_battery import FlightBattery
 from .endurance_band_panel import EnduranceBandCard
 from .number_box import NumberBox, NumberDialog, ask_number
-from .page import OWN_DATA, Columns, Disclosure, Fields, Notice, Prose, in_a_row, rows, sources
+from .page import (
+    OWN_DATA,
+    Columns,
+    Disclosure,
+    Fields,
+    Notice,
+    Prose,
+    in_a_row,
+    rows,
+    sources,
+    title_row,
+)
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
 CONTROLLER_TIP = "Assumed: the pack supplies the motor's input power divided by this."
@@ -58,7 +68,7 @@ FITTED_CONTROLLER_TIP = (
     "so the controller's losses are inside the fitted Rm and I0, and the chain takes 1."
 )
 AIRCRAFT_TIP = (
-    "Save the design above as a JSBSim 1.3.3 aircraft that cruises at the airspeed beside this button. Its drag, "
+    "Save this design as a JSBSim 1.3.3 aircraft that cruises at the chosen airspeed. Its drag, "
     "propeller and motor are the chain's. The tail, control surfaces and inertia are assumed, and provenance.json "
     "in the ZIP names each value's source. Guide, under Help: JSBSim aircraft from a design."
 )
@@ -835,16 +845,12 @@ class EnduranceCard(QWidget):
     def _result_card(self):
         """The answer at one airspeed, the chart over all of them, and how each figure came about in closed rows."""
         frame, layout = card()
-        top = QHBoxLayout()
-        layout.addLayout(top)
-        top.addWidget(label("Endurance and range", "section"), 1)
         self.aircraft_export = QPushButton("Export JSBSim aircraft…")
         self.aircraft_export.setToolTip(AIRCRAFT_TIP)
         self.aircraft_export.clicked.connect(self.export_jsbsim_aircraft)
-        top.addWidget(self.aircraft_export)
         self.export = QPushButton("Export endurance CSV…")
         self.export.clicked.connect(self.export_csv)
-        top.addWidget(self.export)
+        layout.addLayout(title_row("Endurance and range", self.aircraft_export, self.export))
         self.chain_speed = NumberBox()
         self.chain_speed.setDecimals(1)
         self.chain_speed.setRange(1, 60)

@@ -27,6 +27,7 @@ from aerostudio.vendor_import_dialog import (
     open_vendor_import,
 )
 from aerostudio.viewport import AircraftViewport
+from tests.test_page import offered
 from tests.test_quarc_import import mat4
 
 
@@ -164,11 +165,14 @@ class DesktopControlsTests(unittest.TestCase):
             "aerostudio.feeder_panel.calculate_feeder", side_effect=ValueError("infeasible feeder")
         ):
             p.refresh()
-        self.assertIn("infeasible feeder", p.balance.text())
-        self.assertFalse(p.export.isEnabled())
-        p.export_csv()
+        self.assertEqual(p.warning.text(), "infeasible feeder")
+        for widget in (p.export, p.balance, p.readings, p.supply, p.sizing):
+            self.assertFalse(offered(widget), widget)
+        p.export_csv()  # there is no result, so it does not ask for a file
         p.refresh()
-        self.assertTrue(p.export.isEnabled())
+        for widget in (p.export, p.balance, p.readings, p.supply, p.sizing):
+            self.assertTrue(offered(widget), widget)
+        self.assertFalse(offered(p.warning))
         with patch.object(QFileDialog, "getSaveFileName", return_value=("", "")):
             p.export_csv()
         with TemporaryDirectory() as folder:
@@ -206,13 +210,20 @@ class DesktopControlsTests(unittest.TestCase):
         p.span.setValue(1000)
         r = solve(1, 0.005, 0.060, 1, MATERIALS[p.material.currentData()], self_weight=False)
         p.mass.setValue(0.8 * r.buckling_end_load_n / G)
-        self.assertIn("lateral-torsional buckling margin", p.cue.text())
+        flagged = p.warning.text()
+        self.assertIn("lateral-torsional buckling margin", flagged)
         with TemporaryDirectory() as folder:
             path = Path(folder) / "missing" / "beam.csv"
-            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+            with (
+                patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")),
+                patch("aerostudio.structures_panel.warn") as warning,
+            ):
                 p.export_csv.click()
-            self.assertIn("Export failed", p.cue.text())
+            self.assertEqual(warning.call_args.args[1], "Export failed")
+            self.assertEqual(p.warning.text(), flagged)  # the beam is still flagged
             self.assertFalse(path.exists())
+        p.mass.setValue(0.5 * r.buckling_end_load_n / G)
+        self.assertIn("against yield and a buckling margin of 2.00.", p.cue.text())
 
     def test_about_displays_missing_jsbsim_version(self):
         seen = []

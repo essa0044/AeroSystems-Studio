@@ -8,10 +8,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
-    QFrame,
     QGridLayout,
     QHeaderView,
-    QScrollArea,
     QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
@@ -22,7 +20,11 @@ from PySide6.QtWidgets import (
 from . import model
 from .load_analysis import CONTINUOUS_UTILIZATION_GUIDELINE_PCT, analyze_loads, failure_sources
 from .number_box import NumberBox
-from .theme import caption, card, label
+from .page import Columns, Disclosure, Fields, Notice, Prose, rows, scrolling, sources, whole_rows
+from .theme import card, label
+from .workspaces import WORKSPACES_BY_KEY
+
+SCENARIO_WORKSPACE = WORKSPACES_BY_KEY["systems"].label
 
 
 PHASES = dict(
@@ -60,11 +62,6 @@ def _combo(name, options=()):
     return control
 
 
-def _field(layout, title, control, row, column):
-    layout.addWidget(caption(title, control), row, column)
-    layout.addWidget(control, row + 1, column)
-
-
 def _table(name, columns):
     table = QTableWidget(0, len(columns))
     table.setAccessibleName(name)
@@ -94,8 +91,6 @@ def _message(text=""):
 def _battery_detail(analysis):
     reserve = analysis.battery_endurance
     if reserve is None:
-        if analysis.battery_limit_w > 0 and analysis.endurance_min == math.inf:
-            return "Select a battery-powered case to see the effect of draw and temperature."
         return ""
     rows = []
     for pack in reserve.initial_dispatch:
@@ -130,7 +125,6 @@ def _battery_detail(analysis):
             )
     if any(pack.profile is not None for pack in reserve.initial_dispatch):
         rows.append("Pack temperature is held at ambient.")
-    rows.extend(reserve.warnings)
     return "\n".join(rows)
 
 
@@ -188,99 +182,9 @@ class LoadPanel(QWidget):
         self._shown_ambient = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 4, 0)
-
-        scenario, case_layout = card()
-        layout.addWidget(scenario)
-        case_layout.addWidget(label("Analysis case", "section"))
-        form = QGridLayout()
-        form.setColumnStretch(0, 1)
-        form.setColumnStretch(1, 1)
-        case_layout.addLayout(form)
-        self.phase = _combo("Case flight phase", PHASES.items())
-        self.band = _combo("Case time band", BANDS.items())
-        self.state = _combo("Electrical state", STATES.items())
-        self.failed_source = _combo("Failed source")
-        self.ambient = NumberBox()
-        self.ambient.setAccessibleName("Ambient temperature")
-        self.ambient.setRange(-80, 80)
-        self.ambient.setSuffix(" °C")
-        self.ambient.setKeyboardTracking(False)
-        self.ambient.setToolTip(
-            "Shared with the Systems Lab scenario. Battery calculations use ambient as pack temperature."
-        )
-        _field(form, "Flight phase", self.phase, 0, 0)
-        _field(form, "Time band", self.band, 0, 1)
-        _field(form, "Electrical state", self.state, 2, 0)
-        _field(form, "Failed source", self.failed_source, 2, 1)
-        _field(form, "Ambient temperature", self.ambient, 4, 0)
-        self.band.setToolTip("5 s includes all loads. 5 min includes 5 min and continuous loads.")
-        self.failed_source.setPlaceholderText("No connected source")
-        self.buses = _table("Bus totals", ("Bus", *POWER_COLUMNS))
-        self.buses.setFixedHeight(
-            self.buses.horizontalHeader().sizeHint().height()
-            + len(BUSES) * self.buses.verticalHeader().defaultSectionSize()
-            + 6
-        )
-        case_layout.addWidget(self.buses)
-        self.sources = _message()
-        self.endurance = _message()
-        self.endurance.setToolTip("Assumes a fully charged battery and sustained served load.")
-        self.battery_detail = _message()
-        self.battery_detail.setAccessibleName("Battery endurance assumptions")
-        self.utilization = _message()
-        for readout in (self.sources, self.endurance, self.battery_detail, self.utilization):
-            case_layout.addWidget(readout)
-
-        schedule, schedule_layout = card()
-        layout.addWidget(schedule)
-        schedule_layout.addWidget(label("Load schedule", "section"))
-        edit = QGridLayout()
-        edit.setColumnStretch(0, 1)
-        edit.setColumnStretch(1, 1)
-        schedule_layout.addLayout(edit)
-        self.load = _combo("Installed load")
-        self.load.setPlaceholderText("No installed loads")
-        self.bus = _combo("Load bus", BUSES.items())
-        self.priority = _combo("Load priority", ((1, "1 · Highest"), (2, "2"), (3, "3 · Lowest")))
-        self.load_band = _combo("Load time band", BANDS.items())
-        self.target = NumberBox()
-        self.target.setAccessibleName("Emergency endurance target")
-        self.target.setDecimals(1)
-        self.target.setRange(model.MIN_EMERGENCY_TARGET_MIN, model.MAX_EMERGENCY_TARGET_MIN)
-        self.target.setSuffix(" min")
-        self.target.setKeyboardTracking(False)
-        _field(edit, "Installed load", self.load, 0, 0)
-        _field(edit, "Emergency endurance target", self.target, 0, 1)
-        _field(edit, "Bus", self.bus, 2, 0)
-        _field(edit, "Priority", self.priority, 2, 1)
-        _field(edit, "Load time band", self.load_band, 4, 0)
-        phase_grid = QGridLayout()
-        schedule_layout.addWidget(label("Active flight phases", "muted"))
-        schedule_layout.addLayout(phase_grid)
-        self.phases = {}
-        for index, (key, title) in enumerate(PHASES.items()):
-            check = QCheckBox(title)
-            self.phases[key] = check
-            phase_grid.addWidget(check, index // 2, index % 2)
-            check.toggled.connect(self._write_load)
-
-        details, details_layout = card()
-        layout.addWidget(details, 1)
-        details_layout.addWidget(label("Active loads", "section"))
-        self.active = _table("Active loads", ("Load", "Bus", "Priority", *POWER_COLUMNS))
-        self.active.setMinimumHeight(190)
-        details_layout.addWidget(self.active)
-        self.empty_case = _message("No connected loads are scheduled for this phase and time band.")
-        details_layout.addWidget(self.empty_case)
-
+        layout = scrolling(outer)
+        layout.addWidget(Columns(self._case_card(), self._result_card()))
+        layout.addStretch(1)
         for widget in (self.phase, self.band, self.state, self.failed_source):
             widget.currentIndexChanged.connect(self._render_case)
         for widget in (self.bus, self.priority, self.load_band):
@@ -289,6 +193,131 @@ class LoadPanel(QWidget):
         self.target.valueChanged.connect(self._write_target)
         self.ambient.valueChanged.connect(self._write_ambient)
         self.bind(None)
+
+    def _case_card(self):
+        """What is asked of the supplies. A field that the electrical state does not use is hidden."""
+        frame, col = card()
+        col.addWidget(label("Analysis case", "section"))
+        col.addWidget(
+            Prose(
+                "Choose a moment of the flight and what has failed. The page shows which equipment stays powered."
+            )
+        )
+        self.phase = _combo("Case flight phase", PHASES.items())
+        self.state = _combo("Electrical state", STATES.items())
+        self.failed_source = _combo("Failed source")
+        self.failed_source.setPlaceholderText("No connected source")
+        self.target = NumberBox()
+        self.target.setAccessibleName("Emergency endurance target")
+        self.target.setDecimals(1)
+        self.target.setRange(model.MIN_EMERGENCY_TARGET_MIN, model.MAX_EMERGENCY_TARGET_MIN)
+        self.target.setSuffix(" min")
+        self.target.setKeyboardTracking(False)
+        self.target.setToolTip("How long the battery must carry the essential loads on its own.")
+        self.band = _combo("Case time band", BANDS.items())
+        self.band.setToolTip("5 s includes all loads. 5 min includes 5 min and continuous loads.")
+        self.ambient = NumberBox()
+        self.ambient.setAccessibleName("Ambient temperature")
+        self.ambient.setRange(-80, 80)
+        self.ambient.setSuffix(" °C")
+        self.ambient.setKeyboardTracking(False)
+        self.ambient.setToolTip(
+            f"Shared with the {SCENARIO_WORKSPACE} scenario. Battery calculations use ambient as pack temperature."
+        )
+        self.case_fields = []
+        for pairs in (
+            (("Flight phase", self.phase), ("Electrical state", self.state)),
+            (("Failed source", self.failed_source),),
+            (("Endurance target", self.target),),
+            (("Time band", self.band), ("Ambient temperature", self.ambient)),
+        ):
+            fields = Fields(least=215)
+            for title, control in pairs:
+                fields.add(title, control)
+            self.case_fields.append(fields)
+            col.addWidget(fields)
+        col.addStretch(1)
+        return frame
+
+    def _result_card(self):
+        """Whether the supplies carry the loads. The loads themselves and their schedule are in closed rows."""
+        frame, col = card()
+        col.addWidget(label("Power for the loads", "section"))
+        self.verdict = Notice()
+        col.addWidget(self.verdict)
+        self.warning = Notice(
+            warning=True
+        )  # power that is missing, or battery data that is stretched
+        col.addWidget(self.warning)
+        readings = Fields(least=150)
+        col.addWidget(readings)
+        self.generation_caption, self.battery_caption = label("", "muted"), label("", "muted")
+        self.generation, self.battery, self.endurance, self.utilization = (
+            readings.add(title, label("—", "metric"))
+            for title in (
+                self.generation_caption,
+                self.battery_caption,
+                "Battery endurance",
+                "Generator use",
+            )
+        )
+        self.endurance.setToolTip("Assumes a fully charged battery and sustained served load.")
+        self.note = Prose()
+        col.addWidget(self.note)
+        self.buses = _table("Bus totals", ("Bus", *POWER_COLUMNS))
+        col.addWidget(whole_rows(self.buses))
+        self.active = _table("Active loads", ("Load", "Bus", "Priority", *POWER_COLUMNS))
+        self.active_row = Disclosure("Active loads", whole_rows(self.active, 12))
+        self.battery_detail = _message()
+        self.battery_detail.setAccessibleName("Battery endurance assumptions")
+        self.battery_row = Disclosure("Battery in detail", self.battery_detail)
+        col.addLayout(
+            rows(
+                self.active_row,
+                self._schedule_row(),
+                self.battery_row,
+                sources(
+                    "The connected sources share the loads. Generators supply first and the battery adds the rest. "
+                    "Each load is served whole or not at all, in order of priority, with the essential bus first.",
+                    "Endurance assumes a full battery and a steady load. Wiring, voltage drop, battery ageing and "
+                    "charging are left out.",
+                    f"The {CONTINUOUS_UTILIZATION_GUIDELINE_PCT:g} % figure for a generator is a rule of thumb that "
+                    "FAA AC 43.13-1B discusses, not an approval. An aircraft needs a full electrical load analysis "
+                    "with the data of its own equipment.",
+                ),
+            )
+        )
+        col.addStretch(1)
+        return frame
+
+    def _schedule_row(self):
+        self.load = _combo("Installed load")
+        self.load.setPlaceholderText("No installed loads")
+        self.bus = _combo("Load bus", BUSES.items())
+        self.priority = _combo("Load priority", ((1, "1 · Highest"), (2, "2"), (3, "3 · Lowest")))
+        self.load_band = _combo("Load time band", BANDS.items())
+        fields = Fields(least=170)
+        for title, control in (
+            ("Installed load", self.load),
+            ("Bus", self.bus),
+            ("Priority", self.priority),
+            ("Load time band", self.load_band),
+        ):
+            fields.add(title, control)
+        phase_grid = QGridLayout()
+        self.phases = {}
+        for index, (key, title) in enumerate(PHASES.items()):
+            check = QCheckBox(title)
+            self.phases[key] = check
+            phase_grid.addWidget(check, index // 3, index % 3)
+            check.toggled.connect(self._write_load)
+        return Disclosure(
+            "Load schedule",
+            fields,
+            label("Active flight phases", "muted"),
+            phase_grid,
+            hint="when each load runs, and on which bus",
+        )
 
     def bind(self, project):
         self.project = project
@@ -385,23 +414,16 @@ class LoadPanel(QWidget):
         state = self.state.currentData()
         band = self.band.currentData()
         failure_case = state == "generator_failed"
-        self.failed_source.setEnabled(failure_case and self.failed_source.count() > 0)
+        _, failed_field, target_field, _ = self.case_fields
+        failed_field.setVisible(failure_case)
+        target_field.setVisible(state == "emergency")
+        self.failed_source.setEnabled(self.failed_source.count() > 0)
         self.result = None
         if self.project is not None:
             failed = self.failed_source.currentData() if failure_case else None
             self.result = analyze_loads(self.project, self.phase.currentData(), band, state, failed)
         result = self.result
-        if result is None:
-            self.buses.setRowCount(0)
-            self.active.setRowCount(0)
-            for readout in (
-                self.sources,
-                self.endurance,
-                self.battery_detail,
-                self.utilization,
-                self.empty_case,
-            ):
-                readout.hide()
+        if result is None:  # no project is open
             return
 
         _fill_table(self.buses, [(BUSES[row.bus], *_power_cells(row)) for row in result.buses], 1)
@@ -413,39 +435,62 @@ class LoadPanel(QWidget):
             ],
             3,
         )
-        self.empty_case.setVisible(not result.loads)
-        self.sources.setText(
-            f"Source output   ·   Generation {result.generation_used_w:,.1f} W of "
-            f"{result.generation_limit_w:,.1f} W   ·   Battery "
-            f"{result.battery_used_w:,.1f} W of {result.battery_limit_w:,.1f} W"
-        )
-        self.sources.show()
+        self.active_row.set_hint(f"{len(result.loads)} in this case")
+        self.generation_caption.setText(f"Generation, of {result.generation_limit_w:,.1f} W")
+        self.generation.setText(f"{result.generation_used_w:,.1f} W")
+        self.battery_caption.setText(f"Battery, of {result.battery_limit_w:,.1f} W")
+        self.battery.setText(f"{result.battery_used_w:,.1f} W")
+        self._show_verdict(result)
 
-        self.endurance.setVisible(band == "continuous")
-        if result.endurance_min is None:
-            endurance = "unavailable"
-        elif math.isinf(result.endurance_min):
-            endurance = "no battery draw"
-        else:
-            endurance = f"{result.endurance_min:,.1f} min"
-        target = ""
-        if state == "emergency" and band == "continuous":
-            verdict = {True: "met", False: "missed", None: "not applicable"}[result.target_met]
-            target = f"   ·   {result.target_min:,.1f} min target {verdict}"
-        self.endurance.setText(f"Estimated endurance at sustained load   ·   {endurance}{target}")
-        detail = _battery_detail(result) if band == "continuous" else ""
-        self.battery_detail.setText(detail)
-        self.battery_detail.setVisible(bool(detail))
-
-        self.utilization.setVisible(state == "normal" and band == "continuous")
-        utilization = result.continuous_utilization_pct
-        if utilization is None:
-            text = "Continuous generator utilization unavailable with no connected generation."
-        else:
+        steady = band == "continuous"  # endurance and generator use are about a sustained load
+        notes = []
+        endurance = "—"
+        if steady and result.endurance_min is None:
+            endurance = "Unavailable"
+        elif steady:
+            idle = math.isinf(result.endurance_min)
+            endurance = "No draw" if idle else f"{result.endurance_min:,.1f} min"
+        self.endurance.setText(endurance)
+        if steady and state == "emergency":
+            verdict = {
+                True: "is met",
+                False: "is missed",
+                None: "does not apply, because no essential load is on",
+            }
+            notes.append(
+                f"The {result.target_min:,.1f} min endurance target {verdict[result.target_met]}."
+            )
+        utilization = result.continuous_utilization_pct if steady and state == "normal" else None
+        self.utilization.setText("—" if utilization is None else f"{utilization:,.1f} %")
+        if utilization is not None:
             threshold = CONTINUOUS_UTILIZATION_GUIDELINE_PCT
             comparison = "above" if utilization > threshold else "within"
-            text = (
-                f"Continuous generator utilization {utilization:,.1f}%   ·   {comparison} the "
-                f"{threshold:g}% rule of thumb (AC 43.13-1B)"
+            notes.append(
+                f"Generator use is {comparison} the {threshold:g} % rule of thumb (AC 43.13-1B)."
             )
-        self.utilization.setText(text)
+        self.note.setText(" ".join(notes))
+        self.note.setVisible(bool(notes))
+        detail = _battery_detail(result) if steady else ""
+        self.battery_detail.setText(detail)
+        self.battery_row.setVisible(bool(detail))
+
+    def _show_verdict(self, result):
+        """Say in a sentence whether the loads are served, and as a warning what the supplies cannot do."""
+        shed = sum(row.shed_w for row in result.buses)
+        short = sum(row.shortfall_w for row in result.buses)
+        off = f"{shed:,.1f} W on the main bus is switched off."
+        warnings = []
+        if short:
+            warnings.append(f"{short:,.1f} W of essential demand cannot be served.")
+            if shed:
+                warnings.append(off)
+            verdict = ""
+        elif not result.loads:
+            verdict = "No connected loads are scheduled for this phase and time band."
+        else:
+            verdict = f"{off} Everything else is served." if shed else "Every load is served."
+        self.verdict.setText(verdict)
+        reserve = result.battery_endurance if self.band.currentData() == "continuous" else None
+        self.warning.setText(
+            "\n".join([" ".join(warnings), *(reserve.warnings if reserve else ())]).strip()
+        )

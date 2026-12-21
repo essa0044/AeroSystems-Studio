@@ -21,6 +21,7 @@ from aerostudio.architecture import ArchitecturePanel, _Node
 from aerostudio.editor import Editor
 from aerostudio.experiments import Experiments
 from aerostudio.window import Studio
+from tests.test_page import offered
 
 TEAL = QColor("#087b73").rgb()
 
@@ -113,8 +114,8 @@ class NoStorageTests(unittest.TestCase):
         project = disconnect_storage(model.default_project())
         self.assertEqual(model.analyze(project).battery_wh, 0)
         self.run_project(project)
-        self.assertIn("Final charge   N/A", self.panel.summary.text())
-        self.assertNotIn("0.0%", self.panel.summary.text())
+        self.assertEqual(self.panel.final_charge.text(), "N/A")
+        self.assertEqual(self.panel.final_charge.toolTip(), "no battery connected")
 
     def test_unserved_energy_residue_reads_zero_not_negative_zero(self):
         self.run_project(model.default_project())
@@ -124,7 +125,7 @@ class NoStorageTests(unittest.TestCase):
             )
             self.panel.baseline = None
             self.panel.redraw()
-            self.assertIn("Unserved energy   0.0 Wh", self.panel.summary.text())
+            self.assertEqual(self.panel.unserved.text(), "0.0 Wh")
         self.panel.baseline = self.panel.last
         self.panel.last = replace(
             self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=1e-15)
@@ -138,7 +139,7 @@ class NoStorageTests(unittest.TestCase):
         project.scenario.fault = "Generator outage"
         self.run_project(project)
         wh = self.panel.last.result.energy_unserved_wh
-        self.assertIn(f"Unserved energy   {wh:.1f} Wh", self.panel.summary.text())
+        self.assertEqual(self.panel.unserved.text(), f"{wh:.1f} Wh")
         self.panel.baseline = self.panel.last
         self.panel.last = replace(
             self.panel.last, result=replace(self.panel.last.result, energy_unserved_wh=wh - 5)
@@ -179,7 +180,8 @@ class NoStorageTests(unittest.TestCase):
         battery = next(p for p in project.components if model.CATALOG[p.kind].role == "storage")
         battery.capacity_wh = 0
         self.run_project(project)
-        self.assertIn("Final charge   N/A (battery capacity is 0 Wh)", self.panel.summary.text())
+        self.assertEqual(self.panel.final_charge.text(), "N/A")
+        self.assertEqual(self.panel.final_charge.toolTip(), "battery capacity is 0 Wh")
         self.assertIn("· battery capacity is 0 Wh", self.panel.legend.text())
         self.panel.channel.setCurrentText("Battery charge (%)")
         self.assertEqual(
@@ -188,7 +190,8 @@ class NoStorageTests(unittest.TestCase):
 
     def test_summary_keeps_charge_with_a_battery(self):
         self.run_project(model.default_project())
-        self.assertRegex(self.panel.summary.text(), r"Final charge   \d+\.\d%")
+        self.assertRegex(self.panel.final_charge.text(), r"^\d+\.\d%$")
+        self.assertEqual(self.panel.final_charge.toolTip(), "")
 
     def test_charge_chart_is_not_drawn_without_a_battery(self):
         self.run_project(model.default_project())
@@ -217,6 +220,84 @@ class NoStorageTests(unittest.TestCase):
         self.assertTrue(rows)
         self.assertTrue(all(row["soc_pct"] == "" for row in rows))
         self.assertTrue(all(row["temp_c"] != "" for row in rows))
+
+
+class PageTests(unittest.TestCase):
+    """The page shows what can be done or read at the moment, and nothing else."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.panel = Experiments()
+        self.addCleanup(self.panel.deleteLater)
+        self.project = model.default_project()
+        self.panel.bind(self.project)
+
+    def test_the_results_replace_the_prompt_at_the_first_run(self):
+        panel = self.panel
+        results = (
+            panel.readings,
+            panel.channel,
+            panel.plot,
+            panel.legend,
+            panel.method,
+            panel.pin,
+            panel.explore,
+            panel.export,
+            panel.save_snapshot_button,
+        )
+        self.assertTrue(offered(panel.prompt))
+        for widget in (*results, panel.clear, panel.stale, panel.fault_warning):
+            self.assertFalse(offered(widget), widget)
+        panel.run()
+        self.assertFalse(offered(panel.prompt) or offered(panel.stale) or offered(panel.clear))
+        for widget in results:
+            self.assertTrue(offered(widget), widget)
+        panel.pin_run()  # the run is its own baseline now, so pinning it again would do nothing
+        self.assertTrue(offered(panel.clear) and not offered(panel.pin))
+        panel.run()
+        self.assertTrue(offered(panel.clear) and offered(panel.pin))
+        panel.clear_baseline()
+        self.assertTrue(offered(panel.pin) and not offered(panel.clear))
+        panel.bind(model.default_project())  # another aircraft has not been run
+        self.assertTrue(offered(panel.prompt) and not offered(panel.plot))
+
+    def test_the_onset_is_asked_for_only_with_a_fault(self):
+        panel = self.panel
+        self.assertEqual(panel.fault.currentText(), "None")
+        self.assertFalse(offered(panel.fault_at))
+        panel.fault.setCurrentText("Generator outage")
+        self.assertTrue(offered(panel.fault_at))
+        panel.fault.setCurrentText("None")
+        self.assertFalse(offered(panel.fault_at))
+        self.project.scenario.fault = "Generator outage"
+        panel.bind(self.project)
+        self.assertTrue(offered(panel.fault_at))
+
+    def test_a_changed_configuration_says_that_the_results_are_older(self):
+        panel = self.panel
+        panel.run()
+        self.project.components[0].enabled = False
+        panel.redraw()
+        self.assertTrue(offered(panel.stale))
+        self.assertEqual(
+            panel.stale.text(), "The configuration has changed. Run again to update the results."
+        )
+        panel.run()
+        self.assertFalse(offered(panel.stale))
+
+    def test_a_small_change_of_the_peak_has_no_negative_zero(self):
+        panel = self.panel
+        panel.run()
+        panel.pin_run()
+        result = panel.last.result
+        panel.last = replace(
+            panel.last, result=replace(result, peak_temp_c=result.peak_temp_c - 0.01)
+        )
+        panel.redraw()
+        self.assertIn("Peak +0.0 °C", panel.legend.text())
 
 
 class UserTextTests(unittest.TestCase):
@@ -353,9 +434,10 @@ class LateFaultTests(unittest.TestCase):
             self.assertEqual(panel.fault_warning.textFormat(), Qt.PlainText)
             self.assertEqual(
                 panel.fault_warning.text(),
-                "Warning: Generator outage at 1000 min is after the run ends "
+                "Generator outage at 1000 min is after the run ends "
                 "at 45 min, so it does not happen in this run.",
             )
+            self.assertEqual(panel.fault_warning.property("role"), "warning")
             panel.run()
             self.assertEqual(panel.last.result, nominal)
             self.assertIn("Generator outage at 1000 min (after the run ends)", panel.legend.text())

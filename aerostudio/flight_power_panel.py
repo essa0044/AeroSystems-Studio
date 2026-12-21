@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 
 from . import charts, flight_battery, flight_power, measured_flights, measured_import
 from .number_box import NumberBox
-from .page import Columns, Disclosure, Fields, Prose, in_a_row, rows, sources
+from .page import Columns, Disclosure, Fields, Prose, in_a_row, rows, sources, whole_rows
 from .theme import CHART, CHART_AMBER, CHART_TEAL, caption, card, label, signed
 
 LOG_FILES = "Flight logs (*.csv *.ulg *.bin);;All files (*)"
@@ -667,7 +667,7 @@ class FlightPowerCard(QWidget):
             table.horizontalHeaderItem(column).setToolTip(
                 f"<p>{tip}</p>"
             )  # rich text, so that it wraps
-        return table
+        return whole_rows(table)
 
     def _hide_all(self):
         """Without a flight there is nothing to compare: the card says how to start."""
@@ -1031,13 +1031,6 @@ class FlightPowerCard(QWidget):
                 if reason:
                     item.setToolTip(f"<p>{escape(reason)}</p>")  # wrapped, and shown as written
                 table.setItem(row, column, item)
-        # As tall as its rows, so the table does not scroll inside the scrolling page.
-        table.setFixedHeight(
-            table.horizontalHeader().sizeHint().height()
-            + 2 * table.frameWidth()
-            + 2
-            + sum(table.rowHeight(row) for row in range(len(points)))
-        )
 
     def export_csv(self):
         if self.result is None:

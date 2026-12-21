@@ -13,6 +13,7 @@ from PySide6.QtCore import QRunnable, Qt, QThreadPool, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox, QTextEdit
 
 from aerostudio import crashes, flight_panel, prediction_panel, study_panel, uncertainty_panel
+from tests.test_prediction_panel import make_record
 
 
 class CrashHandlerTests(unittest.TestCase):
@@ -226,13 +227,15 @@ class WorkerLogTests(unittest.TestCase):
     def test_a_failed_reproduction_check_says_where_the_traceback_was_saved(self):
         panel = prediction_panel.PredictionPanel()
         self.addCleanup(panel.deleteLater)
+        record = make_record(self.log_path.parents[1] / "prediction.json", samples=8)
         with patch("aerostudio.predictions.reproduction_plan", side_effect=KeyError("seed")):
-            panel._check_reproduction()
-        self.assertEqual(
-            panel.reproduction.text(),
-            "Studio could not check whether this prediction reproduces. "
-            f"Crash log saved locally to {self.log_path}.",
-        )
+            self.assertTrue(panel.open_record(record))
+        for text in (panel.reproduction, panel.warning):
+            self.assertEqual(
+                text.text(),
+                "Studio could not check whether this prediction reproduces. "
+                f"Crash log saved locally to {self.log_path}.",
+            )
         self.assertIn("KeyError: 'seed'", self.log_path.read_text(encoding="utf-8"))
 
     def test_flight_worker_logs_an_unexpected_failure_and_keeps_its_message(self):

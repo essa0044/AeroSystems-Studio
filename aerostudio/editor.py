@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from . import model, stability, stability_import
 from .library_panel import LibraryPanel
 from .number_box import NumberBox, NumberDialog
+from .page import Disclosure, Notice, in_a_row, scrolling, title_row
 from .theme import button, card, label
 from .viewport import AircraftViewport
 
@@ -183,8 +184,9 @@ class Editor(QWidget):
         super().__init__()
         self.project = None
         self.loading = False
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        layout = scrolling(outer)
         self.metrics = []
         tiles = QHBoxLayout()
         layout.addLayout(tiles)
@@ -202,23 +204,19 @@ class Editor(QWidget):
         self.canvas = AircraftViewport()
         self.canvas.setMinimumHeight(155)
         left.addWidget(self.canvas, 1)
-        key = label(
-            "Stations measured aft from the nose  ·  Equipment shown on the centreline", "muted"
-        )
-        key.setWordWrap(True)
-        left.addWidget(key)
         cg_section = QVBoxLayout()
         cg_section.setSpacing(2)
-        cg_heading = QHBoxLayout()
-        cg_heading.addWidget(label("Synthetic airframe CG envelope", "section"))
-        cg_heading.addStretch()
-        cg_heading.addWidget(label("▼ Loaded CG  ·  ▲ Neutral point", "muted"))
-        cg_section.addLayout(cg_heading)
+        cg_section.addLayout(
+            title_row(
+                "Synthetic airframe CG envelope",
+                label("▼ Loaded CG  ·  ▲ Neutral point", "muted"),
+            )
+        )
         self.cg_envelope = CGEnvelope()
         cg_section.addWidget(self.cg_envelope)
         self.cg_limits = label(
             f"Forward limit {model.CG_FORWARD_LIMIT_M:.2f} m  ·  "
-            f"Aft limit {model.CG_AFT_LIMIT_M:.2f} m",
+            f"Aft limit {model.CG_AFT_LIMIT_M:.2f} m  ·  Measured aft from the nose",
             "muted",
         )
         self.cg_limits.setWordWrap(True)
@@ -233,8 +231,6 @@ class Editor(QWidget):
             "from a vortex-lattice model of the assumed wing and tail; fuselage and propeller effects are ignored. "
             "Import neutral point… uses one from AVL or VSPAERO instead."
         )
-        margin_row = QHBoxLayout()
-        margin_row.addWidget(self.static_margin, 1)
         self.import_button = button("Import neutral point…", lambda: self.import_neutral_point())
         self.import_button.setToolTip(
             "Use the neutral point from AVL stability-derivative output (ST) or a "
@@ -243,19 +239,19 @@ class Editor(QWidget):
         self.use_lattice = button("Use Studio lattice", lambda: self.use_studio_lattice())
         self.use_lattice.setToolTip("Return to the neutral point of Studio's own vortex lattice")
         self.use_lattice.setHidden(True)
-        margin_row.addWidget(self.import_button, 0, Qt.AlignTop)
-        margin_row.addWidget(self.use_lattice, 0, Qt.AlignTop)
-        cg_section.addLayout(margin_row)
-        self.stability_warning = label()
-        self.stability_warning.setWordWrap(True)
-        self.stability_warning.setHidden(True)
+        self.stability_warning = Notice(warning=True)
         cg_section.addWidget(self.stability_warning)
         self.pitch_inertia = label()
-        cg_section.addWidget(self.pitch_inertia)
+        self.stability_row = Disclosure(
+            "Stability and inertia",
+            self.static_margin,
+            self.pitch_inertia,
+            in_a_row(self.import_button, self.use_lattice),
+        )
+        cg_section.addWidget(self.stability_row)
         left.addLayout(cg_section)
         split.addWidget(canvas)
         side, right = card()
-        side.setMinimumWidth(255)
         right.setSpacing(6)
         row = QHBoxLayout()
         right.addLayout(row)
@@ -274,6 +270,9 @@ class Editor(QWidget):
         self.title = QLineEdit()
         self.title.setMaxLength(160)
         self.station = self.measure(0, model.AIRFRAME_LENGTH_M, " m")
+        self.station.setToolTip(
+            "Distance aft from the nose. The view shows all equipment on the centreline."
+        )
         self.mass = self.measure(0, 10000, " kg")
         self.mass.setDecimals(5)
         self.load = self.measure(0, 100000, " W")
@@ -369,7 +368,9 @@ class Editor(QWidget):
         imported = stability_import.project_import(self.project)
         neutral = imported.station_m if imported else lattice
         static_margin = stability.static_margin(properties.cg_m, neutral)
-        shown = f"Static margin {round(100 * static_margin, 1) or 0.0:+.1f} % MAC"
+        percent = f"{round(100 * static_margin, 1) or 0.0:+.1f} % MAC"
+        shown = f"Static margin {percent}"
+        self.stability_row.set_hint(f"static margin {percent}")
         self.static_margin.setText(
             f"{shown} from the imported neutral point · imported {neutral:.3f} m ({imported.source()}) · "
             f"Studio lattice {lattice:.3f} m"
@@ -378,26 +379,17 @@ class Editor(QWidget):
         )
         self.cg_envelope.neutral_point_m = neutral
         self.use_lattice.setHidden(imported is None)
-        status = stability.margin_status(static_margin)
         warning = {
-            "stable": ("", ""),
-            "low": (
-                "Warning: static margin below 5 % MAC. The synthetic airframe is only weakly stable in "
-                "pitch with this loading.",
-                "#a64b20",
-            ),
-            "unstable": (
-                "Error: negative static margin. The loaded CG is aft of the neutral point, so the "
-                "synthetic airframe would be statically unstable in pitch.",
-                "#933d28",
-            ),
-        }[status]
-        self.stability_warning.setText(warning[0])
-        self.stability_warning.setStyleSheet(f"color: {warning[1]};" if warning[1] else "")
-        self.stability_warning.setHidden(status == "stable")
+            "stable": "",
+            "low": "Warning: static margin below 5 % MAC. The synthetic airframe is only weakly stable in "
+            "pitch with this loading.",
+            "unstable": "Error: negative static margin. The loaded CG is aft of the neutral point, so the "
+            "synthetic airframe would be statically unstable in pitch.",
+        }[stability.margin_status(static_margin)]
+        self.stability_warning.setText(warning)
         envelope_description = (
             f"Loaded CG {values[1]}. {self.cg_limits.text()}. {self.cg_margin.text()}. "
-            f"{self.static_margin.text()}." + (f" {warning[0]}" if warning[0] else "")
+            f"{self.static_margin.text()}." + (f" {warning}" if warning else "")
         )
         self.cg_envelope.setAccessibleDescription(envelope_description)
         self.cg_envelope.setToolTip(envelope_description)

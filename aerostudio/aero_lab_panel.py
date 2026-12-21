@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QHeaderView,
-    QHBoxLayout,
     QLabel,
     QPushButton,
     QTableWidget,
@@ -42,6 +41,7 @@ from .page import (
     in_a_row,
     rows,
     sources,
+    title_row,
 )
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 from .theme import caption as caption_for  # the field loop below names its captions "caption"
@@ -380,13 +380,10 @@ class AeroLabPanel(QWidget):
     def _wing_inputs(self):
         frame, layout = card()
         self.wing_card = layout  # an imported OpenVSP reference adds a row
-        top = QHBoxLayout()
-        layout.addLayout(top)
-        top.addWidget(label("Eppler E387 wing study", "section"), 1)
         reset = QPushButton("Reset")
         reset.setToolTip("Put every wing input back to its first value.")
         reset.clicked.connect(self.reset)
-        top.addWidget(reset)
+        layout.addLayout(title_row("Eppler E387 wing study", reset))
         self.mode = QComboBox()
         self.mode.addItems(["Evaluate an angle", "Solve for level lift"])
         self.mode.setAccessibleName("Wing study mode")
@@ -423,17 +420,13 @@ class AeroLabPanel(QWidget):
 
     def _wing_result(self):
         frame, layout = card()
-        top = QHBoxLayout()
-        layout.addLayout(top)
         self.polar_title = label("Measured section polar", "section")
-        top.addWidget(self.polar_title, 1)
         self.channel = QComboBox()
         self.channel.addItems(["Lift coefficient", "Profile drag coefficient"])
         self.channel.setAccessibleName("Polar coefficient")
-        top.addWidget(self.channel)
         self.export = QPushButton("Export polar CSV…")
         self.export.clicked.connect(self.export_curve)
-        top.addWidget(self.export)
+        layout.addLayout(title_row(self.polar_title, self.channel, self.export))
         readings = Fields(least=105, most=5)
         layout.addWidget(readings)
         self.metrics = [
