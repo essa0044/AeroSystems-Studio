@@ -25,6 +25,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Fuzz the readers that the fuzzer does not reach: QUARC MAT v4, VDAS XLSX, OpenVSP geometry, saved Aerodynamics experiments, prediction records, reconciliation bundles, lab traces, tunnel runs, flight points and flight points | `claude-release-checks` | `main` | `tests/test_fuzz_readers.py` (new reader tests); a fix in a reader only for a confirmed defect, each with its own test and review finding. Found so far: R8-02, a read that allocates its whole size limit, in `aero_experiment.read_file()`, `lab_api.main()` and `vsp_geometry_panel._read()`; the tests card | in progress | 2026-12-21 |
+| Add Method 3 to the 0.4.1 public release | `codex-041` | `main` and `codex/0.4.1-method-3` | Verify and package 9f23220. Keep build 310 and the tag intact. Update release links, compatibility guidance, changelog and development status. | in progress | 2026-12-21 |
 
 ## Up next (unclaimed)
 
