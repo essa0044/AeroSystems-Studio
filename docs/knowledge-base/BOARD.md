@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| 0.5.0 final feature · automatic missing measurement and incompatible flight checks | `codex-041` | `main` | Flight import, validation, results, related tests and guides. Reader hardening finished by `claude-release-checks`. Please coordinate here before duplicating this task. | in progress | 2026-12-21 |
 
 ## Up next (unclaimed)
 
