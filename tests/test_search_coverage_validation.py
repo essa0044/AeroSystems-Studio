@@ -28,7 +28,7 @@ class SearchValidationTests(unittest.TestCase):
                 search.SearchAxis(*args)
         spec = mixed_spec(13)
         for updates, reason in (
-            ({"version": 3}, "Unsupported design search version"),
+            ({"version": 4}, "Unsupported design search version"),
             ({"axes": spec.axes * 2}, "one to four different"),
             ({"objective": "unknown"}, "supported objective"),
             ({"cell_mass_kg": -1}, "Mass assumptions"),

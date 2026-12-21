@@ -145,8 +145,9 @@ class SearchAndBandControlsTests(unittest.TestCase):
             report.search(self.search)
             return result, self.search.status.text(), Document("".join(report.html)).text
 
+        # Method 2 starts from refused designs too, so its finishes can all be refused.
         spec = search.SearchSpec(
-            (axis,), airspeed="chain", speed_m_s=15, limits=grid.Limits(max_mass_kg=3.5)
+            (axis,), airspeed="chain", speed_m_s=15, limits=grid.Limits(max_mass_kg=3.5), version=2
         )
         result, text, html = show(spec)
         self.assertEqual(result.blockers, ("Mass",))

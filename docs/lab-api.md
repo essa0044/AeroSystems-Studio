@@ -124,9 +124,10 @@ prove the source of a measurement or when a prediction was made.
   list. An unfinished draft returns `status` of `draft` and the reason.
 
 - `design_search` repeats the full [bounded search](design-sweeps.md#search-between-the-entered-bounds)
-  and compares the result with the saved record. Method 2 records each restart in
-  `starts`, including the first design, best design and number of new evaluations.
-  An exhaustive run has no restarts. Earlier method 1 files omit this field.
+  and compares the result with the saved record. Methods 2 and 3 record each restart
+  in `starts`, including the first design, best design and number of new evaluations.
+  An exhaustive run has no restarts. Method 3 makes none with 10 or fewer designs, or
+  when every design but the last two was refused. Earlier method 1 files omit this field.
   Opening the desktop file checks
   the reported designs only. The `score` field ranks larger values first.
   Endurance is in minutes and range in km. Negate the score for mass in kg or

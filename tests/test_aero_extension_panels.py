@@ -68,6 +68,9 @@ class DesktopExtensionTests(unittest.TestCase):
         self.assertIn("not repeated", restored.experiment.message.text())
         self.assertEqual(restored.endurance.band_card.seed.text(), "32")
         self.assertEqual(restored.design_search.budget.value(), 24)
+        method = restored.design_search.method
+        self.assertEqual([method.itemData(i) for i in range(method.count())], [3, 2, 1])
+        self.assertEqual(method.currentData(), 3)
         aero_experiment.verify(data, restored.experiment.data())
         html = aero_report.render(restored, include_experiment=True)
         for phrase in (

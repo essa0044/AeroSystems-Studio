@@ -108,6 +108,7 @@ class DesignSearchCard(QWidget):
         self.seed.setDecimals(0)
         self.seed.setRange(0, 2147483647)
         self.method = QComboBox()
+        self.method.addItem("Method 3 · Ranked restarts", 3)
         self.method.addItem("Method 2 · Restarts", 2)
         self.method.addItem("Method 1 · Single search", 1)
         self.method.setSizeAdjustPolicy(QComboBox.AdjustToContents)
@@ -297,8 +298,8 @@ class DesignSearchCard(QWidget):
             lines.append(
                 "Refusals: " + ", ".join(f"{k} ({v})" for k, v in r.refusals.items()) + "."
             )
-        if isinstance(r, search.RestartResult) and not r.starts and not r.exhaustive:
-            lines.append("No restarts: the budget is too small.")
+        if reason := search.no_starts_reason(r):
+            lines.append(reason)
         if isinstance(r, search.RestartResult) and r.starts:
             unit = {"endurance": "min", "range": "km", "mass": "kg", "power": "W"}[
                 self._spec.objective
@@ -309,7 +310,7 @@ class DesignSearchCard(QWidget):
                 lines.append(
                     f"Range of feasible finishes: {min(finishes):g}–{max(finishes):g} {unit}."
                 )
-            lines.append("Each start's first design comes from the exploration sample.")
+            lines.append(search.FIRST_DESIGNS[r.version])
             if any(start.evaluated < 2 for start in r.starts):
                 lines.append(
                     "Small budgets and previously evaluated designs can leave a start with few new designs."

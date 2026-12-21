@@ -24,12 +24,13 @@ def mixed_case():
     )
 
 
-def mixed_spec(budget):
+def mixed_spec(budget, version=2):
     return search.SearchSpec(
         (search.SearchAxis("motor_kv_rpm_per_v", 300, 1500),),
         airspeed="chain",
         speed_m_s=15,
         designs=budget,
+        version=version,
     )
 
 
