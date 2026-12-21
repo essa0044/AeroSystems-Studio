@@ -712,7 +712,14 @@ def _environment_changes(prediction) -> tuple[str, ...]:
 
 
 def _describe(item, precise=False) -> str:
-    number = repr if precise else (lambda value: f"{value:g}")
+    def number(value):
+        if not precise:
+            try:
+                return f"{value:g}"
+            except OverflowError:  # an int beyond the float range, from a hand-edited record
+                pass
+        return repr(value)
+
     return f"{number(item['lower'])}–{number(item['upper'])} {item['unit']} ({item['basis']})"
 
 

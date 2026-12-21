@@ -629,7 +629,12 @@ def _close(expected, found, absolute):
         return expected is None and found is None
     if not all(type(value) in (int, float) for value in (expected, found)):
         return False
-    return math.isclose(found, expected, rel_tol=RELATIVE_TOLERANCE, abs_tol=max(absolute, 1e-12))
+    try:
+        return math.isclose(
+            found, expected, rel_tol=RELATIVE_TOLERANCE, abs_tol=max(absolute, 1e-12)
+        )
+    except OverflowError:  # an int beyond the float range, which only an edited file holds
+        return found == expected
 
 
 def _quantity(column):

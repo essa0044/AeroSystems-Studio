@@ -935,6 +935,15 @@ class SubmissionSafetyTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     grader.parse_assignment(data, EXAMPLE)
 
+    def test_a_submitted_whole_number_too_large_for_a_float_is_a_mismatch(self):
+        # math.isclose() raised OverflowError for it, so the grader reported the whole file as unreadable and did not
+        # grade the rest of it (fuzz seed 2).
+        report = grader._Report("s1", "s1-study.zip", {})
+        for found in (10**400, -(10**400)):
+            report.number("C01 temp_c rmse", 0.5, found, "°C", "temp_c")
+        self.assertEqual([row.status for row in report], ["mismatch", "mismatch"])
+        self.assertEqual([row.found for row in report], [str(10**400), str(-(10**400))])
+
 
 class OwnerTest(unittest.TestCase):
     def test_a_file_belongs_to_the_longest_id_that_no_letter_or_digit_continues(self):

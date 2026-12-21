@@ -104,10 +104,16 @@ def convert(value, unit):
 def _numbers(sequence, column, what):
     if not isinstance(sequence, (list, tuple)):
         raise ValueError(f"{column}: its {what}s must be a list of numbers.")
+    values = []
     for row, number in enumerate(sequence, start=1):
-        if type(number) not in (int, float) or not isfinite(number):
+        try:  # an int beyond the float range, which JSON reads from a long run of digits, overflows
+            value = float(number) if type(number) in (int, float) else None
+        except OverflowError:
+            value = None
+        if value is None or not isfinite(value):
             raise ValueError(f"{column}, row {row}: the {what} {number!r} is not a finite number.")
-    return tuple(float(number) for number in sequence)
+        values.append(value)
+    return tuple(values)
 
 
 @dataclass(frozen=True)
