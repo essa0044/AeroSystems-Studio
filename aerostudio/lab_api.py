@@ -9,6 +9,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import model, studies
+from .measured_import import read_limited
 
 
 API_VERSION = 1
@@ -224,8 +225,8 @@ def main(argv=None) -> int:
         if args.request is None:
             raw = sys.stdin.buffer.read(limit + 1)
         else:
-            with args.request.open("rb") as source:
-                raw = source.read(limit + 1)
+            with args.request.open("rb") as source:  # an experiment's limit is 64 MiB
+                raw = read_limited(source, limit)
         request = parse_json(raw, limit=limit)
         if args.operation in AERODYNAMICS and isinstance(request, dict) and "format" in request:
             request = {"experiment": request}

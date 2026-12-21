@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import endurance, vsp_geometry as vsp
+from .measured_import import read_limited
 from .theme import label
 
 
@@ -32,8 +33,8 @@ def _note(text=""):
 
 
 def _read(path, limit):
-    with path.open("rb") as source:
-        return source.read(limit + 1)
+    with path.open("rb") as source:  # read(limit + 1) would allocate 8 MiB for any model
+        return read_limited(source, limit)
 
 
 def _mapping(panel, reference):

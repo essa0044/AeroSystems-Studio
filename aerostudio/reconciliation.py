@@ -29,7 +29,7 @@ import zipfile
 from dataclasses import dataclass, field as dataclass_field, replace
 from pathlib import Path
 
-from . import __version__, atomic_file, model, predictions, studies, uncertainty
+from . import __version__, atomic_file, measured_import, model, predictions, studies, uncertainty
 from .uncertainty import OUTCOMES
 
 FORMAT = "aerostudio.reconciliation.v1"
@@ -279,7 +279,9 @@ def parse_record_bytes(raw: bytes) -> predictions.Record:
 
 def read_record_file(path) -> bytes:
     with Path(path).open("rb") as handle:
-        raw = handle.read(predictions.MAX_RECORD_BYTES + 1)
+        raw = measured_import.read_limited(
+            handle, predictions.MAX_RECORD_BYTES
+        )  # not 4 MB for any file
     if len(raw) > predictions.MAX_RECORD_BYTES:
         raise ValueError("Prediction records must be 4 MB or smaller.")
     return raw

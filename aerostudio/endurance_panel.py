@@ -1254,8 +1254,8 @@ class EnduranceCard(QWidget):
         path = Path(filename)
         try:
             with path.open("rb") as handle:
-                raw = handle.read(
-                    measured_import.MAX_BYTES + 1
+                raw = measured_import.read_limited(
+                    handle, measured_import.MAX_BYTES
                 )  # the reader refuses anything longer
             dataset = measured_import.read_csv(raw, path.name)
             endurance.stand_readings(
@@ -1317,7 +1317,7 @@ class EnduranceCard(QWidget):
         for path in map(Path, filenames):
             try:
                 with path.open("rb") as handle:
-                    raw = handle.read(cell_profile.MAX_FILE_BYTES + 1)
+                    raw = measured_import.read_limited(handle, cell_profile.MAX_FILE_BYTES)
                 if len(raw) > cell_profile.MAX_FILE_BYTES:
                     raise ValueError(
                         f"{path.name} is larger than {cell_profile.MAX_FILE_BYTES / 1e6:.0f} MB. Export "

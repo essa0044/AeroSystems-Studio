@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, model, uncertainty
+from . import __version__, measured_import, model, uncertainty
 from .atomic_file import atomic_write
 from .studies import model_fingerprint
 from .uncertainty import OUTCOMES
@@ -517,7 +517,7 @@ def _finite(text):
 
 def load_record(path: str | Path) -> Record:
     with Path(path).open("rb") as handle:
-        raw = handle.read(MAX_RECORD_BYTES + 1)
+        raw = measured_import.read_limited(handle, MAX_RECORD_BYTES)  # not 4 MB for any file
     if len(raw) > MAX_RECORD_BYTES:
         raise ValueError("Prediction records must be 4 MB or smaller.")
     try:

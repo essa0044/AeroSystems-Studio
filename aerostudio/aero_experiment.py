@@ -11,7 +11,7 @@ from math import inf, isclose, isfinite
 from pathlib import Path
 
 from . import __version__, aero_codec, endurance, flight_power, flight_validation, measured_flights
-from . import design_sweep, drive_limits
+from . import design_sweep, drive_limits, measured_import
 from .atomic_file import atomic_write
 
 V1 = "aerostudio.aerodynamics.v1"
@@ -86,8 +86,8 @@ def read_for_replay(path):
 def read_file(path, check):
     """What check() makes of the JSON in an experiment file. Anything wrong with the file is a ValueError that says
     what it is. The grader reads a submission with its own check (grader._read_experiment())."""
-    with Path(path).open("rb") as source:
-        raw = source.read(MAX_BYTES + 1)
+    with Path(path).open("rb") as source:  # read(MAX_BYTES + 1) would allocate 64 MiB for any file
+        raw = measured_import.read_limited(source, MAX_BYTES)
     _size(len(raw))
     try:
         body = json.loads(

@@ -33,22 +33,32 @@ from pathlib import Path
 from unittest.mock import patch
 
 from aerostudio import (
+    aero_experiment,
     aircraft_polar,
     endurance,
     flight_logs,
+    flight_power,
     grader,
+    lab_api,
     measured_battery,
     measured_data,
     measured_import,
     model,
     polar_import,
+    predictions,
+    quarc_import,
+    reconciliation,
     stability_import,
     studies,
     survey,
     survey_mission,
+    uncertainty,
+    vdas_import,
+    vsp_geometry,
 )
 from aerostudio.survey_panel import _expected_errors, read_scenario
-from tests import aircraft_polar_files
+from tests import aircraft_polar_files, test_aero_api, test_quarc_import, test_reconciliation
+from tests import test_vdas_import, test_vsp_geometry
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -615,6 +625,31 @@ def scenario_v3():
     return json.dumps(data, indent=2).encode()
 
 
+def prediction_record(folder):
+    """A prediction record with one measurement, as the Predictions workspace writes it."""
+    project = model.load_project(EXAMPLES / "survey-generator-outage.json")
+    result = uncertainty.run_uncertainty(project, samples=8, seed=57, scale=1.0)
+    prediction = predictions.build_prediction(project, result, "Capacity sets the time to empty.")
+    path = folder / "sample-record.json"
+    record = predictions.save_record(predictions.new_record(prediction), path)
+    predictions.append_measurement(
+        path,
+        expected_sha256=record.prediction_sha256,
+        outcome="time_to_empty_min",
+        value=38.0,
+        unit="min",
+        method_note="Bench discharge to the cutoff.",
+    )
+    return path.read_bytes()
+
+
+def read_prediction(path):
+    """As the Predictions workspace opens a record: it compares the measurements and plans the re-run."""
+    record = predictions.load_record(path)
+    predictions.compare(record)
+    predictions.reproduction_plan(record)
+
+
 def study_bundle(project, path):
     """What a student exports after one study case, with a bench trace compared on its temperature."""
     study = studies.run_study(
@@ -721,7 +756,9 @@ class FuzzReaders(unittest.TestCase):
     ):
         """Call reader(data) on mutated samples; collect any other error, slow call or memory overrun.
 
-        `prepare(data)` gives the reader's argument, such as a file holding the data, and the input's size.
+        `prepare(data)` gives the reader's argument, such as a file holding the data, and the input's size. A call
+        over the time limit is timed again without tracemalloc, which slows a reader that allocates often by up to
+        80 times.
         """
         iterations = ITERATIONS or iterations
         prepare = prepare or (lambda data: (data, len(data)))
@@ -732,7 +769,7 @@ class FuzzReaders(unittest.TestCase):
             if self.call(reader, prepare(sample)[0], expected) is None
         ]
         self.assertTrue(accepted, "No unmutated sample is read.")
-        failures, refused, slowest, largest = [], 0, 0.0, 0.0
+        failures, refused, read, slowest, largest = [], 0, 0, 0.0, 0.0
         tracemalloc.start()
         try:
             for number in range(iterations):
@@ -744,8 +781,15 @@ class FuzzReaders(unittest.TestCase):
                 problem = self.call(reader, argument, expected)
                 elapsed = time.perf_counter() - start
                 peak = tracemalloc.get_traced_memory()[1] - base
+                if TIME_LIMIT_S < elapsed < HANG_S:
+                    tracemalloc.stop()
+                    start = time.perf_counter()
+                    self.call(reader, argument, expected)
+                    elapsed = time.perf_counter() - start
+                    tracemalloc.start()
                 bound = MEMORY_FACTOR * size + slack
                 refused += problem is False
+                read += problem is None
                 slowest, largest = max(slowest, elapsed), max(largest, peak / bound)
                 for failed, text in (
                     (problem not in (None, False), problem),
@@ -760,7 +804,7 @@ class FuzzReaders(unittest.TestCase):
             tracemalloc.stop()
         self.summary.append(
             f"{self._testMethodName}: {iterations} iterations, {refused} refused, "
-            f"{iterations - refused - len(failures)} read, slowest {slowest:.3f} s, "
+            f"{read} read, slowest {slowest:.3f} s, "
             f"peak memory {largest:.0%} of the bound, {len(failures)} failures"
         )
         unique = {}  # the first iteration of each kind of failure
@@ -1015,7 +1059,140 @@ class FuzzReaders(unittest.TestCase):
             if unexpected:
                 raise unexpected[0]
 
-        self.fuzz(read, fuzz, 3, prepare=self.as_file("s1-study.zip"))
+        def prepare(data):
+            return self.file("s1-study.zip", data), expanded(data, grader.ENTRY_LIMITS)
+
+        self.fuzz(read, fuzz, 3, prepare=prepare)
+
+    def test_read_quarc_mat4(self):
+        """The vendor import dialog inspects a QUARC MAT v4 file, then reads the rows it maps."""
+        layout = test_quarc_import.QuarcMat4Tests
+        samples = [test_quarc_import.mat4(layout.SAMPLES, order=order) for order in "<>"]
+
+        def read(data):
+            quarc_import.inspect_quarc_mat4(data, "fuzz.mat")
+            quarc_import.read_quarc_mat4(data, "fuzz.mat", channels=layout.CHANNELS)
+
+        self.fuzz(read, Fuzz(samples, BINARY, lambda data: [0, 8]), 40)
+
+    def test_read_vdas_xlsx(self):
+        """The vendor import dialog lists a VDAS workbook's data series, then reads the one chosen."""
+        samples = [test_vdas_import.xlsx(), test_vdas_import.xlsx(series=(1, 2, 3))]
+        xml_parts = {".xml": XML, ".rels": XML}
+
+        def read(data):
+            series = vdas_import.inspect_vdas_series(data, "fuzz.xlsx")
+            choice = series[-1] if len(series) > 1 else None
+            vdas_import.read_vdas_xlsx(data, "fuzz.xlsx", series=choice)
+
+        fuzz = Fuzz(
+            samples, ZIP, signature_offsets(b"PK\x01\x02", b"PK\x03\x04", b"PK\x05\x06"), xml_parts
+        )
+        fuzz.inputs = ("xl/worksheets/sheet1.xml", "xl/sharedStrings.xml", "xl/workbook.xml")
+        limits = dict.fromkeys((*fuzz.inputs, "xl/_rels/workbook.xml.rels"), vdas_import._MAX_XML)
+        self.fuzz(read, fuzz, 20, prepare=lambda data: (data, expanded(data, limits)))
+
+    def test_read_openvsp_wings(self):
+        samples = [
+            test_vsp_geometry.document(test_vsp_geometry.wing()),
+            test_vsp_geometry.document(
+                test_vsp_geometry.wing() + test_vsp_geometry.wing("W2", mac=None), version=4
+            ),
+        ]
+        self.fuzz(
+            lambda data: vsp_geometry.read_wings(data, "fuzz.vsp3", "m"), Fuzz(samples, XML), 30
+        )
+
+    def test_read_openvsp_mass_properties(self):
+        samples = [test_vsp_geometry.report(), test_vsp_geometry.report(mass=12.5)]
+        self.fuzz(
+            lambda data: vsp_geometry.read_mass_properties(data, "fuzz_MassProps.txt", "mm", "g"),
+            Fuzz(samples, TEXT),
+            30,
+        )
+
+    def test_aero_experiment(self):
+        """`python -m aerostudio.lab_api` replays a saved Aerodynamics experiment. A mutation that leaves valid
+        JSON is signed again, so that it reaches the checks behind the checksum as well as the envelope."""
+        samples = [
+            json.dumps(test_aero_api.signed(test_aero_api.experiment(run=run)), indent=1).encode()
+            for run in (False, True)
+        ]
+
+        def prepare(data):
+            with contextlib.suppress(Exception):
+                body = json.loads(data)
+                body["sha256"] = aero_experiment.fingerprint(
+                    {key: value for key, value in body.items() if key != "sha256"}
+                )
+                data = json.dumps(body).encode()
+            return self.file("fuzz.aero", data), len(data)
+
+        def read(path):
+            for operation in ("endurance", "design_sweep"):
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    status = lab_api.main([operation, str(path)])
+                if status:  # a refusal, printed as {"error": ...}
+                    raise ValueError(json.loads(output.getvalue())["error"])
+
+        self.fuzz(read, Fuzz(samples, JSON), 8, prepare=prepare)
+
+    def test_prediction_record(self):
+        """The Predictions workspace opens a record, compares its measurements and plans its reproduction."""
+        self.fuzz(
+            read_prediction,
+            Fuzz([prediction_record(self.root)], JSON),
+            25,
+            prepare=self.as_file("record.json"),
+        )
+
+    def test_reconciliation_record(self):
+        """Reconciliation adds a prediction record from its bytes."""
+        self.fuzz(reconciliation.parse_record_bytes, Fuzz([prediction_record(self.root)], JSON), 25)
+
+    def test_reconciliation_bundle(self):
+        """The Reconciliation workspace opens a bundle, then restores its records and report text."""
+        conditions = reconciliation.numbered(test_reconciliation.parsed(*test_reconciliation.MAIN))
+        report = reconciliation.build_report(
+            "Outage", conditions, test_reconciliation.TEXT, reconciliation.rerun_all(conditions)
+        )
+        reconciliation.write_bundle(self.root / "sample-bundle.zip", report)
+        fuzz = Fuzz(
+            [(self.root / "sample-bundle.zip").read_bytes()],
+            ZIP,
+            signature_offsets(b"PK\x01\x02", b"PK\x03\x04", b"PK\x05\x06"),
+            {".json": JSON},
+        )
+        fuzz.inputs = ("reconciliation.json", "records/C1.json")
+
+        def read(path):
+            bundle = reconciliation.read_bundle(path)
+            reconciliation.bundle_conditions(bundle)
+            stored = bundle.index["report"]
+            {key: dict(entry) for key, entry in stored["text"].items()}, stored["title"]
+
+        self.fuzz(read, fuzz, 15, prepare=self.as_file("bundle.zip"))
+
+    def test_flight_points(self):
+        """A table of steady points, which the Flight power workspace reads when a log has no time column."""
+        speeds = (12.0, 15.0, 18.0, 21.0)
+        samples = [
+            "\n".join(
+                [
+                    "True airspeed (m/s),Battery power (W),Altitude (m),Climb (m/s),Windows",
+                    *(f"{v},{40 + 0.2 * v**2:.3f},120,0,{n}" for n, v in enumerate(speeds, 1)),
+                ]
+            ).encode(),
+            "\r\n".join(
+                [
+                    "True airspeed (m/s),Battery voltage (V),Battery current (A),Motor speed (rpm)",
+                    *(f"{v},{16.4 - 0.01 * v:.2f},{3 + 0.01 * v**2:.3f},{300 * v}" for v in speeds),
+                ]
+            ).encode(),
+        ]
+        self.fuzz(
+            lambda data: flight_power.read_points(data, "points.csv"), Fuzz(samples, TEXT), 30
+        )
 
     def test_each_json_number_in_turn_as_an_int_beyond_the_float_range(self):
         """JSON reads a long run of digits exactly, as an int that float(), math.isfinite() and math.isclose() refuse
@@ -1100,6 +1277,21 @@ def peak_bytes(call, *args):
     raise AssertionError("The input was read.")
 
 
+def expanded(data, limits):
+    """The size of an archive and of each member that a ZIP reader reads whole, as it does when within its limit.
+
+    A member of spaces deflates about 1,000 to 1, so a bound on the archive alone refuses a member the reader allows.
+    """
+    size = len(data)
+    with contextlib.suppress(Exception), zipfile.ZipFile(io.BytesIO(data)) as archive:
+        size += sum(
+            info.file_size
+            for info in archive.infolist()
+            if info.file_size <= limits.get(info.filename, 0)
+        )
+    return size
+
+
 def small_bundle(compression=zipfile.ZIP_STORED):
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", compression) as archive:
@@ -1131,6 +1323,41 @@ class SmallestFailures(unittest.TestCase):
                 peak, message = peak_bytes(call, self.file(name, data))
                 self.assertIn(words, message)
                 self.assertLess(peak, 1_000_000)
+
+    def test_experiments_records_and_openvsp_files_allocate_the_file_not_the_limit(self):
+        # One read(limit + 1) allocated 64 MiB for any saved experiment, in Studio, the grader and the lab API,
+        # 8 MiB for any OpenVSP model and 4 MB for any prediction record (R8-02).
+        from aerostudio import vsp_geometry_panel
+
+        def replay(path):
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                if lab_api.main(["endurance", str(path)]):
+                    raise ValueError(json.loads(output.getvalue())["error"])
+
+        for call, name in (
+            (aero_experiment.read_for_replay, "x.aero"),
+            (replay, "y.aero"),
+            (predictions.load_record, "r.json"),
+            (
+                lambda path: reconciliation.parse_record_bytes(
+                    reconciliation.read_record_file(path)
+                ),
+                "s.json",
+            ),
+        ):
+            with self.subTest(name=name):
+                peak, message = peak_bytes(call, self.file(name, b"{}"))
+                self.assertTrue(message)
+                self.assertLess(peak, 1_000_000)
+        path = self.file("z.vsp3", b"<Vsp_Geometry/>")
+        tracemalloc.start()
+        try:
+            raw = vsp_geometry_panel._read(path, vsp_geometry.MAX_XML_BYTES)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(raw, b"<Vsp_Geometry/>")
+        self.assertLess(peak, 1_000_000)
 
     def test_csv_long_runs_of_digits_or_spaces_are_read_promptly(self):
         # Two patterns tried every split of a long run before they failed: csv_import.NUMBER a cell of digits

@@ -1,5 +1,6 @@
 """Aerodynamics edge cases in chart drawing, data selection and desktop exports."""
 
+import tracemalloc
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -185,6 +186,29 @@ class AeroDesktopFailuresTests(unittest.TestCase):
             self.assertFalse(target.exists())
         c.result = None
         c.export_csv()
+
+    def test_stand_and_cell_files_are_read_up_to_their_own_size(self):
+        # One read(limit + 1) reserved 20 MB for any thrust-stand file and 8 MB for each discharge recording (R8-02).
+        c = self.panel().endurance
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "small.csv"
+            path.write_bytes(b"1234")
+            for call, dialog, chosen in (
+                (c.fit_thrust_stand, "getOpenFileName", (str(path), "")),
+                (c.fit_cell, "getOpenFileNames", ([str(path)], "")),
+            ):
+                with (
+                    self.subTest(call=call.__name__),
+                    patch.object(QFileDialog, dialog, return_value=chosen),
+                ):
+                    tracemalloc.start()
+                    try:
+                        call()
+                        peak = tracemalloc.get_traced_memory()[1]
+                    finally:
+                        tracemalloc.stop()
+                    self.assertIn("unchanged", c.status.text())
+                    self.assertLess(peak, 2_000_000)
 
     def test_flight_power_rejects_restored_settings_and_optional_duration(self):
         p = self.panel()
