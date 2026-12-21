@@ -33,7 +33,7 @@ For a deployment tool's detection rule, use the registry key `HKLM\SOFTWARE\Micr
 
 ## Install outside Program Files
 
-Program Files lets every user run Studio and only administrators change it. Setup does not change the permissions of another folder, so it keeps those that it inherits from the drive. Windows lets every user add files to a new folder on a drive, and on Windows 10 and 11 change the files in it as well. A user could then make Studio run a program of theirs for the next person who starts it, or make the uninstaller run it as the administrator or deployment tool that removes Studio.
+Program Files lets every user run Studio and only administrators change it. Setup does not change the permissions of another folder, so it keeps those that it inherits from the drive, and Windows lets every signed-in user add and change files in a new folder on a drive. A user could then make Studio run a program of theirs for the next person who starts it, or replace the uninstaller, which the administrator or deployment tool that removes Studio then runs.
 
 So first make a new folder directly on the drive with the permissions of Program Files. In a Command Prompt run as administrator:
 
@@ -45,7 +45,7 @@ This gives Administrators and SYSTEM full control and Users read and run, for th
 
 A folder inside another one is only as safe as the folders above it: a user who can rename one of them can put a folder of their own in its place. `C:\Program Files` and a folder prepared as above are safe. App Control for Business and AppLocker rules that allow Studio by path also rely on this.
 
-Each build's check prepares a folder with this command and installs, upgrades and moves Studio in it. In each folder that Setup installs, it checks that users can change none of Studio's files and folders, and none of the folders above them.
+Each build's check first confirms that users can change a new folder on the system drive. It then prepares a folder with this command and installs, upgrades and moves Studio in it. In each folder that Setup installs, it checks that users can change none of Studio's files and folders, nor the folders above them.
 
 ## Upgrade
 
