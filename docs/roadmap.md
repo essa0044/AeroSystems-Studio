@@ -14,11 +14,15 @@ No open, student-friendly tool links where a number came from, how aircraft syst
 
 ## 0.5.0 · In development
 
-[Method 3](design-sweeps.md#four-input-check) is now the default for new searches on `main`. It gives separated starting designs an initial share of the budget and resumes the most promising searches at their current step sizes. Methods 1 and 2 retain their existing replay behaviour.
+Method 3 shipped in 0.4.1 build 314. No further feature set has been committed for 0.5.0. The [board](knowledge-base/BOARD.md#up-next-unclaimed) and [remaining work by phase](next-steps.md#remaining-work-by-phase) track the open tasks.
+
+- **7.7 and 8.5** · Obtain [matched flight measurements](matched-flight-validation.md) and test the frozen model on an independent flight.
+- **1.7, 7.7, 8.6 and 8.7** · Run the [clean Windows walkthrough](first-use-trial.md) and [supervised trials](supervised-trials.md). Record user time separately from computational benchmarks. An equivalent eCalc comparison remains open.
+- **8.8 and 8.9** · The [managed deployment](lab-deployment.md) and paid pilots depend on owner decisions and participating institutions.
 
 ## 0.4.1 · Reliability and verification
 
-[Released on 21 December 2026](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) as unsigned Windows x64 build 310 at `4aad0a3`. This patch preserves the calculations and replay behaviour of search methods 1 and 2.
+[Released on 21 December 2026](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) as unsigned Windows x64 build 310 at `4aad0a3`. The same release now also offers [build 314](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755096791) at `9f23220`. Its default for new searches is [Method 3](design-sweeps.md#four-input-check). It gives separated starting designs an initial share of the budget and resumes the most promising searches at their current step sizes. Methods 1 and 2 retain their existing replay behaviour.
 
 | Work | Acceptance check |
 | --- | --- |

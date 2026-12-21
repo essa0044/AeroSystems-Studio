@@ -2,6 +2,8 @@
 
 Read the [terms](../LICENSE), including those for the Microsoft runtime, before downloading. Download or install only if you agree. Use Windows 10 or 11 x64. The optional **-library-sources.zip** contains the matching [library code and build files](third-party-notices.md#library-sources-and-replacement). Choose the **-windows-x64.zip** to run Studio.
 
+For 0.4.1 with **Method 3**, select **build 314**. The ZIP, installer, checksum list and library source filenames all contain `9f23220f93e8`. The original build 310 files contain `4aad0a3798bf`. Build 314 can open earlier experiments. Use build 314 or a compatible newer build for Method 3 experiments.
+
 1. Open [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases) and choose the version you want. The [licence](../LICENSE) permits evaluation, teaching and learning with the published Windows packages.
 2. Under **Assets**, download the Windows x64 ZIP and the `-SHA256SUMS.txt` file from the same release. The version and first 12 characters of the commit appear in both names. In PowerShell, run `Get-FileHash -Algorithm SHA256 -LiteralPath 'path-to-downloaded.zip'`. Compare the result with the ZIP entry in the checksum list. Stop if they differ.
 3. Use **Extract All** and open the extracted folder. Double-click **AeroSystems Studio.exe**. Studio runs offline and includes Python and its dependencies. Keep the executable and the `_internal` folder together.

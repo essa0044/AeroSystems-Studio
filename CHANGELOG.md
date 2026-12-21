@@ -4,15 +4,19 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
-## 0.5.0 — In development
-
-### Added
-
-- **[Ranked restarts](docs/design-sweeps.md#search-between-the-entered-bounds) (R5-01).** Search method 3 is the default for new searches. Its starts take turns at two thirds of the budget left after sampling, then continue in order of their results until each converges, and none starts from a refused design. A search without starts says whether its budget was too small or it found no usable design. In the [four-input check](docs/design-sweeps.md#four-input-check) with 800 designs, 47 of 50 seeds ended within 0.1% of the best design, against 38 for method 1 and 10 for method 2. Searches saved with methods 1 and 2 keep their method and replay unchanged. Studio 0.4.0 and 0.4.1 report a method 3 search as an unsupported version.
-
 ## 0.4.1 — 21 December 2026
 
-[Windows x64 release](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) · Build 310 at `4aad0a3` · [Test evidence](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50742080659) · [Package checks](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50742080613)
+[Windows x64 release](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) · Choose files containing `9f23220f93e8` for Method 3. Both builds are unsigned.
+
+### Method 3 update · Windows build 314
+
+Build 314 at `9f23220` · [Tests for all three methods](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755097051) · [Package checks](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755096791)
+
+- **[Ranked restarts](docs/design-sweeps.md#search-between-the-entered-bounds) (R5-01).** Search method 3 is the default for new searches. Its starts take turns at two thirds of the budget left after sampling, then continue in order of their results until each converges, and none starts from a refused design. A search without starts says whether its budget was too small or it found no usable design. In the [four-input check](docs/design-sweeps.md#four-input-check) with 800 designs, 47 of 50 seeds ended within 0.1% of the best design, against 38 for method 1 and 10 for method 2. Searches saved with methods 1 and 2 keep their method and replay unchanged. Studio 0.4.0 and the original 0.4.1 build 310 report a method 3 search as an unsupported version.
+
+### Original Windows build 310
+
+The `v0.4.1` tag remains at `4aad0a3` · [Test evidence](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50742080659) · [Package checks](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50742080613)
 
 ### Verification
 

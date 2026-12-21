@@ -2,9 +2,9 @@
 
 A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, reconcile a battery prediction with measured data, compare trainer cruise responses, or study survey aircraft flying in wind.
 
-**Windows x64** · Read the [terms](LICENSE) and get [Studio 0.4.1](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) for evaluation, teaching or learning. Choose the **-windows-x64.zip** file, check its SHA-256, extract it and open **AeroSystems Studio.exe**. The Windows builds are unsigned. [Download instructions](docs/windows-download.md)
+**Windows x64** · Read the [terms](LICENSE) and get [Studio 0.4.1](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) for evaluation, teaching or learning. Choose **build 314** (filename contains `9f23220f93e8`), check its SHA-256, extract the portable ZIP and open **AeroSystems Studio.exe**. The Windows builds are unsigned. [Download instructions](docs/windows-download.md)
 
-The 0.4.1 download offers search methods 1 and 2. The development branch adds [Method 3, ranked restarts](docs/design-sweeps.md#search-between-the-entered-bounds), for new searches. Open experiments saved with Method 3 in a version that supports it.
+Build 314 defaults to [Method 3, ranked restarts](docs/design-sweeps.md#search-between-the-entered-bounds), and replays methods 1 and 2. The original build 310 supports only methods 1 and 2. Check **Build information.txt** to identify your copy.
 
 ## Start an experiment
 

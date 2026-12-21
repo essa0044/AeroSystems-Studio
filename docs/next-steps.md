@@ -6,7 +6,8 @@ Last updated 21 December 2026. This page is the hand-off for everyone working on
 
 | Branch | State |
 | --- | --- |
-| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It includes the 0.4.1 fixes and Method 3 for 0.5.0 development. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
+| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It includes the 0.4.1 fixes and Method 3. Development continues at 0.5.0. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
+| `codex/0.4.1-method-3` | Points to `9f23220`, the source of 0.4.1 build 314. Already merged into `main`. |
 | `claude/search-method-3` | Merged through `789a6d2` in `9f23220` after 0.4.1 was published. New searches use ranked restarts. Earlier searches retain their recorded methods. |
 | `claude/installer-permissions` | The installer protection and deployment checks are on main in 4d411f3. |
 | `docs/correct-pr-status` | Superseded: three board edits of 15 December that later board entries replaced. Nothing in it is missing from `main`, so it can be deleted. |
@@ -39,7 +40,9 @@ This list reflects the remote branches on 21 December 2026. Other branches in ea
 
 [Studio 0.4.1](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) shipped unsigned on 21 December 2026. Build 310 at `4aad0a3` passed the [combined coverage check](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50742080659) and [installer checks](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50742080613). Keep each release's matching library sources available with its binaries. The [owner setup](lab-deployment.md#configure-protected-signing-repository-owner) is needed for a signed release.
 
-Development has moved to 0.5.0. [Ranked restarts](design-sweeps.md#four-input-check) are the default for new searches. Use the same development version or a later compatible version to reopen a Method 3 experiment.
+[Build 314](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755096791) at `9f23220` adds [ranked restarts](design-sweeps.md#four-input-check) to the same 0.4.1 release. Select files containing `9f23220f93e8`. The [test suite](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755097051) covers methods 1, 2 and 3. Only methods 1 and 2 work on build 310.
+
+Development has moved to 0.5.0. The open [roadmap tasks](roadmap.md#050--in-development) still need prioritisation for that release.
 
 For 7.7 and 8.5 use the [matched-flight protocol](matched-flight-validation.md) and request the missing X8 measurements. The two flights must be independent and use the same documented aircraft and propeller configuration.
 
