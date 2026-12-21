@@ -1752,11 +1752,17 @@ def summarise(rows, students) -> list[dict]:
     return lines
 
 
+def summary_path(output) -> Path:
+    """The summary written beside a report: OUT-summary.csv beside OUT.csv."""
+    output = Path(output)
+    return output.with_name(f"{output.stem}-summary.csv")
+
+
 def report_paths(output, spec, roster, assignment, submissions) -> tuple[Path, Path]:
     """The report's path and its summary's, OUT-summary.csv beside OUT.csv. Refuses a path that would replace an
     input: the assignment, the roster, the aircraft or a file in the submissions folder."""
     output = Path(output)
-    summary = output.with_name(f"{output.stem}-summary.csv")
+    summary = summary_path(output)
     inputs = {
         Path(path).resolve()
         for path in (spec, roster, assignment.aircraft_path, *Path(submissions).iterdir())
