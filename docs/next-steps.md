@@ -6,8 +6,8 @@ Last updated 21 December 2026. This page is the hand-off for everyone working on
 
 | Branch | State |
 | --- | --- |
-| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It holds the 0.4.1 fixes. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
-| `claude/search-method-3` | Separate feature for 0.5.0. The board keeps it on hold until 0.4.1 is published. |
+| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It includes the 0.4.1 fixes and Method 3 for 0.5.0 development. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
+| `claude/search-method-3` | Merged through `789a6d2` in `9f23220` after 0.4.1 was published. New searches use ranked restarts. Earlier searches retain their recorded methods. |
 | `claude/installer-permissions` | The installer protection and deployment checks are on main in 4d411f3. |
 | `docs/correct-pr-status` | Superseded: three board edits of 15 December that later board entries replaced. Nothing in it is missing from `main`, so it can be deleted. |
 | `wip/handoff-2026-12-14` | Superseded: an unfinished, untested state of SHELL-08, the open-project order and the stability import with several results. All of it landed on `main` in later commits, so it can be deleted. |
@@ -37,7 +37,9 @@ This list reflects the remote branches on 21 December 2026. Other branches in ea
 
 ## Next tasks, in order
 
-[0.4.1](roadmap.md#041--reliability-and-verification) is in development. Before publishing, verify the [combined statement coverage](../CONTRIBUTING.md#coverage) and the installer checks for that exact commit. The [owner setup](lab-deployment.md#configure-protected-signing-repository-owner) is needed only for a signed release. Keep the published 0.4.0 artifacts and their matching source archive together.
+[Studio 0.4.1](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) shipped unsigned on 21 December 2026. Build 310 at `4aad0a3` passed the [combined coverage check](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50742080659) and [installer checks](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50742080613). Keep each release's matching library sources available with its binaries. The [owner setup](lab-deployment.md#configure-protected-signing-repository-owner) is needed for a signed release.
+
+Development has moved to 0.5.0. [Ranked restarts](design-sweeps.md#four-input-check) are the default for new searches. Use the same development version or a later compatible version to reopen a Method 3 experiment.
 
 For 7.7 and 8.5 use the [matched-flight protocol](matched-flight-validation.md) and request the missing X8 measurements. The two flights must be independent and use the same documented aircraft and propeller configuration.
 

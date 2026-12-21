@@ -12,9 +12,13 @@ What holds Studio back is trust plumbing and reach. A study fingerprint misses c
 
 No open, student-friendly tool links where a number came from, how aircraft systems interact, and how well predictions match measurements. Studio should own that gap: **an open, offline evidence workbench for aircraft systems — predict, test, reconcile.**
 
+## 0.5.0 · In development
+
+[Method 3](design-sweeps.md#four-input-check) is now the default for new searches on `main`. It gives separated starting designs an initial share of the budget and resumes the most promising searches at their current step sizes. Methods 1 and 2 retain their existing replay behaviour.
+
 ## 0.4.1 · Reliability and verification
 
-This patch follows [0.4.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.0). Keep the calculations and replay behaviour of search methods 1 and 2. A different allocation of the search budget belongs in a separately versioned method.
+[Released on 21 December 2026](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) as unsigned Windows x64 build 310 at `4aad0a3`. This patch preserves the calculations and replay behaviour of search methods 1 and 2.
 
 | Work | Acceptance check |
 | --- | --- |
