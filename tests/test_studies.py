@@ -428,12 +428,14 @@ class ModelFingerprintTests(unittest.TestCase):
         project=None,
         solver=None,
         export_catalog=None,
+        edit_cases_text=None,
         **changes,
     ):
         """Export a study, extract it, then repeat it with the model changed.
 
         The study is of `project`, by default the default project, exported with the catalogue patched by
         `export_catalog` and fingerprinted as solver version `solver` would have, by default the current one.
+        `edit_cases_text` changes the text of cases.csv, as a hand edit that the CSV writer would not make can.
         Returns the exit code, stderr and stdout, and whether the repeat was written.
         """
         with tempfile.TemporaryDirectory() as folder:
@@ -464,6 +466,11 @@ class ModelFingerprintTests(unittest.TestCase):
                     writer = csv.DictWriter(file, fieldnames=list(rows[0]))
                     writer.writeheader()
                     writer.writerows(rows)
+            if edit_cases_text:
+                cases = root / "cases.csv"
+                cases.write_text(
+                    edit_cases_text(cases.read_text(encoding="utf-8")), encoding="utf-8"
+                )
             argv = [
                 "aerostudio.studies",
                 str(root / "aircraft.json"),
@@ -486,6 +493,25 @@ class ModelFingerprintTests(unittest.TestCase):
                     except SystemExit as exit:
                         code = exit.code
             return code, stderr.getvalue(), stdout.getvalue(), (root / "repeat.zip").exists()
+
+    def test_repeat_says_when_an_exported_case_cannot_be_compared(self):
+        # A row shorter than its header stopped the command with a Python type error after it had written the repeat,
+        # and NaN after the first column was never the largest difference, so it reported an exact match (R8-05).
+        def short_row(text):
+            header, row, *rest = text.splitlines()
+            return "\n".join([header, row.partition(",")[0], *rest]) + "\n"
+
+        for edit in (
+            {"edit_cases_text": short_row},
+            {"edit_cases": lambda rows: rows[0].update(energy_unserved_wh="nan")},
+            {"edit_cases": lambda rows: rows[0].update(peak_temp_c="inf")},
+        ):
+            with self.subTest(edit=edit):
+                code, message, output, written = self.export_and_rerun(**edit)
+                self.assertEqual((code, message, written), (0, "", True))
+                self.assertIn(
+                    "The exported cases.csv could not be compared with the repeated cases.", output
+                )
 
     def test_repeat_refuses_changed_catalogue_ratings_and_names_them(self):
         avionics = model.CATALOG["avionics"]

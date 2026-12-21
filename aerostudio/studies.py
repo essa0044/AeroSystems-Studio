@@ -513,6 +513,16 @@ def _changed_ratings(read, project):
 SUMMARY_COLUMNS = (("peak_temp_c", "°C"), ("final_soc_pct", "%"), ("energy_unserved_wh", "Wh"))
 
 
+def _exported_value(text):
+    """A summary value of an exported cases.csv, which Studio writes as a finite number. A row shorter than its
+    header gives None for the columns it lacks, and NaN would never be the largest difference (review finding
+    R8-05)."""
+    value = float(text) if isinstance(text, str) else math.nan
+    if not math.isfinite(value):
+        raise ValueError("The exported value is not a finite number.")
+    return value
+
+
 def _reproduction_report(path, study):
     """One line comparing the repeated case summaries with an exported cases.csv (review finding SHELL-14)."""
     try:
@@ -524,7 +534,7 @@ def _reproduction_report(path, study):
             for column, unit in SUMMARY_COLUMNS:
                 if column == "final_soc_pct" and not case.has_storage:
                     continue  # no battery: the export leaves charge blank
-                difference = abs(float(row[column]) - getattr(case.run, column))
+                difference = abs(_exported_value(row[column]) - getattr(case.run, column))
                 if worst is None or difference > worst[0]:
                     worst = (difference, case.key, column, unit)
     except FileNotFoundError:

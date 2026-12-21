@@ -17,6 +17,7 @@ from .atomic_file import atomic_write
 V1 = "aerostudio.aerodynamics.v1"
 FORMAT = "aerostudio.aerodynamics.v2"
 MAX_BYTES = 64 * 1024 * 1024
+MAX_DEPTH = 64  # lists and objects; an experiment that Studio saves nests 7 deep
 BAD_NUMBER = "A number in the experiment is not finite or is too large."
 
 
@@ -106,7 +107,27 @@ def read_file(path, check):
     raise ValueError("The file is incomplete or is not valid experiment JSON.")
 
 
+def _check_nesting(body):
+    """Refuse lists and objects nested more than MAX_DEPTH deep, without recursing. json.loads() reads a list nested
+    1,000 deep, and the checks and comparisons that follow recurse in Python, so Open experiment… showed "maximum
+    recursion depth exceeded" for one of a few hundred (review finding R8-06)."""
+    pending = [iter((body,))]  # one iterator per open list or object, at most MAX_DEPTH + 1
+    while pending:
+        for value in pending[-1]:
+            if isinstance(value, (dict, list)):
+                if len(pending) > MAX_DEPTH:
+                    raise ValueError(
+                        f"The experiment nests lists or objects more than {MAX_DEPTH} deep, which no saved "
+                        "experiment does."
+                    )
+                pending.append(iter(value.values() if isinstance(value, dict) else value))
+                break
+        else:
+            pending.pop()
+
+
 def check_envelope(body):
+    _check_nesting(body)  # first, as the checksum's json.dumps() recurses too
     fields(body, "format studio data sha256")
     if body["format"] not in (V1, FORMAT) or not isinstance(body["studio"], str):
         raise ValueError("This file is not a supported Aerodynamics experiment version.")

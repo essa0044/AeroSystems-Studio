@@ -11,6 +11,8 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 ### Fixed
 
 - **[Bench traces](docs/workbench-guide.md#compare-a-recorded-trace) (R8-02).** Comparing a bench CSV in the **Trade studies** or **Predictions** workspace, or re-running a study folder with `python -m aerostudio.studies`, reserved 4 MB, the trace limit, whatever the file's size. It now reads up to the file's own size, as the files that 0.4.1 fixed are read.
+- **[Repeating a study](docs/workbench-guide.md#share-a-case-with-a-teammate) (R8-05).** `python -m aerostudio.studies` compares the repeat with an extracted `cases.csv`. A row shorter than its header stopped the command with a Python type error and exit status 2, after it had written the repeat. A `nan` after a case's first value was never the largest difference, so the file was reported as matching exactly, and an `inf` gave a difference of inf. The command now says that the file could not be compared.
+- **[Aerodynamics experiments](docs/flight-power.md#save-and-reopen-an-experiment) (R8-06).** An experiment that nests lists or objects more than 64 deep is refused when it is read; Studio saves them 7 deep. For a saved result nested a few hundred deep, **Open experiment…** showed "maximum recursion depth exceeded", the Instructor grader said the saved results were not recomputed and gave only the error's name, and the [lab API](docs/lab-api.md) called the structure invalid, or replayed the file when its operation did not compare that result.
 
 ## 0.4.1 — 21 December 2026
 

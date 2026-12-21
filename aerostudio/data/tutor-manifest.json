@@ -73,7 +73,7 @@
 {"id": "first-experiments#cold-battery-endurance", "path": "docs/first-experiments.md", "heading": "Cold-battery endurance", "sha256": "6b69e2250f99cf3228433e4f9d967b6cdbce7d3ad6da9ab583e617130cb62817"},
 {"id": "workbench-guide#an-instrumentation-bench", "path": "docs/workbench-guide.md", "heading": "An instrumentation bench", "sha256": "f91c6c490cfa232219406df8284b9caf7b727db86b66eba02f890216bff9ef59"},
 {"id": "workbench-guide#compare-a-recorded-trace", "path": "docs/workbench-guide.md", "heading": "Compare a recorded trace", "sha256": "8205e23f65e8a59060412973afbe4b5b981de2a22a85631bf241de9771b26f1b"},
-{"id": "workbench-guide#share-a-case-with-a-teammate", "path": "docs/workbench-guide.md", "heading": "Share a case with a teammate", "sha256": "f464021b90c44dea5cf80ad3b5bdfbc170d4c804b320374ddcbcb10bc2275a08"},
+{"id": "workbench-guide#share-a-case-with-a-teammate", "path": "docs/workbench-guide.md", "heading": "Share a case with a teammate", "sha256": "5f2aa91eab4c23ede210b42a77c7974f5e4ec2fd0ac2d9c7c21930195c8d6c6b"},
 {"id": "workbench-guide#two-more-experiments", "path": "docs/workbench-guide.md", "heading": "Two more experiments", "sha256": "24b7ba6e1db8214d09292bba5e2af99f2eb11d57023413d29e44176284582701"},
 {"id": "electrical-loads#electrical-loads", "path": "docs/electrical-loads.md", "heading": "Electrical loads", "sha256": "6d8150fff87efc1fc285b53e45afb9ac326df0c3290432c3c04fec1334089379"},
 {"id": "electrical-loads#set-up-the-worksheet", "path": "docs/electrical-loads.md", "heading": "Set up the worksheet", "sha256": "ae41650b515de8b7ecbbb0895059b51d3c0303a26ee27a042405c641d2446d67"},

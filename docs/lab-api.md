@@ -21,7 +21,8 @@ desktop app. [Systems model evidence and assumptions](model-evidence.md#systems-
 Projects use the same schema versions, installation limits and scenario ranges as
 the desktop app. The request limit is 1 MiB of UTF-8 JSON, including the JSON-RPC
 envelope for MCP. An explicit local `.aero` file on the CLI can use the desktop's
-64 MiB limit. Duplicate object keys and non-finite numbers are refused.
+64 MiB limit. Duplicate object keys and non-finite numbers are refused. So is an
+experiment that nests lists or objects more than 64 deep; Studio saves them 7 deep.
 
 ## Command line
 

@@ -27,7 +27,7 @@ The interval report treats charge below its floor, temperature above its limit, 
 python -m aerostudio.studies path/to/aircraft.json path/to/study.json repeated-study.zip
 ```
 
-The runner checks the recorded aircraft configuration and compares the effective equipment ratings, battery profiles, solver constants and solver version. For a study from the original ideal-battery solver, it verifies that the current solver reproduces the original cases before accepting the repeat. A changed discharge result calls for a new study. New exports include per-case battery warnings in `study.json` and the installed profile data in `installed_equipment.json`. With the extracted `cases.csv` beside `study.json`, the runner also reports the largest difference between the repeated and exported case summaries. A physical measurement from a documented setup is needed to evaluate predictive accuracy.
+The runner checks the recorded aircraft configuration and compares the effective equipment ratings, battery profiles, solver constants and solver version. For a study from the original ideal-battery solver, it verifies that the current solver reproduces the original cases before accepting the repeat. A changed discharge result calls for a new study. New exports include per-case battery warnings in `study.json` and the installed profile data in `installed_equipment.json`. With the extracted `cases.csv` beside `study.json`, the runner also reports the largest difference between the repeated and exported case summaries. If it cannot read the file, or a summary value is missing or is not a finite number, it says that the file could not be compared. A physical measurement from a documented setup is needed to evaluate predictive accuracy.
 
 ## Two more experiments
 

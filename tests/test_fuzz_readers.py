@@ -63,7 +63,7 @@ from aerostudio import (
 )
 from aerostudio.survey_panel import _expected_errors, read_scenario
 from tests import aircraft_polar_files, test_aero_api, test_aero_lab, test_quarc_import
-from tests import test_reconciliation
+from tests import test_grader, test_grader_aero, test_reconciliation
 from tests import test_stability_import, test_vdas_import, test_vsp_geometry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,6 +76,13 @@ TIME_LIMIT_S = 2.0
 HANG_S = 30.0  # an alarm stops a call that hangs, so that the test can report it
 MEMORY_FACTOR = 50
 MEMORY_SLACK_BYTES = 4_000_000
+RECONCILIATION_LIMITS = {  # the members that a reconciliation bundle's reader reads whole, within these sizes
+    reconciliation.INDEX_NAME: reconciliation.MAX_INDEX_BYTES,
+    **{
+        f"records/C{number}.json": predictions.MAX_RECORD_BYTES
+        for number in range(1, reconciliation.MAX_CONDITIONS + 1)
+    },
+}
 
 # Mutations -----------------------------------------------------------------------------------------------------
 
@@ -415,8 +422,11 @@ def members(rng, data, fuzz):
         entries[index] = (name, b" " * rng.choice((5_000_000, 70_000_000)))
     output = io.BytesIO()
     with warnings_ignored(), zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
-        for name, content in entries:
-            archive.writestr(name, content)
+        for (
+            name,
+            content,
+        ) in entries:  # with Studio's file attributes, which a reconciliation bundle must have
+            archive.writestr(studies._zip_entry(archive, name), content)
     return output.getvalue()
 
 
@@ -682,9 +692,10 @@ def project_v5():
     return json.dumps(model.project_data(project), indent=2).encode()
 
 
-def prediction_record(folder):
-    """A prediction record with one measurement, as the Predictions workspace writes it."""
-    project = model.load_project(EXAMPLES / "survey-generator-outage.json")
+def prediction_record(folder, project=None):
+    """A prediction record with one measurement, as the Predictions workspace writes it, of the example aircraft
+    or of `project`, such as a student's."""
+    project = project or model.load_project(EXAMPLES / "survey-generator-outage.json")
     result = uncertainty.run_uncertainty(project, samples=8, seed=57, scale=1.0)
     prediction = predictions.build_prediction(project, result, "Capacity sets the time to empty.")
     path = folder / "sample-record.json"
@@ -1083,7 +1094,13 @@ class FuzzReaders(unittest.TestCase):
         """The bundle's members as `python -m aerostudio.studies` reads them to repeat the study."""
         _, fuzz = self.bundle_fuzz()
 
-        names = ("study.json", "aircraft.json", "installed_equipment.json", "bench.csv")
+        names = (
+            "study.json",
+            "aircraft.json",
+            "installed_equipment.json",
+            "bench.csv",
+            "cases.csv",
+        )
 
         def prepare(data):
             folder = self.root / "study"
@@ -1170,6 +1187,123 @@ class FuzzReaders(unittest.TestCase):
             return self.file("s1-study.zip", data), expanded(data, grader.ENTRY_LIMITS)
 
         self.fuzz(read, fuzz, 3, prepare=prepare)
+
+    def grade_file(self, assignment):
+        """A reader that grades one submitted file as grader.grade() does: _grade_file() names its deliverable by
+        its suffix, or a .zip's by its content (the folder scan's _zip_kind()), and turns any exception into the
+        file's row. A row's reason must be a plain refusal. Another exception is one that the grader names by its
+        type, such as "KeyError: 'outcomes'"."""
+        values = grader.assigned_values(assignment, "s1")
+
+        def read(entry):
+            reasons = []
+            with patch.object(
+                grader, "_reason", side_effect=lambda exc: reasons.append(exc) or str(exc)
+            ):
+                grader._grade_file(assignment, "s1", values, entry)
+            unexpected = [exc for exc in reasons if not isinstance(exc, ValueError)]
+            if unexpected or reasons:  # a refusal counts the file as refused
+                raise (unexpected or reasons)[0]
+
+        return read
+
+    def test_grader_prediction_record(self):
+        """The grader reads a submitted prediction record, checks its parameters and re-runs its ensemble."""
+        assignment = grader.load_assignment(EXAMPLES / "assignment-outage.json")
+        sample = prediction_record(self.root, grader.student_project(assignment, "s1"))
+        self.fuzz(
+            self.grade_file(assignment),
+            Fuzz([sample], JSON),
+            4,
+            prepare=self.as_file("s1-prediction.json"),
+        )
+
+    def test_grader_reconciliation_bundle(self):
+        """The grader runs the headless check on a submitted reconciliation bundle, which re-runs each condition."""
+        assignment = grader.load_assignment(EXAMPLES / "assignment-reconciliation.json")
+        project = grader.student_project(assignment, "s1")
+        bundle = self.root / "sample-reconciliation.zip"
+        test_grader.reconciliation_bundle(
+            [
+                test_grader.condition_record(project, 15.0, 1, self.root / "15C.json", 1.5),
+                test_grader.condition_record(project, 25.0, 2, self.root / "25C.json", -0.5),
+            ],
+            bundle,
+        )
+        fuzz = Fuzz(
+            [bundle.read_bytes()],
+            ZIP,
+            signature_offsets(b"PK\x01\x02", b"PK\x03\x04", b"PK\x05\x06"),
+            {".json": JSON},
+        )
+        fuzz.inputs = (reconciliation.INDEX_NAME, "records/C1.json", "records/C2.json")
+
+        def prepare(data):
+            return self.file("s1-reconciliation.zip", data), expanded(data, RECONCILIATION_LIMITS)
+
+        self.fuzz(self.grade_file(assignment), fuzz, 3, prepare=prepare)
+
+    def aero_samples(self):
+        """Saved Aerodynamics experiments: AtlantikSolar fitted on one bundled flight and tested on another, the
+        user's own aircraft fitted on its own log and tested on a table of steady points, and nothing frozen."""
+        return [
+            test_grader_aero.save(self.root / f"sample-{number}.aero", record).read_bytes()
+            for number, record in enumerate(
+                (
+                    test_grader_aero.bundled(),
+                    test_grader_aero.own(test_grader_aero.second_table()),
+                    None,
+                )
+            )
+        ]
+
+    def test_grader_aero_experiment(self):
+        """The grader reads a submitted Aerodynamics experiment, going on when only its checksum fails, and
+        recomputes what Studio recomputes on opening it."""
+        assignment = grader.load_assignment(EXAMPLES / "assignment-aero.json")
+        self.fuzz(
+            self.grade_file(assignment),
+            Fuzz(self.aero_samples(), JSON),
+            6,
+            prepare=self.as_file("s1-experiment.aero"),
+        )
+
+    def test_aero_experiment_in_the_workspace(self):
+        """Open experiment… in the Aerodynamics workspace: aero_controls.restore() checks every saved input before it
+        fills a fresh panel, which then restores the flights and frozen prediction and recomputes the results. A
+        mutation that leaves valid JSON is signed again, so that it reaches the checks behind the checksum."""
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtCore import QCoreApplication, QEvent
+        from PySide6.QtWidgets import QApplication
+
+        from aerostudio.aero_lab_panel import AeroLabPanel
+
+        QApplication.instance() or QApplication([])
+        panels = []
+
+        def discard():  # the panels that earlier calls filled
+            while panels:
+                panels.pop().deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+        self.addCleanup(discard)
+
+        def prepare(data):
+            with contextlib.suppress(Exception):
+                body = json.loads(data)
+                body["sha256"] = aero_experiment.fingerprint(
+                    {key: value for key, value in body.items() if key != "sha256"}
+                )
+                data = json.dumps(body).encode()
+            discard()
+            panels.append(AeroLabPanel())  # as open_dialog() makes one, off screen
+            return (panels[-1], self.file("workspace.aero", data)), len(data)
+
+        def read(argument):
+            panel, path = argument
+            panel.experiment.restore(path)
+
+        self.fuzz(read, Fuzz(self.aero_samples(), JSON), 6, prepare=prepare)
 
     def test_read_quarc_mat4(self):
         """The vendor import dialog inspects a QUARC MAT v4 file, then reads the rows it maps."""
@@ -1278,7 +1412,10 @@ class FuzzReaders(unittest.TestCase):
             stored = bundle.index["report"]
             {key: dict(entry) for key, entry in stored["text"].items()}, stored["title"]
 
-        self.fuzz(read, fuzz, 15, prepare=self.as_file("bundle.zip"))
+        def prepare(data):
+            return self.file("bundle.zip", data), expanded(data, RECONCILIATION_LIMITS)
+
+        self.fuzz(read, fuzz, 15, prepare=prepare)
 
     def test_flight_points(self):
         """A table of steady points, which the Flight power workspace reads when a log has no time column."""
@@ -1756,6 +1893,40 @@ class SmallestFailures(unittest.TestCase):
             "This Studio cannot load the recorded aircraft: Component 1 (label 'DC generator'): "
             "Component ID must contain 1–80 characters.",
         )
+
+    def test_experiment_nested_too_deeply_to_compare_is_refused_plainly(self):
+        # json.loads() read a saved result nested 1,000 deep, and the comparison with the recomputed results recursed
+        # through it: Open experiment… showed "maximum recursion depth exceeded", the grader its error's name and the
+        # lab API a refusal that blamed the JSON (R8-06).
+        body = test_aero_api.experiment(run=False)
+        body["data"]["results"]["wing"]["lift_n"] = json.loads("[" * 1000 + "]" * 1000)
+        path = self.file("s1-deep.aero", json.dumps(test_aero_api.signed(body)).encode())
+        refusal = "The experiment nests lists or objects more than 64 deep, which no saved experiment does."
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+
+        from aerostudio.aero_lab_panel import AeroLabPanel
+
+        QApplication.instance() or QApplication([])
+        panel = AeroLabPanel()
+        self.addCleanup(panel.deleteLater)
+        with self.assertRaises(ValueError) as caught:
+            panel.experiment.restore(path)
+        self.assertEqual(str(caught.exception), refusal)
+
+        assignment = grader.load_assignment(EXAMPLES / "assignment-aero.json")
+        report = grader._grade_file(assignment, "s1", {}, path)
+        self.assertEqual((report[0].check, report[0].found), ("experiment file", refusal))
+
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(lab_api.main(["endurance", str(path)]), 2)
+        self.assertEqual(json.loads(output.getvalue()), {"error": refusal})
+
+        # Studio saves experiments 7 deep, and every level up to the limit is read.
+        aero_experiment._check_nesting(json.loads("[" * 64 + "]" * 64))
+        with self.assertRaisesRegex(ValueError, "more than 64 deep"):
+            aero_experiment._check_nesting(json.loads("[" * 65 + "]" * 65))
 
     def test_imported_neutral_point_number_too_large_for_a_float_is_refused(self):
         # math.isfinite() raised OverflowError. R8-01's scan of every number had no project with an imported neutral
