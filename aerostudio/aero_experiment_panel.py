@@ -542,7 +542,8 @@ class ExperimentBar(QWidget):
             _breakable(
                 f"Opened {path.name}. Recomputed results match the saved experiment."
                 + (
-                    " Search evidence checked. The full search was not repeated."
+                    " Selected designs checked. The full search was not repeated."
+                    " Use command-line replay to verify all restart counts and their order."
                     if "design_search" in controls
                     else ""
                 )

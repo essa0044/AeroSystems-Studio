@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "fingerprint": "e7f43c4ae00be53b7ebcecd1df772c7b229b19e50cf95d4513ad1c2081f61b82",
+  "speed_m_s": 15.0,
+  "draws": 8,
+  "seed": 3,
+  "spread": 1.0,
+  "limits": {
+    "motor_k_per_w": 3.0,
+    "controller_k_per_w": 4.0,
+    "max_motor_c": null,
+    "max_controller_c": null,
+    "max_motor_a": null,
+    "max_controller_a": null
+  },
+  "accepted": 6,
+  "refused": 2,
+  "refusals": [
+    [
+      "The motor needs 6.54 V, more than the 6.40 V the pack holds at its cutoff (duty 1.02). Add cells in series or choose a higher Kv.",
+      1
+    ],
+    [
+      "The motor needs 6.81 V, more than the 6.40 V the pack holds at its cutoff (duty 1.06). Add cells in series or choose a higher Kv.",
+      1
+    ]
+  ],
+  "bands": {
+    "endurance_min": {
+      "p05": 84.77218338172342,
+      "p50": 117.38612467713409,
+      "p95": 141.35171836387744,
+      "driver": "Generic propeller power coefficient",
+      "correlation": -1.0
+    },
+    "range_km": {
+      "p05": 76.29496504355109,
+      "p50": 105.64751220942068,
+      "p95": 127.2165465274897,
+      "driver": "Generic propeller power coefficient",
+      "correlation": -1.0
+    },
+    "pack_power_w": {
+      "p05": 52.2758917828557,
+      "p50": 59.17724899412556,
+      "p95": 84.0536770897404,
+      "driver": "Generic propeller power coefficient",
+      "correlation": 1.0
+    },
+    "motor_temperature_c": {
+      "p05": 41.25352356866307,
+      "p50": 54.778180691061195,
+      "p95": 79.11420554284567,
+      "driver": "Generic propeller power coefficient",
+      "correlation": 0.9428571428571428
+    }
+  },
+  "inputs": [
+    {
+      "key": "parasite",
+      "label": "Parasite drag area",
+      "nominal": 0.006,
+      "lower": 0.0048000000000000004,
+      "upper": 0.0072,
+      "basis": "assumed",
+      "unit": "m²"
+    },
+    {
+      "key": "span",
+      "label": "Span efficiency",
+      "nominal": 0.85,
+      "lower": 0.75,
+      "upper": 0.95,
+      "basis": "assumed",
+      "unit": "fraction"
+    },
+    {
+      "key": "section",
+      "label": "Section drag",
+      "nominal": 1.0,
+      "lower": 0.8290682451165233,
+      "upper": 1.1709317548834766,
+      "basis": "E387 equal-lift withheld RMS",
+      "unit": "fraction"
+    },
+    {
+      "key": "ct",
+      "label": "Generic propeller thrust coefficient",
+      "nominal": 1.0,
+      "lower": 0.8,
+      "upper": 1.2,
+      "basis": "assumed",
+      "unit": "fraction"
+    },
+    {
+      "key": "cp",
+      "label": "Generic propeller power coefficient",
+      "nominal": 1.0,
+      "lower": 0.8,
+      "upper": 1.2,
+      "basis": "assumed",
+      "unit": "fraction"
+    },
+    {
+      "key": "kv",
+      "label": "Motor Kv",
+      "nominal": 900.0,
+      "lower": 720.0,
+      "upper": 1080.0,
+      "basis": "assumed",
+      "unit": "rpm/V"
+    },
+    {
+      "key": "i0",
+      "label": "Motor no-load current",
+      "nominal": 0.6,
+      "lower": 0.48,
+      "upper": 0.72,
+      "basis": "assumed",
+      "unit": "A"
+    },
+    {
+      "key": "rm",
+      "label": "Motor resistance",
+      "nominal": 0.1,
+      "lower": 0.08,
+      "upper": 0.12000000000000001,
+      "basis": "assumed",
+      "unit": "Ω"
+    },
+    {
+      "key": "controller",
+      "label": "Controller efficiency",
+      "nominal": 0.95,
+      "lower": 0.8999999999999999,
+      "upper": 1.0,
+      "basis": "assumed",
+      "unit": "fraction"
+    },
+    {
+      "key": "charge",
+      "label": "Available cell charge",
+      "nominal": 1.0,
+      "lower": 0.9203256628518317,
+      "upper": 1.0796743371481683,
+      "basis": "NASA RW3 withheld charge RMS; other cells miss by more",
+      "unit": "fraction"
+    }
+  ]
+}

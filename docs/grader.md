@@ -14,9 +14,9 @@ Run it from the repository root in the project environment, as you would the stu
 Open **Instructor** in the Engineering group. It writes the same files as the command line, and for the same assignment, roster and submissions its report and summary are the same, byte for byte. The sections below explain each step and file.
 
 1. **Assignment.** Select **Open assignment…** to show an existing file in the form, or fill in a new one: a **Title**, the **Base aircraft** from **Choose aircraft…**, a **Seed**, one line for each parameter with its **Low**, **High** and **Step**, the **Deliverables** to hand in and one line for each tolerance. Each parameter and tolerance shows its unit. A number may have a decimal point or a comma. For one such as `1,500`, which can mean 1500 or 1.5, the note under the form asks you to write it without a thousands separator. While the form holds something the grader would refuse, the note under it gives the grader's reason, for example `Parameter 1 (scenario.fault_min): 'high' is outside what the aircraft accepts.`, and **Save assignment** stays unavailable. The saved file names the aircraft by a path relative to itself, so save it on the same drive as the aircraft. A file that the grader refuses still opens, with the reason, so that you can put it right in the form.
-2. **Students.** **Import roster…** reads a CSV file with a `student_id` column and lists each student's values. **Assign to folder…** writes each student's aircraft and `assignment.csv` into a folder of your choice, and the table then shows `assignment.csv`. Send each student their own file.
+2. **Students.** **Import roster…** reads a CSV file with a `student_id` column and lists each student's values. **Assign to folder…** writes each student's aircraft and `assignment.csv` into a folder of your choice, and the table then shows `assignment.csv`. If the folder already holds any of these files, Studio names them and asks before replacing them. Send each student their own file.
 3. **Grading.** **Grade submissions…** re-runs and checks every file in a folder. Grading runs in the background: **Stop grading** stops it before the next file. The summary has one row per student, and one for files that name no student, with the number of `pass`, `mismatch`, `missing` and `error` checks and the result. Select a row to see that student's checks. A damaged file is an `error` row with the reason, an edited number a `mismatch` row and a missing deliverable a `missing` row.
-4. **Export report…** writes the report, such as `report.csv`, and `report-summary.csv` beside it. Studio refuses a path that would replace the assignment, the roster, the aircraft or a submission.
+4. **Export report…** writes the report, such as `report.csv`, and `report-summary.csv` beside it. If either file exists, Studio names it and asks before replacing it. Studio refuses a path that would replace the assignment, the roster, the aircraft or a submission. The results belong to the assignment and roster that were graded: **New assignment**, **Open assignment…** and **Import roster…** clear them.
 
 **Assign to folder…** and **Grade submissions…** read the saved assignment and the roster from their files, as the command line does. If the form has unsaved changes, Studio asks to save them first. If the file has changed since Studio opened or saved it, Studio refuses and asks you to open it again. Closing Studio asks about an unsaved assignment and stops grading before the next file.
 
@@ -53,13 +53,13 @@ The example file lists more tolerances than this excerpt.
 | `seed` | A whole number or a text. Keep it private if students should not work out each other's values. |
 | `parameters` | 1–20 entries. Use an empty list only when the sole deliverable is `"aero"`. `path` is `scenario.ambient_c` (°C), `scenario.fault_min` (min), `scenario.duration_min` (min), or `components.<id>.<field>` for a component's rating, where the field is `mass_kg` (kg), `power_w` (W), `generation_w` (W), `capacity_wh` (Wh) or `station_m` (m). `unit` must be the path's unit. `low` and `high` must both be values the aircraft accepts, and `step` must be greater than 0. |
 | `deliverables` | Choose from `"study"`, `"prediction"`, `"reconciliation"` and `"aero"` ([section 7](#7-aerodynamics-experiments)). A study is the `.zip` from **Trade studies → Export study…**; a prediction is the `.json` record from **Uncertainty → Record prediction…**; a reconciliation bundle is the `.zip` that holds `reconciliation.json` and the prediction records it reconciles ([section 6](#6-reconciliation-bundles)). |
-| `tolerances` | The absolute tolerance for a checked quantity, with its unit: a parameter path, or a reported quantity such as `peak_temp_c` (°C), `temp_c` (°C), `soc_pct` (%), `final_soc_pct` (%), `energy_unserved_wh` (Wh), `time_to_empty_min` (min), `start_min` (min) or `demand_w` (W). A quantity without a tolerance must match to floating-point rounding, a relative difference of 10⁻⁹. Measured, predicted and residual columns of a bench comparison use the tolerance of their channel, such as `temp_c`. |
+| `tolerances` | The absolute tolerance for a checked quantity, with its unit: a parameter path, or a reported quantity such as `peak_temp_c` (°C), `temp_c` (°C), `soc_pct` (%), `final_soc_pct` (%), `energy_unserved_wh` (Wh), `time_to_empty_min` (min), `start_min` (min) or `demand_w` (W). Whatever the tolerance, values within a relative 10⁻⁹ or an absolute 10⁻¹² of each other match, so a quantity without a tolerance must match to floating-point rounding, and a value within 10⁻¹² of zero matches zero. Measured, predicted and residual columns of a bench comparison use the tolerance of their channel, such as `temp_c`. |
 
 The grader refuses a file it cannot use, and names the field, for example `Parameter 2 (scenario.fault_min): 'high' is outside what the aircraft accepts. Fault time (min) must be a number from 0 to 1440.` or `tolerances.peak_temp_c.unit must be '°C'.` A deliverable it does not know is named too: `The field 'deliverables' lists 'Reconciliation', which is not "study", "prediction" or "reconciliation".`
 
 ## 2. Give each student their parameters
 
-The roster is a CSV file with a `student_id` column. Other columns, such as names, are ignored. Each ID names a file, so it must be 1–64 letters, digits, `.`, `_` or `-`, starting with a letter or digit, and IDs must differ by more than letter case.
+The roster is a CSV file with a `student_id` column. Other columns, such as names, are ignored. Each ID names a file, so it must be 1–64 letters, digits, `.`, `_` or `-`, starting with a letter or digit and not ending with `.`. It cannot be a name that Windows keeps for a device, `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9` or `LPT0`–`LPT9`, in any letter case, alone or before a `.`, as in `nul.x`. IDs must differ by more than letter case.
 
 ```
 student_id,name
@@ -81,7 +81,7 @@ bo,bo.json,35.0,23.0,70c1fd4759
 cy,cy.json,35.5,11.0,36354f4595
 ```
 
-Each value is drawn by `random.Random("<seed>:<student_id>")`, for example `outage-2026:ada`, on the grid `low`, `low + step`, … up to `high`. The same assignment and roster give the same values on every run and every computer, so you can run `assign` again to recreate a lost file. Adding a student does not change anyone else's values.
+Each value is drawn by `random.Random("<seed>:<student_id>")`, for example `outage-2026:ada`, on the grid `low`, `low + step`, … up to `high`. The same assignment and roster give the same values on every run and every computer, so you can run `assign` again to recreate a lost file. Adding a student does not change anyone else's values. `assign` replaces files of those names, so give it a folder of its own, not the folder of submissions. **Assign to folder…** in Studio asks first.
 
 ## 3. Collect the submissions
 
@@ -90,7 +90,7 @@ Send each student their aircraft file. In the example, Ada opens `ada.json` and 
 1. In **Trade studies**, she sets **Ambient cases (°C)** to 37, **Fault** to Generator outage and **Onsets (min)** to 20, selects **Run study**, then **Export study…**, and saves `ada-study.zip`.
 2. In **Uncertainty**, she sets **Seed** to 7, **Samples** to 64 and **Spread** to 1, selects **Run ensemble**, then **Record prediction…**, and saves `ada-prediction.json`. [Prediction records](prediction-records.md)
 
-Put every file in one folder. A file belongs to the student whose ID starts its name, and the longest such ID wins, so `ada-study.zip` and `ada_v2.zip` are Ada's. An `.aero` file is graded as an Aerodynamics experiment. A `.json` file is graded as a prediction record. A `.zip` file is graded by its content: as a reconciliation bundle when it holds `reconciliation.json`, and otherwise as a study bundle. A `.zip` file that cannot be read is graded as the assignment's only kind of bundle, if it asks for one, so that its row gives the reason. A deliverable is missing when none of the student's files is graded as it: a study bundle does not stand in for a reconciliation bundle. Files whose names start with `.` are skipped.
+Put every file in one folder. A file belongs to the student whose ID starts its name with no letter or digit after it, and the longest such ID wins. So `ada-study.zip`, `ada_v2.zip` and `ada.json` are Ada's, but `adam-study.zip` and `ada2.zip` are not: they name no student on the roster, and their row says so. Ask students to put a separator such as `-` or `_` after their ID. Every file of a student is graded, so an old file beside a new one, such as `ada-study-old.zip` beside `ada-study.zip`, has its own rows and counts in the summary: remove it before grading. An `.aero` file is graded as an Aerodynamics experiment. A `.json` file is graded as a prediction record. A `.zip` file is graded by its content: as a reconciliation bundle when it holds `reconciliation.json`, and otherwise as a study bundle. A `.zip` file that cannot be read is graded as the assignment's only kind of bundle, if it asks for one, so that its row gives the reason. A deliverable is missing when none of the student's files is graded as it: a study bundle does not stand in for a reconciliation bundle. Files whose names start with `.` are skipped.
 
 ## 4. Grade
 
@@ -105,11 +105,13 @@ cy: missing (2 missing; 0 files)
 Report: report.csv. Summary: report-summary.csv.
 ```
 
+`grade` exits 0 once it has written the report, whatever the submissions hold, so read the summary for the results. It exits 2, with the reason, when it cannot read the assignment, the roster or the folder, or cannot write the report. `assign` exits 0 or 2 in the same way.
+
 For each study bundle, the grader:
 
 1. reads `aircraft.json` and checks that it carries the student's values;
 2. repeats the study in memory with the checks of `python -m aerostudio.studies` ([Share a case with a teammate](workbench-guide.md#share-a-case-with-a-teammate)). An aircraft file edited after export, or a study from another solver or catalogue, cannot be repeated;
-3. exports the repeated study and compares every number in `cases.csv`, `intervals.csv` and `samples.csv` with the bundle's, and, when the bundle holds a bench comparison, `measurement_comparison.csv` and `comparison.json`. It also checks that `installed_equipment.json` matches the aircraft.
+3. exports the repeated study and compares every number in `cases.csv`, `intervals.csv` and `samples.csv` with the bundle's, and, when the bundle holds a bench comparison, `measurement_comparison.csv` and `comparison.json`. A case with more than one row in `cases.csv` is a mismatch, and its first row is compared, so a repeated row cannot hide an edited one. It also checks that `installed_equipment.json` matches the aircraft.
 
 For each prediction record, the grader:
 
@@ -121,12 +123,12 @@ Student files are untrusted. The grader reads them with Studio's size limits (pr
 
 ## 5. Read the report
 
-`report.csv` has one row per check, with the columns `student_id, file, check, expected, found, unit, tolerance, status`. *Expected* comes from the assignment or the re-run, and *found* from the submission. The status is:
+`report.csv` has one row per check, with the columns `student_id, file, check, expected, found, unit, tolerance, status`. *Expected* comes from the assignment or the re-run, and *found* from the submission. A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@` as a formula, so such text, which a submission's name or content can hold, starts with an apostrophe in the report, such as `'=HYPERLINK(…)`. Numbers are written as they are. A file name that is not valid UTF-8 is written with escapes, such as `ada-\xff.zip`. The status is:
 
 | Status | Meaning |
 | --- | --- |
 | `pass` | The values agree within the tolerance. |
-| `mismatch` | The values differ by more than the tolerance, the hash chain does not verify, or the headless check of a reconciliation bundle finds a difference. |
+| `mismatch` | The values differ by more than the tolerance, the hash chain does not verify, or the headless check of a reconciliation bundle finds a difference. A file absent from a bundle, such as `samples.csv`, is a mismatch: its row expects `present`. |
 | `missing` | The student has no file for a deliverable. |
 | `error` | The grader could not check the file: it is unreadable, not a submission type, belongs to no student on the roster, or cannot be re-run. *Found* gives the reason. |
 
@@ -139,7 +141,7 @@ bo,bo-study.zip,C01 final_soc_pct,20.555555555555557,20.555555555555557,%,0.01,p
 cy,,study bundle,cy*.zip,no file,,,missing
 ```
 
-Checks are named after what they compare: `parameter scenario.ambient_c`, `hash chain`, `C01 peak_temp_c` for a `cases.csv` cell, `samples.csv temp_c` for a whole column, `peak_temp_c p50` for a prediction percentile and `time_to_empty_min observed` for its run count. A reconciliation bundle's rows are `headless check`, `C1 re-run`, `C1 parameter …` and its statistics, such as `peak_temp_c bias` ([section 6](#6-reconciliation-bundles)). A column check shows its first disagreement, or else its largest difference, and names the case and row when the two cells differ. A submission made with another student's aircraft fails its `parameter` checks.
+Checks are named after what they compare: `parameter scenario.ambient_c`, `hash chain`, `C01 peak_temp_c` for a `cases.csv` cell, `C01 case` for a case that is absent, added or repeated, `samples.csv temp_c` for a whole column, `peak_temp_c p50` for a prediction percentile and `time_to_empty_min observed` for its run count. A reconciliation bundle's rows are `headless check`, `C1 re-run`, `C1 parameter …` and its statistics, such as `peak_temp_c bias` ([section 6](#6-reconciliation-bundles)). A column check shows its first disagreement, or else its largest difference, and names the case and row when the two cells differ. The row counts the rows of the whole file below its header, so `samples.csv temp_c (C02, row 98)` is the 98th row below the header, not the 98th row of case C02. A submission made with another student's aircraft fails its `parameter` checks.
 
 `report-summary.csv` has one row per student, and one for files that match no roster ID, with the number of files, checks and each status. Its `result` is the most serious status: `error`, then `mismatch`, then `missing`, then `pass`.
 
@@ -227,13 +229,14 @@ The summary counts checks. Select a student to inspect each row.
 | Check | What the instructor can verify |
 | --- | --- |
 | experiment file | Studio can read the file and verify its checksum. A checksum mismatch is reported even when further checks are possible. |
+| saved results | Studio recomputes the rest of what the experiment saves, as it does when it opens the file: the wing study, the endurance chain and speed sweep, the optimisation, the flight power check, the design sweep if it was run, and any endurance band or design search. *Found* lists what was recomputed, or names the part that Studio cannot reproduce and gives its reason. An edited result or input is a mismatch even after the checksum has been recomputed. |
 | frozen prediction | The ID agrees with the frozen aircraft, settings and prediction. |
-| calibration | The experiment supplies flight A for calibration. |
-| independent flight | B is present and Studio can distinguish it from A. Renaming a file or saving it again does not create an independent flight. Studio may miss a copy that was rounded further, cut or resampled, as the [flight guide](flight-power.md#test-a-prediction-on-a-second-flight) explains. |
+| calibration | The experiment supplies flight A for calibration, and Studio can read it. Studio's other reasons to refuse flight A, such as fewer than two distinct airspeeds, appear in the support and scores rows. |
+| independent flight | B is present and is not A again: it has another source, it is not part of the same recording, and its measured battery power is not A's. Studio's other reasons to refuse flight B, such as a bundled flight B for a prediction of your own aircraft, appear in the support and scores rows. Renaming a file or saving it again does not create an independent flight. Studio may miss a copy that was rounded further, cut or resampled, as the [flight guide](flight-power.md#test-a-prediction-on-a-second-flight) explains. |
 | support | The saved selection of scored and rejected points agrees with the recomputed selection. |
-| scores | Studio recomputes the level-power curve and results, including the errors before and after calibration. It compares numbers with the replay tolerance of 10⁻⁹ absolute or relative. |
+| scores | Studio recomputes the level-power curve and results, including the errors before and after calibration. It compares numbers with the replay tolerance of 10⁻⁹ absolute or relative. A difference is named by its place, such as `B fit from A › rmse_w`. A field that only one side has shows `absent` on the other, and a long text is shown from shortly before its first difference. A refusal saved with wording that Studio has since corrected matches, as it does when Studio opens the file. |
 
-A `pass` means the check agrees. A `missing` row identifies an absent submission or stage, such as a frozen prediction with no second flight. A `mismatch` reports a difference or refusal, such as a changed score or a repeated flight. An `error` means the check could not run, for example because the file was damaged or the flight-check version differs. A file that cannot be read can have only the file row. Review the reason before assigning marks.
+A `pass` means the check agrees. A `missing` row identifies an absent submission or stage, such as a frozen prediction with no second flight. A `mismatch` reports a difference or refusal, such as a changed score or a repeated flight. An `error` means the check could not run, for example because the file was damaged, the flight-check version differs or Studio's bundled measurements cannot be read. A file that cannot be read can have only the file row. Review the reason before assigning marks.
 
 There are no per-student values in an experiment. If the assignment also asks for a study, prediction or reconciliation, include parameters for those deliverables. Their tolerances do not change the experiment checks. Students can recompute a checksum. The grader cannot establish when a prediction was made, who made it, or whether the choice of measurements and interpretation are sound. Review those claims separately.
 

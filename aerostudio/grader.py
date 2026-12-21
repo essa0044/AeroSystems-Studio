@@ -27,8 +27,10 @@ from pathlib import Path
 
 
 from . import (
+    aero_api,
     aero_codec,
     aero_experiment,
+    aero_lab,
     csv_import,
     endurance,
     flight_power,
@@ -204,7 +206,10 @@ def _read(path, limit, subject):
 
 
 def _is_number(value):
-    return type(value) in (int, float) and math.isfinite(value)
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:  # an integer too large for a float
+        return False
 
 
 def _component(project, identifier):
@@ -503,7 +508,9 @@ def read_roster(path) -> tuple[str, ...]:
             if not _safe(identifier):
                 raise ValueError(
                     f"Roster line {line}: student_id {identifier!r} cannot name a file. Use 1–64 "
-                    "letters, digits, '.', '_' or '-', starting with a letter or digit."
+                    "letters, digits, '.', '_' or '-', starting with a letter or digit and not "
+                    "ending with '.', and not a Windows device name such as CON, NUL or COM1, "
+                    "alone or before a '.'."
                 )
             if (key := identifier.casefold()) in lines:
                 raise ValueError(
@@ -547,11 +554,23 @@ def student_project(assignment, student_id) -> model.Project:
     return project
 
 
+_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+_PLAIN_NUMBER = re.compile(r"[+-]?(?:(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|inf|nan)")
+
+
+def _cell(value):
+    """A spreadsheet reads a cell that starts with =, +, -, @, a tab or a carriage return as a formula. Such text,
+    which can come from a submission's file name or content, is written with an apostrophe first. Numbers stay."""
+    if isinstance(value, str) and value.startswith(_FORMULA) and not _PLAIN_NUMBER.fullmatch(value):
+        return "'" + value
+    return value
+
+
 def _write_csv(path, header, rows):
     text = io.StringIO()
     writer = csv.writer(text)
     writer.writerow(header)
-    writer.writerows(rows)
+    writer.writerows([_cell(value) for value in row] for row in rows)
     with atomic_write(path) as handle:
         handle.write(text.getvalue().encode("utf-8"))
 
@@ -610,7 +629,12 @@ def _close(expected, found, absolute):
         return expected is None and found is None
     if not all(type(value) in (int, float) for value in (expected, found)):
         return False
-    return math.isclose(found, expected, rel_tol=RELATIVE_TOLERANCE, abs_tol=max(absolute, 1e-12))
+    try:
+        return math.isclose(
+            found, expected, rel_tol=RELATIVE_TOLERANCE, abs_tol=max(absolute, 1e-12)
+        )
+    except OverflowError:  # an int beyond the float range, which only an edited file holds
+        return found == expected
 
 
 def _quantity(column):
@@ -747,12 +771,18 @@ def _compare_table(name, expected, found, report):
         report.text(f"{name} columns", ", ".join(header), ", ".join(found_header))
         return
     if name == "cases.csv":  # one row per case and column
-        submitted = {row[0]: row for row in found_rows if row}
+        submitted = {}
+        for other in found_rows:
+            if other:
+                submitted.setdefault(other[0], []).append(other)
         for row in rows:
-            other = submitted.pop(row[0], None)
-            if other is None:
+            others = submitted.pop(row[0], [])
+            if not others:
                 report.text(f"{row[0]} case", "present", "absent")
                 continue
+            if len(others) > 1:  # a repeated row must not hide an edited one
+                report.text(f"{row[0]} case", "one row", f"{len(others)} rows")
+            other = others[0]
             for index, column in enumerate(header[1:], 1):
                 report.cell(
                     f"{row[0]} {column}",
@@ -760,8 +790,10 @@ def _compare_table(name, expected, found, report):
                     row[index],
                     other[index] if index < len(other) else "",
                 )
-        for key in submitted:
-            report.text(f"{key} case", "absent", "present")
+        for key, others in submitted.items():
+            report.text(
+                f"{key} case", "absent", "present" if len(others) == 1 else f"{len(others)} rows"
+            )
         return
     report.number(f"{name} rows", len(rows), len(found_rows), "rows")
     if len(rows) != len(found_rows) or not rows:
@@ -1029,6 +1061,7 @@ EXPERIMENT_TOLERANCE = 1e-9  # aero_experiment.verify(): an absolute or a relati
 ONE_RECORDING = (frozenset({"atlantiksolar-dawn", "atlantiksolar-nights"}),)
 EXPERIMENT_CHECKS = {
     "experiment file": "",
+    "saved results": "the saved results, recomputed as Studio does when it opens the file",
     "frozen prediction": "a prediction frozen with Freeze prediction",
     "calibration": "a flight A, fitted with Fit current flight as A",
     "independent flight": "a flight B other than flight A",
@@ -1062,9 +1095,10 @@ def _label(text, limit=80):
 
 
 def _read_experiment(entry):
-    """The data, format, Studio version, size and checksum verdict of an experiment, read as Studio reads one
+    """The data, format, Studio version, size, checksum verdict and body of an experiment, read as Studio reads one
     (aero_experiment.read_file() and check_envelope()) but going on when only the checksum fails, so that the other
-    checks say what changed. Anything else Studio refuses is a ValueError with Studio's reason."""
+    checks say what changed: the body then carries the checksum of its content. Anything else Studio refuses is a
+    ValueError with Studio's reason."""
     limit, size = aero_experiment.MAX_BYTES, entry.stat().st_size
     if size > limit:
         raise ValueError(
@@ -1073,18 +1107,17 @@ def _read_experiment(entry):
 
     def check(body):
         try:
-            return *aero_experiment.check_envelope(body), body["studio"], size, True
+            return *aero_experiment.check_envelope(body), body["studio"], size, True, body
         except ValueError as refusal:
             if not isinstance(body, dict) or "sha256" not in body:
                 raise
             unsigned = {key: value for key, value in body.items() if key != "sha256"}
+            signed = {**unsigned, "sha256": aero_experiment.fingerprint(unsigned)}
             try:  # Studio's check of everything else, with the checksum that the content has
-                data, version = aero_experiment.check_envelope(
-                    {**unsigned, "sha256": aero_experiment.fingerprint(unsigned)}
-                )
+                data, version = aero_experiment.check_envelope(signed)
             except ValueError:
                 raise refusal from None
-            return data, version, body["studio"], size, False
+            return data, version, body["studio"], size, False, signed
 
     return aero_experiment.read_file(entry, check)
 
@@ -1173,6 +1206,21 @@ def _value_text(value):
     if type(value) in (int, float):
         return repr(value)
     return _clip(json.dumps(value, ensure_ascii=False))
+
+
+def _pair_text(fresh, saved):
+    """The recomputed and the saved value as the report shows them. Two texts that differ only after the cut are shown
+    from shortly before their first difference, so that the row says what changed."""
+    shown = _value_text(fresh), _value_text(saved)
+    if shown[0] != shown[1] or type(fresh) is not str or type(saved) is not str:
+        return shown
+    first = next(
+        (i for i, (a, b) in enumerate(zip(fresh, saved)) if a != b), min(len(fresh), len(saved))
+    )
+    start = max(first - 30, 1)
+    return tuple(
+        _clip(json.dumps("…" + text[start:], ensure_ascii=False)) for text in (fresh, saved)
+    )
 
 
 def _stage_points(stage):
@@ -1300,7 +1348,7 @@ def _headline(scores, refusals):
 
 def _differences(saved, fresh, place=()):
     """Where saved values differ from their recomputation, compared as aero_experiment.verify() compares them: the same
-    structure, and numbers within an absolute or a relative 1e-9."""
+    structure, and numbers within an absolute or a relative 1e-9. A field that only one side has is named itself."""
     if type(saved) is dict:
         if type(fresh) is dict and saved.keys() == fresh.keys():
             return [
@@ -1308,6 +1356,8 @@ def _differences(saved, fresh, place=()):
                 for key in saved
                 for found in _differences(saved[key], fresh[key], (*place, key))
             ]
+        if type(fresh) is dict:
+            return [(*place, key) for key in sorted(saved.keys() ^ fresh.keys(), key=str)]
         return [place]
     if type(saved) in (list, tuple):
         if type(fresh) in (list, tuple) and len(saved) == len(fresh):
@@ -1378,7 +1428,7 @@ def _compare_scores(saved, fresh, refusals, report):
     else:
         report.row("scores", expected, _headline(saved["scores"], {}), "pass", "", tolerance)
         return
-    differences = _differences(saved, fresh)
+    differences = _differences(endurance.current_wording(saved), fresh)  # as verify() compares
     if not differences:  # verify() compares in a way this report does not know
         report.row(
             "scores", expected, "differs from Studio's recomputation", "mismatch", "", tolerance
@@ -1386,12 +1436,13 @@ def _compare_scores(saved, fresh, refusals, report):
         return
     place = differences[0]
     where, more = _place(place, fresh), len(differences) - 1
-    found = f"{where} {_value_text(_at(saved, place))}"
+    recomputed, kept = _pair_text(_at(fresh, place), _at(saved, place))
+    found = f"{where} {kept}"
     if more:
         found += f"; {more} more difference{'s' if more > 1 else ''}"
     report.row(
         "scores",
-        f"{where} {_value_text(_at(fresh, place))}",
+        f"{where} {recomputed}",
         found,
         "mismatch",
         _unit(place),
@@ -1404,11 +1455,80 @@ def _scored(scores):
     return not isinstance(scores, dict) or any(scores.get(stage) is not None for stage in STAGES)
 
 
+_REPLAYS = (  # what Aerodynamics recomputes when it opens an experiment, replayed as aero_api replays it
+    ("endurance", ("chain", "sweep", "optimisation")),
+    ("flight_power", ("comparison",)),
+    ("design_sweep", ("designs", "optimisation")),
+    ("design_search", ("design_search",)),
+)
+_RESULT_NAMES = {
+    "wing": "wing study",
+    "chain": "endurance chain",
+    "sweep": "speed sweep",
+    "optimisation": "optimisation",
+    "endurance_band": "endurance band",
+    "comparison": "flight power check",
+    "designs": "design sweep",
+    "design_search": "design search",
+}
+
+
+def _result_names(keys):
+    """The saved results that aero_api names as verified ("optimisation.designs" is the optimisation), in order."""
+    return list(
+        dict.fromkeys(_RESULT_NAMES.get(root, root) for root in (k.split(".")[0] for k in keys))
+    )
+
+
+def _saved_results(body):
+    """(status, found) for the saved results that Aerodynamics recomputes when it opens the experiment, other than the
+    independent flight test, which the other rows check. Each part is replayed without Qt, as aero_api replays it, and
+    the wing study's forces, which no operation returns, as the workspace computes them. A part that Studio cannot
+    reproduce, or whose inputs it refuses, is a mismatch; bundled measurements that cannot be read are an error."""
+    data = body["data"]
+    rest = {key: value for key, value in body.items() if key != "sha256"}
+    rest["data"] = {**data, "validation": None}
+    rest["sha256"] = aero_experiment.fingerprint(rest)
+    controls = data["controls"]
+    if body["format"] == aero_experiment.V1:
+        controls = aero_experiment.upgrade_controls(controls)
+    verified = ["wing"]
+    for operation, keys in _REPLAYS:
+        if operation == "design_search" and "design_search" not in controls:
+            continue
+        if operation == "endurance" and "endurance_band" in controls:
+            keys = (*keys, "endurance_band")
+        try:
+            verified += aero_api.invoke(operation, rest)["verified"]
+        except ValueError as exc:
+            if isinstance(exc.__cause__, OSError):
+                return "error", f"not recomputed: {exc}"
+            names = _result_names(keys)
+            either = " or ".join((", ".join(names[:-1]), names[-1])) if len(names) > 1 else names[0]
+            return "mismatch", f"Studio cannot reproduce the {either}: {exc}"
+    core = aero_experiment.core_fields(controls)
+    case = aero_codec.decode(core["case"], endurance.EnduranceCase)
+    wing = aero_codec.decode(core["wing"], aero_lab.WingCase)
+    try:
+        result = aero_lab.solve(wing, case.section_polar)
+    except ValueError:  # outside the data: the workspace shows no wing result
+        result = None
+    try:
+        aero_experiment.verify(
+            data["results"]["wing"],
+            aero_experiment.outcomes(result, None, None, None, None)["wing"],
+        )
+    except ValueError as exc:
+        return "mismatch", f"Studio cannot reproduce the wing study: {exc}"
+    return "pass", f"recomputed as saved: {', '.join(_result_names(verified))}"
+
+
 def _grade_experiment(assignment, values, entry, report):
-    """One row per check of an Aerodynamics experiment (.aero): the file reads; its frozen prediction's ID recomputes;
-    it holds a calibration flight A and an independent flight B that is not A again; and the support and scores that
-    Studio recomputes from its frozen inputs and flights match the saved ones. `missing` is a stage the experiment
-    lacks, `mismatch` a value that differs or a stage that Studio refuses, `error` a check that cannot be made.
+    """One row per check of an Aerodynamics experiment (.aero): the file reads; the rest of its saved results recompute;
+    its frozen prediction's ID recomputes; it holds a calibration flight A and an independent flight B that is not A
+    again; and the support and scores that Studio recomputes from its frozen inputs and flights match the saved ones.
+    `missing` is a stage the experiment lacks, `mismatch` a value that differs or a stage that Studio refuses, `error`
+    a check that cannot be made.
 
     Nothing is fitted or recomputed beyond what Studio does when it reopens the experiment, with the same functions.
     An experiment carries no per-student values yet, so `values` is not used.
@@ -1419,7 +1539,7 @@ def _grade_experiment(assignment, values, entry, report):
         "verifies"
     )
     try:
-        data, version, studio, size, verified = _read_experiment(entry)
+        data, version, studio, size, verified, body = _read_experiment(entry)
     except ValueError as exc:
         report.row("experiment file", expected, str(exc), "error")
         return
@@ -1429,6 +1549,18 @@ def _grade_experiment(assignment, values, entry, report):
         expected,
         f"{version} from Studio {_label(studio, 40)}, {size:,} bytes, its SHA-256 checksum {verdict}",
         "pass" if verified else "mismatch",
+    )
+    try:
+        status, found = _saved_results(body)
+    except Exception as exc:  # a part that cannot be recomputed leaves the other rows
+        status, found = "error", f"not recomputed: {_reason(exc)}"
+    report.row(
+        "saved results",
+        checks["saved results"],
+        found,
+        status,
+        "",
+        _show(EXPERIMENT_TOLERANCE),
     )
     validation = data["validation"]
     if validation is None:
@@ -1610,6 +1742,18 @@ def _zip_kind(entry, deliverables):
     return asked[0] if len(asked) == 1 else "study"
 
 
+def _owns(student, name):
+    """Whether a file name starts with the student's ID, and the ID ends there: no letter or digit follows it. So
+    ada-study.zip and ada_v2.zip are ada's, and adam-study.zip is not."""
+    return name.startswith(student) and not name[len(student) : len(student) + 1].isalnum()
+
+
+def _file_name(entry):
+    """The name as the report gives it. Bytes that are not UTF-8 are written as escapes such as \\xff, so that one
+    such name does not stop the report from being written."""
+    return os.fsencode(entry.name).decode("utf-8", "backslashreplace")
+
+
 def _reason(exc):
     if isinstance(exc, (ValueError, OSError)) and str(exc):
         return str(exc)
@@ -1626,7 +1770,7 @@ _GRADERS = {
 
 def _grade_file(assignment, student, values, entry):
     """The rows for one file. Its report's kind names the deliverable it is graded as, or None."""
-    report = _Report(student, entry.name, assignment.tolerances)
+    report = _Report(student, _file_name(entry), assignment.tolerances)
     suffix = entry.suffix.lower()
     regular = entry.is_file() and not entry.is_symlink()
     if suffix == ".json":
@@ -1653,7 +1797,8 @@ def _grade_file(assignment, student, values, entry):
 
 
 def grade(assignment, students, folder, progress=None) -> list[Row]:
-    """Check every file in `folder` against its student's values and a re-run. Files start with the student ID.
+    """Check every file in `folder` against its student's values and a re-run. A file belongs to the student whose
+    ID starts its name with no letter or digit after it, the longest such ID first.
 
     A deliverable is missing when no file of the student's is graded as it, so a study bundle does not stand in
     for a reconciliation bundle. `progress`, if given, is called before each file with the number of files graded so
@@ -1665,14 +1810,14 @@ def grade(assignment, students, folder, progress=None) -> list[Row]:
     for entry in sorted(folder.iterdir(), key=lambda item: item.name):
         if entry.name.startswith("."):  # system and temporary files
             continue
-        owner = next((student for student in longest_first if entry.name.startswith(student)), None)
+        owner = next((student for student in longest_first if _owns(student, entry.name)), None)
         (owners.setdefault(owner, []) if owner else unknown).append(entry)
     rows, graded, total = [], 0, sum(len(files) for files in owners.values())
     for student in students:
         files, values, kinds = owners.get(student, []), assigned_values(assignment, student), set()
         for entry in files:
             if progress is not None:
-                progress(graded, total, entry.name)
+                progress(graded, total, _file_name(entry))
             graded += 1
             report = _grade_file(assignment, student, values, entry)
             kinds.add(report.kind)
@@ -1686,9 +1831,9 @@ def grade(assignment, students, folder, progress=None) -> list[Row]:
     rows += [
         Row(
             "",
-            entry.name,
+            _file_name(entry),
             "student ID",
-            "a roster student_id at the start of the name",
+            "a roster student_id at the start of the name, with no letter or digit after it",
             "none",
             "",
             "",
@@ -1723,11 +1868,17 @@ def summarise(rows, students) -> list[dict]:
     return lines
 
 
+def summary_path(output) -> Path:
+    """The summary written beside a report: OUT-summary.csv beside OUT.csv."""
+    output = Path(output)
+    return output.with_name(f"{output.stem}-summary.csv")
+
+
 def report_paths(output, spec, roster, assignment, submissions) -> tuple[Path, Path]:
     """The report's path and its summary's, OUT-summary.csv beside OUT.csv. Refuses a path that would replace an
     input: the assignment, the roster, the aircraft or a file in the submissions folder."""
     output = Path(output)
-    summary = output.with_name(f"{output.stem}-summary.csv")
+    summary = summary_path(output)
     inputs = {
         Path(path).resolve()
         for path in (spec, roster, assignment.aircraft_path, *Path(submissions).iterdir())

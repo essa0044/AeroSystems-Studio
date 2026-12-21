@@ -1,0 +1,85 @@
+{
+  "spec": {
+    "axes": [
+      {
+        "name": "motor_kv_rpm_per_v",
+        "low": 300,
+        "high": 1500,
+        "values": []
+      }
+    ],
+    "objective": "endurance",
+    "airspeed": "chain",
+    "speed_m_s": 15,
+    "cell_mass_kg": 0.046,
+    "wing_mass_kg_per_m2": 1.0,
+    "limits": {
+      "max_mass_kg": null,
+      "min_range_km": null,
+      "max_bay_c": null,
+      "max_pack_a": null
+    },
+    "drive": {
+      "motor_k_per_w": 3.0,
+      "controller_k_per_w": 4.0,
+      "max_motor_c": null,
+      "max_controller_c": null,
+      "max_motor_a": null,
+      "max_controller_a": null
+    },
+    "designs": 24,
+    "seed": 3,
+    "version": 1
+  },
+  "result": {
+    "tried": 24,
+    "best": {
+      "values": [
+        837.0
+      ],
+      "status": "feasible",
+      "score": 103.25630786041468,
+      "excess": 0,
+      "violations": [],
+      "refusal": "",
+      "speed_m_s": 15
+    },
+    "closest": null,
+    "counts": {
+      "refused": 9,
+      "feasible": 15
+    },
+    "failures": {},
+    "refusals": {
+      "The motor needs # V, more than the # V the pack holds at its cutoff (duty #). Add cells in series or choose a higher Kv.": 9
+    },
+    "blockers": [],
+    "edges": [],
+    "witnesses": [
+      {
+        "values": [
+          837.0
+        ],
+        "status": "feasible",
+        "score": 103.25630786041468,
+        "excess": 0,
+        "violations": [],
+        "refusal": "",
+        "speed_m_s": 15
+      },
+      {
+        "values": [
+          335.0
+        ],
+        "status": "refused",
+        "score": 0,
+        "excess": 0,
+        "violations": [],
+        "refusal": "The motor needs 13.84 V, more than the 6.40 V the pack holds at its cutoff (duty 2.16). Add cells in series or choose a higher Kv.",
+        "speed_m_s": null
+      }
+    ],
+    "exhaustive": false,
+    "version": 1
+  }
+}

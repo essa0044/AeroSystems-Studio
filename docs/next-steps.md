@@ -1,12 +1,14 @@
 # Next steps
 
-Last updated 20 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
+Last updated 21 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
 
 ## Where the work is
 
 | Branch | State |
 | --- | --- |
-| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It holds all the work. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
+| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It holds the 0.4.1 fixes. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
+| `claude/search-method-3` | Separate feature for 0.5.0. The board keeps it on hold until 0.4.1 is published. |
+| `claude/installer-permissions` | The installer protection and deployment checks are on main in 4d411f3. |
 | `docs/correct-pr-status` | Superseded: three board edits of 15 December that later board entries replaced. Nothing in it is missing from `main`, so it can be deleted. |
 | `wip/handoff-2026-12-14` | Superseded: an unfinished, untested state of SHELL-08, the open-project order and the stability import with several results. All of it landed on `main` in later commits, so it can be deleted. |
 | `handover/phase-8-wip` | Superseded: 8.4, 8.6 and 8.8 as they stood when work on them paused on 19 December. All three are finished on `main`. Only the branch's handover note is not there, so it can be deleted. |
@@ -14,7 +16,7 @@ Last updated 20 December 2026. This page is the hand-off for everyone working on
 | `claude/package-licence-check` | Included in `main` at 4190456. Each package checks the third-party texts. |
 | `dot/matlab-benchmark-8-6` | Merged at 6fc7f04. The [comparison](benchmarks.md#repeat-the-matlab-check) retains the original MATLAB outputs. |
 
-The other branches that earlier notes name were deleted on GitHub (checked on 20 December 2026). Their work is in `main`, including 4711275, the proposed v0.3.0 marker.
+This list reflects the remote branches on 21 December 2026. Other branches in earlier notes have been deleted. Their work is in `main`, including 4711275, the proposed v0.3.0 marker.
 
 ## How to pick up a task
 
@@ -34,6 +36,10 @@ The other branches that earlier notes name were deleted on GitHub (checked on 20
 6. Push tested commits directly with `git push origin main` so every session sees the latest work. If the remote has advanced, fetch, integrate your teammate’s commits, and rerun the tests before pushing.
 
 ## Next tasks, in order
+
+[0.4.1](roadmap.md#041--reliability-and-verification) is in development. Before publishing, verify the [combined statement coverage](../CONTRIBUTING.md#coverage) and the installer checks for that exact commit. The [owner setup](lab-deployment.md#configure-protected-signing-repository-owner) is needed only for a signed release. Keep the published 0.4.0 artifacts and their matching source archive together.
+
+For 7.7 and 8.5 use the [matched-flight protocol](matched-flight-validation.md) and request the missing X8 measurements. The two flights must be independent and use the same documented aircraft and propeller configuration.
 
 [Phase 7](roadmap.md#phase-7--integrated-aircraft-experiments) now covers saving and reopening an Aerodynamics experiment (7.1), testing it on a second flight (7.2), survey energy and reserve (7.3) and constrained design optimisation (7.4). [Shared aircraft inputs](shared-aircraft.md) (7.5) and the [engineering report](engineering-report.md) (7.6) are implemented too. For 7.7, the [Cyclone comparison](cyclone.md) now checks the same drive on the bench and in flight. [Five other checks](measurement-checks.md) now cover the three Southampton files, ETH, UIUC, NTNU and MIT. The owner reported permission for all six sources. Obtain a full pack speed sweep with a measured propeller and run the [timed first-use trial](first-use-trial.md). Check the [live claims](knowledge-base/BOARD.md#active) before starting.
 

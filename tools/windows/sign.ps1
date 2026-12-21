@@ -4,16 +4,17 @@ Signs Windows files with the owner's code-signing certificate and checks each si
 
 .DESCRIPTION
 The certificate comes from two environment variables, which .github/workflows/windows-package.yml sets from the
-repository secrets of the same names: WINDOWS_SIGNING_PFX_BASE64, the PFX file in Base64, and WINDOWS_SIGNING_PASSWORD,
-its password. The workflow calls this script only when both secrets exist, and Inno Setup calls it as the sign tool
+protected windows-signing environment's secrets: WINDOWS_SIGNING_PFX_BASE64, the PFX file in Base64, and
+WINDOWS_SIGNING_PASSWORD, its password. The workflow requires both when signing is enabled, and Inno Setup calls it as the sign tool
 "studio" for Setup and its uninstaller (studio.iss). Each file gets a SHA-256 signature with an RFC 3161 time stamp,
 from WINDOWS_SIGNING_TIMESTAMP_URL or else DigiCert's or Sectigo's public server, and must then pass
 "signtool verify /pa".
 
-The decoded certificate exists only while the script runs, in a new folder that it deletes before it ends, even after
-an error. Nothing here prints either secret. Windows PowerShell 5.1 and PowerShell 7 both run it; build_installer.ps1
-has Inno Setup start it with the PowerShell that runs the build. Windows PowerShell 5.1 cannot pass a password that
-holds a double quote to signtool, so give such a password to PowerShell 7.
+The PFX is imported with a SecureString password into the current user's personal certificate store, with a
+non-exportable private key. SignTool receives only the signing certificate's thumbprint. The script refuses to
+replace an existing certificate in the store and removes the imported certificates, private keys and temporary
+PFX in finally. Windows PowerShell 5.1 and PowerShell 7 both run it; build_installer.ps1 has Inno Setup start it
+with the PowerShell that runs the build.
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\windows\sign.ps1 "dist\AeroSystems Studio\AeroSystems Studio.exe"
@@ -45,7 +46,8 @@ if (${env:ProgramFiles(x86)}) {
         Where-Object { Test-Path -LiteralPath $_ } |
         Select-Object -First 1
 }
-if (-not $signtool) {
+# CI signing uses the installed Windows SDK, never a program supplied by the bundle or found on PATH.
+if (-not $signtool -and $env:GITHUB_ACTIONS -ne 'true') {
     $command = Get-Command signtool.exe -ErrorAction SilentlyContinue
     if ($command) { $signtool = $command.Source }
 }
@@ -64,9 +66,32 @@ function Invoke-SignTool {
 $base = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
 $folder = Join-Path $base ('studio-signing-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $folder | Out-Null
+$pfx = Join-Path $folder 'certificate.pfx'
+$store = 'Cert:\CurrentUser\My'
+$toRemove = @()
+$securePassword = ConvertTo-SecureString -String $password -AsPlainText -Force
 try {
-    $pfx = Join-Path $folder 'certificate.pfx'
     [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($certificate))
+    # Inspect before importing so cleanup can never remove a pre-existing certificate or its key.
+    $pfxData = Get-PfxData -FilePath $pfx -Password $securePassword
+    $thumbprints = @((@($pfxData.EndEntityCertificates) + @($pfxData.OtherCertificates)) |
+        Where-Object { $_ } | Select-Object -ExpandProperty Thumbprint -Unique)
+    if (-not $thumbprints.Count) { throw 'The PFX holds no certificates.' }
+    foreach ($thumbprint in $thumbprints) {
+        if (Test-Path -LiteralPath (Join-Path $store $thumbprint)) {
+            throw 'The PFX includes a certificate already in the current user personal store. Use a clean signing runner.'
+        }
+    }
+    $toRemove = $thumbprints
+    $imported = @(Import-PfxCertificate -FilePath $pfx -Password $securePassword -CertStoreLocation $store)
+    $signers = @($imported | Where-Object { $_.HasPrivateKey })
+    if ($signers.Count -ne 1 -or $signers[0].Thumbprint -notin $toRemove) {
+        throw 'The PFX must have exactly one signing certificate with a private key.'
+    }
+    $thumbprint = $signers[0].Thumbprint
+    Remove-Item -LiteralPath $pfx -Force
+    # SignTool needs the certificate in the store, not the original credentials in its process environment.
+    Remove-Item Env:WINDOWS_SIGNING_PFX_BASE64, Env:WINDOWS_SIGNING_PASSWORD
     foreach ($file in $Path) {
         $file = (Resolve-Path -LiteralPath $file).Path
         $signed = $false
@@ -76,7 +101,7 @@ try {
                 Start-Sleep -Seconds (10 * ($attempt - 1))
             }
             foreach ($server in $servers) {
-                $code = Invoke-SignTool sign /fd SHA256 /td SHA256 /tr $server /f $pfx /p $password `
+                $code = Invoke-SignTool sign /fd SHA256 /td SHA256 /tr $server /s My /sha1 $thumbprint `
                     /d 'AeroSystems Studio' $file
                 if ($code -eq 0) {
                     $signed = $true
@@ -98,8 +123,25 @@ try {
     }
 }
 finally {
-    Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
-    if (Test-Path -LiteralPath $folder) {
-        throw "Could not delete the decoded certificate in $folder."
+    try {
+        # Also remove entries if Import-PfxCertificate failed after creating some of them.
+        foreach ($thumbprint in $toRemove) {
+            $entry = Join-Path $store $thumbprint
+            if (Test-Path -LiteralPath $entry) {
+                if ((Get-Item -LiteralPath $entry).HasPrivateKey) {
+                    Remove-Item -LiteralPath $entry -DeleteKey
+                } else {
+                    Remove-Item -LiteralPath $entry
+                }
+            }
+        }
+    } finally {
+        $securePassword.Dispose()
+        # Direct calls run in the workflow's shell, which still needs the two variables for Inno Setup.
+        $env:WINDOWS_SIGNING_PFX_BASE64 = $certificate
+        $env:WINDOWS_SIGNING_PASSWORD = $password
+        if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx -Force }
+        Remove-Item -LiteralPath $folder -Force
+        if (Test-Path -LiteralPath $folder) { throw "Could not delete the decoded certificate in $folder." }
     }
 }

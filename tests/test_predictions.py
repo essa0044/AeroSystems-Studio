@@ -808,6 +808,17 @@ class ReproductionTests(RecordTestCase):
         with patch.dict(uncertainty.EVIDENCE_HALF_WIDTHS, {"synthetic": 0.1}):
             self.assertNotIn("model fingerprint", predictions.reproduce(record).message.lower())
 
+    def test_an_edited_input_bound_too_large_for_a_float_is_explained_exactly(self):
+        # JSON reads a long run of digits as an int that "{:g}" cannot format: OverflowError, so the workspace showed
+        # an unexpected error instead of the changed range (fuzz seed 2).
+        _, _, record = self.save(samples=16)
+        data = copy.deepcopy(record.data)
+        item = data["prediction"]["sampled_inputs"][0]
+        item["upper"] = 10**400
+        plan = predictions.reproduction_plan(Record(data))
+        self.assertFalse(plan.runnable)
+        self.assertIn(f"–{10**400} {item['unit']} ({item['basis']}) → ", " ".join(plan.reasons))
+
     def test_other_studio_version_still_reruns_and_says_so(self):
         _, _, record = self.save(samples=16)
         with patch.object(predictions, "__version__", "9.9.9"):

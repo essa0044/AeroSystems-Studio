@@ -290,6 +290,82 @@ class CommandLineTests(PanelTestCase):
         )
         self.assertEqual(self.roster.read_bytes(), before)
 
+    def test_a_new_roster_or_assignment_clears_the_last_grading(self):
+        panel = self.opened(self.spec, self.roster)
+        other = self.directory / "other-roster.csv"
+        write_roster(other, "s1", "s2")
+        for change, reason in (
+            (lambda: panel.import_roster(other), "the roster changed"),
+            (lambda: panel.open_assignment(self.spec), "the assignment changed"),
+            (panel.new_assignment, "the assignment changed"),
+        ):
+            with self.subTest(reason=reason):
+                self.graded(panel, self.submissions)
+                self.assertTrue(panel.export_button.isEnabled())
+                self.assertTrue(change())
+                self.assertFalse(panel.export_button.isEnabled())
+                self.assertEqual(panel.summary_table.model().rows, [])
+                self.assertEqual(panel.checks_table.model().rows, [])
+                self.assertEqual(
+                    panel.progress_note.text(),
+                    f"The results of the last grading were cleared because {reason}. Grade a folder "
+                    "again to see results.",
+                )
+
+    def test_assigning_asks_before_replacing_files_and_names_them(self):
+        panel = self.opened(self.spec, self.roster)
+        target = self.directory / "assigned"
+        self.assertTrue(panel.assign_to(target))  # nothing to replace, so nothing is asked
+        (target / "s1.json").write_text("a student's own file", encoding="utf-8")
+        question = (
+            "Replace files?",
+            f"{target} already holds s1.json, s2.json, s3.json and assignment.csv. Studio replaces them "
+            "with the student aircraft and assignment.csv.",
+            QMessageBox.Yes | QMessageBox.Cancel,
+            QMessageBox.Cancel,
+        )
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel) as ask:
+            self.assertFalse(panel.assign_to(target))
+        self.assertEqual(ask.call_args.args, (panel, *question))
+        self.assertEqual((target / "s1.json").read_text(encoding="utf-8"), "a student's own file")
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+            self.assertTrue(panel.assign_to(target))
+        self.assertEqual(
+            (target / "s1.json").read_bytes(), (self.root / "cli-assigned" / "s1.json").read_bytes()
+        )
+
+    def test_export_asks_before_replacing_the_report_or_its_summary(self):
+        panel = self.opened(self.spec, self.roster)
+        self.graded(panel, self.submissions)
+        target, summary = self.directory / "report.csv", self.directory / "report-summary.csv"
+        summary.write_text("the teacher's notes", encoding="utf-8")
+        question = (
+            "Replace files?",
+            f"{self.directory} already holds report-summary.csv. Studio replaces it with the report and "
+            "summary of this grading.",
+            QMessageBox.Yes | QMessageBox.Cancel,
+            QMessageBox.Cancel,
+        )
+        with (
+            patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")) as choose,
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel) as ask,
+        ):
+            panel.export_button.click()
+        self.assertEqual(
+            choose.call_args.kwargs["options"], QFileDialog.Option.DontConfirmOverwrite
+        )
+        self.assertEqual(ask.call_args.args, (panel, *question))
+        self.assertFalse(target.exists())
+        self.assertEqual(summary.read_text(encoding="utf-8"), "the teacher's notes")
+        with (
+            patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")),
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+        ):
+            panel.export_button.click()
+        self.assertEqual(
+            summary.read_bytes(), (self.root / "cli" / "report-summary.csv").read_bytes()
+        )
+
 
 class FormTests(PanelTestCase):
     def test_controls_have_the_names_screen_readers_announce(self):
@@ -453,6 +529,21 @@ class FormTests(PanelTestCase):
                 self.assertIn(str(refusal.exception), panel.assign_button.toolTip())
         row.high.setText("30")
         self.assertTrue(panel.save_button.isEnabled())
+
+    def test_a_whole_number_too_large_for_a_float_is_refused_in_the_form(self):
+        panel = self.panel()
+        self.assertTrue(panel.set_aircraft(self.aircraft()))
+        panel.title_field.setText("Outage")
+        panel.seed_field.setText("7")
+        row = panel.add_parameter("scenario.fault_min", "5", "30", "1")
+        panel.deliverable_boxes["study"].setChecked(True)
+        row.high.setText("9" * 400)
+        self.assertEqual(
+            panel.assignment_note.text(),
+            "Studio cannot save this assignment yet. Parameter 1 (scenario.fault_min): 'high' must be "
+            "a finite number.",
+        )
+        self.assertFalse(panel.save_button.isEnabled())
 
     def test_a_number_that_may_have_a_thousands_separator_is_asked_about(self):
         panel = self.panel()

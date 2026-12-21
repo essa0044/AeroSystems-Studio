@@ -794,6 +794,12 @@ def mission_settings(case: MissionCase) -> dict:
     return asdict(case)
 
 
+def _number(value):
+    """A JSON number: an int, exact at any size, or a finite float. isfinite() raises OverflowError for an int
+    beyond the float range, which JSON reads from a long run of digits; the range checks refuse it."""
+    return type(value) is int or (type(value) is float and isfinite(value))
+
+
 def mission_case_from_settings(settings) -> MissionCase:
     """The MissionCase in a scenario file's `mission` object. Every refusal names the field."""
     if not isinstance(settings, dict):
@@ -812,7 +818,7 @@ def mission_case_from_settings(settings) -> MissionCase:
                 raise ValueError(
                     f"{where} must be one of {', '.join(MISSION_CHOICES[name])}; it is {value!r}."
                 )
-        elif type(value) not in (int, float) or not isfinite(value):
+        elif not _number(value):
             raise ValueError(f"{where} must be a number; it is {value!r}.")
     for name, label, low, high, unit in INPUT_RANGES:
         if not low <= settings[name] <= high:
@@ -838,7 +844,7 @@ def check_anchor(anchor, where="The anchor"):
     if not isinstance(anchor, (list, tuple)) or len(anchor) != 2:
         raise ValueError(f"{where} must be a latitude and a longitude.")
     for value, name, limit in ((anchor[0], "latitude", 90), (anchor[1], "longitude", 180)):
-        if type(value) not in (int, float) or not isfinite(value) or abs(value) > limit:
+        if not _number(value) or abs(value) > limit:
             raise ValueError(
                 f"{where}'s {name} must be a number from -{limit} to {limit} degrees; it is {value!r}."
             )

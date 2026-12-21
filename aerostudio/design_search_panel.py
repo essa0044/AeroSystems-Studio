@@ -298,14 +298,22 @@ class DesignSearchCard(QWidget):
             lines.append(
                 "Refusals: " + ", ".join(f"{k} ({v})" for k, v in r.refusals.items()) + "."
             )
+        if isinstance(r, search.RestartResult) and not r.starts and not r.exhaustive:
+            lines.append("No restarts: the budget is too small.")
         if isinstance(r, search.RestartResult) and r.starts:
             unit = {"endurance": "min", "range": "km", "mass": "kg", "power": "W"}[
                 self._spec.objective
             ]
             finishes = [abs(s.finish.score) for s in r.starts if s.finish.status == "feasible"]
+            lines.append(f"Feasible restart finishes: {len(finishes)} of {len(r.starts)} starts.")
             if finishes:
                 lines.append(
-                    f"Feasible restart finishes: {min(finishes):g}–{max(finishes):g} {unit}."
+                    f"Range of feasible finishes: {min(finishes):g}–{max(finishes):g} {unit}."
+                )
+            lines.append("Each start's first design comes from the exploration sample.")
+            if any(start.evaluated < 2 for start in r.starts):
+                lines.append(
+                    "Small budgets and previously evaluated designs can leave a start with few new designs."
                 )
             for i, start in enumerate(r.starts, 1):
 
@@ -316,8 +324,9 @@ class DesignSearchCard(QWidget):
                     score = f"{abs(row.score):g} {unit}" if row.status == "feasible" else row.status
                     return f"{values} ({score})"
 
+                noun = "design" if start.evaluated == 1 else "designs"
                 lines.append(
-                    f"Start {i} ({start.evaluated} new designs) {describe(start.start)}"
+                    f"Start {i} ({start.evaluated} new {noun}) {describe(start.start)}"
                     f" → {describe(start.finish)}."
                 )
         for witness in r.witnesses:

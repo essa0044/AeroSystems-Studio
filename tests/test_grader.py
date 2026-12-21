@@ -860,6 +860,195 @@ class ClassSetTest(unittest.TestCase):
         self.assertEqual(int(self.summary["s2"]["files"]), 4)
 
 
+class SubmissionSafetyTest(unittest.TestCase):
+    """What reaches the teacher's spreadsheet and the form, whatever a submission or an assignment holds."""
+
+    def test_text_a_spreadsheet_would_run_starts_with_an_apostrophe_and_numbers_stay(self):
+        rows = [
+            grader.Row(
+                "s1", "=HYPERLINK(1).zip", "+C01 case", "-0.5", "-cmd|x", "°C", "1e-05", "pass"
+            ),
+            grader.Row("s1", "s1.json", "@SUM(1)", "-inf", "\tx", "", "+2.5e+20", "mismatch"),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "report.csv"
+            grader.write_report(rows, path)
+            written = [list(row.values()) for row in report(path)]
+        self.assertEqual(
+            written,
+            [
+                [
+                    "s1",
+                    "'=HYPERLINK(1).zip",
+                    "'+C01 case",
+                    "-0.5",
+                    "'-cmd|x",
+                    "°C",
+                    "1e-05",
+                    "pass",
+                ],
+                ["s1", "s1.json", "'@SUM(1)", "-inf", "'\tx", "", "+2.5e+20", "mismatch"],
+            ],
+        )
+
+    def test_a_name_that_is_not_utf8_is_escaped_and_the_report_is_still_written(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            submissions = root / "submissions"
+            submissions.mkdir()
+            try:
+                with open(os.fsencode(submissions) + b"/s1-\xff.zip", "wb") as handle:
+                    handle.write(b"PK not a zip")
+            except (OSError, UnicodeError):
+                self.skipTest("This file system keeps only UTF-8 names.")
+            (submissions / "=HYPERLINK(1).zip").write_bytes(b"PK not a zip")
+            names = []
+            rows = grader.grade(
+                grader.load_assignment(EXAMPLE),
+                ("s1",),
+                submissions,
+                lambda graded, total, name: names.append(name),
+            )
+            grader.write_report(rows, root / "report.csv")
+            written = report(root / "report.csv")
+        self.assertEqual(names, ["s1-\\xff.zip"])
+        self.assertEqual(
+            [(row["file"], row["status"]) for row in written],
+            [("s1-\\xff.zip", "error"), ("", "missing"), ("'=HYPERLINK(1).zip", "error")],
+        )
+
+    def test_a_whole_number_too_large_for_a_float_is_refused_naming_the_field(self):
+        for place, reason in (
+            (
+                ("parameters", 0, "high"),
+                r"Parameter 1 \(scenario.ambient_c\): 'high' must be a finite",
+            ),
+            (("tolerances", "peak_temp_c", "absolute"), r"peak_temp_c.absolute must be a finite"),
+        ):
+            with self.subTest(place=place):
+                data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+                *parents, key = place
+                target = data
+                for parent in parents:
+                    target = target[parent]
+                target[key] = 10**400
+                with self.assertRaisesRegex(ValueError, reason):
+                    grader.parse_assignment(data, EXAMPLE)
+
+    def test_a_submitted_whole_number_too_large_for_a_float_is_a_mismatch(self):
+        # math.isclose() raised OverflowError for it, so the grader reported the whole file as unreadable and did not
+        # grade the rest of it (fuzz seed 2).
+        report = grader._Report("s1", "s1-study.zip", {})
+        for found in (10**400, -(10**400)):
+            report.number("C01 temp_c rmse", 0.5, found, "°C", "temp_c")
+        self.assertEqual([row.status for row in report], ["mismatch", "mismatch"])
+        self.assertEqual([row.found for row in report], [str(10**400), str(-(10**400))])
+
+
+class OwnerTest(unittest.TestCase):
+    def test_a_file_belongs_to_the_longest_id_that_no_letter_or_digit_continues(self):
+        names = (
+            "ab-study.zip",
+            "ab_v2.zip",
+            "ab.json",
+            "ab",
+            "abc-study.zip",
+            "ab2.zip",
+            "a.b-study.zip",
+            "s1-study.zip",
+            "s10.json",
+            "s100.zip",
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            for name in names:
+                (Path(folder) / name).write_bytes(b"PK not a zip")
+            rows = grader.grade(grader.load_assignment(EXAMPLE), ("ab", "a.b", "s1", "s10"), folder)
+        owners = {row.file: row.student_id for row in rows if row.file}
+        self.assertEqual(
+            owners,
+            {
+                "ab-study.zip": "ab",
+                "ab_v2.zip": "ab",
+                "ab.json": "ab",
+                "ab": "ab",
+                "abc-study.zip": "",  # a student who is not on the roster
+                "ab2.zip": "",
+                "a.b-study.zip": "a.b",
+                "s1-study.zip": "s1",
+                "s10.json": "s10",
+                "s100.zip": "",
+            },
+        )
+        self.assertEqual(
+            {row.expected for row in rows if not row.student_id},
+            {"a roster student_id at the start of the name, with no letter or digit after it"},
+        )
+
+
+class RosterRuleTest(unittest.TestCase):
+    def test_an_id_that_cannot_name_a_file_is_refused_with_the_whole_rule(self):
+        """IDs that end with '.' or that Windows keeps for a device meet the first half of the rule (R6-12)."""
+        rule = (
+            "cannot name a file. Use 1–64 letters, digits, '.', '_' or '-', starting with a letter or digit "
+            "and not ending with '.', and not a Windows device name such as CON, NUL or COM1, alone or "
+            "before a '.'."
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "roster.csv"
+            for identifier in ("ada.", "nul", "Con.x", "COM1", "lpt9.b"):
+                write_roster(path, "s1", identifier)
+                with self.subTest(identifier), self.assertRaises(ValueError) as refusal:
+                    grader.read_roster(path)
+                self.assertEqual(
+                    str(refusal.exception),
+                    f"Roster line 3: student_id {identifier!r} {rule}",
+                )
+            write_roster(path, "s1", "ada.b", "console", "com10", "nul_x")
+            self.assertEqual(grader.read_roster(path), ("s1", "ada.b", "console", "com10", "nul_x"))
+
+
+class RepeatedCaseTest(unittest.TestCase):
+    """A case repeated in cases.csv: the first row is compared and the repetition is a mismatch, whichever row the
+    student edited."""
+
+    def test_a_repeated_case_row_is_a_mismatch_and_cannot_hide_an_edited_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            submissions = Path(folder)
+            assignment = grader.load_assignment(EXAMPLE)
+            genuine = submissions / "genuine.zip"
+            study_bundle(grader.student_project(assignment, "s1"), genuine)
+
+            def repeated(edited_first):
+                def edit(data):
+                    header, case = list(csv.reader(io.StringIO(data.decode("utf-8"))))
+                    warmer = list(csv.reader(io.StringIO(warmer_first_case(data).decode("utf-8"))))[
+                        1
+                    ]
+                    text = io.StringIO()
+                    csv.writer(text).writerows(
+                        [header, warmer, case] if edited_first else [header, case, warmer]
+                    )
+                    return text.getvalue().encode("utf-8")
+
+                return edit
+
+            for name, edited_first in (("s1-a-study.zip", True), ("s1-b-study.zip", False)):
+                shutil.copy(genuine, submissions / name)
+                edit_entry(submissions / name, "cases.csv", repeated(edited_first))
+            genuine.unlink()
+            rows = grader.grade(assignment, ("s1",), submissions)
+        for name, edited_first in (("s1-a-study.zip", True), ("s1-b-study.zip", False)):
+            checks = {row.check: row for row in rows if row.file == name}
+            with self.subTest(file=name):
+                self.assertEqual(
+                    (checks["C01 case"].expected, checks["C01 case"].found), ("one row", "2 rows")
+                )
+                self.assertEqual(
+                    sorted(check for check, row in checks.items() if row.status != "pass"),
+                    ["C01 case", "C01 peak_temp_c"] if edited_first else ["C01 case"],
+                )
+
+
 class CommandLineTest(unittest.TestCase):
     def test_assign_and_grade_end_to_end_from_another_directory(self):
         with tempfile.TemporaryDirectory() as folder:

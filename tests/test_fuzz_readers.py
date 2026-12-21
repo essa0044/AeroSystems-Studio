@@ -2,10 +2,10 @@
 
 Each reader is fed mutations of real samples, from a fixed seed: byte flips, truncations, insertions,
 deletions, repeated chunks and huge sizes or counts in binary headers, and for text formats deleted,
-duplicated or swapped fields, wrong types, NaN and infinity, very long strings, deep nesting, XML DTDs
-and entities, byte-order marks and other encodings. Every call must return, or raise the reader's
-documented error, within TIME_LIMIT_S, with its peak traced memory under MEMORY_FACTOR times the
-input's size plus MEMORY_SLACK_BYTES.
+duplicated or swapped fields, wrong types, NaN, infinity and integers too large for a float, very long
+strings, deep nesting, XML DTDs and entities, byte-order marks and other encodings. Every call must
+return, or raise the reader's documented error, within TIME_LIMIT_S, with its peak traced memory under
+MEMORY_FACTOR times the input's size plus MEMORY_SLACK_BYTES.
 
 CI runs a few iterations per reader, about 2 s in all. To fuzz longer, set the iteration count per reader:
     AEROSTUDIO_FUZZ_ITERATIONS=20000 python -m unittest tests/test_fuzz_readers.py
@@ -38,6 +38,7 @@ from aerostudio import (
     flight_logs,
     grader,
     measured_battery,
+    measured_data,
     measured_import,
     model,
     polar_import,
@@ -102,6 +103,7 @@ ODD_NUMBERS = (
     "-0",
     "1e308",
     "9" * 5000,
+    "9" * 400,  # JSON reads it exactly, as an int too large for a float
 )
 WRONG_VALUES = (
     None,
@@ -625,6 +627,25 @@ def study_bundle(project, path):
     )
 
 
+def number_places(tree, place=()):
+    """The place of each number in parsed JSON, as the keys and indexes from the root, in document order."""
+    if isinstance(tree, (dict, list)):
+        for key, value in tree.items() if isinstance(tree, dict) else enumerate(tree):
+            yield from number_places(value, (*place, key))
+    elif type(tree) in (int, float):
+        yield place
+
+
+def put(tree, place, value):
+    """Set the value at a place from number_places(), and return the value it replaces."""
+    *path, last = place
+    for key in path:
+        tree = tree[key]
+    old = tree[last]
+    tree[last] = value
+    return old
+
+
 # The fuzzer --------------------------------------------------------------------------------------------------------
 
 
@@ -995,6 +1016,76 @@ class FuzzReaders(unittest.TestCase):
                 raise unexpected[0]
 
         self.fuzz(read, fuzz, 3, prepare=self.as_file("s1-study.zip"))
+
+    def test_each_json_number_in_turn_as_an_int_beyond_the_float_range(self):
+        """JSON reads a long run of digits exactly, as an int that float(), math.isfinite() and math.isclose() refuse
+        with OverflowError. Fuzz seed 2 found one in a survey scenario's mission inputs. Each number of each sample,
+        in turn, becomes +10**400 and -10**400: every 40th of the long run file."""
+        self.file(
+            "survey-generator-outage.json", (EXAMPLES / "survey-generator-outage.json").read_bytes()
+        )
+
+        def direct(data):
+            return data, len(data)
+
+        thrust = (EXAMPLES / "measured" / "thrust-stand.csv").read_bytes()
+        traces = measured_battery.reference_traces()
+        run = measured_battery.recipe(measured_battery.compare(traces["3"], traces["945"]))
+        cases = [
+            *(
+                ("load_project", model.load_project, self.as_file("project.json"), path, 1)
+                for path in sorted(EXAMPLES.glob("*.json"))
+                if b"aerostudio.survey" not in path.read_bytes()
+                and not path.name.startswith("assignment")
+            ),
+            (
+                "read_scenario",
+                read_scenario,
+                direct,
+                EXAMPLES / "survey-crosswind-comparison.json",
+                1,
+            ),
+            ("read_scenario", read_scenario, direct, scenario_v3(), 1),
+            *(
+                (
+                    "load_assignment",
+                    grader.load_assignment,
+                    self.as_file("assignment.json"),
+                    path,
+                    1,
+                )
+                for path in sorted(EXAMPLES.glob("assignment-*.json"))
+            ),
+            (
+                "read_polar",
+                lambda data: polar_import.read_polar(data, "fuzz.json"),
+                direct,
+                EXAMPLES / "design-tools" / "e387-neuralfoil-studio.json",
+                1,
+            ),
+            (
+                "dataset_from_json",
+                lambda data: measured_data.dataset_from_json(data.decode()),
+                direct,
+                measured_import.read_csv(thrust, "thrust-stand.csv").to_json().encode(),
+                1,
+            ),
+            ("load_run", measured_battery.load_run, self.as_file("run.json"), run.encode(), 40),
+        ]
+        failures = []
+        for name, reader, prepare, sample, stride in cases:
+            tree = json.loads(sample.read_bytes() if isinstance(sample, Path) else sample)
+            unchanged = self.call(reader, prepare(json.dumps(tree).encode())[0], (ValueError,))
+            self.assertIsNone(unchanged, f"{name} does not read its sample written again")
+            for place in list(number_places(tree))[::stride]:
+                for sign, big in (("+", 10**400), ("-", -(10**400))):
+                    old = put(tree, place, big)
+                    data = json.dumps(tree).encode()
+                    put(tree, place, old)
+                    problem = self.call(reader, prepare(data)[0], (ValueError,))
+                    if problem not in (None, False):
+                        failures.append(f"{name} {'/'.join(map(str, place))} {sign}: {problem}")
+        self.assertFalse(failures, f"{len(failures)} failures:\n" + "\n".join(failures[:12]))
 
 
 def peak_bytes(call, *args):

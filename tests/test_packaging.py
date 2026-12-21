@@ -25,7 +25,7 @@ LAB = ROOT / "docs" / "lab-deployment.md"
 SIGNING = (
     "WINDOWS_SIGNING_PFX_BASE64",
     "WINDOWS_SIGNING_PASSWORD",
-)  # the owner's repository secrets
+)  # the owner's protected environment secrets
 SILENT = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
 
 
@@ -207,7 +207,9 @@ class WindowsInstallerTests(unittest.TestCase):
         for line in text.splitlines():
             if "secrets." in line:
                 self.assertRegex(line, r"^ +(WINDOWS_SIGNING_\w+): \$\{\{ secrets\.\1 \}\}$")
-        self.assertNotIn("secrets.", workflow_jobs()["signing-rehearsal"])
+        for job, text in workflow_jobs().items():
+            if job != "signing":
+                self.assertNotIn("secrets.", text)
         # Nothing writes a secret's value to the log
         shown = re.compile(r"Write-|^\s*['\"]|>> \$env:GITHUB_STEP_SUMMARY")
         for script in (*(WINDOWS / name for name in ("sign.ps1", "build_installer.ps1")), WORKFLOW):
@@ -215,15 +217,58 @@ class WindowsInstallerTests(unittest.TestCase):
                 if shown.search(line):
                     self.assertNotRegex(line, r"\$env:WINDOWS_SIGNING_|\$password|\$certificate\b")
 
-    def test_without_both_secrets_nothing_is_signed_and_the_log_says_so(self):
+    def test_signing_is_an_opt_in_main_job_on_a_clean_protected_runner(self):
+        jobs = workflow_jobs()
+        signing, freeze, portable = (jobs[name] for name in ("signing", "freeze", "portable"))
+        self.assertIn(
+            "if: github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING_ENABLED == 'true'", signing
+        )
+        self.assertIn("environment: windows-signing", signing)
+        self.assertIn("needs: freeze", signing)
+        self.assertIn("runs-on: windows-2022", signing)
+        for command in ("setup-python", "pip install", "PyInstaller", "python -", "Start-Process"):
+            self.assertNotIn(command, signing)
+            self.assertNotIn(command, portable)
+        self.assertIn("python -m pip install", freeze)
+        self.assertIn("python -m PyInstaller", freeze)
+        names = [text.splitlines()[0] for text in job_steps(signing)]
+        verify = names.index("name: Verify the frozen input before accessing signing secrets")
+        sign = names.index(
+            "name: Sign the executable and build the signed installer from the same files"
+        )
+        self.assertLess(verify, sign)
+        self.assertIn("persist-credentials: false", signing)
+        self.assertIn("artifact-ids: ${{ needs.freeze.outputs.frozen-artifact-id }}", signing)
+        check = job_steps(signing)[verify]
+        self.assertIn("needs.freeze.outputs.frozen-sha256", check)
+        self.assertIn("Get-FileHash", check)
+        self.assertIn('"Commit $env:GITHUB_SHA" -notin $info', check)
+        self.assertNotIn("secrets.", check)
+        self.assertIn("needs: [freeze, signing]", portable)
+        self.assertIn("needs.signing.result == 'success'", portable)
+        self.assertIn(
+            "needs.signing.result == 'skipped' && (github.ref != 'refs/heads/main' || vars.WINDOWS_SIGNING_ENABLED != 'true')",
+            portable,
+        )
+        # The three final checks depend on the successfully assembled package even when protected signing skips.
+        for name in ("verify-download", "deploy-installer", "signing-rehearsal"):
+            self.assertIn(
+                "if: ${{ !cancelled() && needs.portable.result == 'success' }}", jobs[name]
+            )
+
+    def test_opt_in_requires_both_secrets_and_normal_builds_are_unsigned(self):
+        signing = workflow_jobs()["signing"]
         sign = step(
-            workflow_jobs()["portable"], "Sign Studio's executable with the owner's certificate"
+            signing, "Sign the executable and build the signed installer from the same files"
         )
         self.assertIn(
-            "if (-not $env:WINDOWS_SIGNING_PFX_BASE64 -and -not $env:WINDOWS_SIGNING_PASSWORD)",
+            "if (-not $env:WINDOWS_SIGNING_PFX_BASE64 -or -not $env:WINDOWS_SIGNING_PASSWORD)",
             sign,
         )
-        self.assertIn("Signing skipped", sign)
+        self.assertIn("throw 'Protected signing was enabled", sign)
+        portable = step(workflow_jobs()["portable"], "Build the installer from the same files")
+        self.assertIn("Signing skipped: protected signing is not enabled", portable)
+        self.assertNotIn("WINDOWS_SIGNING_", portable)
         build = (WINDOWS / "build_installer.ps1").read_text(encoding="utf-8")
         self.assertIn("Signing skipped", build)
         for script in (build, (WINDOWS / "sign.ps1").read_text(encoding="utf-8")):
@@ -235,6 +280,36 @@ class WindowsInstallerTests(unittest.TestCase):
         self.assertIn("#ifdef Sign\nSignTool=studio\nSignedUninstaller=yes\n#endif", iss)
         self.assertIn("'/DSign=1'", build)
 
+    def test_signtool_receives_only_the_certificate_thumbprint_and_keys_are_removed(self):
+        sign = (WINDOWS / "sign.ps1").read_text(encoding="utf-8")
+        self.assertIn("ConvertTo-SecureString -String $password -AsPlainText -Force", sign)
+        self.assertIn("Get-PfxData -FilePath $pfx -Password $securePassword", sign)
+        self.assertIn("Import-PfxCertificate -FilePath $pfx -Password $securePassword", sign)
+        self.assertNotIn("-Exportable", sign)
+        self.assertLess(
+            sign.index("already in the current user personal store"), sign.index("$imported = @")
+        )
+        self.assertIn("/s My /sha1 $thumbprint", sign)
+        self.assertNotRegex(sign, r"(?i)Invoke-SignTool sign[^\n]*\s/[fp]\s")
+        self.assertIn("Remove-Item -LiteralPath $entry -DeleteKey", sign)
+        self.assertIn("Remove-Item -LiteralPath $pfx", sign)
+        self.assertLess(
+            sign.index("Remove-Item Env:WINDOWS_SIGNING_PFX_BASE64"),
+            sign.index("Invoke-SignTool sign /fd"),
+        )
+        self.assertIn("$env:GITHUB_ACTIONS -ne 'true'", sign)
+        build = (WINDOWS / "build_installer.ps1").read_text(encoding="utf-8")
+        self.assertIn("if (-not $compiler -and -not $protectedSigning)", build)
+        rehearsal = workflow_jobs()["signing-rehearsal"]
+        self.assertIn("with a double quote", rehearsal)
+        self.assertIn("Signing left a certificate in the personal store", rehearsal)
+        self.assertIn("sign.ps1 left a decoded certificate behind", rehearsal)
+        guide = LAB.read_text(encoding="utf-8")
+        for name in (*SIGNING, "windows-signing", "WINDOWS_SIGNING_ENABLED"):
+            self.assertIn(f"`{name}`", guide)
+        self.assertIn("environment secrets", guide)
+        self.assertIn("deployment branches to `main` only", guide)
+
     def test_the_installer_holds_the_zips_files_and_is_uploaded_with_its_sha256(self):
         portable = workflow_jobs()["portable"]
         steps = job_steps(portable)
@@ -242,8 +317,30 @@ class WindowsInstallerTests(unittest.TestCase):
         archive = names.index("name: Assemble versioned ZIP")
         installer = names.index("name: Build the installer from the same files")
         self.assertLess(archive, installer)
-        self.assertIn("$dist = Join-Path (Get-Location) 'dist/AeroSystems Studio'", steps[archive])
-        self.assertIn("-Source 'dist/AeroSystems Studio'", steps[installer])
+        self.assertIn("Copy-Item -LiteralPath $zips[0].FullName -Destination $zip", steps[archive])
+        self.assertIn("[IO.Compression.ZipFile]::ExtractToDirectory($zip, $dist)", steps[archive])
+        self.assertIn("STUDIO_DIST: ${{ steps.archive.outputs.dist }}", steps[installer])
+        self.assertIn("-Source $env:STUDIO_DIST", steps[installer])
+        self.assertIn(
+            "STUDIO_SETUP_SHA256: ${{ needs.signing.outputs.installer-sha256 }}", steps[installer]
+        )
+        self.assertIn(
+            "Copy-Item -LiteralPath $setups[0].FullName -Destination $setup", steps[installer]
+        )
+        signed = step(
+            workflow_jobs()["signing"],
+            "Sign the executable and build the signed installer from the same files",
+        )
+        self.assertLess(
+            signed.index("./tools/windows/sign.ps1"),
+            signed.index("CreateFromDirectory($dist, $zip"),
+        )
+        self.assertIn("build_installer.ps1 -Source $dist", signed)
+        self.assertIn("'signed-payload.zip'", signed)
+        self.assertIn("-Name 'signed-setup'", signed)
+        frozen = step(workflow_jobs()["freeze"], "Assemble unsigned frozen ZIP")
+        self.assertIn("'frozen-input.zip'", frozen)
+        self.assertIn("sha256=$((Get-FileHash -LiteralPath $zip", frozen)
         digest = step(portable, "Link the verified package")
         self.assertIn("installer-sha256=$setupSha256", digest)
         self.assertIn("-SHA256SUMS.txt", digest)
@@ -255,7 +352,8 @@ class WindowsInstallerTests(unittest.TestCase):
 
     def test_a_fresh_runner_installs_upgrades_an_older_build_and_removes_studio(self):
         deploy = workflow_jobs()["deploy-installer"]
-        self.assertIn("    needs: portable\n    runs-on: windows-2025\n", deploy)
+        self.assertIn("    needs: portable\n", deploy)
+        self.assertIn("    runs-on: windows-2025\n", deploy)
         self.assertNotIn("setup-python", deploy)  # Studio brings its own Python
         for output in ("installer-artifact-id", "older-installer-artifact-id", "artifact-id"):
             self.assertIn(f"artifact-ids: ${{{{ needs.portable.outputs.{output} }}}}", deploy)
@@ -283,6 +381,40 @@ class WindowsInstallerTests(unittest.TestCase):
         self.assertIn("'#define AppId \"([0-9A-F-]{36})\"'", script)  # read from studio.iss
         self.assertEqual(guide.count(SILENT), 2)  # to install and to remove
         self.assertIn("$silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')", script)
+
+    def test_a_folder_outside_program_files_is_prepared_and_checked_as_the_guide_says(self):
+        guide = LAB.read_text(encoding="utf-8")
+        script = (WINDOWS / "deploy_check.ps1").read_text(encoding="utf-8")
+        (protection,) = re.findall(r"^\$protection = '(.+)'$", script, re.M)
+        # Administrators and SYSTEM may change everything and Users read and run, and nothing comes from the drive
+        self.assertEqual(
+            protection,
+            '/inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" '
+            '"*S-1-5-32-545:(OI)(CI)RX"',
+        )
+        # The check runs the guide's command through cmd.exe, where mkdir stops it if the folder exists
+        self.assertIn(f'\nmkdir "D:\\Apps" && icacls "D:\\Apps" {protection}\n', guide)
+        self.assertIn(
+            """$command = 'mkdir "{0}" && icacls "{0}" {1}' -f $Folder, $protection""", script
+        )
+        self.assertIn('/DIR="D:\\Apps\\AeroSystems Studio"', guide)
+        self.assertNotIn('Add `/DIR="', guide)  # no folder without the permissions
+        main = script.split("\ntry {\n", 1)[1]
+        self.assertLess(
+            main.index("New-ProtectedFolder $labFolder"), main.index("'install-older-build'")
+        )
+        self.assertLess(
+            main.index("Test-NewFolderOnDrive"), main.index("New-ProtectedFolder $labFolder")
+        )
+        for folder in ("$defaultFolder", "$chosenFolder", "$movedFolder"):
+            self.assertIn(f"\n    Test-Protected {folder}\n", main)
+        self.assertIn("$chosenFolder = Join-Path $labFolder $appName", script)
+        self.assertIn('$movedFolder = Join-Path $labFolder "Moved\\$appName"', script)
+        # Logs go where only administrators can create a file, not where a user can create one of the same name
+        logs = re.findall(r'/LOG="([^"]+)"', guide)
+        self.assertEqual(len(logs), 2)
+        for log in logs:
+            self.assertRegex(log, r"^C:\\Windows\\Logs\\aerosystems-studio-(install|remove)\.log$")
 
     def test_removal_keeps_each_users_files_where_the_guide_says(self):
         guide = LAB.read_text(encoding="utf-8")

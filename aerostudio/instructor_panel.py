@@ -342,8 +342,9 @@ class InstructorPanel(QWidget):
         col.addWidget(self.add_tolerance_button, 0, Qt.AlignmentFlag.AlignLeft)
         col.addWidget(
             _note(
-                "A quantity without a tolerance must match to floating-point rounding, a relative 10⁻⁹. Measured, "
-                "predicted and residual columns use the tolerance of their channel, such as temp_c."
+                "A quantity without a tolerance must match to floating-point rounding: a relative 10⁻⁹, or an "
+                "absolute 10⁻¹² near zero. Measured, predicted and residual columns use the tolerance of their "
+                "channel, such as temp_c."
             )
         )
         self.assignment_note = _note()
@@ -662,6 +663,7 @@ class InstructorPanel(QWidget):
         self._spec_path = None
         self._saved_data = self.form_data()
         self._changed()
+        self._forget_results("the assignment changed")
         return True
 
     def open_dialog(self):
@@ -694,6 +696,7 @@ class InstructorPanel(QWidget):
         self._fill(data, path)
         self._spec_path, self._saved_data = path, data
         self._changed()
+        self._forget_results("the assignment changed")
         if problem:
             warn(
                 self,
@@ -801,7 +804,42 @@ class InstructorPanel(QWidget):
             return False
         self._roster_path, self.students, self._assigned = path, students, None
         self._refresh()
+        self._forget_results("the roster changed")
         return True
+
+    def _forget_results(self, reason):
+        """The results belong to the assignment and roster that were graded. When either is replaced in the form,
+        they go, so that the summary and Export report… never show or write them for other inputs."""
+        if self._graded is None:
+            return
+        self._graded = None
+        self.progress_note.setText(
+            f"The results of the last grading were cleared because {reason}. Grade a folder again to see "
+            "results."
+        )
+        self._show_results()
+
+    def _may_replace(self, paths, replacement) -> bool:
+        """Ask before replacing files, naming them. True when none of them exists or the instructor agrees."""
+        existing = [path for path in paths if path.exists()]
+        if not existing:
+            return True
+        names = [path.name for path in existing]
+        shown = (
+            _listed(names)
+            if len(names) <= 4
+            else f"{', '.join(names[:3])} and {len(names) - 3} more files"
+        )
+        box = QMessageBox
+        decision = box.question(
+            self,
+            "Replace files?",
+            f"{existing[0].parent} already holds {shown}. Studio replaces "
+            f"{'it' if len(names) == 1 else 'them'} with {replacement}.",
+            box.Yes | box.Cancel,
+            box.Cancel,
+        )
+        return decision == box.Yes
 
     def _ready(self, action):
         """The saved assignment and the roster, read from their files as the command line reads them, or None after
@@ -851,6 +889,9 @@ class InstructorPanel(QWidget):
             return False
         assignment, students = ready
         folder = Path(folder)
+        targets = [folder / f"{student}.json" for student in students] + [folder / "assignment.csv"]
+        if not self._may_replace(targets, "the student aircraft and assignment.csv"):
+            return False
         try:
             written = grader.assign(assignment, students, folder, protected=(self._roster_path,))
             header, *rows = csv.reader(written.read_text(encoding="utf-8").splitlines())
@@ -1006,9 +1047,15 @@ class InstructorPanel(QWidget):
             return
         folder = self._graded[3]
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export grading report", str(folder.parent / "report.csv"), REPORT_FILTER
+            self,
+            "Export grading report",
+            str(folder.parent / "report.csv"),
+            REPORT_FILTER,
+            options=QFileDialog.Option.DontConfirmOverwrite,  # asked below, with the summary beside it
         )
-        if path:
+        if path and self._may_replace(
+            [Path(path), grader.summary_path(path)], "the report and summary of this grading"
+        ):
             self.export_report(path)
 
     def export_report(self, path) -> bool:

@@ -70,6 +70,8 @@ Two mistakes are refused by name. One is an optional column in a unit that Studi
 
 Every row stays an airspeed of its own, and a table has at most 40. Studio cannot check that the rows were steady, level flight, and the settings other than **Avionics power** do not apply.
 
+See [whole-aircraft validation](matched-flight-validation.md) for the aircraft record, sensor channels, CSV header and independent holdout criteria.
+
 ## Flying the test
 
 1. Weigh the aircraft ready to fly.

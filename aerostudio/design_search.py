@@ -500,16 +500,15 @@ def _run_v2(case, spec, progress=None, cancelled=None):
         if cancelled and cancelled():
             raise Stop
         if pos not in seen:
-            if len(seen) >= budget:
-                raise Stop
+            # Exploration is bounded by n, each refinement by its end, and the final loop by budget.
+            assert len(seen) < budget
             seen[pos] = evaluate(case, spec, tuple(a.value(i) for a, i in zip(spec.axes, pos)))
             if progress:
                 progress(len(seen), budget)
         return seen[pos].rank
 
     def index(axis, value):
-        if axis.values:
-            return min(range(axis.size), key=lambda i: abs(axis.value(i) - value))
+        # Called only for regular lattices in the area and chord exploration below.
         return min(axis.size - 1, max(0, round(value * axis.scale) - axis.first))
 
     def distance(a, b):
@@ -575,8 +574,7 @@ def _run_v2(case, spec, progress=None, cancelled=None):
             return at
 
         for run in range(runs):
-            if not candidates or len(seen) >= budget:
-                break
+            # At least one design was sampled, and the allowances leave room for subsequent runs.
             # Prefer high-ranked candidates while keeping starts separated.
             if not used:
                 at = candidates[0]
