@@ -1633,6 +1633,12 @@ def _zip_kind(entry, deliverables):
     return asked[0] if len(asked) == 1 else "study"
 
 
+def _owns(student, name):
+    """Whether a file name starts with the student's ID, and the ID ends there: no letter or digit follows it. So
+    ada-study.zip and ada_v2.zip are ada's, and adam-study.zip is not."""
+    return name.startswith(student) and not name[len(student) : len(student) + 1].isalnum()
+
+
 def _file_name(entry):
     """The name as the report gives it. Bytes that are not UTF-8 are written as escapes such as \\xff, so that one
     such name does not stop the report from being written."""
@@ -1682,7 +1688,8 @@ def _grade_file(assignment, student, values, entry):
 
 
 def grade(assignment, students, folder, progress=None) -> list[Row]:
-    """Check every file in `folder` against its student's values and a re-run. Files start with the student ID.
+    """Check every file in `folder` against its student's values and a re-run. A file belongs to the student whose
+    ID starts its name with no letter or digit after it, the longest such ID first.
 
     A deliverable is missing when no file of the student's is graded as it, so a study bundle does not stand in
     for a reconciliation bundle. `progress`, if given, is called before each file with the number of files graded so
@@ -1694,7 +1701,7 @@ def grade(assignment, students, folder, progress=None) -> list[Row]:
     for entry in sorted(folder.iterdir(), key=lambda item: item.name):
         if entry.name.startswith("."):  # system and temporary files
             continue
-        owner = next((student for student in longest_first if entry.name.startswith(student)), None)
+        owner = next((student for student in longest_first if _owns(student, entry.name)), None)
         (owners.setdefault(owner, []) if owner else unknown).append(entry)
     rows, graded, total = [], 0, sum(len(files) for files in owners.values())
     for student in students:
@@ -1717,7 +1724,7 @@ def grade(assignment, students, folder, progress=None) -> list[Row]:
             "",
             _file_name(entry),
             "student ID",
-            "a roster student_id at the start of the name",
+            "a roster student_id at the start of the name, with no letter or digit after it",
             "none",
             "",
             "",

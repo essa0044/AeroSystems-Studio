@@ -936,6 +936,46 @@ class SubmissionSafetyTest(unittest.TestCase):
                     grader.parse_assignment(data, EXAMPLE)
 
 
+class OwnerTest(unittest.TestCase):
+    def test_a_file_belongs_to_the_longest_id_that_no_letter_or_digit_continues(self):
+        names = (
+            "ab-study.zip",
+            "ab_v2.zip",
+            "ab.json",
+            "ab",
+            "abc-study.zip",
+            "ab2.zip",
+            "a.b-study.zip",
+            "s1-study.zip",
+            "s10.json",
+            "s100.zip",
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            for name in names:
+                (Path(folder) / name).write_bytes(b"PK not a zip")
+            rows = grader.grade(grader.load_assignment(EXAMPLE), ("ab", "a.b", "s1", "s10"), folder)
+        owners = {row.file: row.student_id for row in rows if row.file}
+        self.assertEqual(
+            owners,
+            {
+                "ab-study.zip": "ab",
+                "ab_v2.zip": "ab",
+                "ab.json": "ab",
+                "ab": "ab",
+                "abc-study.zip": "",  # a student who is not on the roster
+                "ab2.zip": "",
+                "a.b-study.zip": "a.b",
+                "s1-study.zip": "s1",
+                "s10.json": "s10",
+                "s100.zip": "",
+            },
+        )
+        self.assertEqual(
+            {row.expected for row in rows if not row.student_id},
+            {"a roster student_id at the start of the name, with no letter or digit after it"},
+        )
+
+
 class RepeatedCaseTest(unittest.TestCase):
     """A case repeated in cases.csv: the first row is compared and the repetition is a mismatch, whichever row the
     student edited."""
