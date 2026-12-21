@@ -25,7 +25,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Search method 3 (R5-01): ranked restarts that keep their step sizes. Measured against methods 1 and 2 before it is offered | `claude-release-checks` | `claude/search-method-3` | `aerostudio/design_search.py` (new `_run_v3()` and `_restart_plan()`, the version constants, the dispatch in `run_search()` and the version 3 checks of `verify_result()`); one item of the method choice in `design_search_panel.py`; method 3 in `docs/design-sweeps.md` and `docs/lab-api.md`; `CHANGELOG.md` under Unreleased; a new test class in `tests/test_design_search.py`; the method assertion in `tests/test_aero_extension_panels.py`; the design_search cards. Methods 1 and 2 stay unchanged | ready on the branch at 99984c2 (full suite passed). Held for 0.5.0: merge after 0.4.1 is published | 2026-12-20 |
-| 0.4.1 reliability and verification | `codex-041` and coverage agents | `main` | R5-02 through R5-08, tests across aerostudio, coverage workflow, roadmap and matched-flight evidence guide. Preserve the existing search methods and published 0.4.0. | in progress | 2026-12-20 |
+| 0.4.1 reliability and verification | `codex-041` and coverage agents | `main` | 9bad466 covers R5-02 through R5-08, cross-platform coverage and the [matched-flight protocol](../matched-flight-validation.md). Testing the full suite. Finishing the outstanding ENG-AERO-7 tunnel loader and R7-03 signing isolation in the Windows workflow, scripts, tests and guides. | testing | 2026-12-21 |
 
 ## Up next (unclaimed)
 
