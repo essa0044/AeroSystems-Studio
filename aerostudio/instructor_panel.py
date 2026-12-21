@@ -342,8 +342,9 @@ class InstructorPanel(QWidget):
         col.addWidget(self.add_tolerance_button, 0, Qt.AlignmentFlag.AlignLeft)
         col.addWidget(
             _note(
-                "A quantity without a tolerance must match to floating-point rounding, a relative 10⁻⁹. Measured, "
-                "predicted and residual columns use the tolerance of their channel, such as temp_c."
+                "A quantity without a tolerance must match to floating-point rounding: a relative 10⁻⁹, or an "
+                "absolute 10⁻¹² near zero. Measured, predicted and residual columns use the tolerance of their "
+                "channel, such as temp_c."
             )
         )
         self.assignment_note = _note()
