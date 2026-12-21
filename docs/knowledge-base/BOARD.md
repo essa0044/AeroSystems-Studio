@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| 0.5.0 · fixes from the owner's first run of the 13c84f8 build: two-finger scrolling over a spin box or list changed its value, so only a field the user has clicked into should take the wheel; the lab guides' steps that say "first row" and "second row" do not say where those rows are | `claude-release-checks` | `main` | a new `aerostudio/wheel_guard.py`, `aerostudio/__main__.py` and their test; `docs/lab-*.md`, `docs/windows-download.md`. Not the flight panels | in progress | 2026-12-21 |
 
 ## Up next (unclaimed)
 
@@ -58,6 +57,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| 0.5.0 · the owner's first test of the 13c84f8 build: scrolling over a number box, list or slider changed it, so `wheel_guard.py` lets a field take the wheel only after a click or Tab, checked with X11 wheel events under Xvfb; Labs 1 and 2 name the Record row to fill; the Windows download guide gives SmartScreen's **More info** and **Run anyway** | `claude-release-checks` | a4c5eda | 2026-12-21 |
 | 0.5.0 · the remaining [file-reader robustness tests](../review-2026-12.md#review-of-the-file-readers-with-more-fuzz-seeds): the grader's submitted prediction records, reconciliation bundles and `.aero` experiments through `_grade_file()`, **Open experiment…** in the Aerodynamics workspace and the study command's `cases.csv`, at 300 iterations with seeds 20261214 and 11. Fixed R8-05, a short `cases.csv` row that stopped `python -m aerostudio.studies` with a type error, and a `nan` reported as an exact match; and R8-06, an experiment nested too deeply that gave "maximum recursion depth exceeded", now refused past 64 levels. Reviewed 79d8cda, the matched-flight checks: no defects, and the lab API guide now names `measurement_notes`. | `claude-release-checks` | 13c84f8, 147a961 | 2026-12-21 |
 | [Matched-flight checks](../matched-flight-validation.md#automatic-checks-in-050) for 0.5.0. Required channel errors appear together. The desktop, HTML report and headless replay flag missing and incompatible evidence separately from saved scores. Feature work stops here for testing. The reader tests above stay with `claude-release-checks`. | `codex-041` | 79d8cda | 2026-12-21 |
 | Review of e9b13e4 (8.6, `codex-041`), [the AeroSandbox comparison](../review-2026-12.md#review-of-the-aerosandbox-comparison-86): no findings. Fresh predictions with AeroSandbox 4.2.10 on Linux x64 and Python 3.13.18 reproduced the Windows record exactly, all 1,781 support decisions, every score and the three controls, and every figure of the guide section checked out. No file of the commit changed | `claude-release-checks` | 6998f84 | 2026-12-21 |
