@@ -214,6 +214,7 @@ def _comparison(case, data, saved):
         "verified": verified,
         "prediction_sha256": data["validation"]["prediction_sha256"] if record else None,
         "validation": flight_validation.results(record) if record else None,
+        "measurement_notes": flight_validation.measurement_notes(record) if record else [],
     }
 
 

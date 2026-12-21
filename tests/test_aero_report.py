@@ -107,12 +107,16 @@ class EngineeringReportTests(unittest.TestCase):
         self.assertIn("Flight A pending", self.report().text)
         self.bar.fit()
         self.assertIn("Flight B pending", self.report().text)
+        self.assertIn("shaft rpm", self.bar.score.text())
         self.bar.test_second()
+        self.assertIn("averaged table", self.bar.score.text())
         self.panel.inputs["mass_kg"].setValue(4.2)
         text = self.report().text
         saved = self.bar.data()["validation"]
         for token in (
             "4.2 kg",
+            "Matched-flight evidence",
+            "Incomplete matched-flight evidence",
             "Original prediction",
             "Flight A",
             "Flight B",

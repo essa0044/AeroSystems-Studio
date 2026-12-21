@@ -377,32 +377,39 @@ def read_log(dataset, airspeed=None) -> FlightLog:
     ValueError that says which quantity it is.
     """
     choices = airspeed_choices(dataset)
+    errors = []
     if not choices:
-        raise ValueError(
+        errors.append(
             f"{dataset.source_name} has no airspeed. The flight power check needs a column such as "
             f"'True airspeed (m/s)'; a ground speed does not replace it, because it includes the wind."
         )
-    choice = (
-        choices[0] if airspeed is None else next((c for c in choices if c.name == airspeed), None)
-    )
-    if choice is None:
-        raise ValueError(
-            f"{dataset.source_name} has no airspeed called {airspeed!r}. Choose one of "
-            f"{', '.join(c.name for c in choices)}."
+    else:
+        choice = (
+            choices[0]
+            if airspeed is None
+            else next((c for c in choices if c.name == airspeed), None)
         )
+        if choice is None:
+            raise ValueError(
+                f"{dataset.source_name} has no airspeed called {airspeed!r}. Choose one of "
+                f"{', '.join(c.name for c in choices)}."
+            )
     pack = ("battery", "pack")
-    used = {
-        "airspeed": dataset.signal(choice.name),
-        "altitude": _find(
-            dataset, "altitude", "m", "altitude_m", "Altitude (m)", ("baro",), "altitude"
-        ),
-        "battery voltage": _find(
-            dataset, "battery voltage", "V", "battery_voltage_v", "Battery voltage (V)", pack
-        ),
-        "battery current": _find(
-            dataset, "battery current", "A", "battery_current_a", "Battery current (A)", pack
-        ),
-    }
+    used = {}
+    if choices:
+        used["airspeed"] = dataset.signal(choice.name)
+    for quantity, unit, name, header, preferred, named in (
+        ("altitude", "m", "altitude_m", "Altitude (m)", ("baro",), "altitude"),
+        ("battery voltage", "V", "battery_voltage_v", "Battery voltage (V)", pack, ""),
+        ("battery current", "A", "battery_current_a", "Battery current (A)", pack, ""),
+    ):
+        try:
+            used[quantity] = _find(dataset, quantity, unit, name, header, preferred, named)
+        except ValueError as exc:
+            errors.append(str(exc))
+    if errors:
+        # The panel reserves the next line for the comparison already on screen.
+        raise ValueError(" ".join(errors))
     warnings = []
     if dataset.simulator:
         warnings.append(

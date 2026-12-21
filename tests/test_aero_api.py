@@ -143,6 +143,7 @@ class AeroApiTests(unittest.TestCase):
         result = invoke("flight_power", body)
         self.assertEqual(result["comparison"]["count"], 4)
         self.assertEqual(result["comparison"]["source_name"], "not-on-this-machine.csv")
+        self.assertIn("averaged table", " ".join(result["measurement_notes"]))
         self.assertAlmostEqual(result["validation"]["predicted"]["rmse_w"], 2.894, places=3)
         body["data"]["validation"]["scores"]["predicted"]["count"] = 0
         with self.assertRaisesRegex(ValueError, "reproduce"):

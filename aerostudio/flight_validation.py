@@ -152,6 +152,111 @@ def test_flight(
     return replace(record, baseline=baseline, predicted=predicted)
 
 
+def _paired_speeds(first, second, tolerance):
+    """Maximum one-to-one matches. Pair the lowest compatible speeds, discard an unmatched lower speed."""
+    a, b = sorted(first), sorted(second)
+    i = j = pairs = 0
+    while i < len(a) and j < len(b):
+        if abs(a[i] - b[j]) <= tolerance + flight_power.ROUNDING:
+            pairs += 1
+            i += 1
+            j += 1
+        elif a[i] < b[j]:
+            i += 1
+        else:
+            j += 1
+    return pairs
+
+
+def measurement_notes(record: Validation) -> list[str]:
+    """Screen the two-flight evidence without altering scores or the saved experiment schema."""
+    if record.first is None:
+        return []
+    notes = []
+    if record.case.propeller is None or isinstance(
+        record.case.propeller, endurance.GenericPropeller
+    ):
+        notes.append("The propeller model lacks a measured curve across airspeeds.")
+    if copy_note(record):
+        notes.append("The two recordings repeat the same measurements.")
+    supported = []
+    repeated = []
+    for label, check in (("A", record.first), ("B", record.predicted)):
+        if check is None:
+            continue
+        log = check.log
+        points = [
+            p
+            for i, p in enumerate(check.points)
+            if p.error_w is not None
+            and (label == "A" or record.baseline.points[i].error_w is not None)
+        ]
+        supported.append([p.airspeed_m_s for p in points])
+        repeated.append([p.airspeed_m_s for p in points if p.count >= 2])
+        issues = []
+        if log.simulator:
+            issues.append("simulated data")
+        if isinstance(log, PointTable):
+            issues.append("averaged table without synchronised raw channels")
+        else:
+            if log.roll_deg is None:
+                issues.append("missing roll for turn rejection")
+            # A gap can also mean that the author deliberately provided separate extracts.
+            complete = np.ones(log.duration_s, dtype=bool)
+            for channel in (
+                log.airspeed_m_s,
+                log.altitude_m,
+                log.voltage_v,
+                log.power_w,
+                log.roll_deg,
+            ):
+                if channel is not None:
+                    complete &= np.isfinite(channel)
+            gaps = log.duration_s - np.count_nonzero(complete)
+            if gaps:
+                issues.append(f"{gaps} s with incomplete signals, check gaps between extracts")
+            for quantity, name, kind in log.signals:
+                if quantity in ("battery current", "battery voltage") and re.search(
+                    r"(?<![a-z])(?:esc|motor|controller)(?![a-z])", name, re.IGNORECASE
+                ):
+                    issues.append(f"{quantity} may cover only one drive")
+                if kind != "measured":
+                    issues.append(f"{quantity} is {kind}")
+        missing = sum(p.speed_rpm is None or p.speed_rpm <= 0 for p in points)
+        if missing:
+            issues.append(f"missing usable shaft rpm at {missing} of {len(points)} scored speeds")
+        if any(p.speed_refusal for p in points):
+            issues.append("measured rpm outside the propulsion model's support")
+        if issues:
+            notes.append(f"Flight {label} · " + ", ".join(issues) + ".")
+    if record.predicted:
+        a, b = record.first.log, record.predicted.log
+        if bool(a.simulator) != bool(b.simulator):
+            notes.append("Incompatible sources for validation. One flight is simulated.")
+        if isinstance(a, PointTable) != isinstance(b, PointTable):
+            notes.append("A table and a time log cannot establish matching measurement conditions.")
+        tolerance = record.settings.airspeed_band_m_s / 2
+        common = _paired_speeds(*supported, tolerance)
+        repeats = _paired_speeds(*repeated, tolerance)
+        if common == 0:
+            notes.append("Incompatible speed coverage. No scored airspeeds match across flights.")
+        if repeats < 4:
+            notes.append(
+                f"Shared speed groups within {tolerance:g} m/s · {common}. Groups with repeated "
+                f"windows on both flights · {repeats}. Aim for at least 4 repeated groups."
+            )
+    elif len(repeated[0]) < 4:
+        notes.append("Flight A needs repeated windows at four or more supported airspeeds.")
+    status = (
+        "Incomplete matched-flight evidence." if notes else "Manual verification still required."
+    )
+    return [
+        status,
+        *notes,
+        "Confirm independent flights, identical aircraft configuration, whole-pack power and the exact flown propeller against the original records.",
+    ]
+
+
 def _bias_pct(check):
     """As in measured_flights.errors, relative to mean measured power on the scored points."""
     total_w = sum(p.measured_power_w for p in check.points if p.error_w is not None)
@@ -209,8 +314,7 @@ def summary(record: Validation, *, include_test_scores=True) -> str:
     lines.append(
         "Bias is predicted minus measured. The fit can absorb propulsion and other errors."
     )
-    if not record.aircraft:
-        lines.append("Confirm the files represent separate flights of the same aircraft.")
+    lines.extend(measurement_notes(record))
     for label, check in (("A", first), ("B", record.predicted)):
         if check and check.log.simulator:
             lines.append(f"Flight {label} is simulated by {check.log.simulator}.")

@@ -21,6 +21,14 @@ Permission to use a recording and possession of its measurements are separate. D
 
 In **Experiments**, choose **Start two-flight test**, then **Freeze prediction**, **Fit current flight as A** and **Test on dawn flight**. In the [AtlantikSolar example](first-experiments.md#test-an-aircraft-prediction), 16 supported speeds on A determine the fitted drag. Over seven speeds on B, the original prediction has 6.97 W RMSE and the fitted prediction has 2.89 W RMSE. The fitted prediction still overestimates power by 1.13 W on average. A drag correction can absorb errors in other components. The substitute propeller and section prevent attributing the improvement to drag alone.
 
+## Automatic checks in 0.5.0
+
+A time log needs airspeed, altitude, battery voltage and current. When the signal selector finds several missing or ambiguous requirements, Studio lists them together. Use the [CSV header](../examples/matched-flight-header.csv) for column names and units.
+
+After **Fit current flight as A** and again after testing B, read the evidence notes under **Independent flight test**. The HTML report and the headless `flight_power` result (`measurement_notes`) include the same checks. Gaps between extracts, missing roll or shaft rpm, estimated signals, possible single-drive electrical measurements, averaged tables, simulations and a generic propeller limit the evidence. Studio also flags mixed sources and flights without shared speeds. Earlier experiments retain their scores.
+
+Studio pairs supported speeds from slowest to fastest, using each speed once. Each pair must agree within half the selected airspeed band (1 m/s by default). For B both predictions must be available. The repeat check pairs only groups with at least two observations per flight, targeting four shared groups. A table's reported counts cannot establish how the original readings were taken. These checks screen data quality. Verify the aircraft configuration, whole-pack sensor locations, flight independence and actual propeller from the source records even when all checks pass.
+
 ## What to request from the lab
 
 - Two raw logs with independent flight IDs. Keep the unmodified files, timestamps, units, sensor locations, sampling rates, calibration records, file hashes, attribution and usage terms. Record firmware version and the conversion from raw readings.

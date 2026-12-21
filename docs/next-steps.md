@@ -42,7 +42,7 @@ This list reflects the remote branches on 21 December 2026. Other branches in ea
 
 [Build 314](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755096791) at `9f23220` adds [ranked restarts](design-sweeps.md#four-input-check) to the same 0.4.1 release. Select files containing `9f23220f93e8`. The [test suite](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755097051) covers methods 1, 2 and 3. Only methods 1 and 2 work on build 310.
 
-Development has moved to 0.5.0. The open [roadmap tasks](roadmap.md#050--in-development) still need prioritisation for that release.
+0.5.0 is in testing. Keep new features on hold. Rehearse the [automatic evidence checks](matched-flight-validation.md#automatic-checks-in-050) with the two-flight exercise. The [first-use trial](first-use-trial.md) can proceed independently while waiting for matched measurements.
 
 For 7.7 and 8.5 use the [matched-flight protocol](matched-flight-validation.md) and request the missing X8 measurements. The two flights must be independent and use the same documented aircraft and propeller configuration.
 

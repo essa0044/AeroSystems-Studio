@@ -772,6 +772,9 @@ class _Report:
         if first is None:
             self.text("Flight A pending. The frozen model has no calibration yet.")
             return
+        self.text("Matched-flight evidence", "h3")
+        for note in flight_validation.measurement_notes(record):
+            self.text(note)
         self.text("Flight A · Calibration", "h3")
         self.text(
             f"Extra drag area changed from {record.case.parasite_drag_area_m2:.6f} m² "

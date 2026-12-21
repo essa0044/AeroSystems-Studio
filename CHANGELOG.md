@@ -4,6 +4,10 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+### Added
+
+- **[Matched-flight checks](docs/matched-flight-validation.md#automatic-checks-in-050).** Flight log import lists missing required signals together. The independent flight test, HTML report and headless replay flag incomplete measurements, mixed sources and inadequate shared airspeed coverage. Existing scores and saved files are unchanged.
+
 ### Fixed
 
 - **[Bench traces](docs/workbench-guide.md#compare-a-recorded-trace) (R8-02).** Comparing a bench CSV in the **Trade studies** or **Predictions** workspace, or re-running a study folder with `python -m aerostudio.studies`, reserved 4 MB, the trace limit, whatever the file's size. It now reads up to the file's own size, as the files that 0.4.1 fixed are read.

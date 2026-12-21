@@ -12,8 +12,16 @@ from unittest.mock import patch
 import numpy as np
 
 from aerostudio import flight_power as fp, flight_validation as fv, measured_flights as mf
-from aerostudio import measured_import
-from tests.test_flight_power import CASE, FLIGHT_SAMPLE, PINNED_AREA_M2, flight, sample_log
+from aerostudio import endurance, measured_import
+from tests.test_flight_power import (
+    CASE,
+    FLIGHT_SAMPLE,
+    PINNED_AREA_M2,
+    dataset,
+    flight,
+    flown_at,
+    sample_log,
+)
 
 COPY = "Flight B has the same measured battery power as flight A."
 
@@ -35,6 +43,90 @@ def bundled(key):
     source = mf.flight(key)
     frozen = fv.freeze(source.case, source.settings, key)
     return fv.calibrate(frozen, source.log, key)
+
+
+class MeasurementTests(unittest.TestCase):
+    def test_import_reports_all_missing_requirements(self):
+        data = dataset(np.arange(41), ("Ground speed", "m/s", 15))
+        with self.assertRaises(ValueError) as error:
+            fp.read_log(data)
+        for label in (
+            "no airspeed",
+            "no measured altitude",
+            "no measured battery voltage",
+            "no measured battery current",
+        ):
+            self.assertIn(label, str(error.exception))
+
+    def test_simulation_estimates_roll_and_tables(self):
+        frozen = fv.freeze(CASE, fp.Settings())
+        self.assertEqual(fv.measurement_notes(frozen), [])
+        raw = sample_log()
+        voltage = raw.voltage_v.copy()
+        voltage[:2] = np.nan
+        log = replace(
+            raw,
+            voltage_v=voltage,
+            simulator="SITL",
+            roll_deg=None,
+            signals=(
+                ("airspeed", "TAS", "estimated"),
+                ("battery current", "esc_1_current", "measured"),
+            ),
+        )
+        first = fv.calibrate(frozen, log)
+        other = table("15,100,360,0.2,15\n18,140,455,-0.1,14\n")
+        pair = fv.test_flight(first, other)
+        text = fv.summary(pair)
+        for label in (
+            "Incomplete matched-flight evidence",
+            "simulated data",
+            "missing roll",
+            "2 s with incomplete signals",
+            "airspeed is estimated",
+            "battery current may cover only one drive",
+            "shaft rpm",
+            "Incompatible sources",
+            "averaged table",
+            "A table and a time log",
+            "propeller model",
+        ):
+            self.assertIn(label, text)
+        self.assertIn("repeated windows", fv.summary(fv.calibrate(frozen, other)))
+        copied = fv.test_flight(first, replace(log, source_sha256="b" * 64), replay=True)
+        self.assertIn("repeat the same measurements", fv.summary(copied))
+
+    def test_only_shared_supported_repeated_speeds_count(self):
+        self.assertEqual(fv._paired_speeds([12, 14, 17], [13, 16, 20], 1), 2)
+        self.assertEqual(fv._paired_speeds([12, 15, 20], [14, 17, 20], 1), 2)
+        speeds = [14, 18, 22, 26]
+        first = fv.calibrate(fv.freeze(CASE, fp.Settings()), flown_at(speeds, seconds=60))
+        pair = fv.test_flight(
+            first, replace(flown_at(speeds, scale=1.05, seconds=60), source_sha256="b" * 64)
+        )
+        self.assertNotIn("Shared speed groups", fv.summary(pair))
+        different = fv.test_flight(first, table("16,110,360,0,15\n20,145,360,0,14\n"))
+        self.assertIn("Incompatible speed coverage", fv.summary(different))
+        points = list(pair.baseline.points)
+        points[0] = replace(points[0], predicted_power_w=None)
+        limited = replace(pair, baseline=replace(pair.baseline, points=tuple(points)))
+        self.assertIn("groups within 1 m/s · 3", fv.summary(limited))
+        few = fv.test_flight(first, replace(flown_at(speeds, seconds=20), source_sha256="c" * 64))
+        self.assertIn("windows on both flights · 0", fv.summary(few))
+
+        def with_rpm(check):
+            return replace(check, points=tuple(replace(p, speed_rpm=5000) for p in check.points))
+
+        complete = replace(
+            pair,
+            case=replace(CASE, propeller=endurance.apc_reference_propeller()),
+            first=with_rpm(pair.first),
+            predicted=with_rpm(pair.predicted),
+        )
+        self.assertIn("Manual verification still required", fv.summary(complete))
+        refused = replace(complete.first.points[0], speed_refusal="test")
+        check = replace(complete.first, points=(refused, *complete.first.points[1:]))
+        self.assertIn("outside the propulsion model", fv.summary(replace(complete, first=check)))
 
 
 class ValidationTests(unittest.TestCase):

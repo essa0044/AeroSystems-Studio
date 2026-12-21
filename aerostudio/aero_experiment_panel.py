@@ -224,8 +224,6 @@ class ExperimentBar(QWidget):
             note.setWordWrap(True)
             grid.addWidget(note, 2, i)
         layout.addWidget(self.comparison)
-        self.score = _text()
-        layout.addWidget(self.score)
         self.details = QCheckBox("Show flight B power and errors at each airspeed")
         layout.addWidget(self.details)
         self.points = QTableWidget(0, 6)
@@ -246,6 +244,9 @@ class ExperimentBar(QWidget):
         self.points.setMinimumHeight(190)
         self.details.toggled.connect(self.points.setVisible)
         layout.addWidget(self.points)
+        # Keep the keyboard's next action beside the scores even with a long evidence summary.
+        self.score = _text()
+        layout.addWidget(self.score)
         self.problem = _text()
         layout.addWidget(self.problem)
         self._display(None)
