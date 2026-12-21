@@ -1347,6 +1347,14 @@ class SmallestFailures(unittest.TestCase):
                 self.assertRegex(message, pattern)
                 self.assertLess(peak, 4_000_000)
 
+    def test_deeply_nested_survey_scenario_is_refused_plainly(self):
+        # json.loads raises RecursionError. The fuzzer's nesting reached it only for some seeds, so CI's coverage of
+        # the refusal came and went with the fuzzer's other mutations.
+        with self.assertRaisesRegex(
+            ValueError, "^The scenario nests its values too deeply to be read"
+        ):
+            read_scenario(b"[" * 100_000 + b"]" * 100_000)
+
     def test_deeply_nested_installed_equipment_is_no_record_of_ratings(self):
         # json.loads raised RecursionError, which python -m aerostudio.studies does not catch.
         project = model.load_project(EXAMPLES / "survey-generator-outage.json")
