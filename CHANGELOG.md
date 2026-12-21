@@ -6,7 +6,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Changed
 
-- **Simpler pages (owner's test).** The pages showed too much at once, with the sources in front, and a new user could feel lost. Every workspace is laid out again, and shows at most 150 words and one green button before you open a row. Results, saved files and exports are unchanged, and every input, source and figure is still there.
+- **Simpler pages (owner's test).** The pages showed too much at once, with the sources in front, and a new user could feel lost. Every workspace is laid out again, and shows at most 150 words and one green button before you open a row. Results, saved files and exports are unchanged, and every input and result is still there. Only the aircraft picture in Systems lab and two shortcuts to other workspaces are gone.
   - **[Home](docs/first-experiments.md)**, formerly Experiments, has one green button for a first experiment, then three examples, your own aircraft and the labs.
   - The sidebar has **Home**, four groups of workspaces and **Instructor**. One group is open at a time. **Guide**, beside the title of each page, opens the page's guide.
   - Inputs stand beside the result. An empty page says what to do next, and inputs, tables and buttons appear when they apply.

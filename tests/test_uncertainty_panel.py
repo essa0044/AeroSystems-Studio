@@ -209,6 +209,32 @@ class UncertaintyPanelTests(unittest.TestCase):
                     self.assertGreater(min(sizes), least)
                 self.assertEqual(table.horizontalScrollBar().maximum() > 0, crowded)
 
+    def test_a_column_with_longer_text_can_have_more_of_the_room(self):
+        table = uncertainty_panel._table(
+            "Differences", ("Summary", "Text", "Rubric"), {0: 5, 1: 3, 2: 2}
+        )
+        self.addCleanup(table.deleteLater)
+        table.model().replace([("Largest discrepancy: C2", "The bay was open", "Test results")])
+        header = table.horizontalHeader()
+        for width in (
+            1000,
+            360,
+            200,
+        ):  # by their parts, the narrow ones at their least, and all at their least
+            table.resize(width, 200)
+            table.show()
+            self.app.processEvents()
+            sizes = [header.sectionSize(column) for column in range(3)]
+            with self.subTest(width=width):
+                self.assertGreaterEqual(min(sizes), table.LEAST)
+                if width == 200:
+                    self.assertEqual(sizes, [table.LEAST] * 3)
+                    continue
+                self.assertGreater(sizes[0], sizes[1])
+                self.assertEqual(sum(sizes), table.viewport().width())  # nothing is left empty
+                if width == 1000:
+                    self.assertAlmostEqual(sizes[1] / sizes[2], 1.5, delta=0.02)
+
     def test_fault_after_the_run_ends_is_named_as_a_warning(self):
         """No run of the ensemble reaches a fault set after the run ends, so the panel warns (review finding SC-07)."""
         panel, scene = self.panel, self.project.scenario

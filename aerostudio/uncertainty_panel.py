@@ -116,14 +116,14 @@ class _Rows(QAbstractTableModel):
 
 
 class _Table(QTableView):
-    """A table whose flexible columns share the room that the others leave. Where that is too little to read them,
-    they keep a least width and the table scrolls sideways."""
+    """A table whose flexible columns share the room that the others leave, equally or by the parts in a dict. Where
+    that is too little to read them, they keep a least width and the table scrolls sideways."""
 
     LEAST = 110  # pixels
 
     def __init__(self, headers, flexible):
         super().__init__()
-        self.flexible = flexible
+        self.flexible = flexible if isinstance(flexible, dict) else dict.fromkeys(flexible, 1)
         self.setModel(_Rows(headers, self))
         self.model().modelReset.connect(self._share)
 
@@ -137,13 +137,15 @@ class _Table(QTableView):
         for column in range(header.count()):
             if column not in self.flexible:
                 taken += header.sectionSize(column)
-        roomy = self.width() - taken >= self.LEAST * len(self.flexible)
-        for column in self.flexible:
-            if roomy:
+        room, parts = self.width() - taken, self.flexible.values()
+        roomy = room >= self.LEAST * len(parts)
+        for column, part in self.flexible.items():
+            if roomy and part == max(parts):  # the widest fill what is left
                 header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
             else:
                 header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
-                header.resizeSection(column, self.LEAST)
+                share = room * part // sum(parts) if roomy else 0
+                header.resizeSection(column, max(self.LEAST, share))
 
 
 def _table(name, headers, flexible):

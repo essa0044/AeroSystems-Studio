@@ -661,7 +661,14 @@ class ReconciliationPanel(QWidget):
         self.title_problem = Notice(warning=True)
         col.addWidget(self.title_problem)
         self.difference_table = _report_table(
-            "Differences and improvements", reconciliation.DIFFERENCE_HEADERS, (2, 3, 4), wrap=True
+            "Differences and improvements",
+            reconciliation.DIFFERENCE_HEADERS,
+            {
+                2: 5,
+                3: 3,
+                4: 2,
+            },  # Studio's summary is the longest text, and the rubric's item the shortest
+            wrap=True,
         )
         self.difference_table.setMinimumHeight(300)  # its summaries run to several lines
         col.addWidget(self.difference_table)
