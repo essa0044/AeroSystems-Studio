@@ -976,6 +976,28 @@ class OwnerTest(unittest.TestCase):
         )
 
 
+class RosterRuleTest(unittest.TestCase):
+    def test_an_id_that_cannot_name_a_file_is_refused_with_the_whole_rule(self):
+        """IDs that end with '.' or that Windows keeps for a device meet the first half of the rule (R6-12)."""
+        rule = (
+            "cannot name a file. Use 1–64 letters, digits, '.', '_' or '-', starting with a letter or digit "
+            "and not ending with '.', and not a Windows device name such as CON, NUL or COM1, alone or "
+            "before a '.'."
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "roster.csv"
+            for identifier in ("ada.", "nul", "Con.x", "COM1", "lpt9.b"):
+                write_roster(path, "s1", identifier)
+                with self.subTest(identifier), self.assertRaises(ValueError) as refusal:
+                    grader.read_roster(path)
+                self.assertEqual(
+                    str(refusal.exception),
+                    f"Roster line 3: student_id {identifier!r} {rule}",
+                )
+            write_roster(path, "s1", "ada.b", "console", "com10", "nul_x")
+            self.assertEqual(grader.read_roster(path), ("s1", "ada.b", "console", "com10", "nul_x"))
+
+
 class RepeatedCaseTest(unittest.TestCase):
     """A case repeated in cases.csv: the first row is compared and the repetition is a mismatch, whichever row the
     student edited."""

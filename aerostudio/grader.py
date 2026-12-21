@@ -508,7 +508,9 @@ def read_roster(path) -> tuple[str, ...]:
             if not _safe(identifier):
                 raise ValueError(
                     f"Roster line {line}: student_id {identifier!r} cannot name a file. Use 1–64 "
-                    "letters, digits, '.', '_' or '-', starting with a letter or digit."
+                    "letters, digits, '.', '_' or '-', starting with a letter or digit and not "
+                    "ending with '.', and not a Windows device name such as CON, NUL or COM1, "
+                    "alone or before a '.'."
                 )
             if (key := identifier.casefold()) in lines:
                 raise ValueError(
