@@ -776,7 +776,10 @@ def load_project(path: str | Path) -> Project:
 
 
 def project_from_data(data) -> Project:
-    """Build a validated project from project-file content, migrating schema 1. The data is not modified."""
+    """Build a validated project from project-file content, migrating schema 1.
+
+    The data is not modified, and the project keeps a copy of anything in it that can be modified, so callers need
+    not copy it first: copy.deepcopy() raises RecursionError for a value nested a few hundred levels deep."""
     if (
         isinstance(data, dict) and data.get("type") == "aerostudio.survey"
     ):  # scenarios are .json too (SHELL-21)
@@ -830,8 +833,10 @@ def project_from_data(data) -> Project:
         parts,
         Scenario(**data["scenario"]),
         emergency_target_min=data.get("emergency_target_min", DEFAULT_EMERGENCY_TARGET_MIN),
-        imported_neutral_point=copy.deepcopy(data.get("imported_neutral_point")),
-        electric_aircraft=copy.deepcopy(data.get("electric_aircraft")),
+        imported_neutral_point=data.get("imported_neutral_point"),
+        electric_aircraft=data.get("electric_aircraft"),
     )
-    validate(project)
+    validate(project)  # before copying, so a value nested too deeply for copy.deepcopy() is refused
+    project.imported_neutral_point = copy.deepcopy(project.imported_neutral_point)
+    project.electric_aircraft = copy.deepcopy(project.electric_aircraft)
     return project

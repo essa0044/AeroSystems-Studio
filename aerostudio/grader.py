@@ -728,7 +728,7 @@ def _check_parameters(assignment, values, project, report, prefix=""):
 
 def _check_record_parameters(assignment, values, record, report, prefix=""):
     """The student's values must be in the aircraft of a prediction record."""
-    project = model.project_from_data(copy.deepcopy(record.prediction["aircraft"]))
+    project = model.project_from_data(record.prediction["aircraft"])  # which copies what it keeps
     _check_parameters(assignment, values, project, report, prefix)
 
 

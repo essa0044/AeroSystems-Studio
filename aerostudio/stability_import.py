@@ -528,11 +528,16 @@ def from_record(data) -> NeutralPointImport:
     ):
         raise ValueError(f"{prefix}'warnings' must be a list of text.")
     for key in _NUMBER_FIELDS:
-        if (
-            isinstance(data[key], bool)
-            or not isinstance(data[key], (int, float))
-            or not math.isfinite(data[key])
-        ):
+        value = data[key]
+        try:  # isfinite() raises OverflowError for an int beyond the float range, read from a long run of digits
+            finite = (
+                not isinstance(value, bool)
+                and isinstance(value, (int, float))
+                and math.isfinite(value)
+            )
+        except OverflowError:
+            finite = False
+        if not finite:
             raise ValueError(f"{prefix}{key!r} must be a finite number.")
     if data["tool"] not in TOOLS:
         raise ValueError(f"{prefix}unknown tool {data['tool']!r} ({' or '.join(TOOLS)}).")

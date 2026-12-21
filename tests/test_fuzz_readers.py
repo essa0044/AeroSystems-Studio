@@ -35,6 +35,7 @@ from unittest.mock import patch
 from aerostudio import (
     aero_experiment,
     aircraft_polar,
+    electric_aircraft,
     endurance,
     flight_logs,
     flight_power,
@@ -58,7 +59,7 @@ from aerostudio import (
 )
 from aerostudio.survey_panel import _expected_errors, read_scenario
 from tests import aircraft_polar_files, test_aero_api, test_quarc_import, test_reconciliation
-from tests import test_vdas_import, test_vsp_geometry
+from tests import test_stability_import, test_vdas_import, test_vsp_geometry
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -625,6 +626,18 @@ def scenario_v3():
     return json.dumps(data, indent=2).encode()
 
 
+def project_v5():
+    """A schema 5 project with an imported neutral point (schema 4) and an electric aircraft (schema 5), as Studio
+    saves them. No example holds either field, so the fuzzer did not reach their checks (R8-03, R8-04)."""
+    project = model.load_project(EXAMPLES / "survey-generator-outage.json")
+    project.imported_neutral_point = stability_import.record(
+        test_stability_import.read(test_stability_import.AVL), "ft", 0.0, "3.40"
+    )
+    linked = [part.id for part in project.components if electric_aircraft.compatible(part)]
+    project.electric_aircraft = electric_aircraft.record(endurance.EnduranceCase(), linked[:2])
+    return json.dumps(model.project_data(project), indent=2).encode()
+
+
 def prediction_record(folder):
     """A prediction record with one measurement, as the Predictions workspace writes it."""
     project = model.load_project(EXAMPLES / "survey-generator-outage.json")
@@ -669,6 +682,14 @@ def number_places(tree, place=()):
             yield from number_places(value, (*place, key))
     elif type(tree) in (int, float):
         yield place
+
+
+def value_places(tree, place=()):
+    """The place of each value below the root of parsed JSON, containers before what they hold."""
+    if isinstance(tree, (dict, list)):
+        for key, value in tree.items() if isinstance(tree, dict) else enumerate(tree):
+            yield (*place, key)
+            yield from value_places(value, (*place, key))
 
 
 def put(tree, place, value):
@@ -939,6 +960,7 @@ class FuzzReaders(unittest.TestCase):
             if b"aerostudio.survey" not in path.read_bytes()
             and not path.name.startswith("assignment")
         ]
+        samples.append(project_v5())
         self.fuzz(model.load_project, Fuzz(samples, JSON), 30, prepare=self.as_file("project.json"))
 
     def test_read_scenario(self):
@@ -1194,10 +1216,9 @@ class FuzzReaders(unittest.TestCase):
             lambda data: flight_power.read_points(data, "points.csv"), Fuzz(samples, TEXT), 30
         )
 
-    def test_each_json_number_in_turn_as_an_int_beyond_the_float_range(self):
-        """JSON reads a long run of digits exactly, as an int that float(), math.isfinite() and math.isclose() refuse
-        with OverflowError. Fuzz seed 2 found one in a survey scenario's mission inputs. Each number of each sample,
-        in turn, becomes +10**400 and -10**400: every 40th of the long run file."""
+    def json_cases(self):
+        """(name, reader, prepare, sample, stride) for each JSON file that Studio reads: every stride-th place of the
+        sample is changed in turn, every 40th of the long run file."""
         self.file(
             "survey-generator-outage.json", (EXAMPLES / "survey-generator-outage.json").read_bytes()
         )
@@ -1208,7 +1229,7 @@ class FuzzReaders(unittest.TestCase):
         thrust = (EXAMPLES / "measured" / "thrust-stand.csv").read_bytes()
         traces = measured_battery.reference_traces()
         run = measured_battery.recipe(measured_battery.compare(traces["3"], traces["945"]))
-        cases = [
+        return [
             *(
                 ("load_project", model.load_project, self.as_file("project.json"), path, 1)
                 for path in sorted(EXAMPLES.glob("*.json"))
@@ -1223,6 +1244,7 @@ class FuzzReaders(unittest.TestCase):
                 1,
             ),
             ("read_scenario", read_scenario, direct, scenario_v3(), 1),
+            ("load_project", model.load_project, self.as_file("project.json"), project_v5(), 1),
             *(
                 (
                     "load_assignment",
@@ -1248,21 +1270,43 @@ class FuzzReaders(unittest.TestCase):
                 1,
             ),
             ("load_run", measured_battery.load_run, self.as_file("run.json"), run.encode(), 40),
+            (
+                "prediction record",
+                read_prediction,
+                self.as_file("record.json"),
+                prediction_record(self.root),
+                3,
+            ),
         ]
+
+    def each_place(self, places, values):
+        """Put each value at each place of each JSON sample in turn; the reader must read or refuse it plainly."""
         failures = []
-        for name, reader, prepare, sample, stride in cases:
+        for name, reader, prepare, sample, stride in self.json_cases():
             tree = json.loads(sample.read_bytes() if isinstance(sample, Path) else sample)
             unchanged = self.call(reader, prepare(json.dumps(tree).encode())[0], (ValueError,))
             self.assertIsNone(unchanged, f"{name} does not read its sample written again")
-            for place in list(number_places(tree))[::stride]:
-                for sign, big in (("+", 10**400), ("-", -(10**400))):
-                    old = put(tree, place, big)
+            for place in list(places(tree))[::stride]:
+                for label, value in values:
+                    old = put(tree, place, value)
                     data = json.dumps(tree).encode()
                     put(tree, place, old)
                     problem = self.call(reader, prepare(data)[0], (ValueError,))
                     if problem not in (None, False):
-                        failures.append(f"{name} {'/'.join(map(str, place))} {sign}: {problem}")
+                        failures.append(f"{name} {'/'.join(map(str, place))} {label}: {problem}")
         self.assertFalse(failures, f"{len(failures)} failures:\n" + "\n".join(failures[:12]))
+
+    def test_each_json_number_in_turn_as_an_int_beyond_the_float_range(self):
+        """JSON reads a long run of digits exactly, as an int that float(), math.isfinite() and math.isclose() refuse
+        with OverflowError. Fuzz seed 2 found one in a survey scenario's mission inputs, and a scan of a schema 5
+        project one in an imported neutral point (R8-04). Each number becomes +10**400 and -10**400."""
+        self.each_place(number_places, (("+", 10**400), ("-", -(10**400))))
+
+    def test_each_json_value_in_turn_nested_deeper_than_copy_allows(self):
+        """json.loads() reads a list nested 1,000 deep, for which copy.deepcopy() and other recursive Python raise
+        RecursionError. Fuzzing found one in a prediction record's re-run, and a scan of a schema 5 project its two
+        optional fields, which were copied before their checks (R8-03). Each value becomes such a list."""
+        self.each_place(value_places, (("nested", json.loads("[" * 1000 + "]" * 1000)),))
 
 
 def peak_bytes(call, *args):
@@ -1597,6 +1641,44 @@ class SmallestFailures(unittest.TestCase):
                 project,
                 installed_equipment=lambda: json.loads("[" * 100_000 + "]" * 100_000),
             )
+
+    def test_project_fields_nested_too_deeply_to_copy_are_refused_plainly(self):
+        # A project copied its imported neutral point and electric aircraft before checking them, and
+        # copy.deepcopy() raised RecursionError, which File → Open does not catch (R8-03).
+        data = json.loads(project_v5())
+        nested = json.loads("[" * 1000 + "]" * 1000)
+        for field, message in (
+            ("imported_neutral_point", "Imported neutral point: it must be an object."),
+            ("electric_aircraft", "The saved electric design is incomplete or has unknown fields."),
+        ):
+            with self.subTest(field=field):
+                path = self.file("nested.json", json.dumps({**data, field: nested}).encode())
+                with self.assertRaisesRegex(ValueError, f"^{re.escape(message)}$"):
+                    model.load_project(path)
+
+    def test_prediction_with_an_aircraft_value_nested_too_deeply_is_not_re_run(self):
+        # The re-run's plan copied the recorded aircraft first, so the Predictions workspace showed an unexpected
+        # error, and the grader and Reconciliation the RecursionError's text (R8-03).
+        data = json.loads(prediction_record(self.root))
+        data["prediction"]["aircraft"]["components"][0]["id"] = json.loads("[" * 1000 + "]" * 1000)
+        record = predictions.load_record(self.file("record.json", json.dumps(data).encode()))
+        plan = predictions.reproduction_plan(record)
+        self.assertFalse(plan.runnable)
+        self.assertEqual(
+            plan.reasons[0],
+            "This Studio cannot load the recorded aircraft: Component 1 (label 'DC generator'): "
+            "Component ID must contain 1–80 characters.",
+        )
+
+    def test_imported_neutral_point_number_too_large_for_a_float_is_refused(self):
+        # math.isfinite() raised OverflowError. R8-01's scan of every number had no project with an imported neutral
+        # point (R8-04).
+        data = json.loads(project_v5())
+        data["imported_neutral_point"]["reference_area"] = 10**400
+        with self.assertRaisesRegex(
+            ValueError, "^Imported neutral point: 'reference_area' must be a finite number[.]$"
+        ):
+            model.load_project(self.file("big.json", json.dumps(data).encode()))
 
 
 if __name__ == "__main__":

@@ -7,7 +7,6 @@ hash. The hashes detect edits; they are not signatures, because anyone can recom
 
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import math
@@ -752,7 +751,7 @@ def reproduction_plan(record: Record) -> ReproductionPlan:
     method, versions = prediction["method"], prediction["versions"]
     reasons = []
     try:
-        project = model.project_from_data(copy.deepcopy(prediction["aircraft"]))
+        project = model.project_from_data(prediction["aircraft"])  # which copies what it keeps
     except ValueError as exc:
         project = None
         detail = str(exc)
