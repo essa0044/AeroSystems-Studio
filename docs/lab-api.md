@@ -113,7 +113,9 @@ prove the source of a measurement or when a prediction was made.
   fit and any flight B test. Flight B is scored without refitting. If it
   [repeats flight A](flight-power.md#test-a-prediction-on-a-second-flight),
   `warnings` says that the test is not independent. A missing measurement or
-  unsupported prediction is `null`.
+  unsupported prediction is `null`. `measurement_notes` lists the
+  [evidence checks](matched-flight-validation.md#automatic-checks-in-050), which
+  change no score.
 - `design_sweep` returns the [grid](design-sweeps.md) in row order. The
   `inputs` list names the two quantities and units for each row's `values`
   and for `best_values`. Each design gives its evaluated performance, limit

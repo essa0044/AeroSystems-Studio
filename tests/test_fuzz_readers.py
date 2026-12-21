@@ -1896,8 +1896,8 @@ class SmallestFailures(unittest.TestCase):
 
     def test_experiment_nested_too_deeply_to_compare_is_refused_plainly(self):
         # json.loads() read a saved result nested 1,000 deep, and the comparison with the recomputed results recursed
-        # through it: Open experiment… showed "maximum recursion depth exceeded", the grader its error's name and the
-        # lab API a refusal that blamed the JSON (R8-06).
+        # through it: Open experiment… showed "maximum recursion depth exceeded" and the grader its error's name. The
+        # lab API's endurance replay, which does not compare the wing study, accepted the file (R8-06).
         body = test_aero_api.experiment(run=False)
         body["data"]["results"]["wing"]["lift_n"] = json.loads("[" * 1000 + "]" * 1000)
         path = self.file("s1-deep.aero", json.dumps(test_aero_api.signed(body)).encode())

@@ -14,7 +14,7 @@ No open, student-friendly tool links where a number came from, how aircraft syst
 
 ## 0.5.0 · In development
 
-Method 3 shipped in 0.4.1 build 314. The final feature for 0.5.0 is the [automatic matched-flight evidence check](matched-flight-validation.md#automatic-checks-in-050). The [reader robustness review](review-2026-12.md#review-of-the-file-readers-with-more-fuzz-seeds) fixed R8-02 through R8-04. Further checks cover Instructor submissions, reopening experiments and study folders. Feature development is paused for testing and fixes. The [board](knowledge-base/BOARD.md#up-next-unclaimed) and [remaining work by phase](next-steps.md#remaining-work-by-phase) track the open tasks.
+Method 3 shipped in 0.4.1 build 314. The final feature for 0.5.0 is the [automatic matched-flight evidence check](matched-flight-validation.md#automatic-checks-in-050). The [reader robustness review](review-2026-12.md#review-of-the-file-readers-with-more-fuzz-seeds) fixed R8-02 through R8-06. Its fuzz tests also cover Instructor submissions, reopening experiments and study folders. Feature development is paused for testing and fixes. The [board](knowledge-base/BOARD.md#up-next-unclaimed) and [remaining work by phase](next-steps.md#remaining-work-by-phase) track the open tasks.
 
 - **7.7 and 8.5** · Obtain [matched flight measurements](matched-flight-validation.md) and test the frozen model on an independent flight.
 - **1.7, 7.7, 8.6 and 8.7** · Run the [clean Windows walkthrough](first-use-trial.md) and [supervised trials](supervised-trials.md). Record user time separately from computational benchmarks. An equivalent eCalc comparison remains open.
