@@ -61,6 +61,9 @@ def main():
     with settings.temporary() as first:
         OwnSettings.folder, OwnSettings.variable = first.parent, settings.VARIABLE
         app = QApplication([])
+        from tests.fonts import load_fonts
+
+        load_fonts()
         try:
             suite = unittest.defaultTestLoader.discover(str(root / "tests"))
             result = unittest.TextTestRunner(verbosity=2, resultclass=OwnSettings).run(suite)

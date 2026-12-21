@@ -1,15 +1,13 @@
 """The parts that every workspace is built from: rows that open, notices, fields, columns and steps."""
 
+import gc
 import os
-import sys
 import unittest
 from contextlib import contextmanager
-from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -27,24 +25,16 @@ from PySide6.QtWidgets import (
 
 from aerostudio import page
 from aerostudio.theme import apply_theme, label
-
-SEGOE_UI = (
-    "segoeui.ttf",
-    "seguisb.ttf",
-    "segoeuib.ttf",
-)  # what Studio's regular and bold texts use
+from tests.fonts import load_fonts
 
 
 @contextmanager
 def themed(app):
-    """Studio's own font and styles while a test measures a layout, as the user sees it.
-
-    On Windows the offscreen platform finds no font by itself: every letter becomes the same wide box.
-    """
+    """Studio's own font and styles while a test measures a layout, as the user sees it."""
+    load_fonts()  # for a test module that runs alone
+    gc.collect()  # the widgets that other tests have left would all be styled as well, which is slow
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     font, palette, style, sheet = app.font(), app.palette(), app.style().name(), app.styleSheet()
-    folder = Path(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
-    files = SEGOE_UI if sys.platform == "win32" else ()
-    loaded = [QFontDatabase.addApplicationFont(str(folder / name)) for name in files]
     apply_theme(app)
     app.setStyleSheet(app.styleSheet())  # only now do the widgets that exist already take the font
     try:
@@ -54,8 +44,6 @@ def themed(app):
         app.setStyle(style)
         app.setPalette(palette)
         app.setFont(font)
-        for number in loaded:
-            QFontDatabase.removeApplicationFont(number)
 
 
 def offered(widget):
