@@ -1,8 +1,13 @@
 import json
 import unittest
 from dataclasses import replace
+from unittest.mock import patch
 
-from aerostudio import design_search as search, design_sweep as grid, endurance
+from PySide6.QtWidgets import QApplication
+
+from aerostudio import aero_report, design_search as search, design_sweep as grid, endurance
+from aerostudio.aero_lab_panel import AeroLabPanel
+from tests.test_aero_report import Document
 
 
 class DesignSearchTests(unittest.TestCase):
@@ -283,6 +288,25 @@ class DesignSearchTests(unittest.TestCase):
         self.assertGreaterEqual(approx.best.score, exact.best.score * 0.995)
 
 
+class SearchMethodTwoTests(unittest.TestCase):
+    """Method 2 as 0.4.0 released it, where method 3's default no longer reaches it."""
+
+    def test_budget_left_after_converged_restarts_samples_further_designs(self):
+        spec = search.SearchSpec(
+            (search.SearchAxis("parallel_cells", 1, 24),),
+            airspeed="chain",
+            speed_m_s=15,
+            designs=20,
+            version=2,
+        )
+        result = search.run_search(endurance.EnduranceCase(), spec)
+        # 8 sampled designs and the 4 restarts' 8 new designs leave 4 of the 20 to further designs.
+        self.assertEqual((result.tried, [s.evaluated for s in result.starts]), (20, [3, 2, 0, 3]))
+        self.assertEqual(
+            search.verify_result(endurance.EnduranceCase(), spec, result.to_dict()), result
+        )
+
+
 class SearchMethodThreeTests(unittest.TestCase):
     """Method 3 on the guide's four-input check, small budgets and refused samples."""
 
@@ -356,6 +380,10 @@ class SearchMethodThreeTests(unittest.TestCase):
                 result = search.run_search(self.case, spec)
                 self.assertEqual([s.evaluated for s in result.starts], evaluated)
                 self.assertEqual(search.verify_result(self.case, spec, result.to_dict()), result)
+                self.assertEqual(
+                    search.no_starts_reason(result),
+                    None if evaluated else "No restarts: the budget is too small.",
+                )
         record = search.run_search(self.case, self.spec(designs=10)).to_dict()
         donor = search.run_search(self.case, self.spec(designs=11)).to_dict()
         with self.assertRaisesRegex(ValueError, "Invalid search starts"):
@@ -393,6 +421,73 @@ class SearchMethodThreeTests(unittest.TestCase):
         none = search.run_search(self.case, spec)
         self.assertEqual((none.counts, none.starts), ({"refused": 20}, ()))
         self.assertEqual(search.verify_result(self.case, spec, none.to_dict()), none)
+        self.assertEqual(
+            search.no_starts_reason(none), "No restarts: no usable design was found to start from."
+        )
+        # Method 2 makes no starts only when the budget is too small, and method 1 none at all.
+        for version, designs, reason in (
+            (2, 8, "No restarts: the budget is too small."),
+            (1, 20, None),
+        ):
+            old = search.run_search(self.case, replace(spec, version=version, designs=designs))
+            self.assertEqual(search.no_starts_reason(old), reason)
+
+
+class SearchMethodThreeDisplayTests(unittest.TestCase):
+    """The card and the report give the same reason for a method 3 search without starts."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.panel = AeroLabPanel()
+        self.addCleanup(self.close_panel)
+
+    def close_panel(self):
+        self.panel.close()
+        self.panel.deleteLater()
+        self.app.processEvents()
+
+    def test_card_and_report_say_why_a_search_has_no_starts(self):
+        card, case = self.panel.design_search, self.panel.endurance.case()
+        for axis, designs, reason in (
+            (search.SearchAxis("parallel_cells", 1, 24), 10, "the budget is too small"),
+            # Every area gives an aspect ratio below the wing study's at the default chord.
+            (
+                search.SearchAxis("area_m2", 0.1, 0.12),
+                13,
+                "no usable design was found to start from",
+            ),
+        ):
+            with self.subTest(reason=reason):
+                spec = search.SearchSpec((axis,), airspeed="chain", speed_m_s=15, designs=designs)
+                result = search.run_search(case, spec)
+                self.assertEqual((result.version, result.starts, result.exhaustive), (3, (), False))
+                with patch.object(search, "run_search", side_effect=AssertionError("repeated")):
+                    card.restore(spec.to_dict(), result.to_dict())
+                report = aero_report._Report(self.panel)
+                report.search(card)
+                for shown in (card.status.text(), Document("".join(report.html)).text):
+                    self.assertIn(f"No restarts: {reason}.", shown)
+                    self.assertEqual(shown.count("No restarts"), 1)
+
+    def test_card_and_report_say_a_start_can_begin_after_the_sample(self):
+        card, case = self.panel.design_search, self.panel.endurance.case()
+        # As in SearchMethodThreeTests: the whole sample of seed 2 is refused, so the start comes later.
+        axis = search.SearchAxis("area_m2", 0.01, 20)
+        spec = search.SearchSpec((axis,), airspeed="chain", speed_m_s=15, designs=20, seed=2)
+        result = search.run_search(case, spec)
+        self.assertEqual([s.start.status for s in result.starts], ["feasible"])
+        card.restore(spec.to_dict(), result.to_dict())
+        report = aero_report._Report(self.panel)
+        report.search(card)
+        for shown in (card.status.text(), Document("".join(report.html)).text):
+            self.assertIn(
+                "Each start's first design comes from the exploration sample, or from the designs "
+                "tried after it if the sample held no usable design.",
+                shown,
+            )
 
 
 if __name__ == "__main__":

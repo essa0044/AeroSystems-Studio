@@ -303,6 +303,24 @@ def _restart_plan(budget):
     return n, shared, min(4, shared // 2)
 
 
+# Where each method's starts take their first designs, which their counts of new designs leave out.
+FIRST_DESIGNS = {
+    2: "Each start's first design comes from the exploration sample.",
+    3: "Each start's first design comes from the exploration sample, or from the designs tried after "
+    "it if the sample held no usable design.",
+}
+
+
+def no_starts_reason(result):
+    """Why a bounded search that is not exhaustive has no starts, for the card and the report."""
+    if not isinstance(result, RestartResult) or result.starts or result.exhaustive:
+        return None
+    if result.version == 3 and _restart_plan(result.tried)[2]:
+        # Method 3 starts only from a design the models did not refuse.
+        return "No restarts: no usable design was found to start from."
+    return "No restarts: the budget is too small."
+
+
 def _limit_name(violation):
     if " is " in violation:
         return violation.split(" is ")[0]
@@ -641,16 +659,15 @@ def _run_v3(case, spec, progress=None, cancelled=None):
         if cancelled and cancelled():
             raise Stop
         if pos not in seen:
-            if len(seen) >= budget:
-                raise Stop
+            # The sample is bounded by n, each refinement by its end and the other loops by budget.
+            assert len(seen) < budget
             seen[pos] = evaluate(case, spec, tuple(a.value(i) for a, i in zip(spec.axes, pos)))
             if progress:
                 progress(len(seen), budget)
         return seen[pos].rank
 
     def index(axis, value):
-        if axis.values:
-            return min(range(axis.size), key=lambda i: abs(axis.value(i) - value))
+        # Called only for regular lattices in the area and chord sample below.
         return min(axis.size - 1, max(0, round(value * axis.scale) - axis.first))
 
     def distance(a, b):

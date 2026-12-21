@@ -8,7 +8,7 @@ from itertools import groupby
 from math import isfinite
 
 from . import __version__, aero_experiment, aero_lab, design_sweep, drive_limits, endurance
-from . import flight_power, flight_validation, measured_flights
+from . import design_search, flight_power, flight_validation, measured_flights
 
 DEFAULT = "assumed, Studio's default"
 UNRECORDED = (
@@ -495,11 +495,11 @@ class _Report:
             ],
         )
         unit = {"endurance": "min", "range": "km", "power": "W", "mass": "kg"}[spec.objective]
-        if spec.version == 2 and not result.starts and not result.exhaustive:
-            self.text("No restarts: the budget is too small.")
+        if reason := design_search.no_starts_reason(result):
+            self.text(reason)
         if getattr(result, "starts", ()):
             self.text("Search starts", "h3")
-            self.text("Each start's first design comes from the exploration sample.")
+            self.text(design_search.FIRST_DESIGNS[result.version])
             if any(start.evaluated < 2 for start in result.starts):
                 self.text(
                     "Small budgets and previously evaluated designs can leave a start with few new designs."
