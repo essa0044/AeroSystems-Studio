@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Review of e9b13e4 (8.6, `codex-041`): the AeroSandbox comparison, its two tools, record, test and guide section, re-run with AeroSandbox 4.2.10 in a separate environment | `claude-release-checks` | `main` | none until a finding needs a fix; then only that fix, with its own test and review finding | in progress | 2026-12-21 |
 
 ## Up next (unclaimed)
 
@@ -58,6 +57,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Review of e9b13e4 (8.6, `codex-041`), [the AeroSandbox comparison](../review-2026-12.md#review-of-the-aerosandbox-comparison-86): no findings. Fresh predictions with AeroSandbox 4.2.10 on Linux x64 and Python 3.13.18 reproduced the Windows record exactly, all 1,781 support decisions, every score and the three controls, and every figure of the guide section checked out. No file of the commit changed | `claude-release-checks` | 6998f84 | 2026-12-21 |
 | Fuzzed the readers that the fuzz test did not reach: QUARC MAT v4, VDAS XLSX, OpenVSP models and mass reports, saved Aerodynamics experiments, prediction records, reconciliation records and bundles, flight point tables, tunnel runs, controlled bench runs and bench traces, with a schema 5 project and survey scenario among the samples: [findings R8-02 to R8-04](../review-2026-12.md#review-of-the-file-readers-with-more-fuzz-seeds), all fixed. Nine reads reserved their whole size limit, up to 64 MiB, for any file (R8-02); a value nested too deeply to copy (R8-03) and a whole number too large for a float in an imported neutral point (R8-04) gave internal errors. 0.4.1 carries all three, except R8-02's two bench trace reads, fixed after it under Unreleased. The fuzz test now times a slow call again untraced and counts the ZIP members a reader may expand. 2,032 tests passed | `claude-release-checks` | ffdb976, 705a5ab, fe10640, 35f2f08 | 2026-12-21 |
 | Published [0.4.1 with Method 3](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1). [Build 314](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755096791) and [checks](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755097051) passed. Verified all four public downloads against CI. Retained all four build 310 assets and its tag. | `codex-041` | 9f23220, 91349ad | 2026-12-21 |
 | [Search method 3](../design-sweeps.md#four-input-check) (R5-01) merged after 0.4.1 at Essa's request. The new default ranks restarts and retains step sizes. Existing method 1 and 2 records keep their methods. 95 focused tests passed. | `claude-release-checks` and `codex-041` | 789a6d2, 9f23220, 97b89cf | 2026-12-21 |
