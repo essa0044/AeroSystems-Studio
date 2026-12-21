@@ -206,6 +206,23 @@ class SignalTests(unittest.TestCase):
     )
     SPEED = ("True airspeed", "m/s", 15.0)
 
+    def test_matched_flight_header_preserves_shaft_speed_and_synchronised_pack_power(self):
+        template = ROOT / "examples" / "matched-flight-header.csv"
+        header = template.read_text(encoding="utf-8").strip()
+        # Constant 120 W despite varying current. Multiplying the means would give 120.125 W.
+        rows = [f"{t},17,120,0,{('15,8' if t % 2 else '16,7.5')},5050" for t in self.T]
+        dataset = measured_import.read_csv(
+            ("\n".join([header, *rows]) + "\n").encode(), "holdout.csv"
+        )
+        log = read_log(dataset)
+        np.testing.assert_allclose(log.power_w, 120)
+        windows = steady_windows(log)
+        self.assertEqual(len(windows), 2)
+        for window in windows:
+            self.assertEqual(window.speed_rpm, 5050)
+            self.assertAlmostEqual(window.airspeed_m_s, 17)
+            self.assertAlmostEqual(window.power_w, 120)
+
     def refusal(self, *columns):
         with self.assertRaises(ValueError) as caught:
             read_log(dataset(self.T, *columns))

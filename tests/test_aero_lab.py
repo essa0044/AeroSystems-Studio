@@ -215,14 +215,14 @@ MALFORMED_DRG = [
         SYNTHETIC_DRG.replace("attack:\n3\n", "attack:\n4\n", 1).replace(
             LAST_ROW, LAST_ROW + "  1.00   0.420   0.0170  0.0171   0.0169\n"
         ),
-        ", line 17: angle 1.00° does not increase from 2.00° in the run at Re 100,000. The lab reads one sweep of "
-        "increasing angle per run; return (hysteresis) sweeps are not supported.",
+        ", line 17: angle 1.00° does not increase from 2.00° in the run at Re 100,000. For a return sweep, "
+        "select 'rising' or 'falling' explicitly.",
     ),
     (
         "repeated angle",
         SYNTHETIC_DRG.replace(LAST_ROW, LAST_ROW.replace("2.00", "0.00")),
-        ", line 16: angle 0.00° does not increase from 0.00° in the run at Re 100,000. The lab reads one sweep of "
-        "increasing angle per run; return (hysteresis) sweeps are not supported.",
+        ", line 16: angle 0.00° does not increase from 0.00° in the run at Re 100,000. For a return sweep, "
+        "select 'rising' or 'falling' explicitly.",
     ),
     (
         "runs without common angles",
@@ -339,6 +339,52 @@ class WingStudyTests(unittest.TestCase):
         bundled = read_tunnel_runs(aero_lab.DATA_FILE)
         self.assertEqual(bundled, tunnel_runs())
         self.assertEqual([len(run.points) for run in bundled], [16, 15, 15, 15, 15])
+
+    def test_return_sweeps_keep_each_measured_branch_and_peak(self):
+        text = SYNTHETIC_DRG.replace("attack:\n3\n", "attack:\n5\n")
+        text = text.replace(LAST_ROW, LAST_ROW + "2 0.41 0.03\n0 0.25 0.025\n")
+        text = text.replace(
+            "Tabulated from data in file test2",
+            "1 0.4 0.02\n-1 0.23 0.03\nTabulated from data in file test2",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "return.drg"
+            path.write_bytes(text.encode())
+            rising = read_tunnel_runs(path, sweep="rising")
+            falling = read_tunnel_runs(path, sweep="falling")
+        self.assertEqual(rising, aero_lab.parse_tunnel_runs(SYNTHETIC_DRG.encode(), "up.drg"))
+        self.assertEqual(
+            [(p.alpha_deg, p.cl, p.cd) for p in falling[0].points],
+            [(0, 0.25, 0.025), (2, 0.41, 0.03)],
+        )
+        self.assertEqual([p.alpha_deg for p in falling[1].points], [-1, 1, 2.1])
+        self.assertEqual(falling[1].points[-1], rising[1].points[-1])
+        self.assertEqual(read_tunnel_runs(aero_lab.DATA_FILE, sweep="rising"), tunnel_runs())
+
+    def test_sweep_selection_validates_even_the_unused_branch(self):
+        for sweep, message in (("both", "sweep must be"), ("falling", "no return sweep")):
+            with self.assertRaisesRegex(ValueError, message):
+                aero_lab.parse_tunnel_runs(SYNTHETIC_DRG.encode(), "test", sweep=sweep)
+        for angles, message in (
+            ([-2, -3, -4], "rising sweep"),
+            ([-2, 0, 0], "two distinct angles"),
+            ([-2, 0, -1, 1], "strictly decrease"),
+            ([-2, 0, -1, -1], "strictly decrease"),
+            ([-2, 0, 0, 1], "strictly decrease"),
+        ):
+            rows = "".join(f"{angle} 0.1 0.02\n" for angle in angles)
+            before, after = SYNTHETIC_DRG.split(">>>\n", 1)
+            text = (
+                before.replace("attack:\n3\n", f"attack:\n{len(angles)}\n")
+                + ">>>\n"
+                + rows
+                + after[after.index("Tabulated") :]
+            )
+            with (
+                self.subTest(angles=angles),
+                self.assertRaisesRegex(ValueError, f"test, line .*{message}"),
+            ):
+                aero_lab.parse_tunnel_runs(text.encode(), "test", sweep="rising")
 
     def test_loader_names_the_problem_in_each_malformed_file(self):
         # Review finding ENG-AERO-7: a missing 'Number of angles of attack' line raised TypeError, a missing

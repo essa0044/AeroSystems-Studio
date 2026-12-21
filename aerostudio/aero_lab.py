@@ -74,19 +74,21 @@ def _float(text):
         return None
 
 
-def parse_tunnel_runs(raw: bytes, name: str) -> tuple[TunnelRun, ...]:
+def parse_tunnel_runs(raw: bytes, name: str, *, sweep: str = "single") -> tuple[TunnelRun, ...]:
     """The runs of one UIUC drag-polar file: Reynolds number, then angle, lift and drag coefficient per row.
 
     Review finding ENG-AERO-7. The header's run count and each run's angle count must match the runs and
     rows that follow, and anything malformed raises ValueError naming the file, the line and the problem.
-    Each run must be one sweep of increasing angle. A return (hysteresis) sweep is refused rather than split
-    at its highest angle: the lab interpolates one polar per run, and the falling branch can differ from
-    the rising one where a laminar bubble bursts or reattaches, so keeping either branch silently would
-    hide that. The bundled runs are single rising sweeps, so the check costs them nothing.
+    By default each run must increase in angle. Specify "rising" or "falling" to select the same
+    branch of a hysteresis sweep in every run. Validate both branches before returning either one.
+    Points are always returned in increasing angle order for the interpolator.
     """
 
     def fail(problem, index=None):
         raise ValueError(f"{name}{'' if index is None else f', line {index + 1}'}: {problem}.")
+
+    if sweep not in ("single", "rising", "falling"):
+        fail("sweep must be 'single', 'rising' or 'falling'")
 
     def number_after(index, label):
         """The whole number on the first non-blank line after lines[index], which holds label."""
@@ -158,6 +160,7 @@ def parse_tunnel_runs(raw: bytes, name: str) -> tuple[TunnelRun, ...]:
                 at,
             )
         points, previous = [], ""
+        peak = None
         for i in rows:
             fields = lines[i].split()
             if len(fields) < 3:
@@ -174,14 +177,34 @@ def parse_tunnel_runs(raw: bytes, name: str) -> tuple[TunnelRun, ...]:
             alpha, cl, cd = values
             if cd <= 0:
                 fail(f"drag coefficient {fields[2]} is not positive", i)
-            if points and alpha <= points[-1].alpha_deg:
-                fail(
-                    f"angle {fields[0]}° does not increase from {previous}° in the run at Re {reynolds:,}. The lab "
-                    "reads one sweep of increasing angle per run; return (hysteresis) sweeps are not supported",
-                    i,
-                )
+            if peak is not None:
+                if alpha >= points[-1].alpha_deg:
+                    fail(f"the return sweep at Re {reynolds:,} must strictly decrease in angle", i)
+            elif points and alpha <= points[-1].alpha_deg:
+                if sweep == "single":
+                    fail(
+                        f"angle {fields[0]}° does not increase from {previous}° in the run at Re {reynolds:,}. "
+                        "For a return sweep, select 'rising' or 'falling' explicitly",
+                        i,
+                    )
+                if len(points) < 2:
+                    fail(
+                        f"the rising sweep at Re {reynolds:,} needs at least two distinct angles", i
+                    )
+                peak = len(points) - 1
+                # A repeated peak gives each branch its own measurement. Otherwise share the turn.
+                return_start = peak + int(alpha == points[-1].alpha_deg)
             points.append(PolarPoint(alpha, cl, cd))
             previous = fields[0]
+        if peak is not None:
+            if len(points) - return_start < 2:
+                fail(
+                    f"the return sweep at Re {reynolds:,} needs at least two distinct angles",
+                    rows[-1],
+                )
+            points = points[: peak + 1] if sweep == "rising" else points[return_start:][::-1]
+        elif sweep == "falling":
+            fail(f"the run at Re {reynolds:,} has no return sweep", rows[-1])
         runs.append(TunnelRun(reynolds, tuple(points)))
     for a, b in zip(runs, runs[1:]):
         if max(a.points[0].alpha_deg, b.points[0].alpha_deg) >= min(
@@ -194,10 +217,10 @@ def parse_tunnel_runs(raw: bytes, name: str) -> tuple[TunnelRun, ...]:
     return tuple(runs)
 
 
-def read_tunnel_runs(path) -> tuple[TunnelRun, ...]:
+def read_tunnel_runs(path, *, sweep: str = "single") -> tuple[TunnelRun, ...]:
     """The runs of a UIUC drag-polar file on disk; see parse_tunnel_runs."""
     path = Path(path)
-    return parse_tunnel_runs(path.read_bytes(), path.name)
+    return parse_tunnel_runs(path.read_bytes(), path.name, sweep=sweep)
 
 
 @lru_cache(maxsize=1)
