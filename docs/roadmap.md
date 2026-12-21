@@ -20,7 +20,7 @@ This patch follows [0.4.0](https://github.com/essa0044/AeroSystems-Studio/releas
 | --- | --- |
 | [Review findings R5-02 to R5-08](review-2026-12.md#review-of-the-040-follow-ups-37f4df1) | Explain small budgets and failed starts, align labels, validate saved start records, test historical replay and correct the description of the fixed input ranges. |
 | Line coverage | Run the desktop suite with coverage on Windows and Ubuntu, including the FMI and PyBaMM integrations. Keep each result visible, combine data from the same commit and require zero missed statements in `aerostudio`. |
-| Whole-aircraft validation | Specify the measurements and holdout comparison for [7.7 and 8.5](measurement-checks.md). The validation milestone depends on matching recorded evidence. |
+| Whole-aircraft validation | Specify the measurements and holdout comparison for [7.7 and 8.5](matched-flight-validation.md). The validation milestone depends on matching recorded evidence. |
 
 The [coordination board](knowledge-base/BOARD.md) tracks the work. Test coverage records execution. Independent experiments measure prediction error.
 

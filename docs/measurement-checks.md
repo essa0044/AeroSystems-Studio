@@ -2,6 +2,8 @@
 
 Run `python -m aerostudio.measurement_checks` in the Studio environment to repeat these comparisons offline. [Cyclone](cyclone.md) has its own command for two TU Delft recordings. The [registry](datasets.md) lists the files, hashes, sources, supported conditions and errors. Its command checks the values below. The desktop models are unchanged.
 
+For the next matched study, use the [two-flight protocol and CSV template](matched-flight-validation.md).
+
 ## Southampton flight power
 
 Can one flight predict the electrical input recorded in another at similar indicated airspeed and rpm? The [university record](https://doi.org/10.5258/SOTON/D3042) calls the platform FliTePlat and its README calls the airframe Believer. Studio keeps the recordings separate.

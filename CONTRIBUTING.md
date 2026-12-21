@@ -72,12 +72,12 @@ One commit on 17 December 2026 reformatted every file. GitHub's blame view skips
 
 ### Coverage
 
-The same Ubuntu job runs the suite under [coverage.py](https://coverage.readthedocs.io/) and fails if the tests run less than 94% of the lines in the `aerostudio` package. `.coveragerc` sets this floor. It also measures with Python's `sys.monitoring`, because on Python 3.12 the default method misses code that runs on Qt's worker threads, such as flights and studies. Check it before you push:
+[Coverage.py](https://coverage.readthedocs.io/) measures executable lines in the `aerostudio` package. Windows and Ubuntu each require at least 99%. The combined job requires **100% with zero missed statements** from the same commit. It uploads the HTML and JSON reports in `statement-coverage` even if that threshold is missed. Separate results remain visible for each operating system. This measures statement execution. Assertions, review and independent measurements still establish whether results are correct.
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -X faulthandler -m coverage run tests/run_desktop_suite.py
-python -m coverage report
+python -m coverage report -m --precision=3
 ```
 
-Add `-m` to `coverage report` to list the lines that no test runs. The floor was set at 93% when the suite covered 94.9% of the lines, and raised to 94% when it covered 96.1% on Ubuntu and on Windows. Raise it as coverage grows, one point at a time and at least 1 point below the total on both, so that it keeps catching untested code. `requirements-dev.txt` pins coverage.py too. Another release can count lines differently and move the total against the floor, and Studio does not use it.
+The Windows job runs the [FMI simulation](docs/fmi-export.md) with FMPy, a C compiler and verified headers. The Ubuntu coverage job enables [PyBaMM](docs/pybamm-cells.md). The regular Ubuntu suite also runs without those extras. The pinned tool uses `sys.monitoring` on Python 3.12 to include Qt worker threads. To reproduce the union, obtain `coverage-windows` and `coverage-ubuntu` from the same run, place their databases at the repository root as `.coverage.windows` and `.coverage.ubuntu`, and run `python -m coverage combine` followed by `python -m coverage report -m --fail-under=100`. The path mapping joins the same files across systems. Exercise missing behaviour and assert outcomes. Keep platform skips visible and do not omit a file to meet the threshold.

@@ -162,7 +162,7 @@ def search_spec(controls):
     raw = controls["design_search"]
     try:
         spec = design_search.SearchSpec.from_dict(raw)
-        verify(raw, spec.to_dict())
+        verify({"version": 1, **raw}, spec.to_dict())
         sweep = controls["design_sweep"]
         objective = sweep["objective"]
         if objective == "auto":

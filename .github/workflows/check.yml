@@ -152,7 +152,7 @@ jobs:
           python -m coverage combine
           python -m coverage json -o coverage.json --fail-under=0
           python -m coverage html -d coverage-html --fail-under=0
-          python -m coverage report -m --precision=3
+          python -m coverage report -m --precision=3 --fail-under=100
       - name: Save line-by-line reports
         if: ${{ !cancelled() && hashFiles('coverage.json') != '' }}
         uses: actions/upload-artifact@v7

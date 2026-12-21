@@ -471,7 +471,8 @@ class _Report:
         )
         if card.restored:
             self.text(
-                "Reopened experiment. The saved design evidence was checked. The full search was not repeated."
+                "Reopened experiment. Selected designs were checked. The full search was not repeated."
+                " Use command-line replay to verify all restart counts and their order."
             )
         self.text(
             " · ".join(
@@ -494,8 +495,15 @@ class _Report:
             ],
         )
         unit = {"endurance": "min", "range": "km", "power": "W", "mass": "kg"}[spec.objective]
+        if spec.version == 2 and not result.starts and not result.exhaustive:
+            self.text("No restarts: the budget is too small.")
         if getattr(result, "starts", ()):
             self.text("Search starts", "h3")
+            self.text("Each start's first design comes from the exploration sample.")
+            if any(start.evaluated < 2 for start in result.starts):
+                self.text(
+                    "Small budgets and previously evaluated designs can leave a start with few new designs."
+                )
 
             def describe(point):
                 if point.status != "feasible":
@@ -503,7 +511,7 @@ class _Report:
                 return f"{abs(point.score):.6g} {unit}"
 
             self.table(
-                ("Run", "Designs tried", "First design", "Best result"),
+                ("Run", "New designs", "First design", "Best result"),
                 [
                     (str(n), str(run.evaluated), describe(run.start), describe(run.finish))
                     for n, run in enumerate(result.starts, 1)
@@ -512,10 +520,12 @@ class _Report:
             scores = [
                 abs(run.finish.score) for run in result.starts if run.finish.status == "feasible"
             ]
+            self.text(f"Feasible restart finishes: {len(scores)} of {len(result.starts)} starts.")
             if len(scores) >= 2:
                 self.text(
                     f"Spread between feasible results · {max(scores) - min(scores):.5g} {unit}. "
-                    "The spread measures variation between starts. It gives no bound on the error."
+                    "The spread measures variation between starts, which may have stopped at their "
+                    "budget. It gives no bound on the error."
                 )
         if result.best:
             self.text(
