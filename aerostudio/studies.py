@@ -16,7 +16,7 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
-from . import __version__, csv_import, model
+from . import __version__, csv_import, measured_import, model
 from .atomic_file import atomic_write
 from .catalogue import provenance
 
@@ -201,8 +201,8 @@ def read_trace(path, field):
     """
     if field not in CHANNELS:
         raise ValueError("Unknown measurement channel.")
-    with Path(path).open("rb") as file:
-        raw = file.read(MAX_TRACE_BYTES + 1)
+    with Path(path).open("rb") as file:  # read(MAX_TRACE_BYTES + 1) allocates 4 MB for any file
+        raw = measured_import.read_limited(file, MAX_TRACE_BYTES)
     return parse_trace(raw, field)
 
 

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import crashes, model, predictions, studies
+from . import crashes, measured_import, model, predictions, studies
 from .number_box import TYPED, number_question, reading
 from .theme import button, caption, card, label, warn
 from .uncertainty import OUTCOMES
@@ -517,7 +517,7 @@ class PredictionPanel(QWidget):
             return
         try:
             with Path(path).open("rb") as file:
-                raw = file.read(studies.MAX_TRACE_BYTES + 1)
+                raw = measured_import.read_limited(file, studies.MAX_TRACE_BYTES)
             trace = studies.parse_trace(raw, field)
             match = studies.match_run_trace(
                 self._nominal,

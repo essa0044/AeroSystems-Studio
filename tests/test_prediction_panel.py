@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import tempfile
+import tracemalloc
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -446,6 +447,21 @@ class PredictionPanelTests(PanelTestCase):
         self.assertIn("RMSE 2 °C", panel.trace_note.text())
         panel.clear_trace_button.click()
         self.assertNotIn("RMSE", panel.trace_note.text())
+
+    def test_a_bench_csv_is_read_up_to_its_own_size(self):
+        # One read(limit + 1) reserved the trace limit of 4 MB for any bench CSV (R8-02).
+        self.open(self.path)
+        bench = self.directory / "bench.csv"
+        bench.write_text("time_min,temp_c\n0,20\n1,21\n", encoding="utf-8")
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(bench), "")):
+            tracemalloc.start()
+            try:
+                self.panel.import_trace()
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+        self.assertTrue(self.panel.clear_trace_button.isEnabled())
+        self.assertLess(peak, 2_000_000)
 
     def test_bad_trace_and_a_new_record_do_not_leave_an_overlay(self):
         self.open(self.path)

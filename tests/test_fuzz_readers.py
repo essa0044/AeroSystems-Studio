@@ -29,12 +29,15 @@ import time
 import tracemalloc
 import unittest
 import zipfile
+from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
 from aerostudio import (
     aero_experiment,
+    aero_lab,
     aircraft_polar,
+    controlled_bench,
     electric_aircraft,
     endurance,
     flight_logs,
@@ -44,6 +47,7 @@ from aerostudio import (
     measured_battery,
     measured_data,
     measured_import,
+    mission_energy,
     model,
     polar_import,
     predictions,
@@ -58,7 +62,8 @@ from aerostudio import (
     vsp_geometry,
 )
 from aerostudio.survey_panel import _expected_errors, read_scenario
-from tests import aircraft_polar_files, test_aero_api, test_quarc_import, test_reconciliation
+from tests import aircraft_polar_files, test_aero_api, test_aero_lab, test_quarc_import
+from tests import test_reconciliation
 from tests import test_stability_import, test_vdas_import, test_vsp_geometry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -626,6 +631,45 @@ def scenario_v3():
     return json.dumps(data, indent=2).encode()
 
 
+def scenario_v5():
+    """A schema 5 survey scenario: an electric snapshot (schema 4) and whole-flight inputs (schema 5), as Scenario →
+    Save survey scenario… writes them when the battery power comes from the chain. No example holds either."""
+    data = json.loads(scenario_v3())
+    aircraft = electric_aircraft.Aircraft(endurance.EnduranceCase(), 12.0, "Aerodynamics")
+    data.update(
+        schema_version=5,
+        electric_snapshot=electric_aircraft.snapshot(aircraft),
+        mission_flight=asdict(mission_energy.WholeFlight()),
+    )
+    return json.dumps(data, indent=2).encode()
+
+
+def return_sweeps():
+    """A UIUC drag-polar file whose runs each rise and then fall, as test_aero_lab builds one."""
+    text = test_aero_lab.SYNTHETIC_DRG.replace("attack:\n3\n", "attack:\n5\n")
+    text = text.replace(
+        test_aero_lab.LAST_ROW, test_aero_lab.LAST_ROW + "2 0.41 0.03\n0 0.25 0.025\n"
+    )
+    return text.replace(
+        "Tabulated from data in file test2",
+        "1 0.4 0.02\n-1 0.23 0.03\nTabulated from data in file test2",
+    ).encode()
+
+
+def each_refuses(call, options):
+    """Call call(option) for each option; raise the first refusal if every option is refused."""
+    messages = []
+    for option in options:
+        try:
+            call(option)
+        except ValueError as exc:
+            messages.append(str(exc))
+    if not all(messages):
+        raise ValueError("")  # call() reports an empty message
+    if len(messages) == len(options):
+        raise ValueError(messages[0])
+
+
 def project_v5():
     """A schema 5 project with an imported neutral point (schema 4) and an electric aircraft (schema 5), as Studio
     saves them. No example holds either field, so the fuzzer did not reach their checks (R8-03, R8-04)."""
@@ -964,8 +1008,49 @@ class FuzzReaders(unittest.TestCase):
         self.fuzz(model.load_project, Fuzz(samples, JSON), 30, prepare=self.as_file("project.json"))
 
     def test_read_scenario(self):
-        samples = [(EXAMPLES / "survey-crosswind-comparison.json").read_bytes(), scenario_v3()]
+        samples = [
+            (EXAMPLES / "survey-crosswind-comparison.json").read_bytes(),
+            scenario_v3(),
+            scenario_v5(),
+        ]
         self.fuzz(read_scenario, Fuzz(samples, JSON), 25)
+
+    def test_tunnel_runs(self):
+        """The Aerodynamics workspace's tunnel runs: each run rising, or one branch of each return sweep."""
+        samples = [aero_lab.DATA_FILE.read_bytes(), return_sweeps()]
+        self.fuzz(
+            lambda data: each_refuses(
+                lambda sweep: aero_lab.parse_tunnel_runs(data, "fuzz.drg", sweep=sweep),
+                ("single", "rising", "falling"),
+            ),
+            Fuzz(samples, TEXT),
+            30,
+        )
+
+    def test_controlled_bench_run(self):
+        """A recorded discharge, as python -m aerostudio.controlled_bench reads each of its three."""
+        samples = [path.read_bytes() for path in sorted(controlled_bench.DATA.glob("*.csv"))]
+        self.fuzz(
+            controlled_bench.read_run, Fuzz(samples, TEXT), 20, prepare=self.as_file("run.csv")
+        )
+
+    def test_bench_trace(self):
+        """A bench recording, as the Study and Predictions workspaces, the study CLI and the grader compare it."""
+        project = model.load_project(EXAMPLES / "survey-generator-outage.json")
+        study_bundle(project, self.root / "trace-study.zip")
+        with zipfile.ZipFile(self.root / "trace-study.zip") as archive:
+            trace = archive.read("bench.csv")
+        # As Excel saves Unicode Text with decimal commas: tabs, UTF-16 and a byte order mark
+        excel = trace.decode().replace(",", "\t").replace(".", ",")
+        samples = [trace, ("\ufeff" + excel).encode("utf-16-le")]
+        self.fuzz(
+            lambda path: each_refuses(
+                lambda field: studies.read_trace(path, field), studies.CHANNELS
+            ),
+            Fuzz(samples, TEXT),
+            20,
+            prepare=self.as_file("bench.csv"),
+        )
 
     def test_measured_battery_load_csv(self):
         traces = measured_battery.reference_traces()
@@ -1244,6 +1329,7 @@ class FuzzReaders(unittest.TestCase):
                 1,
             ),
             ("read_scenario", read_scenario, direct, scenario_v3(), 1),
+            ("read_scenario", read_scenario, direct, scenario_v5(), 1),
             ("load_project", model.load_project, self.as_file("project.json"), project_v5(), 1),
             *(
                 (
@@ -1368,9 +1454,9 @@ class SmallestFailures(unittest.TestCase):
                 self.assertIn(words, message)
                 self.assertLess(peak, 1_000_000)
 
-    def test_experiments_records_and_openvsp_files_allocate_the_file_not_the_limit(self):
+    def test_experiments_records_traces_and_openvsp_files_allocate_the_file_not_the_limit(self):
         # One read(limit + 1) allocated 64 MiB for any saved experiment, in Studio, the grader and the lab API,
-        # 8 MiB for any OpenVSP model and 4 MB for any prediction record (R8-02).
+        # 8 MiB for any OpenVSP model and 4 MB for any prediction record or bench trace (R8-02).
         from aerostudio import vsp_geometry_panel
 
         def replay(path):
@@ -1388,6 +1474,7 @@ class SmallestFailures(unittest.TestCase):
                 ),
                 "s.json",
             ),
+            (lambda path: studies.read_trace(path, "temp_c"), "t.csv"),
         ):
             with self.subTest(name=name):
                 peak, message = peak_bytes(call, self.file(name, b"{}"))

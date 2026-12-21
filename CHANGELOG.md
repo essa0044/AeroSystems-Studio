@@ -4,6 +4,10 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+### Fixed
+
+- **[Bench traces](docs/workbench-guide.md#compare-a-recorded-trace) (R8-02).** Comparing a bench CSV in the **Trade studies** or **Predictions** workspace, or re-running a study folder with `python -m aerostudio.studies`, reserved 4 MB, the trace limit, whatever the file's size. It now reads up to the file's own size, as the files that 0.4.1 fixed are read.
+
 ## 0.4.1 — 21 December 2026
 
 [Windows x64 release](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) · Choose files containing `9f23220f93e8` for Method 3. Both builds are unsigned.
