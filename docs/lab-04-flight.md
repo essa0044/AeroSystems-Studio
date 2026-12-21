@@ -16,12 +16,12 @@ Use **error = predicted power − measured power**. Bias is the mean signed erro
 
 ## Procedure
 
-1. In **Aerodynamics**, choose **Flight test** and find **Flight power check**. Set **Flight** to **AtlantikSolar, speeds of 7.4 to 13.5 m/s**. Keep the supplied settings. If you used **Start two-flight test** in **Experiments**, the sweep is already selected. Scroll up from **Independent flight test** to check it.
-2. In **Flight power check**, find a **refused** cell under **Predicted**. Hover over the cell or read the explanation above the chart. Record one speed and the reason. A refused speed contributes no error to the score.
-3. Choose **Flight test** to reach **Independent flight test**. Choose **Freeze prediction**. Copy the identifier after **Prediction**, the frozen drag area and the avionics power. This fixes the inputs for the test. The comparison above remains editable.
-4. Choose **Fit current flight as A**. Record the original and fitted results and the error with one point withheld at a time. For each withheld prediction Studio fits the remaining speeds of A.
-5. Keep the speed sweep selected. Choose **Test on dawn flight**. Copy both source names and check the prediction identifier against step 3. Record both B scores. Studio uses B’s recorded conditions and keeps the drag areas fixed.
-6. Tick **Show flight B power and errors at each airspeed**. For the slowest row, subtract **Measured** from **Original** and from **Fit from A**. Compare the absolute errors. Check whether your conclusion at that speed agrees with the overall RMSE.
+1. In **Aerodynamics**, choose **Flight test** and find **Flight power check**. Set **Flight** to **AtlantikSolar, speeds of 7.4 to 13.5 m/s**. Keep the supplied settings. If you used **Start two-flight test** on **Home**, the sweep is already selected.
+2. Below the chart, open **Errors at each airspeed** and find a **refused** cell under **Predicted**. Hover over the cell to read why, or open the notes above the chart. Record one speed and the reason. A refused speed contributes no error to the score.
+3. Under **Independent flight test**, choose **Freeze prediction**. Open **What this test used**. Copy the identifier after **Prediction**, the frozen drag area and the avionics power. This fixes the inputs for the test. The comparison in **Flight power check** stays editable.
+4. Choose **Fit current flight as A**. Under **What this test used**, record the original and fitted results and the error with one point withheld at a time. For each withheld prediction Studio fits the remaining speeds of A.
+5. Keep the speed sweep selected. Choose **Test on dawn flight**. Under **What this test used**, copy both source names and check the prediction identifier against step 3. Record both B scores from **Test on flight B**. Studio uses B’s recorded conditions and keeps the drag areas fixed.
+6. Open **Flight B at each airspeed**. For the slowest row, subtract **Measured** from **Original** and from **Fit from A**. Compare the absolute errors. Check whether your conclusion at that speed agrees with the overall RMSE.
 7. Choose **Save experiment…** and save the completed test as `lab-04.aero`. Keep it for replay in Lab 5. If your instructor collects files by student ID, prefix your submission copy with your ID, for example `ada-lab-04.aero`. The separate aircraft project file does not hold this test.
 
 ## Record

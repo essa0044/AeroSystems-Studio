@@ -1,6 +1,6 @@
 # Checking a propeller table or a thrust-stand fit
 
-In **Aerodynamics**, open **Electric endurance chain**. The note beside each imported source reports how well the model predicts one withheld row at a time. The chain still uses the whole table or fit.
+In the **Endurance** step of **Aerodynamics**, open **Use your own data** to load a UIUC propeller file or fit a thrust-stand file. The note on each source reports how well the model predicts one withheld row at a time. A thrust stand's note is under its buttons, and a propeller's is under **Sources and method**. The chain still uses the whole table or fit.
 
 Each error is the prediction minus the reading. Bias is the mean signed error. Root mean square error (RMSE) measures the typical size of the errors. Both give each scored row equal weight. The note gives the count and explains skipped rows. With no supported predictions, the errors are unavailable.
 

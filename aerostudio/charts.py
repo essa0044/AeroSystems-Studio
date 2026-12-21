@@ -23,6 +23,7 @@ ROW_GAP = 6  # between rows of text above the plot
 PLOT_GAP = 3  # between the last row of text and the top tick label, half a line above the plot
 LABEL_GAP = 5  # between the tick labels and the plot frame
 RIGHT = 16  # right of the plot, so the last x label can centre on its tick
+MARK = 24  # width of a legend entry's symbol
 X_SPACING = 80  # least room for each labelled tick across the plot, in pixels
 Y_SPACING = 40  # and up the plot
 _STEPS = (1, 2, 5)
@@ -281,6 +282,37 @@ def draw_axes(painter, frame, metrics, style=CHART, title=None, x_labels=True):
             frame.y.title if title is None else title, Qt.TextElideMode.ElideRight, row.width()
         ),
     )
+
+
+def legend_rows(entries, metrics, width):
+    """A chart's (kind, text) legend entries in rows no wider than `width`: [[(kind, text, left), …], …]."""
+    rows, left = [[]], 0
+    for kind, text in entries:
+        needed = MARK + 6 + metrics.horizontalAdvance(text) + 4
+        if rows[-1] and left + needed > width:
+            rows.append([])
+            left = 0
+        rows[-1].append((kind, text, left))
+        left += needed + 14
+    return rows
+
+
+def draw_legend(painter, bounds, metrics, rows, symbol, first=1, style=CHART):
+    """Paint legend_rows() above a plot, from text row `first`. symbol(kind, centre) paints one entry's symbol,
+    MARK pixels wide about that point."""
+    for index, entries in enumerate(rows, first):
+        row = text_row(bounds, metrics, index)
+        for kind, text, offset in entries:
+            left = row.left() + offset
+            symbol(kind, QPointF(left + MARK / 2, row.center().y()))
+            painter.setPen(QColor(style.ink))
+            painter.drawText(
+                QRectF(
+                    left + MARK + 6, row.top(), metrics.horizontalAdvance(text) + 4, row.height()
+                ),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                text,
+            )
 
 
 def draw_message(painter, bounds, text, style=CHART):

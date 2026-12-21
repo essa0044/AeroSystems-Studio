@@ -12,7 +12,7 @@ Before looking at the results, copy this table into your lab record. Use [the su
 | Prediction | State the expected change, an acceptable power error in W and a baseline such as interpolation between adjacent measurements. |
 | Scoring | Compare both models on the same supported B points. Report counts, signed bias, RMSE and the largest miss. |
 
-In **Experiments**, select **Design aircraft** to review inputs. Use **Flight test** in **Aerodynamics** to select a recording. Choose **Freeze prediction** before fitting A. Reserve B for testing. If you tune on B, record that choice and obtain a new independent test before claiming predictive performance.
+On **Home**, select **Design aircraft** to review inputs. Use **Flight test** in **Aerodynamics** to select a recording. Choose **Freeze prediction** before fitting A. Reserve B for testing. If you tune on B, record that choice and obtain a new independent test before claiming predictive performance.
 
 Save the experiment and the plan together. Export an engineering report to show the results. Note assumptions shared across recordings and any data used to choose the model.
 

@@ -1,8 +1,8 @@
-"""Electric endurance card at the foot of the Aerodynamics workspace (roadmap item 4.1).
+"""The Endurance step of the Aerodynamics workspace (roadmap item 4.1).
 
-The card flies the wing of the E387 wing study above it, read from the study's inputs, through endurance.sweep(). It
-shows endurance and range against airspeed, the chain at one airspeed with each step's basis, and exports the sweep
-as CSV. docs/endurance.md gives the equations, assumptions and limits.
+It flies the wing of the Wing step, read from that step's inputs, through endurance.sweep(). It shows endurance and
+range against airspeed and the figures at one airspeed, with each step's basis in a row that opens, and exports the
+sweep as CSV. docs/endurance.md gives the equations, assumptions and limits.
 """
 
 from dataclasses import replace
@@ -44,6 +44,7 @@ from .drag_coefficients import MAX_REFERENCE, ORIGINS, DragCoefficients
 from .flight_battery import FlightBattery
 from .endurance_band_panel import EnduranceBandCard
 from .number_box import NumberBox, NumberDialog, ask_number
+from .page import OWN_DATA, Columns, Disclosure, Fields, Notice, Prose, in_a_row, rows, sources
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
 CONTROLLER_TIP = "Assumed: the pack supplies the motor's input power divided by this."
@@ -83,7 +84,7 @@ FIELDS = (
         1,
         "",
         "Motors that are alike, each with its own propeller and controller. They share the thrust equally and draw from "
-        "one battery. The motor and propeller steps below are for one of them.",
+        "one battery. The chain's motor and propeller steps are for one of them.",
     ),
     ("motor_kv_rpm_per_v", "Motor Kv", 10, 5000, 0, 10, " rpm/V", "Assumed motor speed constant."),
     (
@@ -140,7 +141,21 @@ FIELDS = (
         "Assumed heat conductance from the battery bay to the outside air.",
     ),
 )
+BASIC_FIELDS = (
+    "motors",
+    "motor_kv_rpm_per_v",
+    "series_cells",
+    "parallel_cells",
+)  # the rest are More inputs
 COLUMNS = ("Step", "Value", "Unit", "Basis", "Source")
+INTRO = (
+    "Level flight from the wing's altitude, chord, area, mass and span efficiency, or from the drag of a whole "
+    "aircraft, through the propeller, motor and controller to a pack of the cells under Cell profile. Each step is "
+    "labelled measured, model or assumed. Speeds outside the data or over a limit are refused, not extrapolated."
+)
+GUIDE_NOTE = (
+    "Guide, under Help: Electric endurance chain. It gives every equation, assumption and limit."
+)
 PROPELLER_FILES = "Propeller tables (*.txt *.dat);;All files (*)"
 AIRCRAFT_POLAR_FILES = "Whole-aircraft polars (*.polar *.txt *.csv);;All files (*)"
 POLAR_REPLACES = (
@@ -169,6 +184,20 @@ NO_FLIGHT = (
     "No airspeed in the sweep is inside the data and limits. The text below gives the reasons."
 )
 SHADE = QColor(*CHART_SHADE)
+LEGEND = (
+    ("best", "Best speed"),
+    ("line", "Chosen airspeed"),
+    ("shade", "Refused: outside the data or over a limit"),
+)
+
+
+def _choice(name):
+    """A list to choose from whose long entries do not widen the page."""
+    choice = QComboBox()
+    choice.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+    choice.setMinimumContentsLength(14)
+    choice.setAccessibleName(name)
+    return choice
 
 
 def _flight_independent(wing):
@@ -187,7 +216,16 @@ def _number(value):
 
 
 class _OptionalLimit(NumberBox):
-    """Clear the entire selection to turn the limit off, even far from its minimum."""
+    """Clear the entire selection to turn the limit off, even far from its minimum. The first step up from Off goes to
+    `first`, a usual limit, instead of the lowest number the box takes."""
+
+    first = 0.0
+
+    def stepBy(self, steps):
+        if steps > 0 and self.value() == self.minimum():
+            self.setValue(self.first)
+        else:
+            super().stepBy(steps)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Delete and self.lineEdit().selectedText() == self.cleanText():
@@ -196,12 +234,12 @@ class _OptionalLimit(NumberBox):
         super().keyPressEvent(event)
 
 
-def optional_limit(caption, unit, maximum, parent=None, *, decimals=1, minimum=0):
+def optional_limit(caption, unit, maximum, parent=None, *, decimals=1, minimum=0, first=0, step=1):
     """An optional limit. Reserve one display step below the permitted range for Off."""
     spin = _OptionalLimit(parent)
-    step = 10.0**-decimals
+    spin.first = first
     spin.setDecimals(decimals)
-    spin.setRange(minimum - step, maximum)
+    spin.setRange(minimum - 10.0**-decimals, maximum)
     spin.setSingleStep(step)
     spin.setSuffix(unit)
     spin.setSpecialValueText("Off")
@@ -232,19 +270,33 @@ def cell_note(profile):
 
 
 def summary(result):
-    """The best speeds of a sweep, the speeds it evaluates and why the speeds beyond them are refused."""
-    points = result.points
-    flown = [point for point in points if point.chain]
+    """The best speeds of a sweep, or why there are none."""
+    flown = [point for point in result.points if point.chain]
     if not flown:
         return endurance.no_flight_reason(result)
     chains = {point.speed_m_s: point.chain for point in flown}
-    slowest, fastest = flown[0].speed_m_s, flown[-1].speed_m_s
+    slowest = flown[0].speed_m_s
     endurance_speed, range_speed = result.best_endurance_speed_m_s, result.best_range_speed_m_s
     text = (
         f"Best endurance {chains[endurance_speed].endurance_min:.1f} min at {endurance_speed:.1f} m/s · best "
-        f"range {chains[range_speed].range_km:.1f} km at {range_speed:.1f} m/s. Evaluated from {slowest:.1f} to "
-        f"{fastest:.1f} m/s."
+        f"range {chains[range_speed].range_km:.1f} km at {range_speed:.1f} m/s."
     )
+    if endurance_speed == slowest > result.points[0].speed_m_s:
+        text += (
+            " The best endurance is at the slowest evaluated speed, so the true optimum may be slower, where "
+            "the chain is refused."
+        )
+    return text
+
+
+def evaluated(result):
+    """The speeds that a sweep evaluates, and why it refuses those beyond them. Nothing when it refuses them all."""
+    points = result.points
+    flown = [point for point in points if point.chain]
+    if not flown:
+        return ""
+    slowest, fastest = flown[0].speed_m_s, flown[-1].speed_m_s
+    text = f"Evaluated from {slowest:.1f} to {fastest:.1f} m/s."
     slower = [point for point in points if point.speed_m_s < slowest]
     faster = [point for point in points if point.speed_m_s > fastest]
     if slower:
@@ -253,11 +305,6 @@ def summary(result):
         text += f" Faster: {endurance.first_sentence(faster[0].refusal)}"
     if len(flown) < len(points) - len(slower) - len(faster):
         text += " Some speeds in between are refused too; the CSV gives each reason."
-    if slower and endurance_speed == slowest:
-        text += (
-            " The best endurance is at the slowest evaluated speed, so the true optimum may be slower, where "
-            "the chain is refused."
-        )
     return text
 
 
@@ -287,7 +334,7 @@ class EnduranceChart(QWidget):
         self.setAccessibleName("Endurance and range against airspeed")
 
     def sizeHint(self):
-        return QSize(560, 340)
+        return QSize(560, 310)
 
     def paintEvent(self, _event):
         painter = QPainter(self)
@@ -317,6 +364,7 @@ class EnduranceChart(QWidget):
             ),
             ("Range (km)", lambda chain: chain.range_km, self.result.best_range_speed_m_s),
         )
+        legend = charts.legend_rows(LEGEND, metrics, charts.text_row(bounds, metrics, 1).width())
         split = round(bounds.height() * 0.53)
         areas = (
             QRectF(0, 0, bounds.width(), split),
@@ -328,7 +376,7 @@ class EnduranceChart(QWidget):
         ]
         # The airspeed axis is labelled once, under the range; both plots share its left and right edges.
         rects = (
-            charts.plot_rect(areas[0], metrics, axes[0], rows=1, below=0),
+            charts.plot_rect(areas[0], metrics, axes[0], rows=len(legend), below=0),
             charts.plot_rect(areas[1], metrics, axes[1]),
         )
         left = max(rect.left() for rect in rects)
@@ -372,30 +420,19 @@ class EnduranceChart(QWidget):
             painter.setPen(QPen(QColor(CHART.background), 1.5))
             painter.setBrush(teal)
             painter.drawEllipse(frame.point(best, value(best_chain)), 4.5, 4.5)
-        row = charts.text_row(areas[0], metrics, 1)
-        middle, left = row.center().y(), row.left()
-        for kind, text in (
-            ("best", "Best endurance and best range"),
-            ("line", "Chain table airspeed"),
-            ("shade", "Refused: outside the data or over a limit"),
-        ):
+
+        def symbol(kind, at):
             if kind == "best":
                 painter.setPen(QPen(QColor(CHART.background), 1.5))
                 painter.setBrush(teal)
-                painter.drawEllipse(QPointF(left + 12, middle), 4.5, 4.5)
+                painter.drawEllipse(at, 4.5, 4.5)
             elif kind == "line":
                 painter.setPen(QPen(grey, 1.4, Qt.DashLine))
-                painter.drawLine(QPointF(left + 12, row.top()), QPointF(left + 12, row.bottom()))
+                painter.drawLine(at - QPointF(0, 7), at + QPointF(0, 7))
             else:
-                painter.fillRect(QRectF(left, row.top() + 2, 24, row.height() - 4), SHADE)
-            painter.setPen(QColor(CHART.ink))
-            width = metrics.horizontalAdvance(text) + 4
-            painter.drawText(
-                QRectF(left + 30, row.top(), width, row.height()),
-                Qt.AlignLeft | Qt.AlignVCenter,
-                text,
-            )
-            left += 30 + width + 14
+                painter.fillRect(QRectF(at.x() - 12, at.y() - 5, 24, 10), SHADE)
+
+        charts.draw_legend(painter, bounds, metrics, legend, symbol)
 
 
 class ThrustStandDialog(NumberDialog):
@@ -658,30 +695,88 @@ class EnduranceCard(QWidget):
             None  # the assumed Kv, I0 and Rm a fit replaced, which Clear fit restores
         )
         self.inputs = {}
-        defaults = endurance.EnduranceCase()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        measured = self._make_choices()
+        self._make_inputs()
+        outer.addWidget(Columns(self._input_card(), self._result_card()))
+        for spin in self.inputs.values():
+            spin.valueChanged.connect(self.update_sweep)
+        self.propeller_choice.currentIndexChanged.connect(self.change_propeller)
+        self.battery_choice.currentIndexChanged.connect(self.update_sweep)
+        self.chain_speed.valueChanged.connect(self.update_chain)
+        if measured is None:
+            self.update_sweep()
+        else:
+            self.propeller_choice.setCurrentIndex(1)
+        self.show_best()
+
+    def _make_choices(self):
+        """The propellers and cells to choose from. Returns the measured propeller, or None without its data."""
+        self.propeller_choice = _choice("Propeller")
+        self.propeller_choice.addItem(endurance.GENERIC_PROPELLER.name)
+        self.propeller_choice.setItemData(0, endurance.GENERIC_PROPELLER.label, Qt.ToolTipRole)
+        try:
+            measured = endurance.apc_reference_propeller()
+        except (OSError, ValueError):
+            measured = None
+        if measured is not None:
+            self.propellers.append(measured)
+            self.propeller_choice.addItem(measured.name)
+            self.propeller_choice.setItemData(1, measured.label, Qt.ToolTipRole)
+        self.battery_profiles = [
+            None
+        ]  # one per battery_choice item; None is the NASA RW3 reference curve
+        self.battery_choice = _choice("Cell profile")
+        self.battery_choice.addItem("NASA RW3 reference")
+        self.battery_choice.setItemData(0, REFERENCE_CELL_NOTE, Qt.ToolTipRole)
+        try:
+            recorded_cell = cell_profile.dmegc_profile()
+        except (OSError, ValueError):
+            recorded_cell = None
+        if recorded_cell is not None:
+            self.add_cell(recorded_cell, "DMEGC R1 measured fit")
+        return measured
+
+    def _make_inputs(self):
+        defaults = endurance.EnduranceCase()
+        for name, text, lo, hi, decimals, step, suffix, tip in FIELDS:
+            spin = QSpinBox() if decimals is None else NumberBox()
+            if decimals is not None:
+                spin.setDecimals(decimals)
+            spin.setRange(lo, hi)
+            spin.setSingleStep(step)
+            spin.setSuffix(suffix)
+            spin.setValue(getattr(defaults, name))
+            spin.setKeyboardTracking(False)
+            spin.setAccessibleName(text)
+            spin.setToolTip(tip)
+            self.inputs[name] = spin
+
+    def _input_card(self):
+        """The propeller, motor and battery. The assumed values and one's own files are each in a row of their own."""
         frame, layout = card()
-        outer.addWidget(frame)
-        top = QHBoxLayout()
-        layout.addLayout(top)
-        top.addWidget(label("Electric endurance chain", "section"), 1)
-        self.export = QPushButton("Export endurance CSV…")
-        self.export.clicked.connect(self.export_csv)
-        top.addWidget(self.export)
-        intro = label(
-            "Level flight of the wing above, from its altitude, chord, area, mass and span efficiency, "
-            "or of a whole aircraft from its computed drag polar, through the propeller, motor and controller to a pack of the cells under Cell profile. Each step is "
-            "labelled measured, model or assumed. Speeds outside the data or over a limit are refused, "
-            "not extrapolated. The endurance guide gives every equation, assumption and limit.",
-            "muted",
-        )
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
-        polar_row = (
-            QHBoxLayout()
-        )  # roadmap 6.3: the drag of the whole aircraft in place of the wing study's
-        layout.addLayout(polar_row)
+        layout.addWidget(label("Electric endurance chain", "section"))
+        layout.addWidget(Prose("It flies the aircraft of the Wing step."))
+        basic, more = Fields(least=180), Fields(least=150)  # a propeller's name needs the room
+        layout.addWidget(basic)
+        captions = {name: text for name, text, *_ in FIELDS}
+
+        def place(fields, *names):
+            for name in names:
+                fields.add(captions[name], self.inputs[name])
+
+        basic.add("Propeller", self.propeller_choice)
+        place(basic, "motors", "motor_kv_rpm_per_v")
+        basic.add("Cell profile", self.battery_choice)
+        place(basic, "series_cells", "parallel_cells")
+        place(more, *(name for name in captions if name not in BASIC_FIELDS))
+        layout.addLayout(rows(Disclosure("More inputs", more), self._own_files()))
+        layout.addStretch(1)
+        return frame
+
+    def _own_files(self):
+        """Measurements and computed drag of the user's own, each with what it replaces."""
         self.load_aircraft_polar = QPushButton("Load whole-aircraft polar…")
         self.load_aircraft_polar.setToolTip(
             "Use the drag of a whole aircraft computed in XFLR5, flow5 or VSPAERO: one to eight files of one aircraft."
@@ -696,65 +791,12 @@ class EnduranceCard(QWidget):
         self.clear_aircraft_polar.setToolTip(
             "Return to the wing study's drag and the earlier parasite drag area."
         )
-        self.clear_aircraft_polar.setEnabled(False)
+        self.clear_aircraft_polar.hide()
         self.clear_aircraft_polar.clicked.connect(self.remove_aircraft_polar)
-        polar_row.addWidget(self.load_aircraft_polar)
-        polar_row.addWidget(self.enter_coefficients)
-        polar_row.addWidget(self.clear_aircraft_polar)
-        polar_row.addStretch(1)
-        self.aircraft_note = label("", "muted")
-        self.aircraft_note.setTextFormat(Qt.PlainText)  # it names the files and the plane
-        self.aircraft_note.setWordWrap(True)
-        self.aircraft_note.setMinimumWidth(1)  # a long file name must not widen the page
+        self.aircraft_note = Prose()  # it names the files and the plane
         self.aircraft_note.setVisible(False)
-        layout.addWidget(self.aircraft_note)
-        grid = QGridLayout()
-        layout.addLayout(grid)
-        self.propeller_choice = QComboBox()
-        self.propeller_choice.addItem(endurance.GENERIC_PROPELLER.name)
-        self.propeller_choice.setItemData(0, endurance.GENERIC_PROPELLER.label, Qt.ToolTipRole)
-        try:
-            measured = endurance.apc_reference_propeller()
-        except (OSError, ValueError):
-            measured = None
-        if measured is not None:
-            self.propellers.append(measured)
-            self.propeller_choice.addItem(measured.name)
-            self.propeller_choice.setItemData(1, measured.label, Qt.ToolTipRole)
-        self.propeller_choice.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.propeller_choice.setMinimumContentsLength(
-            14
-        )  # a long file name must not widen the page
-        self.propeller_choice.setAccessibleName("Propeller")
         self.load_propeller = QPushButton("Load UIUC propeller file…")
         self.load_propeller.clicked.connect(self.open_propeller)
-        grid.addWidget(caption("Propeller", self.propeller_choice), 0, 0, 1, 4)
-        choice = QHBoxLayout()
-        choice.addWidget(self.propeller_choice, 1)
-        choice.addWidget(self.load_propeller)
-        grid.addLayout(choice, 1, 0, 1, 4)
-        self.propeller_note = label("", "muted")
-        self.propeller_note.setTextFormat(Qt.PlainText)  # a propeller table names its file
-        self.propeller_note.setWordWrap(True)
-        grid.addWidget(self.propeller_note, 2, 0, 1, 4)
-        for i, (name, text, lo, hi, decimals, step, suffix, tip) in enumerate(FIELDS):
-            spin = QSpinBox() if decimals is None else NumberBox()
-            if decimals is not None:
-                spin.setDecimals(decimals)
-            spin.setRange(lo, hi)
-            spin.setSingleStep(step)
-            spin.setSuffix(suffix)
-            spin.setValue(getattr(defaults, name))
-            spin.setKeyboardTracking(False)
-            spin.setAccessibleName(text)
-            spin.setToolTip(tip)
-            self.inputs[name] = spin
-            row, column = 3 + i // 4 * 2, i % 4
-            grid.addWidget(caption(text, spin), row, column)
-            grid.addWidget(spin, row + 1, column)
-        fit_row = (
-            QHBoxLayout()
-        )  # roadmap 4.1 with 3.2: the motor and static propeller point from a thrust stand
         self.fit_stand = QPushButton("Fit to thrust-stand file…")
         self.fit_stand.setToolTip(
             "Fit the motor's Kv, Rm and I0 and the propeller's static CT0 and CP0 to a thrust-stand "
@@ -762,57 +804,47 @@ class EnduranceCard(QWidget):
         )
         self.fit_stand.clicked.connect(self.fit_thrust_stand)
         self.clear_fit = QPushButton("Clear fit")
-        self.clear_fit.setEnabled(False)
+        self.clear_fit.hide()
         self.clear_fit.clicked.connect(self.clear_motor_fit)
-        fit_row.addWidget(self.fit_stand)
-        fit_row.addWidget(self.clear_fit)
-        fit_row.addStretch(1)
-        after = 3 + (len(FIELDS) - 1) // 4 * 2 + 2
-        grid.addLayout(fit_row, after, 0, 1, 4)
-        self.fit_note = label("", "muted")
-        self.fit_note.setTextFormat(Qt.PlainText)  # it names the file
-        self.fit_note.setWordWrap(True)
-        self.fit_note.setMinimumWidth(1)  # a long file name must not widen the page
+        self.fit_note = Prose()  # it names the file
         self.fit_note.setVisible(False)
-        grid.addWidget(self.fit_note, after + 1, 0, 1, 4)
-        self.battery_profiles = [
-            None
-        ]  # one per battery_choice item; None is the NASA RW3 reference curve
-        self.battery_choice = QComboBox()
-        self.battery_choice.setAccessibleName("Cell profile")
-        self.battery_choice.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.battery_choice.setMinimumContentsLength(14)
-        self.battery_choice.addItem("NASA RW3 reference")
-        self.battery_choice.setItemData(0, REFERENCE_CELL_NOTE, Qt.ToolTipRole)
-        try:
-            recorded_cell = cell_profile.dmegc_profile()
-        except (OSError, ValueError):
-            recorded_cell = None
-        if recorded_cell is not None:
-            self.add_cell(recorded_cell, "DMEGC R1 measured fit")
         self.load_cell = QPushButton("Fit cell discharge recordings…")
         self.load_cell.setToolTip(
             "Fit a cell's loaded voltage, resistance and capacity to two to eight CSV recordings "
             "of one cell, each a discharge at its own constant current to a common cutoff."
         )
         self.load_cell.clicked.connect(self.fit_cell)
-        grid.addWidget(caption("Cell profile", self.battery_choice), after + 2, 0, 1, 4)
-        battery_row = QHBoxLayout()
-        battery_row.addWidget(self.battery_choice, 1)
-        battery_row.addWidget(self.load_cell)
-        grid.addLayout(battery_row, after + 3, 0, 1, 4)
-        self.battery_note = label("", "muted")
-        self.battery_note.setTextFormat(Qt.PlainText)  # it names the files
-        self.battery_note.setWordWrap(True)
-        self.battery_note.setMinimumWidth(1)  # nor must one here
-        grid.addWidget(self.battery_note, after + 4, 0, 1, 4)
-        self.chart = EnduranceChart()
-        layout.addWidget(self.chart)
-        self.summary = label("", "muted")
-        self.summary.setWordWrap(True)
-        layout.addWidget(self.summary)
-        speed_row = QHBoxLayout()
-        layout.addLayout(speed_row)
+        self.own_files = Disclosure(OWN_DATA)
+        for heading, *controls in (
+            (
+                "Drag of the whole aircraft",
+                self.load_aircraft_polar,
+                self.enter_coefficients,
+                self.clear_aircraft_polar,
+                self.aircraft_note,
+            ),
+            ("Propeller", self.load_propeller),
+            ("Motor", self.fit_stand, self.clear_fit, self.fit_note),
+            ("Battery", self.load_cell),
+        ):
+            self.own_files.add(Prose(heading))
+            for control in controls:
+                self.own_files.add(control)
+        return self.own_files
+
+    def _result_card(self):
+        """The answer at one airspeed, the chart over all of them, and how each figure came about in closed rows."""
+        frame, layout = card()
+        top = QHBoxLayout()
+        layout.addLayout(top)
+        top.addWidget(label("Endurance and range", "section"), 1)
+        self.aircraft_export = QPushButton("Export JSBSim aircraft…")
+        self.aircraft_export.setToolTip(AIRCRAFT_TIP)
+        self.aircraft_export.clicked.connect(self.export_jsbsim_aircraft)
+        top.addWidget(self.aircraft_export)
+        self.export = QPushButton("Export endurance CSV…")
+        self.export.clicked.connect(self.export_csv)
+        top.addWidget(self.export)
         self.chain_speed = NumberBox()
         self.chain_speed.setDecimals(1)
         self.chain_speed.setRange(1, 60)
@@ -821,69 +853,70 @@ class EnduranceCard(QWidget):
         self.chain_speed.setValue(aero.WingCase().speed_m_s)
         self.chain_speed.setKeyboardTracking(False)
         self.chain_speed.setAccessibleName("Chain table airspeed")
-        speed_row.addWidget(caption("Chain at true airspeed", self.chain_speed))
-        speed_row.addWidget(self.chain_speed)
         self.best = QPushButton("Best endurance speed")
         self.best.clicked.connect(self.show_best)
-        speed_row.addWidget(self.best)
-        self.aircraft_export = QPushButton("Export JSBSim aircraft…")
-        self.aircraft_export.setToolTip(AIRCRAFT_TIP)
-        self.aircraft_export.clicked.connect(self.export_jsbsim_aircraft)
-        speed_row.addWidget(self.aircraft_export)
-        speed_row.addStretch(1)
-        self.status = label()
-        self.status.setTextFormat(Qt.PlainText)  # it can quote a line of a damaged propeller file
-        self.status.setWordWrap(True)
-        self.status.setMinimumWidth(1)  # nor in a refusal
+        layout.addLayout(
+            in_a_row(caption("At true airspeed", self.chain_speed), self.chain_speed, self.best)
+        )
+        readings = Fields(least=130)
+        layout.addWidget(readings)
+        self.metrics = [
+            readings.add(title, label("—", "metric"))
+            for title in ("Endurance", "Range", "Pack power", "Peak bay temperature")
+        ]
+        self.status = Notice()  # a refusal, the chain's warnings, or what a file did
         layout.addWidget(self.status)
-        self._add_drive_controls(layout)
-        self.table = QTableWidget(0, len(COLUMNS))
-        self.table.setHorizontalHeaderLabels(COLUMNS)
-        self.table.verticalHeader().hide()
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.setWordWrap(False)
-        self.table.setAccessibleName("Endurance chain at the chosen airspeed")
-        header = self.table.horizontalHeader()
+        self.drive_warning = Notice(warning=True)
+        layout.addWidget(self.drive_warning)
+        self.chart = EnduranceChart()
+        layout.addWidget(self.chart, 1)
+        self.summary = Prose()
+        layout.addWidget(self.summary)
+        self.table = self._step_table()
+        self.band_card = EnduranceBandCard(self)
+        self.limits_note = Prose()
+        self.propeller_note = Prose()  # a propeller table names its file
+        self.battery_note = Prose()  # it names the files
+        layout.addLayout(
+            rows(
+                Disclosure("Every step at this airspeed", self.table),
+                self._drive_row(),
+                Disclosure("Uncertainty bands", self.band_card),
+                sources(
+                    INTRO, self.limits_note, self.propeller_note, self.battery_note, GUIDE_NOTE
+                ),
+            )
+        )
+        return frame
+
+    @staticmethod
+    def _step_table():
+        table = QTableWidget(0, len(COLUMNS))
+        table.setHorizontalHeaderLabels(COLUMNS)
+        table.verticalHeader().hide()
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        table.setWordWrap(False)
+        table.setAccessibleName("Endurance chain at the chosen airspeed")
+        header = table.horizontalHeader()
         for column in range(len(COLUMNS)):
             header.setSectionResizeMode(
                 column,
                 QHeaderView.Stretch if column == len(COLUMNS) - 1 else QHeaderView.ResizeToContents,
             )
         # Tall enough for every step, so the table does not scroll inside the scrolling page.
-        self.table.setMinimumHeight(
-            self.table.verticalHeader().defaultSectionSize() * len(endurance.UNITS)
+        table.setMinimumHeight(
+            table.verticalHeader().defaultSectionSize() * len(endurance.UNITS)
             + header.sizeHint().height()
-            + 2 * self.table.frameWidth()
+            + 2 * table.frameWidth()
             + 2
         )
-        layout.addWidget(self.table)
-        self.band_card = EnduranceBandCard(self)
-        layout.addWidget(self.band_card)
-        for spin in self.inputs.values():
-            spin.valueChanged.connect(self.update_sweep)
-        self.propeller_choice.currentIndexChanged.connect(self.change_propeller)
-        self.battery_choice.currentIndexChanged.connect(self.update_sweep)
-        self.chain_speed.valueChanged.connect(self.update_chain)
-        if measured is None:
-            self.update_sweep()
-        else:
-            self.propeller_choice.setCurrentIndex(1)
-        self.show_best()
+        return table
 
-    def _add_drive_controls(self, layout):
-        self.drive_title = label("Motor and controller limits", "section")
-        layout.addWidget(self.drive_title)
-        intro = label(
-            "Enter continuous limits per device. Exceeding one gives a warning here and excludes "
-            "that airspeed from the optimum in the design sweep. Select a value and press Delete "
-            "to turn its limit off.",
-            "muted",
-        )
-        intro.setWordWrap(True)
-        intro.setMinimumWidth(1)
-        layout.addWidget(intro)
-        grid = QGridLayout()
-        layout.addLayout(grid)
+    def _drive_row(self):
+        """The motor's and the controller's limits: two devices, three settings each."""
+        body = QWidget()
+        grid = QGridLayout(body)
+        grid.setContentsMargins(0, 0, 0, 0)
         for column, heading in enumerate(
             ("Device", "Thermal resistance", "Temperature limit", "Current limit")
         ):
@@ -905,9 +938,9 @@ class EnduranceCard(QWidget):
                 + ("ambient air." if device == "motor" else "peak bay air temperature.")
             )
             temperature = optional_limit(
-                f"{name} continuous temperature limit", " °C", 500, minimum=-100
+                f"{name} continuous temperature limit", " °C", 500, minimum=-100, first=60
             )
-            current = optional_limit(f"{name} continuous current limit", " A", 1000)
+            current = optional_limit(f"{name} continuous current limit", " A", 1000, first=10)
             grid.addWidget(caption(name, resistance), row, 0)
             self.drive_inputs[f"{device}_k_per_w"] = resistance
             self.drive_inputs[f"max_{device}_c"] = temperature
@@ -915,18 +948,17 @@ class EnduranceCard(QWidget):
             for col, field in enumerate((resistance, temperature, current), 1):
                 grid.addWidget(field, row, col)
                 field.valueChanged.connect(self._drive_changed)
-
-        self.drive_summary = label()
-        self.drive_warning = label()
-        self.drive_note = label("", "muted")
-        font = self.drive_warning.font()
-        font.setBold(True)
-        self.drive_warning.setFont(font)
-        for text in (self.drive_summary, self.drive_warning, self.drive_note):
-            text.setTextFormat(Qt.PlainText)
-            text.setWordWrap(True)
-            text.setMinimumWidth(1)
-            layout.addWidget(text)
+        self.drive_summary = Prose()
+        self.drive_note = Prose()
+        self.drive_row = Disclosure(
+            "Motor and controller limits",
+            "Enter the continuous limits of one motor and one controller. Going over a limit gives a warning here and "
+            "rules the airspeed out in the design sweep. Select a value and press Delete to turn its limit off.",
+            body,
+            self.drive_summary,
+            self.drive_note,
+        )
+        return self.drive_row
 
     def drive_limits(self):
         """The per-device assumptions and optional limits, independent of the chain inputs."""
@@ -963,8 +995,7 @@ class EnduranceCard(QWidget):
 
     def _drive_changed(self):
         # A limit edit affects the design sweep but leaves the solved power and endurance intact.
-        if hasattr(self, "band_card"):
-            self.band_card.invalidate()
+        self.band_card.invalidate()
         self._show_drive_check()
         self.changed.emit()
 
@@ -973,17 +1004,13 @@ class EnduranceCard(QWidget):
             self.drive_summary.setText(
                 "Choose an airspeed the chain can evaluate to check the limits."
             )
-            self.drive_warning.hide()
             self.drive_warning.clear()
             self.drive_note.clear()
             return
         limits = self.drive_limits()
         check = drive_limits.evaluate(self.case(), self.chain, limits)
         self.drive_note.setText(check.note)
-        self.drive_warning.setVisible(bool(check.violations))
-        self.drive_warning.setText(
-            "Warning · " + " ".join(check.violations) if check.violations else ""
-        )
+        self.drive_warning.setText(" ".join(check.violations))
 
         def reading(value, unit, maximum, decimals):
             limit = "" if maximum is None else f" (limit {maximum:.1f} {unit})"
@@ -1078,6 +1105,8 @@ class EnduranceCard(QWidget):
         if text and plane is not None and self.result.best_endurance_speed_m_s is not None:
             text = f"{text} {plane.narrow}".rstrip()
         self.summary.setText(text)
+        self.limits_note.setText(evaluated(self.result) if self.result else "")
+        self.own_files.set_hint("in use" if self._uses_own_files() else "")
         propeller = (
             self.propellers[self.propeller_choice.currentIndex()] or endurance.GENERIC_PROPELLER
         )
@@ -1097,14 +1126,27 @@ class EnduranceCard(QWidget):
         self.update_chain()
         self.changed.emit()
 
+    def _uses_own_files(self):
+        """Whether anything that the user loaded, fitted or entered takes part in the chain."""
+        case = self.case()
+        bundled = self.battery_choice.currentIndex() <= 1  # NASA RW3 and the DMEGC fit
+        return bool(
+            case.aircraft_polar
+            or case.motor_fit
+            or isinstance(case.propeller, endurance.PropellerTable)
+            or not bundled
+        )
+
     def update_chain(self, *_):
-        if hasattr(self, "band_card"):
-            self.band_card.invalidate()
+        self.band_card.invalidate()
         speed = self.chain_speed.value()
         self.chain = None
         self.chart.speed_m_s = speed
         self.chart.update()
         self.table.setRowCount(0)
+        self.status.clear()
+        for metric in self.metrics:
+            metric.setText("—")
         if self.result is None:
             self.status.setText(self.chart.message)
         else:
@@ -1121,15 +1163,18 @@ class EnduranceCard(QWidget):
         if self.chain is None:
             return
         chain = self.chain
-        self.status.setText(
-            " ".join(
-                (
-                    f"At {speed:.1f} m/s the pack lasts {chain.endurance_min:.1f} min and covers {chain.range_km:.1f} km, "
-                    f"and the bay peaks at {chain.peak_bay_temperature_c:.1f} °C.",
-                    *chain.warnings,
-                )
-            )
-        )
+        self.status.setText(" ".join(chain.warnings))
+        for metric, text in zip(
+            self.metrics,
+            (
+                f"{chain.endurance_min:.1f} min",
+                f"{chain.range_km:.1f} km",
+                f"{chain.value('Pack power'):.1f} W",
+                f"{chain.peak_bay_temperature_c:.1f} °C",
+            ),
+            strict=True,
+        ):
+            metric.setText(text)
         self.table.setRowCount(len(chain.steps))
         for row, step in enumerate(chain.steps):
             for column, text in enumerate(
@@ -1201,9 +1246,11 @@ class EnduranceCard(QWidget):
         with QSignalBlocker(parasite):
             parasite.setValue(parasite_drag_area_m2)
         parasite.setToolTip(PARASITE_TIP if polar is None else POLAR_PARASITE_TIP)
-        self.clear_aircraft_polar.setEnabled(polar is not None)
+        self.clear_aircraft_polar.setVisible(polar is not None)
         self.aircraft_note.clear()
         self.aircraft_note.setVisible(polar is not None)
+        if polar is not None:  # what it replaces changes the meaning of the wing's inputs
+            self.own_files.set_open()
         self.update_sweep()
 
     def open_propeller(self):
@@ -1403,7 +1450,8 @@ class EnduranceCard(QWidget):
             + withheld
         )
         self.fit_note.setVisible(True)
-        self.clear_fit.setEnabled(True)
+        self.clear_fit.setVisible(True)
+        self.own_files.set_open()
         self.update_sweep()
 
     def clear_motor_fit(self):
@@ -1425,7 +1473,7 @@ class EnduranceCard(QWidget):
                 del self.propellers[index]
         self.fit_note.clear()
         self.fit_note.setVisible(False)
-        self.clear_fit.setEnabled(False)
+        self.clear_fit.setVisible(False)
         self.update_sweep()
 
     def export_jsbsim_aircraft(self):

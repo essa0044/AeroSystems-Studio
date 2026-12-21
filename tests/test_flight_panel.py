@@ -89,11 +89,9 @@ class FlightPanelTests(unittest.TestCase):
     def test_trainer_selection_and_comparison_show_each_model(self):
         p = self.panel
         cessna_mesh = p.replay.view.faces
-        shown_aircraft = []
-        p.aircraft_changed.connect(lambda: shown_aircraft.append(p.aircraft_name))
         p.wings.setChecked(True)
         p.aircraft.setCurrentIndex(1)
-        self.assertEqual(p.aircraft_name, "Piper J-3 Cub")
+        self.assertEqual(p.replay.view.aircraft, "J3Cub")
         self.assertEqual(p._case().payload_kg, 0)
         self.assertEqual((p.altitude.value(), p.speed.value()), (3000, 65))
         self.assertEqual((p.speed.minimum(), p.speed.maximum()), (60, 67))
@@ -121,12 +119,12 @@ class FlightPanelTests(unittest.TestCase):
         self.assertIn("J3Cub.xml", p.source.text())
         p.replay_aircraft.setCurrentIndex(1)
         self.assertIs(p.replay.view.faces, cessna_mesh)
-        self.assertEqual(p.aircraft_name, "Cessna 172P")
+        self.assertEqual(p.replay.view.aircraft, "c172p")
         self.assertIn("c172p.xml", p.source.text())
         self.assertIn("Cessna 172P", p.replay.caption.text())
         p.replay_aircraft.setCurrentIndex(0)
-        self.assertEqual(p.aircraft_name, "Piper J-3 Cub")
-        self.assertEqual(shown_aircraft, ["Piper J-3 Cub", "Cessna 172P", "Piper J-3 Cub"])
+        self.assertEqual(p.replay.view.aircraft, "J3Cub")
+        self.assertIn("Piper J-3 Cub", p.replay.caption.text())
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "cub.csv"
             with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
@@ -138,8 +136,7 @@ class FlightPanelTests(unittest.TestCase):
         p.replay_aircraft.setCurrentIndex(1)
         p.run_button.click()
         self.wait_for_flight()
-        self.assertEqual(p.aircraft_name, "Piper J-3 Cub")
-        self.assertEqual(shown_aircraft[-2:], ["Cessna 172P", "Piper J-3 Cub"])
+        self.assertEqual(p.replay.view.aircraft, "J3Cub")
 
     def test_directions_plot_continuously_through_north(self):
         def plotted(*headings):

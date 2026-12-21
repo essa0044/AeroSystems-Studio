@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QVBoxLayout, 
 
 from . import design_search as search, design_sweep as grid
 from .number_box import NumberBox
+from .page import Disclosure, Prose
 from .theme import button, caption, card, label
 
 
@@ -61,13 +62,19 @@ class DesignSearchCard(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         frame, layout = card()
         outer.addWidget(frame)
-        layout.addWidget(label("Bounded design search", "section"))
-        note = label(
-            "Search up to four input ranges using the sweep's objective, airspeed, masses and limits.",
-            "muted",
+        inside = QWidget()
+        self.row = Disclosure(
+            "Bounded design search", inside, hint="Search up to four inputs at once"
         )
-        note.setWordWrap(True)
-        layout.addWidget(note)
+        layout.addWidget(self.row)
+        layout = QVBoxLayout(inside)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(9)
+        layout.addWidget(
+            Prose(
+                "Set a range for up to four inputs. It uses the goal, airspeed, limits and masses above."
+            )
+        )
         grid_layout = QGridLayout()
         layout.addLayout(grid_layout)
         self.choices, self.lows, self.highs = [], [], []
@@ -122,7 +129,7 @@ class DesignSearchCard(QWidget):
             actions.addWidget(caption(title, field))
             actions.addWidget(field)
             field.valueChanged.connect(self.invalidate)
-        self.run_button = button("Run design search", self.start, "primary")
+        self.run_button = button("Run design search", self.start)
         self.cancel_button = button("Cancel", self.cancel)
         self.cancel_button.setAccessibleName("Cancel design search")
         self.cancel_button.setEnabled(False)

@@ -197,7 +197,7 @@ The cruise power and kᵢ above are assumptions. **Battery power from** can take
 
 ### Use it
 
-1. In **Aerodynamics**, set up the design in the **Electric endurance chain** card. Its chart shows the airspeeds that it flies.
+1. In **Aerodynamics**, set up the design in the **Endurance** step. Its chart shows the airspeeds that it flies.
 2. In **Survey flight**, under **Survey mission**, choose **Electric endurance chain** in **Battery power from**. The first time, the section takes the design from **Aerodynamics**. **Take design from Aerodynamics** takes it again.
 3. A line under the button describes the design: the propeller, the motor, the cells in series and in parallel, the mass, the battery, the airspeeds it flies and the first 12 hex digits of its SHA-256. The section keeps this snapshot. A later change in **Aerodynamics** is not followed: take the design again to use it.
 4. **Cruise power, assumed** and **Induced share kᵢ, assumed** are disabled, and their tooltips say why. **Auxiliary load, assumed** adds a constant load, such as the camera, autopilot and radio, in W. With [**Shared electric aircraft**](shared-aircraft.md) the project sets it and the box is disabled: the load is the rated power of the project's enabled equipment, assumed on for the whole mission, and the summary names each item.

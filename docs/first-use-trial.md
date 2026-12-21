@@ -22,7 +22,7 @@ Use one copy of this sheet per trial. It is a blank protocol. A completed record
 
 The roadmap target is **under 30 minutes total** for steering and the instrumentation study. Give the participant the two tasks below. Start one timer when they see the first task with Studio open. Record the steering split and stop when they report the instrumentation result. Include time spent finding guides, correcting mistakes and waiting for calculations. Leave the timer running through assistance and record any hints. If a task cannot be completed, record the last step reached and elapsed time.
 
-1. **Steering comparison.** From **Experiments**, use **Compare steering methods**. Compare the four final errors in metres and the time outside tolerance in seconds. Name the method with the smallest final error and report its value. Use the [first experiments guide](first-experiments.md) if needed.
+1. **Steering comparison.** From **Home**, use **Compare steering methods**. Compare the four final errors in metres and the time outside tolerance in seconds. Name the method with the smallest final error and report its value. Use the [first experiments guide](first-experiments.md) if needed.
 2. **Instrumentation study.** Open `Examples/instrumentation-bench.json`. In **Trade studies**, run the 480-minute bench for ambient temperatures of 15, 25 and 35 °C and generation outages beginning at 0, 30 and 60 min. Select the 25 °C and 30 min case. Report when the battery empties and the energy demand left unmet in Wh. The [study guide](workbench-guide.md) describes the controls.
 
 | Timed observation | Result |

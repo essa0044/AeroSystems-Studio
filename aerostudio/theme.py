@@ -176,12 +176,15 @@ def apply_theme(app: QApplication):
         QFrame#card {background: #ffffff; border: 1px solid #d5e0e2; border-radius: 9px;}
         QLabel[role="brand"] {color: #ffffff; font-size: 19px; font-weight: 700;}
         QLabel[role="railText"] {color: #acc3ca; font-size: 12px;}
-        QLabel[role="railGroup"] {color: #8fb1b9; font-size: 11px; font-weight: 700;}
         QLabel[role="title"] {font-size: 26px; font-weight: 700;}
         QLabel[role="section"] {font-size: 16px; font-weight: 650;}
         QLabel[role="metric"] {font-size: 23px; font-weight: 650; color:#123e44;}
         QLabel[role="muted"] {color: #506975; font-size: 12px;}
         QLabel[role="eyebrow"] {color: #21756c; font-size: 11px; font-weight: 700;}
+        QLabel[role="step"] {background:#e4f3ef; color:#123e44; border-radius:12px; padding:4px 12px;
+                     font-weight:600;}
+        QLabel[role="notice"] {background:#e2edf0; color:#2b4650; border-radius:5px; padding:7px 10px;}
+        QLabel[role="warning"] {background:#fdf2e3; color:#6b3a10; border-radius:5px; padding:7px 10px;}
         QPushButton {background: #ffffff; border: 1px solid #bdcdd0; border-radius: 5px;
                      padding: 6px 12px; font-weight: 550;}
         QPushButton:hover {background:#e8f3f1; border-color:#81a9a5;}
@@ -190,11 +193,27 @@ def apply_theme(app: QApplication):
         QPushButton[role="primary"]:hover {background:#0b584e;}
         QPushButton[role="nav"] {text-align:left; color:#c6d8dd; border:0;
                      padding:6px 12px; background:transparent;}
-        QPushButton[role="nav"]:hover {background:#1b3c48;}
+        QPushButton[role="nav"]:hover, QPushButton[role="group"]:hover {background:#1b3c48;}
         QPushButton[role="nav"]:checked {color:white; background:#24514f;}
+        QPushButton[role="nav"][nested="true"] {padding-left:28px; font-weight:400;}
+        QPushButton[role="group"] {text-align:left; color:#c6d8dd; border:0; font-weight:600;
+                     padding:7px 8px; background:transparent;}
+        QPushButton[role="group"][current="true"] {color:white;}
         QPushButton:focus {border:2px solid #168376; padding:5px 11px;}
         QPushButton[role="primary"]:focus {border-color:#052a26;}
         QPushButton[role="nav"]:focus {border:1px solid #7fd8c9; padding:5px 11px;}
+        QPushButton[role="nav"][nested="true"]:focus {padding-left:27px;}
+        QPushButton[role="group"]:focus {border:1px solid #7fd8c9; padding:6px 7px;}
+        QToolButton[role="disclosure"] {border:1px solid transparent; border-radius:5px; background:transparent;
+                     color:#1d5a55; font-weight:600; padding:4px 8px 4px 0;}
+        QToolButton[role="disclosure"]:hover {background:#e8f3f1;}
+        QToolButton[role="disclosure"]:focus {border-color:#168376;}
+        QToolButton[role="disclosure"]:disabled {color:#89999e;}
+        QTabBar::tab {background:transparent; color:#506975; border:0; border-bottom:3px solid transparent;
+                     padding:7px 4px; margin-right:20px; font-weight:600;}
+        QTabBar::tab:hover {color:#11675e;}
+        QTabBar::tab:selected {color:#123e44; border-bottom-color:#11675e;}
+        QTabBar::tab:focus {color:#0b584e; border-bottom-color:#168376; text-decoration:underline;}
         QPushButton:disabled {background:#e8edef; color:#89999e; border-color:#d6dfe1;}
         QLineEdit, QComboBox, QAbstractSpinBox {background:white;
                      border:1px solid #7f949b; border-radius:4px; padding:4px;}

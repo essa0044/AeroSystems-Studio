@@ -6,11 +6,12 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEventLoop, QTimer, QUrl
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication
 
 from aerostudio import model
 from aerostudio.guides import GUIDES, Guides
 from aerostudio.window import PAGES, Studio
+from aerostudio.workspaces import WORKSPACES
 
 
 class DesktopIntegrationTests(unittest.TestCase):
@@ -33,6 +34,10 @@ class DesktopIntegrationTests(unittest.TestCase):
     def test_sidebar_switches_workspace_and_shows_contextual_guide(self):
         for i, (name, title, _) in enumerate(PAGES):
             nav = self.window.nav[i]
+            group = self.window.sidebar.groups.get(WORKSPACES[i].group)
+            if group and not group.heading.isChecked():
+                group.heading.click()
+                self.app.processEvents()
             self.assertTrue(nav.isVisible(), name)
             self.assertFalse(nav.visibleRegion().isEmpty(), name)
             nav.click()
@@ -69,12 +74,10 @@ class DesktopIntegrationTests(unittest.TestCase):
                 finally:
                     dialog.reject()
 
-        guide_button = next(
-            b for b in self.window.findChildren(QPushButton) if b.text().startswith("Guides")
-        )
-        self.assertIn(guide_button.text(), ("Guides && data", "Guides and data"))
+        self.assertEqual(self.window.guide_button.text(), "Guide")
+        self.assertTrue(self.window.guide_button.isVisible())
         QTimer.singleShot(0, capture_topic)
-        guide_button.click()
+        self.window.guide_button.click()
         self.assertEqual(actual, ["Structural materials"])
 
     def test_library_install_populates_beam_fixture_and_follows_mass_edits(self):

@@ -1,11 +1,9 @@
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, Qt, QTimer, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
-    QButtonGroup,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
     QInputDialog,
     QMainWindow,
@@ -32,6 +30,8 @@ from .prediction_panel import PredictionPanel
 from .reconciliation_panel import ReconciliationPanel
 from .survey_panel import SurveyPanel
 from .science import ModelInspector
+from .page import go_to
+from .sidebar import Sidebar
 from .guides import Guides
 from .help_menu import install_help_menu
 from .library_panel import LibraryPanel
@@ -63,42 +63,11 @@ class Studio(QMainWindow):
         whole = QHBoxLayout(shell)
         whole.setContentsMargins(0, 0, 0, 0)
         whole.setSpacing(0)
-        rail = QFrame()
-        rail.setObjectName("rail")
-        rail_scroll = QScrollArea()
-        rail_scroll.setFixedWidth(175)
-        rail_scroll.setWidgetResizable(True)
-        rail_scroll.setFrameShape(QFrame.NoFrame)
-        rail_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        rail_scroll.setWidget(rail)
-        whole.addWidget(rail_scroll)
-        links = QVBoxLayout(rail)
-        links.setContentsMargins(12, 16, 12, 12)
-        links.setSpacing(2)
-        wordmark = label("AeroSystems\nStudio", "brand")
-        links.addWidget(wordmark)
-        self.nav_by_key = {}
-        choose = QButtonGroup(self)
-        groups = {"START": []}
-        for workspace in WORKSPACES:
-            groups.setdefault(workspace.group, []).append(workspace)
-        for group, workspaces in groups.items():
-            links.addSpacing(9)
-            links.addWidget(label(group, "railGroup"))
-            for workspace in sorted(workspaces, key=lambda workspace: workspace.sidebar_order):
-                b = button(
-                    workspace.label,
-                    lambda checked=False, key=workspace.key: self.show_workspace(key),
-                    "nav",
-                )
-                b.setCheckable(True)
-                choose.addButton(b)
-                links.addWidget(b)
-                self.nav_by_key[workspace.key] = b
+        self.sidebar = Sidebar()
+        self.sidebar.chosen.connect(self.show_workspace)
+        whole.addWidget(self.sidebar)
+        self.nav_by_key = self.sidebar.buttons
         self.nav = [self.nav_by_key[workspace.key] for workspace in WORKSPACES]
-        links.addStretch()
-        links.addWidget(button("Guides && data", self.open_guides, "nav"))
-        links.addWidget(label(f"Desktop    /    v{__version__}", "railText"))
         right = QWidget()
         whole.addWidget(right, 1)
         layout = QVBoxLayout(right)
@@ -109,11 +78,13 @@ class Studio(QMainWindow):
         section = QVBoxLayout()
         section.setSpacing(2)
         top.addLayout(section, 1)
-        self.project_label = label("", "eyebrow")
         self.heading = label("", "title")
         self.caption = label("", "muted")
-        for w in (self.project_label, self.heading, self.caption):
+        for w in (self.heading, self.caption):
             section.addWidget(w)
+        self.guide_button = button("Guide", self.open_guides)
+        self.guide_button.setToolTip("Open the guide for this page (F1).")
+        top.addWidget(self.guide_button)
         self.details_button = button("Explore model", self.inspect_model)
         top.addWidget(self.details_button)
         menu_button = button("Project", lambda: None)
@@ -179,7 +150,6 @@ class Studio(QMainWindow):
         self.loads.changed.connect(self.changed)
         self.home.launch.connect(self.start_experiment)
         self.home.tutor_requested.connect(self.set_up_tutor)
-        self.flight.aircraft_changed.connect(self.refresh_title)
         self.project_changed.connect(self.update_payload)
         self.project_changed.connect(self.survey.mission.bind_shared)
         self.project_changed.connect(self.experiments.redraw)
@@ -233,7 +203,7 @@ class Studio(QMainWindow):
         if key == "home":
             self.home.set_flight_status(not self._can_start_sample())
         self.pages.setCurrentWidget(panel)
-        self.nav_by_key[key].setChecked(True)
+        self.sidebar.select(workspace)
         self.heading.setText(workspace.title)
         self.caption.setText(workspace.caption)
         self.details_button.setVisible(workspace.inspector_mode is not None)
@@ -322,32 +292,7 @@ class Studio(QMainWindow):
             index = flight.findData("atlantiksolar-curve")
             if index >= 0:
                 flight.setCurrentIndex(index)
-        record = experiment.record
-        if record is None:
-            action = flight if experiment.check.log is None else experiment.freeze_button
-        elif record.first is None:
-            action = experiment.fit_button
-        elif record.predicted is None:
-            action = experiment.test_button
-        else:
-            action = experiment.details
-        action.setFocus(Qt.OtherFocusReason)
-
-        def scroll_to_action():
-            # The results above the test expand once Qt lays out the new flight.
-            if not action.isVisible():
-                return
-            experiment.show_test()
-            scroll = experiment.scroll_area
-            scroll.horizontalScrollBar().setValue(0)
-            point = action.mapTo(scroll.widget(), QPoint())
-            scroll.ensureVisible(
-                point.x() + min(action.width(), scroll.viewport().width() - 12), point.y(), 8, 50
-            )
-            if action is experiment.details:
-                scroll.horizontalScrollBar().setValue(0)
-
-        QTimer.singleShot(0, action, scroll_to_action)
+        experiment.show_test()
 
     def _worksheet(self, topic, filename=None):
         # A worksheet stays available while the student works in the main window.
@@ -368,22 +313,16 @@ class Studio(QMainWindow):
             self._show_flight_test(sample=True)
         elif key == "design":
             self.show_workspace("aerodynamics")
-            self.aero.experiment.scroll_area.verticalScrollBar().setValue(0)
-            self.aero.mode.setFocus(Qt.OtherFocusReason)
+            go_to(self.aero.mode, focus=True)
         elif key == "plan":
             self._worksheet("Plan a flight test")
-        elif key == "report":
-            self.show_workspace("aerodynamics")
-            self.export_report()
         elif key in LABS:
             _, route = LABS[key]
             if route == "flight":
                 self._show_flight_test()
             elif route == "endurance":
                 self.show_workspace("aerodynamics")
-                choice = self.aero.endurance.propeller_choice
-                self.aero.experiment.scroll_area.ensureWidgetVisible(choice)
-                choice.setFocus(Qt.OtherFocusReason)
+                go_to(self.aero.endurance.propeller_choice, focus=True)
             else:
                 self.start_experiment(route)
             self._worksheet("University labs", f"lab-{key}.md")
@@ -454,13 +393,13 @@ class Studio(QMainWindow):
         self.setWindowTitle(
             f"{'*' if self.dirty else ''}{self.project.name} — AeroSystems Studio {__version__}"
         )
-        self.project_label.setTextFormat(Qt.PlainText)
-        identity = self.current_workspace.identity or f"Aircraft project   /   {self.project.name}"
-        if self.current_workspace.panel == "flight":
-            identity = f"Flight model   /   JSBSim · {self.flight.aircraft_name}"
-        self.project_label.setText(identity)
-        status = "Modified" if self.dirty else "Saved" if self.path else "New project"
-        self.statusBar().showMessage(f"  {status}    ·    {self.path or 'Local workspace'}")
+        if self.dirty:
+            status = f"Unsaved changes in {self.path}" if self.path else "Unsaved changes"
+        elif self.path:
+            status = f"Saved in {self.path}"
+        else:
+            status = "New project"
+        self.statusBar().showMessage(f"  {self.project.name}    ·    {status}")
 
     def confirm_changes(self):
         self.editor.commit_pending()

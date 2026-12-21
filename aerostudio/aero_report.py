@@ -402,6 +402,7 @@ class _Report:
                 "Drive limits warn here and constrain the design sweep."
             )
             self.text(card.summary.text())
+            self.text(card.limits_note.text())
 
     def uncertainty_band(self, result):
         from .endurance_uncertainty import OUTCOMES, refusal_groups
@@ -864,6 +865,7 @@ class _Report:
         )
         if card.result is None:
             self.text(card.description, style="warn")
+            self.text(card.provenance.text().replace("\u200b", ""), style="digest")
             return
         if card.measured:
             self.text(card.measured.title)

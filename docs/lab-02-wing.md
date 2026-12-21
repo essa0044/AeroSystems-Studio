@@ -15,10 +15,10 @@ Before opening **Tunnel data…**, pick the coefficient you expect to have the l
 ## Procedure
 
 1. Open **Aerodynamics**. In **Eppler E387 wing study**, choose **Reset**. Check **Evaluate an angle**, true airspeed 15 m/s, effective section angle 4.00°, wing chord 0.20 m and wing planform area 0.40 m².
-2. Open **Tunnel data…** and under **Airfoil to inspect** keep **Clean Eppler E387 (C)**. In **Run**, select **Re 199,604**. Find the row for **4.15°**. Copy its two measured coefficients, and the two predictions from the **Held out** text above the table, into the Lift and Profile drag rows of the Record table at the end of this sheet.
+2. Below the plot, open **Sources and method**. Choose **Tunnel data…** and under **Airfoil to inspect** keep **Clean Eppler E387 (C)**. In **Run**, select **Re 199,604**. Find the row for **4.15°**. Copy its two measured coefficients, and the two predictions from the **Held out** text above the table, into the Lift and Profile drag rows of the Record table at the end of this sheet.
 3. Identify the immediately lower and higher Reynolds numbers in **Run**. Visit each run and find the two measured angles bracketing 4.15°. Record these pairs. The holdout text stays fixed while you inspect the source rows.
 4. Calculate each signed percentage error as **100 × (predicted − measured) ÷ measured**. Use the absolute value to decide whether it meets the target. Why would leaving the target run in the interpolation give a misleading test?
-5. Close the dialog. Read the wing’s Re from the plot legend. Tick **Inspect equations, limits and reference checks**. Use the first part of the explanation for lift, profile drag and induced drag. Read **Wing drag** above it. Check the sum of the two drag terms. Fill the Fixed angle row of the wing table.
+5. Close the dialog. Read the wing’s Re from the plot legend. Under **Sources and method**, use the equations for lift, profile drag and induced drag. Read **Wing drag** above the plot and check that it is the sum of the two drag terms. Fill the Fixed angle row of the wing table.
 6. Switch **Evaluate an angle** to **Solve for level lift**. Keep the 3.50 kg supported mass and the same airspeed. Fill the Level lift row. Use **Lift minus weight** to check that vertical forces balance.
 
 ## Record

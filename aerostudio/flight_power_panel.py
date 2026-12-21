@@ -1,10 +1,10 @@
-"""Flight power check card under the endurance chain in the Aerodynamics workspace (roadmap items 6.1 and 6.5).
+"""Flight power check in the Flight test step of the Aerodynamics workspace (roadmap items 6.1 and 6.5).
 
-The card reads a flight log or a table of steady points, compares the battery power it measured with the power that the
-endurance chain above predicts through flight_power.check(), and exports the comparison as CSV. It compares again
+It reads a flight log or a table of steady points, compares the battery power it measured with the power that the
+endurance chain predicts through flight_power.check(), and exports the comparison as CSV. It compares again
 whenever an input of the chain or a setting changes, without reading the file again. A log also measures the battery
 through flight_battery.py: the chain can fly on it, and another flight tests how long it lasts. The card shows the
-measured flights of measured_flights.py too, each with its own published aircraft in place of the one entered above.
+measured flights of measured_flights.py too, each with its own published aircraft in place of the one entered in the other steps.
 docs/flight-power.md gives the method and its limits.
 """
 
@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QFileDialog,
-    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QPushButton,
@@ -31,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from . import charts, flight_battery, flight_power, measured_flights, measured_import
 from .number_box import NumberBox
+from .page import Columns, Disclosure, Fields, Prose, in_a_row, rows, sources
 from .theme import CHART, CHART_AMBER, CHART_TEAL, caption, card, label, signed
 
 LOG_FILES = "Flight logs (*.csv *.ulg *.bin);;All files (*)"
@@ -111,12 +111,25 @@ COLUMNS = (
     "At motor\nspeed (W)",
 )  # on two lines to fit the narrowest page
 OWN_FLIGHT = "Your own flight"
-FLIGHT_TIP = (
-    "<p>Compare your own flight with the aircraft entered above, or look at how well the chain predicts a "
-    "measured flight of a documented aircraft. A measured flight brings its own aircraft and leaves your "
-    "inputs above as they are.</p>"
+START = (
+    "Choose a recorded flight in the list, or open a log of your own. Studio finds its steady stretches and sets "
+    "the measured power beside the prediction."
 )
-OWN_AIRCRAFT = "The prediction uses the aircraft listed below, not the one entered above."
+METHOD = (
+    "The check averages the battery's measured voltage times current over the steady, level stretches of the flight "
+    "at each airspeed. The prediction is the power that the endurance chain needs there, at the flight's altitude, "
+    "with the avionics power added. Your own flight is compared with the aircraft entered in the Wing and Endurance "
+    "steps. Each recorded flight is compared with its own documented aircraft."
+)
+GUIDE_NOTE = "Guide, under Help: Flight power check. It gives the method and its limits."
+FLIGHT_TIP = (
+    "<p>Compare your own flight with the aircraft of the Wing and Endurance steps, or look at how well the chain predicts a "
+    "measured flight of a documented aircraft. A measured flight brings its own aircraft and leaves your "
+    "inputs as they are.</p>"
+)
+OWN_AIRCRAFT = (
+    "The prediction uses the aircraft listed below, not the one of the Wing and Endurance steps."
+)
 WITHHELD_TIP = "Predicted minus measured, from a drag area fitted to the other airspeeds only."
 SPEED_TIP = (
     "The battery power that the chain's propeller, motor and controller need at the measured motor speed. No "
@@ -129,15 +142,15 @@ NO_PREDICTION = (
 )
 MEASURED_TIP = (
     "The mean over the windows ± 1 standard deviation of measured minus predicted power, each window "
-    "against its own prediction. The deviation therefore changes a little with the inputs above."
+    "against its own prediction. The deviation therefore changes a little with the aircraft."
 )
 CHART_TIP = (
     "The chain's lines are level flight at the log's mean altitude and battery voltage, with the avionics "
     "power added."
 )
-USE_TIP = "Set Parasite drag area, in the endurance chain above, to the fitted value."
+USE_TIP = "Set Parasite drag area, in the Endurance step, to the fitted value."
 BATTERY_TIP = (
-    "<p>Add the battery that this log measured to the Cell profile list of the endurance chain above, and "
+    "<p>Add the battery that this log measured to the Cell profile list of the Endurance step, and "
     "fly the chain on it. Set Cells in series and Cells in parallel to the pack that flew first.</p>"
 )
 
@@ -248,9 +261,32 @@ def refusals(result):
     ]
 
 
+def _percent(result):
+    """What turns an error in watts into per cent of the mean measured power, at the airspeeds predicted."""
+    powers = [
+        point.measured_power_w for point in result.points if point.predicted_power_w is not None
+    ]
+    return 100 / (sum(powers) / len(powers))
+
+
+def readings(result):
+    """The mean error, the RMSE and the number of airspeeds compared, as the card shows them."""
+    if result is None:
+        return "—", "—", "—"
+    compared = f"{result.count} of {len(result.points)}"
+    if not result.count:
+        return "—", "—", compared
+    percent = _percent(result)
+    return (
+        f"{_signed(result.bias_w)} W ({_signed(result.bias_w * percent, 1)} %)",
+        f"{result.rmse_w:.2f} W ({result.rmse_w * percent:.1f} %)",
+        compared,
+    )
+
+
 def summary(result, published=False):
     """The errors, the fitted drag area and the withheld errors of a comparison, one line each. published says that
-    the aircraft is a measured flight's own, not the one entered in the chain above."""
+    the aircraft is a measured flight's own, not the one entered in the other steps."""
     entered = result.case.parasite_drag_area_m2
     which, origin = "published" if published else "entered", _origin(result.log)
     against = (
@@ -265,10 +301,7 @@ def summary(result, published=False):
                 *speed_summary(result),
             )
         )
-    predicted = [
-        point.measured_power_w for point in result.points if point.predicted_power_w is not None
-    ]
-    percent = 100 / (sum(predicted) / len(predicted))
+    percent = _percent(result)
     lines = [
         f"Predicted minus {origin} at the {which} drag area: bias {_signed(result.bias_w)} W "
         f"({_signed(result.bias_w * percent, 1)} % of the mean {origin} power) and RMSE {result.rmse_w:.2f} W "
@@ -387,15 +420,7 @@ class PowerChart(QWidget):
             entries.append(("hollow", f"{origin.capitalize()}, refused by the chain"))
         if self.speed_marks():
             entries.append(("diamond", f"Chain, from the {origin} motor speed"))
-        rows, left = [[]], 0
-        for kind, text in entries:
-            needed = 30 + metrics.horizontalAdvance(text) + 4
-            if rows[-1] and left + needed > width:
-                rows.append([])
-                left = 0
-            rows[-1].append((kind, text, left))
-            left += needed + 14
-        return rows
+        return charts.legend_rows(entries, metrics, width)
 
     def _paint(self, painter):
         metrics = charts.begin(painter, self)
@@ -461,29 +486,17 @@ class PowerChart(QWidget):
             )
         for speed, power in turned:
             diamond(frame.point(speed, power))
-        for index, entries in enumerate(legend, 1):
-            row = charts.text_row(bounds, metrics, index)
-            middle = row.center().y()
-            for kind, text, offset in entries:
-                left = row.left() + offset
-                if kind in ("point", "hollow"):
-                    hollow = kind == "hollow"
-                    mark(
-                        QPointF(left + 12, middle),
-                        6 if self._bars() and not hollow else None,
-                        hollow,
-                    )
-                elif kind == "diamond":
-                    diamond(QPointF(left + 12, middle))
-                else:
-                    painter.setPen(solid if kind == "line" else dashed)
-                    painter.drawLine(QPointF(left, middle), QPointF(left + 24, middle))
-                painter.setPen(QColor(CHART.ink))
-                painter.drawText(
-                    QRectF(left + 30, row.top(), metrics.horizontalAdvance(text) + 4, row.height()),
-                    Qt.AlignLeft | Qt.AlignVCenter,
-                    text,
-                )
+
+        def symbol(kind, at):
+            if kind in ("point", "hollow"):
+                mark(at, 6 if self._bars() and kind == "point" else None, kind == "hollow")
+            elif kind == "diamond":
+                diamond(at)
+            else:
+                painter.setPen(solid if kind == "line" else dashed)
+                painter.drawLine(at - QPointF(12, 0), at + QPointF(12, 0))
+
+        charts.draw_legend(painter, bounds, metrics, legend, symbol)
 
 
 class FlightPowerCard(QWidget):
@@ -505,6 +518,7 @@ class FlightPowerCard(QWidget):
         )  # the user's dataset, log and settings behind a measured flight
         self.result = None
         self.description = ""  # the status without a problem reported since
+        self.blocked = False  # something stands in the way of a comparison, and the notes say what
         self.compared = None  # what the last comparison used: (log, case, settings)
         self.traced = None, None, ""  # a log, its battery's trace or None, and why it has none
         self.battery = None  # the battery that the user's log measured
@@ -512,30 +526,23 @@ class FlightPowerCard(QWidget):
         self.settings = {}
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        self.side, self.main = QWidget(), QWidget()  # each also holds a card of the frozen test
+        for column, content in ((self.side, self._flight_card()), (self.main, self._result_card())):
+            stack = QVBoxLayout(column)
+            stack.setContentsMargins(0, 0, 0, 0)
+            stack.setSpacing(9)
+            stack.addWidget(content)
+            stack.addStretch(1)
+        outer.addWidget(Columns(self.side, self.main))
+        self._hide_all()
+        self.flight.currentIndexChanged.connect(self.select_flight)
+        self.airspeed.currentIndexChanged.connect(self.select_airspeed)
+        self.endurance.changed.connect(self.update_check)
+
+    def _flight_card(self):
+        """The flight to compare with. How steady its stretches must be is in a row of its own."""
         frame, layout = card()
-        outer.addWidget(frame)
-        top = QHBoxLayout()
-        layout.addLayout(top)
-        top.addWidget(label("Flight power check", "section"), 1)
-        self.export = QPushButton("Export comparison CSV…")
-        self.export.setEnabled(False)
-        self.export.clicked.connect(self.export_csv)
-        top.addWidget(self.export)
-        intro = label(
-            "Compares the endurance chain above with a flight. The check finds the steady, level stretches of "
-            "a flight log, averages the battery's measured voltage times current at each airspeed and sets it "
-            "beside the power the chain predicts. The aircraft is the one entered above: its mass, wing, "
-            "propeller and motor. The altitude is the log's, not the wing study's, and the avionics power "
-            "entered below is added. The Flight list also has measured flights of two documented aircraft, each "
-            "predicted from its own inputs. A log also measures the battery: the chain can fly on it, and "
-            "another flight then tests how long it lasts. The flight power guide gives the method and its "
-            "limits.",
-            "muted",
-        )
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
-        flight_row = QHBoxLayout()
-        layout.addLayout(flight_row)
+        layout.addWidget(label("Flight power check", "section"))
         self.flight = QComboBox()
         self.flight.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.flight.setMinimumContentsLength(14)
@@ -544,27 +551,8 @@ class FlightPowerCard(QWidget):
         self.flight.addItem(OWN_FLIGHT, "")
         for measured in measured_flights.flights():
             self.flight.addItem(measured.title, measured.key)
-        flight_row.addWidget(caption("Flight", self.flight))
-        flight_row.addWidget(self.flight, 4)
-        flight_row.addStretch(1)
-        open_row = QHBoxLayout()
-        layout.addLayout(open_row)
-        self.open_button = QPushButton("Compare with flight log…")
-        self.open_button.setToolTip(
-            "<p>Read a CSV, PX4 ULog (.ulg) or ArduPilot DataFlash (.bin) log with an airspeed, "
-            "an altitude and the battery's voltage and current. A CSV without a time column is "
-            "read as a table of steady points: one row for each airspeed, with its battery "
-            "power.</p>"
-        )
-        self.open_button.clicked.connect(self.open_log)
-        open_row.addWidget(self.open_button)
-        self.preflight = QPushButton("Prediction settings…")
-        self.preflight.setToolTip(
-            "Set avionics power and flight window limits before freezing a prediction."
-        )
-        self.preflight.clicked.connect(lambda: self.settings_box.show())
-        self.preflight.clicked.connect(self.preflight.hide)
-        open_row.addWidget(self.preflight)
+        layout.addWidget(caption("Flight", self.flight))
+        layout.addWidget(self.flight)
         self.airspeed = QComboBox()
         self.airspeed.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.airspeed.setMinimumContentsLength(14)  # a long signal name must not widen the page
@@ -574,14 +562,20 @@ class FlightPowerCard(QWidget):
             "airspeed with the standard atmosphere."
         )
         self.airspeed_caption = caption("Airspeed signal", self.airspeed)
-        open_row.addWidget(self.airspeed_caption)
-        open_row.addWidget(self.airspeed, 4)
-        open_row.addStretch(1)
-        self.settings_box = QWidget()
-        grid = QGridLayout(self.settings_box)
-        grid.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.airspeed_caption)
+        layout.addWidget(self.airspeed)
+        self.open_button = QPushButton("Compare with flight log…")
+        self.open_button.setToolTip(
+            "<p>Read a CSV, PX4 ULog (.ulg) or ArduPilot DataFlash (.bin) log with an airspeed, "
+            "an altitude and the battery's voltage and current. A CSV without a time column is "
+            "read as a table of steady points: one row for each airspeed, with its battery "
+            "power.</p>"
+        )
+        self.open_button.clicked.connect(self.open_log)
+        layout.addWidget(self.open_button)
+        fields = Fields(least=110)
         defaults = flight_power.Settings()
-        for i, (name, text, lo, hi, decimals, step, suffix, tip) in enumerate(SETTINGS):
+        for name, text, lo, hi, decimals, step, suffix, tip in SETTINGS:
             spin = QSpinBox() if decimals is None else NumberBox()
             if decimals is not None:
                 spin.setDecimals(decimals)
@@ -592,86 +586,103 @@ class FlightPowerCard(QWidget):
             spin.setKeyboardTracking(False)
             spin.setAccessibleName(text)
             spin.setToolTip(tip)
-            self.settings[name] = spin
-            row, column = i // 3 * 2, i % 3
-            grid.addWidget(caption(text, spin), row, column)
-            grid.addWidget(spin, row + 1, column)
+            self.settings[name] = fields.add(text, spin)
             spin.valueChanged.connect(self.update_check)
+        self.settings_box = Disclosure("Prediction settings", fields)
         layout.addWidget(self.settings_box)
-        self.about = label("", "muted")
-        self.about.setTextFormat(Qt.PlainText)
-        self.about.setWordWrap(True)
-        layout.addWidget(self.about)
-        self.status = label()
-        self.status.setTextFormat(Qt.PlainText)  # it names the file and can quote a line of it
-        self.status.setWordWrap(True)
-        layout.addWidget(self.status)
+        return frame
+
+    def _result_card(self):
+        """Predicted against measured power. The errors, the battery and the evidence are each in a closed row."""
+        frame, layout = card()
+        top = QHBoxLayout()
+        layout.addLayout(top)
+        top.addWidget(label("Predicted and measured power", "section"), 1)
+        self.export = QPushButton("Export comparison CSV…")
+        self.export.setEnabled(False)
+        self.export.clicked.connect(self.export_csv)
+        top.addWidget(self.export)
+        self.start = Prose(START)
+        layout.addWidget(self.start)
+        self.readings = Fields(least=140, most=3)
+        layout.addWidget(self.readings)
+        self.metrics = [
+            self.readings.add(title, label("—", "metric"))
+            for title in ("Mean error", "Typical error (RMSE)", "Airspeeds compared")
+        ]
+        self.status = Prose()  # why there is no comparison, or what weakens the one shown
+        self.status.setProperty("role", "")
+        self.notes_row = Disclosure("", self.status)
+        layout.addWidget(self.notes_row)
         self.chart = PowerChart()
         layout.addWidget(self.chart)
-        self.summary = label("", "muted")
-        self.summary.setTextFormat(Qt.PlainText)
-        self.summary.setWordWrap(True)
-        layout.addWidget(self.summary)
-        self.battery_note = label("", "muted")
-        self.battery_note.setTextFormat(Qt.PlainText)  # it names the file
-        self.battery_note.setWordWrap(True)
-        layout.addWidget(self.battery_note)
-        use_row = QHBoxLayout()
-        layout.addLayout(use_row)
+        self.summary = Prose()
         self.use_fit = QPushButton("Use fitted drag area")
         self.use_fit.setToolTip(USE_TIP)
         self.use_fit.clicked.connect(self.use_fitted_area)
-        use_row.addWidget(self.use_fit)
+        self.table = self._point_table()
+        self.errors_row = Disclosure(
+            "Errors at each airspeed", self.table, self.summary, in_a_row(self.use_fit)
+        )
+        self.battery_note = Prose()  # it names the file
         self.use_battery = QPushButton("Use this flight's battery")
         self.use_battery.setToolTip(BATTERY_TIP)
         self.use_battery.clicked.connect(self.use_flight_battery)
-        use_row.addWidget(self.use_battery)
-        use_row.addStretch(1)
-        self.table = QTableWidget(0, len(COLUMNS))
-        self.table.setHorizontalHeaderLabels(COLUMNS)
-        self.table.verticalHeader().hide()
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.setWordWrap(False)
-        self.table.setAccessibleName(
+        self.battery_row = Disclosure(
+            "The battery in this flight", self.battery_note, in_a_row(self.use_battery)
+        )
+        self.about = Prose()
+        self.provenance = Prose()  # the file, its hash and the signals used
+        self.sources = label()
+        self.sources.setTextFormat(Qt.RichText)
+        self.sources.setWordWrap(True)
+        self.sources.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
+        self.sources.setAccessibleName("Inputs of the measured flight, with their sources")
+        layout.addLayout(
+            rows(
+                self.errors_row,
+                self.battery_row,
+                sources(METHOD, self.about, self.provenance, self.sources, GUIDE_NOTE),
+            )
+        )
+        return frame
+
+    @staticmethod
+    def _point_table():
+        table = QTableWidget(0, len(COLUMNS))
+        table.setHorizontalHeaderLabels(COLUMNS)
+        table.verticalHeader().hide()
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        table.setWordWrap(False)
+        table.setAccessibleName(
             "Battery power at each airspeed, in the flight and as the chain predicts it"
         )
-        header = self.table.horizontalHeader()
+        header = table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Stretch)
         for column in range(
             4
         ):  # the short values leave their room to the others, and "± 14.22" is never cut off
             header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
         for column, tip in ((3, MEASURED_TIP), (7, WITHHELD_TIP), (8, SPEED_TIP)):
-            self.table.horizontalHeaderItem(column).setToolTip(
+            table.horizontalHeaderItem(column).setToolTip(
                 f"<p>{tip}</p>"
             )  # rich text, so that it wraps
-        layout.addWidget(self.table)
-        self.sources = label()
-        self.sources.setTextFormat(Qt.RichText)
-        self.sources.setWordWrap(True)
-        self.sources.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
-        self.sources.setAccessibleName("Inputs of the measured flight, with their sources")
-        layout.addWidget(self.sources)
-        self._hide_all()
-        self.flight.currentIndexChanged.connect(self.select_flight)
-        self.airspeed.currentIndexChanged.connect(self.select_airspeed)
-        self.endurance.changed.connect(self.update_check)
+        return table
 
     def _hide_all(self):
-        self.preflight.show()
+        """Without a flight there is nothing to compare: the card says how to start."""
         for spin in self.settings.values():
             spin.setEnabled(True)
+        self.start.show()
+        self._say("")
+        self.provenance.clear()
         for widget in (
-            self.status,
-            self.settings_box,
             self.airspeed,
             self.airspeed_caption,
+            self.readings,
             self.chart,
-            self.summary,
-            self.battery_note,
-            self.use_fit,
-            self.use_battery,
-            self.table,
+            self.errors_row,
+            self.battery_row,
             self.about,
             self.sources,
         ):
@@ -686,7 +697,7 @@ class FlightPowerCard(QWidget):
                 spin.setValue(getattr(settings, name))
 
     def case(self):
-        """The aircraft compared: a measured flight's own, as published, or the one entered above."""
+        """The aircraft compared: a measured flight's own, as published, or the one entered in the other steps."""
         return self.measured.case if self.measured else self.endurance.case()
 
     def select_flight(self, *_):
@@ -700,6 +711,7 @@ class FlightPowerCard(QWidget):
         )
         self._set_settings(settings)
         self.compared = None
+        self.notes_row.set_open(False)  # another flight has its own notes
         if self.log is None and self.dataset is None:  # no file of the user's yet
             self.result, self.description = None, ""
             self.chart.set_result(None)
@@ -734,14 +746,14 @@ class FlightPowerCard(QWidget):
                 self._show_inputs()
                 self.update_check()
             elif own_settings != flight_power.Settings():
-                self.preflight.click()
+                self.settings_box.set_open()
         finally:
             self.replaying = False
 
     def _show_inputs(self):
         """Show the widgets that the flight has a use for."""
-        self.preflight.hide()
-        for widget in (self.settings_box, self.chart):
+        self.start.hide()
+        for widget in (self.readings, self.chart):
             widget.show()
         for widget in (self.airspeed, self.airspeed_caption):
             widget.setVisible(self.dataset is not None)
@@ -858,7 +870,7 @@ class FlightPowerCard(QWidget):
             OSError,
             ValueError,
         ) as exc:  # no steady window, inputs the chain refuses or unreadable wing data
-            self._show(None, "\n".join((str(exc), provenance(self.log), *self.log.warnings)))
+            self._show(None, "\n".join((str(exc), *self.log.warnings)))
         else:
             windows = sum(len(point.windows) for point in result.points)
             found = (
@@ -867,25 +879,35 @@ class FlightPowerCard(QWidget):
                 else f"{_count(windows, 'steady window')} of {result.settings.window_s} s in the "
                 f"{self.log.duration_s:,} s searched, at {_count(len(result.points), 'airspeed')}."
             )
-            self._show(
-                result,
-                "\n".join((f"{provenance(self.log)} {found}", *result.warnings, *refusals(result))),
-            )
+            self._show(result, "\n".join((*result.warnings, *refusals(result))), found)
         finally:
             QGuiApplication.restoreOverrideCursor()
         self.compared = inputs
 
+    def _say(self, text, problem=False):
+        """Show the notes on the comparison: open when something stands in its way, else as a row with their number."""
+        self.status.setText(_breakable(text))
+        self.notes_row.setVisible(bool(text))
+        opened = self.notes_row.is_open() and not self.blocked  # by the user
+        self.blocked = bool(text) and (problem or self.result is None)
+        count = _count(len(text.splitlines()), "note")
+        self.notes_row.set_title("Please read" if self.blocked else f"{count} on this comparison")
+        self.notes_row.set_open(self.blocked or (bool(text) and opened))
+
     def _report(self, problem):
         """A problem that leaves the comparison as it is: the status says it first and keeps what it said."""
-        self.status.setText(_breakable("\n".join(filter(None, (problem, self.description)))))
-        self.status.show()
+        self._say("\n".join(filter(None, (problem, self.description))), problem=True)
 
-    def _show(self, result, description):
+    def _show(self, result, description, found=""):
+        """Show a comparison, or why there is none. `found` says how much of the flight it uses."""
         self.result, self.description = result, description
-        self.status.setText(_breakable(description))
-        self.status.show()
+        self._say(description)
+        source = f"{provenance(self.log)} {found}".rstrip() if self.log else ""
+        self.provenance.setText(_breakable(source))
         self.chart.set_result(result, self.measured is not None)
         self.export.setEnabled(result is not None)
+        for metric, text in zip(self.metrics, readings(result), strict=True):
+            metric.setText(text)
         self.summary.setText(
             _breakable(summary(result, self.measured is not None)) if result else ""
         )
@@ -895,11 +917,8 @@ class FlightPowerCard(QWidget):
                 COLUMNS[3].replace("Measured", _origin(result.log).capitalize())
             )
         self._fill_table(result.points if result else ())
-        for widget in (self.summary, self.table):
-            widget.setVisible(result is not None)
-        self.use_fit.setVisible(
-            result is not None and self.measured is None
-        )  # it sets the aircraft entered above
+        self.errors_row.setVisible(result is not None)
+        self.use_fit.setVisible(self.measured is None)  # it sets the aircraft entered here
         self._show_battery()
 
     def _fitted_input(self):
@@ -950,7 +969,7 @@ class FlightPowerCard(QWidget):
             if in_use and in_use.sha256 == self.log.source_sha256:
                 pack = "" if in_use.pack_cells == cells else f", measured as a {in_use.pack} pack"
                 lines.append(
-                    f"The chain above flies on the battery of this flight{pack}. Compare another flight of the "
+                    f"The endurance chain flies on the battery of this flight{pack}. Compare another flight of the "
                     f"same cells to test how long it lasts."
                 )
             elif in_use and trace:
@@ -974,7 +993,7 @@ class FlightPowerCard(QWidget):
                 for night, check in nights
             ]
         self.battery_note.setText(_breakable("\n".join(lines)))
-        self.battery_note.setVisible(bool(lines))
+        self.battery_row.setVisible(bool(lines))
         self.use_battery.setVisible(own_log)
         self.use_battery.setEnabled(
             self.battery is not None

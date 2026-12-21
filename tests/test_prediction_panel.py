@@ -579,7 +579,6 @@ class StudioPredictionTests(PanelTestCase):
         self.assertEqual(window.current_workspace.key, "predictions")
         self.assertIs(window.pages.currentWidget(), window.predictions)
         self.assertEqual(window.predictions.path, str(path))
-        self.assertEqual(window.project_label.text(), "Evidence   /   Prediction records")
         self.assertEqual(window.heading.text(), "Prediction records")
 
 

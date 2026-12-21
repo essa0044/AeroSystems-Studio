@@ -20,7 +20,7 @@ from aerostudio import measured_flights, vsp_geometry, vsp_geometry_panel
 from aerostudio.aero_lab_panel import AeroLabPanel
 from tests.test_aero_codec import EXAMPLES, battery, plane
 from tests.test_endurance import stand_fit
-from tests.test_flight_power import CASE, flight, sample_log
+from tests.test_flight_power import CASE, FLIGHT_SAMPLE, flight, sample_log
 from tests.test_flight_validation import table
 
 DEFAULT = "(assumed, Studio's default)"
@@ -109,7 +109,7 @@ class EngineeringReportTests(unittest.TestCase):
         self.assertIn("Flight B pending", self.report().text)
         self.assertIn("shaft rpm", self.bar.score.text())
         self.bar.test_second()
-        self.assertIn("averaged table", self.bar.score.text())
+        self.assertIn("averaged table", self.bar.notes.text())
         self.panel.inputs["mass_kg"].setValue(4.2)
         text = self.report().text
         saved = self.bar.data()["validation"]
@@ -540,6 +540,19 @@ class EngineeringReportTests(unittest.TestCase):
         text = self.report().text
         self.assertIn("Working flight comparison", text)
         self.assertIn(card.description, text)
+
+    def test_the_report_keeps_what_the_page_shows_only_in_a_row(self):
+        chain, check = self.panel.endurance, self.panel.flight_power
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(FLIGHT_SAMPLE), "")):
+            check.open_button.click()
+        check.settings["window_s"].setValue(120)
+        self.assertIsNone(check.result)
+        text = self.report().text
+        self.assertIn(chain.limits_note.text(), text)
+        self.assertRegex(chain.limits_note.text(), "^Evaluated from .* Slower: .* Faster: ")
+        self.assertIn("No steady window of 120 s was found", text)
+        self.assertIn("Measured signals: True airspeed, Altitude", text)
+        self.assertNotIn("\u200b", text)
 
     def test_a_test_on_a_copy_of_flight_a_is_not_called_independent(self):
         frozen = flight_validation.freeze(CASE, flight_power.Settings(avionics_power_w=5))

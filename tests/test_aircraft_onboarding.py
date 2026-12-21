@@ -56,7 +56,7 @@ class OnboardingTests(unittest.TestCase):
         for action, following in (
             (e.freeze_button, e.fit_button),
             (e.fit_button, e.test_button),
-            (e.test_button, e.details),
+            (e.test_button, e.details.toggle),
         ):
             QTest.keyClick(action, Qt.Key_Space)
             record = e.record
@@ -74,7 +74,7 @@ class OnboardingTests(unittest.TestCase):
                 e.open_button.click()
             replay = w.aero.experiment
             self.assertIsNot(replay, e)
-            self.launch(replay.details)
+            self.launch(replay.details.toggle)
             self.assertFalse(replay.dirty())
             w.show_workspace("home")
             report = Path(folder) / "lab.html"
@@ -82,14 +82,15 @@ class OnboardingTests(unittest.TestCase):
                 patch.object(QFileDialog, "getSaveFileName", return_value=(str(report), "")),
                 patch.object(QMessageBox, "question", return_value=QMessageBox.No),
             ):
-                w.home.routes[-1].click()
+                w.report_action.trigger()
             html = report.read_text(encoding="utf-8")
             self.assertIn("2.89 W", html)
             self.assertNotIn("base64,", html)
 
     def test_edited_inputs_and_existing_flight_are_preserved(self):
         w = self.w
-        w.home.routes[1].click()
+        w.home.design.click()
+        self.assertIs(w.focusWidget(), w.aero.mode)
         e = w.aero.experiment
         e.check.settings["avionics_power_w"].setValue(5.0)
         self.launch(e.check.flight)
@@ -109,7 +110,7 @@ class OnboardingTests(unittest.TestCase):
         w.aero.experiment.freeze_button.click()
         record = w.aero.experiment.record
         w.show_workspace("home")
-        w.home.routes[2].click()
+        w.home.plan.click()
         guide = w.findChild(Guides, "worksheet")
         self.assertEqual(guide.current.name, "flight-test-plan.md")
         self.assertFalse(guide.isModal())
@@ -141,19 +142,17 @@ class OnboardingTests(unittest.TestCase):
         battery = w.measured_battery
         bar = battery.findChild(QScrollArea).verticalScrollBar()
         home.labs.setCurrentIndex(0)
-        for control in (home.worksheet, home.action_buttons[0]):
-            with self.subTest(control.accessibleName()):
-                w.show_workspace("measured-battery")
-                self.app.processEvents()
-                bar.setValue(bar.maximum())
-                self.assertGreater(bar.value(), 0)
-                w.show_workspace("home")
-                control.setFocus()
-                QTest.keyClick(control, Qt.Key_Space)
-                self.app.processEvents()
-                self.assertIs(w.pages.currentWidget(), battery)
-                self.assertIs(w.focusWidget(), battery.runs)
-                self.assertFalse(battery.runs.visibleRegion().isEmpty())
+        w.show_workspace("measured-battery")
+        self.app.processEvents()
+        bar.setValue(bar.maximum())
+        self.assertGreater(bar.value(), 0)
+        w.show_workspace("home")
+        home.worksheet.setFocus()
+        QTest.keyClick(home.worksheet, Qt.Key_Space)
+        self.app.processEvents()
+        self.assertIs(w.pages.currentWidget(), battery)
+        self.assertIs(w.focusWidget(), battery.runs)
+        self.assertFalse(battery.runs.visibleRegion().isEmpty())
         guide = w.findChild(Guides, "worksheet")
         self.assertEqual(guide.current.name, "lab-01-battery.md")
         guide.close()

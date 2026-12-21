@@ -940,8 +940,11 @@ class CardTests(unittest.TestCase):
         card, parasite = self.card, self.card.inputs["parasite_drag_area_m2"]
         parasite.setValue(0.005)
         before = card.case()
-        self.assertFalse(card.clear_aircraft_polar.isEnabled())
+        self.assertTrue(card.clear_aircraft_polar.isHidden())  # nothing to clear yet
+        self.assertFalse(card.own_files.is_open())
         (dialog,) = self.load(files.fixed_lift_sample())
+        self.assertFalse(card.clear_aircraft_polar.isHidden())
+        self.assertTrue(card.own_files.is_open())
         self.assertEqual((dialog.area.value(), dialog.other.value()), (0.4, 0))
         self.assertIn("carries 3.50 kg at 0 m", dialog.state.text())
         case = card.case()
@@ -977,7 +980,7 @@ class CardTests(unittest.TestCase):
         self.assertEqual(card.case(), before)
         self.assertEqual(parasite.value(), 0.005)
         self.assertTrue(card.aircraft_note.isHidden())
-        self.assertFalse(card.clear_aircraft_polar.isEnabled())
+        self.assertTrue(card.clear_aircraft_polar.isHidden())
         self.assertIn("fuselage, tail and gear", parasite.toolTip())
 
     def test_a_failed_or_cancelled_load_changes_nothing(self):
@@ -1018,14 +1021,16 @@ class CardTests(unittest.TestCase):
 
     def test_one_fixed_speed_says_why_the_rest_is_refused(self):
         self.load(xflr5(simple_rows()))
-        text = self.card.summary.text()
         for expected in (
             "Evaluated from 13.5 to 16.5 m/s",
             "Slower: At 13.0 m/s the flight is outside the 13.5 to 16.5",
+        ):
+            self.assertIn(expected, self.card.limits_note.text())
+        for expected in (  # beside the best speeds, because it changes what they mean
             "One fixed-speed polar covers only",
             "A fixed-lift polar, or polars at more airspeeds",
         ):
-            self.assertIn(expected, text)
+            self.assertIn(expected, self.card.summary.text())
         self.assertIsNotNone(self.card.chain)
         self.card.clear_aircraft_polar.click()
         self.assertNotIn("fixed-speed", self.card.summary.text())

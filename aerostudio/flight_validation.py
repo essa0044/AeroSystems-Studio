@@ -270,7 +270,7 @@ def _score(label, check):
     )
 
 
-def summary(record: Validation, *, include_test_scores=True) -> str:
+def summary(record: Validation, *, include_test_scores=True, include_notes=True) -> str:
     """The three stages in plain text, with the scope of each reported error."""
     lines = [
         f"Frozen drag area {record.case.parasite_drag_area_m2:.5f} m² · "
@@ -314,7 +314,8 @@ def summary(record: Validation, *, include_test_scores=True) -> str:
     lines.append(
         "Bias is predicted minus measured. The fit can absorb propulsion and other errors."
     )
-    lines.extend(measurement_notes(record))
+    if include_notes:
+        lines.extend(measurement_notes(record))
     for label, check in (("A", first), ("B", record.predicted)):
         if check and check.log.simulator:
             lines.append(f"Flight {label} is simulated by {check.log.simulator}.")

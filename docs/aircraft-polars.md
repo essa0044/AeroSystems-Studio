@@ -1,6 +1,6 @@
 # Whole-aircraft polars
 
-**Load whole-aircraft polar…** in the Electric endurance chain takes the drag of a complete aircraft from XFLR5, flow5 or VSPAERO. **Enter drag coefficients…** takes it from a paper or a test instead. Either replaces the E387 wing study's drag; the rest of the chain stays Studio's. The [flight power check](flight-power.md) and the [design sweep](design-sweeps.md) use the same drag.
+**Load whole-aircraft polar…** takes the drag of a complete aircraft from XFLR5, flow5 or VSPAERO. **Enter drag coefficients…** takes it from a paper or a test instead. Both are under **Use your own data** in the **Endurance** step of the Aerodynamics workspace. Either replaces the E387 wing study's drag; the rest of the chain stays Studio's. The [flight power check](flight-power.md) and the [design sweep](design-sweeps.md) use the same drag.
 
 A polar from these tools is computed, not measured. XFLR5 and VSPAERO usually leave out interference, gaps and excrescences such as hinges and antennas, so expect more drag in flight.
 
@@ -16,7 +16,7 @@ VSPAERO's default ReCref is 10,000,000, which is 20 to 50 times too high for a s
 
 ## Load it
 
-1. In the [Electric endurance chain](endurance.md), press **Load whole-aircraft polar…** and choose one to eight files of one aircraft, tool and kind.
+1. In the [Electric endurance chain](endurance.md), open **Use your own data**, press **Load whole-aircraft polar…** and choose one to eight files of one aircraft, tool and kind.
 2. Enter the reference area of the analysis and its altitude or, for VSPAERO, its reference chord. Only the files of a flow5 script state the area.
 3. For a fixed-lift polar, check the mass shown. If it is not that of your analysis, the area or altitude is wrong.
 4. Set **Parasite drag area** to what the polar leaves out, such as landing gear or a fuselage. Each load sets it to 0, and the note gives the value that it replaced.
@@ -46,7 +46,7 @@ The rules below hold here too: no lift coefficient outside the data, and only ai
 
 1. Set the mass to 5.5 kg, **Propeller** to **Assumed generic propeller** at 0.30 m, **Motors** to 2 and **Cells in parallel** to 6. The paper gives no motor or battery data, so these stay assumed.
 2. Press **Enter drag coefficients…** and enter these values with lift coefficients of 0 to 1.0. The note gives a best lift-to-drag ratio of 8.1 and 13.5 to 22.0 m/s.
-3. Set **Chain at true airspeed** to 16 m/s. The thrust is 6.75 N and the pack power 195 W.
+3. Set **At true airspeed** to 16 m/s. The thrust is 6.75 N and the pack power 195 W.
 
 The authors also found the coefficients of the same aircraft in seven ways in flight. With those, the pack power at 16 m/s runs from 182 to 261 W. Compare several sources, or check the result against [a measured flight](flight-power.md).
 

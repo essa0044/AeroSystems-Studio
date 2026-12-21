@@ -1,10 +1,10 @@
 # Polar imports (roadmap 4.3, part 2)
 
-**Import polar…** in the Aerodynamics toolbar reads XFOIL, XFLR5 and flow5 text polar files or a Studio NeuralFoil bridge and draws them on the measured E387 chart as a violet dashed line, with its own legend entry. **Clear polar** removes it. The reader is `read_polar(raw, name)` in `aerostudio/polar_import.py`, and the comparison is `compare_with_tunnel()` in the same file.
+**Import polar…**, under **Use your own data** in the **Wing** step of Aerodynamics, reads XFOIL, XFLR5 and flow5 text polar files or a Studio NeuralFoil bridge and draws them on the measured E387 chart as a violet dashed line, with its own legend entry. **Clear polar** removes it. The reader is `read_polar(raw, name)` in `aerostudio/polar_import.py`, and the comparison is `compare_with_tunnel()` in the same file.
 
 A computed polar is a model result, not a measurement. The overlay shows how far the model lies from the wind-tunnel polar; it does not say which of the two is right.
 
-Once a polar is imported, **Section data** appears beside **Import polar…**. Choosing **Imported polar (computed)** makes the wing study and the endurance chain use the polar instead of the tunnel data, within 10 % of its Reynolds number and inside its angles; the chain then labels the profile drag **model**, "Computed by XFOIL 6.99 at Re 200,000…". The [E387 wing study guide](aerodynamics-data.md#imported-polar-as-the-section-data) gives the rules and the reason for the tolerance, and the [endurance guide](endurance.md#worked-example-an-imported-polar) a worked example.
+Once a polar is imported, **Section data** appears among the wing's inputs. Choosing **Imported polar (computed)** makes the wing study and the endurance chain use the polar instead of the tunnel data, within 10 % of its Reynolds number and inside its angles; the chain then labels the profile drag **model**, "Computed by XFOIL 6.99 at Re 200,000…". The [E387 wing study guide](aerodynamics-data.md#imported-polar-as-the-section-data) gives the rules and the reason for the tolerance, and the [endurance guide](endurance.md#worked-example-an-imported-polar) a worked example.
 
 This guide is about airfoil section polars. For the drag polar of a complete aircraft, see [whole-aircraft polars](aircraft-polars.md).
 

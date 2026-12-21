@@ -3,7 +3,6 @@
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from aerostudio import design_sweep as grid, endurance
@@ -110,12 +109,14 @@ class SweepCardTests(unittest.TestCase):
             self.assertIn("unknown", self.card.table.item(0, 0).text())
         self.assertIn("Only 15.0 m/s was tested", self.card.detail.text())
 
-    def test_experiment_shortcuts_scroll_to_the_relevant_controls(self):
-        bar = self.panel.experiment
-        scroll = bar.scroll_area.verticalScrollBar()
-        bar.optimise.click()
-        self.assertEqual(scroll.value(), min(scroll.maximum(), self.panel.design_sweep.y()))
-        self.panel.design_sweep.drive_button.click()
-        title = self.panel.endurance.drive_title
-        offset = title.mapTo(bar.scroll_area.widget(), QPoint()).y() - 8
-        self.assertEqual(scroll.value(), max(0, min(scroll.maximum(), offset)))
+    def test_the_drive_limits_button_opens_their_step_and_row(self):
+        self.panel.steps.show_step("Optimise")
+        self.card.limits_row.set_open()
+        limit = self.panel.endurance.drive_inputs["max_motor_c"]
+        self.assertFalse(limit.isVisible())
+        self.card.drive_button.click()
+        for _ in range(3):  # the page scrolls once Qt has laid out what was opened
+            self.app.processEvents()
+        self.assertEqual(self.panel.steps.current(), "Endurance")
+        self.assertIs(self.panel.focusWidget(), limit)
+        self.assertFalse(limit.visibleRegion().isEmpty())

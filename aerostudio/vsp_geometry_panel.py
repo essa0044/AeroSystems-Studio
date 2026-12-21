@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from . import endurance, vsp_geometry as vsp
 from .measured_import import read_limited
+from .page import go_to
 from .theme import label
 
 
@@ -67,16 +68,16 @@ def show_reference(panel):
     """Display provenance independently of the current wing inputs, including after a file restore."""
     if not hasattr(panel, "vsp_note"):
         panel.vsp_row = QWidget()
-        row = QHBoxLayout(panel.vsp_row)
+        row = QVBoxLayout(panel.vsp_row)
         row.setContentsMargins(0, 0, 0, 0)
         panel.vsp_note = _note()
-        row.addWidget(panel.vsp_note, 1)
+        row.addWidget(panel.vsp_note)
         panel.vsp_clear = QPushButton("Clear reference")
         panel.vsp_clear.setToolTip(
             "Remove the OpenVSP source note and keep the current wing inputs."
         )
         row.addWidget(panel.vsp_clear)
-        panel.credit.parentWidget().layout().addWidget(panel.vsp_row)
+        panel.wing_card.insertWidget(1, panel.vsp_row)
 
         def clear():
             panel.vsp_geometry = None
@@ -100,7 +101,7 @@ def apply_reference(panel, reference):
     panel.vsp_geometry = reference
     panel.update_case()
     show_reference(panel)
-    panel.experiment.scroll_area.ensureWidgetVisible(panel.vsp_row)
+    go_to(panel.vsp_row)
 
 
 class ImportDialog(QDialog):

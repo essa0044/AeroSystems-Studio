@@ -4,6 +4,15 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+### Changed
+
+- **Simpler pages (owner's test).** The pages showed too much at once, with the sources in front, and a new user could feel lost. Results, saved files and exports are unchanged, and nothing was taken out.
+  - **[Home](docs/first-experiments.md)**, formerly Experiments, has one green button for a first experiment, then three examples, your own aircraft and the labs.
+  - The sidebar has **Home**, four groups of workspaces and **Instructor**. One group is open at a time. **Guide**, beside the title of each page, opens the page's guide.
+  - **Aerodynamics** was one page of seven screens. It now has four steps, **Wing**, **Endurance**, **Optimise** and **Flight test**, with the inputs beside the result.
+  - Assumptions, drive limits, uncertainty bands and tables are in rows that open. **Use your own data** holds the buttons for your files. **Sources and method**, always the last row, holds the equations, evidence, licences and file hashes. Warnings, refusals and incomplete evidence stay beside the figure they concern.
+  - **Export engineering report…** and **Import OpenVSP geometry…** are in the **Project** menu while Aerodynamics is open.
+
 ### Added
 
 - **[Matched-flight checks](docs/matched-flight-validation.md#automatic-checks-in-050).** Flight log import lists missing required signals together. The independent flight test, HTML report and headless replay flag incomplete measurements, mixed sources and inadequate shared airspeed coverage. Existing scores and saved files are unchanged.

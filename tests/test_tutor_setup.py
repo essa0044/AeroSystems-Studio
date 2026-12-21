@@ -666,15 +666,13 @@ class HomeQuestionTests(unittest.TestCase):
         # A card on the page, not a question in the way
         self.assertIsNone(QApplication.activeModalWidget())
         words = " ".join(item.text() for item in card.findChildren(QLabel))
-        self.assertIn("Set up the tutor?", words)
         # In Studio, a model is also an aircraft's or a battery's: the question says which kind
-        self.assertIn(
-            "The tutor lets a language model on this computer explain the excerpts", words
-        )
-        self.assertIn("It needs Ollama", words)
-        self.assertIn("Help → Set up the tutor…", words)
-        buttons = [item.text() for item in card.findChildren(QPushButton)]
-        self.assertEqual(buttons, ["Set up the tutor…", "Not now"])
+        self.assertIn("A language model on this computer can explain Studio's guides", words)
+        self.assertIn("It needs Ollama, a free program", words)
+        buttons = card.findChildren(QPushButton)
+        self.assertEqual([item.text() for item in buttons], ["Set up the tutor…", "Not now"])
+        for item in buttons:
+            self.assertIn("Help → Set up the tutor…", item.toolTip())
         self.assertFalse(self.file.exists())  # asking writes nothing
         self.click(window, "Not now")
         self.assertTrue(card.isHidden())

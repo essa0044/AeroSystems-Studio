@@ -19,7 +19,7 @@ For each scored point, subtract measured battery power from predicted battery po
 
 ## Repeat a result
 
-For a worked example, select the AtlantikSolar speed sweep in **Flight power check**. Use **Freeze prediction**, **Fit current flight as A**, then the flight B button to test the dawn flight. Export with the attachment. Both models cover seven points on B. The original root mean square error is 6.97 W and the model fitted on A gives 2.89 W. The bias falls from +6.04 W (+13.7%) to +1.13 W (+2.6%).
+For a worked example, choose **Flight test** in **Aerodynamics** and select the AtlantikSolar speed sweep in **Flight**. Use **Freeze prediction**, **Fit current flight as A**, then the flight B button to test the dawn flight. Export with the attachment. Both models cover seven points on B. The original root mean square error is 6.97 W and the model fitted on A gives 2.89 W. The bias falls from +6.04 W (+13.7%) to +1.13 W (+2.6%).
 
 In the original HTML file, use **Download experiment.aero** at the end. In the same Studio version, choose **Open experiment…** in Aerodynamics and select the downloaded file. Studio repeats the calculations and checks the saved results. The experiment data hash identifies the content. The attachment hash covers the complete downloaded file. Neither hash establishes authorship or when a prediction was made.
 

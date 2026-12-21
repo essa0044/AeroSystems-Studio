@@ -190,7 +190,7 @@ class WorkbenchTests(unittest.TestCase):
         self.assertIn(self.window.project.name, lab.aircraft_info.text())
         self.button(lab, "Open survey flight").click()
         self.assertIs(self.window.pages.currentWidget(), self.window.survey)
-        self.assertIn("Generic fixed-wing", self.window.project_label.text())
+        self.assertEqual(self.window.heading.text(), "Survey flight")
         self.assertTrue(self.window.survey.timer.isActive())
         self.window.nav[2].click()
         self.assertFalse(self.window.survey.timer.isActive())

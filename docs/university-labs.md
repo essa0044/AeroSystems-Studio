@@ -1,6 +1,6 @@
 # University labs
 
-Choose a worksheet in **Experiments → University labs** and select **Open worksheet**. Move or minimise the sheet while you work. Each lab uses measurements included with Studio and works offline. A worksheet opens the relevant workspace and keeps your current inputs. For the reference results, save earlier work and follow the starting instructions in a fresh session.
+Choose a worksheet under **University labs** on **Home** and select **Open worksheet**. Move or minimise the sheet while you work. Each lab uses measurements included with Studio and works offline. A worksheet opens the relevant workspace and keeps your current inputs. For the reference results, save earlier work and follow the starting instructions in a fresh session.
 
 | Lab | Time | Question to answer |
 | --- | --- | --- |

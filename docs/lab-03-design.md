@@ -14,11 +14,11 @@ Before running a sweep, calculate the mass of a 0.80 m² design with 12 cells in
 
 ## Procedure
 
-1. Open **Aerodynamics**. Scroll to **Electric endurance chain**. Choose **Assumed generic propeller** under **Propeller**. Confirm **Propeller diameter** is 0.300 m. Leave the other chain inputs at their defaults.
+1. Open **Aerodynamics** and choose **Endurance** at the top. In **Electric endurance chain**, choose **Assumed generic propeller** under **Propeller**. Open **More inputs** and confirm that **Propeller diameter** is 0.300 m. Leave the other inputs at their defaults.
 2. Choose **Optimise** at the top. Set **Vary** to **Wing planform area** and enter `0.4, 0.6, 0.8, 1.2`. Set **And** to **Cells in parallel** and enter `3, 6, 12`. Use decimal points in these lists.
-3. Set **Optimise for** to **Longest endurance** and **Design airspeed** to **Its best endurance**. Confirm the assumed cell and wing masses above. With all optional limits **Off**, choose **Run design sweep**. Record the winner and the three counts in the summary.
-4. Set **Max. mass** to 5 kg, **Min. range** to 100 km, **Max. bay temp.** to 50 °C and **Max. pack current** to 6 A.
-5. Choose **Drive limits**. In **Motor and controller limits**, enter the values below. The limits are illustrative classroom requirements per device. The pack current limit applies to the whole pack.
+3. Set **Optimise for** to **Longest endurance** and **Design airspeed** to **Its best endurance**. Open **Assumed masses** and confirm the cell and wing masses given above. The limits start **Off**. Choose **Run design sweep**. Record the winner and the three counts in the summary.
+4. Open **Limits**. Set **Max. mass** to 5 kg, **Min. range** to 100 km, **Max. bay temp.** to 50 °C and **Max. pack current** to 6 A.
+5. Under **Limits**, choose **Drive limits**. It takes you to **Motor and controller limits**, where you enter the values below. The limits are illustrative classroom requirements per device. The pack current limit applies to the whole pack.
 
 | Device | Thermal resistance (K/W) | Temperature limit (°C) | Current limit (A) |
 | --- | ---: | ---: | ---: |

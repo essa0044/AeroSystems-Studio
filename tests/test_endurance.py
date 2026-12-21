@@ -849,7 +849,7 @@ class SeveralMotorsTests(unittest.TestCase):
             parallel_cells=8,
         )
         self.assertIn(
-            "shaft-speed range, for each of 4 propellers.", endurance_panel.summary(sweep(apc))
+            "shaft-speed range, for each of 4 propellers.", endurance_panel.evaluated(sweep(apc))
         )
         with self.assertRaisesRegex(Refused, r"requires its 0\.3048 m diameter\.$"):
             chain(replace(apc, propeller_diameter_m=0.25), 15.0)
@@ -887,7 +887,8 @@ class EnduranceCardTests(unittest.TestCase):
         self.assertIsNotNone(card.result)
         self.assertEqual(card.propeller_choice.currentText(), endurance.ApcPropeller.name)
         self.assertAlmostEqual(card.chain.endurance_min, 114.4620989016, places=8)
-        self.assertIn("20.5", card.summary.text())
+        self.assertIn("20.5", card.limits_note.text())
+        self.assertIn("Best endurance 114.5 min at 11.5 m/s", card.summary.text())
         self.assertEqual(card.chain_speed.value(), card.result.best_endurance_speed_m_s)
         self.assertEqual(set(self.column("Basis")), {"measured", "model", "assumed"})
         self.assertIn("Endurance", self.column("Step"))
@@ -1303,7 +1304,7 @@ class ThrustStandCardTests(unittest.TestCase):
     def test_fit_and_clear(self):
         card = self.card
         before = card.chain.endurance_min
-        self.assertFalse(card.clear_fit.isEnabled())
+        self.assertTrue(card.clear_fit.isHidden())  # nothing to clear yet
         self.fit(ROOT / "examples" / "measured" / "bench-discharge.csv")  # no thrust, torque or rpm
         self.assertIn("thrust (N), torque (N·m) and rpm", card.status.text())
         self.assertIsNone(card.motor_fit)
@@ -1318,7 +1319,7 @@ class ThrustStandCardTests(unittest.TestCase):
             "Generic propeller (assumed shape, measured static point)",
         )
         self.assertEqual(card.chain.step("Motor current").basis, "measured")
-        self.assertTrue(card.clear_fit.isEnabled())
+        self.assertFalse(card.clear_fit.isHidden())
         self.assertFalse(card.inputs["motor_kv_rpm_per_v"].isEnabled())
         self.assertEqual(card.inputs["motor_kv_rpm_per_v"].value(), round(fit.kv_rpm_per_v))
         controller = card.inputs[

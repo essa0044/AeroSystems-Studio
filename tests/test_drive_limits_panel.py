@@ -12,12 +12,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea
+from PySide6.QtWidgets import QApplication, QFileDialog
 
-from aerostudio import drive_limits
+from aerostudio import drive_limits, page
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.endurance_panel import optional_limit, optional_value
 from tests.test_endurance import stand_fit
+from tests.test_page import squeezed
 
 
 class LimitFieldTests(unittest.TestCase):
@@ -50,6 +51,7 @@ class DriveCardTests(unittest.TestCase):
     def setUp(self):
         self.panel = AeroLabPanel()
         self.panel.resize(900, 720)
+        self.panel.steps.show_step("Endurance")
         self.panel.show()
         self.app.processEvents()
         self.card = self.panel.endurance
@@ -88,8 +90,7 @@ class DriveCardTests(unittest.TestCase):
     def test_active_limits_warn_without_rejecting_the_speed_or_widening_the_page(self):
         card = self.card
         case, chain = card.case(), card.chain
-        content = self.panel.findChild(QScrollArea).widget()
-        width = content.minimumSizeHint().width()
+        self.panel.resize(690, 560)  # what the smallest window leaves for a page
         changes = QSignalSpy(card.changed)
         limits = drive_limits.DriveLimits(5.45, 6.21, 0, -1.2, 0.1, 0.2)
         card.set_drive_limits(limits)
@@ -106,8 +107,12 @@ class DriveCardTests(unittest.TestCase):
             self.assertIn(reason, card.drive_warning.text())
         for value in ("0.0 °C", "-1.2 °C", "0.1 A", "0.2 A"):
             self.assertIn(value, card.drive_summary.text())
-        self.app.processEvents()
-        self.assertLessEqual(content.minimumSizeHint().width(), width)
+        for _ in range(3):
+            self.app.processEvents()
+        self.assertEqual(squeezed(card), [])
+        area = page.scrolling_page(card)
+        self.assertEqual(area.horizontalScrollBar().maximum(), 0)
+        self.assertLessEqual(card.width(), area.viewport().width())
         card.set_drive_limits(drive_limits.DriveLimits())
         self.assertFalse(card.drive_warning.isVisible())
         self.assertIsNone(card.drive_limits().max_controller_a)
@@ -139,6 +144,19 @@ class DriveCardTests(unittest.TestCase):
         card.clear_fit.click()
         self.assertIn("°C", card.drive_summary.text())
         self.assertNotIn("unavailable", card.drive_note.text())
+
+    def test_the_first_step_up_from_off_is_a_usual_limit(self):
+        # From Off, a step of one led to a motor limit of -99 °C, which no design can meet.
+        for name, usual in (("max_motor_c", 60), ("max_motor_a", 10)):
+            with self.subTest(name=name):
+                spin = self.card.drive_inputs[name]
+                self.assertEqual(spin.text(), "Off")
+                spin.stepDown()
+                self.assertEqual(spin.text(), "Off")
+                spin.stepUp()
+                self.assertEqual(spin.value(), usual)
+                spin.stepUp()
+                self.assertEqual(spin.value(), usual + 1)
 
     def test_restoring_a_value_outside_the_controls_never_changes_other_inputs(self):
         before = self.card.drive_limits()

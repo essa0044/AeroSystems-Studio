@@ -1,7 +1,7 @@
-"""Endurance design sweep card under the flight power check in the Aerodynamics workspace (roadmap item 6.4).
+"""Endurance design sweep in the Optimise step of the Aerodynamics workspace (roadmap item 6.4).
 
-The card varies two inputs of the endurance chain above through design_sweep.sweep(), shows every combination in a grid
-and exports them as CSV. It reads the chain and never changes it. docs/design-sweeps.md gives the method and its limits.
+It varies two inputs of the endurance chain through design_sweep.sweep(), shows every combination in a grid and exports
+them as CSV. It reads the chain and never changes it. docs/design-sweeps.md gives the method and its limits.
 """
 
 from PySide6.QtCore import QIODevice, QSaveFile, QSignalBlocker, Qt
@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QFileDialog,
-    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLineEdit,
@@ -24,6 +23,7 @@ from PySide6.QtWidgets import (
 from . import design_sweep
 from .endurance_panel import optional_limit, optional_value
 from .number_box import NumberBox, list_question
+from .page import NO_LIMIT, Columns, Disclosure, Fields, Prose, in_a_row, rows
 from .theme import button, caption, card, label, plain_tooltip
 
 
@@ -106,7 +106,7 @@ VALUES_TIP = (
     "such as 0.36, 0.4."
 )
 WING_MASS_TIP = (
-    "Assumed: each square metre of wing more or less than above changes the design's mass by this. Zero "
+    "Assumed: each square metre of wing more or less than now changes the design's mass by this. Zero "
     "keeps the mass."
 )
 POLAR_WING_MASS_TIP = (
@@ -127,22 +127,20 @@ class DesignSweepCard(QWidget):
         self.stale = False  # a result was cleared by a change
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(Columns(self._input_card(), self._result_card()))
+        self.endurance.changed.connect(self.invalidate)
+        self.endurance.chain_speed.valueChanged.connect(self._chain_speed_changed)
+        self.invalidate()
+
+    def _input_card(self):
+        """The two inputs to vary and the goal. The limits and the assumed masses are each in a row of their own."""
         frame, layout = card()
-        outer.addWidget(frame)
-        top = QHBoxLayout()
-        layout.addLayout(top)
-        top.addWidget(label("Endurance design sweep", "section"), 1)
-        self.export = button("Export design sweep CSV…", self.export_csv)
-        top.addWidget(self.export)
-        intro = label(
-            "Set an objective and any limits. Studio checks every modelled airspeed unless you fix the speed. "
-            "Select a limit and press Delete to turn it off.",
-            "muted",
+        layout.addWidget(label("Endurance design sweep", "section"))
+        layout.addWidget(
+            Prose("Give two inputs a few values each. Studio flies every combination.")
         )
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
-        grid = QGridLayout()
-        layout.addLayout(grid)
+        fields = Fields(least=150)
+        layout.addWidget(fields)
         self.chosen = ["area_m2", "parallel_cells"]  # the inputs that the Vary and And boxes show
         self.choices, self.value_fields, self.value_captions = [], [], []
         for index, text in enumerate(("Vary", "And")):
@@ -158,38 +156,13 @@ class DesignSweepCard(QWidget):
             field.setMaxLength(200)
             field.setToolTip(VALUES_TIP)
             values_caption = caption("", field)
-            for column, (heading, widget) in enumerate(
-                ((caption(text, choice), choice), (values_caption, field))
-            ):
-                grid.addWidget(heading, 0, 2 * index + column)
-                grid.addWidget(widget, 1, 2 * index + column)
+            fields.add(text, choice)
+            fields.add(values_caption, field)
             self.choices.append(choice)
             self.value_fields.append(field)
             self.value_captions.append(values_caption)
             self.fill(index)
             field.textChanged.connect(self.invalidate)
-        self.airspeed = QComboBox()
-        for key, text in design_sweep.AIRSPEEDS.items():
-            self.airspeed.addItem(text, key)
-        self.airspeed.setAccessibleName("Design airspeed")
-        self.airspeed.setToolTip(
-            "A larger wing flies slower and a heavier pack faster, so each design is compared at "
-            "its own best airspeed unless the chain's airspeed is chosen."
-        )
-        self.airspeed.currentIndexChanged.connect(self.invalidate)
-        self.cell_mass = self._mass_field(
-            "Cell mass",
-            design_sweep.CELL_MASS_KG,
-            1,
-            4,
-            0.001,
-            " kg",
-            "Assumed: each cell more or fewer than in the chain above changes the design's mass by this. Enter the "
-            "mass of your own cell with its share of the pack. Zero keeps the mass.",
-        )
-        self.wing_mass = self._mass_field(
-            "Wing mass", design_sweep.WING_MASS_KG_PER_M2, 50, 2, 0.1, " kg/m²", WING_MASS_TIP
-        )
         self.objective = QComboBox()
         for key, text in design_sweep.OBJECTIVES.items():
             self.objective.addItem(text, key)
@@ -199,43 +172,17 @@ class DesignSweepCard(QWidget):
             "At a fixed speed, choose any objective to compare designs at that speed."
         )
         self.objective.currentIndexChanged.connect(self._change_objective)
-        for column, (text, widget) in enumerate(
-            (
-                ("Optimise for", self.objective),
-                ("Design airspeed", self.airspeed),
-                ("Cell mass, assumed", self.cell_mass),
-                ("Wing mass, assumed", self.wing_mass),
-            )
-        ):
-            grid.addWidget(caption(text, widget), 2, column)
-            grid.addWidget(widget, 3, column)
-        self.limit_fields = {}
-        for column, (key, title, suffix, maximum, decimals, low) in enumerate(
-            (
-                ("max_mass_kg", "Max. mass", " kg", 100, 3, 0),
-                ("min_range_km", "Min. range", " km", 100000, 2, 0),
-                ("max_bay_c", "Max. bay temp.", " °C", 500, 1, -100),
-                ("max_pack_a", "Max. pack current", " A", 10000, 2, 0),
-            )
-        ):
-            spin = optional_limit(title, suffix, maximum, decimals=decimals, minimum=low)
-            self.limit_fields[key] = spin
-            spin.valueChanged.connect(self.invalidate)
-            grid.addWidget(caption(title, spin), 4, column)
-            grid.addWidget(spin, 5, column)
-        actions = QHBoxLayout()
-        layout.addLayout(actions)
-        self.drive_note = self._text()
-        actions.addWidget(self.drive_note, 1)
-        self.drive_button = QPushButton("Drive limits")
-        self.drive_button.setToolTip(
-            "Go to Motor and controller limits. Choose Optimise above to return."
+        fields.add("Optimise for", self.objective)
+        self.airspeed = QComboBox()
+        for key, text in design_sweep.AIRSPEEDS.items():
+            self.airspeed.addItem(text, key)
+        self.airspeed.setAccessibleName("Design airspeed")
+        self.airspeed.setToolTip(
+            "A larger wing flies slower and a heavier pack faster, so each design is compared at "
+            "its own best airspeed unless the chain's airspeed is chosen."
         )
-        actions.addWidget(self.drive_button)
-        self.run = button("Run design sweep", self.run_typed, "primary")
-        actions.addWidget(self.run)
-        for column in range(4):
-            grid.setColumnStretch(column, 1)
+        self.airspeed.currentIndexChanged.connect(self.invalidate)
+        fields.add("Design airspeed", self.airspeed)
         for choice in (
             *self.choices,
             self.airspeed,
@@ -246,26 +193,79 @@ class DesignSweepCard(QWidget):
             choice.setToolTip(choice.toolTip() or choice.currentText())
             if choice in self.choices:
                 choice.currentTextChanged.connect(choice.setToolTip)
+        self.run = button("Run design sweep", self.run_typed, "primary")
+        layout.addWidget(self.run)
+        layout.addLayout(rows(self._limits_row(), self._masses_row()))
+        layout.addStretch(1)
+        return frame
 
+    def _limits_row(self):
+        fields = Fields(least=150)
+        self.limit_fields = {}
+        for key, title, suffix, maximum, decimals, low, first in (
+            ("max_mass_kg", "Max. mass", " kg", 100, 3, 0, 5),
+            ("min_range_km", "Min. range", " km", 100000, 2, 0, 10),
+            ("max_bay_c", "Max. bay temp.", " °C", 500, 1, -100, 60),
+            ("max_pack_a", "Max. pack current", " A", 10000, 2, 0, 10),
+        ):
+            spin = optional_limit(
+                title, suffix, maximum, decimals=decimals, minimum=low, first=first
+            )
+            self.limit_fields[key] = spin
+            spin.valueChanged.connect(self.invalidate)
+            fields.add(title, spin)
+        self.drive_note = self._text()
+        self.drive_button = QPushButton("Drive limits")
+        self.drive_button.setToolTip("Go to Motor and controller limits in the Endurance step.")
+        self.limits_row = Disclosure(
+            "Limits",
+            "Rule out designs that break a limit. To turn one off, select its value and press Delete.",
+            fields,
+            self.drive_note,
+            in_a_row(self.drive_button),
+        )
+        return self.limits_row
+
+    def _masses_row(self):
+        self.cell_mass = self._mass_field(
+            "Cell mass",
+            design_sweep.CELL_MASS_KG,
+            1,
+            4,
+            0.001,
+            " kg",
+            "Assumed: each cell more or fewer than now changes the design's mass by this. Enter the "
+            "mass of your own cell with its share of the pack. Zero keeps the mass.",
+        )
+        self.wing_mass = self._mass_field(
+            "Wing mass", design_sweep.WING_MASS_KG_PER_M2, 50, 2, 0.1, " kg/m²", WING_MASS_TIP
+        )
+        fields = Fields(least=150)
+        fields.add("Cell mass, assumed", self.cell_mass)
+        fields.add("Wing mass, assumed", self.wing_mass)
+        return Disclosure("Assumed masses", fields)
+
+    def _result_card(self):
+        frame, layout = card()
+        top = QHBoxLayout()
+        layout.addLayout(top)
+        top.addWidget(label("Designs", "section"), 1)
+        self.export = button("Export design sweep CSV…", self.export_csv)
+        top.addWidget(self.export)
         self.status = self._text()
         layout.addWidget(self.status)
         self.grid_view = QWidget()  # everything that needs a result, hidden until there is one
         layout.addWidget(self.grid_view)
         view = QVBoxLayout(self.grid_view)
         view.setContentsMargins(0, 0, 0, 0)
-        show_row = QHBoxLayout()
-        view.addLayout(show_row)
         self.show_box = QComboBox()
         for name, *_ in VIEWS:
             self.show_box.addItem(name)
         self.show_box.setAccessibleName("Quantity shown in the grid")
         self.show_box.currentIndexChanged.connect(self.fill_grid)
-        self.axes_note = label("", "muted")
-        self.axes_note.setWordWrap(True)
-        show_row.addWidget(caption("Show", self.show_box))
-        show_row.addWidget(self.show_box)
-        show_row.addSpacing(8)
-        show_row.addWidget(self.axes_note, 1)
+        view.addLayout(in_a_row(caption("Show", self.show_box), self.show_box))
+        self.axes_note = Prose()
+        view.addWidget(self.axes_note)
         self.table = QTableWidget()
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -281,9 +281,8 @@ class DesignSweepCard(QWidget):
         view.addWidget(self.table)
         self.detail = self._text()
         view.addWidget(self.detail)
-        self.endurance.changed.connect(self.invalidate)
-        self.endurance.chain_speed.valueChanged.connect(self._chain_speed_changed)
-        self.invalidate()
+        layout.addStretch(1)
+        return frame
 
     def _mass_field(self, name, value, highest, decimals, step, suffix, tip):
         spin = NumberBox()
@@ -300,9 +299,8 @@ class DesignSweepCard(QWidget):
 
     @staticmethod
     def _text():
-        text = label("", "muted")
-        text.setTextFormat(Qt.PlainText)  # a refusal can name a file
-        text.setWordWrap(True)
+        text = Prose()  # a refusal can name a file
+        text.setMaximumWidth(NO_LIMIT)
         return text
 
     def choose(self, index):

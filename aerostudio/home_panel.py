@@ -1,4 +1,4 @@
-"""First-run experiment launcher, and the question whether to set up the tutor."""
+"""The start page: one first step, three examples, one's own work and the labs, and the question about the tutor."""
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
@@ -16,14 +16,16 @@ from PySide6.QtWidgets import (
 )
 
 from . import settings
-from .theme import ASSETS, button, caption, card, label, warn
+from .theme import ASSETS, button, card, label, warn
 
 # Asked until it is answered here or in Help → Set up the tutor… (owner's decision, 18 December 2026). "Language
 # model": in Studio, a model is also an aircraft's, a battery's or a wing's.
 TUTOR_QUESTION = (
-    "The tutor lets a language model on this computer explain the excerpts that Help → Ask the guides… quotes from "
-    "Studio's guides. It needs Ollama, a free program that you install yourself. The excerpts answer without it, "
-    "and you can change your answer later in Help → Set up the tutor…"
+    "A language model on this computer can explain Studio's guides. It needs Ollama, a free program that you "
+    "install yourself."
+)
+TUTOR_TIP = (
+    "The guides answer without it. You can change your answer later in Help → Set up the tutor…"
 )
 
 
@@ -40,22 +42,23 @@ EXPERIMENTS = (
     (
         "trainer",
         "Trainer flight",
-        "Reduce throttle in both trainers and compare how the Cessna 172P and Piper J-3 Cub respond.",
+        "Cut the throttle in two trainers and compare how they respond.",
         "Compare trainers",
     ),
     (
         "crosswind",
         "Crosswind survey",
-        "Fly four steering methods through the same crosswind and compare how closely they hold a survey lane.",
+        "Fly four steering methods through the same crosswind.",
         "Compare steering methods",
     ),
     (
         "cold",
-        "Cold-battery endurance",
-        "See how a 0 °C pack changes emergency runtime for a 16.56 W load.",
+        "Cold battery",
+        "See how a battery at 0 °C shortens emergency power.",
         "Check battery endurance",
     ),
 )
+STEPS = ("1   Predict the power", "2   Fit it to flight A", "3   Test it on flight B")
 
 
 class _Preview(QLabel):
@@ -64,7 +67,7 @@ class _Preview(QLabel):
         self.source = QPixmap(str(ASSETS / f"home-{key}.png"))
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(132)
+        self.setFixedHeight(124)
         self.setStyleSheet("background: #eff3f5; border-radius: 5px;")
 
     def resizeEvent(self, event):
@@ -76,6 +79,12 @@ class _Preview(QLabel):
                 Qt.TransformationMode.SmoothTransformation,
             )
         )
+
+
+def _wrapped(text):
+    detail = label(text, "muted")
+    detail.setWordWrap(True)
+    return detail
 
 
 class HomePanel(QWidget):
@@ -97,67 +106,97 @@ class HomePanel(QWidget):
         layout = QVBoxLayout(body)
         layout.setContentsMargins(1, 1, 5, 5)
         layout.setSpacing(12)
-        workflow, controls = self._workflow()
-        layout.addWidget(workflow)
+        layout.addWidget(self._first_step())
+        layout.addWidget(label("Or try an example", "section"))
         self.grid = QGridLayout()
         self.grid.setSpacing(12)
         layout.addLayout(self.grid)
-
-        self.tiles = []
-        for key, name, description, action in EXPERIMENTS:
-            tile, tile_layout = card()
-            tile_layout.addWidget(_Preview(key))
-            heading = label(name, "section")
-            heading.setWordWrap(True)
-            tile_layout.addWidget(heading)
-            detail = label(description, "muted")
-            detail.setWordWrap(True)
-            tile_layout.addWidget(detail, 1, Qt.AlignmentFlag.AlignTop)
-            control = self._action(action, key, "primary")
-            tile_layout.addWidget(control)
-            controls.append(control)
-            self.tiles.append(tile)
-
-        actions, actions_layout = card()
-        self.action_row = QHBoxLayout()
-        self.action_buttons = (
-            self._action("Open measured battery lab", "measured-battery"),
-            self._action("Open project…", "open"),
-        )
-        for control in self.action_buttons:
-            self.action_row.addWidget(control)
-        self.action_row.addStretch()
-        actions_layout.addLayout(self.action_row)
-        layout.addWidget(actions)
-        self.tutor_card, tutor_controls = self._tutor_card()
+        self.tiles = [self._example(*example) for example in EXPERIMENTS]
+        self.pair = QHBoxLayout()
+        self.pair.setSpacing(12)
+        layout.addLayout(self.pair)
+        self.pair.addWidget(self._own_work(), 1)
+        self.pair.addWidget(self._university_labs(), 1)
+        self.tutor_card = self._tutor_card()
         layout.addWidget(self.tutor_card)
         self.show_tutor_question()
         layout.addStretch()
 
-        self._across = 0
         self.columns = 0
         self._arrange()
-        controls.extend(self.action_buttons)
-        controls.extend(tutor_controls)
-        for current, following in zip(controls, controls[1:]):
-            QWidget.setTabOrder(current, following)
 
-    def _workflow(self):
+    def _first_step(self):
+        """The one green button: Studio's purpose as a worked example."""
         frame, layout = card()
-        layout.addWidget(label("Test an aircraft prediction", "section"))
-        self.intro = label("", "muted")
-        self.intro.setWordWrap(True)
-        layout.addWidget(self.intro)
+        columns = QHBoxLayout()
+        columns.setSpacing(24)
+        layout.addLayout(columns)
+        words = QVBoxLayout()
+        words.setSpacing(10)
+        columns.addLayout(words, 1)
+        words.addStretch()
+        words.addWidget(label("Test an aircraft prediction", "section"))
+        self.intro = _wrapped("")
+        words.addWidget(self.intro)
+        steps = QHBoxLayout()
+        steps.setSpacing(8)
+        for text in STEPS:
+            steps.addWidget(label(text, "step"))
+        steps.addStretch()
+        words.addLayout(steps)
         self.flight_test = self._action("Start two-flight test", "flight-test", "primary")
         self.set_flight_status(False)
-        self.routes = (
-            self.flight_test,
-            self._action("Design aircraft", "design"),
-            self._action("Plan a test", "plan"),
-            self._action("Export report…", "report"),
+        start = QHBoxLayout()
+        start.addWidget(self.flight_test)
+        start.addStretch()
+        words.addLayout(start)
+        words.addStretch()
+        self.picture = _Preview("flight")
+        self.picture.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.picture.setFixedWidth(316)
+        columns.addWidget(self.picture)
+        return frame
+
+    def set_flight_status(self, resume):
+        text = "Continue flight test" if resume else "Start two-flight test"
+        self.flight_test.setText(text)
+        self.flight_test.setAccessibleName(text)
+        self.intro.setText(
+            "Return to the flight test with your current aircraft, settings and measurements."
+            if resume
+            else "Predict how much power an aircraft needs, then check the prediction against two recorded flights."
         )
-        self.route_grid = QGridLayout()
-        layout.addLayout(self.route_grid)
+
+    def _example(self, key, name, description, action):
+        tile, layout = card()
+        layout.addWidget(_Preview(key))
+        heading = label(name, "section")
+        heading.setWordWrap(True)
+        layout.addWidget(heading)
+        layout.addWidget(_wrapped(description), 1, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self._action(action, key))
+        return tile
+
+    def _own_work(self):
+        frame, layout = card()
+        layout.addWidget(label("Your own aircraft", "section"))
+        layout.addWidget(_wrapped("Enter a wing, a motor and a battery, or open a saved project."))
+        layout.addStretch()
+        self.design = self._action("Design aircraft", "design")
+        self.plan = self._action("Plan a test", "plan")
+        self.open_project = self._action("Open project…", "open")
+        row = QHBoxLayout()
+        for control in (self.design, self.plan, self.open_project):
+            row.addWidget(control)
+        row.addStretch()
+        layout.addLayout(row)
+        return frame
+
+    def _university_labs(self):
+        frame, layout = card()
+        layout.addWidget(label("University labs", "section"))
+        layout.addWidget(_wrapped("Five worksheets that use the measurements in Studio."))
+        layout.addStretch()
         self.labs = QComboBox()
         self.labs.setAccessibleName("University labs")
         self.labs.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -166,22 +205,11 @@ class HomePanel(QWidget):
             self.labs.addItem(title, key)
         self.worksheet = button("Open worksheet", lambda: self.launch.emit(self.labs.currentData()))
         self.worksheet.setAccessibleName(self.worksheet.text())
-        self.lab_row = QHBoxLayout()
-        self.lab_row.addWidget(caption("University labs", self.labs))
-        self.lab_row.addWidget(self.labs, 1)
-        self.lab_row.addWidget(self.worksheet)
-        layout.addLayout(self.lab_row)
-        return frame, [*self.routes, self.labs, self.worksheet]
-
-    def set_flight_status(self, resume):
-        text = "Continue flight test" if resume else "Start two-flight test"
-        self.flight_test.setText(text)
-        self.flight_test.setAccessibleName(text)
-        self.intro.setText(
-            "Return to the independent flight test with your current aircraft, settings and measurements."
-            if resume
-            else "Use two recorded AtlantikSolar flights offline. Freeze a power prediction, fit it on one flight and test it on the other."
-        )
+        row = QHBoxLayout()
+        row.addWidget(self.labs, 1)
+        row.addWidget(self.worksheet)
+        layout.addLayout(row)
+        return frame
 
     def _action(self, text, key, role=""):
         control = button(text, lambda: self.launch.emit(key), role)
@@ -189,23 +217,21 @@ class HomePanel(QWidget):
         return control
 
     def _tutor_card(self):
-        """The question whether to set up the tutor: a card on the page, which never holds up start-up."""
-        frame, frame_layout = card()
-        frame_layout.addWidget(label("Set up the tutor?", "section"))
-        text = label(TUTOR_QUESTION, "muted")
-        text.setWordWrap(True)
-        frame_layout.addWidget(text)
+        """The question whether to set up the tutor: a line on the page, which never holds up start-up."""
+        frame, layout = card()
         row = QHBoxLayout()
-        controls = [
-            button("Set up the tutor…", lambda: self.tutor_requested.emit(), "primary"),
+        layout.addLayout(row)
+        text = _wrapped(TUTOR_QUESTION)
+        text.setToolTip(TUTOR_TIP)
+        row.addWidget(text, 1)
+        for control in (
+            button("Set up the tutor…", lambda: self.tutor_requested.emit()),
             button("Not now", self.decline_tutor),
-        ]
-        for control in controls:
+        ):
             control.setAccessibleName(control.text())
+            control.setToolTip(TUTOR_TIP)
             row.addWidget(control)
-        row.addStretch()
-        frame_layout.addLayout(row)
-        return frame, controls
+        return frame
 
     def show_tutor_question(self):
         """Show the question until the tutor's answer is in the settings, from here or from the Help menu."""
@@ -223,26 +249,14 @@ class HomePanel(QWidget):
 
     def _arrange(self):
         width = self.width() - 20  # leave room for the scroll bar and outer margins
-        across = 4 if width >= sum(b.sizeHint().width() for b in self.routes) + 72 else 2
-        if self._across != across:
-            self._across = across
-            for index, control in enumerate(self.routes):
-                self.route_grid.removeWidget(control)
-                self.route_grid.addWidget(control, *divmod(index, across))
-        self.lab_row.setDirection(
-            QBoxLayout.Direction.LeftToRight if width >= 545 else QBoxLayout.Direction.TopToBottom
+        roomy = width >= 860
+        self.picture.setVisible(roomy)
+        self.pair.setDirection(
+            QBoxLayout.Direction.LeftToRight if roomy else QBoxLayout.Direction.TopToBottom
         )
-        tile_width = max(235, *(tile.minimumSizeHint().width() for tile in self.tiles))
+        tile_width = max(210, *(tile.minimumSizeHint().width() for tile in self.tiles))
         columns = max(
             1, min(3, (width + self.grid.spacing()) // (tile_width + self.grid.spacing()))
-        )
-        actions_width = (
-            sum(control.minimumSizeHint().width() for control in self.action_buttons) + 48
-        )
-        self.action_row.setDirection(
-            QBoxLayout.Direction.LeftToRight
-            if width >= actions_width
-            else QBoxLayout.Direction.TopToBottom
         )
         if columns == self.columns:
             return

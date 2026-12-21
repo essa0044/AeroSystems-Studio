@@ -1,6 +1,6 @@
 # Flight power check
 
-The **Flight power check** card sits under the [electric endurance chain](endurance.md) in the Aerodynamics workspace. The chain predicts the battery power an aircraft needs at each airspeed. This card compares that prediction with a flight: it finds the steady, level stretches of a flight log, averages the battery's measured voltage × current at each airspeed and shows the difference. It then fits the parasite drag area, the one aerodynamic input that the chain only assumes. The same log also [measures the battery](#the-battery-in-the-flight), and another flight tests how long that battery lasts.
+The **Flight power check** is in the **Flight test** step of the Aerodynamics workspace. The [electric endurance chain](endurance.md) predicts the battery power an aircraft needs at each airspeed. The check compares that prediction with a flight: it finds the steady, level stretches of a flight log, averages the battery's measured voltage × current at each airspeed and shows the difference. It then fits the parasite drag area, the one aerodynamic input that the chain only assumes. The same log also [measures the battery](#the-battery-in-the-flight), and another flight tests how long that battery lasts.
 
 With a [whole-aircraft polar](aircraft-polars.md) loaded in the chain, the prediction, the fit and the curves use its drag, and the fitted area is the drag that the polar leaves out.
 
@@ -22,12 +22,12 @@ Use **Project → Export engineering report…** for a [standalone HTML report](
 
 ## Test a prediction on a second flight
 
-Use **Flight test** at the top of **Aerodynamics** to reach the flight controls. The **Flight power check** above the independent test is a live comparison. It can change as you edit the aircraft. The **Independent flight test** keeps its own inputs and scores.
+Choose **Flight test** at the top of **Aerodynamics**. **Flight power check** is a live comparison, which can change as you edit the aircraft. **Independent flight test** keeps its own inputs and scores.
 
-1. For a worked example, select **AtlantikSolar, speeds of 7.4 to 13.5 m/s** in **Flight**. For your own aircraft, enter its design in the endurance chain, keep **Your own flight** selected and use **Prediction settings…** to set avionics power and window limits before opening a log.
+1. For a worked example, select **AtlantikSolar, speeds of 7.4 to 13.5 m/s** in **Flight**. For your own aircraft, enter its design in the endurance chain, keep **Your own flight** selected and use **Prediction settings** to set avionics power and window limits before opening a log.
 2. Choose **Freeze prediction**. To keep evidence of a prediction before the flight, save a copy now and keep its prediction identifier separately. Freezing after looking at the data is useful for practice but does not demonstrate a prediction made in advance.
 3. For your own aircraft, open the first flight with **Compare with flight log…**. Choose **Fit current flight as A**. At least two distinct supported airspeeds are needed. The test fits only the extra drag area and keeps the original prediction. The error with one point left out at a time still describes flight A.
-4. Choose **Test on dawn flight** for the example, or **Test on flight B…** and choose a separate log or table of the same aircraft. The original model and the model calibrated on A both use B's observed conditions. Neither model is fitted to B. Compare the number of speeds, bias and RMSE, then expand the power table to see the individual errors. At least one speed must be supported by both predictions.
+4. Choose **Test on dawn flight** for the example, or **Test on flight B…** and choose a separate log or table of the same aircraft. The original model and the model calibrated on A both use B's observed conditions. Neither model is fitted to B. Compare the number of speeds, bias and RMSE, then open **Flight B at each airspeed** to see the individual errors. The row above it says whether the evidence is complete. At least one speed must be supported by both predictions.
 5. Save the experiment again to keep both flights. Reopen it and check the same scores. **Clear test** removes the frozen record from the workspace and leaves the live comparison alone.
 
 For [ETH Zurich's AtlantikSolar](#atlantiksolar), the fit on 16 of 20 speeds changes the extra drag area from 0.01160 to about 0.00342 m². On the seven dawn speeds, mean power bias falls from +13.7% to +2.6% and RMSE from 6.97 W to 2.89 W. Reversing the flights gives −3.5% bias on the 16 supported speeds. The fitted area can absorb errors in the propeller and other inputs.
@@ -85,7 +85,7 @@ See [whole-aircraft validation](matched-flight-validation.md) for the aircraft r
 `examples/measured/flight-power.csv` is a synthetic flight of 440 s at four airspeeds, made from the chain itself with a parasite drag area of 0.0085 m², 5 W of avionics and seeded noise.
 
 1. In the Aerodynamics workspace, press **Reset**. It restores the wing study only, not the chain or the check.
-2. In the endurance chain, press **Clear fit** if a thrust-stand fit is loaded, and choose the **Assumed generic propeller**. Set **Parasite drag area** to 0.0060 m², **Propeller diameter** to 0.30 m, **Motor Kv** to 700 rpm/V, **Motor no-load current** to 0.60 A, **Motor resistance** to 0.100 Ω, **Controller efficiency** to 0.95, the cells to 4 in series and 3 in parallel, and **Chain at true airspeed** to 15.0 m/s.
+2. In the endurance chain, press **Clear fit** if a thrust-stand fit is loaded, and choose the **Assumed generic propeller**. Set **Parasite drag area** to 0.0060 m², **Propeller diameter** to 0.30 m, **Motor Kv** to 700 rpm/V, **Motor no-load current** to 0.60 A, **Motor resistance** to 0.100 Ω, **Controller efficiency** to 0.95, the cells to 4 in series and 3 in parallel, and **At true airspeed** to 15.0 m/s.
 3. Press **Compare with flight log…** and open the sample.
 4. Set **Avionics power** to 5 W and leave the other settings at the defaults listed under [Method](#method).
 
@@ -121,7 +121,7 @@ A wrong prediction can come from the drag or from the propulsion, and the batter
 - The difference between this power and the measured one is an error of the propeller, motor or controller.
 - The difference between this thrust and the one the drag model asks for is mostly an error of the drag.
 
-The card gives both in the text under the chart, shows the power at each airspeed in the column **At motor speed (W)** and marks it with a diamond in the chart. An advance ratio outside the propeller's data is refused.
+Under **Errors at each airspeed**, the card gives both in the text below the table and shows the power at each airspeed in the column **At motor speed (W)**. The chart marks it with a diamond. An advance ratio outside the propeller's data is refused.
 
 | Setting | Default | Reason |
 |---|---|---|
@@ -138,7 +138,7 @@ The card gives both in the text under the chart, shows the power at each airspee
 
 ## The battery in the flight
 
-A log also measures the battery that flew. The voltage against the charge drawn gives its discharge curve, and the voltage's fall when the current rises gives its resistance. The card gives the charge, the voltage at the start and the end, and the resistance under the summary. **Use this flight's battery** adds that battery to **Cell profile** in the chain above and flies on it. Another flight of the same cells then tests how long it lasts.
+A log also measures the battery that flew. The voltage against the charge drawn gives its discharge curve, and the voltage's fall when the current rises gives its resistance. Open **The battery in this flight** for the charge, the voltage at the start and the end, and the resistance. **Use this flight's battery** adds that battery to **Cell profile** in the **Endurance** step and flies on it. Another flight of the same cells then tests how long it lasts.
 
 First set **Cells in series** and **Cells in parallel** to the pack that flew. The log must hold one discharge of at least two minutes without charging, in which the current changes. Idle time before and after the flight is left out.
 
@@ -171,7 +171,7 @@ With the noise of the two samples drawn again 40 times, the first error is −0.
 
 ## Measured flights
 
-Choose one in the **Flight** list. The prediction then uses that aircraft, and your own inputs in the chain stay as they are. The inputs are what the builders published or measured. Where they published nothing, a stand-in or an assumption fills the gap. The card lists every input under the table with its source, and marks it as measured, published or assumed.
+Choose one in the **Flight** list. The prediction then uses that aircraft, and your own inputs in the chain stay as they are. The inputs are what the builders published or measured. Where they published nothing, a stand-in or an assumption fills the gap. **Sources and method** lists every input with its source and marks it as measured, published or assumed.
 
 | Flight | Airspeeds compared | Bias, nothing fitted | RMSE, nothing fitted | Fitted drag area | RMSE with each airspeed withheld |
 |---|---|---|---|---|---|

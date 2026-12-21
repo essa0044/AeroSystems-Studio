@@ -1,0 +1,323 @@
+"""Parts shared by the workspaces, so that every page reads the same way.
+
+A page shows its inputs and its answer first. Everything that can wait sits in a Disclosure: a row that opens. It
+holds the sources and method behind a result, the assumptions that few people change, and files of one's own. What
+a closed row holds stays live, so nothing depends on it being open. A workspace with more than one task has Steps.
+"""
+
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (
+    QBoxLayout,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QScrollArea,
+    QSizePolicy,
+    QStackedWidget,
+    QTabBar,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .theme import ASSETS, caption, label
+
+SOURCES = "Sources and method"  # the same words on every page, after the result
+OWN_DATA = "Use your own data"  # likewise, for files of measurements and computed curves
+READING_WIDTH = 860  # pixels; longer lines of small text are hard to follow
+SIDE_WIDTH = 330  # the inputs beside a result
+NO_LIMIT = 16_777_215  # QWIDGETSIZE_MAX, which PySide6 does not export
+
+
+class Prose(QLabel):
+    """A wrapped paragraph of supporting text, no wider than is easy to read."""
+
+    def __init__(self, text=""):
+        super().__init__(text)
+        self.setProperty("role", "muted")
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setWordWrap(True)
+        self.setMinimumWidth(1)  # a long file name must not widen the page
+        self.setMaximumWidth(READING_WIDTH)
+
+    def heightForWidth(self, width):
+        # A layout asks for the height at its own width, which can exceed this label's.
+        return super().heightForWidth(min(width, self.maximumWidth()))
+
+
+class Notice(QLabel):
+    """A line that is there only while it has something to say: a warning, a refusal or what has just happened.
+
+    Add it to its layout before setting its text. A label without a parent would open as a window of its own.
+    """
+
+    def __init__(self, warning=False):
+        super().__init__()
+        self.setProperty("role", "warning" if warning else "notice")
+        self.setTextFormat(Qt.TextFormat.PlainText)  # it can quote a file
+        self.setWordWrap(True)
+        self.setMinimumWidth(1)
+        self.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            | Qt.TextInteractionFlag.TextSelectableByKeyboard
+        )
+        self.hide()
+
+    def setText(self, text):
+        super().setText(text)
+        self.setHidden(not text)
+
+    def clear(self):
+        self.setText("")
+
+
+class Disclosure(QWidget):
+    """A titled row with an arrow. It is closed at first, and a hint beside the title can say what it holds."""
+
+    opened = Signal(bool)
+
+    def __init__(self, title, *contents, hint=""):
+        super().__init__()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(4)
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        outer.addLayout(row)
+        self.toggle = QToolButton()
+        self.toggle.setProperty("role", "disclosure")
+        self.set_title(title)
+        self.toggle.setAccessibleDescription("Shows or hides this section.")
+        self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.toggle.setIconSize(QSize(12, 12))
+        self.toggle.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.toggle.setCheckable(True)
+        self.toggle.toggled.connect(self._show)
+        row.addWidget(self.toggle)
+        self.hint = label("", "muted")
+        self.hint.setTextFormat(Qt.TextFormat.PlainText)
+        self.hint.setMinimumWidth(1)
+        row.addWidget(self.hint, 1)
+        self.body = QWidget()
+        self.box = QVBoxLayout(self.body)
+        self.box.setContentsMargins(2, 2, 0, 6)
+        self.box.setSpacing(9)
+        outer.addWidget(self.body)
+        self.set_hint(hint)
+        for item in contents:
+            self.add(item)
+        self._show(False)
+
+    def add(self, item):
+        """Put a widget, a layout or a paragraph of text inside, and return it."""
+        if isinstance(item, str):
+            item = Prose(item)
+        if isinstance(item, QWidget):
+            self.box.addWidget(item)
+        else:
+            self.box.addLayout(item)
+        return item
+
+    def set_title(self, title):
+        self.toggle.setText(title)
+        self.toggle.setAccessibleName(title)
+
+    def is_open(self):
+        return self.toggle.isChecked()
+
+    def set_open(self, opened=True):
+        self.toggle.setChecked(opened)
+
+    def set_hint(self, text):
+        self.hint.setText(text)
+
+    def _show(self, opened):
+        self.body.setVisible(opened)
+        name = "chevron-down.svg" if opened else "chevron-right.svg"
+        self.toggle.setIcon(QIcon(str(ASSETS / name)))
+        self.opened.emit(opened)
+
+
+def in_a_row(*controls):
+    """Controls side by side at their own widths, from the left."""
+    row = QHBoxLayout()
+    for control in controls:
+        row.addWidget(control)
+    row.addStretch(1)
+    return row
+
+
+def sources(*contents):
+    """The closed row in which every page keeps its evidence."""
+    return Disclosure(SOURCES, *contents)
+
+
+def rows(*disclosures):
+    """Closed rows under one another, close enough to read as a list."""
+    stack = QVBoxLayout()
+    stack.setSpacing(1)
+    for row in disclosures:
+        stack.addWidget(row)
+    return stack
+
+
+class Fields(QWidget):
+    """Captions over their controls or readings, in as many equal columns as the width allows."""
+
+    def __init__(self, least=170, most=4):
+        super().__init__()
+        self.least, self.most = least, most  # a column's width, and the number of columns
+        self.pairs = []
+        self.across = 0
+        self.setMinimumWidth(1)  # the columns follow the width, never the other way round
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(12)
+        self.grid.setVerticalSpacing(3)
+
+    def add(self, title, control):
+        """Add one control or reading under its caption, and return it. A title can be a label of its own."""
+        heading = caption(title, control) if isinstance(title, str) else title
+        heading.setWordWrap(True)
+        if not isinstance(control, QLabel):  # a reading keeps the room that its digits need
+            policy = control.sizePolicy()
+            policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)  # so that columns are equal
+            control.setSizePolicy(policy)
+        self.pairs.append((heading, control))
+        self.across = 0
+        self._place()
+        return control
+
+    def _place(self):
+        room = self.width() + self.grid.horizontalSpacing()
+        columns = room // (self.least + self.grid.horizontalSpacing())
+        columns = max(1, min(self.most, len(self.pairs), columns))
+        if columns == self.across:
+            return
+        for index in range(max(self.across, columns)):
+            self.grid.setColumnStretch(index, int(index < columns))
+        self.across = columns
+        for index, (heading, control) in enumerate(self.pairs):
+            row, column = divmod(index, columns)
+            self.grid.removeWidget(heading)
+            self.grid.removeWidget(control)
+            self.grid.addWidget(heading, 2 * row, column, Qt.AlignmentFlag.AlignBottom)
+            self.grid.addWidget(control, 2 * row + 1, column)
+            self.grid.setRowMinimumHeight(2 * row + 1, 0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place()
+
+
+class Columns(QWidget):
+    """Inputs beside their result, or above it in a narrow window."""
+
+    def __init__(self, side, main, beside=800):
+        super().__init__()
+        self.side, self.beside = side, beside
+        self.setMinimumWidth(1)  # so that the page can become narrower than both columns
+        self.row = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        self.row.setContentsMargins(0, 0, 0, 0)
+        self.row.setSpacing(9)
+        self.row.addWidget(side)
+        self.row.addWidget(main, 1)
+        self._place()
+
+    def _place(self):
+        beside = self.width() >= self.beside
+        self.side.setMinimumWidth(SIDE_WIDTH if beside else 0)
+        self.side.setMaximumWidth(SIDE_WIDTH if beside else NO_LIMIT)
+        self.row.setDirection(
+            QBoxLayout.Direction.LeftToRight if beside else QBoxLayout.Direction.TopToBottom
+        )
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place()
+
+
+class Steps(QWidget):
+    """Tabs for a workspace with more than one task. Each step scrolls on its own."""
+
+    def __init__(self):
+        super().__init__()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(8)
+        self.top = QHBoxLayout()
+        outer.addLayout(self.top)
+        self.bar = QTabBar()
+        self.bar.setDrawBase(False)
+        self.bar.setExpanding(False)
+        self.top.addWidget(self.bar)
+        self.top.addStretch(1)
+        self.stack = QStackedWidget()
+        outer.addWidget(self.stack, 1)
+        self.bar.currentChanged.connect(self.stack.setCurrentIndex)
+
+    def add_step(self, title, tip=""):
+        """Add a tab and return the layout of its page."""
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        body = QWidget()
+        area.setWidget(body)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 5, 0)
+        layout.setSpacing(9)
+        self.stack.addWidget(area)
+        self.bar.setTabToolTip(self.bar.addTab(title), tip)
+        return layout
+
+    def current(self):
+        """The title of the step that is showing."""
+        return self.bar.tabText(self.bar.currentIndex())
+
+    def show_step(self, title):
+        titles = [self.bar.tabText(index) for index in range(self.bar.count())]
+        self.bar.setCurrentIndex(titles.index(title))
+
+    def show_step_of(self, widget):
+        for index in range(self.stack.count()):
+            if self.stack.widget(index).isAncestorOf(widget):
+                self.bar.setCurrentIndex(index)
+
+
+def reveal(widget):
+    """Open every row and step around a widget, so that it can be scrolled to and take the focus."""
+    parent = widget.parentWidget()
+    while parent is not None:
+        if isinstance(parent, Disclosure) and parent.body.isAncestorOf(widget):  # not its own arrow
+            parent.set_open(True)
+        elif isinstance(parent, Steps):
+            parent.show_step_of(widget)
+        parent = parent.parentWidget()
+
+
+def scrolling_page(widget):
+    """The scroll area that holds a widget, or None."""
+    parent = widget.parentWidget()
+    while parent is not None and not isinstance(parent, QScrollArea):
+        parent = parent.parentWidget()
+    return parent
+
+
+def go_to(widget, *, focus=False, top=False):
+    """Show a widget wherever it is on its page. With top, the page scrolls so that the widget comes first."""
+    reveal(widget)
+    if focus:
+        widget.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def scroll():
+        area = scrolling_page(widget)
+        if area is None or not widget.isVisible():  # the user has already left the page
+            return
+        if top:
+            area.verticalScrollBar().setValue(widget.mapTo(area.widget(), QPoint()).y() - 8)
+        else:
+            area.ensureWidgetVisible(widget, 8, 50)
+
+    QTimer.singleShot(0, widget, scroll)  # after Qt lays out what has just been opened

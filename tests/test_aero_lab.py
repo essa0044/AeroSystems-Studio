@@ -656,9 +656,12 @@ class WingStudyTests(unittest.TestCase):
             self.assertEqual(panel.result.operating_point.alpha_deg, 10.26)
             self.assertTrue(panel.export.isEnabled())
             self.assertEqual(plot.note(), "")
+            metrics = charts.metrics(plot)
+            rows = len(plot.legend_rows(metrics))
+            self.assertEqual(plot.rows(metrics), rows)  # the note's row is gone with the note
             self.assertEqual(
                 plot.area(),
-                charts.plot_rect(QRectF(plot.rect()), charts.metrics(plot), plot.axes()[1]),
+                charts.plot_rect(QRectF(plot.rect()), metrics, plot.axes()[1], rows=rows),
             )
 
             # Below the lowest run there is no polar at the requested Reynolds number, so the nearest run is shown.

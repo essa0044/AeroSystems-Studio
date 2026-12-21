@@ -14,8 +14,8 @@ Before opening the report, predict which method will give the smaller root mean 
 
 ## Procedure
 
-1. In **Aerodynamics**, choose **Open experiment…** and select `lab-04.aero` if you have it. Otherwise choose **Flight test**. Under **Flight power check**, set **Flight** to **AtlantikSolar, speeds of 7.4 to 13.5 m/s**. Choose **Flight test** again, then **Freeze prediction**, **Fit current flight as A** and **Test on dawn flight**. Use **Save experiment…** to save `lab-04.aero`.
-2. Choose **Flight test**. Under **Independent flight test**, record the identifier after **Prediction** and both Flight B scores. Choose **Project → Export engineering report…**, save `lab-05.html` and answer **Yes** to **Include experiment data?**
+1. In **Aerodynamics**, choose **Open experiment…** and select `lab-04.aero` if you have it. Otherwise choose **Flight test** and set **Flight** to **AtlantikSolar, speeds of 7.4 to 13.5 m/s**. Then choose **Freeze prediction**, **Fit current flight as A** and **Test on dawn flight**. Use **Save experiment…** to save `lab-04.aero`.
+2. Choose **Flight test**. Open **What this test used** and record the identifier after **Prediction**. Record both Flight B scores. Choose **Project → Export engineering report…**, save `lab-05.html` and answer **Yes** to **Include experiment data?**
 3. Open the HTML file in your browser. In **03 Independent flight test**, match the start of **Prediction SHA-256** to your identifier. Check the source names under **Flight A · Calibration** and **Flight B · Independent test** against the tables below. Record the scored counts and how many B speeds fall outside the range fitted on A.
 4. Under **Reproducing the experiment**, use **Download experiment.aero**. In the same version of Studio, choose **Open experiment…** and select the downloaded copy. Record the message about recomputation. Choose **Flight test** and compare the identifier, counts and both B scores with your report.
 5. For each B speed, estimate power from the two neighbouring A measurements using the rule below. Compute signed errors as **prediction − measured B power**. Copy **Error, original (W)** and **Error, fitted on A (W)** from the report’s Flight B table into the last two columns. Check one pair of errors by subtraction.
@@ -75,6 +75,6 @@ Submit the original HTML with its attachment, your prediction, replay checks, co
 
 ## Optional reverse test
 
-After saving your work, choose **Clear test** and confirm. In **Flight** above, select **AtlantikSolar, dawn of the 81-hour flight**. Repeat the freeze and fit, then choose **Test on speed sweep**. Use the dawn measurements for interpolation. Compare both methods only at the speed sweep points inside dawn’s measured interval. How does the ranking change?
+After saving your work, choose **Clear test** and confirm. In **Flight**, select **AtlantikSolar, dawn of the 81-hour flight**. Repeat the freeze and fit, then choose **Test on speed sweep**. Use the dawn measurements for interpolation. Compare both methods only at the speed sweep points inside dawn’s measured interval. How does the ranking change?
 
 [All five labs](university-labs.md)

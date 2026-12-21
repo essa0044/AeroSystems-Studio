@@ -16,12 +16,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea, QStyle, QStyleOptionComboBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QFrame, QStyle, QStyleOptionComboBox
 
 from aerostudio import aero_lab, polar_import
 from aerostudio.aero_lab import PolarPoint, TunnelRun
 from aerostudio.aero_lab_panel import IMPORTED_COLOR, AeroLabPanel
 from aerostudio.polar_import import ComputedPoint, compare_with_tunnel, comparison_text, read_polar
+from tests.test_page import open_rows, squeezed
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples" / "design-tools"
@@ -352,21 +353,8 @@ class AeroLabOverlayTest(unittest.TestCase):
         )
 
     def test_polar_import_stays_within_the_page(self):
-        # Relative to the page's other cards, as for the endurance card: styles change every control's width.
-        content = self.panel.findChild(QScrollArea).widget()
-        cards = [content.layout().itemAt(i).widget() for i in range(content.layout().count())]
-        polar_card = self.panel.plot.parentWidget()
-        others = [card for card in cards if card is not polar_card]
-        self.assertIn(polar_card, cards)
-        # Wing inputs, endurance, flight power, independent flight test, sweep and search.
-        self.assertEqual(len(others), 6)
-        self.assertIn(self.panel.design_search, others)
-        self.assertIn(self.panel.experiment.frame, others)
-
-        def narrowest():
-            self.app.processEvents()
-            return content.minimumSizeHint().width()
-
+        self.panel.resize(690, 560)  # what the smallest window leaves for a page
+        open_rows(self.panel)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         broken = Path(folder.name, "a-long-file-name-for-a-refused-xfoil-polar-save-file.pol")
@@ -375,21 +363,20 @@ class AeroLabOverlayTest(unittest.TestCase):
         self.import_file(
             broken
         )  # the comparison text now also quotes the refusal and the file name
-        added = (self.panel.import_polar, self.panel.clear_polar, self.panel.comparison)
-        with_import = narrowest()
-        for widget in added:
-            widget.hide()
-        without_import = narrowest()
-        for widget in added:
-            widget.show()
-        self.assertLessEqual(with_import, without_import)
-        narrowest_card = min(card.minimumSizeHint().width() for card in others)
-        self.assertLessEqual(self.panel.comparison.minimumSizeHint().width(), narrowest_card)
-        self.assertLessEqual(
-            self.panel.import_polar.minimumSizeHint().width()
-            + self.panel.clear_polar.minimumSizeHint().width(),
-            narrowest_card,
-        )
+        self.assertIn(broken.name, self.panel.comparison.text().replace("\u200b", ""))
+        for widget in (self.panel.section, self.panel.clear_polar, self.panel.comparison):
+            self.assertTrue(widget.isVisible())
+        for title in ("Wing", "Endurance", "Optimise", "Flight test"):
+            with self.subTest(step=title):
+                self.panel.steps.show_step(title)
+                for _ in range(5):  # a new width reaches the page through one layout after another
+                    self.app.processEvents()
+                area = self.panel.steps.stack.currentWidget()
+                self.assertEqual(squeezed(area), [])
+                self.assertEqual(area.horizontalScrollBar().maximum(), 0)
+                for card in area.widget().findChildren(QFrame, "card"):
+                    left = card.mapTo(area.viewport(), card.rect().topLeft()).x()
+                    self.assertLessEqual(left + card.width(), area.viewport().width())
 
 
 class NeuralFoilBridgeTests(unittest.TestCase):

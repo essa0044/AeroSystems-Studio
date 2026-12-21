@@ -8,7 +8,7 @@ Choose **Project → Import OpenVSP geometry…** in Aerodynamics. Review the [w
 
 ## Aerodynamics experiments
 
-Use **Save experiment…** to keep the wing, propulsion inputs, design sweep and flight comparison in one `.aero` file. **Flight test** takes you to the controls for freezing a prediction and testing it on a second flight. [Save and reopen an experiment](flight-power.md#save-and-reopen-an-experiment) · [Test a prediction on a second flight](flight-power.md#test-a-prediction-on-a-second-flight)
+Use **Save experiment…** to keep the wing, propulsion inputs, design sweep and flight comparison in one `.aero` file. **Flight test** has the controls for freezing a prediction and testing it on a second flight. [Save and reopen an experiment](flight-power.md#save-and-reopen-an-experiment) · [Test a prediction on a second flight](flight-power.md#test-a-prediction-on-a-second-flight)
 
 ## Wind-tunnel measurements
 
@@ -48,7 +48,7 @@ The plot displays original measurements as open circles and the interpolated cur
 
 ## Imported polar as the section data
 
-While an XFOIL, XFLR5 or flow5 polar or a NeuralFoil bridge is imported ([Polar imports](polar-imports.md)), **Section data** appears beside **Import polar…**. It chooses what the study and the endurance card use: **UIUC E387 tunnel data (measured)**, the default, or **Imported polar (computed)**. **Clear polar** and **Reset** return to the tunnel data.
+While an XFOIL, XFLR5 or flow5 polar or a NeuralFoil bridge is imported ([Polar imports](polar-imports.md)), **Section data** appears among the wing's inputs. It chooses what the study and the endurance chain use: **UIUC E387 tunnel data (measured)**, the default, or **Imported polar (computed)**. **Clear polar** and **Reset** return to the tunnel data.
 
 With the imported polar, `aero_lab.solve(case, polar)` takes cₗ and cᵈ from the polar's points, piecewise linearly in angle, at the polar's single Reynolds number. Nothing is interpolated or extrapolated in Reynolds number. The study refuses, naming the numbers:
 
@@ -66,6 +66,6 @@ For example, the default case at 15 m/s has Re 205,378, 2.7 % above the 200,000 
 
 ## Electric endurance
 
-The **Electric endurance chain** card below the wing study flies this wing in level flight through a propeller, a motor, a controller and a pack of measured 18650 cells. It reports endurance and range against airspeed. It reads the study's altitude, chord, area, mass, span efficiency and section data and calls the same level-lift solve at each airspeed, so a speed the study refuses is refused there too. The card does not change the study's results. The [endurance guide](endurance.md) gives its equations, assumptions, worked example and limits. The **Flight power check** card below it compares the chain's battery power with the power measured in a flight log, as the [flight power guide](flight-power.md) explains. The **Endurance design sweep** card at the foot of the page varies two inputs of the chain and compares the designs, as the [design sweeps guide](design-sweeps.md) explains.
+The **Electric endurance chain**, in the **Endurance** step, flies this wing in level flight through a propeller, a motor, a controller and a pack of measured 18650 cells. It reports endurance and range against airspeed. It reads the study's altitude, chord, area, mass, span efficiency and section data and calls the same level-lift solve at each airspeed, so a speed the study refuses is refused there too. The chain does not change the study's results. The [endurance guide](endurance.md) gives its equations, assumptions, worked example and limits. The **Flight test** step compares the chain's battery power with the power measured in a flight log, as the [flight power guide](flight-power.md) explains. The **Optimise** step varies two inputs of the chain and compares the designs, as the [design sweeps guide](design-sweeps.md) explains.
 
 Computed XFOIL, XFLR5, flow5 and NeuralFoil polars can be overlaid on the measured chart and compared with it: see [Polar imports](polar-imports.md).

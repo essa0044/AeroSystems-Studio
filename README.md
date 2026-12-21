@@ -8,7 +8,7 @@ Build 314 defaults to [Method 3, ranked restarts](docs/design-sweeps.md#search-b
 
 ## Start an experiment
 
-In **Experiments**, choose **Start two-flight test** to check a power prediction against two recorded AtlantikSolar flights. Freeze the prediction, fit it on the speed sweep and test it on the dawn flight. The [five offline labs](docs/university-labs.md) include [worked answers for instructors](docs/teaching-notes.md). The [first experiments](docs/first-experiments.md) also cover trainer flight, crosswind and battery temperature.
+Studio opens on **Home**. Choose **Start two-flight test** to check a power prediction against two recorded AtlantikSolar flights. Freeze the prediction, fit it on the speed sweep and test it on the dawn flight. The [five offline labs](docs/university-labs.md) include [worked answers for instructors](docs/teaching-notes.md). The [first experiments](docs/first-experiments.md) also cover trainer flight, crosswind and battery temperature.
 
 - **Electric aircraft design** lets you [search up to four input ranges](docs/design-sweeps.md#search-between-the-entered-bounds), inspect [uncertainty in your endurance estimate](docs/uncertainty.md#electric-endurance-bands) and [budget energy for the journey to and from a survey](docs/survey-missions.md#energy-over-the-whole-flight).
 - **Measured Battery Lab** compares a prediction made from one NASA RW3 discharge with a separate measured discharge. In the post-cycling case it overpredicts time to the 3.20 V cutoff by 236 s and gives a 31.8 mV voltage RMSE. Export the recorded inputs and results as JSON and a one-page PDF. [Lab exercise and measurement provenance](docs/measured-battery-lab.md)

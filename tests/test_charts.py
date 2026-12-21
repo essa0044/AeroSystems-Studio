@@ -282,6 +282,45 @@ class LayoutTests(unittest.TestCase):
         size = self.widget.font().pointSizeF()
         self.assertEqual(charts.chart_font(self.widget).pointSizeF(), max(7.5, size - 1))
 
+    def test_a_legend_takes_as_many_rows_as_its_width_needs(self):
+        entries = [("a", "Endurance"), ("b", "Range"), ("c", "Refused airspeeds")]
+        ends = [
+            left + charts.MARK + 6 + self.metrics.horizontalAdvance(text)
+            for _, text, left in charts.legend_rows(entries, self.metrics, 5000)[0]
+        ]
+        self.assertEqual(len(ends), 3)
+        self.assertEqual(ends, sorted(ends))
+        two = charts.legend_rows(entries, self.metrics, ends[1] + 5)
+        self.assertEqual([[kind for kind, *_ in row] for row in two], [["a", "b"], ["c"]])
+        self.assertEqual(two[1][0][2], 0)  # the next row starts at the left again
+        self.assertEqual(len(charts.legend_rows(entries, self.metrics, 10)), 3)  # one each at least
+        self.assertEqual(charts.legend_rows([], self.metrics, 300), [[]])
+
+    def test_each_legend_entry_has_its_symbol_beside_its_text(self):
+        entries = [("a", "Endurance"), ("b", "Range")]
+        image = QImage(640, 400, QImage.Format.Format_RGB32)
+        image.fill(QColor(theme.CHART.background))
+        painter = QPainter(image)
+        rows = [[(*entries[0], 0)], [(*entries[1], 0)]]
+        centres = {}
+        charts.draw_legend(painter, self.bounds, self.metrics, rows, centres.__setitem__, first=1)
+        painter.end()
+        self.assertEqual(list(centres), ["a", "b"])
+        for index, (kind, text) in enumerate(entries, 1):
+            row = charts.text_row(self.bounds, self.metrics, index)
+            self.assertEqual(centres[kind].y(), row.center().y())
+            start = row.left() + charts.MARK + 6
+            self.assertLess(centres[kind].x() + charts.MARK / 2, start)
+            inked = [
+                x
+                for x in range(int(start), int(start + self.metrics.horizontalAdvance(text)))
+                if any(
+                    QColor(image.pixel(x, y)) != QColor(theme.CHART.background)
+                    for y in range(int(row.top()), int(row.bottom()))
+                )
+            ]
+            self.assertTrue(inked, text)  # the words are painted there
+
 
 class ChartColourTests(unittest.TestCase):
     def test_chart_text_and_series_colours_are_legible_on_the_chart_surface(self):

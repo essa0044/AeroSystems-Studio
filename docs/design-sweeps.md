@@ -1,14 +1,14 @@
 # Endurance design sweep
 
-The **Endurance design sweep** card is the last card of the Aerodynamics workspace. It varies two inputs, such as wing area and cells in parallel, and shows which combination flies longest or farthest and which limit refuses the others.
+The **Endurance design sweep** is in the **Optimise** step of the Aerodynamics workspace. It varies two inputs, such as wing area and cells in parallel, and shows which combination flies longest or farthest and which limit refuses the others.
 
 Every design runs through the [electric endurance chain](endurance.md) as its own case, so it gives the answer that the chain's card gives for the same inputs. Endurance and range are model results.
 
 ## Worked example
 
-1. In the **Electric endurance chain**, set **Propeller** to **Assumed generic propeller**. Keep its diameter at 0.30 m and the other inputs at their defaults.
-2. In **Endurance design sweep**, set **Vary** to **Wing planform area** with the values `0.4, 0.6, 0.8, 1.2`, and **And** to **Cells in parallel** with `3, 6, 12`.
-3. Keep **Design airspeed** at **Its best endurance**, the cell mass at 0.046 kg and the wing mass at 1.00 kg/m². Press **Run design sweep**.
+1. In the **Endurance** step, set **Propeller** to **Assumed generic propeller**. Keep its diameter at 0.30 m and the other inputs at their defaults.
+2. In the **Optimise** step, set **Vary** to **Wing planform area** with the values `0.4, 0.6, 0.8, 1.2`, and **And** to **Cells in parallel** with `3, 6, 12`.
+3. Keep **Design airspeed** at **Its best endurance** and, under **Assumed masses**, the cell mass at 0.046 kg and the wing mass at 1.00 kg/m². Press **Run design sweep**.
 
 | Endurance (min) | 3 cells | 6 cells | 12 cells |
 | --- | --- | --- | --- |
@@ -25,8 +25,8 @@ The best design, 0.8 m² with 12 cells in parallel, flies 519.1 min and 311.4 km
 
 Choose **Aerodynamics → Optimise**. **Optimise for** offers longest endurance, greatest range, lowest mass and lowest pack power. The default **Match design airspeed** chooses greatest range for **Its best range**, and longest endurance otherwise. With the mass objective, the airspeed choice determines which flight to show for each mass.
 
-1. Use the generic propeller and the 12 designs above. Choose **Longest endurance**. Set maximum mass to 5 kg, minimum range to 100 km, maximum bay temperature to 50 °C and maximum pack current to 6 A.
-2. Choose **Drive limits**. Set illustrative motor limits of 40 °C and 8 A, controller limits of 42 °C and 6 A. Keep the assumed 3 and 4 K/W. These are example design requirements, independent of any hardware rating. Choose **Optimise** to return.
+1. Use the generic propeller and the 12 designs above. Choose **Longest endurance**. Open **Limits** and set maximum mass to 5 kg, minimum range to 100 km, maximum bay temperature to 50 °C and maximum pack current to 6 A.
+2. Choose **Drive limits**, which takes you to the **Endurance** step. Set illustrative motor limits of 40 °C and 8 A, controller limits of 42 °C and 6 A. Keep the assumed 3 and 4 K/W. These are example design requirements, independent of any hardware rating. Choose **Optimise** to return.
 3. Press **Run design sweep**. Three designs meet every limit, six miss at least one, and the chain refuses three. At 0.8 m² and six cells in parallel, the best feasible model result is 349.9 min, 189.0 km and 4.45 kg at 9.0 m/s. Its estimated motor and controller temperatures are 33.0 and 25.2 °C. Its cells operate below the range used to estimate resistance. The unconstrained 519.1 min design exceeds the mass limit.
 4. Choose **Show** to inspect power, temperatures or currents. A **×** marks a design with no feasible airspeed. Select it to see which limits failed at the displayed speed. Set maximum mass to 0 kg and run again to see **No feasible design**. Select a limit and press Delete to turn it off.
 
@@ -67,7 +67,7 @@ The optimum covers the entered grid and tested speeds. It can miss a better comb
 
 ## Search between the entered bounds
 
-The **Bounded design search** card below the sweep searches one to four inputs. Set each input's lowest and highest value and choose a design budget and seed. It shares the sweep's objective, airspeed, mass assumptions and limits. Select **Run design search** to start, or **Cancel** to discard the run. Changing an input clears the result.
+**Bounded design search**, a row below the sweep, searches one to four inputs at once. Set each input's lowest and highest value and choose a design budget and seed. It shares the sweep's objective, airspeed, mass assumptions and limits. Select **Run design search** to start, or **Cancel** to discard the run. Changing an input clears the result.
 
 The search uses the card's decimal precision, including whole numbers for cells and motor Kv. Small spaces that fit the budget are checked exhaustively. The budget counts distinct designs. A bounded result has no guarantee of global optimality. A fixed airspeed evaluates one flight per design, while the other airspeed choices check the chain's modelled speeds.
 

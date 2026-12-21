@@ -5,14 +5,52 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from aerostudio import aero_experiment as ex, flight_validation as fv
+from aerostudio.aero_experiment_panel import _verdict
 from aerostudio.window import Studio
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "measured" / "flight-power.csv"
+
+
+class VerdictTests(unittest.TestCase):
+    """The sentence above the two scores says what flight B showed, and no more than that."""
+
+    def verdict(self, before, after, refused=("", ""), copied=""):
+        checks = [
+            SimpleNamespace(rmse_w=score, points=[SimpleNamespace(refusal=refusal)])
+            for score, refusal in zip((before, after), refused)
+        ]
+        with patch.object(fv, "copy_note", return_value=copied):
+            return _verdict(SimpleNamespace(baseline=checks[0], predicted=checks[1]))
+
+    def test_the_verdict_follows_the_two_scores(self):
+        self.assertEqual(
+            self.verdict(12.5, 1.25),
+            "Fitting the drag to flight A cut the typical error on flight B from 12.50 W to 1.25 W.",
+        )
+        for after in (2.0, 3.0):  # no change is no help
+            with self.subTest(after=after):
+                self.assertEqual(
+                    self.verdict(2.0, after),
+                    "Fitting the drag to flight A did not help on flight B: its typical error went "
+                    f"from 2.00 W to {after:.2f} W.",
+                )
+
+    def test_scores_that_cannot_be_compared_are_not_compared(self):
+        self.assertIn(
+            "different airspeeds", self.verdict(12.5, 1.25, refused=("", "above the motor's limit"))
+        )
+        self.assertEqual(
+            self.verdict(None, None, refused=("stalled", "stalled")),
+            "The model has no prediction at these airspeeds.",
+        )
+        copied = "Flight B is a copy of A. It is not an independent test."
+        self.assertEqual(self.verdict(12.5, 1.25, copied=copied), copied)
 
 
 class DesktopExperiments(unittest.TestCase):
@@ -89,6 +127,7 @@ class DesktopExperiments(unittest.TestCase):
 
     def test_a_copy_of_flight_a_is_refused_as_b_and_named_in_an_older_file(self):
         bar = self.w.aero.experiment
+        bar.show_test()
         copy = self.path.with_name("copy.csv")
         copy.write_bytes(SAMPLE.read_bytes() + b"\n")
         bar.freeze_button.click()
@@ -107,12 +146,13 @@ class DesktopExperiments(unittest.TestCase):
             self.assertTrue(bar.test_button.isEnabled())
             with patch.object(fv, "same_measurements", return_value=False):  # as Studio once did
                 bar.test_button.click()
-                self.assertNotIn("not an independent", bar.score.text())
+                self.assertNotIn("not an independent", bar.verdict.text())
         self.assertEqual(bar.record.predicted.log.source_name, "copy.csv")
         before = fv.results(bar.record)
         self.save()
         reopened = self.open().experiment
         self.assertEqual(fv.results(reopened.record), before)
+        self.assertIn("It is not an independent test.", reopened.verdict.text())
         self.assertIn("It is not an independent test.", reopened.score.text())
 
     def test_measured_flights_and_frozen_record_round_trip(self):
@@ -132,8 +172,21 @@ class DesktopExperiments(unittest.TestCase):
         self.assertEqual(p.experiment.points.rowCount(), 7)
         self.assertIn("6.97 W", p.experiment.original.text())
         self.assertIn("2.89 W", p.experiment.calibrated.text())
-        self.assertEqual(p.experiment.score.text().count("holds averages"), 1)
-        p.experiment.details.click()
+        # The row beside the scores says that the evidence is incomplete, and how much there is to read.
+        self.assertTrue(p.experiment.notes_row.toggle.isVisibleTo(p.experiment.scores))
+        self.assertFalse(p.experiment.notes_row.is_open())
+        self.assertEqual(p.experiment.notes_row.toggle.text(), "Incomplete matched-flight evidence")
+        notes = p.experiment.notes.text().splitlines()
+        self.assertEqual(p.experiment.notes_row.hint.text(), f"{len(notes)} notes")
+        self.assertEqual(sum("holds averages" in note for note in notes), 1)
+        self.assertNotIn("shaft rpm", p.experiment.score.text())  # said once
+        self.assertIn(
+            "cut the typical error on flight B from 6.97 W to 2.89 W", p.experiment.verdict.text()
+        )
+        p.experiment.show_test()
+        self.assertTrue(p.experiment.scores.isVisible())
+        self.assertFalse(p.experiment.points.isVisible())
+        p.experiment.details.toggle.click()
         self.assertTrue(p.experiment.points.isVisible())
         self.assertEqual(
             p.experiment.points.item(0, 0).text(),
@@ -232,20 +285,22 @@ class DesktopExperiments(unittest.TestCase):
         self.assertIn("disk full", bar.message.text())
         self.assertFalse(self.path.exists())
 
-    def test_preflight_switching_and_shortcut(self):
+    def test_settings_switching_and_shortcut(self):
         from PySide6.QtGui import QKeySequence
         from PySide6.QtTest import QTest
 
         bar = self.w.aero.experiment
-        bar.jump.click()
+        bar.show_test()
+        self.assertIs(self.w.focusWidget(), bar.check.flight)
         bar.check.flight.setCurrentIndex(bar.check.flight.findData("skywalker-x8"))
         bar.freeze_button.click()
         self.assertIsNone(bar.record)
         bar.check.flight.setCurrentIndex(bar.check.flight.findData("atlantiksolar-curve"))
         bar.check.flight.setCurrentIndex(0)
-        bar.check.preflight.click()
         spin = bar.check.settings["window_s"]
-        self.assertTrue(spin.isEnabled())
+        self.assertFalse(spin.isVisible())
+        bar.check.settings_box.toggle.click()
+        self.assertTrue(spin.isVisible() and spin.isEnabled())
         spin.setValue(30)
         bar.freeze_button.click()
         bar.fit_button.click()
@@ -271,7 +326,7 @@ class DesktopExperiments(unittest.TestCase):
         self.save()
         p = self.open()
         self.assertEqual(p.flight_power.settings["avionics_power_w"].value(), 8)
-        self.assertTrue(p.flight_power.settings_box.isVisible())
+        self.assertTrue(p.flight_power.settings_box.is_open())  # they are not the usual ones
 
     def test_survey_takes_new_design_after_open_without_replacing_prior_snapshot(self):
         mission = self.w.survey.mission

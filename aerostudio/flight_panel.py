@@ -159,8 +159,6 @@ class _Trace(QWidget):
 
 
 class FlightPanel(QWidget):
-    aircraft_changed = Signal()
-
     def __init__(self, parent=None):
         super().__init__(parent)
         self.mass_kg = 0.0
@@ -303,10 +301,6 @@ class FlightPanel(QWidget):
         self.aircraft.currentIndexChanged.connect(self._trainer_changed)
         self._inputs_changed()
 
-    @property
-    def aircraft_name(self):
-        return TRAINERS[self.replay.view.aircraft].name
-
     def start_experiment(self):
         self._start()
 
@@ -341,13 +335,10 @@ class FlightPanel(QWidget):
         self._inputs_changed()
 
     def _set_replay(self, result=None):
-        aircraft = self.replay.view.aircraft
         if result is None:
             self.replay.preview(self.aircraft.currentData())
         else:
             self.replay.set_result(result)
-        if self.replay.view.aircraft != aircraft:
-            self.aircraft_changed.emit()
 
     def showEvent(self, event):
         super().showEvent(event)

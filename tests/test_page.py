@@ -1,0 +1,261 @@
+"""The parts that every workspace is built from: rows that open, notices, fields, columns and steps."""
+
+import os
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QSignalSpy, QTest
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QAbstractSpinBox,
+    QApplication,
+    QComboBox,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QSpinBox,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from aerostudio import page
+from aerostudio.theme import label
+
+
+def offered(widget):
+    """Whether a widget is on its page for the user to find, if only in a closed row or in another step."""
+    while not widget.isWindow():
+        parent = widget.parentWidget()
+        closed = isinstance(parent, page.Disclosure) and widget is parent.body
+        if widget.isHidden() and not closed and not isinstance(parent, QStackedWidget):
+            return False
+        widget = parent
+    return True
+
+
+def open_rows(widget, opened=True):
+    """Open every closed row of a page, or close them all."""
+    for row in widget.findChildren(page.Disclosure):
+        row.set_open(opened)
+
+
+def squeezed(widget):
+    """The visible controls and unwrapped texts that are narrower than what they show."""
+    cramped = []
+    for kind in (QAbstractButton, QAbstractSpinBox, QComboBox, QLabel):
+        for child in widget.findChildren(kind):
+            wraps = isinstance(child, QLabel) and (child.wordWrap() or not child.text())
+            needed = min(child.minimumSizeHint().width(), child.maximumWidth())
+            if child.isVisible() and not wraps and child.width() < needed:
+                name = child.text() if hasattr(child, "text") else child.accessibleName()
+                cramped.append((name or child.accessibleName(), child.width(), needed))
+    return cramped
+
+
+class PageTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def window(self, *widgets, size=(700, 500)):
+        window = QWidget()
+        layout = QVBoxLayout(window)
+        for widget in widgets:
+            layout.addWidget(widget)
+        self.addCleanup(window.deleteLater)
+        window.resize(*size)
+        window.show()
+        self.settle()
+        return window
+
+    def settle(self):
+        for _ in range(3):  # a new width reaches the page through one layout after another
+            self.app.processEvents()
+
+
+class DisclosureTests(PageTestCase):
+    def test_a_row_is_closed_until_it_is_clicked_or_opened_from_the_keyboard(self):
+        inside = QPushButton("Inside")
+        row = page.Disclosure("Assumed masses", inside, hint="1.05 kg")
+        self.window(row)
+        changes = QSignalSpy(row.opened)
+        self.assertEqual((row.toggle.text(), row.hint.text()), ("Assumed masses", "1.05 kg"))
+        self.assertEqual(row.toggle.accessibleName(), "Assumed masses")
+        self.assertFalse(row.is_open() or inside.isVisible())
+        self.assertTrue(offered(inside))
+        closed = row.toggle.icon().cacheKey()
+        QTest.mouseClick(row.toggle, Qt.LeftButton)
+        self.assertTrue(row.is_open() and inside.isVisible())
+        self.assertNotEqual(row.toggle.icon().cacheKey(), closed)
+        row.toggle.setFocus()
+        QTest.keyClick(row.toggle, Qt.Key_Space)
+        self.assertFalse(row.is_open() or inside.isVisible())
+        self.assertEqual([changes.at(i)[0] for i in range(changes.count())], [True, False])
+
+    def test_a_row_takes_text_widgets_and_layouts(self):
+        first, second = QPushButton("First"), QPushButton("Second")
+        row = page.sources("A method in one sentence.", first)
+        self.assertEqual(row.toggle.text(), "Sources and method")
+        pair = row.add(page.in_a_row(second))
+        self.assertIs(pair.itemAt(0).widget(), second)
+        text = row.box.itemAt(0).widget()
+        self.assertIsInstance(text, page.Prose)
+        self.assertEqual(text.text(), "A method in one sentence.")
+        self.window(row)
+        row.set_open()
+        self.assertTrue(all(item.isVisible() for item in (text, first, second)))
+        row.set_title("Another title")
+        self.assertEqual(row.toggle.accessibleName(), "Another title")
+
+    def test_a_hidden_row_is_not_on_offer(self):
+        inside = QPushButton("Inside")
+        row = page.Disclosure("Fit", inside)
+        holder = QWidget()
+        holder.setLayout(page.rows(row, page.Disclosure("Battery")))
+        self.window(holder)
+        self.assertTrue(offered(inside))
+        row.hide()
+        self.assertFalse(offered(inside))
+
+
+class TextTests(PageTestCase):
+    def test_a_notice_is_there_only_while_it_says_something(self):
+        for warning, role in ((False, "notice"), (True, "warning")):
+            with self.subTest(role=role):
+                notice = page.Notice(warning)
+                self.window(notice)
+                self.assertTrue(notice.isHidden())
+                notice.setText("The pack is <b>empty</b>.")
+                self.assertTrue(notice.isVisible())
+                self.assertEqual(notice.textFormat(), Qt.PlainText)  # it can quote a file
+                self.assertEqual(notice.property("role"), role)
+                notice.clear()
+                self.assertTrue(notice.isHidden())
+
+    def test_a_paragraph_stays_easy_to_read_in_a_wide_window(self):
+        text = page.Prose("word " * 120)
+        self.window(text, size=(1600, 400))
+        self.assertEqual(text.width(), page.READING_WIDTH)
+        # The layout asks at its own width. An answer for that width would cut off the last lines.
+        self.assertEqual(text.heightForWidth(1600), text.heightForWidth(page.READING_WIDTH))
+        self.assertGreater(text.heightForWidth(400), text.heightForWidth(page.READING_WIDTH))
+
+
+class FieldsTests(PageTestCase):
+    def test_the_columns_follow_the_width_and_stay_equal(self):
+        fields = page.Fields(least=150, most=3)
+        controls = [fields.add(f"Field {i}", QSpinBox()) for i in range(5)]
+        controls[0].setSuffix(" a much longer unit")
+        window = self.window(fields, size=(900, 300))
+        for width, columns in ((900, 3), (380, 2), (200, 1), (1500, 3)):
+            with self.subTest(width=width):
+                window.resize(width, 400)
+                self.settle()
+                tops = [control.y() for control in controls]
+                self.assertEqual(tops.count(tops[0]), columns)
+                self.assertLessEqual(max(c.width() for c in controls[:columns]), width)
+                spread = [control.width() for control in controls[:columns]]
+                self.assertLessEqual(max(spread) - min(spread), 1)
+
+    def test_a_reading_can_bring_its_own_caption(self):
+        fields = page.Fields(least=100, most=4)
+        heading, reading = label("Endurance", "muted"), label("22.4 min", "metric")
+        self.assertIs(fields.add(heading, reading), reading)
+        self.window(fields)
+        self.assertLess(heading.y(), reading.y())
+        self.assertGreaterEqual(reading.width(), reading.sizeHint().width())
+
+
+class ColumnsTests(PageTestCase):
+    def test_the_inputs_move_above_the_result_in_a_narrow_window(self):
+        side, main = QPushButton("Inputs"), QPushButton("Result")
+        columns = page.Columns(side, main, beside=800)
+        window = self.window(columns, size=(1100, 400))
+        self.assertEqual(side.width(), page.SIDE_WIDTH)
+        self.assertGreater(main.x(), side.x())
+        self.assertEqual(main.y(), side.y())
+        window.resize(600, 400)
+        self.settle()
+        self.assertGreater(main.y(), side.y())
+        self.assertEqual(main.x(), side.x())
+        self.assertGreater(side.width(), page.SIDE_WIDTH)
+
+
+class StepsTests(PageTestCase):
+    def setUp(self):
+        self.steps = page.Steps()
+        self.first, self.second = QPushButton("First"), QPushButton("Second")
+        self.row = page.Disclosure("Limits", self.second)
+        one = self.steps.add_step("Wing", "The wing alone")
+        one.addWidget(self.first)
+        two = self.steps.add_step("Endurance")
+        spacer = QWidget()
+        spacer.setFixedHeight(1200)
+        two.addWidget(spacer)
+        two.addWidget(self.row)
+        two.addStretch(1)
+        self.page = self.window(self.steps)
+
+    def test_a_tab_shows_its_step(self):
+        self.assertEqual(self.steps.current(), "Wing")
+        self.assertEqual(self.steps.bar.tabToolTip(0), "The wing alone")
+        self.assertTrue(self.first.isVisible())
+        QTest.mouseClick(self.steps.bar, Qt.LeftButton, pos=self.steps.bar.tabRect(1).center())
+        self.assertEqual(self.steps.current(), "Endurance")
+        self.assertFalse(self.first.isVisible())
+        self.assertTrue(offered(self.first))
+        self.steps.show_step("Wing")
+        self.assertTrue(self.first.isVisible())
+
+    def test_go_to_opens_the_step_and_the_row_and_scrolls_there(self):
+        page.go_to(self.second, focus=True)
+        self.assertEqual(self.steps.current(), "Endurance")
+        self.assertTrue(self.row.is_open())
+        self.settle()
+        self.assertIs(self.page.focusWidget(), self.second)
+        area = page.scrolling_page(self.second)
+        self.assertIsInstance(area, QScrollArea)
+        self.assertGreater(area.verticalScrollBar().value(), 0)
+        self.assertFalse(self.second.visibleRegion().isEmpty())
+        self.steps.show_step_of(self.first)
+        self.assertEqual(self.steps.current(), "Wing")
+
+    def test_go_to_a_row_does_not_open_it(self):
+        page.go_to(self.row.toggle, focus=True)
+        self.settle()
+        self.assertEqual(self.steps.current(), "Endurance")
+        self.assertIs(self.page.focusWidget(), self.row.toggle)
+        self.assertFalse(self.row.is_open())
+
+    def test_go_to_can_put_the_widget_at_the_top(self):
+        tail = QWidget()
+        tail.setFixedHeight(1200)
+        self.row.add(tail)
+        page.go_to(self.second, top=True)
+        self.settle()
+        area = page.scrolling_page(self.second)
+        top = self.second.mapTo(area.viewport(), self.second.rect().topLeft()).y()
+        self.assertEqual(top, 8)
+
+    def test_go_to_leaves_a_page_alone_that_the_user_has_left(self):
+        page.go_to(self.second)
+        self.steps.show_step("Wing")  # before Qt has laid out what was opened
+        self.settle()
+        self.steps.show_step("Endurance")
+        self.settle()
+        self.assertEqual(page.scrolling_page(self.second).verticalScrollBar().value(), 0)
+
+    def test_a_widget_outside_a_scrolling_page_only_takes_the_focus(self):
+        plain = QPushButton("Plain")
+        window = self.window(plain)
+        self.assertIsNone(page.scrolling_page(plain))
+        page.go_to(plain, focus=True)
+        self.settle()
+        self.assertIs(window.focusWidget(), plain)
+
+
+if __name__ == "__main__":
+    unittest.main()

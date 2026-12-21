@@ -20,19 +20,16 @@ class WorkspaceRoutingTests(unittest.TestCase):
         window = Studio()
         self.addCleanup(window.close)
         expected = (
-            ("Experiments", "home", "home", None, False, "First experiments"),
+            ("Home", "home", "home", None, False, "First experiments"),
             ("Configuration", "configuration", "editor", "balance", True, "Mass properties"),
             ("Equipment library", "library", "library", None, False, "Equipment data"),
             ("Architecture", "architecture", "architecture", "bus", True, "Model evidence"),
             ("Electrical loads", "loads", "loads", None, True, "Electrical loads"),
             ("DC feeder", "feeder", "feeder", None, False, "DC feeder"),
-            ("Systems lab", "systems", "experiments", None, True, "Model evidence"),
             ("Trainer flight", "cessna", "flight", None, False, "Trainer flight"),
             ("Survey flight", "survey", "survey", None, False, "Model evidence"),
-            ("Trade studies", "studies", "studies", None, False, "Start a study"),
+            ("Systems lab", "systems", "experiments", None, True, "Model evidence"),
             ("Aerodynamics", "aerodynamics", "aero", None, False, "Airfoil measurements"),
-            ("Structures", "structures", "structures", None, False, "Structural materials"),
-            ("Uncertainty", "uncertainty", "uncertainty", None, False, "Systems uncertainty"),
             (
                 "Measured battery",
                 "measured-battery",
@@ -41,6 +38,9 @@ class WorkspaceRoutingTests(unittest.TestCase):
                 False,
                 "Measured battery lab",
             ),
+            ("Structures", "structures", "structures", None, False, "Structural materials"),
+            ("Trade studies", "studies", "studies", None, False, "Start a study"),
+            ("Uncertainty", "uncertainty", "uncertainty", None, False, "Systems uncertainty"),
             ("Predictions", "predictions", "predictions", None, False, "Prediction records"),
             (
                 "Reconciliation",
@@ -60,11 +60,13 @@ class WorkspaceRoutingTests(unittest.TestCase):
                 nav.click()
                 self.assertTrue(nav.isChecked())
                 self.assertEqual(window.current_workspace.key, key)
+                self.assertEqual(window.heading.text(), window.current_workspace.title)
+                self.assertEqual(window.caption.text(), window.current_workspace.caption)
                 self.assertIs(window.pages.currentWidget(), getattr(window, attr))
                 self.assertEqual(window.save_button.isHidden(), not can_save)
                 self.assertEqual(window.details_button.isHidden(), mode is None)
                 with patch("aerostudio.window.Guides") as guides:
-                    window.open_guides()
+                    window.guide_button.click()
                     guides.assert_called_once_with(guide, window)
                 if mode:
                     with patch("aerostudio.window.ModelInspector") as inspector:

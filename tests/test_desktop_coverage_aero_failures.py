@@ -19,7 +19,7 @@ from aerostudio import (
     polar_import,
 )
 from aerostudio.aero_lab_panel import AeroLabPanel, PolarPlot
-from aerostudio.endurance_panel import EnduranceChart, ThrustStandDialog, summary
+from aerostudio.endurance_panel import EnduranceChart, ThrustStandDialog, evaluated, summary
 from aerostudio.flight_power_panel import duration_text
 from tests.test_endurance import STAND_SWEEP
 from tests.test_flight_battery import line_pack
@@ -119,7 +119,9 @@ class AeroDesktopFailuresTests(unittest.TestCase):
         self.assertTrue(all(point.chain for point in points))
         gap = replace(points[1], chain=None, refusal="example measured data gap")
         result = endurance.Sweep((points[0], gap, points[2]), 15.0, 17.0)
-        self.assertIn("Some speeds in between are refused", summary(result))
+        self.assertIn("Best endurance", summary(result))
+        self.assertIn("Some speeds in between are refused", evaluated(result))
+        self.assertEqual(evaluated(endurance.Sweep((gap,), None, None)), "")
         chart.result = result
         chart.speed_m_s = 16
         chart.resize(700, 400)

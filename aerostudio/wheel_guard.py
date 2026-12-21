@@ -8,14 +8,13 @@ it. Until then Qt passes the ignored event on to the control's parents, and the 
 """
 
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtWidgets import QAbstractSlider, QAbstractSpinBox, QComboBox, QScrollBar
+from PySide6.QtWidgets import QAbstractSlider, QAbstractSpinBox, QComboBox, QScrollBar, QTabBar
 
 
 def guarded(widget) -> bool:
-    """A control whose value the wheel changes: spin boxes, lists and sliders, but not a scroll bar."""
-    return isinstance(widget, (QAbstractSpinBox, QComboBox, QAbstractSlider)) and not isinstance(
-        widget, QScrollBar
-    )
+    """A control that the wheel changes: spin boxes, lists, sliders and tabs, but not a scroll bar."""
+    values = (QAbstractSpinBox, QComboBox, QAbstractSlider, QTabBar)
+    return isinstance(widget, values) and not isinstance(widget, QScrollBar)
 
 
 class WheelGuard(QObject):

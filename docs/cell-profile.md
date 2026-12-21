@@ -19,10 +19,10 @@ Each file needs time, voltage and current columns with units, such as `Time (s),
 
 Three files in [`examples/measured/`](../examples/measured/) are **synthetic, not measured**. `cell_discharge()` in `tests/test_cell_profile.py` made them with seeded noise from a resistance of 60 mΩ and capacities of 2.10, 2.06 and 1.94 Ah at 1, 2 and 4 A.
 
-1. In **Aerodynamics → Electric endurance chain**, choose **Fit cell discharge recordings…** and select `cell-discharge-1a.csv`, `cell-discharge-2a.csv` and `cell-discharge-4a.csv`.
-2. Enter a cutoff of **3.00** V. The box shows **Your cell, 3 recordings**. The note gives 1.00–4.00 A and a median fitted resistance of 60.0 mΩ, the value the files were made with.
+1. In the **Endurance** step of **Aerodynamics**, open **Use your own data**. Choose **Fit cell discharge recordings…** and select `cell-discharge-1a.csv`, `cell-discharge-2a.csv` and `cell-discharge-4a.csv`.
+2. Enter a cutoff of **3.00** V. The box shows **Your cell, 3 recordings**. The note under **Sources and method** gives 1.00–4.00 A and a median fitted resistance of 60.0 mΩ, the value the files were made with.
 3. Read the withheld load: at 2.00 A the predicted time to cutoff is −24.3 s from the recorded one (−0.66 % of 3,708 s), and the voltage RMSE is 13.3 mV. It is short because the true 2 A capacity lies 0.013 Ah above the line between the other two.
-4. Set **Chain at true airspeed** to 15.0 m/s. With the default wing, APC propeller and 4S3P pack, the chain gives 94.5 min, 85.1 km and a bay peak of 23.9 °C. The sweep covers 12.5 to 20.5 m/s. At 12.0 m/s the cells would start at 0.98 A, below the lowest recording, so the status line refuses that speed and points to **Best endurance speed**.
+4. Set **At true airspeed** to 15.0 m/s. With the default wing, APC propeller and 4S3P pack, the chain gives 94.5 min, 85.1 km and a bay peak of 23.9 °C. The sweep covers 12.5 to 20.5 m/s. At 12.0 m/s the cells would start at 0.98 A, below the lowest recording, so the status line refuses that speed and points to **Best endurance speed**.
 5. **Export endurance CSV…** saves the sweep with the fit. `battery_source_sha256` holds each file's SHA-256. The *fit fingerprint* in the note and in `battery_fit_fingerprint` identifies the files and cutoff together and is no file's hash. Choose **NASA RW3 reference** to return to the default.
 
 A cancelled choice or a refused file leaves the profile unchanged, and the status line says why. Earlier fits stay in the box.

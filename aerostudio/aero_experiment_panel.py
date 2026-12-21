@@ -2,18 +2,16 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QAbstractItemView,
-    QCheckBox,
     QGridLayout,
     QHeaderView,
     QTableWidget,
     QTableWidgetItem,
     QFileDialog,
-    QHBoxLayout,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -28,7 +26,8 @@ from . import (
     flight_validation as fv,
 )
 from . import measured_flights, measured_import
-from .flight_power_panel import LOG_FILES, _breakable
+from .flight_power_panel import LOG_FILES, _breakable, _count
+from .page import Disclosure, Notice, Prose, go_to, rows
 from .theme import card, label
 
 
@@ -41,6 +40,30 @@ def _step(button, blocked):
     """Enable one button of the flight test, or say in its tooltip what enables it."""
     button.setEnabled(not blocked)
     button.setToolTip(blocked)
+
+
+def _primary(button, chosen):
+    """Make a button the page's green one, or an ordinary one."""
+    button.setProperty("role", "primary" if chosen else "")
+    button.style().unpolish(button)
+    button.style().polish(button)
+
+
+def _verdict(record):
+    """What the test on flight B says, in a sentence. The fit has seen flight A only."""
+    if copied := fv.copy_note(record):
+        return copied
+    before, after = record.baseline, record.predicted
+    if any(bool(p.refusal) != bool(q.refusal) for p, q in zip(before.points, after.points)):
+        return "The two scores cover different airspeeds, so they do not compare directly."
+    if before.rmse_w is None or after.rmse_w is None:
+        return "The model has no prediction at these airspeeds."
+    change = f"from {before.rmse_w:.2f} W to {after.rmse_w:.2f} W"
+    if after.rmse_w < before.rmse_w:
+        return f"Fitting the drag to flight A cut the typical error on flight B {change}."
+    return (
+        f"Fitting the drag to flight A did not help on flight B: its typical error went {change}."
+    )
 
 
 def _text():
@@ -146,7 +169,7 @@ def _restore_band(panel, controls, saved, parent):
 
 
 class ExperimentBar(QWidget):
-    """The file controls stay above the scroll area. The validation controls sit by the flight log."""
+    """The frozen flight test, beside its flight. The buttons that open and save the whole workspace sit by the tabs."""
 
     opened = Signal(object)
 
@@ -156,44 +179,39 @@ class ExperimentBar(QWidget):
         self.check = panel.flight_power
         self.record = None
         self.path = None
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        row = QHBoxLayout()
-        outer.addLayout(row)
-        row.addWidget(label("Aerodynamics experiment", "section"), 1)
-        panel.design_sweep.drive_button.clicked.connect(self.show_drive_limits)
-        self.optimise = QPushButton("Optimise")
-        self.optimise.clicked.connect(self.show_design_sweep)
-        row.addWidget(self.optimise)
-        self.jump = QPushButton("Flight test")
-        self.jump.clicked.connect(self.show_test)
-        row.addWidget(self.jump)
         self.open_button = QPushButton("Open experiment…")
         self.open_button.clicked.connect(self.open_dialog)
-        row.addWidget(self.open_button)
         self.save_button = QPushButton("Save experiment…")
-        self.save_button.setProperty("role", "primary")
+        self.save_button.setToolTip(
+            "Save the wing, the chain, the design sweep and the flight test together in one .aero file. "
+            "Aircraft projects are separate."
+        )
         self.save_button.clicked.connect(self.save)
-        row.addWidget(self.save_button)
-        self.message = _text()
-        self.message.setText(
-            "Save the wing, chain, sweep and flight test together in an .aero file. Aircraft projects are separate."
-        )
-        outer.addWidget(self.message)
-        panel.layout().insertWidget(0, self)
-        self.scroll_area = panel.layout().itemAt(1).widget()
-        body = self.scroll_area.widget().layout()
-        self.frame, layout = card()
-        body.insertWidget(body.indexOf(panel.design_sweep), self.frame)
+        for button in (self.open_button, self.save_button):
+            panel.steps.top.addWidget(button)
+        self.message = Notice()
+        panel.steps.layout().insertWidget(1, self.message)
+        panel.design_sweep.drive_button.clicked.connect(self.show_drive_limits)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.frame = self._test_card()
+        outer.addWidget(self.frame)
+        side, main = self.check.side.layout(), self.check.main.layout()
+        side.insertWidget(1, self)
+        self.scores = self._score_card()
+        main.insertWidget(0, self.scores)
+        self._display(None)
+        self._mark_saved()
+
+    def _test_card(self):
+        """Three buttons in their order. Only the next one can be pressed, and it is green."""
+        frame, layout = card()
         layout.addWidget(label("Independent flight test", "section"))
-        intro = label(
-            "Freeze the model and settings from Flight power check. Fit the extra drag area on flight A, then test on a separate flight B of the same aircraft. Edits above leave this prediction unchanged.",
-            "muted",
+        layout.addWidget(
+            Prose(
+                "Fix the prediction, fit it to flight A, then test it on another flight of the same aircraft."
+            )
         )
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
-        row = QHBoxLayout()
-        layout.addLayout(row)
         self.freeze_button = QPushButton("Freeze prediction")
         self.freeze_button.clicked.connect(self.freeze)
         self.fit_button = QPushButton("Fit current flight as A")
@@ -203,29 +221,39 @@ class ExperimentBar(QWidget):
         self.clear_button = QPushButton("Clear test")
         self.clear_button.clicked.connect(self.clear_test)
         for button in (self.freeze_button, self.fit_button, self.test_button, self.clear_button):
-            row.addWidget(button)
-        row.addStretch(1)
-        self.comparison = QWidget()
-        grid = QGridLayout(self.comparison)
-        grid.setContentsMargins(0, 4, 0, 4)
+            layout.addWidget(button)
+        self.problem = Notice(warning=True)
+        layout.addWidget(self.problem)
+        self.score = _text()  # what was frozen, fitted and tested, with the files and their hashes
+        self.evidence = Disclosure("What this test used", self.score)
+        layout.addWidget(self.evidence)
+        return frame
+
+    def _score_card(self):
+        """The answer of the test: flight B's error before and after the fit to flight A."""
+        frame, layout = card()
+        layout.addWidget(label("Test on flight B", "section"))
+        fields = QGridLayout()
+        layout.addLayout(fields)
         self.original = label("", "metric")
         self.calibrated = label("", "metric")
-        self.before = label()
-        self.after = label()
+        self.before = Prose()
+        self.after = Prose()
         for i, (name, value, note) in enumerate(
             (
                 ("Flight B · Original prediction", self.original, self.before),
                 ("Flight B · Calibrated on A", self.calibrated, self.after),
             )
         ):
-            grid.setColumnStretch(i, 1)
-            grid.addWidget(label(name, "muted"), 0, i)
-            grid.addWidget(value, 1, i)
-            note.setWordWrap(True)
-            grid.addWidget(note, 2, i)
-        layout.addWidget(self.comparison)
-        self.details = QCheckBox("Show flight B power and errors at each airspeed")
-        layout.addWidget(self.details)
+            fields.setColumnStretch(i, 1)
+            fields.addWidget(label(name, "muted"), 0, i)
+            fields.addWidget(value, 1, i)
+            fields.addWidget(note, 2, i)
+        self.verdict = label()
+        self.verdict.setWordWrap(True)
+        layout.addWidget(self.verdict)
+        self.notes = _text()  # what the two recordings leave open, and why speeds were refused
+        self.notes_row = Disclosure("", self.notes)
         self.points = QTableWidget(0, 6)
         self.points.setAccessibleName("Flight B measured power and prediction errors")
         self.points.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -242,39 +270,35 @@ class ExperimentBar(QWidget):
         self.points.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.points.verticalHeader().hide()
         self.points.setMinimumHeight(190)
-        self.details.toggled.connect(self.points.setVisible)
-        layout.addWidget(self.points)
-        # Keep the keyboard's next action beside the scores even with a long evidence summary.
-        self.score = _text()
-        layout.addWidget(self.score)
-        self.problem = _text()
-        layout.addWidget(self.problem)
-        self._display(None)
-        self._mark_saved()
+        self.details = Disclosure("Flight B at each airspeed", self.points)
+        layout.addLayout(rows(self.notes_row, self.details))
+        return frame
 
     def show_drive_limits(self):
-        title = self.panel.endurance.drive_title
-        offset = title.mapTo(self.scroll_area.widget(), QPoint()).y()
-        self.scroll_area.verticalScrollBar().setValue(offset - 8)
-
-    def show_design_sweep(self):
-        self.scroll_area.verticalScrollBar().setValue(self.panel.design_sweep.y())
+        go_to(self.panel.endurance.drive_inputs["max_motor_c"], focus=True)
 
     def show_test(self):
-        # Put the flight selector first, with the direct link to the test underneath.
-        self.scroll_area.verticalScrollBar().setValue(self.frame.y())
-        if self.record is None and self.check.log is None:
-            self.scroll_area.verticalScrollBar().setValue(self.check.y())
+        """Go to the flight test, with the next thing to press in focus."""
+        record = self.record
+        if record is None:
+            action = self.check.flight if self.check.log is None else self.freeze_button
+        elif record.first is None:
+            action = self.fit_button
+        elif record.predicted is None:
+            action = self.test_button
+        else:
+            action = self.details.toggle
+        go_to(action, focus=True)
 
     def _show_scores(self, record):
         tested = record is not None and record.predicted is not None
-        self.comparison.setVisible(tested)
-        self.details.setVisible(tested)
-        self.details.setChecked(False)
-        self.points.hide()
+        self.scores.setVisible(tested)
+        self.details.set_open(False)
         self.points.setRowCount(0)
         if not tested:
             return
+        self.verdict.setText(_verdict(record))
+        self._show_notes(record)
         scores = fv.results(record)
         for key, metric, note in (
             ("baseline", self.original, self.before),
@@ -309,12 +333,26 @@ class ExperimentBar(QWidget):
                 item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.points.setItem(row, column, item)
 
+    def _show_notes(self, record):
+        """Say in the row's title whether the evidence is complete, and inside it what is missing."""
+        status, *notes = fv.measurement_notes(record)
+        for title, check in (("original", record.baseline), ("fit from A", record.predicted)):
+            notes.extend(
+                f"B ({title}) · {p.airspeed_m_s:g} m/s · {p.refusal}"
+                for p in check.points
+                if p.refusal
+            )
+        warnings = dict.fromkeys((*record.baseline.warnings, *record.predicted.warnings))
+        notes.extend(f"Flight B · {warning}" for warning in warnings)
+        self.notes_row.set_title(status.rstrip("."))
+        self.notes_row.set_hint(_count(len(notes), "note"))
+        self.notes.setText(_breakable("\n".join(notes)))
+
     def _display(self, record):
         frozen = ex.prediction(record) if record is not None else None
         self._show_scores(record)
         self.record = record
         self.problem.clear()
-        self.problem.hide()
         again = "choose Clear test, then Freeze prediction."
         freeze = fit = test = clear = ""
         if record is None:
@@ -333,11 +371,13 @@ class ExperimentBar(QWidget):
         _step(self.fit_button, fit)
         _step(self.test_button, test)
         _step(self.clear_button, clear)
+        for button in (self.freeze_button, self.fit_button, self.test_button):
+            _primary(button, button.isEnabled())
+        self.clear_button.setVisible(record is not None)
+        self.evidence.setVisible(record is not None)
         self.test_button.setText("Test on flight B…")
         if record is None:
-            self.score.setText(
-                "For a worked example, select the AtlantikSolar speed sweep above, freeze it, fit A and test on the dawn flight."
-            )
+            self.score.clear()
             return
         names = []
         if record.aircraft in PAIRS:
@@ -351,21 +391,15 @@ class ExperimentBar(QWidget):
                     f"{stage} · {check.log.source_name} · SHA-256 {check.log.source_sha256[:12]}"
                 )
         proof = f"Prediction {ex.prediction_id(frozen)[:16]} · {len(frozen['level_power'])} reference speeds"
-        details = [fv.summary(record, include_test_scores=False), proof, *names]
-        if record.predicted:
-            for title, check in (("original", record.baseline), ("fit from A", record.predicted)):
-                details.extend(
-                    f"B ({title}) · {p.airspeed_m_s:g} m/s · {p.refusal}"
-                    for p in check.points
-                    if p.refusal
-                )
-            warnings = dict.fromkeys((*record.baseline.warnings, *record.predicted.warnings))
-            details.extend(f"Flight B · {warning}" for warning in warnings)
-        self.score.setText(_breakable("\n".join(details)))
+        facts = fv.summary(
+            record,
+            include_test_scores=False,
+            include_notes=record.predicted is None,  # afterwards they are beside flight B's scores
+        )
+        self.score.setText(_breakable("\n".join((facts, proof, *names))))
 
     def _notice(self, text):
         self.problem.setText(_breakable(text))
-        self.problem.show()
 
     def _commit_inputs(self):
         for spin in self.panel.findChildren(QAbstractSpinBox):
@@ -379,10 +413,6 @@ class ExperimentBar(QWidget):
             self._display(step())
         except (OSError, ValueError, ArithmeticError) as error:
             self._notice(str(error))
-        else:
-            self.message.setText(
-                "The flight test has changed. Save the experiment to keep the prediction and its evidence."
-            )
         finally:
             QGuiApplication.restoreOverrideCursor()
 
@@ -397,7 +427,7 @@ class ExperimentBar(QWidget):
 
     def fit(self):
         if self.check.log is None:
-            self._notice("Use Compare with flight log… above to open flight A.")
+            self._notice("Use Compare with flight log… to open flight A first.")
             return
         self._advance(
             lambda: fv.calibrate(self.record, self.check.log, self.check.flight.currentData())
@@ -406,9 +436,7 @@ class ExperimentBar(QWidget):
     def test_second(self):
         if self.record.aircraft:
             key = PAIRS[self.record.aircraft]
-            self._advance(
-                lambda: fv.test_flight(self.record, measured_flights.flight(key).log, key)
-            )
+            self._test(lambda: fv.test_flight(self.record, measured_flights.flight(key).log, key))
             return
         filename, _ = QFileDialog.getOpenFileName(self, "Test on flight B", "", LOG_FILES)
         if not filename:
@@ -424,7 +452,12 @@ class ExperimentBar(QWidget):
                 log, _ = self.check._read(dataset)
             return fv.test_flight(self.record, log)
 
-        self._advance(test)
+        self._test(test)
+
+    def _test(self, step):
+        self._advance(step)
+        if self.record.predicted is not None:  # in a narrow window the answer is further down
+            go_to(self.scores, top=True)
 
     def clear_test(self):
         if (
@@ -588,4 +621,5 @@ class ExperimentBar(QWidget):
         if not self.confirm_changes(Path(filename)):
             fresh.deleteLater()
             return
+        fresh.steps.show_step(self.panel.steps.current())
         self.opened.emit(fresh)

@@ -17,6 +17,7 @@ from aerostudio.aero_lab_panel import AeroLabPanel
 from tests.test_aircraft_polar import fixed_lift
 from tests.test_cell_profile import sample_profile
 from tests.test_endurance import EXAMPLE, XFOIL_SAMPLE, stand_fit
+from tests.test_page import offered
 
 
 class AeroControlsTests(unittest.TestCase):
@@ -104,7 +105,8 @@ class AeroControlsTests(unittest.TestCase):
         card = self.reopen().endurance
         self.assertEqual(card.battery_note.text(), self.card.battery_note.text())
         self.assertEqual(card.propeller_note.text(), self.card.propeller_note.text())
-        self.assertTrue(card.aircraft_note.isVisible())
+        self.assertTrue(offered(card.aircraft_note))
+        self.assertTrue(card.own_files.is_open())  # a file in use is not left behind a closed row
         self.assertEqual(card.fit_note.text(), self.card.fit_note.text())
         self.assertFalse(card.inputs["motor_kv_rpm_per_v"].isEnabled())
         card.clear_fit.click()

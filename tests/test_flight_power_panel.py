@@ -13,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QApplication, QFileDialog, QScrollArea
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from aerostudio import (
     endurance,
@@ -21,6 +21,7 @@ from aerostudio import (
     flight_power,
     measured_flights,
     measured_import,
+    page,
 )
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.endurance import EnduranceCase
@@ -36,6 +37,7 @@ from tests.test_flight_power import (
     flown_at,
     true_power_w,
 )
+from tests.test_page import offered, open_rows, squeezed
 
 
 def two_airspeeds(path):
@@ -56,6 +58,7 @@ class FlightPowerCardTests(unittest.TestCase):
     def setUp(self):
         self.panel = AeroLabPanel()
         self.panel.resize(900, 720)
+        self.panel.steps.show_step("Flight test")
         self.panel.show()
         self.app.processEvents()
         self.chain, self.card = self.panel.endurance, self.panel.flight_power
@@ -99,10 +102,12 @@ class FlightPowerCardTests(unittest.TestCase):
         card = self.card
         self.assertTrue(card.open_button.isVisible())
         self.assertEqual(card.flight.currentText(), "Your own flight")
+        self.assertTrue(card.start.isVisible())  # what to do first, in place of a result
+        self.assertFalse(card.settings_box.is_open())
         for widget in (
             card.airspeed,
             card.airspeed_caption,
-            card.settings_box,
+            card.readings,
             card.status,
             card.chart,
             card.summary,
@@ -111,7 +116,7 @@ class FlightPowerCardTests(unittest.TestCase):
             card.about,
             card.sources,
         ):
-            self.assertTrue(widget.isHidden(), widget)
+            self.assertFalse(offered(widget), widget)
         self.assertFalse(card.export.isEnabled())
         self.assertEqual(card.check_settings(), Settings())
         self.chain.inputs["motor_kv_rpm_per_v"].setValue(
@@ -120,7 +125,7 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertIsNone(card.result)
         with patch.object(QFileDialog, "getOpenFileName", return_value=("", "")):
             card.open_button.click()  # cancelled
-        self.assertTrue(card.status.isHidden())
+        self.assertFalse(offered(card.status))
 
     def test_the_sample_fills_the_card_with_the_modules_figures(self):
         self.open_sample()
@@ -159,11 +164,21 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertIn("not a measurement of drag", lines[3])
         digest = hashlib.sha256(FLIGHT_SAMPLE.read_bytes()).hexdigest()
         self.assertEqual(
-            card.status.text(),
+            card.provenance.text(),
             (
                 f"flight-power.csv, SHA-256 {digest[:12]}…. Measured signals: True airspeed, Altitude, Battery voltage, "
                 "Battery current, Roll. 16 steady windows of 20 s in the 439 s searched, at 4 airspeeds."
             ),
+        )
+        self.assertEqual(card.status.text(), "")  # this flight needs no notes
+        self.assertTrue(card.start.isHidden() and card.notes_row.isHidden())
+        self.assertEqual(
+            [metric.text() for metric in card.metrics],
+            [
+                f"−{-bias:.2f} W (−{-100 * bias / mean:.1f} %)",
+                f"{rmse:.2f} W ({100 * rmse / mean:.1f} %)",
+                "4 of 4",
+            ],
         )
         self.assertEqual(card.airspeed.currentText(), "True airspeed (measured, true)")
         self.assertEqual(card.chart.result, card.result)
@@ -174,16 +189,11 @@ class FlightPowerCardTests(unittest.TestCase):
                 for area in (0.006, card.result.fitted_drag_area_m2)
             ),
         )
-        for widget in (
-            card.airspeed,
-            card.settings_box,
-            card.status,
-            card.chart,
-            card.summary,
-            card.use_fit,
-            card.table,
-        ):
+        for widget in (card.airspeed, card.settings_box, card.readings, card.chart):
             self.assertTrue(widget.isVisible(), widget)
+        for widget in (card.provenance, card.summary, card.use_fit, card.table):
+            self.assertTrue(offered(widget), widget)
+            self.assertFalse(widget.isVisible(), widget)  # in a row until it is wanted
         self.assertTrue(card.export.isEnabled())
         self.assertIsNone(QGuiApplication.overrideCursor())
         self.assertIn(
@@ -193,6 +203,15 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertNotIn("Measured, refused by the chain", self.legend())
         card.settings["avionics_power_w"].setValue(0)
         self.assertIn("The avionics power is 0 W", card.status.text())
+        # A note does not stand in the way of the comparison: its row says that it is there.
+        self.assertEqual(card.notes_row.toggle.text(), "1 note on this comparison")
+        self.assertTrue(card.notes_row.isVisible())
+        self.assertFalse(card.notes_row.is_open())
+        card.notes_row.set_open()
+        card.settings["avionics_power_w"].setValue(0.1)
+        self.assertTrue(card.notes_row.isHidden())
+        card.settings["avionics_power_w"].setValue(0)
+        self.assertFalse(card.notes_row.is_open())
 
     def test_inputs_above_compare_again_once_and_without_the_file(self):
         self.open_sample()
@@ -258,10 +277,14 @@ class FlightPowerCardTests(unittest.TestCase):
                 ".* There is no comparison.$",
             )
             self.assertTrue(self.card.status.isVisible())
-            self.assertTrue(self.card.settings_box.isHidden())
-            self.open_sample()
+            self.assertEqual(self.card.notes_row.toggle.text(), "Please read")
+            self.assertTrue(self.card.start.isVisible())
+            self.open(FLIGHT_SAMPLE)  # without the avionics power, so that it has a note
             result, rows, status = self.card.result, self.rows(), self.card.status.text()
+            self.assertIn("The avionics power is 0 W", status)
+            self.assertFalse(self.card.status.isVisible())
             self.open(bad)
+            self.assertTrue(self.card.status.isVisible())  # a refused file is never only a row
             problem, kept = self.card.status.text().split("\n", 1)
             self.assertIn("The comparison with flight-power.csv is unchanged.", problem)
             self.assertEqual(kept, status)
@@ -285,6 +308,7 @@ class FlightPowerCardTests(unittest.TestCase):
             bad.write_text("Time (s),Battery voltage (V)\n0,16\n1,16\n", encoding="utf-8")
             self.card.settings["window_s"].setValue(120)
             reason = self.card.status.text()
+            self.assertTrue(self.card.status.isVisible())
             self.open(bad)
             problem, kept = self.card.status.text().split("\n", 1)
             self.assertTrue(
@@ -370,7 +394,7 @@ class FlightPowerCardTests(unittest.TestCase):
         own = (
             self.chain.case(),
             self.rows(),
-            card.status.text(),
+            card.provenance.text(),
             card.summary.text(),
             card.check_settings(),
         )
@@ -393,7 +417,7 @@ class FlightPowerCardTests(unittest.TestCase):
                     self.legend()[0].startswith("Chain, published drag "), self.legend()[0]
                 )
                 for widget in (card.about, card.sources, card.chart, card.table, card.settings_box):
-                    self.assertTrue(widget.isVisible(), widget)
+                    self.assertTrue(offered(widget), widget)
                 for widget in (
                     card.airspeed,
                     card.airspeed_caption,
@@ -403,7 +427,7 @@ class FlightPowerCardTests(unittest.TestCase):
                     self.assertTrue(
                         widget.isHidden(), widget
                     )  # nothing of the user's to choose or set
-                self.assertEqual(card.battery_note.isVisible(), bool(flight.nights))
+                self.assertEqual(offered(card.battery_note), bool(flight.nights))
                 searched = isinstance(flight.log, flight_power.FlightLog)
                 self.assertEqual(
                     [card.settings[name].isEnabled() for name in ("window_s", "avionics_power_w")],
@@ -419,7 +443,7 @@ class FlightPowerCardTests(unittest.TestCase):
             (
                 self.chain.case(),
                 self.rows(),
-                card.status.text(),
+                card.provenance.text(),
                 card.summary.text(),
                 card.check_settings(),
             ),
@@ -427,7 +451,7 @@ class FlightPowerCardTests(unittest.TestCase):
         )
         self.assertTrue(
             card.airspeed.isVisible()
-            and card.use_fit.isVisible()
+            and offered(card.use_fit)
             and card.settings["window_s"].isEnabled()
         )
         self.assertTrue(card.about.isHidden() and card.sources.isHidden())
@@ -445,9 +469,11 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertIsNone(card.result)
         self.assertFalse(card.export.isEnabled())
         self.assertEqual(card.check_settings(), Settings())
+        self.assertTrue(card.start.isVisible())
+        self.assertEqual(card.provenance.text(), "")
         for widget in (
             card.status,
-            card.settings_box,
+            card.readings,
             card.chart,
             card.summary,
             card.use_fit,
@@ -458,7 +484,7 @@ class FlightPowerCardTests(unittest.TestCase):
             card.sources,
             card.airspeed,
         ):
-            self.assertTrue(widget.isHidden(), widget)
+            self.assertFalse(offered(widget), widget)
         self.chain.inputs["motor_kv_rpm_per_v"].setValue(720)
         self.assertIsNone(card.result)
 
@@ -522,10 +548,10 @@ class FlightPowerCardTests(unittest.TestCase):
             self.open(path)
             self.assertIn(
                 "Measured signals: True airspeed, Battery power. A table of 3 steady points.",
-                card.status.text(),
+                card.provenance.text(),
             )
             self.assertIn("The check uses 0 m there", card.status.text())
-            self.assertTrue(card.airspeed.isHidden() and card.use_fit.isVisible())
+            self.assertTrue(card.airspeed.isHidden() and offered(card.use_fit))
             self.assertEqual(
                 [spin.isEnabled() for spin in card.settings.values()], [False] * 5 + [True]
             )
@@ -553,7 +579,7 @@ class FlightPowerCardTests(unittest.TestCase):
         battery = flight_battery.measure(flight_battery.trace_of(card.log), 4, 3)
         measured = f"The battery in this flight: {battery.measured_text}"
         self.assertEqual((self.note(), card.durations), (measured, ()))
-        self.assertTrue(card.use_battery.isVisible() and card.use_battery.isEnabled())
+        self.assertTrue(offered(card.use_battery) and card.use_battery.isEnabled())
         before = cells.count()
         card.use_battery.click()
         self.assertEqual(self.chain.case().cell_profile.fingerprint, battery.fingerprint)
@@ -561,7 +587,7 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertEqual(self.chain.battery_note.text().replace("\u200b", ""), battery.note)
         self.assertEqual(
             self.note(),
-            f"{measured}\nThe chain above flies on the battery of this flight. Compare another "
+            f"{measured}\nThe endurance chain flies on the battery of this flight. Compare another "
             f"flight of the same cells to test how long it lasts.",
         )
         self.assertFalse(card.use_battery.isEnabled())
@@ -571,7 +597,7 @@ class FlightPowerCardTests(unittest.TestCase):
         other = flight_battery.measure(flight_battery.trace_of(card.log), 4, 4)
         self.assertEqual(
             self.note(),
-            f"The battery in this flight: {other.measured_text}\nThe chain above flies on the "
+            f"The battery in this flight: {other.measured_text}\nThe endurance chain flies on the "
             f"battery of this flight, measured as a 4S3P pack. Compare another flight of the "
             f"same cells to test how long it lasts.",
         )
@@ -611,7 +637,7 @@ class FlightPowerCardTests(unittest.TestCase):
         self.open_sample()  # its voltage falls in a straight line, whatever the current does
         reason = "This log does not measure the battery. The current changed too little"
         self.assertTrue(self.note().startswith(reason), self.note())
-        self.assertTrue(self.card.use_battery.isVisible())
+        self.assertTrue(offered(self.card.use_battery))
         self.assertFalse(self.card.use_battery.isEnabled())
         self.open(EXAMPLES / FIRST)
         self.chain.inputs["series_cells"].setValue(6)
@@ -749,13 +775,13 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertIn(
             "Estimated signals: airspeed_estimate_m_s. Measured signals: altitude_m, battery_voltage_v, "
             "battery_current_a.",
-            self.card.status.text(),
+            self.card.provenance.text(),
         )
         self.assertIn("no roll signal", self.card.status.text())
 
     def test_a_simulators_values_are_not_called_measured(self):
         self.open_sample()
-        measured = [self.card.status.text(), self.card.summary.text(), *self.legend()]
+        measured = [self.card.provenance.text(), self.card.summary.text(), *self.legend()]
         self.assertTrue(all("simulated" not in text.lower() for text in measured), measured)
         self.assertEqual(len(self.column("Measured (W)")), 4)
         name = "ArduPilot's simulator (SIM messages in the log)"
@@ -763,10 +789,10 @@ class FlightPowerCardTests(unittest.TestCase):
         log = replace(log, metadata=(*log.metadata, ("simulator", name)))
         with patch("aerostudio.measured_import.import_file", return_value=log):
             self.open_sample()
-        said, *warnings = self.card.status.text().splitlines()
+        said = self.card.provenance.text()
         self.assertIn("Simulated signals: True airspeed, Altitude, Battery voltage, ", said)
         self.assertNotIn("easured", said)
-        self.assertIn(f"The log comes from {name}. ", warnings[0])
+        self.assertIn(f"The log comes from {name}. ", self.card.status.text().splitlines()[0])
         self.assertEqual(self.card.airspeed.currentText(), "True airspeed (simulated, true)")
         first = self.card.summary.text().splitlines()[0]
         self.assertTrue(
@@ -777,8 +803,9 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertEqual(len(self.column("Simulated (W)")), 4)
         self.open_sample()  # a measured log again
         self.assertEqual(
-            [self.card.status.text(), self.card.summary.text(), *self.legend()], measured
+            [self.card.provenance.text(), self.card.summary.text(), *self.legend()], measured
         )
+        self.assertEqual(self.card.status.text(), "")
         self.assertEqual(len(self.column("Measured (W)")), 4)
 
     def test_the_export_writes_the_csv_and_reports_a_failure(self):
@@ -794,7 +821,9 @@ class FlightPowerCardTests(unittest.TestCase):
             self.assertEqual(
                 target.read_bytes().decode("utf-8"), flight_power.check_csv(card.result)
             )
+            card.settings["avionics_power_w"].setValue(0)  # which the notes point out
             status = card.status.text()
+            self.assertTrue(status)
             with patch.object(
                 QFileDialog,
                 "getSaveFileName",
@@ -803,6 +832,7 @@ class FlightPowerCardTests(unittest.TestCase):
                 card.export.click()
             self.assertTrue(card.status.text().startswith("Export failed. "))
             self.assertTrue(card.status.text().endswith(status))
+            self.assertTrue(card.status.isVisible())
 
     def test_a_setting_without_a_window_says_so_and_recovers(self):
         with (
@@ -818,18 +848,20 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertIn(
             "No steady window of 60 s was found in the 439 s searched", card.status.text()
         )
-        self.assertIn("two.csv, SHA-256", card.status.text())
+        self.assertTrue(card.status.isVisible())
+        self.assertIn("two.csv, SHA-256", card.provenance.text())
         self.assertIn("converted to true airspeed", card.status.text())  # the log's own warning
         self.assertIsNone(card.result)
         self.assertEqual((card.summary.text(), card.table.rowCount()), ("", 0))
+        self.assertEqual([metric.text() for metric in card.metrics], ["—"] * 3)
         for widget in (card.summary, card.use_fit, card.table):
-            self.assertTrue(widget.isHidden())
+            self.assertFalse(offered(widget))
         self.assertFalse(card.export.isEnabled() or card.use_fit.isEnabled())
         self.assertTrue(card.settings_box.isVisible())
         card.chart.grab()
         card.settings["window_s"].setValue(20)
         self.assertEqual(self.rows(), rows)
-        self.assertTrue(card.table.isVisible() and card.export.isEnabled())
+        self.assertTrue(offered(card.table) and card.export.isEnabled())
 
     def test_an_input_the_check_refuses_clears_the_figures_until_it_is_valid(self):
         self.open_sample()
@@ -861,8 +893,10 @@ class FlightPowerCardTests(unittest.TestCase):
             [(point.level_power_w, point.scatter_w, False) for point in points[1:]],
         )
         self.assertIn("Measured, refused by the chain", self.legend())
+        self.assertEqual(self.card.metrics[2].text(), "3 of 4")
         self.panel.inputs["mass_kg"].setValue(14.0)
         self.assertEqual(self.column("Predicted (W)"), ["refused"] * 4)
+        self.assertEqual([metric.text() for metric in self.card.metrics], ["—", "—", "0 of 4"])
         self.assertIn("no errors and no fit", self.card.summary.text())
         self.assertFalse(self.card.use_fit.isEnabled())
         self.assertTrue(self.card.export.isEnabled())
@@ -962,43 +996,40 @@ class FlightPowerCardTests(unittest.TestCase):
                 with_speed, pixels(turned, teal) + 40
             )  # the mark and its legend entry
 
-    def test_the_card_does_not_widen_the_page(self):
-        self.open_sample()
-        content = self.panel.findChild(QScrollArea).widget()
+    def test_the_card_fits_the_narrowest_window(self):
+        """Every row open, at the width that the smallest window leaves for a page."""
+        self.panel.resize(690, 560)
+        open_rows(self.card)
+        area = page.scrolling_page(self.card)
 
-        def narrowest():
-            for _ in range(
-                5
-            ):  # a label's new width reaches the page through one layout after another
+        def check(name):
+            for _ in range(5):  # a new width reaches the page through one layout after another
                 self.app.processEvents()
-            return content.minimumSizeHint().width()
+            self.assertEqual(squeezed(self.card), [], name)
+            self.assertEqual(area.horizontalScrollBar().maximum(), 0, name)
+            self.assertLessEqual(self.card.width(), area.viewport().width(), name)
+            self.assertEqual(self.card.table.horizontalScrollBar().maximum(), 0, name)
 
-        with_card = narrowest()
-        self.card.hide()
-        without_card = narrowest()
-        self.card.show()
-        self.assertLessEqual(with_card, without_card)
-        self.assertEqual(
-            self.card.table.horizontalScrollBar().maximum(), 0
-        )  # every column is in view at 900 px
+        self.open_sample()
+        check("the sample")
         self.assertEqual(self.card.status.textFormat(), Qt.PlainText)
+        self.assertEqual(self.card.provenance.textFormat(), Qt.PlainText)
         with tempfile.TemporaryDirectory() as folder:
             name = "a_very_long_log_name_" * 6 + ".csv"  # nothing in it where a line could break
             shutil.copy(FLIGHT_SAMPLE, Path(folder) / name)
             self.open(Path(folder) / name)
         self.assertIsNotNone(self.card.result)
-        self.assertIn(name, self.card.status.text().replace("\u200b", ""))
-        self.assertLessEqual(narrowest(), without_card)
+        self.assertIn(name, self.card.provenance.text().replace("\u200b", ""))
+        check("a long file name")
         with tempfile.TemporaryDirectory() as folder:
             shutil.copy(EXAMPLES / FIRST, Path(folder) / name)
             self.open(Path(folder) / name)
         self.card.use_battery.click()  # the chain names the file too
         self.assertIn(name, self.chain.battery_choice.currentText())
-        self.assertLessEqual(narrowest(), without_card)
+        check("a long battery name")
         for key in measured_flights.BUILDERS:
             self.choose(key)
-            self.assertLessEqual(narrowest(), without_card, key)
-            self.assertEqual(self.card.table.horizontalScrollBar().maximum(), 0, key)
+            check(key)
 
 
 if __name__ == "__main__":

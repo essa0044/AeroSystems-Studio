@@ -75,21 +75,16 @@ class DesignOptimisationPanel(unittest.TestCase):
 
     def test_all_objectives_and_explicit_winner_in_every_view(self):
         card = self.card
-        self.panel.experiment.optimise.click()
-        scroll = self.panel.experiment.scroll_area.verticalScrollBar()
-        bottom = scroll.value()
-        self.assertGreater(bottom, 0)
-        card.drive_button.click()
-        self.assertGreater(scroll.value(), 0)
-        self.assertLess(scroll.value(), bottom)
-        self.panel.experiment.optimise.click()
-        self.assertEqual(scroll.value(), bottom)
+        self.panel.steps.show_step("Optimise")
+        self.assertTrue(card.run.isVisible())
+        self.assertFalse(card.grid_view.isVisible())  # an empty grid says nothing
         card.limit_fields["max_mass_kg"].setValue(3.8)
         for key in ("range", "endurance", "power", "mass"):
             self.select(key)
             self.assertIsNone(card.result)
             card.run.click()
             r = card.result
+            self.assertTrue(card.table.isVisible())
             self.assertEqual(r.objective, key)
             self.assertEqual(r.speed_policy, "endurance" if key == "mass" else key)
             self.assertIs(r.design(card.table.currentRow(), card.table.currentColumn()), r.best)

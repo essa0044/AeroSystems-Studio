@@ -10,18 +10,14 @@ from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
-    QFrame,
-    QGridLayout,
     QHeaderView,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -35,6 +31,18 @@ from .design_search_panel import DesignSearchCard
 from .endurance_panel import EnduranceCard
 from .flight_power_panel import FlightPowerCard
 from .number_box import NumberBox
+from .page import (
+    OWN_DATA,
+    Columns,
+    Disclosure,
+    Fields,
+    Notice,
+    Prose,
+    Steps,
+    in_a_row,
+    rows,
+    sources,
+)
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 from .theme import caption as caption_for  # the field loop below names its captions "caption"
 
@@ -85,8 +93,7 @@ class PolarPlot(QWidget):
         self.setToolTip("Click the chart to evaluate an effective angle.")
 
     def sizeHint(self):
-        # The page scrolls with the endurance card below, so the polar asks for a readable height.
-        return QSize(560, 360)
+        return QSize(560, 330)
 
     def axis_titles(self):
         return "Effective section angle (°)", Y_TITLES[self.field]
@@ -171,11 +178,62 @@ class PolarPlot(QWidget):
         height = metrics.boundingRect(QRectF(0, 0, width, 1e6), Qt.TextWordWrap, note).height()
         return max(1, min(3, round(height / metrics.lineSpacing())))
 
+    def legend_entries(self):
+        """The marks of a drawn chart in a few words each. Sources and method explains them in full."""
+        shown = self.shown()
+        nearest_run = self.result is None and shown.reynolds_outside and shown.polar is None
+        entries = []
+        if self.result is not None:
+            entries.append(("point", "This wing"))
+        if shown.polar is not None:
+            entries.append(("curve", f"Imported polar, Re {shown.polar.reynolds:,.0f}"))
+        elif not nearest_run:
+            entries.append(("curve", f"Interpolated, Re {shown.reynolds:,.0f}"))
+        for kind, run in zip(("run", "second"), dict.fromkeys(shown.bracket)):
+            entries.append((kind, f"Measured, Re {run.reynolds:,}"))
+        if self.result is not None and self.field == "cl":
+            entries.append(("limit", "Highest lift with data"))
+        if shown.steep_ranges:
+            entries.append(("steep", "Changes too fast to interpolate"))
+        if self.imported is not None and shown.polar is None:
+            entries.append(("imported", f"{self.imported.tool}, computed"))
+        return entries
+
+    def legend_rows(self, metrics):
+        width = charts.text_row(QRectF(self.rect()), metrics, 1).width()
+        return charts.legend_rows(self.legend_entries(), metrics, width)
+
+    def rows(self, metrics):
+        """Rows of text above the plot: the note's, then the legend's."""
+        return self.note_rows(metrics) + (len(self.legend_rows(metrics)) if self.shown() else 0)
+
     def area(self):
         metrics = charts.metrics(self)
-        return charts.plot_rect(
-            QRectF(self.rect()), metrics, self.axes()[1], self.note_rows(metrics)
-        )
+        return charts.plot_rect(QRectF(self.rect()), metrics, self.axes()[1], self.rows(metrics))
+
+    def _symbol(self, painter, kind, at):
+        """One legend symbol, drawn as the chart draws its mark."""
+        across = QPointF(12, 0)
+        painter.setBrush(Qt.NoBrush)
+        if kind == "steep":
+            painter.fillRect(QRectF(at.x() - 12, at.y() - 5, 24, 10), STEEP_FILL)
+        elif kind in ("run", "second"):
+            color = CHART_AMBER if kind == "run" else CHART_GREY
+            painter.setPen(QPen(QColor(color), 1.4))
+            painter.drawEllipse(at, 3.0, 3.0)
+        elif kind == "point":
+            painter.setBrush(Qt.white)
+            painter.setPen(QPen(QColor(CHART.title), 2))
+            painter.drawEllipse(at, 5, 5)
+        else:
+            painter.setPen(
+                {
+                    "curve": QPen(QColor(CHART_TEAL), 2.4),
+                    "limit": QPen(ROOT_LIMIT_COLOR, 1.4, Qt.DashLine),
+                    "imported": QPen(QColor(IMPORTED_COLOR), 1.8, Qt.DashLine),
+                }[kind]
+            )
+            painter.drawLine(at - across, at + across)
 
     def mousePressEvent(self, event):
         shown = self.shown()
@@ -241,9 +299,18 @@ class PolarPlot(QWidget):
                 p.setBrush(Qt.NoBrush)
                 p.setPen(QPen(QColor(IMPORTED_COLOR), 1.8, Qt.DashLine))
                 p.drawPath(overlay)
+            notes = self.note_rows(metrics)
+            charts.draw_legend(
+                p,
+                QRectF(self.rect()),
+                metrics,
+                self.legend_rows(metrics),
+                lambda kind, at: self._symbol(p, kind, at),
+                first=notes + 1,
+            )
             if self.result is not None:
                 loc = project(r.operating_point)
-                p.setBrush(Qt.white)  # the legend's "White point"
+                p.setBrush(Qt.white)
                 p.setPen(QPen(QColor(CHART.title), 2))
                 p.drawEllipse(loc, 5, 5)
                 return
@@ -252,8 +319,7 @@ class PolarPlot(QWidget):
                 p.setPen(QPen(QColor(CHART.title), 1.4, Qt.DashLine))
                 x = frame.px(r.alpha_deg)
                 p.drawLine(QPointF(x, bounds.top()), QPointF(x, bounds.bottom()))
-            rows = self.note_rows(metrics)
-            top, bottom = (charts.text_row(QRectF(self.rect()), metrics, row) for row in (1, rows))
+            top, bottom = (charts.text_row(QRectF(self.rect()), metrics, row) for row in (1, notes))
             p.setPen(QColor(CHART.title))
             p.drawText(
                 QRectF(top.left(), top.top(), top.width(), bottom.bottom() - top.top()),
@@ -276,6 +342,8 @@ FIELDS = [
 
 
 class AeroLabPanel(QWidget):
+    """Four steps for one aircraft: its wing, its endurance, a better design and a test against flights."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.result = None
@@ -283,36 +351,49 @@ class AeroLabPanel(QWidget):
         self.defaults = aero.WingCase()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        outer.addWidget(scroll)
-        body = QWidget()
-        scroll.setWidget(body)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 5, 0)
-        layout.setSpacing(9)
-        controls, section = card()
-        layout.addWidget(controls)
+        self.steps = Steps()
+        outer.addWidget(self.steps)
+        wing = self.steps.add_step("Wing", "Lift and drag of the wing, from wind-tunnel data.")
+        wing.addWidget(Columns(self._wing_inputs(), self._wing_result()), 1)
+        self.endurance = EnduranceCard(self.case())  # it follows the wing in update_case()
+        self.steps.add_step("Endurance", "How long and how far the aircraft flies.").addWidget(
+            self.endurance, 1
+        )
+        optimise = self.steps.add_step("Optimise", "Compare designs and find the best one.")
+        self.design_sweep = DesignSweepCard(self.endurance)  # it varies the chain's inputs
+        optimise.addWidget(self.design_sweep)
+        self.design_search = DesignSearchCard(self.endurance, self.design_sweep)
+        optimise.addWidget(self.design_search)
+        optimise.addStretch(1)
+        self.flight_power = FlightPowerCard(self.endurance)  # it follows the chain's inputs
+        self.steps.add_step(
+            "Flight test", "Compare the prediction with the power measured in flight."
+        ).addWidget(self.flight_power, 1)
+        for spin in self.inputs.values():
+            spin.valueChanged.connect(self.update_case)
+        self.mode.currentIndexChanged.connect(self.update_case)
+        self.channel.currentIndexChanged.connect(self.update_case)
+        self.section.currentIndexChanged.connect(self.update_case)
+        self.update_case()
+        self.experiment = ExperimentBar(self)
+
+    def _wing_inputs(self):
+        frame, layout = card()
+        self.wing_card = layout  # an imported OpenVSP reference adds a row
         top = QHBoxLayout()
-        section.addLayout(top)
+        layout.addLayout(top)
         top.addWidget(label("Eppler E387 wing study", "section"), 1)
+        reset = QPushButton("Reset")
+        reset.setToolTip("Put every wing input back to its first value.")
+        reset.clicked.connect(self.reset)
+        top.addWidget(reset)
         self.mode = QComboBox()
         self.mode.addItems(["Evaluate an angle", "Solve for level lift"])
         self.mode.setAccessibleName("Wing study mode")
-        top.addWidget(self.mode)
-        reset = QPushButton("Reset")
-        reset.clicked.connect(self.reset)
-        top.addWidget(reset)
-        self.credit = label(
-            "Wind-tunnel measurements produced by the UIUC Low-Speed Airfoil Test Program · Volume 3 · Clean E387 (C)",
-            "muted",
-        )
-        self.credit.setWordWrap(True)
-        section.addWidget(self.credit)
-        grid = QGridLayout()
-        section.addLayout(grid)
-        for i, (name, caption, lo, hi, precision, step, unit) in enumerate(FIELDS):
+        fields = Fields(least=150)
+        layout.addWidget(fields)
+        fields.add("Mode", self.mode)
+        for name, caption, lo, hi, precision, step, unit in FIELDS:
             spin = NumberBox()
             spin.setDecimals(precision)
             spin.setRange(lo, hi)
@@ -321,31 +402,8 @@ class AeroLabPanel(QWidget):
             spin.setValue(getattr(self.defaults, name))
             spin.setKeyboardTracking(False)
             spin.setAccessibleName(caption)
-            self.inputs[name] = spin
-            col, row = i % 4, (i // 4) * 2
-            grid.addWidget(label(caption, "muted"), row, col)
-            grid.addWidget(spin, row + 1, col)
-        plots, chart = card()
-        layout.addWidget(plots, 1)
-        toolbar = QHBoxLayout()
-        chart.addLayout(toolbar)
-        self.polar_title = label("Measured section polar", "section")
-        toolbar.addWidget(self.polar_title, 1)
-        self.channel = QComboBox()
-        self.channel.addItems(["Lift coefficient", "Profile drag coefficient"])
-        self.channel.setAccessibleName("Polar coefficient")
-        toolbar.addWidget(self.channel)
-        self.tunnel_data = QPushButton("Tunnel data…")
-        self.tunnel_data.clicked.connect(self.show_measurements)
-        toolbar.addWidget(self.tunnel_data)
-        self.export = QPushButton("Export polar CSV…")
-        self.export.clicked.connect(self.export_curve)
-        toolbar.addWidget(self.export)
-        actions = (
-            QHBoxLayout()
-        )  # the toolbar's second row, so the polar buttons do not widen the page
-        chart.addLayout(actions)
-        # The section data of the study and the endurance card, shown while a polar is imported (roadmap 4.1, 4.3).
+            self.inputs[name] = fields.add(caption, spin)
+        # The section data of the study and the endurance chain, shown while a polar is imported (roadmap 4.1, 4.3).
         self.section = QComboBox()
         self.section.addItems([aero.TUNNEL_SECTION, aero.IMPORTED_SECTION])
         self.section.setAccessibleName("Section data")
@@ -354,84 +412,88 @@ class AeroLabPanel(QWidget):
             f"computed, not measured, and is used within ±{aero.POLAR_REYNOLDS_TOLERANCE:.0%} of "
             "its Reynolds number."
         )
-        self.section.setSizeAdjustPolicy(QComboBox.AdjustToContents)  # whole where there is room
+        self.section.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.section.setMinimumContentsLength(12)  # the choice must not widen the page
         self.section_caption = caption_for("Section data", self.section)
         for widget in (self.section_caption, self.section):
             widget.setVisible(False)
-            actions.addWidget(widget)
-        actions.addStretch(1)
+            layout.addWidget(widget)
+        layout.addStretch(1)
+        return frame
+
+    def _wing_result(self):
+        frame, layout = card()
+        top = QHBoxLayout()
+        layout.addLayout(top)
+        self.polar_title = label("Measured section polar", "section")
+        top.addWidget(self.polar_title, 1)
+        self.channel = QComboBox()
+        self.channel.addItems(["Lift coefficient", "Profile drag coefficient"])
+        self.channel.setAccessibleName("Polar coefficient")
+        top.addWidget(self.channel)
+        self.export = QPushButton("Export polar CSV…")
+        self.export.clicked.connect(self.export_curve)
+        top.addWidget(self.export)
+        readings = Fields(least=105, most=5)
+        layout.addWidget(readings)
+        self.metrics = [
+            readings.add(title, label("—", "metric"))
+            for title in (
+                "Wing lift",
+                "Wing drag",
+                "Lift minus weight",
+                "Wing lift / drag",
+                "Speed margin",
+            )
+        ]
+        self.metrics[-1].setToolTip(
+            "Speed over the lowest level-lift speed for this mass at which the root "
+            "section stays inside the lift data. Below 1, level flight is not supported."
+        )
+        self.condition = Notice(warning=True)  # why there is no estimate, or what weakens it
+        layout.addWidget(self.condition)
+        self.plot = PolarPlot()
+        self.plot.picked_angle.connect(self.pick_angle)
+        layout.addWidget(self.plot, 1)
+        self.comparison_summary = ""
+        self.comparison = Prose()  # computed against measured, while a polar is imported
+        self.comparison.setVisible(False)
+        layout.addWidget(self.comparison)
+        layout.addLayout(rows(self._own_polar(), self._wing_sources()))
+        return frame
+
+    def _own_polar(self):
         self.import_polar = QPushButton("Import polar…")  # roadmap 4.3; docs/polar-imports.md
         self.import_polar.setToolTip(
             "Overlay an XFOIL, XFLR5, flow5 or Studio NeuralFoil bridge polar, computed, "
             "on the measured polar and compare them."
         )
         self.import_polar.clicked.connect(self.import_computed_polar)
-        actions.addWidget(self.import_polar)
         self.clear_polar = QPushButton("Clear polar")
         self.clear_polar.setEnabled(False)
         self.clear_polar.clicked.connect(self.clear_computed_polar)
-        actions.addWidget(self.clear_polar)
-        self.plot = PolarPlot()
-        chart.addWidget(self.plot, 1)
-        self.plot.picked_angle.connect(self.pick_angle)
-        self.legend = label("", "muted")
-        self.legend.setWordWrap(True)
-        chart.addWidget(self.legend)
-        self.legend_base = ""  # the measured polar's legend, before an imported polar's entry
-        self.comparison_summary = ""
-        self.comparison = label()  # computed against measured, below the chart
-        self.comparison.setTextFormat(Qt.PlainText)  # it can quote a line of the imported file
-        self.comparison.setWordWrap(True)
-        self.comparison.setVisible(False)
-        chart.addWidget(self.comparison)
-        self.metrics = []
-        readings = QGridLayout()
-        chart.addLayout(readings)
-        for i, title in enumerate(
-            ("Wing lift", "Wing drag", "Lift minus weight", "Wing lift / drag", "Speed margin")
-        ):
-            readings.addWidget(label(title, "muted"), 0, i)
-            reading = label("—", "metric")
-            self.metrics.append(reading)
-            readings.addWidget(reading, 1, i)
-        self.metrics[-1].setToolTip(
-            "Speed over the lowest level-lift speed for this mass at which the root "
-            "section stays inside the lift data. Below 1, level flight is not supported."
+        return Disclosure(
+            OWN_DATA,
+            "Compare a computed polar from XFOIL, XFLR5, flow5 or NeuralFoil with the measurements, then fly on it.",
+            in_a_row(self.import_polar, self.clear_polar),
         )
-        self.condition = label()
-        self.condition.setTextFormat(Qt.PlainText)  # it can quote a line of a damaged data file
-        self.condition.setWordWrap(True)
-        chart.addWidget(self.condition)
-        self.inspector = QCheckBox("Inspect equations, limits and reference checks")
-        chart.addWidget(self.inspector)
+
+    def _wing_sources(self):
+        """The evidence behind the study: its measurements, how to read the chart, and every equation and limit."""
+        self.credit = Prose(
+            "Wind-tunnel measurements produced by the UIUC Low-Speed Airfoil Test Program · Volume 3 · Clean E387 (C)"
+        )
+        self.tunnel_data = QPushButton("Tunnel data…")
+        self.tunnel_data.clicked.connect(self.show_measurements)
+        self.legend = Prose()
+        self.legend_base = ""  # the measured polar's legend, before an imported polar's entry
+        self.flow = Prose()
         self.notes = QLabel()
         self.notes.setWordWrap(True)
         self.notes.setOpenExternalLinks(True)
-        self.notes.setVisible(False)
-        self.inspector.toggled.connect(self.notes.setVisible)
-        chart.addWidget(self.notes)
-        self.endurance = EnduranceCard(
-            self.case()
-        )  # roadmap 4.1; it follows the wing inputs in update_case()
-        layout.addWidget(self.endurance)
-        self.flight_power = FlightPowerCard(
-            self.endurance
-        )  # roadmap 6.1; it follows the chain's inputs
-        layout.addWidget(self.flight_power)
-        self.design_sweep = DesignSweepCard(
-            self.endurance
-        )  # roadmap 6.4; it varies the chain's inputs
-        layout.addWidget(self.design_sweep)
-        self.design_search = DesignSearchCard(self.endurance, self.design_sweep)
-        layout.addWidget(self.design_search)
-        for spin in self.inputs.values():
-            spin.valueChanged.connect(self.update_case)
-        self.mode.currentIndexChanged.connect(self.update_case)
-        self.channel.currentIndexChanged.connect(self.update_case)
-        self.section.currentIndexChanged.connect(self.update_case)
-        self.update_case()
-        self.experiment = ExperimentBar(self)
+        row = sources(self.credit, in_a_row(self.tunnel_data), self.legend, self.flow, self.notes)
+        self.inspector = row.toggle
+        return row
 
     def stop_work(self):
         self.endurance.band_card.cancel()
@@ -578,6 +640,7 @@ class AeroLabPanel(QWidget):
         for metric in self.metrics:
             metric.setText("—")
         self.condition.setText(condition)
+        self.flow.clear()
         self.set_legend(legend)
         self.notes.setText(notes)
 
@@ -782,11 +845,11 @@ class AeroLabPanel(QWidget):
                 f"coefficient in the data at this Reynolds number, {r.cl_max_data:.3f}. The root may be stalled, "
                 "so the measurements do not support this wing lift.\n"
             )
-        self.condition.setText(
-            warning
-            + f"Air density {r.atmosphere.density_kg_m3:.4f} kg/m³   ·   Dynamic pressure {r.q_pa:.1f} Pa   ·   "
-            f"Mach {r.mach:.3f}   ·   Aspect ratio {r.aspect_ratio:.2f}   ·   Estimated wing incidence to flow {r.geometric_alpha_deg:+.2f}°   ·   "
-            f"End-of-data speed for this mass {r.end_of_data_speed_m_s:.2f} m/s"
+        self.condition.setText(warning.rstrip())
+        self.flow.setText(
+            f"Air density {r.atmosphere.density_kg_m3:.4f} kg/m³ · Dynamic pressure {r.q_pa:.1f} Pa · "
+            f"Mach {r.mach:.3f} · Aspect ratio {r.aspect_ratio:.2f} · Estimated wing incidence to flow "
+            f"{r.geometric_alpha_deg:+.2f}° · End-of-data speed for this mass {r.end_of_data_speed_m_s:.2f} m/s"
         )
         p = r.operating_point
         if case.balance_lift:

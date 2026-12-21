@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSlider,
     QSpinBox,
+    QTabBar,
     QVBoxLayout,
     QWidget,
 )
@@ -64,8 +65,12 @@ class WheelGuardTests(unittest.TestCase):
         self.choice.setCurrentIndex(1)
         self.slider = QSlider(Qt.Orientation.Horizontal)
         self.slider.setValue(50)
+        self.tabs = QTabBar()  # the steps of a workspace
+        for title in ("Wing", "Endurance", "Optimise"):
+            self.tabs.addTab(title)
+        self.tabs.setCurrentIndex(1)
         self.text = QLineEdit()
-        self.controls = (self.number, self.count, self.choice, self.slider)
+        self.controls = (self.number, self.count, self.choice, self.slider, self.tabs)
         for widget in (*self.controls, self.text):
             layout.addWidget(widget)
         page.setMinimumHeight(2000)
@@ -82,6 +87,7 @@ class WheelGuardTests(unittest.TestCase):
             self.count.value(),
             self.choice.currentIndex(),
             self.slider.value(),
+            self.tabs.currentIndex(),
         )
 
     def test_only_scroll_bars_and_text_are_left_alone(self):
@@ -98,6 +104,7 @@ class WheelGuardTests(unittest.TestCase):
         self.assertEqual(
             self.slider.focusPolicy(), QSlider().focusPolicy()
         )  # already without the wheel
+        self.assertEqual(self.tabs.focusPolicy(), QTabBar().focusPolicy())  # likewise
 
     def test_the_wheel_passes_over_controls_without_the_focus(self):
         before = self.values()

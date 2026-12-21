@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from . import endurance_uncertainty as eu
 from .number_box import NumberBox
+from .page import Prose
 from .theme import caption, label
 
 OUTDATED = "Inputs changed. Displayed bands are outdated. Run again."
@@ -65,13 +66,13 @@ class EnduranceBandCard(QWidget):
         self._restoring = False
         self._restored_spread = None
         layout = QVBoxLayout(self)
-        layout.addWidget(label("Endurance uncertainty bands", "section"))
-        note = label(
-            "Uniform input ranges are assumptions or withheld errors. Bands use accepted draws only.",
-            "muted",
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(
+            Prose(
+                "How far the result can move with its inputs. Each input is drawn evenly from a range that is an "
+                "assumption or a withheld error. The bands use accepted draws only."
+            )
         )
-        note.setWordWrap(True)
-        layout.addWidget(note)
         row = QGridLayout()
         layout.addLayout(row)
         self.draws = QSpinBox()

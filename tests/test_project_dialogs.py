@@ -206,7 +206,8 @@ class ProjectDialogTests(unittest.TestCase):
         self.assertEqual(self.window.project.name, longest)
         self.assertTrue(self.window.dirty)
         self.assertTrue(self.window.windowTitle().startswith(f"*{longest} — "))
-        self.assertIn(longest, self.window.project_label.text())
+        self.assertIn(longest, self.window.statusBar().currentMessage())
+        self.assertIn("Unsaved changes", self.window.statusBar().currentMessage())
 
     def test_cancelled_or_invalid_names_change_nothing(self):
         for action, title in (
