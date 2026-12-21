@@ -390,7 +390,7 @@ class AeroLabPanel(QWidget):
         self.mode = QComboBox()
         self.mode.addItems(["Evaluate an angle", "Solve for level lift"])
         self.mode.setAccessibleName("Wing study mode")
-        fields = Fields(least=150)
+        fields = Fields(least=172)  # the width of the longer mode
         layout.addWidget(fields)
         fields.add("Mode", self.mode)
         for name, caption, lo, hi, precision, step, unit in FIELDS:

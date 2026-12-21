@@ -22,7 +22,7 @@ from aerostudio import aero_lab, polar_import
 from aerostudio.aero_lab import PolarPoint, TunnelRun
 from aerostudio.aero_lab_panel import IMPORTED_COLOR, AeroLabPanel
 from aerostudio.polar_import import ComputedPoint, compare_with_tunnel, comparison_text, read_polar
-from tests.test_page import open_rows, squeezed
+from tests.test_page import open_rows, squeezed, themed
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples" / "design-tools"
@@ -341,7 +341,10 @@ class AeroLabOverlayTest(unittest.TestCase):
 
     def test_the_section_data_box_shows_its_whole_text(self):
         # "(measured)" and "(computed)" end its two entries, and the box cut them off at every window size.
+        self.enterContext(themed(self.app))
         self.import_file(XFOIL_SAMPLE)
+        for _ in range(5):  # a new width reaches the page through one layout after another
+            self.app.processEvents()
         box, option = self.panel.section, QStyleOptionComboBox()
         box.initStyleOption(option)
         field = box.style().subControlRect(
@@ -353,6 +356,7 @@ class AeroLabOverlayTest(unittest.TestCase):
         )
 
     def test_polar_import_stays_within_the_page(self):
+        self.enterContext(themed(self.app))
         self.panel.resize(690, 560)  # what the smallest window leaves for a page
         open_rows(self.panel)
         folder = tempfile.TemporaryDirectory()

@@ -18,7 +18,7 @@ from aerostudio import drive_limits, page
 from aerostudio.aero_lab_panel import AeroLabPanel
 from aerostudio.endurance_panel import optional_limit, optional_value
 from tests.test_endurance import stand_fit
-from tests.test_page import squeezed
+from tests.test_page import squeezed, themed
 
 
 class LimitFieldTests(unittest.TestCase):
@@ -88,6 +88,7 @@ class DriveCardTests(unittest.TestCase):
         self.assertFalse(card.drive_note.text())
 
     def test_active_limits_warn_without_rejecting_the_speed_or_widening_the_page(self):
+        self.enterContext(themed(self.app))
         card = self.card
         case, chain = card.case(), card.chain
         self.panel.resize(690, 560)  # what the smallest window leaves for a page
@@ -107,7 +108,7 @@ class DriveCardTests(unittest.TestCase):
             self.assertIn(reason, card.drive_warning.text())
         for value in ("0.0 °C", "-1.2 °C", "0.1 A", "0.2 A"):
             self.assertIn(value, card.drive_summary.text())
-        for _ in range(3):
+        for _ in range(5):  # a new width reaches the page through one layout after another
             self.app.processEvents()
         self.assertEqual(squeezed(card), [])
         area = page.scrolling_page(card)

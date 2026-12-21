@@ -37,7 +37,7 @@ from tests.test_flight_power import (
     flown_at,
     true_power_w,
 )
-from tests.test_page import offered, open_rows, squeezed
+from tests.test_page import offered, open_rows, squeezed, themed
 
 
 def two_airspeeds(path):
@@ -998,6 +998,7 @@ class FlightPowerCardTests(unittest.TestCase):
 
     def test_the_card_fits_the_narrowest_window(self):
         """Every row open, at the width that the smallest window leaves for a page."""
+        self.enterContext(themed(self.app))
         self.panel.resize(690, 560)
         open_rows(self.card)
         area = page.scrolling_page(self.card)

@@ -10,7 +10,7 @@ from aerostudio import __main__ as cli
 from aerostudio.guides import ROOT
 from aerostudio.survey import STRATEGIES
 from aerostudio.window import Studio
-from tests.test_page import squeezed
+from tests.test_page import squeezed, themed
 
 
 class FirstExperimentTests(unittest.TestCase):
@@ -64,6 +64,7 @@ class FirstExperimentTests(unittest.TestCase):
         self.assertEqual(w.aero.steps.current(), "Wing")
 
     def test_the_start_page_has_one_green_button_and_few_words(self):
+        self.enterContext(themed(self.app))
         w = self.window
         w.resize(1330, 823)
         w.show()
