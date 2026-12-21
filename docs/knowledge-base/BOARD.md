@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| 0.5.0 · fixes from the owner's first run of the 13c84f8 build: two-finger scrolling over a spin box or list changed its value, so only a field the user has clicked into should take the wheel; the lab guides' steps that say "first row" and "second row" do not say where those rows are | `claude-release-checks` | `main` | a new `aerostudio/wheel_guard.py`, `aerostudio/__main__.py` and their test; `docs/lab-*.md`, `docs/windows-download.md`. Not the flight panels | in progress | 2026-12-21 |
 
 ## Up next (unclaimed)
 
