@@ -227,13 +227,14 @@ The summary counts checks. Select a student to inspect each row.
 | Check | What the instructor can verify |
 | --- | --- |
 | experiment file | Studio can read the file and verify its checksum. A checksum mismatch is reported even when further checks are possible. |
+| saved results | Studio recomputes the rest of what the experiment saves, as it does when it opens the file: the wing study, the endurance chain and speed sweep, the optimisation, the flight power check, the design sweep if it was run, and any endurance band or design search. *Found* lists what was recomputed, or names the part that Studio cannot reproduce and gives its reason. An edited result or input is a mismatch even after the checksum has been recomputed. |
 | frozen prediction | The ID agrees with the frozen aircraft, settings and prediction. |
 | calibration | The experiment supplies flight A for calibration. |
 | independent flight | B is present and Studio can distinguish it from A. Renaming a file or saving it again does not create an independent flight. Studio may miss a copy that was rounded further, cut or resampled, as the [flight guide](flight-power.md#test-a-prediction-on-a-second-flight) explains. |
 | support | The saved selection of scored and rejected points agrees with the recomputed selection. |
-| scores | Studio recomputes the level-power curve and results, including the errors before and after calibration. It compares numbers with the replay tolerance of 10⁻⁹ absolute or relative. |
+| scores | Studio recomputes the level-power curve and results, including the errors before and after calibration. It compares numbers with the replay tolerance of 10⁻⁹ absolute or relative. A difference is named by its place, such as `B fit from A › rmse_w`. A field that only one side has shows `absent` on the other, and a long text is shown from shortly before its first difference. A refusal saved with wording that Studio has since corrected matches, as it does when Studio opens the file. |
 
-A `pass` means the check agrees. A `missing` row identifies an absent submission or stage, such as a frozen prediction with no second flight. A `mismatch` reports a difference or refusal, such as a changed score or a repeated flight. An `error` means the check could not run, for example because the file was damaged or the flight-check version differs. A file that cannot be read can have only the file row. Review the reason before assigning marks.
+A `pass` means the check agrees. A `missing` row identifies an absent submission or stage, such as a frozen prediction with no second flight. A `mismatch` reports a difference or refusal, such as a changed score or a repeated flight. An `error` means the check could not run, for example because the file was damaged, the flight-check version differs or Studio's bundled measurements cannot be read. A file that cannot be read can have only the file row. Review the reason before assigning marks.
 
 There are no per-student values in an experiment. If the assignment also asks for a study, prediction or reconciliation, include parameters for those deliverables. Their tolerances do not change the experiment checks. Students can recompute a checksum. The grader cannot establish when a prediction was made, who made it, or whether the choice of measurements and interpretation are sound. Review those claims separately.
 

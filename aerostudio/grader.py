@@ -27,8 +27,10 @@ from pathlib import Path
 
 
 from . import (
+    aero_api,
     aero_codec,
     aero_experiment,
+    aero_lab,
     csv_import,
     endurance,
     flight_power,
@@ -1052,6 +1054,7 @@ EXPERIMENT_TOLERANCE = 1e-9  # aero_experiment.verify(): an absolute or a relati
 ONE_RECORDING = (frozenset({"atlantiksolar-dawn", "atlantiksolar-nights"}),)
 EXPERIMENT_CHECKS = {
     "experiment file": "",
+    "saved results": "the saved results, recomputed as Studio does when it opens the file",
     "frozen prediction": "a prediction frozen with Freeze prediction",
     "calibration": "a flight A, fitted with Fit current flight as A",
     "independent flight": "a flight B other than flight A",
@@ -1085,9 +1088,10 @@ def _label(text, limit=80):
 
 
 def _read_experiment(entry):
-    """The data, format, Studio version, size and checksum verdict of an experiment, read as Studio reads one
+    """The data, format, Studio version, size, checksum verdict and body of an experiment, read as Studio reads one
     (aero_experiment.read_file() and check_envelope()) but going on when only the checksum fails, so that the other
-    checks say what changed. Anything else Studio refuses is a ValueError with Studio's reason."""
+    checks say what changed: the body then carries the checksum of its content. Anything else Studio refuses is a
+    ValueError with Studio's reason."""
     limit, size = aero_experiment.MAX_BYTES, entry.stat().st_size
     if size > limit:
         raise ValueError(
@@ -1096,18 +1100,17 @@ def _read_experiment(entry):
 
     def check(body):
         try:
-            return *aero_experiment.check_envelope(body), body["studio"], size, True
+            return *aero_experiment.check_envelope(body), body["studio"], size, True, body
         except ValueError as refusal:
             if not isinstance(body, dict) or "sha256" not in body:
                 raise
             unsigned = {key: value for key, value in body.items() if key != "sha256"}
+            signed = {**unsigned, "sha256": aero_experiment.fingerprint(unsigned)}
             try:  # Studio's check of everything else, with the checksum that the content has
-                data, version = aero_experiment.check_envelope(
-                    {**unsigned, "sha256": aero_experiment.fingerprint(unsigned)}
-                )
+                data, version = aero_experiment.check_envelope(signed)
             except ValueError:
                 raise refusal from None
-            return data, version, body["studio"], size, False
+            return data, version, body["studio"], size, False, signed
 
     return aero_experiment.read_file(entry, check)
 
@@ -1196,6 +1199,21 @@ def _value_text(value):
     if type(value) in (int, float):
         return repr(value)
     return _clip(json.dumps(value, ensure_ascii=False))
+
+
+def _pair_text(fresh, saved):
+    """The recomputed and the saved value as the report shows them. Two texts that differ only after the cut are shown
+    from shortly before their first difference, so that the row says what changed."""
+    shown = _value_text(fresh), _value_text(saved)
+    if shown[0] != shown[1] or type(fresh) is not str or type(saved) is not str:
+        return shown
+    first = next(
+        (i for i, (a, b) in enumerate(zip(fresh, saved)) if a != b), min(len(fresh), len(saved))
+    )
+    start = max(first - 30, 1)
+    return tuple(
+        _clip(json.dumps("…" + text[start:], ensure_ascii=False)) for text in (fresh, saved)
+    )
 
 
 def _stage_points(stage):
@@ -1323,7 +1341,7 @@ def _headline(scores, refusals):
 
 def _differences(saved, fresh, place=()):
     """Where saved values differ from their recomputation, compared as aero_experiment.verify() compares them: the same
-    structure, and numbers within an absolute or a relative 1e-9."""
+    structure, and numbers within an absolute or a relative 1e-9. A field that only one side has is named itself."""
     if type(saved) is dict:
         if type(fresh) is dict and saved.keys() == fresh.keys():
             return [
@@ -1331,6 +1349,8 @@ def _differences(saved, fresh, place=()):
                 for key in saved
                 for found in _differences(saved[key], fresh[key], (*place, key))
             ]
+        if type(fresh) is dict:
+            return [(*place, key) for key in sorted(saved.keys() ^ fresh.keys(), key=str)]
         return [place]
     if type(saved) in (list, tuple):
         if type(fresh) in (list, tuple) and len(saved) == len(fresh):
@@ -1401,7 +1421,7 @@ def _compare_scores(saved, fresh, refusals, report):
     else:
         report.row("scores", expected, _headline(saved["scores"], {}), "pass", "", tolerance)
         return
-    differences = _differences(saved, fresh)
+    differences = _differences(endurance.current_wording(saved), fresh)  # as verify() compares
     if not differences:  # verify() compares in a way this report does not know
         report.row(
             "scores", expected, "differs from Studio's recomputation", "mismatch", "", tolerance
@@ -1409,12 +1429,13 @@ def _compare_scores(saved, fresh, refusals, report):
         return
     place = differences[0]
     where, more = _place(place, fresh), len(differences) - 1
-    found = f"{where} {_value_text(_at(saved, place))}"
+    recomputed, kept = _pair_text(_at(fresh, place), _at(saved, place))
+    found = f"{where} {kept}"
     if more:
         found += f"; {more} more difference{'s' if more > 1 else ''}"
     report.row(
         "scores",
-        f"{where} {_value_text(_at(fresh, place))}",
+        f"{where} {recomputed}",
         found,
         "mismatch",
         _unit(place),
@@ -1427,11 +1448,80 @@ def _scored(scores):
     return not isinstance(scores, dict) or any(scores.get(stage) is not None for stage in STAGES)
 
 
+_REPLAYS = (  # what Aerodynamics recomputes when it opens an experiment, replayed as aero_api replays it
+    ("endurance", ("chain", "sweep", "optimisation")),
+    ("flight_power", ("comparison",)),
+    ("design_sweep", ("designs", "optimisation")),
+    ("design_search", ("design_search",)),
+)
+_RESULT_NAMES = {
+    "wing": "wing study",
+    "chain": "endurance chain",
+    "sweep": "speed sweep",
+    "optimisation": "optimisation",
+    "endurance_band": "endurance band",
+    "comparison": "flight power check",
+    "designs": "design sweep",
+    "design_search": "design search",
+}
+
+
+def _result_names(keys):
+    """The saved results that aero_api names as verified ("optimisation.designs" is the optimisation), in order."""
+    return list(
+        dict.fromkeys(_RESULT_NAMES.get(root, root) for root in (k.split(".")[0] for k in keys))
+    )
+
+
+def _saved_results(body):
+    """(status, found) for the saved results that Aerodynamics recomputes when it opens the experiment, other than the
+    independent flight test, which the other rows check. Each part is replayed without Qt, as aero_api replays it, and
+    the wing study's forces, which no operation returns, as the workspace computes them. A part that Studio cannot
+    reproduce, or whose inputs it refuses, is a mismatch; bundled measurements that cannot be read are an error."""
+    data = body["data"]
+    rest = {key: value for key, value in body.items() if key != "sha256"}
+    rest["data"] = {**data, "validation": None}
+    rest["sha256"] = aero_experiment.fingerprint(rest)
+    controls = data["controls"]
+    if body["format"] == aero_experiment.V1:
+        controls = aero_experiment.upgrade_controls(controls)
+    verified = ["wing"]
+    for operation, keys in _REPLAYS:
+        if operation == "design_search" and "design_search" not in controls:
+            continue
+        if operation == "endurance" and "endurance_band" in controls:
+            keys = (*keys, "endurance_band")
+        try:
+            verified += aero_api.invoke(operation, rest)["verified"]
+        except ValueError as exc:
+            if isinstance(exc.__cause__, OSError):
+                return "error", f"not recomputed: {exc}"
+            names = _result_names(keys)
+            either = " or ".join((", ".join(names[:-1]), names[-1])) if len(names) > 1 else names[0]
+            return "mismatch", f"Studio cannot reproduce the {either}: {exc}"
+    core = aero_experiment.core_fields(controls)
+    case = aero_codec.decode(core["case"], endurance.EnduranceCase)
+    wing = aero_codec.decode(core["wing"], aero_lab.WingCase)
+    try:
+        result = aero_lab.solve(wing, case.section_polar)
+    except ValueError:  # outside the data: the workspace shows no wing result
+        result = None
+    try:
+        aero_experiment.verify(
+            data["results"]["wing"],
+            aero_experiment.outcomes(result, None, None, None, None)["wing"],
+        )
+    except ValueError as exc:
+        return "mismatch", f"Studio cannot reproduce the wing study: {exc}"
+    return "pass", f"recomputed as saved: {', '.join(_result_names(verified))}"
+
+
 def _grade_experiment(assignment, values, entry, report):
-    """One row per check of an Aerodynamics experiment (.aero): the file reads; its frozen prediction's ID recomputes;
-    it holds a calibration flight A and an independent flight B that is not A again; and the support and scores that
-    Studio recomputes from its frozen inputs and flights match the saved ones. `missing` is a stage the experiment
-    lacks, `mismatch` a value that differs or a stage that Studio refuses, `error` a check that cannot be made.
+    """One row per check of an Aerodynamics experiment (.aero): the file reads; the rest of its saved results recompute;
+    its frozen prediction's ID recomputes; it holds a calibration flight A and an independent flight B that is not A
+    again; and the support and scores that Studio recomputes from its frozen inputs and flights match the saved ones.
+    `missing` is a stage the experiment lacks, `mismatch` a value that differs or a stage that Studio refuses, `error`
+    a check that cannot be made.
 
     Nothing is fitted or recomputed beyond what Studio does when it reopens the experiment, with the same functions.
     An experiment carries no per-student values yet, so `values` is not used.
@@ -1442,7 +1532,7 @@ def _grade_experiment(assignment, values, entry, report):
         "verifies"
     )
     try:
-        data, version, studio, size, verified = _read_experiment(entry)
+        data, version, studio, size, verified, body = _read_experiment(entry)
     except ValueError as exc:
         report.row("experiment file", expected, str(exc), "error")
         return
@@ -1452,6 +1542,18 @@ def _grade_experiment(assignment, values, entry, report):
         expected,
         f"{version} from Studio {_label(studio, 40)}, {size:,} bytes, its SHA-256 checksum {verdict}",
         "pass" if verified else "mismatch",
+    )
+    try:
+        status, found = _saved_results(body)
+    except Exception as exc:  # a part that cannot be recomputed leaves the other rows
+        status, found = "error", f"not recomputed: {_reason(exc)}"
+    report.row(
+        "saved results",
+        checks["saved results"],
+        found,
+        status,
+        "",
+        _show(EXPERIMENT_TOLERANCE),
     )
     validation = data["validation"]
     if validation is None:

@@ -1,8 +1,8 @@
 """Aerodynamics experiments graded as an assignment's `.aero` deliverable (roadmap 8.4).
 
-Each experiment gets one row per check: the file reads, its frozen prediction's ID recomputes, a calibration flight A and
-an independent flight B are present, and the support and scores recomputed from its frozen inputs and flights match the
-saved ones. The fixtures are what the Aerodynamics workspace saves, with records built as tests/test_aero_experiment.py
+Each experiment gets one row per check: the file reads, the rest of its saved results recompute, its frozen prediction's
+ID recomputes, a calibration flight A and an independent flight B are present, and the support and scores recomputed
+from its frozen inputs and flights match the saved ones. The fixtures are what the Aerodynamics workspace saves, with records built as tests/test_aero_experiment.py
 builds them and the complete controls and results of tests/test_aero_api.py, then changed as a student might change
 them. `missing` tells incomplete work apart from a changed model or a reused flight (`mismatch`) and a damaged file
 (`error`)."""
@@ -28,6 +28,7 @@ from aerostudio import (
     measured_import,
 )
 from tests.test_aero_api import experiment
+from tests.test_aero_extensions import completed
 from tests.test_aero_experiment import SAMPLE
 from tests.test_flight_validation import table
 from tests.test_grader import report, write_roster
@@ -37,6 +38,7 @@ SPEC = ROOT / "examples" / "assignment-aero.json"
 OUTAGE = ROOT / "examples" / "assignment-outage.json"
 CHECKS = [
     "experiment file",
+    "saved results",
     "frozen prediction",
     "calibration",
     "independent flight",
@@ -190,19 +192,35 @@ class ClassSetTest(unittest.TestCase):
     a flight A that Studio cannot decode (s14)."""
 
     EXPECTED = {
-        "s01-curve-dawn.aero": ["pass"] * 6,
-        "s02-own.aero": ["pass"] * 6,
-        "s03-frozen.aero": ["pass", "pass", "missing", "missing", "missing", "missing"],
-        "s04-calibrated.aero": ["pass", "pass", "pass", "missing", "pass", "pass"],
-        "s05-nothing-frozen.aero": ["pass", "missing", "missing", "missing", "missing", "missing"],
-        "s07-reused.aero": ["pass", "pass", "pass", "mismatch", "pass", "pass"],
-        "s08-same-source.aero": ["pass", "pass", "pass", "mismatch", "mismatch", "mismatch"],
-        "s09-score.aero": ["pass", "pass", "pass", "pass", "pass", "mismatch"],
-        "s10-input.aero": ["pass", "mismatch", "pass", "pass", "pass", "mismatch"],
-        "s11-hand-edit.aero": ["mismatch", "pass", "pass", "pass", "pass", "mismatch"],
+        "s01-curve-dawn.aero": ["pass"] * 7,
+        "s02-own.aero": ["pass"] * 7,
+        "s03-frozen.aero": ["pass", "pass", "pass", "missing", "missing", "missing", "missing"],
+        "s04-calibrated.aero": ["pass", "pass", "pass", "pass", "missing", "pass", "pass"],
+        "s05-nothing-frozen.aero": [
+            "pass",
+            "pass",
+            "missing",
+            "missing",
+            "missing",
+            "missing",
+            "missing",
+        ],
+        "s07-reused.aero": ["pass", "pass", "pass", "pass", "mismatch", "pass", "pass"],
+        "s08-same-source.aero": [
+            "pass",
+            "pass",
+            "pass",
+            "pass",
+            "mismatch",
+            "mismatch",
+            "mismatch",
+        ],
+        "s09-score.aero": ["pass", "pass", "pass", "pass", "pass", "pass", "mismatch"],
+        "s10-input.aero": ["pass", "pass", "mismatch", "pass", "pass", "pass", "mismatch"],
+        "s11-hand-edit.aero": ["mismatch", "pass", "pass", "pass", "pass", "pass", "mismatch"],
         "s12-damaged.aero": ["error"],
-        "s13-next-check.aero": ["pass", "pass", "pass", "pass", "error", "error"],
-        "s14-unreadable.aero": ["pass", "pass", "error", "error", "error", "error"],
+        "s13-next-check.aero": ["pass", "pass", "pass", "pass", "pass", "error", "error"],
+        "s14-unreadable.aero": ["pass", "pass", "pass", "error", "error", "error", "error"],
     }
     RESULTS = {
         "s01": "pass",
@@ -442,8 +460,8 @@ class ClassSetTest(unittest.TestCase):
                 row["student_id"]: row for row in report(output.with_name("report-summary.csv"))
             }
             self.assertEqual(summary["s07"]["result"], "mismatch")
-            self.assertIn("s01: pass (6 pass; 1 files)", printed.getvalue())
-            self.assertIn("s03: missing (2 pass, 4 missing; 1 files)", printed.getvalue())
+            self.assertIn("s01: pass (7 pass; 1 files)", printed.getvalue())
+            self.assertIn("s03: missing (3 pass, 4 missing; 1 files)", printed.getvalue())
 
 
 class FileTest(unittest.TestCase):
@@ -555,6 +573,259 @@ class FileTest(unittest.TestCase):
                 path = save(Path(folder) / "s1.aero", own(second_table()), nudge)
                 with self.subTest(change=change):
                     self.assertEqual(grade_alone(path)["s1.aero"]["scores"].status, status)
+
+
+class SavedResultsTest(unittest.TestCase):
+    """The rest of what Aerodynamics saves, which Studio recomputes when it opens the experiment (R6-02): an edit to it
+    is a mismatch in the saved results row, while the rows of the flight test, which it does not touch, still pass."""
+
+    PASSED = (
+        "recomputed as saved: wing study, endurance chain, speed sweep, optimisation, flight power check, "
+        "design sweep"
+    )
+    CANNOT = "The current model cannot reproduce the saved experiment. Check the Studio version and data sources."
+    ENDURANCE = "the endurance chain, speed sweep or optimisation"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.record = own(second_table())
+
+    def grade(self, edit=None):
+        with tempfile.TemporaryDirectory() as folder:
+            return grade_alone(save(Path(folder) / "s1.aero", self.record, edit))["s1.aero"]
+
+    def assertOnlySavedResultsDiffer(self, rows, found):
+        self.assertEqual(list(rows), CHECKS)
+        self.assertEqual((rows["saved results"].status, rows["saved results"].found), found)
+        self.assertEqual(
+            [rows[check].status for check in CHECKS if check != "saved results"], ["pass"] * 6
+        )
+
+    def test_a_complete_experiment_names_the_results_it_recomputed(self):
+        for name, record in (
+            ("bundled flights", bundled()),
+            ("own flights", self.record),
+            ("nothing frozen", None),
+        ):
+            with tempfile.TemporaryDirectory() as folder:
+                rows = grade_alone(save(Path(folder) / "s1.aero", record))["s1.aero"]
+            row = rows["saved results"]
+            with self.subTest(name):
+                self.assertEqual(
+                    (row.expected, row.found, row.status, row.unit, row.tolerance),
+                    (
+                        "the saved results, recomputed as Studio does when it opens the file",
+                        self.PASSED,
+                        "pass",
+                        "",
+                        "1e-09",
+                    ),
+                )
+
+    def test_an_edited_result_is_a_mismatch_that_names_what_studio_cannot_reproduce(self):
+        def results(key, change):
+            return lambda data: data["results"].update({key: change(data["results"][key])})
+
+        design = "the design sweep or optimisation"
+        for name, edit, part in (
+            (
+                "lift",
+                results("wing", lambda w: {**w, "lift_n": w["lift_n"] * 1.01}),
+                "the wing study",
+            ),
+            (
+                "endurance",
+                results("chain", lambda c: {**c, "endurance_min": c["endurance_min"] + 1}),
+                self.ENDURANCE,
+            ),
+            ("speed sweep", results("sweep", lambda sweep: sweep[:-1]), self.ENDURANCE),
+            ("designs", results("designs", lambda designs: designs[:1]), design),
+            # The best design named as the sweep's other design.
+            (
+                "best design",
+                results("optimisation", lambda o: {**o, "best_values": [0.4, 3]}),
+                design,
+            ),
+            (
+                "flight power check",
+                results("comparison", lambda _: {"points": []}),
+                "the flight power check",
+            ),
+        ):
+            with self.subTest(name):
+                self.assertOnlySavedResultsDiffer(
+                    self.grade(edit), ("mismatch", f"Studio cannot reproduce {part}: {self.CANNOT}")
+                )
+
+    def test_a_changed_or_refused_input_is_a_mismatch_with_studios_reason(self):
+        for name, edit, found in (
+            (
+                "chain speed",
+                lambda data: data["controls"].update(chain_speed_m_s=16.0),
+                f"{self.ENDURANCE}: {self.CANNOT}",
+            ),
+            (
+                "aircraft",
+                lambda data: data["controls"].update(case=None),
+                f"{self.ENDURANCE}: Invalid aircraft experiment input in EnduranceCase.",
+            ),
+            (
+                "flight panel",
+                lambda data: data.update(flight=None),
+                "the flight power check: Unexpected fields in the experiment. Expected own own_settings "
+                "selected settings.",
+            ),
+        ):
+            with self.subTest(name):
+                self.assertOnlySavedResultsDiffer(
+                    self.grade(edit), ("mismatch", f"Studio cannot reproduce {found}")
+                )
+
+    def test_the_flight_power_check_is_recomputed_on_the_flight_it_was_made_on(self):
+        data = experiment(flight="atlantiksolar-curve")["data"]
+        data["validation"] = ex.validation_data(bundled())
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "s1.aero"
+            path.write_bytes(ex.dumps(data))
+            passed = grade_alone(path)["s1.aero"]
+            data["results"]["comparison"]["points"][0]["measured_w"] += 1.0
+            path.write_bytes(ex.dumps(data))
+            edited = grade_alone(path)["s1.aero"]
+        self.assertEqual([row.status for row in passed.values()], ["pass"] * 7)
+        self.assertEqual(passed["saved results"].found, self.PASSED)
+        self.assertOnlySavedResultsDiffer(
+            edited, ("mismatch", f"Studio cannot reproduce the flight power check: {self.CANNOT}")
+        )
+
+    def test_an_endurance_band_and_a_design_search_are_recomputed_with_the_rest(self):
+        data = completed()["data"]
+        data["validation"] = ex.validation_data(self.record)
+        band = "the endurance chain, speed sweep, optimisation or endurance band"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "s1.aero"
+            path.write_bytes(ex.dumps(data))
+            rows = {"as saved": grade_alone(path)["s1.aero"]}
+            for name, key, field in (
+                ("band", "endurance_band", "seed"),
+                ("search", "design_search", "tried"),
+            ):
+                changed = copy.deepcopy(data)
+                changed["results"][key][field] += 1
+                path.write_bytes(ex.dumps(changed))
+                rows[name] = grade_alone(path)["s1.aero"]
+        self.assertEqual(  # its design sweep was never run, so Studio checks only that it has no designs
+            rows["as saved"]["saved results"].found,
+            "recomputed as saved: wing study, endurance chain, speed sweep, optimisation, endurance band, "
+            "flight power check, design search",
+        )
+        self.assertOnlySavedResultsDiffer(
+            rows["band"], ("mismatch", f"Studio cannot reproduce {band}: {self.CANNOT}")
+        )
+        self.assertOnlySavedResultsDiffer(
+            rows["search"],
+            ("mismatch", f"Studio cannot reproduce the design search: {self.CANNOT}"),
+        )
+
+    def test_an_experiment_of_the_first_format_is_recomputed_as_studio_upgrades_it(self):
+        body = experiment(version=ex.V1)
+        rows = {}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "s1.aero"
+            for name in ("as saved", "lift"):
+                if name == "lift":
+                    body["data"]["results"]["wing"]["lift_n"] += 1.0
+                path.write_text(
+                    json.dumps({**body, "sha256": ex.fingerprint(body)}), encoding="utf-8"
+                )
+                rows[name] = grade_alone(path)["s1.aero"]["saved results"]
+        self.assertEqual(
+            (rows["as saved"].status, rows["as saved"].found),
+            (
+                "pass",
+                "recomputed as saved: wing study, endurance chain, speed sweep, flight power check, "
+                "design sweep",
+            ),
+        )
+        self.assertEqual(
+            (rows["lift"].status, rows["lift"].found),
+            ("mismatch", f"Studio cannot reproduce the wing study: {self.CANNOT}"),
+        )
+
+    def test_a_part_that_cannot_be_recomputed_is_an_error_and_the_other_rows_still_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = save(Path(folder) / "s1.aero", self.record)
+            with patch.object(endurance, "sweep", side_effect=OSError("disk")):
+                unreadable = grade_alone(path)["s1.aero"]
+            with patch.object(grader, "_saved_results", side_effect=RuntimeError("boom")):
+                failed = grade_alone(path)["s1.aero"]
+        self.assertOnlySavedResultsDiffer(
+            unreadable,
+            ("error", "not recomputed: Studio could not read the required bundled measurements."),
+        )
+        self.assertOnlySavedResultsDiffer(failed, ("error", "not recomputed: RuntimeError: boom"))
+
+
+class ScoresTextTest(unittest.TestCase):
+    """The scores row names the first place where the saved values differ from their recomputation, with texts that
+    show the difference (R6-10), and compares a sentence that Studio has since corrected as its replay does (R6-11)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.record = bundled()
+        points = ex.validation_data(cls.record)["scores"]["first"]["points"]
+        cls.index, cls.point = next((i, p) for i, p in enumerate(points) if p.get("refusal"))
+        cls.place = f"A › points › {cls.point['airspeed_m_s']:.2f} m/s"
+
+    def grade(self, change):
+        def edit(data):
+            change(data["validation"]["scores"]["first"]["points"][self.index])
+
+        with tempfile.TemporaryDirectory() as folder:
+            row = grade_alone(save(Path(folder) / "s1.aero", self.record, edit))["s1.aero"][
+                "scores"
+            ]
+        self.assertEqual(row.status, "mismatch")
+        self.assertNotEqual(row.expected, row.found)
+        return row.expected, row.found
+
+    def test_a_deleted_or_added_field_is_named(self):
+        refusal = json.dumps(self.point["refusal"], ensure_ascii=False)
+        self.assertEqual(
+            self.grade(lambda point: point.pop("refusal")),
+            (f"{self.place} › refusal {refusal[:79]}…", f"{self.place} › refusal absent"),
+        )
+        self.assertEqual(
+            self.grade(lambda point: point.update(note="mine")),
+            (f"{self.place} › note absent", f'{self.place} › note "mine"'),
+        )
+
+    def test_a_long_text_edited_past_the_cut_is_shown_from_where_it_differs(self):
+        tail = self.point["refusal"][-30:]
+        self.assertGreater(len(json.dumps(self.point["refusal"], ensure_ascii=False)), 80)
+        self.assertEqual(
+            self.grade(lambda point: point.update(refusal=point["refusal"] + " EDITED")),
+            (f'{self.place} › refusal "…{tail}"', f'{self.place} › refusal "…{tail} EDITED"'),
+        )
+
+    def test_a_corrected_sentence_does_not_hide_the_real_difference(self):
+        ((retired, current),) = endurance.RETIRED_WORDING.items()
+        stages = {"first": None, "baseline": None, "predicted": None, "check_version": 1}
+        saved = {"curve": [], "scores": {**stages, "aa": f"Refused. {retired}", "zz": 1.0}}
+        fresh = {"curve": [], "scores": {**stages, "aa": f"Refused. {current}", "zz": 2.0}}
+        report = grader._Report("s1", "s1.aero", {})
+        grader._compare_scores(saved, fresh, {}, report)
+        ((check, expected, found, status),) = [
+            (r.check, r.expected, r.found, r.status) for r in report
+        ]
+        self.assertEqual(
+            (check, expected, found, status), ("scores", "zz 2.0", "zz 1.0", "mismatch")
+        )
+        saved["scores"]["zz"] = (
+            2.0  # only the corrected sentence differs: Studio's replay accepts it
+        )
+        report = grader._Report("s1", "s1.aero", {})
+        grader._compare_scores(saved, fresh, {}, report)
+        self.assertEqual([r.status for r in report], ["pass"])
 
 
 def shown(row):
