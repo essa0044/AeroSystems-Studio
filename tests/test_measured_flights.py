@@ -332,7 +332,7 @@ class GuideTests(unittest.TestCase):
             f"the controller, and the battery gave {used.measured_power_w:.0f} W",
             f"assumed {before.motor_no_load_current_a:g} A, which gave {earlier}",
             # Table 14 of doi:10.1017/aer.2026.10234: 113.0 W of drag power at 18 m/s in the flight without ice.
-            f"gives {113.0 / 18:.1f} N at 18 m/s",
+            f"gives {113.0 / 18:.1f} N at 18 m/s, from the 113 W",
         )
         # Table 8 of doi:10.1007/s13272-025-00816-3 in level flight, with the lift and the thrust coefficient flown.
         (point,) = mf.result("skywalker-x8").points

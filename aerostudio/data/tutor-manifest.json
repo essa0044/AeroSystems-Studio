@@ -136,7 +136,7 @@
 {"id": "flight-power#measured-flights", "path": "docs/flight-power.md", "heading": "Measured flights", "sha256": "437008c0486e87ddbe439efc09cc84a9c66e2cd3875ffea6a0be68e20a9d276f"},
 {"id": "flight-power#atlantiksolar", "path": "docs/flight-power.md", "heading": "AtlantikSolar", "sha256": "66b62ef6f02e84abbe303c2ad84b6dab7445ed3336cfd44825094deb3db3d689"},
 {"id": "flight-power#three-nights-on-one-battery", "path": "docs/flight-power.md", "heading": "Three nights on one battery", "sha256": "df0d32940b212c6958dffcf9cd037802bc316d749754731ae648f77ce8001356"},
-{"id": "flight-power#skywalker-x8", "path": "docs/flight-power.md", "heading": "Skywalker X8", "sha256": "b3f1a580221196a7f130217b4b6ff88cbcd3449ae7f8e4150f2219c724f27246"},
+{"id": "flight-power#skywalker-x8", "path": "docs/flight-power.md", "heading": "Skywalker X8", "sha256": "16a1ef45ea1f13d099493e2087511854d228acc88f2d51a703985ee8d4ce25c1"},
 {"id": "flight-power#rebuild-the-tables", "path": "docs/flight-power.md", "heading": "Rebuild the tables", "sha256": "79bc61f948ac247336ad1bb843670544337bc5730cda9597e55d2c5adb21227b"},
 {"id": "flight-power#same-drive-in-flight-and-in-a-tunnel", "path": "docs/flight-power.md", "heading": "Same drive in flight and in a tunnel", "sha256": "22ca6a21ac3a4071f1402865dffe6c9196f3c327ec11a3d14a9ba920d165ea0b"},
 {"id": "flight-power#looked-for-and-not-used", "path": "docs/flight-power.md", "heading": "Looked for and not used", "sha256": "59b3c78cdeb16cea7b5d58b5d9f5c7cdbaacf7b7a315704f8bfafe9e915aa502"},
