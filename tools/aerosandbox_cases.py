@@ -128,7 +128,7 @@ if __name__ == "__main__":
     resistance, volts = voltage()
     windows, drive = inputs["windows"], inputs["drive"]
     # Hold the selected observations fixed. Vary only the source of air density or the
-    # assumed no-load current, as in the X8 sensitivity check in docs/flight-power.md.
+    # no-load current, as in the X8 sensitivity check in docs/flight-power.md.
     current = drive["no_load_current_a"]
     controls = {
         "shared_density": propulsion(windows, drive, inputs["density_kg_m3"]),

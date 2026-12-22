@@ -1291,9 +1291,10 @@
         "urls": [
           "https://doi.org/10.18710/NNHVBP",
           "https://doi.org/10.1007/s13272-025-00816-3",
+          "https://www.hacker-motor.com/daten/kataloge/Hacker-Katalog-2016-Gesamt-Web.compressed.pdf",
           "https://torarnj.folk.ntnu.no/sysid_paper_icuas.pdf"
         ],
-        "citation": "B. Løw-Hansen, R. Hann and M. J. Lindner, Flight-Test System Identification of Leading-Edge Rime-Ice Effects on a Small Fixed-Wing UAV, DataverseNO, 2026, averaged over one second by tools/measured_flights.py. Motor: B. Løw-Hansen et al., CEAS Aeronautical Journal, 2025, Table 7. Drag: D. Reinhardt, K. Gryte and T. A. Johansen, ICUAS 2022, Table I."
+        "citation": "B. Løw-Hansen, R. Hann and M. J. Lindner, Flight-Test System Identification of Leading-Edge Rime-Ice Effects on a Small Fixed-Wing UAV, DataverseNO, 2026, averaged over one second by tools/measured_flights.py. Motor: B. Løw-Hansen et al., CEAS Aeronautical Journal, 2025, Table 7; its no-load current from Hacker Motor's 2016 catalogue, p. 10. Drag: D. Reinhardt, K. Gryte and T. A. Johansen, ICUAS 2022, Table I."
       },
       "terms": {
         "summary": "CC BY 4.0 in the data set's README, CC0 1.0 on its repository page; credited, with the changes stated",
@@ -1314,7 +1315,7 @@
       "workspaces": [
         "Aerodynamics"
       ],
-      "range": "One aircraft of 2.1 m span and 3.73 kg near one airspeed: 1,134 one-second averages, with 65 steady, level windows of 10 s at 17.5 to 19.0 m/s, 116 to 121 m and 4,585 to 5,192 rpm. No airspeed can be withheld. The avionics power and the motor's no-load current are not published, so they are assumed. The propeller polynomials hold from J 0.41 to 0.83.",
+      "range": "One aircraft of 2.1 m span and 3.73 kg near one airspeed: 1,134 one-second averages, with 65 steady, level windows of 10 s at 17.5 to 19.0 m/s, 116 to 121 m and 4,585 to 5,192 rpm. No airspeed can be withheld. The avionics power and the controller's efficiency are not published, so they are assumed. The propeller polynomials hold from J 0.41 to 0.83.",
       "withheld": [
         {
           "condition": "17.9 m/s, 65 windows of 10 s: battery power from the drag measured in the wind tunnel, nothing fitted",
@@ -1324,7 +1325,7 @@
             "drag_from": "published"
           },
           "statistic": "flight_power_bias_percent",
-          "error": -25.8,
+          "error": -23.9,
           "unit": "%",
           "precision": 0.1
         },
@@ -1336,7 +1337,7 @@
             "drag_from": "published"
           },
           "statistic": "motor_speed_power_bias_percent",
-          "error": 6.6,
+          "error": 8.7,
           "unit": "%",
           "precision": 0.1
         }

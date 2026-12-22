@@ -17,7 +17,7 @@ PINNED = {
     "atlantiksolar-curve": (10.096, 10.575, 16, 0.003419, 2.478, 2.608, 16),
     "atlantiksolar-dawn": (6.045, 6.969, 7, 0.000911, 2.470, 2.831, 7),
     "atlantiksolar-nights": (7.096, 7.337, 3, None, None, None, 0),
-    "skywalker-x8": (-46.153, 46.153, 1, 0.009631, 0.0, None, 0),
+    "skywalker-x8": (-42.805, 42.805, 1, 0.008900, 0.0, None, 0),
 }
 
 
@@ -59,7 +59,7 @@ class MeasuredFlightTests(unittest.TestCase):
             (point.airspeed_m_s, 17.915),
             (point.measured_power_w, 179.235),
             (point.speed_rpm, 4878.3),
-            (x8.speed_bias_w, 11.858),
+            (x8.speed_bias_w, 15.549),
             (point.speed_thrust_n, 6.520),
             (point.needed_thrust_n, 4.181),
         ):
@@ -105,7 +105,7 @@ class MeasuredFlightTests(unittest.TestCase):
         self.assertIsNone(curve["motor_speed_power_bias_percent"])
         self.assertIsNone(x8["flight_power_withheld_rmse_w"])
         self.assertAlmostEqual(
-            x8["motor_speed_power_bias_percent"], 100 * 11.8584 / 179.2349, places=3
+            x8["motor_speed_power_bias_percent"], 100 * 15.5490 / 179.2293, places=3
         )
 
     def test_every_input_shown_is_the_one_used(self):
@@ -311,19 +311,29 @@ class GuideTests(unittest.TestCase):
 
     def test_what_the_assumptions_of_the_x8_are_worth(self):
         flight = mf.flight("skywalker-x8")
-        less, more = (
-            flight_power.check(
-                flight.log,
-                replace(flight.case, motor_no_load_current_a=1.6 + step),
-                flight.settings,
-            )
-            .points[0]
-            .speed_power_w
-            for step in (-0.5, 0.5)
+        current = flight.case.motor_no_load_current_a
+
+        def point(amps):
+            case = replace(flight.case, motor_no_load_current_a=amps)
+            return flight_power.check(flight.log, case, flight.settings).points[0]
+
+        less, used, more = (point(current + step) for step in (-0.5, 0.0, 0.5))
+        for name, watts in (("predicted_power_w", "4.2"), ("speed_power_w", "4.6")):
+            low, middle, high = (getattr(at, name) for at in (less, used, more))
+            self.assertEqual((f"{middle - low:.1f}", f"{high - middle:.1f}"), (watts, watts))
+        (row,) = (item for item in flight.inputs if item.name == "Motor no-load current")
+        self.assertIn("0.5 A more adds 4.2 W", row.source)
+        before = mf.before_correction(flight.key)
+        earlier = self.errors(flight_power.check(flight.log, before, flight.settings))[0]
+        self.quoted(
+            f"The no-load current of {current:.1f} A at 8.4 V",
+            "0.5 A more or less changes the predicted power by 4.2 W, and the power from the motor speed by 4.6 W",
+            f"the motor alone needs {used.speed_power_w * flight.case.controller_efficiency:.0f} W there, before "
+            f"the controller, and the battery gave {used.measured_power_w:.0f} W",
+            f"assumed {before.motor_no_load_current_a:g} A, which gave {earlier}",
+            # Table 14 of doi:10.1017/aer.2026.10234: 113.0 W of drag power at 18 m/s in the flight without ice.
+            f"gives {113.0 / 18:.1f} N at 18 m/s",
         )
-        for step in (more - 191.09, 191.09 - less):
-            self.assertAlmostEqual(step, 4.6, places=1)
-        self.quoted("0.5 A more or less changes the predicted power by 4.6 W")
         # Table 8 of doi:10.1007/s13272-025-00816-3 in level flight, with the lift and the thrust coefficient flown.
         (point,) = mf.result("skywalker-x8").points
         wing, air = flight.case.wing, aero.atmosphere(point.altitude_m)

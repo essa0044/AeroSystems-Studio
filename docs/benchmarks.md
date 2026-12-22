@@ -50,22 +50,22 @@ In every tool, the fitted resistance gives a lower RMSE than the constant voltag
 
 ### Aircraft calculator check
 
-[AeroSandbox 4.2.10](https://pypi.org/project/AeroSandbox/4.2.10/) ran in a separate Python environment. The [calculation script](../tools/aerosandbox_cases.py) imports no Studio code. The [record](../benchmarks/results/aerosandbox.json) keeps every prediction or exclusion, the external script and input hashes, versions, attribution and timings. Studio 0.4.1 checked the same inputs. A positive bias means the calculation overestimates the measurement.
+[AeroSandbox 4.2.10](https://pypi.org/project/AeroSandbox/4.2.10/) ran in a separate Python environment. The [calculation script](../tools/aerosandbox_cases.py) imports no Studio code. The [record](../benchmarks/results/aerosandbox.json) keeps every prediction or exclusion, the external script and input hashes, versions, attribution and timings. Studio 0.5.0 checked the same inputs. A positive bias means the calculation overestimates the measurement.
 
 | Case and tool | Scored | Excluded | Bias | RMSE | Largest difference from Studio |
 | --- | ---: | --- | ---: | ---: | ---: |
 | Cyclone drive, AeroSandbox | 70 of 87 | 17 outside the airspeed range | −0.18545 W | 1.84599 W | 1.5e−14 W or less |
 | X8 voltage, AeroSandbox | 1,469 of 1,629 | 160 reference samples | +4.2559 mV | 31.1752 mV | 3.6e−12 mV or less |
-| X8 propulsion, Studio | 65 of 65 | None | +12.35961 W | 13.10969 W | — |
-| X8 propulsion, AeroSandbox | 65 of 65 | None | +12.35948 W | 13.10957 W | 0.000157 W or less |
+| X8 propulsion, Studio | 65 of 65 | None | +16.05042 W | 16.65960 W | — |
+| X8 propulsion, AeroSandbox | 65 of 65 | None | +16.05029 W | 16.65947 W | 0.000157 W or less |
 
-**Two repeated calculations.** On Cyclone the script uses AeroSandbox linear interpolators for the measured rpm and airspeed strips. On the 2023 X8 clips its [least-squares fit](https://aerosandbox.readthedocs.io/en/master/autoapi/aerosandbox/modeling/fitting/index.html) estimates a resistance of 31.4530 mΩ from the demeaned training data. The held-out voltage reference uses only the first 40 readings per clip. These cases check implementations of the same calculations.
+**Two repeated calculations.** On Cyclone the script uses AeroSandbox linear interpolators for the measured rpm and airspeed strips. On the 2023 X8 clips its [least-squares fit](https://aerosandbox.readthedocs.io/en/master/autoapi/aerosandbox/modeling/fitting/index.html) estimates a resistance of 31.4530 mΩ from the demeaned training data. The held-out voltage reference uses only the first 40 readings per clip. These cases check implementations of the same calculations. The runs on Windows and on Linux gave identical numbers.
 
 **One aircraft propulsion calculation.** The 2024 [NTNU X8 campaign](https://doi.org/10.18710/NNHVBP) supplies a different experiment. The comparison shares Studio's 65 steady 10-second windows, selected before either prediction. Each tool uses the measured airspeed, altitude, battery voltage and shaft rpm. Neither receives measured power as a model input. The [source and changes to the measurements](third-party-notices.md#measured-flights) include the 0.3556 m propeller's measured curve. Speed spans 17.51 to 19.00 m/s at one nominal cruise condition.
 
-AeroSandbox uses its ISA atmosphere. For each window the script interpolates the power coefficient within the tested advance ratios, computes shaft torque and calls the [electric motor calculator](https://aerosandbox.readthedocs.io/en/master/autoapi/aerosandbox/library/propulsion_electric/index.html) with the shaft rpm and torque. The motor has 608 rpm/V and 0.017 Ω resistance. Both calculations assume 1.6 A no-load current, 95% controller efficiency and no auxiliary power. Both check the required motor voltage against the pack voltage. The comparison scores each window separately. The [flight guide](flight-power.md#skywalker-x8) scores a single averaged condition, so its bias differs.
+AeroSandbox uses its ISA atmosphere. For each window the script interpolates the power coefficient within the tested advance ratios, computes shaft torque and calls the [electric motor calculator](https://aerosandbox.readthedocs.io/en/master/autoapi/aerosandbox/library/propulsion_electric/index.html) with the shaft rpm and torque. The motor has 608 rpm/V, 0.017 Ω resistance and [2.0 A no-load current](flight-power.md#skywalker-x8). Both calculations assume 95% controller efficiency and no auxiliary power. Both check the required motor voltage against the pack voltage. The comparison scores each window separately. The [flight guide](flight-power.md#skywalker-x8) scores a single averaged condition, so its bias differs.
 
-**What explains the gap?** With the same air density in both calculations the maximum difference falls below 1e−9 W. Using AeroSandbox's own density and changing only no-load current from 1.6 A to 1.1 or 2.1 A changes mean power by −4.61 or +4.61 W. Both original models miss measured power by much more than they differ from each other. The tiny numerical advantage for AeroSandbox does not establish a practical accuracy advantage. These windows cannot distinguish a motor error from propeller or controller error and do not replace [two matched flights](matched-flight-validation.md).
+**What explains the gap?** With the same air density in both calculations the maximum difference falls below 1e−9 W. Using AeroSandbox's own density and changing only no-load current from 2.0 A to 1.5 or 2.5 A changes mean power by −4.61 or +4.62 W. Both original models miss measured power by much more than they differ from each other. The tiny numerical advantage for AeroSandbox does not establish a practical accuracy advantage. These windows cannot distinguish a motor error from propeller or controller error and do not replace [two matched flights](matched-flight-validation.md).
 
 #### Reproduce the aircraft calculator check
 
@@ -77,7 +77,7 @@ python -m venv ../asb-check
 python -m tools.aerosandbox_benchmark --python ../asb-check/Scripts/python.exe
 ```
 
-On Linux substitute `../asb-check/bin/python` for the executable. Only use `--record` when deliberately replacing the comparison. The script starts three new processes and requires identical outputs. On Windows x64 the median external process took 2.288 s for all three cases and sensitivity checks combined. It includes startup and excludes Studio's window selection. The measurements below used a different machine and workload. Human task time still needs a supervised trial.
+On Linux substitute `../asb-check/bin/python` for the executable. Only use `--record` when deliberately replacing the comparison. The script starts three new processes and requires identical outputs. On Linux x86_64 the median external process took 1.095 s for all three cases and sensitivity checks combined. It includes startup and excludes Studio's window selection. The measurements below used a different machine and workload. Human task time still needs a supervised trial.
 
 ### Repeat the MATLAB check
 

@@ -599,7 +599,11 @@ class ExperimentBar(QWidget):
             self.panel.design_search.restore(
                 ex.search_spec(controls), data["results"]["design_search"]
             )
-        ex.verify(data["results"], _results(self.panel, version=version))
+        flight = self.check.measured
+        saved, corrected = ex.with_corrections(
+            data["results"], flight.key if flight else "", self.check.result
+        )
+        ex.verify(saved, _results(self.panel, version=version))
         self._display(record)
         self.path = path
         self._mark_saved()
@@ -617,6 +621,7 @@ class ExperimentBar(QWidget):
                     if version == ex.V1
                     else ""
                 )
+                + (f" {corrected}" if corrected else "")
             )
         )
 

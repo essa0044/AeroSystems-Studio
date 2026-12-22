@@ -915,12 +915,12 @@ class FlightPowerCardTests(unittest.TestCase):
         x8 = summary(measured_flights.result("skywalker-x8"), published=True)
         self.assertIn(
             turned
-            + "bias +11.86 W (+6.6 %) and RMSE 11.86 W, n = 1 airspeed. At that speed the propeller data "
+            + "bias +15.55 W (+8.7 %) and RMSE 15.55 W, n = 1 airspeed. At that speed the propeller data "
             "give 6.52 N of thrust on average, and the drag model asks for 4.18 N.",
             x8,
         )
         self.assertIn(
-            "Fitted drag area 0.0096 m², in addition to the published drag coefficients.", x8
+            "Fitted drag area 0.0089 m², in addition to the published drag coefficients.", x8
         )
         none = summary(flight_power.check(flown_at((13.0, 16.0), scale=0.5), case))
         self.assertIn(

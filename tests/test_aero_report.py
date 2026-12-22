@@ -410,7 +410,7 @@ class EngineeringReportTests(unittest.TestCase):
             | {
                 "Reference area": "0.75 m² (published)",
                 "Propeller": "NTNU's fit of the Aero-Naut CAM folding 14×8 · diameter 0.3556 m (measured)",
-                "Motor": f"1 motor {DEFAULT}; 608 rpm/V (published); 1.6 A no load (assumed); 0.017 Ω (published)",
+                "Motor": f"1 motor {DEFAULT}; 608 rpm/V · 2 A no load · 0.017 Ω (published)",
                 "Battery": f"4 in series · 10 in parallel {unlisted}; {RW3}",
             },
         )

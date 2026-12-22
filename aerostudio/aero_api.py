@@ -181,6 +181,7 @@ def _comparison(case, data, saved):
             check = flight_power.check(log, case, settings, max_points=flight_power.MOST_POINTS)
         except ValueError as exc:
             refusal = str(exc)
+    saved, corrected = ex.with_corrections(saved, key, check)
     verified = _verify(saved, ex.outcomes(None, None, None, None, check), ("comparison",))
     comparison = flight_validation.check_result(check)
     if comparison:
@@ -198,6 +199,8 @@ def _comparison(case, data, saved):
                 speed_refusal=point.speed_refusal,
             )
     warnings = list(check.warnings if check else log.warnings if log else ())
+    if corrected:
+        warnings.append(corrected)
     record = ex.restore_validation(data["validation"])
     if record:
         verified.append("validation")

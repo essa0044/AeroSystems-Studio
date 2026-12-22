@@ -29,6 +29,8 @@ from tests.test_flight_power import sample_log
 from tests.test_flight_validation import table
 
 ROOT = Path(__file__).resolve().parents[1]
+# Studio 0.4.1 wrote it with the Skywalker X8 on screen, when it assumed 1.6 A of no-load current for the motor.
+EARLIER = ROOT / "tests" / "fixtures" / "experiment-x8-0.4.1.aero"
 
 
 def experiment(*, version=ex.FORMAT, run=True, speed=15.0, flight="", limit=None):
@@ -171,6 +173,22 @@ class AeroApiTests(unittest.TestCase):
         self.assertEqual(result["comparison"]["drag_area_m2"], 0.0116)
         self.assertIsNone(result["comparison"]["points"][0]["voltage_v"])
         self.assertEqual(json.loads(lab_api.json_text(result)), result)
+
+    def test_a_comparison_saved_before_a_correction_of_its_aircraft_comes_with_a_warning(self):
+        body = json.loads(EARLIER.read_bytes())
+        del body["sha256"]
+        saved = body["data"]["results"]["comparison"]
+        self.assertAlmostEqual(saved["bias_w"], -46.153, places=3)
+        result = invoke("flight_power", body)
+        usual = invoke("flight_power", experiment(flight="skywalker-x8"))["warnings"]
+        self.assertEqual(result["verified"], ["comparison"])
+        self.assertEqual(
+            result["warnings"], [*usual, measured_flights.CORRECTED["skywalker-x8"][1]]
+        )
+        self.assertAlmostEqual(result["comparison"]["bias_w"], -42.805, places=3)
+        saved["bias_w"] += 0.001
+        with self.assertRaisesRegex(ValueError, "reproduce"):
+            invoke("flight_power", body)
 
     def test_grid_verifies_limits_and_retains_failed_designs(self):
         body = experiment(limit=3.6)

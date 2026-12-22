@@ -22,6 +22,15 @@ PAPER = "Oettershagen et al., J. Field Robotics 2017"
 ASL_LOG = "P. Oettershagen et al., AtlantikSolar 81-hour solar-powered flight data set, ETH Zurich, doi:10.3929/ethz-c-000787517."
 X8_DATA = "NTNU's data set, doi:10.18710/NNHVBP"
 X8_PAPER = "Løw-Hansen et al., CEAS Aeronautical Journal 2025"
+# Inputs of a bundled aircraft that Studio has corrected since a release: their values before, and what to say of them.
+# A saved experiment holds the figures of its comparison but not these inputs: aero_experiment.with_corrections().
+CORRECTED = {
+    "skywalker-x8": (
+        {"motor_no_load_current_a": 1.6},  # assumed in 0.4.0 and 0.4.1
+        "Since this file was saved, Studio has corrected the no-load current of the Skywalker X8's motor from 1.6 A to "
+        "its documented 2 A, so that comparison shows new figures.",
+    )
+}
 
 
 @dataclass(frozen=True)
@@ -275,7 +284,7 @@ def _skywalker():
         propeller=_propeller("ntnu-cam-14x8.txt", "NTNU's fit of the Aero-Naut CAM folding 14×8"),
         propeller_diameter_m=0.3556,
         motor_kv_rpm_per_v=608.0,
-        motor_no_load_current_a=1.6,
+        motor_no_load_current_a=2.0,  # at 8.4 V, about 5,100 rpm; the flight's motor turned at 4,878 rpm
         motor_resistance_ohm=0.017,
         controller_efficiency=0.95,
         series_cells=4,
@@ -316,12 +325,21 @@ def _skywalker():
                 "Motor",
                 "608 rpm/V and Rm 0.017 Ω",
                 "published",
-                f"{X8_PAPER}, Table 7, from the datasheet",
+                f"{X8_PAPER}, Table 7, from the datasheet of the Hacker A40-12S V2",
             ),
             Input(
-                "Motor no-load current", "1.6 A", "assumed", "Not published. 0.5 A more adds 4.6 W"
+                "Motor no-load current",
+                "2 A",
+                "published",
+                "Hacker's 2016 catalogue, p. 10, at 8.4 V: the A40-12S V4, with the same 610 rpm/V and 0.017 Ω. "
+                "0.5 A more adds 4.2 W",
             ),
-            Input("Controller efficiency", "0.95", "assumed", "The chain's default"),
+            Input(
+                "Controller efficiency",
+                "0.95",
+                "assumed",
+                "The chain's default, for the Jeti SPIN Pro 66 that the paper names",
+            ),
             Input("Avionics power", "0 W", "assumed", "Not published"),
         ),
     )
@@ -342,6 +360,11 @@ def flight(key) -> MeasuredFlight:
 
 def flights() -> tuple[MeasuredFlight, ...]:
     return tuple(flight(key) for key in BUILDERS)
+
+
+def before_correction(key) -> endurance.EnduranceCase:
+    """The aircraft of a flight that CORRECTED lists, as Studio had it before."""
+    return replace(flight(key).case, **CORRECTED[key][0])
 
 
 @lru_cache(maxsize=None)

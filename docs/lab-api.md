@@ -112,7 +112,9 @@ prove the source of a measurement or when a prediction was made.
   `validation` result, when present, replays the frozen prediction, the flight A
   fit and any flight B test. Flight B is scored without refitting. If it
   [repeats flight A](flight-power.md#test-a-prediction-on-a-second-flight),
-  `warnings` says that the test is not independent. A missing measurement or
+  `warnings` says that the test is not independent. It also says when Studio has
+  corrected a bundled aircraft's data since the file was saved, in which case
+  `comparison` holds the new figures. A missing measurement or
   unsupported prediction is `null`. `measurement_notes` lists the
   [evidence checks](matched-flight-validation.md#automatic-checks-in-050), which
   change no score.

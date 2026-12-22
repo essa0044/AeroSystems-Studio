@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -126,6 +127,33 @@ class ExperimentFiles(unittest.TestCase):
         data["second"]["sha256"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "source"):
             ex.restore_validation(data)
+
+    def test_a_comparison_made_before_a_correction_of_its_aircraft_is_reproduced(self):
+        x8 = flights.flight("skywalker-x8")
+        settings = replace(x8.settings, avionics_power_w=12.0)
+
+        def compared(case):
+            return flight_power.check(x8.log, case, settings)
+
+        def results(case):
+            return ex.outcomes(None, None, None, None, compared(case))
+
+        fresh = compared(x8.case)
+        before, after = results(flights.before_correction(x8.key)), results(x8.case)
+        self.assertNotEqual(before, after)
+        note = flights.CORRECTED[x8.key][1]
+        self.assertEqual(ex.with_corrections(before, x8.key, fresh), (after, note))
+        edited = {**before, "comparison": {**before["comparison"], "bias_w": 0.0}}
+        for name, saved, key, check in (
+            ("saved since the correction", after, x8.key, fresh),
+            ("figures that neither value gives", edited, x8.key, fresh),
+            ("an aircraft that was not corrected", before, "atlantiksolar-curve", fresh),
+            ("the user's own aircraft", before, "", fresh),
+            ("no comparison now", before, x8.key, None),
+            ("no results", None, x8.key, fresh),
+        ):
+            with self.subTest(name):
+                self.assertEqual(ex.with_corrections(saved, key, check), (saved, ""))
 
     def test_numerical_tolerance_and_structure(self):
         ex.verify({"watts": [1.00000000001, None, "ok"]}, {"watts": [1.0, None, "ok"]})

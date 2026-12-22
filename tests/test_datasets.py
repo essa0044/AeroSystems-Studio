@@ -182,7 +182,7 @@ class RegistryTests(unittest.TestCase):
             ],
         )
         self.assertEqual(errors["uiuc-cam-11x10"], [0.001329, 0.000351, 0.001305, 0.000629])
-        self.assertEqual(errors["skywalker-x8-flight"], [-25.8, 6.6])
+        self.assertEqual(errors["skywalker-x8-flight"], [-23.9, 8.7])
         self.assertEqual(errors["cyclone-drive"], [-0.185, 1.846, 0.643, 4.095])
         self.assertEqual(errors["southampton-drive"], [37.833, 50.535, 56.671, 64.252])
         self.assertEqual(errors["mit-controls"], [69.5, 1.30065, 81.5, 2.2552, -65, -1.46255])

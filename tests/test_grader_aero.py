@@ -27,7 +27,7 @@ from aerostudio import (
     measured_flights,
     measured_import,
 )
-from tests.test_aero_api import experiment
+from tests.test_aero_api import EARLIER, experiment
 from tests.test_aero_extensions import completed
 from tests.test_aero_experiment import SAMPLE
 from tests.test_flight_validation import table
@@ -695,6 +695,20 @@ class SavedResultsTest(unittest.TestCase):
         self.assertEqual(passed["saved results"].found, self.PASSED)
         self.assertOnlySavedResultsDiffer(
             edited, ("mismatch", f"Studio cannot reproduce the flight power check: {self.CANNOT}")
+        )
+
+    def test_an_experiment_saved_before_a_correction_of_its_aircraft_passes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "s1.aero"
+            path.write_bytes(EARLIER.read_bytes())
+            row = grade_alone(path)["s1.aero"]["saved results"]
+        self.assertEqual(
+            (row.status, row.found),
+            (
+                "pass",
+                "recomputed as saved: wing study, endurance chain, speed sweep, optimisation, "
+                "flight power check",
+            ),
         )
 
     def test_an_endurance_band_and_a_design_search_are_recomputed_with_the_rest(self):

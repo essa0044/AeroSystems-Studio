@@ -124,7 +124,7 @@ Not measured:
 - the motor unless it is fitted, and the controller;
 - the bay temperature.
 
-The flight power check compares the chain with [four measured flights](flight-power.md#measured-flights) of two aircraft. With nothing fitted, its battery power is 14 to 26 % off. [Three nights on one battery](flight-power.md#three-nights-on-one-battery) also test how long the battery lasts: measured in one night, it gives the time of another night to within 0.4 %, and at the power that the chain predicts that time is 9 to 18 % too short. No flight has tested the bay temperature or the 3.20 V cutoff.
+The flight power check compares the chain with [four measured flights](flight-power.md#measured-flights) of two aircraft. With nothing fitted, its battery power is 14 to 24 % off. [Three nights on one battery](flight-power.md#three-nights-on-one-battery) also test how long the battery lasts: measured in one night, it gives the time of another night to within 0.4 %, and at the power that the chain predicts that time is 9 to 18 % too short. No flight has tested the bay temperature or the 3.20 V cutoff.
 
 Choose **UIUC APC Thin Electric 12×8** under **Propeller** to use the bundled 3026 and 6024 rpm wind-tunnel sweeps. This fixes the diameter at the nominal 12 in (0.3048 m). The database defines coefficients using the test specimen’s true diameter. Studio uses the nominal diameter as a dimensional assumption.
 

@@ -10,11 +10,13 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
-from aerostudio import aero_experiment as ex, flight_validation as fv
+from aerostudio import aero_experiment as ex, flight_validation as fv, measured_flights
 from aerostudio.aero_experiment_panel import _verdict
 from aerostudio.window import Studio
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "measured" / "flight-power.csv"
+# Studio 0.4.1 wrote it with the Skywalker X8 on screen, when it assumed 1.6 A of no-load current for the motor.
+EARLIER = Path(__file__).with_name("fixtures") / "experiment-x8-0.4.1.aero"
 
 
 class VerdictTests(unittest.TestCase):
@@ -139,6 +141,17 @@ class DesktopExperiments(unittest.TestCase):
         final = self.open()
         self.assertEqual(final.experiment.record.predicted.count, 2)
         self.assertFalse(final.experiment.test_button.isEnabled())
+
+    def test_a_file_saved_before_a_correction_of_its_aircraft_opens_and_says_so(self):
+        self.path.write_bytes(EARLIER.read_bytes())
+        p = self.open()
+        self.assertEqual(p.flight_power.flight.currentData(), "skywalker-x8")
+        self.assertAlmostEqual(p.flight_power.result.bias_w, -42.805, places=3)
+        opened = "Opened study.aero. Recomputed results match the saved experiment."
+        note = measured_flights.CORRECTED["skywalker-x8"][1]
+        self.assertEqual(p.experiment.message.text().replace("\u200b", ""), f"{opened} {note}")
+        self.save()
+        self.assertEqual(self.open().experiment.message.text().replace("\u200b", ""), opened)
 
     def test_a_copy_of_flight_a_is_refused_as_b_and_named_in_an_older_file(self):
         bar = self.w.aero.experiment

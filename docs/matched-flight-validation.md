@@ -13,7 +13,7 @@ If those records are unavailable, work with a university lab that can supply mat
 | [Southampton](measurement-checks.md#southampton-flight-power) | The combined current duplicates the second channel. Obtain independent pack measurements or verified, synchronised measurements of every supply. |
 | [TU Delft Cyclone](cyclone.md) | The available electrical measurement covers one ESC. It cannot establish total pack input. |
 | [ETH AtlantikSolar](flight-power.md#atlantiksolar) | The worked example substitutes the propeller curve and wing section and lacks usable shaft speed for this check. |
-| [NTNU X8](measurement-checks.md#skywalker-x8-voltage-response) | Besides the multi-speed logs, request measured motor no-load current, controller efficiency, auxiliary power and the pack cell model. The [existing check](flight-power.md#skywalker-x8) assumes some of these values. |
+| [NTNU X8](measurement-checks.md#skywalker-x8-voltage-response) | Besides the multi-speed logs, request the controller's efficiency, the auxiliary power, the pack's cell type and confirmation of the motor flown. The [existing check](flight-power.md#skywalker-x8) assumes the first two and takes the motor from NTNU's 2023 flights. |
 
 Permission to use a recording and possession of its measurements are separate. Do not mix the motor data from one aircraft with the drag fit or pack from another and label the result matched.
 

@@ -16,7 +16,7 @@ The experiment keeps the wing, section overlay, active whole-aircraft polar, pro
 
 **Before sharing**, remember that the file includes source names, hashes, imported model data and the selected signals for your own flights. This includes the last log under **Your own flight** even when a bundled flight is on screen. Studio keeps one-second records or rows of steady points. To change to another airspeed signal, reopen the original log. Bundled flights are identified by their key and source hash. The file limit is 64 MiB. An experiment can compare up to 40 groups of airspeeds per flight.
 
-Studio checks the version, SHA-256 checksum, input structure, sources and calculated results in a separate workspace before replacing the current one. An incompatible file or a result it cannot reproduce leaves the current experiment in place. The checksum detects accidental changes. Someone who edits the file can also recalculate the checksum.
+Studio checks the version, SHA-256 checksum, input structure, sources and calculated results in a separate workspace before replacing the current one. An incompatible file or a result it cannot reproduce leaves the current experiment in place. If Studio has corrected the data of a bundled aircraft since the file was saved, it checks the saved comparison with the earlier data, shows the new one and says so. The checksum detects accidental changes. Someone who edits the file can also recalculate the checksum.
 
 Use **Project → Export engineering report…** for a [standalone HTML report](engineering-report.md). Including the experiment file is optional.
 
@@ -178,11 +178,11 @@ Choose one in the **Flight** list. The prediction then uses that aircraft, and y
 | AtlantikSolar, speeds of 7.4 to 13.5 m/s | 16 of 20 | +10.10 W (+17.8 %) | 10.57 W (18.7 %) | 0.0034 m², published 0.0116 m² | 2.61 W (4.6 %) |
 | AtlantikSolar, dawn of the 81-hour flight | 7 | +6.04 W (+13.7 %) | 6.97 W (15.8 %) | 0.0009 m², published 0.0116 m² | 2.83 W (6.4 %) |
 | AtlantikSolar, three nights on its battery | 3 | +7.10 W (+17.2 %) | 7.34 W (17.8 %) | None fits, because rising air helped the flight | None |
-| Skywalker X8 with its motor speed, 18 m/s | 1 | −46.15 W (−25.8 %) | 46.15 W (25.8 %) | 0.0096 m² on top of the measured drag coefficients | None, as only one airspeed was flown |
+| Skywalker X8 with its motor speed, 18 m/s | 1 | −42.80 W (−23.9 %) | 42.80 W (23.9 %) | 0.0089 m² on top of the measured drag coefficients | None, as only one airspeed was flown |
 
 What these flights say about the chain:
 
-- **Before any fit it was 14 to 26 % off.** An endurance planned without a flight can be wrong by as much.
+- **Before any fit it was 14 to 24 % off.** An endurance planned without a flight can be wrong by as much.
 - **After a fit it predicts airspeeds it has not seen to about 3 W**, 5 to 6 % of these flights' power.
 - **The fit carries over to another flight of the same aircraft.** With the area fitted to the first AtlantikSolar flight, the dawn flight has a bias of +1.13 W (+2.6 %) and an RMSE of 2.89 W (6.5 %). The other way round it is −2.01 W (−3.5 %) and 3.97 W (7.0 %). On the three nights, which had rising air, the area of the first flight leaves a bias of +2.64 W (+6.4 %).
 - **The battery is right to within 0.4 % and the endurance as wrong as the power.** The battery measured in one night gives the time that another night took between two states of charge to within 0.4 %. At the power that the chain predicts, that time is 9 to 18 % too short, or 0 to 10 % with the drag area of the first AtlantikSolar flight.
@@ -241,10 +241,12 @@ The nights do not test a cold battery, an old one or another type. It was one ba
 
 NTNU flew this flying wing of 2.1 m span and 3.73 kg on 19 November 2024 to study ice on its wing. The [data set](https://doi.org/10.18710/NNHVBP) gives the mass, the wing and the propeller's wind-tunnel fit, and it logs the motor speed. Studio holds one-second averages of the 53 manoeuvres without ice. Between them lie 65 steady windows of 10 s, all near 17.9 m/s, with a mean of 179.23 W at 4,878 rpm.
 
-- **The propulsion is right to 7 %.** At the measured motor speed the chain asks for 191.09 W, 11.86 W (+6.6 %) more than measured.
-- **The drag is too low.** At that speed the propeller's data give 6.52 N of thrust. The drag coefficients from [another wind-tunnel test of this type](https://torarnj.folk.ntnu.no/sysid_paper_icuas.pdf) ask for 4.18 N, and this is where the −46.15 W come from. They hold without elevon deflection, and these manoeuvres move the elevons. NTNU's own [drag model from earlier flights](https://doi.org/10.1007/s13272-025-00816-3) gives about 7.7 N here.
+- **The propulsion is right to 9 %.** At the measured motor speed the chain asks for 194.78 W, 15.55 W (+8.7 %) more than measured. By its data sheet the motor alone needs 185 W there, before the controller, and the battery gave 179 W. So the propeller's data, the measured speed or power, or this motor's losses are a few per cent off.
+- **The drag is too low.** At that speed the propeller's data give 6.52 N of thrust. The drag coefficients from [another wind-tunnel test of this type](https://torarnj.folk.ntnu.no/sysid_paper_icuas.pdf) ask for 4.18 N, and this is where the −42.80 W come from. They hold without elevon deflection, and these manoeuvres move the elevons. NTNU's own drag models ask for more. The one from [its 2023 flights](https://doi.org/10.1007/s13272-025-00816-3) gives about 7.7 N here. The one from [this flight](https://doi.org/10.1017/aer.2026.10234), which rests on the same propeller data, gives 6.3 N at 18 m/s (its Table 14).
 
-The motor's no-load current is not published. The check assumes 1.6 A, and 0.5 A more or less changes the predicted power by 4.6 W. The avionics power is not published either and is left out.
+**Motor and controller.** NTNU's paper on the 2023 flights names a Hacker A40-12S V2 of 608 rpm/V and 0.017 Ω and a Jeti SPIN Pro 66. The paper on this flight names neither, so Studio takes the same ones. The no-load current of 2.0 A at 8.4 V is on page 10 of [Hacker's 2016 catalogue](https://www.hacker-motor.com/daten/kataloge/Hacker-Katalog-2016-Gesamt-Web.compressed.pdf), for the A40-12S V4 with the same 610 rpm/V and 0.017 Ω. An earlier, lighter A40-12S had 2.8 A ([2010 manual](https://www.hacker-motor.com/daten/anleitungen/Hacker-A40-14Pole-Anleitung.pdf)). 0.5 A more or less changes the predicted power by 4.2 W, and the power from the motor speed by 4.6 W. The controller's efficiency and the avionics power are not published. The check assumes 95 % and leaves the avionics out.
+
+Studio 0.4.0 and 0.4.1 assumed 1.6 A, which gave −46.15 W (−25.8 %). An experiment saved there still opens, and Studio says that its comparison shows new figures.
 
 ### Rebuild the tables
 

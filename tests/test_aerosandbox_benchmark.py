@@ -60,16 +60,16 @@ class AeroSandboxBenchmarkTests(unittest.TestCase):
         original, other, largest = self.results["x8-propulsion"]
         for score in original, other:
             self.assertEqual((score.points, score.supported), (65, 65))
-            self.assertAlmostEqual(score.bias, 12.36, delta=0.02)
-            self.assertAlmostEqual(score.rmse, 13.11, delta=0.02)
+            self.assertAlmostEqual(score.bias, 16.05, delta=0.02)
+            self.assertAlmostEqual(score.rmse, 16.66, delta=0.02)
         # The independent ISA densities leave a small, measurable difference.
-        self.assertAlmostEqual(largest, 0.00015624, delta=0.0000001)
+        self.assertAlmostEqual(largest, 0.00015646, delta=0.0000001)
 
     def test_controls_separate_density_from_uncertain_motor_current(self):
         metrics = ab.controls(self.record)
         self.assertLess(metrics["largest_difference_at_shared_density_w"], 1e-8)
-        self.assertAlmostEqual(metrics["mean_change_at_minus_0.5_a_w"], -4.60547, places=5)
-        self.assertAlmostEqual(metrics["mean_change_at_plus_0.5_a_w"], 4.61442, places=5)
+        self.assertAlmostEqual(metrics["mean_change_at_minus_0.5_a_w"], -4.61263, places=5)
+        self.assertAlmostEqual(metrics["mean_change_at_plus_0.5_a_w"], 4.62157, places=5)
         changed = deepcopy(self.record)
         changed["controls_w"]["shared_density"].popitem()
         with self.assertRaisesRegex(ValueError, "same X8 windows"):

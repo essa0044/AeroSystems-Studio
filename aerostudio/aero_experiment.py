@@ -257,6 +257,26 @@ def verify(saved, current):
         )
 
 
+def with_corrections(saved, key, check):
+    """The saved results for verify() to judge, and a note. When Studio has corrected the bundled aircraft of flight
+    key since, and the earlier input gives the saved comparison, that comparison becomes the fresh one, check."""
+    if check is None or key not in measured_flights.CORRECTED or not isinstance(saved, dict):
+        return saved, ""
+
+    def comparison(check):
+        return outcomes(None, None, None, None, check)["comparison"]
+
+    earlier = flight_power.check(
+        check.log,
+        measured_flights.before_correction(key),
+        check.settings,
+        max_points=flight_power.MOST_POINTS,
+    )
+    if not _matches(saved.get("comparison"), comparison(earlier)):
+        return saved, ""
+    return {**saved, "comparison": comparison(check)}, measured_flights.CORRECTED[key][1]
+
+
 def flight_source(log, aircraft=""):
     """Keep the one-second signals or table actually used. Bundled flights are pinned to their source."""
     if log is None:
