@@ -117,6 +117,24 @@ def option(field):
     return panel
 
 
+def empty_rows(widget):
+    """The titles of the open rows with nothing in them: no text, nothing to use and no table with a line."""
+
+    def says(part):
+        if isinstance(part, QLabel):
+            return bool(part.text())
+        if isinstance(part, QTableView):
+            return part.model().rowCount() > 0
+        return part.focusPolicy() != Qt.FocusPolicy.NoFocus
+
+    return [
+        row.toggle.text()
+        for row in widget.findChildren(page.Disclosure)
+        if row.body.isVisible()
+        and not any(says(part) for part in row.body.findChildren(QWidget) if part.isVisible())
+    ]
+
+
 def cut_tables(widget):
     """The visible tables of a set height that cut the last row they show."""
     cut = []

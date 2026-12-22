@@ -38,6 +38,7 @@ from tests.test_page import (
     cut_hints,
     cut_tables,
     cut_texts,
+    empty_rows,
     open_rows,
     squeezed,
     tab_jumps,
@@ -173,6 +174,7 @@ class DialogTests(unittest.TestCase):
                         cut_hints,
                         cut_tables,
                         cut_cells,
+                        empty_rows,
                         tab_jumps,
                     ):
                         self.assertEqual(faults(window), [], f"{faults.__name__}, open: {opened}")

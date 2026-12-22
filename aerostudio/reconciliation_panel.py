@@ -533,7 +533,8 @@ class ReconciliationPanel(QWidget):
         self.progress = Notice()  # what has just happened, in every step
         self.hash_note = Prose()
         self.hash_note.setTextInteractionFlags(self.progress.textInteractionFlags())  # to copy it
-        self.hash_row = Disclosure("Report SHA-256", self.hash_note)  # of one opened or exported
+        self.hash_row = Disclosure("Report SHA-256", self.hash_note)
+        self.hash_row.hide()  # until a report has been opened or exported
         for place, widget in enumerate((self.progress, self.hash_row), 1):
             self.steps.layout().insertWidget(place, widget)
         for name, tip, make in (
