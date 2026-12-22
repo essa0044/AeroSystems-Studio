@@ -38,6 +38,7 @@ from .page import (
     Prose,
     Steps,
     TitleRow,
+    fit_window,
     in_a_row,
     read_only,
     rows,
@@ -526,30 +527,21 @@ class AeroLabPanel(QWidget):
     def show_measurements(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("UIUC wind-tunnel measurements")
-        dialog.resize(570, 510)
+        dialog.resize(600, 510)
+        fit_window(dialog)
         layout = QVBoxLayout(dialog)
         airfoil = QComboBox()
         airfoil.addItems(["Clean Eppler E387 (C)", "Clean SA7035"])
         airfoil.setAccessibleName("Wind-tunnel airfoil")
         layout.addWidget(caption_for("&Airfoil to inspect", airfoil))
         layout.addWidget(airfoil)
-        credit = label("UIUC Low-Speed Airfoil Test Program · Volume 3", "muted")
-        credit.setWordWrap(True)
-        layout.addWidget(credit)
-        source = QLabel()
-        source.setOpenExternalLinks(True)
-        source.setTextInteractionFlags(Qt.TextBrowserInteraction)
-        source.setWordWrap(True)
-        layout.addWidget(source)
-        validation = QLabel()
-        validation.setObjectName("tunnelHoldout")
-        validation.setTextFormat(Qt.PlainText)
-        validation.setWordWrap(True)
-        layout.addWidget(validation)
         combo = QComboBox()
         combo.setAccessibleName("Tunnel Reynolds number")
         layout.addWidget(caption_for("&Run", combo))
         layout.addWidget(combo)
+        problem = Notice(warning=True)
+        problem.setObjectName("tunnelProblem")
+        layout.addWidget(problem)
         table = QTableWidget(0, 3)
         table.setAccessibleName("Measured airfoil coefficients")
         table.setHorizontalHeaderLabels(
@@ -558,7 +550,14 @@ class AeroLabPanel(QWidget):
         table.verticalHeader().hide()
         read_only(table)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        layout.addWidget(table)
+        layout.addWidget(table, 1)
+        credit, validation = Prose(), Prose()
+        validation.setObjectName("tunnelHoldout")
+        source = QLabel()
+        source.setOpenExternalLinks(True)
+        source.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        source.setWordWrap(True)
+        layout.addWidget(sources(credit, source, validation))
         runs = ()
 
         def display(index):
@@ -597,15 +596,18 @@ class AeroLabPanel(QWidget):
                 measured, predicted = aero.holdout_points(runs, reynolds, alpha)
             except (OSError, ValueError) as error:
                 runs = ()
-                validation.setText(f"{NO_DATA_MESSAGE} {error}")
+                problem.setText(f"{NO_DATA_MESSAGE} {error}")
+                validation.clear()
             else:
+                problem.clear()
                 validation.setText(
-                    f"Held out Re {reynolds:,} at {alpha:g}°. "
-                    f"Lift coefficient {measured.cl:.3f} measured, {predicted.cl:.5f} predicted "
+                    f"To test how Studio interpolates between runs, it left out the run at Re {reynolds:,} and "
+                    f"predicted it at {alpha:g}°. Lift coefficient {measured.cl:.3f} measured, "
+                    f"{predicted.cl:.5f} predicted "
                     f"({_signed_percent(100 * (predicted.cl / measured.cl - 1))}). "
                     f"Drag coefficient {measured.cd:.4f} measured, {predicted.cd:.5f} predicted "
                     f"({_signed_percent(100 * (predicted.cd / measured.cd - 1))})."
-                    "\nThis dialog inspects the data independently of the wing study and endurance chain."
+                    "\nWhat you choose here changes nothing in the wing study or the endurance chain."
                 )
             with QSignalBlocker(combo):
                 combo.clear()

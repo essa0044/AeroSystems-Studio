@@ -484,6 +484,32 @@ def scrolling(place):
     return page
 
 
+class _Fit(QObject):
+    """Resizes a window whenever what it shows has changed, see fit_window()."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.own = 0  # the height at which the window opened, or that the user gave it
+        window.installEventFilter(self)
+
+    def eventFilter(self, window, event):
+        kind, by_system = event.type(), event.spontaneous()  # the system resizes it for the user
+        if (kind == QEvent.Type.Show and not by_system) or (
+            kind == QEvent.Type.Resize and by_system
+        ):
+            self.own = window.height()
+        if kind in (QEvent.Type.Show, QEvent.Type.LayoutRequest) and window.isVisible():
+            width = window.width()
+            window.resize(width, max(self.own, window.heightForWidth(width)))
+        return False
+
+
+def fit_window(window):
+    """Keep a window that does not scroll as tall as what it shows. Qt sizes it once, for what it said at first, so a
+    row that opens or a longer text would be cut."""
+    _Fit(window)
+
+
 class Steps(QWidget):
     """Tabs for a workspace with more than one task. Each step scrolls on its own."""
 

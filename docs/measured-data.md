@@ -27,7 +27,8 @@ Open **Project → Import measured data…** and choose a supported recording:
   not combine independent clocks.
 
 The review shows canonical units, provenance, sample counts, time span,
-first and last values, and the original source fields and file hash.
+first and last values, and the original source fields. **Sources and method**
+holds the file's hash.
 Choose **Save dataset JSON…** to keep a portable dataset. Closing the
 review without saving discards it. Import does not edit the aircraft
 project, install a validation dataset, or attach the recording to a workspace.

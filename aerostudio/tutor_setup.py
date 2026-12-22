@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QVBoxLayo
 
 from . import settings, tutor
 from .crashes import unexpected_error_message
+from .page import fit_window, usable
 from .theme import button, caption, label, warn
 
 TITLE = "Set up the tutor"
@@ -72,6 +73,7 @@ class TutorSetup(QDialog):
         super().__init__(parent)
         self.setWindowTitle(TITLE)
         self.setMinimumWidth(min(600, int(self.screen().availableGeometry().width() * 0.92)))
+        fit_window(self)
         self.job, self._serial = None, 0
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 13, 16, 12)
@@ -159,7 +161,6 @@ class TutorSetup(QDialog):
         self.job = None
         self.check_button.setEnabled(True)
         self._report(found)
-        self._fit()
 
     def _report(self, found):
         """Say what the check found: no Ollama, another program at its address, Ollama without a model, or the models
@@ -195,7 +196,7 @@ class TutorSetup(QDialog):
                 self.models.setCurrentIndex(index)
                 break
         self.choice.show()
-        self.use_button.setEnabled(True)
+        usable(self.use_button, True)
 
     @staticmethod
     def _unreachable(error):
@@ -234,16 +235,7 @@ class TutorSetup(QDialog):
         self.outcome.setText(text)
         self.models.clear()
         self.choice.hide()
-        self.use_button.setEnabled(False)
-
-    def _fit(self):
-        """Grow the window until all of its wrapped text shows: Qt keeps a window at the size of what it first said."""
-        if not self.isVisible():
-            return  # showing it sizes it
-        self.layout().activate()
-        height = self.heightForWidth(self.width())
-        if height > self.height():
-            self.resize(self.width(), height)
+        usable(self.use_button, False)
 
     def use(self):
         model = self.models.currentData()

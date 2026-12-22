@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from .atomic_file import atomic_write
 from .measured_data import KINDS, UNITS
 from .measured_import import MAX_BYTES, read_limited
-from .page import read_only
+from .page import Prose, fit_window, primary, read_only, sources, text_columns, wrapped_rows
 from .quarc_import import Channel, inspect_quarc_mat4, read_quarc_mat4
 from .vdas_import import inspect_vdas_series, read_vdas_xlsx
 
@@ -61,6 +61,7 @@ class QuarcChannelDialog(QDialog):
         variable, rows, samples = inspect_quarc_mat4(raw, path.name)
         self.setWindowTitle("Map Quanser QUARC channels")
         self.resize(820, 415)
+        fit_window(self)
         layout = QVBoxLayout(self)
         _text(
             f"{path.name} · {variable} · {samples:,} samples\n"
@@ -71,9 +72,7 @@ class QuarcChannelDialog(QDialog):
         table = self.channel_table = QTableWidget(rows - 1, 4)
         table.setTabKeyNavigation(False)  # Tab goes on to the lists of units and sources
         table.setAccessibleName("QUARC channel mapping")
-        table.setHorizontalHeaderLabels(
-            ("Signal name", "Recorded unit", "Provenance", "Note (optional unless estimated)")
-        )
+        table.setHorizontalHeaderLabels(("Signal name", "Recorded unit", "Provenance", "Note"))
         table.setVerticalHeaderLabels(tuple(str(n) for n in range(2, rows + 1)))
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         for index in range(rows - 1):
@@ -89,7 +88,9 @@ class QuarcChannelDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Import recording")
+        load = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        load.setText("Import recording")
+        primary(load)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -129,6 +130,7 @@ class MeasuredDataReview(QDialog):
         self.dataset = dataset
         self.setWindowTitle("Review imported measurements")
         self.resize(900, 455)
+        fit_window(self)
         layout = QVBoxLayout(self)
         metadata = dict(dataset.metadata)
         series = (
@@ -138,8 +140,6 @@ class MeasuredDataReview(QDialog):
             f"{dataset.source_name}{series} · {len(dataset.signals)} signals. The aircraft project is unchanged.",
             layout,
         )
-        digest = _text(f"Source SHA-256: {dataset.source_sha256}", layout)
-        digest.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         skipped = metadata.get("unmapped_rows", metadata.get("skipped_columns_or_groups", ()))
         if skipped:
             label = (
@@ -163,8 +163,7 @@ class MeasuredDataReview(QDialog):
                 "Note",
             )
         )
-        table.verticalHeader().hide()
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        table.setColumnHidden(7, not any(signal.note for signal in dataset.signals))
         for index, signal in enumerate(dataset.signals):
             values = (
                 signal.name,
@@ -180,11 +179,10 @@ class MeasuredDataReview(QDialog):
                 item = QTableWidgetItem(value)
                 item.setToolTip(f"<qt>{escape(value)}</qt>")
                 table.setItem(index, column, item)
-        table.setColumnWidth(0, 155)
-        table.setColumnWidth(1, 58)
-        table.setColumnWidth(5, 125)
-        table.setColumnWidth(6, 245)
-        layout.addWidget(table)
+        layout.addWidget(wrapped_rows(text_columns(table, (0, 6, 7))))
+        digest = Prose(f"Source SHA-256: {dataset.source_sha256}")
+        digest.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(sources(digest))
         self.status = _text("", layout)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.save_button = buttons.addButton(

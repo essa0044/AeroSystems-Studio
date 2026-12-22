@@ -25,7 +25,18 @@ from PySide6.QtWidgets import (
 from . import model, stability, stability_import
 from .library_panel import LibraryPanel
 from .number_box import NumberBox, NumberDialog
-from .page import SIDE_WIDTH, Disclosure, Notice, TitleRow, in_a_row, scrolling
+from .page import (
+    SIDE_WIDTH,
+    Disclosure,
+    Notice,
+    Prose,
+    TitleRow,
+    fit_window,
+    in_a_row,
+    primary,
+    scrolling,
+    sources,
+)
 from .theme import button, card, label
 from .viewport import AircraftViewport
 
@@ -46,13 +57,6 @@ class NeutralPointDialog(NumberDialog):
             f"{result.tool} stability derivatives"
             + (f" · configuration {result.title!r}" if result.title else "")
             + (f" · run {result.run_case!r}" if result.run_case else ""),
-            f"File {result.source_name}"
-            + (f", result {result.result_number}" if result.result_number else "")
-            + f" · SHA-256 {result.source_sha256[:12]}…",
-            f"{result.tool} {reference} {result.reference_x:g} · Sref {result.reference_area:g} · "
-            f"Cref {result.reference_chord:g} · Bref {result.reference_span:g}",
-            f"Mach {result.mach:g} · alpha {result.alpha_deg:g}° · beta {result.beta_deg:g}° · CL {result.cl:g} "
-            f"· CLα {result.cl_alpha_per_rad:g} /rad · Cmα {result.cm_alpha_per_rad:g} /rad",
             f"Neutral point Xnp {result.neutral_point_x:g}, "
             + (
                 f"reported by {result.tool}"
@@ -80,7 +84,8 @@ class NeutralPointDialog(NumberDialog):
         layout.addWidget(self.summary)
         form = QFormLayout()
         self.version = QLineEdit(result.tool_version)
-        self.version.setPlaceholderText("For example 3.40, from the tool's start-up banner")
+        self.version.setPlaceholderText("For example 3.40")
+        self.version.setToolTip("AVL shows its version when it starts, VSPAERO on its console.")
         self.unit = QComboBox()
         self.unit.addItems(list(stability_import.UNITS))
         if result.length_unit in stability_import.UNITS:
@@ -102,7 +107,18 @@ class NeutralPointDialog(NumberDialog):
         self.preview.setTextFormat(Qt.PlainText)
         self.preview.setWordWrap(True)
         layout.addWidget(self.preview)
+        self.evidence = Prose(
+            f"File {result.source_name}"
+            + (f", result {result.result_number}" if result.result_number else "")
+            + f" · SHA-256 {result.source_sha256[:12]}…\n"
+            f"{result.tool} {reference} {result.reference_x:g} · Sref {result.reference_area:g} · "
+            f"Cref {result.reference_chord:g} · Bref {result.reference_span:g}\n"
+            f"Mach {result.mach:g} · alpha {result.alpha_deg:g}° · beta {result.beta_deg:g}° · CL {result.cl:g} "
+            f"· CLα {result.cl_alpha_per_rad:g} /rad · Cmα {result.cm_alpha_per_rad:g} /rad"
+        )
+        layout.addWidget(sources(self.evidence))
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        primary(self.buttons.button(QDialogButtonBox.Ok))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
@@ -592,6 +608,7 @@ class Editor(QWidget):
         dialog = QDialog(self)
         dialog.setWindowTitle("Add equipment")
         dialog.resize(870, 580)
+        fit_window(dialog)
         items = QVBoxLayout(dialog)
         choices = LibraryPanel(dialog)
         items.addWidget(choices)

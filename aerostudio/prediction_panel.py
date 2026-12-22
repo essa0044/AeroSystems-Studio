@@ -27,6 +27,7 @@ from .page import (
     Notice,
     Prose,
     TitleRow,
+    fit_window,
     in_a_row,
     primary,
     rows,
@@ -95,6 +96,7 @@ class AttachMeasurementDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Attach measurement")
         self.resize(540, 430)
+        fit_window(self)
         self.file = self.measurement = None
         layout = QVBoxLayout(self)
         layout.addWidget(
@@ -127,12 +129,14 @@ class AttachMeasurementDialog(QDialog):
         files = QHBoxLayout()
         layout.addLayout(files)
         self.choose_button = button("Choose supporting file…", self.choose_file)
+        self.choose_button.setToolTip(
+            "Studio stores the file's name, size and SHA-256, never its folder or contents."
+        )
         files.addWidget(self.choose_button)
         self.clear_button = button("Clear file", self.clear_file)
         files.addWidget(self.clear_button)
-        files.addStretch()
         self.file_label = _note()
-        layout.addWidget(self.file_label)
+        files.addWidget(self.file_label, 1)
         layout.addWidget(
             _note(
                 "Permanent: an attached measurement cannot be edited or removed. To correct one, "
@@ -143,6 +147,7 @@ class AttachMeasurementDialog(QDialog):
         layout.addWidget(self.error)
         buttons = QDialogButtonBox()
         self.attach_button = buttons.addButton("Attach", QDialogButtonBox.ButtonRole.AcceptRole)
+        primary(self.attach_button)
         buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -160,16 +165,10 @@ class AttachMeasurementDialog(QDialog):
 
     def _show_file(self):
         if self.file is None:
-            self.file_label.setText(
-                "No supporting file. Studio stores a file's name, SHA-256 and size, "
-                "never its folder or contents."
-            )
+            self.file_label.setText("No supporting file.")
         else:
-            self.file_label.setText(
-                f"{self.file['name']} · {self.file['size_bytes']} bytes · "
-                f"SHA-256 {self.file['sha256']}"
-            )
-        self.clear_button.setEnabled(self.file is not None)
+            self.file_label.setText(f"{self.file['name']} · {self.file['size_bytes']} bytes")
+        usable(self.clear_button, self.file is not None)
 
     def choose_file(self):
         path, _ = QFileDialog.getOpenFileName(self, "Choose supporting file", "", "All files (*)")

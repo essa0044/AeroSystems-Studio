@@ -68,6 +68,7 @@ class FirstExperimentTests(unittest.TestCase):
         w = self.window
         w.resize(1330, 823)
         w.show()
+        self.addCleanup(w.hide)
         for _ in range(5):  # the grid follows the width through one layout after another
             self.app.processEvents()
         home = w.home

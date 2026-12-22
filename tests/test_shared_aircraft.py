@@ -348,9 +348,7 @@ class DesktopLinks(unittest.TestCase):
         self.part.mass_kg = 99  # with the design's own mass this is above the 100 kg limit
         dialog = SharedAircraftDialog(self.w)
         self.addCleanup(dialog.deleteLater)
-        self.assertFalse(dialog.remove_button.isEnabled())
-        for token in ("no link", "Use design"):
-            self.assertIn(token, dialog.remove_button.toolTip())
+        self.assertTrue(dialog.remove_button.isHidden())  # there is no link to remove
         self.assertTrue(dialog.apply_button.isEnabled())
         self.assertEqual(dialog.apply_button.toolTip(), "")
         dialog.devices[self.part.id].setChecked(True)
@@ -365,7 +363,7 @@ class DesktopLinks(unittest.TestCase):
         again = SharedAircraftDialog(self.w)
         self.addCleanup(again.deleteLater)
         self.assertTrue(again.remove_button.isEnabled())
-        self.assertEqual(again.remove_button.toolTip(), "")
+        self.assertFalse(again.remove_button.isHidden())
 
     def test_openvsp_reference_is_separate_from_edits_and_replayed_offline(self):
         from aerostudio import vsp_geometry as vsp, vsp_geometry_panel, aero_report, aero_api

@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication, QFileDialog, QProgressDialog
 
 from aerostudio import aero_api, aero_codec, aero_experiment as ex, aero_experiment_panel
@@ -181,6 +182,9 @@ class ExperimentControlTests(unittest.TestCase):
         with patch.object(QProgressDialog, "exec", return_value=0):
             with self.assertRaisesRegex(ValueError, "Opening was cancelled"):
                 aero_experiment_panel._restore_band(self.panel, controls, saved, self.panel)
+        # Qt opens a progress window that was never shown by itself after 4 s, in the middle of another test.
+        self.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual(self.panel.findChildren(QProgressDialog), [])
         self.assertIsNone(chain.band_card.band_result())
         chain.band_card.draws.setMaximum(2)
         with self.assertRaisesRegex(ValueError, "saved band settings cannot be shown"):

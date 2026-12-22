@@ -17,11 +17,14 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSpinBox,
     QStackedWidget,
+    QStyle,
+    QStyleOptionFrame,
     QStyleOptionViewItem,
     QTableView,
     QTableWidget,
@@ -91,6 +94,27 @@ def cut_texts(widget):
         if child.isVisible() and child.wordWrap() and child.text()
         if child.height() < child.heightForWidth(child.width())
     ]
+
+
+def cut_hints(widget):
+    """The visible fields that are narrower than the text they show while they are empty."""
+    return [
+        (field.placeholderText(), field.width())
+        for field in widget.findChildren(QLineEdit)
+        if field.isVisible() and not field.text()
+        # the frame, the padding of the style sheet and Qt's own margin of 2 pixels on each side
+        if field.fontMetrics().horizontalAdvance(field.placeholderText()) + 4
+        > field.style()
+        .subElementRect(QStyle.SubElement.SE_LineEditContents, option(field), field)
+        .width()
+    ]
+
+
+def option(field):
+    """How a field asks its style to draw it."""
+    panel = QStyleOptionFrame()
+    field.initStyleOption(panel)
+    return panel
 
 
 def cut_tables(widget):
@@ -199,6 +223,35 @@ class PageTestCase(unittest.TestCase):
     def settle(self):
         for _ in range(3):  # a new width reaches the page through one layout after another
             self.app.processEvents()
+
+
+class WindowHeightTests(PageTestCase):
+    def test_a_window_is_as_high_as_what_it_shows_or_as_the_user_made_it(self):
+        text, row = page.Prose("Short."), page.sources("A long text to read once. " * 20)
+        window = self.window(text, row, size=(300, 120))
+        page.fit_window(window)
+        window.hide()  # as a window is while its parts are made
+        window.show()
+        self.settle()
+        own = window.height()
+        heights = [own]
+        for change in (row.set_open, lambda: text.setText("A longer text. " * 20)):
+            change()
+            self.settle()
+            heights.append(window.height())
+            self.assertEqual(cut_texts(window), [])
+        self.assertEqual(heights, sorted(set(heights)))
+        text.setText("Short.")
+        row.set_open(False)
+        self.settle()
+        self.assertEqual(window.height(), own)
+        window.windowHandle().resize(300, own + 150)  # as from the user, by the system
+        self.settle()
+        for opened in (True, False):
+            row.set_open(opened)
+            self.settle()
+            self.assertGreaterEqual(window.height(), own + 150)
+        self.assertEqual(window.height(), own + 150)
 
 
 class DisclosureTests(PageTestCase):

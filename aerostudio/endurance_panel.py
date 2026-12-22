@@ -52,6 +52,7 @@ from .page import (
     Prose,
     TitleRow,
     in_a_row,
+    primary,
     read_only,
     rows,
     sources,
@@ -457,15 +458,14 @@ class ThrustStandDialog(NumberDialog):
     def __init__(self, diameter_m, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Thrust-stand conditions")
+        self.setMinimumWidth(460)
         layout = QVBoxLayout(self)
-        note = label(
-            "CT0 = T / (ρ n² D⁴) and CP0 = 2π Q / (ρ n² D⁵) need the diameter of the propeller on the stand "
-            "and the air density ρ = p / (R T). Without measured air, keep ISA sea level: "
-            f"{endurance.STAND_TEMPERATURE_C:.1f} °C and {endurance.STAND_PRESSURE_PA:,.0f} Pa.",
-            "muted",
+        layout.addWidget(
+            Prose(
+                "Enter the propeller on the stand and the air around it. If you did not measure the air, keep "
+                "the values below: the standard atmosphere at sea level."
+            )
         )
-        note.setWordWrap(True)
-        layout.addWidget(note)
         grid = QGridLayout()
         layout.addLayout(grid)
         self.spins = []
@@ -502,7 +502,15 @@ class ThrustStandDialog(NumberDialog):
             grid.addWidget(caption(text, spin), row, 0)
             grid.addWidget(spin, row, 1)
             self.spins.append(spin)
+        layout.addWidget(
+            sources(
+                "The static thrust and power coefficients are CT0 = T / (ρ n² D⁴) and CP0 = 2π Q / (ρ n² D⁵), "
+                "with the diameter D and the air density ρ = p / (R T). ISA sea level is "
+                f"{endurance.STAND_TEMPERATURE_C:.1f} °C and {endurance.STAND_PRESSURE_PA:,.0f} Pa."
+            )
+        )
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        primary(buttons.button(QDialogButtonBox.Ok))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -551,6 +559,7 @@ class AircraftPolarDialog(NumberDialog):
         self.state.setMinimumWidth(440)
         layout.addWidget(self.state)
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        primary(self.buttons.button(QDialogButtonBox.Ok))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
@@ -635,7 +644,7 @@ class DragCoefficientsDialog(NumberDialog):
         self.origin.setAccessibleName("Basis of the coefficients")
         self.reference = QLineEdit()
         self.reference.setMaxLength(MAX_REFERENCE)
-        self.reference.setPlaceholderText("The paper and its table, or the test and its date")
+        self.reference.setPlaceholderText("A paper and its table")
         self.reference.setAccessibleName("Source of the coefficients")
         if known is not None:
             self.origin.setCurrentText(known.origin)
@@ -650,6 +659,7 @@ class DragCoefficientsDialog(NumberDialog):
         self.state.setMinimumWidth(440)
         layout.addWidget(self.state)
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        primary(self.buttons.button(QDialogButtonBox.Ok))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)

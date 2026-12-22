@@ -2,13 +2,13 @@
 
 In **Aerodynamics**, choose **Project → Import OpenVSP geometry…** and open a `.vsp3` file. Choose the length unit used to build the model (m, mm, cm, ft or in). If the aircraft has several wings, choose one by name and ID. Check that you picked the intended lifting surface.
 
-The preview shows the source values and the rectangular wing that Studio can represent. **Apply wing** sets the planform area and the chord calculated as area divided by span. The preview includes any change in span caused by rounding the area and chord to three decimal places. Values outside the desktop inputs or the supported aspect ratios of 4 to 25 cannot be applied. A wing just inside these limits may fall outside them once the area and chord are rounded, and the message then says so.
+The preview shows the rectangular wing that Studio can represent, and **Sources and method** the values of the file. **Apply wing** sets the planform area and the chord calculated as area divided by span. The preview includes any change in span caused by rounding the area and chord to three decimal places. Values outside the desktop inputs or the supported aspect ratios of 4 to 25 cannot be applied. A wing just inside these limits may fall outside them once the area and chord are rounded, and the message then says so.
 
 Studio keeps the mean aerodynamic chord (MAC) as a reference. It leaves the section data and propulsion assumptions in place. The equivalent rectangle does not reproduce sweep, twist, dihedral or a three-dimensional flow solution.
 
 ## Optional mass and centre of gravity
 
-Choose **Load MassProps report…** and select an OpenVSP `_MassProps.txt` report. Specify kg, g, lbm or slug. The CG coordinates use the model length unit. Check that the [Mass Properties analysis](https://www.nasa.gov/reference/openvsp-mass-analysis/) included the intended aircraft, equipment and load. Studio cannot verify that the two files belong together.
+Open **Mass properties**, choose **Load MassProps report…** and select an OpenVSP `_MassProps.txt` report. Specify kg, g, lbm or slug. The CG coordinates use the model length unit. Check that the [Mass Properties analysis](https://www.nasa.gov/reference/openvsp-mass-analysis/) included the intended aircraft, equipment and load. Studio cannot verify that the two files belong together.
 
 The total mass replaces **Supported mass** only if you tick the box. The centre of gravity stays in the OpenVSP coordinate frame, converted to metres. Studio leaves the project datum and component stations untouched.
 

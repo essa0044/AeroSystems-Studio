@@ -34,6 +34,6 @@ Accept the displayed coefficients to their last digit, ±0.1 percentage point on
 
 ## Troubleshooting
 
-If students see Re 150,142 in the holdout, return to **Clean Eppler E387 (C)**. The reference check under **Sources and method** rounds the predicted lift coefficient to three decimals. Use **Tunnel data…** for five. If the wing lift remains at 42 N, confirm **Solve for level lift** is selected.
+If students see Re 150,142 beside the predictions, return to **Clean Eppler E387 (C)**. The reference check under **Sources and method** rounds the predicted lift coefficient to three decimals. Use **Tunnel data…** for five. If the wing lift remains at 42 N, confirm **Solve for level lift** is selected.
 
 [Teaching notes](teaching-notes.md)

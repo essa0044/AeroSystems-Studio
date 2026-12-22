@@ -373,9 +373,7 @@ class PredictionPanelTests(PanelTestCase):
             self.assertFalse(dialog.clear_button.isEnabled())
             with patch.object(QFileDialog, "getOpenFileName", return_value=(str(bench), "")):
                 dialog.choose_button.click()
-            self.assertTrue(
-                dialog.file_label.text().startswith(f"bench-log.csv · {size} bytes · SHA-256 ")
-            )
+            self.assertEqual(dialog.file_label.text(), f"bench-log.csv · {size} bytes")
             self.assertTrue(dialog.clear_button.isEnabled())
             dialog.attach_button.click()
             return dialog.result()

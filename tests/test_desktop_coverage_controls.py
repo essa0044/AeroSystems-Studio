@@ -269,7 +269,6 @@ class DesktopControlsTests(unittest.TestCase):
         before = p.outcome.text()
         p._finish(p._serial - 1, None)
         self.assertEqual(p.outcome.text(), before)
-        p._fit()
         with (
             patch("aerostudio.tutor_setup.settings.set_tutor", side_effect=OSError("readonly")),
             patch("aerostudio.tutor_setup.warn") as warning,

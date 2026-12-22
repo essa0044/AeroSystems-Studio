@@ -34,6 +34,7 @@ from aerostudio.workspaces import WORKSPACES
 from tests.test_instructor_panel import class_set
 from tests.test_page import (
     cut_cells,
+    cut_hints,
     cut_tables,
     cut_texts,
     open_rows,
@@ -187,7 +188,14 @@ class LayoutTests(unittest.TestCase):
                 with self.subTest(page=name, width=width):
                     self.window.resize(width, SMALLEST[1])
                     self.settle()
-                    for faults in (squeezed, cut_texts, cut_tables, cut_cells, tab_jumps):
+                    for faults in (
+                        squeezed,
+                        cut_texts,
+                        cut_hints,
+                        cut_tables,
+                        cut_cells,
+                        tab_jumps,
+                    ):
                         self.assertEqual(faults(self.window), [])
                     areas = page.findChildren(QScrollArea)
                     areas += [page] if isinstance(page, QScrollArea) else []

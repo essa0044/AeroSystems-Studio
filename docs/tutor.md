@@ -35,7 +35,7 @@ Studio keeps your answer and the model's name in a settings file of its own: `%A
 
 ## Ask a model to explain the excerpts
 
-This needs the tutor set up with Ollama. Until then, **Ask a model to explain the excerpts** is unavailable, and the window says where to set the tutor up. Once it is set up, the box is selected each time the window opens, with the **Interface** Ollama, its address on your computer and the model that you chose. Clear the box to see the excerpts alone.
+This needs the tutor set up with Ollama. Until then, the window says where to do that. Once it is set up, the box **Ask a model to explain the excerpts** is there, selected each time the window opens, with the **Interface** Ollama, its address on your computer and the model that you chose. Clear the box to see the excerpts alone.
 
 1. Type a question and press Enter or select **Ask**. The excerpts appear at once, and the model's explanation above them when it is ready.
 2. To ask another of Ollama's models for a while, type its name under **Model**. The window forgets it when it closes. **Help → Set up the tutor…** changes the model that it starts with.

@@ -37,6 +37,7 @@ from .page import (
     Notice,
     Prose,
     TitleRow,
+    fit_window,
     in_a_row,
     read_only,
     rows,
@@ -301,6 +302,7 @@ class RecordPredictionDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Record prediction")
         self.resize(560, 470)
+        fit_window(self)
         # Not self.result, which would hide QDialog.result().
         self.project, self.ensemble, self.saved_path = project, result, None
         layout = QVBoxLayout(self)

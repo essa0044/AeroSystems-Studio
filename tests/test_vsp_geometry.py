@@ -234,15 +234,28 @@ class PanelTests(unittest.TestCase):
         guide = Path(__file__).parents[1] / "docs" / "openvsp-geometry.md"
         self.assertIn(f"aspect ratios of {low} to {high}", guide.read_text(encoding="utf-8"))
 
-    def test_controls_that_wait_for_a_mass_report_say_so(self):
+    def test_the_controls_for_a_mass_report_are_there_only_with_a_report(self):
         dialog = self.preview(0.4, 2)
         controls = dialog.mass_unit, dialog.remove, dialog.use_mass
         for loaded in (False, True, False):
             dialog.set_mass(*((report(), "report.txt") if loaded else (None, None)))
+            self.assertEqual("report.txt" in dialog.mass_row.hint.text(), loaded)
             for control in controls:
                 with self.subTest(control=type(control).__name__, loaded=loaded):
-                    self.assertEqual(control.isEnabled(), loaded)
-                    self.assertEqual("MassProps report" in control.toolTip(), not loaded)
+                    self.assertEqual(
+                        (control.isEnabled(), control.isHidden()), (loaded, not loaded)
+                    )
+
+    def test_the_evidence_names_the_file_and_the_wing_also_when_it_cannot_be_applied(self):
+        for area, applies in ((0.4, True), (40, False)):
+            with self.subTest(area):
+                dialog = self.preview(area, 2)
+                self.assertEqual(dialog.apply.isEnabled(), applies)
+                self.assertIn("wing.vsp3 (m) · SHA-256", dialog.evidence.text())
+                self.assertNotIn("SHA-256", dialog.preview.text())
+                self.assertFalse(dialog.evidence.isHidden())
+        dialog.length.setCurrentIndex(0)
+        self.assertEqual((dialog.evidence.text(), dialog.evidence.isHidden()), ("", True))
 
     def test_mass_can_be_applied_or_retained_only_as_a_reference(self):
         start = self.panel.case()

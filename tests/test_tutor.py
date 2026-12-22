@@ -1277,6 +1277,7 @@ class WindowTests(unittest.TestCase):
             with self.subTest(answer=answer):
                 use_model, note = self.dialog.use_model, self.dialog.setup_note
                 self.assertFalse(use_model.isEnabled())
+                self.assertTrue(use_model.isHidden())
                 self.assertFalse(use_model.isChecked())
                 self.assertTrue(self.dialog.model_part.isHidden())
                 self.assertTrue(note.isVisible())

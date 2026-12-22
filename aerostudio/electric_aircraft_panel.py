@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from . import electric_aircraft as electric, endurance, model, mission_energy
+from .page import fit_window, usable
 from .theme import button, caption, label
 
 
@@ -29,6 +30,7 @@ class SharedAircraftDialog(QDialog):
         super().__init__(studio)
         self.setWindowTitle("Shared electric aircraft")
         self.resize(650, 570)
+        fit_window(self)
         self.studio = studio
         self.project = studio.project
         active = self.project.electric_aircraft
@@ -45,7 +47,7 @@ class SharedAircraftDialog(QDialog):
             self.options.append(("Design sweep, " + result.objective, result.best.case))
             self.design_choice.addItem("Best feasible design from sweep")
         layout = QVBoxLayout(self)
-        layout.addWidget(label("Electric design", "title"))
+        layout.addWidget(label("Shared electric aircraft", "title"))
         layout.addWidget(
             _text(
                 "Capture the wing, propulsion and battery in this project. Changes in Aerodynamics stay separate until you capture another design."
@@ -97,11 +99,8 @@ class SharedAircraftDialog(QDialog):
         )
         actions = QHBoxLayout()
         self.remove_button = button("Remove link", self.remove)
-        self.remove_button.setEnabled(active is not None)
-        self.remove_button.setToolTip(
-            "" if active else "This project has no link to remove. Use design creates one."
-        )
         actions.addWidget(self.remove_button)
+        usable(self.remove_button, active is not None)
         actions.addStretch(1)
         actions.addWidget(button("Cancel", self.reject))
         self.apply_button = button("Use design", self.apply, "primary")

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 from . import settings, tutor
 from .crashes import unexpected_error_message
 from .guides import Guides, show_markdown
+from .page import usable
 from .theme import button, caption, label
 
 # The owner's decision of 18 December 2026: Set up the tutor and the guides offer Ollama, and the other interfaces
@@ -145,7 +146,7 @@ class AskGuides(QDialog):
             self.use_model.setChecked(True)
             self.setup_note.hide()
         else:
-            self.use_model.setEnabled(False)
+            usable(self.use_model, False)
 
         self.status = label()
         self.status.setWordWrap(True)

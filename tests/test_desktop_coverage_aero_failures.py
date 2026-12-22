@@ -52,7 +52,7 @@ class AeroDesktopFailuresTests(unittest.TestCase):
                 if c.accessibleName() == "Tunnel Reynolds number"
             )
             table = dialog.findChild(QTableWidget)
-            message = dialog.findChild(QLabel, "tunnelHoldout")
+            message = dialog.findChild(QLabel, "tunnelProblem")
             shown.append((choice.isEnabled(), table.rowCount(), message.text()))
             return QDialog.Rejected
 

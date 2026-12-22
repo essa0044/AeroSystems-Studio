@@ -63,12 +63,10 @@ class InspectorTests(unittest.TestCase):
                 expected = model.project_fingerprint(project)
                 self.assertEqual(expected == "627cf921b1", not note)  # recorded before schema 3
                 d = self.open(project)
-                context = next(
-                    label.text()
-                    for label in d.findChildren(QLabel)
-                    if "Current configuration preview" in label.text()
-                )
-                self.assertIn(f"{project.name} · {expected}", context)
+                for index, depth in enumerate(("Overview", "Engineering", "Equations")):
+                    d.depth_tabs.setCurrentIndex(index)
+                    self.assertEqual(d.depth_tabs.tabText(index), depth)
+                    self.assertEqual(expected in d.browser.toPlainText(), depth != "Overview")
                 self.assertEqual(Experiment.capture(project).fingerprint, expected)
 
     def test_outage_and_scrubbing_actual_samples(self):

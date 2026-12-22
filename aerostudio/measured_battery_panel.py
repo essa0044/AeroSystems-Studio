@@ -35,8 +35,8 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QMenu,
-    QPlainTextEdit,
     QPushButton,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -73,6 +73,24 @@ from .theme import (
 )
 
 INK = QColor("#203443")
+CSV_FORMAT = """<h3>Columns</h3>
+<p><b>time_s,voltage_v,current_a</b><br>0,4.105,1.002<br>10,4.091,1.000</p>
+<p>A fourth column, <b>temperature_c</b>, is optional. You can also name each column with its unit, in any order, such
+as <b>Time (s),Voltage (mV),Current (mA),Temperature (°C)</b>. Studio converts mV, mA, ms, min, h, K and °F. The
+Measured data guide lists every unit.</p>
+<h3>Your two recordings</h3>
+<ul><li>Record the same Li-ion cell twice. The earlier, complete run is the baseline.</li>
+<li>Use room temperature, a fully charged start, 1.00 A discharge and a 3.20 V cutoff. Choose a cell whose approved
+test conditions match these values.</li>
+<li>End at the first cutoff crossing, or earlier for a partial measurement.</li></ul>
+<h3>Each file</h3>
+<ul><li>The first loaded sample is at 0 s, and the times increase strictly.</li>
+<li>The voltage is the terminal voltage in V. The discharge current is positive, 0.95–1.05 A.</li>
+<li>The temperature is that of the cell, in °C.</li>
+<li>Every row has a number in every column. A file has 3 to 20,000 samples and at most 2 MB.</li>
+<li>Save it as CSV UTF-8 or as Excel's Unicode Text. Commas, semicolons or tabs may separate the columns, and with
+semicolons or tabs the numbers may have decimal commas. Use one decimal mark throughout, without thousands
+separators.</li></ul>"""
 NASA_PROMPT = (
     "Compare the repeat run with the post-cycling run. Where does the baseline first diverge? "
     "Use the voltage error and cutoff timing to discuss what an earlier discharge can predict."
@@ -558,31 +576,15 @@ class MeasuredBatteryPanel(QWidget):
         dialog = QDialog(self)
         dialog.setWindowTitle("Discharge CSV format")
         layout = QVBoxLayout(dialog)
-        details = QPlainTextEdit(
-            "Supply two separate recordings of the same Li-ion cell under the lab conditions. "
-            "Choose the earlier complete run as baseline and the other as measurement. "
-            "Use room temperature, a fully charged start, 1.00 A discharge and a 3.20 V cutoff. "
-            "Choose a cell whose approved test conditions match these values.\n\n"
-            "Required header\ntime_s,voltage_v,current_a\n\n"
-            "Optional fourth column\ntime_s,voltage_v,current_a,temperature_c\n\n"
-            "Or name each column with its unit, in any order, such as\n"
-            "Time (s),Voltage (mV),Current (mA),Temperature (°C)\n"
-            "Studio converts mV, mA, ms, min, h, K and °F; the Measured data guide lists every unit.\n\n"
-            "Save each file as CSV UTF-8 or as Excel's Unicode Text. Commas, semicolons or tabs may separate "
-            "the columns, and a file separated by semicolons or tabs may use decimal commas. Use one decimal "
-            "mark throughout, without thousands separators.\n\n"
-            "Set the first loaded sample to 0 s. Record terminal voltage in V and positive discharge "
-            "current in A. Record cell temperature in °C or omit its column. Include every numeric "
-            "field on each row. Use at least 3 samples, strictly increasing times and 0.95–1.05 A. "
-            "End at the first cutoff crossing or earlier for a partial measurement. "
-            "The files may contain up to 20,000 samples and 2 MB each."
-        )
-        details.setReadOnly(True)
+        details = QTextBrowser()
+        details.setAccessibleName("Discharge CSV format")
+        details.document().setDocumentMargin(12)
+        details.setHtml(CSV_FORMAT)
         layout.addWidget(details)
         close = QDialogButtonBox(QDialogButtonBox.Close)
         close.rejected.connect(dialog.reject)
         layout.addWidget(close)
-        dialog.resize(510, 400)
+        dialog.resize(560, 520)
         dialog.exec()
 
     def _import_pair(self):

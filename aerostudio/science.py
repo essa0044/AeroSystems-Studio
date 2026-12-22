@@ -521,8 +521,7 @@ class ModelInspector(QDialog):
         title.setWordWrap(True)
         outer.addWidget(title)
         category = "Run snapshot" if run is not None else "Current configuration preview"
-        fingerprint = model.project_fingerprint(self.project)
-        context = f"{category} · {project.name} · {fingerprint}"
+        context = f"{category} · {project.name}"
         scenario = self.project.scenario
         # A run never reaches a fault set after it ends, so no sample is the fault's (review finding SC-07).
         late = bool(self.samples) and model.fault_after_run(scenario)
@@ -612,4 +611,7 @@ class ModelInspector(QDialog):
             if self.battery_warnings:
                 warnings = "".join(f"<li>{escape(item)}</li>" for item in self.battery_warnings)
                 body += f"<h3>Battery data limits during this run</h3><ul>{warnings}</ul>"
+        if depth != DEPTHS[0]:
+            fingerprint = model.project_fingerprint(self.project)
+            body += f"<p>Configuration {fingerprint}, as an exported run names it.</p>"
         self.browser.setHtml(f"<html><body>{body}</body></html>")

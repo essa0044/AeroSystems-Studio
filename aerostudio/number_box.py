@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from .page import fit_window, primary
+
 # A number being typed, and the exponent of a pasted one such as 8,6E-03. Anything else is left to Qt.
 TYPED = re.compile(r"([-+]?[\d.,]*)([eE][-+]?\d+)?")
 THOUSANDS = re.compile(r"[-+]?[1-9]\d{0,2}[.,]\d{3}")  # one mark that may separate thousands
@@ -192,6 +194,10 @@ class NumberDialog(QDialog):
     """A dialog with NumberBox inputs. Enter or OK can end an entry and close the dialog in one step. After a refused
     entry it stays open until the user has seen the value that it goes on with."""
 
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        fit_window(self)
+
     def keyPressEvent(self, event):
         if event.isAutoRepeat() and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             return  # a held Enter is one answer, not many
@@ -218,6 +224,7 @@ def ask_number(parent, title, name, value, lowest, highest, decimals, suffix="")
     buttons = QDialogButtonBox(
         QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
     )
+    primary(buttons.button(QDialogButtonBox.StandardButton.Ok))
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     layout = QVBoxLayout(dialog)

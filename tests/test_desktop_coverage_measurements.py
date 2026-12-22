@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QPlainTextEdit, QPushButton
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QPushButton, QTextBrowser
 
 from aerostudio import measured_battery_panel as battery_ui
 from aerostudio.flight_panel import FlightPanel
@@ -30,7 +30,7 @@ class MeasurementControlsTests(unittest.TestCase):
         shown = []
 
         def look(dialog):
-            info = dialog.findChild(QPlainTextEdit)
+            info = dialog.findChild(QTextBrowser)
             shown.append((info.isReadOnly(), info.toPlainText()))
             return QDialog.Rejected
 

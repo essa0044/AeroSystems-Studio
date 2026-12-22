@@ -7,7 +7,7 @@ The imported values describe whatever model the tool was given. They apply to th
 ## Where Studio uses it
 
 1. In **Configuration**, open **Stability and inertia**, choose **Import neutral point…** and pick the tool's output file.
-2. The dialog shows what the file holds: the tool, the run case, the moment reference (AVL `Xref`, VSPAERO `Xcg_`), the reference area, chord and span, the flight condition, the derivatives and the neutral point. Neither format states the tool version or its length unit, so the dialog asks for both. It also asks for the station of the tool's origin in Studio.
+2. The dialog shows the tool, the run case and the neutral point. **Sources and method** holds the rest of what the file says: the moment reference (AVL `Xref`, VSPAERO `Xcg_`), the reference area, chord and span, the flight condition and the derivatives. Neither format states the tool version or its length unit, so the dialog asks for both. It also asks for the station of the tool's origin in Studio.
 3. The dialog converts the neutral point and the moment reference to Studio stations as you type, and repeats any validity warnings. **OK** stays disabled while the neutral point would lie outside the 8 m airframe.
 
 The readout then shows both neutral points and says which one the margin uses, for example `Static margin +16.5 % MAC from the imported neutral point · imported 3.580 m (AVL 3.40, run 'cruise', Xnp 0.84 m) · Studio lattice 3.615 m`. The ▲ under the station scale marks the imported point. **Use Studio lattice** returns to the computed neutral point. **Explore model → Mass and balance** names the source at every depth: **Engineering** lists the tool's values, the source file and the warnings, and **Equations** shows the conversion and the tool's own formula.
@@ -82,7 +82,7 @@ Two small samples in [`examples/design-tools/`](../examples/design-tools/) follo
 | [`vspaero-synthetic-airframe.stab`](../examples/design-tools/vspaero-synthetic-airframe.stab) | origin at the nose | ft | 0 m | 11.7782 | 3.590 m | 16.8 % MAC |
 
 1. In **Project → Open project…**, choose `cg-loading-bench.json` from the Examples folder. Its 69 kg test mass puts the CG on the 3.45 m aft limit, a margin of 6.3 % MAC with Studio's lattice.
-2. Choose **Import neutral point…** and the AVL sample. The dialog shows `AVL Xref 0.41`. Enter version `3.40`, keep the unit `m` and set the origin's station to 2.74 m. The preview reads `Xnp 0.84 m → 3.580 m aft of the nose` and `Xref 0.41 m → 3.150 m`, so the AVL moment reference sits on the empty airframe's CG, and no reference warning appears.
+2. Choose **Import neutral point…** and the AVL sample. Under **Sources and method** the dialog shows `AVL Xref 0.41`. Enter version `3.40`, keep the unit `m` and set the origin's station to 2.74 m. The preview reads `Xnp 0.84 m → 3.580 m aft of the nose` and `Xref 0.41 m → 3.150 m`, so the AVL moment reference sits on the empty airframe's CG, and no reference warning appears.
 3. Choose **OK**. The margin becomes `(3.580 − 3.450) / 2.612 = 4.98 %` MAC. It is shown as +5.0 % but lies below 5 %, so the low-margin warning appears: the fuselage that AVL modelled costs 1.3 % MAC.
 4. Import the VSPAERO sample with the unit `ft` and an origin at 0 m. `11.7782153 ft × 0.3048 = 3.590 m`, and the margin is 5.4 % MAC. With the unit left at `m`, the dialog warns that the reference area, chord and span differ from the synthetic wing and keeps **OK** disabled, because 11.78 m lies outside the airframe.
 5. Choose **Use Studio lattice** to return to 3.615 m and 6.3 % MAC.

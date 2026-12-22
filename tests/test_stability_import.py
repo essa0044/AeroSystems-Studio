@@ -677,7 +677,7 @@ class ConfigurationTests(unittest.TestCase):
         editor.changed.connect(lambda: changes.append(True))
 
         def accept(dialog):
-            shown.append(dialog.summary.text())
+            shown.append((dialog.summary.text(), dialog.evidence.text()))
             dialog.offset.setValue(2.74)
             return QDialog.DialogCode.Accepted
 
@@ -703,11 +703,11 @@ class ConfigurationTests(unittest.TestCase):
             ):
                 editor.import_neutral_point(str(path))
         self.assertEqual(changes, [True])
-        self.assertIn("File runs.st, result 2 · SHA-256", shown[0])
         self.assertIn(
             "Warning: The file holds 3 AVL outputs; Studio read result 2 of 3, run case 'climb'",
-            shown[0],
+            shown[0][0],
         )
+        self.assertIn("File runs.st, result 2 · SHA-256", shown[0][1])
         record = editor.project.imported_neutral_point
         self.assertEqual(
             (record["result_number"], record["run_case"], record["alpha_deg"]), (2, "climb", 4.0)
@@ -733,7 +733,8 @@ class ConfigurationTests(unittest.TestCase):
         dialog = NeutralPointDialog(read(AVL))
         self.addCleanup(dialog.deleteLater)
         ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.assertIn("AVL Xref 0.41", dialog.summary.text())
+        self.assertIn("Neutral point Xnp 0.84, reported by AVL", dialog.summary.text())
+        self.assertIn("AVL Xref 0.41", dialog.evidence.text())
         self.assertIn("The file does not state the AVL version", dialog.summary.text())
         self.assertEqual(dialog.unit.currentText(), "m")
         dialog.offset.setValue(2.74)

@@ -68,6 +68,8 @@ def render(names, out):
                 replay = panel.replay
                 replay.pause()  # stop the clock so that the image does not depend on timing
                 replay.slider.setValue(REPLAY_SECONDS * 1000)  # the slider's own seek path
+            if app.focusWidget():
+                app.focusWidget().clearFocus()  # Home, which nobody left with a click here
             app.processEvents()
             path = out / name
             if not window.grab().save(str(path), "PNG"):

@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 
 from . import endurance, vsp_geometry as vsp
 from .measured_import import read_limited
-from .page import go_to
+from .page import Disclosure, Prose, fit_window, go_to, primary, sources, usable
 from .theme import label
 
 
@@ -112,28 +112,26 @@ class ImportDialog(QDialog):
         self.report = None
         self.reference = None
         self.setWindowTitle("Import OpenVSP geometry")
-        self.resize(585, 475)
+        self.resize(585, 340)
+        fit_window(self)
         layout = QVBoxLayout(self)
-        layout.addWidget(label("Wing reference", "section"))
-        layout.addWidget(
-            _note(
-                f"{name}\nChoose the length unit used to build the model. Studio uses TotalArea and "
-                "TotalSpan, including any symmetry already counted in the saved values."
-            )
-        )
-        form = QFormLayout()
-        layout.addLayout(form)
+        layout.addWidget(Prose(f"{name}\nChoose the length unit used to build the model."))
+        self.form = QFormLayout()
+        layout.addLayout(self.form)
         self.length = QComboBox()
         self.length.addItems(["Choose length unit", *vsp.LENGTH_M])
-        form.addRow("&Model unit", self.length)
+        self.form.addRow("&Model unit", self.length)
         self.wings = QComboBox()
-        self.wings.setEnabled(False)
         self.wings.setMinimumContentsLength(20)
         self.wings.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        form.addRow("&Wing", self.wings)
-        layout.addWidget(label("Mass properties · optional", "section"))
+        self.form.addRow("&Wing", self.wings)
+        self._offer_wings(False)
+        self.preview = _note("Select a model unit to preview the wing.")
+        layout.addWidget(self.preview)
+        self.mass_row = Disclosure("Mass properties")
+        layout.addWidget(self.mass_row)
         buttons = QHBoxLayout()
-        layout.addLayout(buttons)
+        self.mass_row.add(buttons)
         choose = QPushButton("Load MassProps report…")
         choose.clicked.connect(self._choose_mass)
         buttons.addWidget(choose)
@@ -144,19 +142,27 @@ class ImportDialog(QDialog):
         self.remove = QPushButton("Remove report")
         buttons.addWidget(self.remove)
         self.remove.clicked.connect(lambda: self.set_mass(None, None))
-        self.use_mass = QCheckBox("Replace supported mass with the report’s total mass")
-        layout.addWidget(self.use_mass)
+        buttons.addStretch(1)
+        self.use_mass = self.mass_row.add(
+            QCheckBox("Replace supported mass with the report’s total mass")
+        )
+        self.mass_row.add(
+            "Use a report for this aircraft in the same length unit. Studio cannot verify the pairing. "
+            "The original CG coordinates and mean aerodynamic chord (MAC) are kept for reference."
+        )
+        self.evidence = _note()
         layout.addWidget(
-            _note(
-                "Use a report for this aircraft in the same length unit. Studio cannot verify the pairing. "
-                "The original CG coordinates and mean aerodynamic chord (MAC) are kept for reference."
+            sources(
+                self.evidence,
+                "Studio uses TotalArea and TotalSpan, including any symmetry already counted in the saved "
+                "values.",
             )
         )
-        self.preview = _note("Select a model unit to preview the wing.")
-        layout.addWidget(self.preview, 1)
+        layout.addStretch(1)
         actions = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.apply = actions.button(QDialogButtonBox.Ok)
         self.apply.setText("Apply wing")
+        primary(self.apply)
         self.apply.setEnabled(False)
         actions.accepted.connect(self.accept)
         actions.rejected.connect(self.reject)
@@ -167,10 +173,15 @@ class ImportDialog(QDialog):
         self.use_mass.toggled.connect(self._update)
         self.set_mass(None, None)
 
+    def _offer_wings(self, now):
+        """The wings have sizes, and so can be told apart, only in a unit."""
+        self.wings.setEnabled(now)
+        self.form.setRowVisible(self.wings, now)
+
     def _select_unit(self):
         with QSignalBlocker(self.wings):
             self.wings.clear()
-            self.wings.setEnabled(False)
+            self._offer_wings(False)
             if self.length.currentIndex():
                 try:
                     wings = vsp.read_wings(self.raw, self.name, self.length.currentText())
@@ -180,7 +191,7 @@ class ImportDialog(QDialog):
                 self.wings.addItem("Select a wing")
                 for ref in wings:
                     self.wings.addItem(f"{ref.wing_name} ({ref.wing_id})", ref)
-                self.wings.setEnabled(True)
+                self._offer_wings(True)
                 if len(wings) == 1:
                     self.wings.setCurrentIndex(1)
         self._update()
@@ -201,15 +212,17 @@ class ImportDialog(QDialog):
         self.report = (raw, name) if raw is not None else None
         self.use_mass.setChecked(False)
         for widget in (self.mass_unit, self.remove, self.use_mass):
-            widget.setEnabled(self.report is not None)
-            widget.setToolTip("" if self.report else "Load a MassProps report first.")
+            usable(widget, self.report is not None)
+        self.mass_row.set_hint(name or "optional, from an OpenVSP MassProps report")
         self.mass_unit.setCurrentIndex(0)
         self._update()
 
-    def _problem(self, text):
+    def _problem(self, text, evidence=""):
         self.reference = None
         self.apply.setEnabled(False)
         self.preview.setText(text)
+        self.evidence.setText(evidence)
+        self.evidence.setHidden(not evidence)
 
     def _update(self):
         ref = self.wings.currentData()
@@ -227,7 +240,7 @@ class ImportDialog(QDialog):
                 ref = replace(ref, mass=mass, apply_mass=self.use_mass.isChecked())
             values = _mapping(self.panel, ref)
         except ValueError as exc:
-            self._problem(f"{ref.summary()}\n{exc}")
+            self._problem(str(exc), ref.summary())
             return
         area, chord = values["area_m2"], values["chord_m"]
         mass_text = (
@@ -236,13 +249,15 @@ class ImportDialog(QDialog):
             else "Supported mass stays unchanged."
         )
         preview = (
-            f"{ref.summary()}\n\nEquivalent rectangle after rounding · area {area:.3f} m² · "
+            f"Equivalent rectangle after rounding · area {area:.3f} m² · "
             f"chord {chord:.3f} m · span {area / chord:.4g} m\n{mass_text} "
             "The section polar, twist and sweep are not imported."
         )
         if self.panel.endurance.aircraft_polar is not None:
             preview += " The active aircraft polar still supplies the endurance chain's drag."
         self.preview.setText(preview)
+        self.evidence.setText(ref.summary())
+        self.evidence.show()
         self.reference = ref
         self.apply.setEnabled(True)
 
