@@ -17,7 +17,7 @@ Studio keeps no record of your questions.
 
 The tutor lets a language model on your computer explain the excerpts. It is optional, and it needs [Ollama](https://ollama.com), a free program that runs such models on your computer. Studio installs neither Ollama nor a model, and the excerpts answer without them.
 
-The first time Studio starts, its Home page asks **Set up the tutor?** The question is a card on the page, so Studio starts as usual and you can answer later. **Not now** hides it, and Studio does not ask again. You can change your answer at any time in **Help → Set up the tutor…**.
+The first time Studio starts, the foot of its **Home** page offers the tutor. Studio starts as usual, and you can answer later. **Set up the tutor…** starts the steps below. **Not now** hides the question, and Studio does not ask again. You can change your answer at any time in **Help → Set up the tutor…**.
 
 1. Install Ollama from [ollama.com](https://ollama.com) and start it.
 2. In a terminal, such as Command Prompt or PowerShell on Windows, pull the model that this guide reports on: `ollama pull qwen3:1.7b`.
