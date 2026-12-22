@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Skywalker X8's motor data in the flight power check: replace the assumed no-load current with a documented value and correct the notes that call the motor and controller unpublished (owner's request) | claude-release-checks | main | `aerostudio/measured_flights.py`, the X8 entry in `aerostudio/data/registry.json`, the AeroSandbox benchmark's record, their tests, and the X8 passages in the docs and `validation-source-intake/whole-aircraft-candidates.md` | in progress | 2026-12-22 |
 
 ## Up next (unclaimed)
 
