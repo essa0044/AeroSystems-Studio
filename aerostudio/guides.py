@@ -30,12 +30,17 @@ from . import resources
 ROOT = resources.ROOT
 # Besides LICENSE, the kinds of file that a guide shows and links to
 READABLE = (".md", ".txt", ".json", ".drg", ".py", ".csv")
+HOW_TO = (
+    "Workspace guide"  # a section for each page, and for each step of the pages with several tasks
+)
 GUIDES = {
+    HOW_TO: "workspaces.md",
     "First experiments": "first-experiments.md",
     "Plan a flight test": "flight-test-plan.md",
     "University labs": "university-labs.md",
     "Teaching notes": "teaching-notes.md",
     "Trainer flight": "trainer-flight.md",
+    "Survey missions": "survey-missions.md",
     "Measured battery lab": "measured-battery-lab.md",
     "DC feeder": "dc-feeder.md",
     "Mass properties": "mass-properties.md",
@@ -49,6 +54,8 @@ GUIDES = {
     "Model evidence": "model-evidence.md",
     "Equipment data": "component-data.md",
     "Airfoil measurements": "aerodynamics-data.md",
+    "Electric endurance chain": "endurance.md",
+    "Flight power check": "flight-power.md",
     "Shared electric aircraft": "shared-aircraft.md",
     "Design optimisation": "design-sweeps.md",
     "Propeller and motor checks": "drive-validation.md",
@@ -92,7 +99,8 @@ class Guides(QDialog):
         self.location = (
             None  # its repository path, such as docs/dc-feeder.md, against which links resolve
         )
-        self.history = []  # (repository path, scroll position) of each page that Back returns to
+        self.section = None  # the only one shown, if not the whole guide
+        self.history = []  # (repository path, section, scroll position) of each page that Back returns to
         toolbar = QHBoxLayout()
         layout.addLayout(toolbar)
         self.back = QPushButton("Back")
@@ -137,8 +145,9 @@ class Guides(QDialog):
             OSError
         ) as err:  # a file that this copy leaves out (NotInstalled), or one that cannot be read
             path, content = None, str(err)
-        if remember and self.location is not None and self.location != name:
+        if remember and self.location is not None and (self.section or self.location != name):
             self.remember_position()
+        self.section = None
         # While a message shows, no page is current: Back returns to the page before it, and any guide can be
         # chosen from the list, including the one the link was in.
         self.current, self.location = path, (name if path else None)
@@ -163,14 +172,25 @@ class Guides(QDialog):
         if fragment:
             self.focus_fragment(fragment)
 
+    def show_section(self, heading):
+        """Show one section of this guide on its own, with a link to the rest. Return whether the guide has it."""
+        text = self.current.read_text(encoding="utf-8") if self.current else ""
+        found = re.search(rf"^## {re.escape(heading)}\n.*?(?=^## |\Z)", text, re.M | re.S)
+        if found:
+            self.section = heading
+            show_markdown(self.reader, f"{found.group()}\n[All pages]({self.location.name})\n")
+        return found is not None
+
     def remember_position(self):
-        self.history.append((self.location, self.reader.verticalScrollBar().value()))
+        self.history.append((self.location, self.section, self.reader.verticalScrollBar().value()))
         self.back.setEnabled(True)
 
     def go_back(self):
         if self.history:
-            name, scroll = self.history.pop()
+            name, section, scroll = self.history.pop()
             self.display(name, remember=False)
+            if section:
+                self.show_section(section)
             self.reader.verticalScrollBar().setValue(scroll)
 
     def focus_section(self, heading, *, fragment=False):

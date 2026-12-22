@@ -74,7 +74,7 @@ FITTED_CONTROLLER_TIP = (
 AIRCRAFT_TIP = (
     "Save this design as a JSBSim 1.3.3 aircraft that cruises at the chosen airspeed. Its drag, "
     "propeller and motor are the chain's. The tail, control surfaces and inertia are assumed, and provenance.json "
-    "in the ZIP names each value's source. Guide, under Help: JSBSim aircraft from a design."
+    "in the ZIP names each value's source. More: Guide → JSBSim aircraft from a design."
 )
 # name, caption, lowest, highest, decimals (None: a whole number), step, suffix, tooltip; defaults are EnduranceCase's.
 FIELDS = (
@@ -170,9 +170,7 @@ INTRO = (
     "aircraft, through the propeller, motor and controller to a pack of the cells under Cell profile. Each step is "
     "labelled measured, model or assumed. Speeds outside the data or over a limit are refused, not extrapolated."
 )
-GUIDE_NOTE = (
-    "Guide, under Help: Electric endurance chain. It gives every equation, assumption and limit."
-)
+GUIDE_NOTE = "Guide → Electric endurance chain gives every equation, assumption and limit."
 PROPELLER_FILES = "Propeller tables (*.txt *.dat);;All files (*)"
 AIRCRAFT_POLAR_FILES = "Whole-aircraft polars (*.polar *.txt *.csv);;All files (*)"
 POLAR_REPLACES = (
@@ -340,7 +338,7 @@ def _runs(points):
 
 class EnduranceChart(QWidget):
     """Endurance above range on one airspeed axis. Lines join evaluated speeds only, circles mark the best speeds,
-    the dashed line is the chain table's airspeed and shading covers the refused speeds."""
+    the dashed line is the chosen airspeed and shading covers the refused speeds."""
 
     def __init__(self):
         super().__init__()
@@ -874,7 +872,7 @@ class EnduranceCard(QWidget):
         self.chain_speed.setSuffix(" m/s")
         self.chain_speed.setValue(aero.WingCase().speed_m_s)
         self.chain_speed.setKeyboardTracking(False)
-        self.chain_speed.setAccessibleName("Chain table airspeed")
+        self.chain_speed.setAccessibleName("Endurance at true airspeed")
         self.best = QPushButton("Best endurance speed")
         self.best.clicked.connect(self.show_best)
         layout.addLayout(

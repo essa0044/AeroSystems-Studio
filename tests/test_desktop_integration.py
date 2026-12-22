@@ -71,7 +71,7 @@ class DesktopIntegrationTests(unittest.TestCase):
             dialog = QApplication.activeModalWidget()
             if dialog:
                 try:
-                    actual.append(dialog.topics.currentText())
+                    actual.append(dialog.reader.toPlainText().split("\n")[0])
                 finally:
                     dialog.reject()
 
@@ -79,7 +79,7 @@ class DesktopIntegrationTests(unittest.TestCase):
         self.assertTrue(self.window.guide_button.isVisible())
         QTimer.singleShot(0, capture_topic)
         self.window.guide_button.click()
-        self.assertEqual(actual, ["Structural materials"])
+        self.assertEqual(actual, ["Structures"])
 
     def test_library_install_populates_beam_fixture_and_follows_mass_edits(self):
         w = self.window

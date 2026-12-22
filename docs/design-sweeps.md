@@ -30,7 +30,7 @@ Choose **Aerodynamics → Optimise**. **Optimise for** offers longest endurance,
 3. Press **Run design sweep**. Three designs meet every limit, six miss at least one, and the chain refuses three. At 0.8 m² and six cells in parallel, the best feasible model result is 349.9 min, 189.0 km and 4.45 kg at 9.0 m/s. Its estimated motor and controller temperatures are 33.0 and 25.2 °C. Its cells operate below the range used to estimate resistance. The unconstrained 519.1 min design exceeds the mass limit.
 4. Choose **Show** to inspect power, temperatures or currents. A **×** marks a design with no feasible airspeed. Select it to see which limits failed at the displayed speed. Set maximum mass to 0 kg and run again to see **No feasible design**. Select a limit and press Delete to turn it off.
 
-The search tests each entered combination at 61 speeds from 6 to 36 m/s, or only at **The chain's airspeed** if selected. Each speed must satisfy every enabled limit together. Equality passes. The search prefers the first speed in an exact tie, then the first design in ascending row and column order. For example, with just the 0.4 m² wing, three parallel cells and a minimum range of 76.4 km, the longest feasible flight moves from 11.5 to 12.0 m/s. Setting the bay limit to 23.8 °C as well leaves no feasible speed.
+The search tests each entered combination at 61 speeds from 6 to 36 m/s, or only at **The airspeed set in Endurance** if selected. Each speed must satisfy every enabled limit together. Equality passes. The search prefers the first speed in an exact tie, then the first design in ascending row and column order. For example, with just the 0.4 m² wing, three parallel cells and a minimum range of 76.4 km, the longest feasible flight moves from 11.5 to 12.0 m/s. Setting the bay limit to 23.8 °C as well leaves no feasible speed.
 
 **Save experiment…** keeps the limits and objective, including a draft. Studio reruns a completed sweep and checks the winner on reopening. Earlier files start with no optional limits. A sweep does not replace the live aircraft.
 
@@ -44,7 +44,7 @@ The rule decides the answer. At 0.4 m², going from 3 to 12 cells in parallel ad
 
 Any two of these can vary, with one to eight values each: wing planform area, wing chord, supported mass, parasite drag area, propeller diameter, motor Kv, cells in series and cells in parallel. The number of motors stays as the endurance chain has it. Everything else stays as entered. When the area varies the chord stays, so the span changes.
 
-Each design flies at its own best-endurance airspeed, at its own best-range airspeed, or at the airspeed of the chain's table. Its endurance and its range are both those of that one airspeed, so choose **Its best range** to find the design that can fly farthest.
+Each design flies at its own best-endurance airspeed, at its own best-range airspeed, or at the airspeed set in the **Endurance** step. Its endurance and its range are both those of that one airspeed, so choose **Its best range** to find the design that can fly farthest.
 
 A measured propeller or motor fixes an input. The APC reference was measured at 0.3048 m, so its diameter cannot vary, and a thrust-stand fit gives the Kv.
 

@@ -101,7 +101,7 @@ python -m aerostudio.tutor "What does RMSE mean?" --model NAME --provider anthro
 
 ## Which guides it quotes
 
-The tutor quotes 28 guides, those about models, evidence, data, experiments and results. `GUIDES` in `aerostudio/tutor.py` lists them. It leaves out plans, reviews, market research, release notes, licences and this guide.
+The tutor quotes 28 guides, those about models, evidence, data, experiments and results. `GUIDES` in `aerostudio/tutor.py` lists them. It leaves out plans, reviews, market research, release notes, licences, the short [workspace guide](workspaces.md) and this guide.
 
 The file `aerostudio/data/tutor-manifest.json` lists every section of these guides with its SHA-256. A section that differs from the manifest is not quoted, and the answer names it. This shows that a guide changed after the manifest was made. It is not a signature: whoever can edit a guide can also rebuild the manifest.
 

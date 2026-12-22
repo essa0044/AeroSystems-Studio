@@ -204,7 +204,7 @@ COVERED = (
     (
         "Can I import a polar from XFOIL?",
         [
-            "polar-imports#polar-imports-roadmap-43-part-2",
+            "polar-imports#polar-imports",
             "polar-imports#formats-and-sources",
             "aerodynamics-data#imported-polar-as-the-section-data",
         ],

@@ -126,7 +126,7 @@ class ImportDialog(QDialog):
         self.wings.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.form.addRow("&Wing", self.wings)
         self._offer_wings(False)
-        self.preview = _note("Select a model unit to preview the wing.")
+        self.preview = _note()
         layout.addWidget(self.preview)
         self.mass_row = Disclosure("Mass properties")
         layout.addWidget(self.mass_row)
@@ -221,13 +221,14 @@ class ImportDialog(QDialog):
         self.reference = None
         self.apply.setEnabled(False)
         self.preview.setText(text)
+        self.preview.setHidden(not text)
         self.evidence.setText(evidence)
         self.evidence.setHidden(not evidence)
 
     def _update(self):
         ref = self.wings.currentData()
-        if ref is None:
-            self._problem("Choose the model units and a wing to see the mapping.")
+        if ref is None:  # the first line of the window asks for the unit
+            self._problem("Select a wing to see its size." if self.length.currentIndex() else "")
             return
         try:
             if self.report:
@@ -256,6 +257,7 @@ class ImportDialog(QDialog):
         if self.panel.endurance.aircraft_polar is not None:
             preview += " The active aircraft polar still supplies the endurance chain's drag."
         self.preview.setText(preview)
+        self.preview.show()
         self.evidence.setText(ref.summary())
         self.evidence.show()
         self.reference = ref

@@ -109,7 +109,7 @@ class SearchSpec:
         ):
             raise ValueError("Choose a supported objective and airspeed.")
         if self.airspeed == "chain" and not (_finite(self.speed_m_s) and 1 <= self.speed_m_s <= 60):
-            raise ValueError("The chain's airspeed must be between 1 and 60 m/s.")
+            raise ValueError("The airspeed set in Endurance must be between 1 and 60 m/s.")
         for x in (self.cell_mass_kg, self.wing_mass_kg_per_m2):
             if not _finite(x) or x < 0:
                 raise ValueError("Mass assumptions must be finite and non-negative.")
@@ -150,7 +150,9 @@ def check_case(case, spec):
         spec.drive.max_motor_c is not None or spec.drive.max_controller_c is not None
     ):
         raise ValueError(
-            "Motor and controller temperatures are unavailable from the combined thrust-stand fit. Clear the temperature limits or fit."
+            "Motor and controller temperatures are unavailable from the combined thrust-stand fit. In the "
+            "Endurance step, turn those limits off under Motor and controller limits, or press Clear fit under "
+            "Use your own data."
         )
 
 

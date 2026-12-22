@@ -200,8 +200,7 @@ class ExperimentBar(QWidget):
         self.open_button.clicked.connect(self.open_dialog)
         self.save_button = QPushButton("Save experiment…")
         self.save_button.setToolTip(
-            "Save the wing, the chain, the design sweep and the flight test together in one .aero file. "
-            "Aircraft projects are separate."
+            "Save all four steps in one .aero file. The aircraft of Configuration is saved with its project."
         )
         self.save_button.clicked.connect(self.save)
         for button in (self.open_button, self.save_button):

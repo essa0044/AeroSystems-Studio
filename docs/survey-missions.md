@@ -1,15 +1,6 @@
-# Survey missions: coverage, gaps and energy (roadmap item 4.4)
+# Survey missions: coverage, gaps and energy
 
 The **Mission** step of the **Survey flight** workspace plans a lawnmower survey over a rectangle. It flies the plan in one of the wind fields of the **Steering** step with one of its steering methods. It then measures where the camera's swaths covered the ground, where they left gaps, and what each leg cost in time and energy.
-
-- Model: `aerostudio/survey_mission.py` (`plan_mission()`, `fly_mission()`, `legs_csv()`, `read_legs_csv()`).
-- Lines reuse `aerostudio/survey.py` through `survey.lane_velocity()` and `survey.wind_mps()`. The lane experiment's results and `WIND_LAW_VERSION` are unchanged.
-- Page: `_MissionSection` in `aerostudio/survey_panel.py`, the **Mission** step beside the lane experiment's **Steering** step.
-- Flight logs: `compare_log()`, `plan_frame()`, `log_comparison_csv()` in the same module set a log's GPS fixes, read by `measured_import.import_file()`, beside the plan and the simulated flight ([below](#compare-with-a-flight-log)).
-- Scenario files: `mission_settings()`, `mission_case_from_settings()` and `anchor_from_settings()` ([below](#scenario-files)).
-- Export: `aerostudio/mission_export.py` (`plan_json()`, `sitl_wind_parameters()`) writes the plan for QGroundControl and the wind for ArduPilot SITL, with `measured_import.lat_lon()` for the positions ([below](#export-to-qgroundcontrol-and-sitl)).
-- Energy from a design: `aerostudio/mission_energy.py` (`mission_energy()`, `energy_csv()`) prices the flown legs with the Electric endurance chain of the **Aerodynamics** workspace ([below](#energy-from-the-electric-endurance-chain), roadmap item 7.3).
-- Tests: `tests/test_survey_mission.py` (model), `tests/test_mission_export.py` (export), `tests/test_mission_energy.py` (energy from a design) and `MissionPanelTests` in `tests/test_survey_panel.py`.
 
 ## Use it
 
@@ -402,6 +393,17 @@ For the guide's 15 m/s, 200 m survey with the default electric design, steady cr
 The energy CSV adds `vertical_rate_mps` and the `flight_` inputs to the columns described above. New legs have an empty `line_number`. A positive vertical rate denotes climb and a negative one descent. Circle distances use horizontal airspeed times time, assuming the wind averages out around the circle. Flat ground at home's height, no takeoff run or flare, no turns onto or off the transit legs, level-flight drag in climb and descent, and no extra drag from the stopped propeller are assumed. The calculation does not model terrain, changing altitude's effect on density, or a takeoff and landing manoeuvre.
 
 With the option on, **Save survey scenario…** writes schema 5, adding `mission_flight` to the schema 4 electric snapshot. With it off, assumed power still writes schema 3 and electric power schema 4. Versions 1 to 4 open with whole-flight energy off.
+
+## Where it is in the code
+
+- Model: `aerostudio/survey_mission.py` (`plan_mission()`, `fly_mission()`, `legs_csv()`, `read_legs_csv()`).
+- Lines reuse `aerostudio/survey.py` through `survey.lane_velocity()` and `survey.wind_mps()`. The lane experiment's results and `WIND_LAW_VERSION` are unchanged.
+- Page: `_MissionSection` in `aerostudio/survey_panel.py`, the **Mission** step beside the lane experiment's **Steering** step.
+- Flight logs: `compare_log()`, `plan_frame()`, `log_comparison_csv()` in the same module set a log's GPS fixes, read by `measured_import.import_file()`, beside the plan and the simulated flight ([above](#compare-with-a-flight-log)).
+- Scenario files: `mission_settings()`, `mission_case_from_settings()` and `anchor_from_settings()` ([above](#scenario-files)).
+- Export: `aerostudio/mission_export.py` (`plan_json()`, `sitl_wind_parameters()`) writes the plan for QGroundControl and the wind for ArduPilot SITL, with `measured_import.lat_lon()` for the positions ([above](#export-to-qgroundcontrol-and-sitl)).
+- Energy from a design: `aerostudio/mission_energy.py` (`mission_energy()`, `energy_csv()`) prices the flown legs with the Electric endurance chain of the **Aerodynamics** workspace ([above](#energy-from-the-electric-endurance-chain)).
+- Tests: `tests/test_survey_mission.py` (model), `tests/test_mission_export.py` (export), `tests/test_mission_energy.py` (energy from a design) and `MissionPanelTests` in `tests/test_survey_panel.py`.
 
 ## What the tests check
 

@@ -155,7 +155,7 @@ class DesignSweepCard(QWidget):
         self.airspeed.setAccessibleName("Design airspeed")
         self.airspeed.setToolTip(
             "A larger wing flies slower and a heavier pack faster, so each design is compared at "
-            "its own best airspeed unless the chain's airspeed is chosen."
+            "its own best airspeed unless you choose the airspeed set in Endurance."
         )
         self.airspeed.currentIndexChanged.connect(self.invalidate)
         fields.add("Design airspeed", self.airspeed)
@@ -353,7 +353,7 @@ class DesignSweepCard(QWidget):
     def _chain_speed_changed(self, *_):
         if (
             self.airspeed.currentData() == "chain"
-        ):  # no other sweep depends on the speed of the chain table
+        ):  # no other sweep depends on the airspeed set in Endurance
             self.invalidate()
 
     def invalidate(self, *_):

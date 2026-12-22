@@ -16,7 +16,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QTextBrowser
 
 from aerostudio import __version__, resources, settings, tutor
-from aerostudio.guides import Guides, show_markdown
+from aerostudio.guides import HOW_TO, Guides, show_markdown
 from aerostudio.tutor_panel import AskGuides
 from aerostudio.tutor_setup import TutorSetup
 from aerostudio.window import Studio
@@ -51,7 +51,8 @@ class HelpMenuTests(unittest.TestCase):
         with patch("aerostudio.window.Guides", autospec=True) as guides:
             QTest.keyClick(self.window, Qt.Key_F1)
             self.app.processEvents()
-            guides.assert_called_once_with("Structural materials", self.window)
+            guides.assert_called_once_with(HOW_TO, self.window)
+            guides.return_value.show_section.assert_called_once_with("Structures")
 
     def test_licences_and_about_dialogs_open_from_help(self):
         contents = []
@@ -185,8 +186,9 @@ class HelpMenuTests(unittest.TestCase):
             self.assertEqual(guides.reader.textCursor().block().next().text(), text)
         self.assertFalse(guides.focus_section("same-3", fragment=True))
 
-    def test_survey_guide_opens_at_its_science_section(self):
+    def test_the_guide_button_shows_the_section_of_the_step(self):
         self.window.show_workspace("survey")
+        self.window.survey.steps.show_step("Mission")
         observed = []
 
         def capture():
@@ -196,8 +198,8 @@ class HelpMenuTests(unittest.TestCase):
                 dialog.accept()
 
         QTimer.singleShot(0, capture)
-        self.window.open_guides()
-        self.assertEqual(observed, ["Survey flight"])
+        self.window.guide_button.click()
+        self.assertEqual(observed, ["Survey flight: Mission"])
 
     def test_guide_links_resolve_where_a_wheel_installs_them(self):
         # A wheel keeps docs/ and examples/ inside the package (pyproject.toml), so a guide's links resolve
@@ -262,7 +264,7 @@ class HelpMenuTests(unittest.TestCase):
             guide.follow(QUrl("../tests/data/pyulog/LICENSE"))
             guide.topics.setCurrentIndex(guide.topics.findText("DC feeder"))
             self.assertEqual(guide.current, copies["docs/dc-feeder.md"])
-            self.assertEqual([str(name) for name, _ in guide.history], ["docs/model-evidence.md"])
+            self.assertEqual([str(name) for name, *_ in guide.history], ["docs/model-evidence.md"])
             guide.back.click()
             self.assertEqual(
                 (guide.current, guide.topics.currentText()), (guide_page, "Model evidence")
@@ -271,7 +273,7 @@ class HelpMenuTests(unittest.TestCase):
             guide.follow(QUrl("../tests/data/pyulog/LICENSE"))
             guide.topics.setCurrentIndex(guide.topics.findText("Model evidence"))
             self.assertEqual(guide.current, guide_page)
-            self.assertEqual([str(name) for name, _ in guide.history], ["docs/model-evidence.md"])
+            self.assertEqual([str(name) for name, *_ in guide.history], ["docs/model-evidence.md"])
 
     def test_links_that_leave_studios_files_change_nothing_and_open_nothing(self):
         # Whatever form a link takes, the guide viewer opens only Studio's own files (review finding SHELL-08)

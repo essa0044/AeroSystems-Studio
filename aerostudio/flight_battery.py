@@ -322,7 +322,7 @@ def _check_series(trace, series_cells):
     if not CELL_VOLTS[0] <= middle <= CELL_VOLTS[1]:
         raise ValueError(
             f"{np.median(trace.voltage_v):.1f} V over {series_cells} cells in series is {middle:.2f} V a cell, "
-            f"which no lithium cell holds in flight. Set Cells in series, in the endurance chain, to the pack "
+            f"which no lithium cell holds in flight. Set Cells in series, in the Endurance step, to the pack "
             f"that flew."
         )
 

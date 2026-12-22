@@ -9,8 +9,6 @@ class Workspace:
     label: str  # its name in the sidebar and above the page
     caption: str  # one plain sentence below the name: what one does here
     heading: str = ""  # above the page in place of the name
-    guide_topic: str = "Model evidence"
-    guide_section: str | None = None
     saveable: bool = False
     inspector_mode: str | None = None
     sidebar_order: int = 0
@@ -35,7 +33,6 @@ WORKSPACES = (
         "Place equipment in the aircraft and check its balance.",
         saveable=True,
         inspector_mode="balance",
-        guide_topic="Mass properties",
     ),
     Workspace(
         "architecture",
@@ -47,7 +44,6 @@ WORKSPACES = (
         inspector_mode="bus",
         sidebar_order=2,
         rebind_on_show=True,
-        guide_section="Configuration, component library and architecture",
     ),
     Workspace(
         "systems",
@@ -56,7 +52,6 @@ WORKSPACES = (
         "Systems lab",
         "Cause a fault and watch power and temperature respond.",
         saveable=True,
-        guide_section="Systems lab and trade studies",
         sidebar_order=2,
     ),
     Workspace(
@@ -65,7 +60,6 @@ WORKSPACES = (
         "Simulation",
         "Trainer flight",
         "Change the throttle in flight and see how the aircraft responds.",
-        guide_topic="Trainer flight",
     ),
     Workspace(
         "survey",
@@ -73,7 +67,6 @@ WORKSPACES = (
         "Simulation",
         "Survey flight",
         "See how wind pushes a survey aircraft off its line, then plan a mission.",
-        guide_section="Survey flight",
         sidebar_order=1,
     ),
     Workspace(
@@ -82,7 +75,6 @@ WORKSPACES = (
         "Aircraft",
         "Equipment library",
         "Find equipment with published ratings and install it.",
-        guide_topic="Equipment data",
         sidebar_order=1,
     ),
     Workspace(
@@ -91,7 +83,6 @@ WORKSPACES = (
         "Analysis",
         "Trade studies",
         "Run many variations at once and compare them.",
-        guide_topic="Start a study",
         sidebar_order=3,
     ),
     Workspace(
@@ -100,7 +91,6 @@ WORKSPACES = (
         "Analysis",
         "Aerodynamics",
         "Work from a wing to flight time, then check the prediction against a real flight.",
-        guide_topic="Airfoil measurements",
     ),
     Workspace(
         "structures",
@@ -108,7 +98,6 @@ WORKSPACES = (
         "Analysis",
         "Structures",
         "Load a beam and see how far it bends.",
-        guide_topic="Structural materials",
         sidebar_order=2,
     ),
     Workspace(
@@ -117,7 +106,6 @@ WORKSPACES = (
         "Analysis",
         "Uncertainty",
         "See how far the results could move when the ratings are not exact.",
-        guide_topic="Systems uncertainty",
         sidebar_order=4,
     ),
     Workspace(
@@ -126,7 +114,6 @@ WORKSPACES = (
         "Aircraft",
         "Electrical loads",
         "Check that the supplies can carry every load, also after a failure.",
-        guide_topic="Electrical loads",
         saveable=True,
         sidebar_order=3,
     ),
@@ -137,7 +124,6 @@ WORKSPACES = (
         "Home",
         "New here? Start with the green button. Everything it needs is included.",
         heading="What would you like to do?",
-        guide_topic="First experiments",
         sidebar_order=-1,
     ),
     Workspace(
@@ -146,7 +132,6 @@ WORKSPACES = (
         "Aircraft",
         "DC feeder",
         "Choose a cable and see the voltage that reaches the load.",
-        guide_topic="DC feeder",
         sidebar_order=4,
     ),
     Workspace(
@@ -155,7 +140,6 @@ WORKSPACES = (
         "Analysis",
         "Measured battery",
         "Compare a battery prediction with a recorded discharge.",
-        guide_topic="Measured battery lab",
         sidebar_order=1,
     ),
     Workspace(
@@ -164,7 +148,6 @@ WORKSPACES = (
         "Reports",
         "Predictions",
         "Lock a prediction before the test, then add what you measured.",
-        guide_topic="Prediction records",
     ),
     Workspace(
         "reconciliation",
@@ -172,7 +155,6 @@ WORKSPACES = (
         "Reports",
         "Reconciliation",
         "Compare several predictions with their measurements in one report.",
-        guide_topic="Reconciliation report",
         sidebar_order=1,
     ),
     Workspace(
@@ -181,7 +163,6 @@ WORKSPACES = (
         "",
         "Instructor",
         "Give each student their own aircraft, then check what they hand in.",
-        guide_topic="Assignments and grading",
     ),
 )
 WORKSPACES_BY_KEY = {workspace.key: workspace for workspace in WORKSPACES}

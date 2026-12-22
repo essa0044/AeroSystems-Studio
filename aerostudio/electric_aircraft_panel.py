@@ -94,7 +94,8 @@ class SharedAircraftDialog(QDialog):
         layout.addWidget(self.preview)
         layout.addWidget(
             _text(
-                "In Survey flight choose Shared electric aircraft under Battery power from. Save the aircraft project to keep this link."
+                "To fly it, open Battery energy in the Mission step of Survey flight and set Battery power from "
+                "to Shared electric aircraft. Save the aircraft project to keep this link."
             )
         )
         actions = QHBoxLayout()
@@ -138,7 +139,7 @@ class SharedAircraftDialog(QDialog):
             point = endurance.chain(linked.design, speed)
             watts = point.value("Pack power") + linked.auxiliary_w
             remaining = mission_energy.discharge(linked.design, watts).endurance_s / 60
-            text += f"\nAt the chain's {speed:g} m/s, {watts:.2f} W including equipment and {remaining:.1f} min at constant power."
+            text += f"\nAt the {speed:g} m/s set in Endurance, {watts:.2f} W including equipment and {remaining:.1f} min at constant power."
         except (ValueError, OSError) as exc:
             text += f"\nAt {speed:g} m/s the model refuses this flight. {exc}"
         self.preview.setText(text)

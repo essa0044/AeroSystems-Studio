@@ -1,7 +1,7 @@
 """A JSBSim aircraft from an electric design of the Aerodynamics workspace (roadmap 5.3).
 
 The design is a saved Aerodynamics experiment (aero_experiment.load; its controls hold the endurance case in the
-format that aero_codec defines and the Chain table airspeed, used as the cruise speed) or the workspace's default
+format that aero_codec defines and the airspeed set in Endurance, used as the cruise speed) or the workspace's default
 design. bundle() returns a ZIP like jsbsim_export.aircraft_zip(): the aircraft, an electric engine, a propeller, a
 README and provenance.json with the experiment file's SHA-256. Every aerodynamic function and table and every mass or
 propulsion value names its basis and source, in its XML <description> and in provenance.json:
@@ -150,7 +150,7 @@ class Refused(ValueError):
 @dataclass(frozen=True)
 class Design:
     case: endurance.EnduranceCase
-    cruise_speed_m_s: float  # the Chain table airspeed
+    cruise_speed_m_s: float  # the airspeed set in Endurance
     experiment_sha256: str | None = (
         None  # of the saved experiment file; None for a design built in memory
     )
@@ -171,7 +171,7 @@ class Value:
 
 def default_design() -> Design:
     """The Aerodynamics workspace's default: the wing study's and chain's defaults with the measured APC 12x8 and its
-    diameter, cruising at the Chain table airspeed's default."""
+    diameter, cruising at the default airspeed of Endurance."""
     propeller = endurance.apc_reference_propeller()
     case = endurance.EnduranceCase(propeller=propeller, propeller_diameter_m=propeller.diameter_m)
     return Design(case, float(aero.WingCase().speed_m_s))
@@ -182,11 +182,13 @@ def load_design(path) -> Design:
     raw = Path(path).read_bytes()
     controls = aero_experiment.load(path)["controls"]
     if not isinstance(controls, dict) or not {"case", "chain_speed_m_s"} <= set(controls):
-        raise ValueError("The experiment holds no endurance case and Chain table airspeed.")
+        raise ValueError("The experiment holds no design and airspeed from the Endurance step.")
     case = aero_codec.decode(controls["case"], endurance.EnduranceCase)
     speed = controls["chain_speed_m_s"]
     if type(speed) not in (int, float) or not 1 <= speed <= 60:
-        raise ValueError("The experiment's Chain table airspeed must be between 1 and 60 m/s.")
+        raise ValueError(
+            "The airspeed that the experiment sets in Endurance must be between 1 and 60 m/s."
+        )
     return Design(case, float(speed), hashlib.sha256(raw).hexdigest())
 
 
@@ -493,7 +495,7 @@ def airframe(design: Design, static_margin: float = STATIC_MARGIN) -> dict:
             f"Wing study chord, the MAC of a rectangular wing. {design_source}",
         ),
         ("Wing span", span, "m", "measured", f"Planform area over chord. {design_source}"),
-        ("Cruise speed", speed, "m/s", "measured", f"Chain table airspeed. {design_source}"),
+        ("Cruise speed", speed, "m/s", "measured", f"Airspeed set in Endurance. {design_source}"),
         (
             "Cruise altitude",
             float(wing_case.altitude_m),

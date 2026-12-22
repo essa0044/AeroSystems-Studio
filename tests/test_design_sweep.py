@@ -376,7 +376,7 @@ class DesignSweepTests(unittest.TestCase):
                 ((*area, "parallel_cells", (25,)), {}, "1 to 24"),
                 ((*area, *cells), {"cell_mass_kg": -1}, "cell mass"),
                 ((*area, *cells), {"wing_mass_kg_per_m2": float("inf")}, "wing mass"),
-                ((*area, *cells), {"airspeed": "chain"}, "chain's airspeed"),
+                ((*area, *cells), {"airspeed": "chain"}, "airspeed set in Endurance"),
                 ((*area, *cells), {"airspeed": "fast"}, "airspeed choice"),
             ):
                 with self.subTest(text=text), self.assertRaisesRegex(ValueError, text):
@@ -479,7 +479,11 @@ class DesignSweepTests(unittest.TestCase):
                 "Best range, and best endurance at each design's best-range airspeed: ",
                 "498.3 min and 313.9 km at 10.5 m/s",
             ),
-            ("chain", "Best endurance, and best range at the chain's airspeed: ", "at 14.0 m/s"),
+            (
+                "chain",
+                "Best endurance, and best range at the airspeed set in Endurance: ",
+                "at 14.0 m/s",
+            ),
         ):
             with self.subTest(airspeed=airspeed):
                 text = summary(sweep(*request, airspeed=airspeed, speed_m_s=14.0))
@@ -743,7 +747,7 @@ class DesignSweepCardTests(unittest.TestCase):
             "airspeed choice": lambda: card.airspeed.setCurrentIndex(2),
             "chain airspeed": lambda: self.chain.chain_speed.setValue(
                 13
-            ),  # after "The chain's airspeed"
+            ),  # after "The airspeed set in Endurance"
         }
         for name, change in changes.items():
             with self.subTest(change=name):

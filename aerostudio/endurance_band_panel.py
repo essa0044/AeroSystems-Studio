@@ -20,6 +20,7 @@ from .number_box import NumberBox
 from .page import Prose, read_only, text_columns, usable, whole_rows, wrapped_rows
 from .theme import caption, label
 
+READY = "The bands are for the airspeed chosen above."
 OUTDATED = "Inputs changed. Displayed bands are outdated. Run again."
 
 
@@ -100,7 +101,7 @@ class EnduranceBandCard(QWidget):
         buttons.addWidget(self.run_button)
         buttons.addWidget(self.cancel_button)
         buttons.addStretch()
-        self.status = label("Run bands at the chain table airspeed.", "muted")
+        self.status = label(READY, "muted")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.table = read_only(QTableWidget(0, 5))
@@ -158,7 +159,7 @@ class EnduranceBandCard(QWidget):
         if self.result is not None:
             self.status.setText(OUTDATED)
         else:
-            self.status.setText("Run bands at the chain table airspeed.")
+            self.status.setText(READY)
 
     def cancel(self):
         if self.job is not None:

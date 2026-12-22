@@ -1,4 +1,5 @@
 import os
+import re
 import unittest
 from unittest.mock import patch
 
@@ -8,6 +9,7 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QSignalSpy
 
 from aerostudio import __main__ as cli
+from aerostudio.guides import GUIDES
 from aerostudio.window import Studio
 
 
@@ -67,9 +69,10 @@ class WorkspaceRoutingTests(unittest.TestCase):
                 self.assertIs(window.pages.currentWidget(), getattr(window, attr))
                 self.assertEqual(window.save_button.isHidden(), not can_save)
                 self.assertEqual(window.details_button.isHidden(), mode is None)
-                with patch("aerostudio.window.Guides") as guides:
-                    window.guide_button.click()
-                    guides.assert_called_once_with(guide, window)
+                section = window.page_guide()  # it links to the guide with the page's details
+                self.addCleanup(section.deleteLater)
+                links = re.findall(r'href="([^"#]+)', section.reader.toHtml())
+                self.assertIn(GUIDES[guide], links)
                 if mode:
                     with patch("aerostudio.window.ModelInspector") as inspector:
                         window.details_button.click()

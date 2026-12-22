@@ -31,7 +31,7 @@ from .survey_panel import SurveyPanel
 from .science import ModelInspector
 from .page import go_to, scrolling_page
 from .sidebar import Sidebar
-from .guides import Guides
+from .guides import HOW_TO, Guides
 from .help_menu import install_help_menu
 from .library_panel import LibraryPanel
 from .load_panel import LoadPanel
@@ -83,7 +83,7 @@ class Studio(QMainWindow):
             w.setWordWrap(True)  # where the buttons leave little room
             section.addWidget(w)
         self.guide_button = button("Guide", self.open_guides)
-        self.guide_button.setToolTip("Open the guide for this page (F1).")
+        self.guide_button.setToolTip("What this page is for and what to do (F1).")
         top.addWidget(self.guide_button)
         self.details_button = button("Explore model", self.inspect_model)
         top.addWidget(self.details_button)
@@ -365,12 +365,17 @@ class Studio(QMainWindow):
         if self.editor.install_component(kind):
             self.show_workspace(DEFAULT_WORKSPACE)
 
-    def open_guides(self):
+    def page_guide(self):
+        """The guide's section on the page in front of the user, or on the step that it shows."""
         workspace = self.current_workspace
-        dialog = Guides(workspace.guide_topic, self)
-        if workspace.guide_section:
-            dialog.focus_section(workspace.guide_section)
-        dialog.exec()
+        steps = getattr(getattr(self, workspace.panel), "steps", None)
+        dialog = Guides(HOW_TO, self)
+        if not (steps and dialog.show_section(f"{workspace.label}: {steps.current()}")):
+            dialog.show_section(workspace.label)
+        return dialog
+
+    def open_guides(self):
+        self.page_guide().exec()
 
     def set_up_tutor(self):
         """Help → Set up the tutor… and the Home page's question. The answer is kept in Studio's settings."""

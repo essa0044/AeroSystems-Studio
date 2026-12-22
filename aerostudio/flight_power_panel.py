@@ -131,7 +131,7 @@ METHOD = (
     "with the avionics power added. Your own flight is compared with the aircraft entered in the Wing and Endurance "
     "steps. Each recorded flight is compared with its own documented aircraft."
 )
-GUIDE_NOTE = "Guide, under Help: Flight power check. It gives the method and its limits."
+GUIDE_NOTE = "Guide → Flight power check gives the method and its limits."
 FLIGHT_TIP = (
     "<p>Compare your own flight with the aircraft of the Wing and Endurance steps, or look at how well the chain predicts a "
     "measured flight of a documented aircraft. A measured flight brings its own aircraft and leaves your "

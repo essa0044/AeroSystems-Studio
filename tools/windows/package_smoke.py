@@ -95,7 +95,7 @@ def _check(window, bundle, report):
     from aerostudio.aero_lab import WingCase, solve, tunnel_runs
     from aerostudio.catalogue import CATALOG
     from aerostudio.flight import FlightCase, run_flight
-    from aerostudio.guides import ROOT, Guides
+    from aerostudio.guides import ROOT
     from aerostudio.home_panel import LABS
     from aerostudio.measured_battery import load_run, recipe
     from aerostudio.measured_battery_panel import write_report
@@ -128,7 +128,10 @@ def _check(window, bundle, report):
         ("aerodynamics", "aerodynamics-data.md"),
     ):
         window.show_workspace(key)
-        guide = Guides(window.current_workspace.guide_topic, window)
+        guide = window.page_guide()
+        assert guide.current == bundle / "docs" / "workspaces.md", key
+        assert guide.reader.toPlainText().startswith(window.current_workspace.label), key
+        guide.follow(QUrl(document))  # the section's link to the detail
         assert guide.current == bundle / "docs" / document, key
         assert guide.reader.toPlainText().strip(), document
         guide.close()

@@ -172,8 +172,8 @@ def read_file(raw: bytes, name: str) -> PolarFile:
                     return reader(tool, lines, index, names, name, hashlib.sha256(raw).hexdigest())
             if "alpha" in line and "CDp" in line:
                 raise ValueError(
-                    f"this is the polar of an airfoil section, not of a whole aircraft. Load it under "
-                    f"Computed polars in the wing study. {EXPORTS}"
+                    f"this is the polar of an airfoil section, not of a whole aircraft. Open it with "
+                    f"Import polar… in the Wing step. {EXPORTS}"
                 )
         raise ValueError(f"the column headings of a whole-aircraft polar were not found. {EXPORTS}")
     except ValueError as exc:

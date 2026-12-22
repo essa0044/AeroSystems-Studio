@@ -18,7 +18,7 @@ The card follows the wing study's **Section data**. When an imported XFOIL or XF
 
 **Cell profile** starts with the NASA RW3 reference. It also offers a fit to the public DMEGC R1 recordings, and **Fit cell discharge recordings…** fits your own cell and reports the error at each withheld load ([your own battery](cell-profile.md)). **Use this flight's battery**, in the flight power check, adds a [battery measured in flight](flight-power.md#the-battery-in-the-flight).
 
-The chart shows endurance above range on one airspeed axis. Circles mark the best speeds. The dashed line marks the airspeed of the chain table, and shading covers the refused speeds. The text under the chart gives the best speeds. **Sources and method** gives the evaluated range and why the speeds next to it are refused. **At true airspeed** chooses the airspeed of the readings and of the table, and **Best endurance speed** returns it to the best-endurance speed. The table, under **Every step at this airspeed**, gives every step with its value, unit, **Basis** and source. **Export endurance CSV…** writes the whole sweep.
+The chart shows endurance above range on one airspeed axis. Circles mark the best speeds. The dashed line marks the chosen airspeed, and shading covers the refused speeds. The text under the chart gives the best speeds. **Sources and method** gives the evaluated range and why the speeds next to it are refused. **At true airspeed** chooses the airspeed of the readings and of the table, and **Best endurance speed** returns it to the best-endurance speed. The table, under **Every step at this airspeed**, gives every step with its value, unit, **Basis** and source. **Export endurance CSV…** writes the whole sweep.
 
 To compare many designs at once, vary two of these inputs in the **Optimise** step ([design sweeps](design-sweeps.md)).
 
@@ -276,7 +276,7 @@ In the default case the propeller works near its best advance ratio, and both sp
 
 ## Export
 
-**Export JSBSim aircraft…** writes the design at the chain table's airspeed as an aircraft for the JSBSim flight simulator. [JSBSim aircraft](jsbsim-airframe.md)
+**Export JSBSim aircraft…** writes the design at the chosen airspeed as an aircraft for the JSBSim flight simulator. [JSBSim aircraft](jsbsim-airframe.md)
 
 **Export endurance CSV…** writes one row per swept airspeed.
 
@@ -314,7 +314,7 @@ In the default case the propeller works near its best advance ratio, and both sp
 
 ## Uncertainty bands
 
-At the chain table airspeed, select **Run endurance bands**. Set **Draws**, **Seed** and **Spread** first. The window remains responsive and **Cancel** stops the run between draws. Changes to the design, airspeed, drive settings or band settings mark a displayed result as outdated. Run again before saving it with an experiment.
+Open **Uncertainty bands**, set **Draws**, **Seed** and **Spread**, then select **Run endurance bands**. The bands are for the airspeed in **At true airspeed**. The window remains responsive and **Cancel** stops the run between draws. Changes to the design, airspeed, drive settings or band settings mark a displayed result as outdated. Run again before saving it with an experiment.
 
 The table reports the 5th, 50th and 95th percentiles for endurance, range, pack power and motor temperature. The most influential input is the one with the largest absolute Spearman correlation among accepted draws. Refused draws are counted and their reasons shown. A thrust-stand fit combines motor and controller losses, so motor temperature is unavailable. These bands describe the selected input assumptions and model errors. They are not certified limits or guarantees of coverage.
 

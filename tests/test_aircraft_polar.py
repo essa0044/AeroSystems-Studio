@@ -580,7 +580,7 @@ class RefusalTests(unittest.TestCase):
             "too large": (b" " * 1_000_001, "larger than the 1 MB limit"),
             "an airfoil": (
                 b"XFOIL\n   alpha    CL        CD       CDp       CM\n",
-                "airfoil section.*Computed polars",
+                "airfoil section.*Import polar… in the Wing step",
             ),
             "anything else": (b"hello", "column headings.*not found.*XFLR5"),
         }

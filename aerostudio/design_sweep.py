@@ -22,7 +22,7 @@ WING_MASS_KG_PER_M2 = 1.0  # assumed: the mass that each square metre of planfor
 AIRSPEEDS = {
     "endurance": "Its best endurance",
     "range": "Its best range",
-    "chain": "The chain's airspeed",
+    "chain": "The airspeed set in Endurance",
 }
 OBJECTIVES = {
     "auto": "Match design airspeed",
@@ -318,19 +318,21 @@ def check_input_names(case, names):
         if name == "propeller_diameter_m" and isinstance(case.propeller, endurance.ApcPropeller):
             raise ValueError(
                 f"The propeller diameter cannot vary with {case.propeller.name}, which was measured at "
-                f"{case.propeller.diameter_m:g} m only. Under Propeller, choose the assumed generic "
-                f"propeller or a loaded table, or vary another input."
+                f"{case.propeller.diameter_m:g} m only. Under Propeller in the Endurance step, choose the "
+                f"assumed generic propeller or a loaded table, or vary another input."
             )
         if name == "motor_kv_rpm_per_v" and case.motor_fit is not None:
             raise ValueError(
                 "The motor Kv cannot vary while a thrust-stand fit is loaded, because the chain takes Kv "
-                "from the fit. Press Clear fit to return to the assumed motor, or vary another input."
+                "from the fit. Press Clear fit, under Use your own data in the Endurance step, to return to "
+                "the assumed motor, or vary another input."
             )
         if name in ("area_m2", "chord_m") and case.aircraft_polar is not None:
             raise ValueError(
                 f"The {INPUTS[name].phrase} cannot vary while a whole-aircraft polar is loaded, because "
-                f"the polar holds the drag of one aircraft. Press Clear whole-aircraft polar to return to "
-                f"the wing study, load the polar of another wing instead, or vary another input."
+                f"the polar holds the drag of one aircraft. Press Clear whole-aircraft polar, under Use your "
+                f"own data in the Endurance step, to return to the wing study, load the polar of another wing "
+                f"instead, or vary another input."
             )
 
 
@@ -445,7 +447,7 @@ def sweep(
     if airspeed == "chain" and not (
         speed_m_s is not None and isfinite(speed_m_s) and speed_m_s > 0
     ):
-        raise ValueError("The chain's airspeed must be a positive finite value.")
+        raise ValueError("The airspeed set in Endurance must be a positive finite value.")
     for text, value in (("cell mass", cell_mass_kg), ("wing mass", wing_mass_kg_per_m2)):
         if not (isfinite(value) and value >= 0):
             raise ValueError(f"The {text} must be zero or a positive finite value, not {value:g}.")
@@ -569,7 +571,7 @@ def _best(result):
         return ((f"Best feasible design ({OBJECTIVES[result.objective].lower()})", result.best),)
     goals = ("range", "endurance") if result.airspeed == "range" else ("endurance", "range")
     at = (
-        "the chain's airspeed"
+        "the airspeed set in Endurance"
         if result.airspeed == "chain"
         else f"each design's best-{goals[0]} airspeed"
     )

@@ -63,7 +63,7 @@ class AircraftLimits(unittest.TestCase):
             path = Path(raw) / "design.aero"
             target = Path(raw) / "aircraft.zip"
             for controls, reason in (
-                ({}, "no endurance"),
+                ({}, "no design and airspeed"),
                 ({"case": aero_codec.encode(self.case), "chain_speed_m_s": 0}, "between 1 and 60"),
             ):
                 aero_experiment.save(

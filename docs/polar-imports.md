@@ -1,4 +1,4 @@
-# Polar imports (roadmap 4.3, part 2)
+# Polar imports
 
 **Import polar…**, under **Use your own data** in the **Wing** step of Aerodynamics, reads XFOIL, XFLR5 and flow5 text polar files or a Studio NeuralFoil bridge and draws them on the measured E387 chart as a violet dashed line, with its own legend entry. **Clear polar** removes it. The reader is `read_polar(raw, name)` in `aerostudio/polar_import.py`, and the comparison is `compare_with_tunnel()` in the same file.
 
