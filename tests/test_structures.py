@@ -124,7 +124,10 @@ class BenchTests(unittest.TestCase):
         self.assertNotIn("No check flags", w.cue.text())
         self.assertEqual(cue("al5052", 400, 30, 10, 1), "")
         self.assertFalse(offered(w.warning))
-        self.assertIn("No check flags this beam: safety factor", w.cue.text())
+        self.assertTrue(w.cue.text().startswith("No check flags this beam. Not checked: "))
+        self.assertIn(
+            "L/h below 10 (here 40), tip deflection above 5% of span (here 0.34%)", w.details.text()
+        )
         self.assertIn("AS/NZS 1734", w.details.text())
         self.assertIn("at least as wide as it is deep", w.details.text())
 

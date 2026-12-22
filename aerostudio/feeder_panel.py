@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 from .dc_feeder import Feeder, calculate_feeder, export_rows
 from .model import effective_spec
 from .number_box import NumberBox
-from .page import Columns, Disclosure, Fields, Notice, Prose, scrolling, sources, title_row
+from .page import Columns, Disclosure, Fields, Notice, Prose, TitleRow, scrolling, sources
 from .theme import button, card, label, warn
 
 
@@ -94,7 +94,7 @@ class FeederPanel(QWidget):
         """What the source must supply, and where the difference goes."""
         frame, col = card()
         self.export = button("Export calculation…", self.export_csv)
-        col.addLayout(title_row("Branch power balance", self.export))
+        col.addWidget(TitleRow("Branch power balance", self.export))
         self.balance = label("", "metric")
         self.balance.setWordWrap(True)
         col.addWidget(self.balance)
@@ -170,16 +170,15 @@ class FeederPanel(QWidget):
             )
             base_length = abs(src.station_m - load.station_m)
             load_w = effective_spec(load).power_w
-            reason = f"Station separation |{src.station_m:g} − {load.station_m:g}|"
+            stations = f"Stations {src.station_m:g} m and {load.station_m:g} m are {base_length:g} m apart. "
         else:
             load_w = self.bench_load_w
-            reason = "Bench separation"
+            stations = ""
         with QSignalBlocker(self.demand):
             self.demand.setValue(load_w)
         route = base_length + self.extra.value()
         self.route.setText(
-            f"{reason} = {base_length:g} m. Each copper conductor runs {route:g} m "
-            f"including extra routing. Total loop length {2 * route:g} m at 20 °C."
+            f"{stations}The wire runs {route:g} m each way, a loop of {2 * route:g} m, at 20\N{NO-BREAK SPACE}°C."
         )
         self.case = Feeder(
             self.voltage.value(),

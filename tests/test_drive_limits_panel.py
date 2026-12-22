@@ -99,7 +99,7 @@ class DriveCardTests(unittest.TestCase):
         self.assertEqual(card.drive_limits(), limits)
         self.assertEqual(card.case(), case)
         self.assertIs(card.chain, chain)
-        self.assertTrue(card.export.isEnabled())
+        self.assertFalse(card.export.isHidden())
         self.assertGreater(card.table.rowCount(), 0)
         check = drive_limits.evaluate(case, chain, limits)
         self.assertEqual(len(check.violations), 4)
@@ -125,10 +125,10 @@ class DriveCardTests(unittest.TestCase):
         for field in self.card.drive_inputs.values():
             sweep.run_sweep()
             self.assertIsNotNone(sweep.result)
-            self.assertTrue(sweep.export.isEnabled())
+            self.assertFalse(sweep.export.isHidden())
             field.stepUp()
             self.assertIsNone(sweep.result)
-            self.assertFalse(sweep.export.isEnabled())
+            self.assertTrue(sweep.export.isHidden())
 
     def test_fit_does_not_report_separate_losses_or_temperatures(self):
         card = self.card

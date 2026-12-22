@@ -112,7 +112,7 @@ class FlightPanelTests(unittest.TestCase):
 
     def test_case_note_explains_the_turn_and_the_wind_direction(self):
         p = self.panel
-        self.assertIn("rolls and yaws into a gentle descending right turn", p.case_note.text())
+        self.assertIn("so the aircraft descends in a gentle right turn", p.case_note.text())
         self.assertEqual(p.wind.suffix(), " kt from 270°")
         p.wind.setValue(10)
         self.assertIn(

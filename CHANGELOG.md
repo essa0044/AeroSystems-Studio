@@ -8,11 +8,14 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 - **Simpler pages (owner's test).** The pages showed too much at once, with the sources in front, and a new user could feel lost. Every workspace is laid out again, and shows at most 150 words and one green button before you open a row. Results, saved files and exports are unchanged, and every input and result is still there. Only the aircraft picture in Systems lab and two shortcuts to other workspaces are gone.
   - **[Home](docs/first-experiments.md)**, formerly Experiments, has one green button for a first experiment, then three examples, your own aircraft and the labs.
-  - The sidebar has **Home**, four groups of workspaces and **Instructor**. One group is open at a time. **Guide**, beside the title of each page, opens the page's guide.
+  - The sidebar has **Home**, four groups of workspaces and **Instructor**. One group is open at a time. A page has the same name above it as in the sidebar, and **Guide** beside that name opens the page's guide.
+  - **[Two-flight test](docs/flight-power.md)**, formerly **Independent flight test**, has three numbered buttons. A tick marks each step that is done, and a line says what it found and what comes next.
   - Inputs stand beside the result. An empty page says what to do next, and inputs, tables and buttons appear when they apply.
   - Workspaces with several tasks have steps at the top: **Aerodynamics** (Wing, Endurance, Optimise, Flight test), **Survey flight** (Steering, Mission), **Reconciliation** (Conditions, Agreement, Explain and export) and **Instructor** (Assignment, Students, Grading).
   - Assumptions, limits and tables are in rows that open. **Use your own data** holds the buttons for your files. **Sources and method**, always the last row, holds the equations, evidence, licences and file hashes. Warnings, refusals and incomplete evidence stay beside the figure they concern.
-  - New names: **Compare throttle step** in Trainer flight is **Compare both aircraft**. The **Snapshots** menu of Systems lab is the row **Compare with a saved configuration**.
+  - In **Equipment library**, click a value to see where it comes from.
+  - Pages arrange themselves to the window and the font, so that no text, list or button is cut from the smallest window up.
+  - New names: **Compare throttle step** in Trainer flight is **Compare both aircraft**. The **Snapshots** menu of Systems lab is the row **Compare with a saved configuration**, and **Explore this run** is under **Sources and method**. **Pin run as baseline** and **Pin as baseline** are **Pin baseline**. The curves of the flight power chart are **Predicted** instead of **Chain**.
   - **Export engineering report…** and **Import OpenVSP geometry…** are in the **Project** menu while Aerodynamics is open.
 
 ### Added
@@ -26,7 +29,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 - **[Aerodynamics experiments](docs/flight-power.md#save-and-reopen-an-experiment) (R8-06).** An experiment that nests lists or objects more than 64 deep is refused when it is read; Studio saves them 7 deep. For a saved result nested about 1,000 deep or more, **Open experiment…** showed "maximum recursion depth exceeded", the Instructor grader said the saved results were not recomputed and gave only the error's name, and the [lab API](docs/lab-api.md) called the structure invalid, or replayed the file when its operation did not compare that result.
 - **Closing after looking around.** Studio asked to save the Aerodynamics experiment when you had only opened its sources or chosen another curve or grid view. It now asks only about changes to the experiment itself.
 - **Scrolling over a field (owner's test).** A mouse wheel or touchpad changed each number box, list or slider that passed under the pointer, and a number box that took the wheel also took the focus, which stopped the page from scrolling. A design sweep's **Max. bay temp.** and **Min. range** could change from Off without a click. A field now takes the wheel only after you click or tab into it; until then the page scrolls.
-- **[Labs 1 and 2](docs/lab-01-battery.md#procedure).** Steps that said to fill "the second row" now name the row of the **Record** table at the end of the sheet, such as the RW3 step 945 row, and Lab 1 says to fill it on paper or in your own copy.
+- **[Labs 1 and 2](docs/lab-01-battery.md#procedure).** Steps that said to fill "the second row" now name the row of the **Record** table at the end of the sheet, such as the RW3 step 945 row, and Lab 1 says to fill it on paper or in your own copy, and where each figure stands.
 - **[Windows download](docs/windows-download.md).** The guide says how to continue past SmartScreen's **Windows protected your PC** for the unsigned build, once the file hash matches.
 
 ## 0.4.1 — 21 December 2026

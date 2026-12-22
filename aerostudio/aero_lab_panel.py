@@ -38,10 +38,10 @@ from .page import (
     Notice,
     Prose,
     Steps,
+    TitleRow,
     in_a_row,
     rows,
     sources,
-    title_row,
 )
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 from .theme import caption as caption_for  # the field loop below names its captions "caption"
@@ -383,13 +383,14 @@ class AeroLabPanel(QWidget):
         reset = QPushButton("Reset")
         reset.setToolTip("Put every wing input back to its first value.")
         reset.clicked.connect(self.reset)
-        layout.addLayout(title_row("Eppler E387 wing study", reset))
+        layout.addWidget(TitleRow("Eppler E387 wing study", reset))
         self.mode = QComboBox()
         self.mode.addItems(["Evaluate an angle", "Solve for level lift"])
         self.mode.setAccessibleName("Wing study mode")
         fields = Fields(least=172)  # the width of the longer mode
         layout.addWidget(fields)
         fields.add("Mode", self.mode)
+        rare = Fields(least=110)  # few studies change these
         for name, caption, lo, hi, precision, step, unit in FIELDS:
             spin = NumberBox()
             spin.setDecimals(precision)
@@ -399,7 +400,9 @@ class AeroLabPanel(QWidget):
             spin.setValue(getattr(self.defaults, name))
             spin.setKeyboardTracking(False)
             spin.setAccessibleName(caption)
-            self.inputs[name] = fields.add(caption, spin)
+            place = rare if name in ("altitude_m", "span_efficiency") else fields
+            self.inputs[name] = place.add(caption, spin)
+        layout.addWidget(Disclosure("Altitude and span efficiency", rare))
         # The section data of the study and the endurance chain, shown while a polar is imported (roadmap 4.1, 4.3).
         self.section = QComboBox()
         self.section.addItems([aero.TUNNEL_SECTION, aero.IMPORTED_SECTION])
@@ -426,7 +429,7 @@ class AeroLabPanel(QWidget):
         self.channel.setAccessibleName("Polar coefficient")
         self.export = QPushButton("Export polar CSV…")
         self.export.clicked.connect(self.export_curve)
-        layout.addLayout(title_row(self.polar_title, self.channel, self.export))
+        layout.addWidget(TitleRow(self.polar_title, self.channel, self.export))
         readings = Fields(least=105, most=5)
         layout.addWidget(readings)
         self.metrics = [

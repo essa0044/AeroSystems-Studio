@@ -80,6 +80,16 @@ def squeezed(widget):
     return cramped
 
 
+def cut_texts(widget):
+    """The visible wrapped texts that are lower than their lines."""
+    return [
+        (child.text(), child.height(), child.heightForWidth(child.width()))
+        for child in widget.findChildren(QLabel)
+        if child.isVisible() and child.wordWrap() and child.text()
+        if child.height() < child.heightForWidth(child.width())
+    ]
+
+
 def cut_tables(widget):
     """The visible tables of a set height that cut the last row they show."""
     cut = []
@@ -196,21 +206,22 @@ class CardTests(PageTestCase):
 
     def test_a_long_title_takes_two_lines_rather_than_push_its_buttons_out(self):
         actions = [QPushButton("Export bundle…"), QPushButton("Export PDF…")]
-        row = page.title_row("Differences and improvements", *actions)
-        heading = row.itemAt(0).widget()
-        self.assertEqual(heading.property("role"), "section")
-        holder = QWidget()
-        holder.setLayout(row)
-        window = self.window(holder, size=(900, 200))
-        one_line = heading.heightForWidth(heading.width())
-        window.resize(sum(a.sizeHint().width() for a in actions) + 160, 200)
-        self.settle()
-        self.assertGreater(heading.heightForWidth(heading.width()), one_line)
-        for action in actions:
-            self.assertGreaterEqual(action.width(), action.sizeHint().width())
+        row = page.TitleRow("Differences and improvements", *actions)
+        self.assertEqual(row.heading.property("role"), "section")
+        window = self.window(row, size=(900, 200))
+        one_line = row.heading.heightForWidth(row.heading.width())
+        buttons = sum(a.sizeHint().width() for a in actions)
+        for width, lines, beside in ((160, 2, True), (40, 1, False), (900, 1, True)):
+            with self.subTest(width=width):
+                window.resize(buttons + width, 200)
+                self.settle()
+                high = row.heading.heightForWidth(row.heading.width())
+                self.assertAlmostEqual(high / one_line, lines, delta=0.2)
+                self.assertEqual(actions[0].y() < row.heading.geometry().bottom(), beside)
+                self.assertEqual(actions[1].geometry().right(), row.rect().right())
+                self.assertEqual(squeezed(row), [])
         own = label("A label of the page", "section")
-        row = page.title_row(own)
-        self.assertIs(row.itemAt(0).widget(), own)
+        self.assertIs(page.TitleRow(own).heading, own)
 
     def test_a_card_is_as_tall_as_its_contents_until_it_has_a_chart_to_show(self):
         frame, column = card()
@@ -296,9 +307,27 @@ class FieldsTests(PageTestCase):
                 self.settle()
                 tops = [control.y() for control in controls]
                 self.assertEqual(tops.count(tops[0]), columns)
+                self.assertEqual(squeezed(fields), [])
                 self.assertLessEqual(max(c.width() for c in controls[:columns]), width)
                 spread = [control.width() for control in controls[:columns]]
                 self.assertLessEqual(max(spread) - min(spread), 1)
+
+    def test_a_list_gets_the_room_of_its_longest_choice(self):
+        fields = page.Fields(least=100)
+        choice = QComboBox()
+        choice.addItems(["Range", "The longest endurance at its own airspeed"])
+        choice.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        choice.setMinimumContentsLength(4)  # by itself, such a list hides the end of a long choice
+        fields.add("Optimise for", choice)
+        beside = fields.add("Values", QSpinBox())
+        longest = choice.fontMetrics().horizontalAdvance(choice.itemText(1))
+        window = self.window(fields, size=(400, 200))
+        for width, same_row in ((400, False), (1200, True)):
+            with self.subTest(width=width):
+                window.resize(width, 200)
+                self.settle()
+                self.assertEqual(choice.y() == beside.y(), same_row)
+                self.assertGreater(choice.width(), longest)
 
     def test_a_reading_can_bring_its_own_caption(self):
         fields = page.Fields(least=100, most=4)
@@ -312,7 +341,7 @@ class FieldsTests(PageTestCase):
 class ColumnsTests(PageTestCase):
     def test_the_inputs_move_above_the_result_in_a_narrow_window(self):
         side, main = QPushButton("Inputs"), QPushButton("Result")
-        columns = page.Columns(side, main, beside=800)
+        columns = page.Columns(side, main)
         window = self.window(columns, size=(1100, 400))
         self.assertEqual(side.width(), page.SIDE_WIDTH)
         self.assertGreater(main.x(), side.x())
@@ -349,6 +378,17 @@ class StepsTests(PageTestCase):
         self.assertTrue(offered(self.first))
         self.steps.show_step("Wing")
         self.assertTrue(self.first.isVisible())
+
+    def test_the_actions_go_under_the_tabs_where_both_do_not_fit(self):
+        action = QPushButton("Save the experiment…")
+        self.steps.buttons.addWidget(action)
+        for width, beside in ((700, True), (200, False), (700, True)):
+            with self.subTest(width=width):
+                self.page.resize(width, 500)
+                self.settle()
+                self.assertEqual(action.y() < self.steps.bar.geometry().bottom(), beside)
+                self.assertEqual(action.geometry().right(), self.steps.top.rect().right())
+                self.assertEqual(squeezed(self.steps), [])
 
     def test_go_to_opens_the_step_and_the_row_and_scrolls_there(self):
         page.go_to(self.second, focus=True)

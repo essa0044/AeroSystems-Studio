@@ -4,7 +4,7 @@ Studio opens on **Home**. Start there to compare a prediction with measurements,
 
 ## Test an aircraft prediction
 
-1. From a fresh session select **Start two-flight test**. Studio selects the recorded AtlantikSolar speed sweep and takes you to **Independent flight test**. Before fitting, write down whether you expect the model to improve on a different flight.
+1. From a fresh session select **Start two-flight test**. Studio selects the recorded AtlantikSolar speed sweep and takes you to **Two-flight test**. Its numbered buttons follow one another, and the line above them says what each one found. Before fitting, write down whether you expect the model to improve on a different flight.
 2. Select **Freeze prediction**, **Fit current flight as A**, then **Test on dawn flight**. Flight B has seven scored speeds. Compare the errors before and after the fit. Open **Flight B at each airspeed** and look for a speed where fitting made the prediction worse.
 3. Choose **Save experiment…** for a replayable `.aero` file. Choose **Project → Export engineering report…** for an offline HTML report. You decide whether to attach the experiment, which can include a private log.
 4. On **Home**, choose **Continue flight test** to return to existing work. Studio keeps the current design, flight selection, frozen inputs and results. To reproduce the worked case after editing your aircraft, save it and start a fresh session.

@@ -51,11 +51,11 @@ from .page import (
     Fields,
     Notice,
     Prose,
+    TitleRow,
     in_a_row,
     rows,
     scrolling,
     sources,
-    title_row,
 )
 from .theme import (
     CHART,
@@ -86,7 +86,7 @@ IMPORTED_PROMPT = (
 )
 QUESTION = (
     "How well does one discharge predict the next? The first recording is the prediction. Choose a second one to "
-    "test it. The cutoff is the moment the battery falls to 3.20 V."
+    "test it. The cutoff is the moment the battery falls to 3.20\N{NO-BREAK SPACE}V."
 )
 # Excel saves its Unicode Text export as .txt.
 RECORDING_FILES = "CSV (*.csv);;Text (*.txt *.tsv);;All files (*)"
@@ -389,8 +389,8 @@ class MeasuredBatteryPanel(QWidget):
 
     def _result_card(self):
         frame, layout = card()
-        layout.addLayout(
-            title_row(
+        layout.addWidget(
+            TitleRow(
                 "Predicted and measured discharge",
                 button("Export run data…", self._export_run),
                 button("Export one-page PDF…", self._export_report),
@@ -398,7 +398,7 @@ class MeasuredBatteryPanel(QWidget):
         )
         self.feedback = Notice()
         layout.addWidget(self.feedback)
-        readings = Fields(least=125)
+        readings = Fields(least=146)
         layout.addWidget(readings)
         self.readings = [
             readings.add(title, label("—", "metric"))
@@ -409,12 +409,15 @@ class MeasuredBatteryPanel(QWidget):
                 "Voltage error (RMSE)",
             )
         ]
-        self.result_details = Prose()
-        layout.addWidget(self.result_details)
+        self.open_end = Notice(warning=True)  # the measurement stops before its cutoff
+        layout.addWidget(self.open_end)
         self.plot = DischargePlot()
         layout.addWidget(self.plot, 1)
+        self.result_details = Prose()
         self.run_details = Prose()
-        self.recordings_row = Disclosure("The two recordings", self.run_details)
+        self.recordings_row = Disclosure(
+            "The two recordings", self.result_details, self.run_details
+        )
         self.exercise = Prose()
         self.bounds = Prose()
         layout.addLayout(
@@ -488,14 +491,16 @@ class MeasuredBatteryPanel(QWidget):
             strict=True,
         ):
             reading.setText(text)
-        details = (
+        self.open_end.setText(
+            "The measurement ends above 3.20 V, so its cutoff is unknown."
+            if observed is None
+            else ""
+        )
+        self.result_details.setText(
             f"Over the {result.common_s / 60:.2f} min that both recordings cover: mean residual "
             f"{result.bias_v * 1000:+.1f} mV, peak absolute error {result.max_error_v * 1000:.1f} mV. "
             "Each error is prediction minus measurement."
         )
-        if observed is None:
-            details = "The measurement ends above 3.20 V, so its cutoff is unknown. " + details
-        self.result_details.setText(details)
         lines = ["Bundled NASA runs" if result.baseline.source else "User-supplied runs"]
         for role, trace in (("Baseline", result.baseline), ("Measured", result.measured)):
             lines.append(f"{role}  {trace.name} · {trace.temperature}")

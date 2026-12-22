@@ -42,6 +42,21 @@ def _step(button, blocked):
     button.setToolTip(blocked)
 
 
+def _progress(record):
+    """What the flight test has just done, and what comes next."""
+    if record is None:
+        return "Fix the prediction, fit it to flight A, then test it on another flight of the same aircraft."
+    if record.first is None:
+        return "The prediction is fixed. Next, fit its drag to flight A."
+    if record.predicted is None:
+        fitted, frozen = record.first.fitted_drag_area_m2, record.case.parasite_drag_area_m2
+        return (
+            f"Flight A fits best with a drag area of {round(fitted, 4):g} m². The prediction had "
+            f"{round(frozen, 4):g} m². Next, test the fit on flight B."
+        )
+    return "The test is done. The answer is under Test on flight B."
+
+
 def _verdict(record):
     """What the test on flight B says, in a sentence. The fit has seen flight A only."""
     if copied := fv.copy_note(record):
@@ -181,7 +196,7 @@ class ExperimentBar(QWidget):
         )
         self.save_button.clicked.connect(self.save)
         for button in (self.open_button, self.save_button):
-            panel.steps.top.addWidget(button)
+            panel.steps.buttons.addWidget(button)
         self.message = Notice()
         panel.steps.layout().insertWidget(1, self.message)
         panel.design_sweep.drive_button.clicked.connect(self.show_drive_limits)
@@ -197,14 +212,11 @@ class ExperimentBar(QWidget):
         self._mark_saved()
 
     def _test_card(self):
-        """Three buttons in their order. Only the next one can be pressed, and it is green."""
+        """Three numbered buttons. Only the next one can be pressed, and it is green. A tick marks what is done."""
         frame, layout = card()
-        layout.addWidget(label("Independent flight test", "section"))
-        layout.addWidget(
-            Prose(
-                "Fix the prediction, fit it to flight A, then test it on another flight of the same aircraft."
-            )
-        )
+        layout.addWidget(label("Two-flight test", "section"))
+        self.progress = Prose()
+        layout.addWidget(self.progress)
         self.freeze_button = QPushButton("Freeze prediction")
         self.freeze_button.clicked.connect(self.freeze)
         self.fit_button = QPushButton("Fit current flight as A")
@@ -213,8 +225,18 @@ class ExperimentBar(QWidget):
         self.test_button.clicked.connect(self.test_second)
         self.clear_button = QPushButton("Clear test")
         self.clear_button.clicked.connect(self.clear_test)
-        for button in (self.freeze_button, self.fit_button, self.test_button, self.clear_button):
-            layout.addWidget(button)
+        steps = QGridLayout()
+        steps.setColumnStretch(1, 1)
+        layout.addLayout(steps)
+        self.marks = []
+        for row, button in enumerate((self.freeze_button, self.fit_button, self.test_button)):
+            mark = label("", "step")
+            mark.setAlignment(Qt.AlignCenter)
+            mark.setMinimumWidth(36)  # a tick is wider than a number
+            self.marks.append(mark)
+            steps.addWidget(mark, row, 0)
+            steps.addWidget(button, row, 1)
+        layout.addWidget(self.clear_button)
         self.problem = Notice(warning=True)
         layout.addWidget(self.problem)
         self.score = _text()  # what was frozen, fitted and tested, with the files and their hashes
@@ -345,6 +367,10 @@ class ExperimentBar(QWidget):
         self._show_scores(record)
         self.record = record
         self.problem.clear()
+        self.progress.setText(_progress(record))
+        done = (record, record and record.first, record and record.predicted)
+        for number, (mark, stage) in enumerate(zip(self.marks, done), 1):
+            mark.setText(str(number) if stage is None else "✓")
         again = "choose Clear test, then Freeze prediction."
         freeze = fit = test = clear = ""
         if record is None:

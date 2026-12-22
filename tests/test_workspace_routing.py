@@ -60,7 +60,9 @@ class WorkspaceRoutingTests(unittest.TestCase):
                 nav.click()
                 self.assertTrue(nav.isChecked())
                 self.assertEqual(window.current_workspace.key, key)
-                self.assertEqual(window.heading.text(), window.current_workspace.title)
+                # A page carries the name that its reader has just chosen in the sidebar. Home asks a question.
+                name = "What would you like to do?" if key == "home" else label
+                self.assertEqual(window.heading.text(), name)
                 self.assertEqual(window.caption.text(), window.current_workspace.caption)
                 self.assertIs(window.pages.currentWidget(), getattr(window, attr))
                 self.assertEqual(window.save_button.isHidden(), not can_save)

@@ -4,7 +4,7 @@ Allow 40 minutes. Ask for the two verdicts separately. Students can reproduce th
 
 ## Replay checks
 
-Under **03 Independent flight test**, look for `atlantiksolar-power-curve.csv` as A and `atlantiksolar-dawn.csv` as B. The prediction identifier displayed in Studio matches the first 16 characters of **Prediction SHA-256**. Both models cover 7 of 7 dawn speeds. Zero fall outside A’s supported range of 7.808 to 13.498 m/s.
+Under **03 Two-flight test**, look for `atlantiksolar-power-curve.csv` as A and `atlantiksolar-dawn.csv` as B. The prediction identifier displayed in Studio matches the first 16 characters of **Prediction SHA-256**. Both models cover 7 of 7 dawn speeds. Zero fall outside A’s supported range of 7.808 to 13.498 m/s.
 
 Opening the embedded experiment in the same version should give **Recomputed results match the saved experiment.** Check the same identifier, counts and scores after replay. This checks reproducibility. It cannot establish when the prediction was made, who made it or whether the model is accurate on new flights.
 

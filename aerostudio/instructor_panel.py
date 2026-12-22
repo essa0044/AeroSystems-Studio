@@ -38,11 +38,11 @@ from .page import (
     Notice,
     Prose,
     Steps,
+    TitleRow,
     fill_page,
     in_a_row,
     primary,
     rows,
-    title_row,
 )
 from .theme import button, card, label, plain_tooltip, warn
 from .uncertainty_panel import _table
@@ -295,8 +295,8 @@ class InstructorPanel(QWidget):
         self.new_button = button("New assignment", self.new_assignment)
         self.open_button = button("Open assignment…", self.open_dialog)
         self.save_as_button = button("Save as…", lambda: self.save_assignment(choose=True))
-        col.addLayout(
-            title_row("Assignment", self.new_button, self.open_button, self.save_as_button)
+        col.addWidget(
+            TitleRow("Assignment", self.new_button, self.open_button, self.save_as_button)
         )
         self.file_note = Prose()
         col.addWidget(self.file_note)
@@ -377,7 +377,7 @@ class InstructorPanel(QWidget):
         frame, col = card()
         self.roster_button = button("Import roster…", self.import_roster_dialog, "primary")
         self.assign_button = button("Assign to folder…", self.assign_dialog)
-        col.addLayout(title_row("Students", self.roster_button, self.assign_button))
+        col.addWidget(TitleRow("Students", self.roster_button, self.assign_button))
         self.roster_note = Prose()
         col.addWidget(self.roster_note)
         self.assign_problem = Notice()  # what is missing before Assign to folder…
@@ -393,7 +393,7 @@ class InstructorPanel(QWidget):
         self.grade_button = button("Grade submissions…", self.grade_dialog, "primary")
         self.stop_button = button("Stop grading", self.stop_grading)
         self.export_button = button("Export report…", self.export_dialog)
-        col.addLayout(title_row("Grading", self.grade_button, self.stop_button, self.export_button))
+        col.addWidget(TitleRow("Grading", self.grade_button, self.stop_button, self.export_button))
         self.summary_note = label()
         self.summary_note.setWordWrap(True)
         col.addWidget(self.summary_note)

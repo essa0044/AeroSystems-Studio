@@ -30,10 +30,10 @@ from .page import (
     Fields,
     Notice,
     Prose,
+    TitleRow,
     fill_page,
     in_a_row,
     scrolling,
-    title_row,
 )
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
@@ -222,7 +222,7 @@ class StudyPanel(QWidget):
         frame, data = card()
         self.inspect = button("Explore case", self.inspect_case)
         self.export = button("Export study…", self.export_zip)
-        data.addLayout(title_row("Case comparison", self.inspect, self.export))
+        data.addWidget(TitleRow("Case comparison", self.inspect, self.export))
         self.summary = Prose()
         data.addWidget(self.summary)
         self.table = QTableWidget(0, 6)

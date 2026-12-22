@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QFileDialog,
-    QHBoxLayout,
     QHeaderView,
     QPushButton,
     QSpinBox,
@@ -30,7 +29,7 @@ from PySide6.QtWidgets import (
 
 from . import charts, flight_battery, flight_power, measured_flights, measured_import
 from .number_box import NumberBox
-from .page import Columns, Disclosure, Fields, Prose, in_a_row, rows, sources, whole_rows
+from .page import Columns, Disclosure, Fields, Prose, TitleRow, in_a_row, rows, sources, whole_rows
 from .theme import CHART, CHART_AMBER, CHART_TEAL, caption, card, label, signed
 
 LOG_FILES = "Flight logs (*.csv *.ulg *.bin);;All files (*)"
@@ -348,7 +347,7 @@ class PowerChart(QWidget):
         self.setMinimumSize(250, 280)
         self.setToolTip(CHART_TIP)
         self.setAccessibleName(
-            "Battery power against true airspeed, in the flight and as the chain predicts it"
+            "Battery power against true airspeed, in the flight and as Studio predicts it"
         )
 
     def sizeHint(self):
@@ -401,10 +400,10 @@ class PowerChart(QWidget):
         area = f"drag area {case.parasite_drag_area_m2:.4f} m²"
         if self.published and case.aircraft_polar and not case.parasite_drag_area_m2:
             area = "drag coefficients"
-        entries = [("line", f"Chain, {which} {area}")]
+        entries = [("line", f"Predicted, {which} {area}")]
         if self.fitted:
             entries.append(
-                ("dash", f"Chain, fitted drag area {self.result.fitted_drag_area_m2:.4f} m²")
+                ("dash", f"Predicted, fitted drag area {self.result.fitted_drag_area_m2:.4f} m²")
             )
         refusals = {refused for *_, refused in self.marks()}
         origin = _origin(self.result.log)
@@ -417,9 +416,9 @@ class PowerChart(QWidget):
                 )
             )
         if True in refusals:
-            entries.append(("hollow", f"{origin.capitalize()}, refused by the chain"))
+            entries.append(("hollow", f"{origin.capitalize()}, no prediction"))
         if self.speed_marks():
-            entries.append(("diamond", f"Chain, from the {origin} motor speed"))
+            entries.append(("diamond", f"Predicted from the {origin} motor speed"))
         return charts.legend_rows(entries, metrics, width)
 
     def _paint(self, painter):
@@ -595,16 +594,13 @@ class FlightPowerCard(QWidget):
     def _result_card(self):
         """Predicted against measured power. The errors, the battery and the evidence are each in a closed row."""
         frame, layout = card()
-        top = QHBoxLayout()
-        layout.addLayout(top)
-        top.addWidget(label("Predicted and measured power", "section"), 1)
         self.export = QPushButton("Export comparison CSV…")
         self.export.setEnabled(False)
         self.export.clicked.connect(self.export_csv)
-        top.addWidget(self.export)
+        layout.addWidget(TitleRow("Predicted and measured power", self.export))
         self.start = Prose(START)
         layout.addWidget(self.start)
-        self.readings = Fields(least=140, most=3)
+        self.readings = Fields(least=205, most=3)
         layout.addWidget(self.readings)
         self.metrics = [
             self.readings.add(title, label("—", "metric"))
@@ -655,7 +651,7 @@ class FlightPowerCard(QWidget):
         table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         table.setWordWrap(False)
         table.setAccessibleName(
-            "Battery power at each airspeed, in the flight and as the chain predicts it"
+            "Battery power at each airspeed, in the flight and as Studio predicts it"
         )
         header = table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Stretch)

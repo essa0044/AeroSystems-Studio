@@ -89,11 +89,11 @@ from .page import (
     Notice,
     Prose,
     Steps,
+    TitleRow,
     go_to,
     in_a_row,
     rows,
     sources,
-    title_row,
     whole_rows,
 )
 from .theme import CHART_DARK, bearing, button, caption, card, label, signed, sized_font
@@ -1208,7 +1208,7 @@ class _MissionSection(QWidget):
         self.whole.setToolTip(
             "Show the run-ins and turns beyond the area as well as the area itself."
         )
-        box.addLayout(title_row("Camera coverage", self.whole))
+        box.addWidget(TitleRow("Camera coverage", self.whole))
         self.file_status = Notice()
         box.addWidget(self.file_status)
         self.problem = Notice(warning=True)  # why there is no result, or what weakens it
@@ -2021,7 +2021,7 @@ class SurveyPanel(QWidget):
         menu.addAction("Open survey scenario…", self.open_scenario)
         menu.addAction("Save survey scenario…", self.save_scenario)
         self.scenario_menu.setMenu(menu)
-        self.steps.top.addWidget(self.scenario_menu)
+        self.steps.buttons.addWidget(self.scenario_menu)
         self.file_status = Notice()
         self.steps.layout().insertWidget(1, self.file_status)
         self.steps.add_step(
@@ -2084,7 +2084,7 @@ class SurveyPanel(QWidget):
         self.pin = button("Pin baseline", self.pin_baseline)
         self.clear = button("Clear baseline", self.clear_baseline)
         self.clear.hide()
-        layout.addLayout(title_row(self.shown, self.pin, self.clear))
+        layout.addWidget(TitleRow(self.shown, self.pin, self.clear))
         readings = Fields(least=120)
         layout.addWidget(readings)
         self.error_caption = label("", "muted")
@@ -2152,8 +2152,8 @@ class SurveyPanel(QWidget):
         self.tolerance.setDecimals(1)
         self.tolerance.setAccessibleName("Lane tolerance")
         self.export_compare = button("Export comparison CSV…", self.export_comparison)
-        comparing.addLayout(
-            title_row(
+        comparing.addWidget(
+            TitleRow(
                 "Steering comparison",
                 caption("Lane tolerance", self.tolerance),
                 self.tolerance,

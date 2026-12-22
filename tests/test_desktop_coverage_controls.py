@@ -223,7 +223,7 @@ class DesktopControlsTests(unittest.TestCase):
             self.assertEqual(p.warning.text(), flagged)  # the beam is still flagged
             self.assertFalse(path.exists())
         p.mass.setValue(0.5 * r.buckling_end_load_n / G)
-        self.assertIn("against yield and a buckling margin of 2.00.", p.cue.text())
+        self.assertIn("No check flags this beam. Its buckling margin is 2.00.", p.cue.text())
 
     def test_about_displays_missing_jsbsim_version(self):
         seen = []

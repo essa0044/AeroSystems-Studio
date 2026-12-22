@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 
 from . import __version__, charts, model
 from .number_box import NumberBox
-from .page import READING_WIDTH, Columns, Fields, Notice, Prose, scrolling, sources, title_row
+from .page import Columns, Fields, Notice, Prose, TitleRow, scrolling, sources
 from .structures import MATERIALS, SAFETY_THRESHOLD, solve
 from .theme import CHART_GREY, CHART_TEAL, button, card, label, warn
 
@@ -135,14 +135,14 @@ class StructurePanel(QWidget):
     def _result_card(self):
         """How far the beam bends and whether it holds. The equations and the material's data are in a closed row."""
         frame, col = card()
-        self.pin_baseline = button("Pin as baseline", self.pin)
+        self.pin_baseline = button("Pin baseline", self.pin)
         self.pin_baseline.setToolTip(
             "Keep this beam's curve on the plot to compare later changes against it."
         )
         self.clear_baseline = button("Clear baseline", self.unpin)
         self.export_csv = button("Export deflection CSV…", self.export_deflection)
-        col.addLayout(
-            title_row("Static deflection", self.pin_baseline, self.clear_baseline, self.export_csv)
+        col.addWidget(
+            TitleRow("Static deflection", self.pin_baseline, self.clear_baseline, self.export_csv)
         )
         self.warning = Notice(warning=True)  # what a check finds wrong with this beam
         col.addWidget(self.warning)
@@ -164,9 +164,9 @@ class StructurePanel(QWidget):
         col.addWidget(self.lock_scale)
         self.cue = Prose()
         col.addWidget(self.cue)
-        self.details = label()
-        self.details.setWordWrap(True)
-        self.details.setMaximumWidth(READING_WIDTH)
+        self.details = Prose()
+        self.details.setProperty("role", "")
+        self.details.setTextFormat(Qt.TextFormat.RichText)
         self.details.setOpenExternalLinks(True)
         self.details.setTextInteractionFlags(Qt.TextBrowserInteraction)
         col.addWidget(sources(self.details))
@@ -350,17 +350,14 @@ class StructurePanel(QWidget):
         self.warning.setText("\n".join(cues))
         found = ""
         if not cues and r.stress_pa > 0:
-            buckling = (
-                f" and a buckling margin of {1 / r.buckling_utilisation:.2f}"
-                if r.buckling_utilisation > 0
-                else ""
-            )
-            found = f"No check flags this beam: safety factor {r.safety_factor:.2f} against yield{buckling}. "
+            found = "No check flags this beam. "
+            if r.buckling_utilisation > 0:
+                found += f"Its buckling margin is {1 / r.buckling_utilisation:.2f}. "
         elif not cues:
             found = "No check flags this beam: it carries no load. "
         self.cue.setText(
             f"{found}Not checked: fatigue, creep, stress concentrations, local buckling, and clamp and attachment "
-            f"stresses. Span/depth {r.span_depth_ratio:.3g}, tip deflection/span {r.tip_span_ratio:.2%}."
+            "stresses."
         )
         if r.buckling_end_load_n < float("inf"):
             buckling = (
@@ -394,8 +391,9 @@ class StructurePanel(QWidget):
             f"<a href='{material.strength_url}'>{material.strength_source}</a></p>"
             f"<p>Safety factor against yield σ<sub>y</sub>/σ = {safety}. {buckling}</p>"
             "<p>The model assumes static gravity, a rigid clamp and a uniform, linearly elastic beam. "
-            "The lab flags L/h below 10, tip deflection above 5% of span, and yield and lateral-torsional "
-            "buckling margins below 1.5, the conventional aircraft factor of safety, as teaching cues. "
+            f"The lab flags L/h below 10 (here {r.span_depth_ratio:.3g}), tip deflection above 5% of span "
+            f"(here {r.tip_span_ratio:.2%}), and yield and lateral-torsional buckling margins below 1.5, the "
+            "conventional aircraft factor of safety, as teaching cues. "
             "Fatigue, creep, stress concentrations, local buckling, clamp compliance and attachment stresses "
             "require separate evidence.</p>"
         )

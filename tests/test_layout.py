@@ -10,6 +10,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint
+from PySide6.QtGui import QFont, QFontMetricsF
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -24,7 +25,7 @@ from aerostudio.page import OWN_DATA, SOURCES, Disclosure, Steps
 from aerostudio.window import Studio
 from aerostudio.workspaces import WORKSPACES
 from tests.test_instructor_panel import class_set
-from tests.test_page import cut_tables, open_rows, squeezed, themed
+from tests.test_page import cut_tables, cut_texts, open_rows, squeezed, themed
 from tests.test_prediction_panel import attach_with, make_record, wait_until
 from tests.test_reconciliation_panel import guide_bundle
 
@@ -33,7 +34,23 @@ SMALLEST, USUAL = (
     (900, 600),
     (1330, 823),
 )  # the least size of the window, and what most screens show
+BESIDE = (
+    1136,
+    1150,
+)  # the least widths that put a result beside its inputs, without and with a scroll bar
 WORDS = 150  # on a page before a row is opened; what does not fit belongs in a row
+WIDEST = ("Aircraft configuration", 1218)  # its width in DejaVu Sans, bold and 100 pixels high
+
+
+def widened(font):
+    """Space the letters out to the width of DejaVu Sans, so that a page that fits here fits with any font of Studio."""
+    text, widest = WIDEST
+    measured = QFont(font)
+    measured.setPixelSize(100)
+    measured.setBold(True)
+    percent = 100 * widest / QFontMetricsF(measured).horizontalAdvance(text)
+    font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, max(100, percent))
+    return font
 
 
 def words(page):
@@ -54,6 +71,7 @@ class LayoutTests(unittest.TestCase):
 
     def setUp(self):
         self.enterContext(themed(self.app))
+        self.app.setFont(widened(self.app.font()))
         self.window = Studio()
         self.window.flight.first_visit = False  # no flight of its own accord
         self.addCleanup(self.close)
@@ -64,7 +82,7 @@ class LayoutTests(unittest.TestCase):
         self.window.deleteLater()
 
     def settle(self):
-        for _ in range(5):  # a new width reaches a page through one layout after another
+        for _ in range(12):  # a new width reaches a page through one layout after another
             self.app.processEvents()
 
     def pages(self, size):
@@ -85,15 +103,21 @@ class LayoutTests(unittest.TestCase):
                 yield f"{workspace.label}, {steps.current()}", steps.stack.widget(index)
 
     def assert_fits(self):
-        """Nothing is cut, and no page has to be scrolled sideways, with every row open."""
+        """Nothing is cut, and no page has to be scrolled sideways, with every row open. A result has the least room in
+        the smallest window, and again where it first stands beside its inputs."""
         for name, page in self.pages(SMALLEST):
-            with self.subTest(page=name):
-                open_rows(page)
-                self.settle()
-                self.assertEqual(squeezed(self.window), [])
-                self.assertEqual(cut_tables(page), [])
-                areas = [page] if isinstance(page, QScrollArea) else page.findChildren(QScrollArea)
-                self.assertEqual({a.horizontalScrollBar().maximum() for a in areas} - {0}, set())
+            open_rows(page)
+            for width in (SMALLEST[0], *BESIDE):
+                with self.subTest(page=name, width=width):
+                    self.window.resize(width, SMALLEST[1])
+                    self.settle()
+                    for cut in (squeezed, cut_texts, cut_tables):
+                        self.assertEqual(cut(self.window), [])
+                    areas = page.findChildren(QScrollArea)
+                    areas += [page] if isinstance(page, QScrollArea) else []
+                    sideways = {area.horizontalScrollBar().maximum() for area in areas}
+                    self.assertLessEqual(sideways, {0})
+            self.window.resize(*SMALLEST)
 
     def test_a_new_user_meets_few_words_one_green_button_and_closed_sources(self):
         for name, page in self.pages(USUAL):

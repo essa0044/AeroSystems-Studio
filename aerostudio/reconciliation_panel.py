@@ -57,7 +57,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__, charts, crashes, predictions, reconciliation
-from .page import Disclosure, Notice, Prose, Steps, rows, sources, title_row, whole_rows
+from .page import Disclosure, Notice, Prose, Steps, TitleRow, in_a_row, rows, sources, whole_rows
 from .theme import CHART, CHART_GREY, CHART_TEAL, button, caption, card, label, ui_font, warn
 from .uncertainty import OUTCOMES
 from .uncertainty_panel import RECORD_FILTER, _note, _table
@@ -568,9 +568,7 @@ class ReconciliationPanel(QWidget):
         self.add_button.setToolTip(
             "Add verified prediction records with measurements. Each record is one test condition."
         )
-        col.addLayout(
-            title_row("Conditions", self.remove_button, self.open_button, self.add_button)
-        )
+        col.addWidget(TitleRow("Conditions", self.open_button, self.add_button))
         col.addWidget(
             Prose(
                 "Each prediction record with a measurement is one test condition. The report shows how far off the "
@@ -586,6 +584,7 @@ class ReconciliationPanel(QWidget):
             "Conditions", reconciliation.CONDITION_HEADERS, (2, 4), wrap=True
         )
         col.addWidget(whole_rows(self.conditions_table, 12))
+        col.addLayout(in_a_row(self.remove_button))
         return frame
 
     def _agreement(self):
@@ -600,8 +599,8 @@ class ReconciliationPanel(QWidget):
         col.addWidget(whole_rows(self.agreement_table))
         self.plotted = QComboBox()
         self.plotted.setAccessibleName("Plotted outcome")
-        col.addLayout(
-            title_row(
+        col.addWidget(
+            TitleRow(
                 "Predicted versus measured", caption("Plotted outcome", self.plotted), self.plotted
             )
         )
@@ -641,8 +640,8 @@ class ReconciliationPanel(QWidget):
         self.export_bundle_button = button("Export bundle…", self.export_bundle, "primary")
         self.export_html_button = button("Export HTML…", self.export_html)
         self.export_pdf_button = button("Export PDF…", self.export_pdf)
-        col.addLayout(
-            title_row(
+        col.addWidget(
+            TitleRow(
                 "Differences and improvements",
                 self.export_bundle_button,
                 self.export_html_button,

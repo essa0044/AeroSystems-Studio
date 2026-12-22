@@ -170,6 +170,34 @@ class DesktopExperiments(unittest.TestCase):
         self.assertIn("It is not an independent test.", reopened.verdict.text())
         self.assertIn("It is not an independent test.", reopened.score.text())
 
+    def test_the_two_flight_test_says_what_it_did_and_what_comes_next(self):
+        flight = self.w.aero.flight_power.flight
+        flight.setCurrentIndex(flight.findData("atlantiksolar-curve"))
+        bar = self.w.aero.experiment
+        steps = (bar.freeze_button, bar.fit_button, bar.test_button)
+        fitted = (
+            "Flight A fits best with a drag area of 0.0034 m². The prediction had 0.0116 m². Next, "
+        )
+        for button, marks, said in (
+            (bar.freeze_button, "123", "Fix the prediction, fit it to flight A, "),
+            (bar.fit_button, "✓23", "The prediction is fixed. Next, "),
+            (bar.test_button, "✓✓3", fitted),
+            (None, "✓✓✓", "The test is done. "),
+        ):
+            with self.subTest(marks=marks):
+                self.assertEqual("".join(mark.text() for mark in bar.marks), marks)
+                self.assertEqual(bar.progress.text()[: len(said)], said)
+                green = [step for step in steps if step.property("role") == "primary"]
+                self.assertEqual(green, [button] if button else [])
+                if button:
+                    button.click()
+        self.save()
+        reopened = self.open().experiment
+        self.assertEqual([mark.text() for mark in reopened.marks], ["✓"] * 3)
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+            reopened.clear_button.click()
+        self.assertEqual([mark.text() for mark in reopened.marks], ["1", "2", "3"])
+
     def test_measured_flights_and_frozen_record_round_trip(self):
         p = self.w.aero
         c = p.flight_power

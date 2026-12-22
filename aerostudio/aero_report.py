@@ -737,7 +737,7 @@ class _Report:
         self.text(check.fit_refusal, style="warn")
 
     def validation(self, record, frozen):
-        self.text("03   Independent flight test", "h2")
+        self.text("03   Two-flight test", "h2")
         if record is None:
             self.text(
                 "No frozen prediction. The current design and any working comparison remain editable."

@@ -26,12 +26,12 @@ from .page import (
     Disclosure,
     Notice,
     Prose,
+    TitleRow,
     in_a_row,
     primary,
     rows,
     scrolling,
     sources,
-    title_row,
     whole_rows,
 )
 from .theme import button, caption, card, label, warn
@@ -235,7 +235,7 @@ class PredictionPanel(QWidget):
         frame, col = card()
         self.attach_button = button("Attach measurement…", self.attach)
         self.open_button = button("Open prediction record…", self.open_dialog)
-        col.addLayout(title_row("Prediction record", self.attach_button, self.open_button))
+        col.addWidget(TitleRow("Prediction record", self.attach_button, self.open_button))
         self.prompt = Prose(
             f"A record keeps what you predicted before a test. Record one in {RECORDING_WORKSPACE}, do the test, "
             "then come back here to add what you measured."

@@ -6,7 +6,7 @@ Every step is labelled **measured**, **model** or **assumed**, so you can see wh
 
 ## Using the card
 
-The card reads the wing study's **Geopotential altitude**, **Wing chord**, **Wing planform area**, **Supported mass** and **Span efficiency**. The study's own airspeed, angle and mode do not affect the card, because the chain sets its own airspeed and solves for level lift. Changing the card does not change the wing study's results.
+The card reads the wing study's **Wing chord**, **Wing planform area** and **Supported mass**, and its **Geopotential altitude** and **Span efficiency**, which are in the row **Altitude and span efficiency**. The study's own airspeed, angle and mode do not affect the card, because the chain sets its own airspeed and solves for level lift. Changing the card does not change the wing study's results.
 
 The card's own inputs are the parasite drag area, the propeller, its diameter, the number of motors, the motor's Kv, no-load current and resistance, the controller efficiency, the cells in series and in parallel, the cell profile and the bay conductance. Those that change least often are under **More inputs**. The buttons that load your own files are under **Use your own data**. **Propeller** starts with the measured UIUC APC Thin Electric 12×8 and offers the assumed generic propeller and every table loaded with **Load UIUC propeller file…**. **Sources and method** shows the propeller's formula, or the file name, the start of its SHA-256 and its advance-ratio range.
 

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import settings
+from .page import BESIDE
 from .theme import ASSETS, button, card, label, warn
 
 # Asked until it is answered here or in Help → Set up the tutor… (owner's decision, 18 December 2026). "Language
@@ -131,7 +132,7 @@ class HomePanel(QWidget):
         columns = QHBoxLayout()
         columns.setSpacing(24)
         layout.addLayout(columns)
-        words = QVBoxLayout()
+        words = self.words = QVBoxLayout()
         words.setSpacing(10)
         columns.addLayout(words, 1)
         words.addStretch()
@@ -249,7 +250,10 @@ class HomePanel(QWidget):
 
     def _arrange(self):
         width = self.width() - 20  # leave room for the scroll bar and outer margins
-        roomy = width >= 860
+        cards = (self.pair.itemAt(index).widget() for index in range(self.pair.count()))
+        pair = sum(card.minimumSizeHint().width() for card in cards) + self.pair.spacing()
+        first = self.words.minimumSize().width() + self.picture.width() + 60  # with its margins
+        roomy = width >= max(BESIDE - 20, pair, first)
         self.picture.setVisible(roomy)
         self.pair.setDirection(
             QBoxLayout.Direction.LeftToRight if roomy else QBoxLayout.Direction.TopToBottom

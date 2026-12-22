@@ -31,7 +31,9 @@ class LibraryPanelTests(unittest.TestCase):
     def test_search_category_empty_and_reset(self):
         library = self.library
         self.assertEqual(library.parts.count(), len(model.CATALOG))
+        self.assertTrue(library.reset.isHidden())  # there is nothing to reset
         library.search.setText("sCd30 sensirion")
+        self.assertFalse(library.reset.isHidden())
         self.assertEqual(library.parts.count(), 1)
         self.assertEqual(library.selected_kind, "sensirion_scd30")
         library.category.setCurrentText(model.CATALOG["battery"].category)
@@ -40,6 +42,7 @@ class LibraryPanelTests(unittest.TestCase):
         self.assertEqual(library.fields.rowCount(), 0)
         library.reset.click()
         self.assertEqual(library.parts.count(), len(model.CATALOG))
+        self.assertTrue(library.reset.isHidden())
 
     def test_record_selects_corresponding_field_source_and_conditions(self):
         library = self.library
@@ -47,6 +50,9 @@ class LibraryPanelTests(unittest.TestCase):
         self.assertEqual(library.selected_kind, "victron_agm_15ah")
         record = provenance(library.selected_kind)
         self.assertIn(record.title, library.source.text())
+        self.assertFalse(library.evidence.is_open())  # the sources wait in the row of every page
+        library.fields.cellClicked.emit(0, 0)
+        self.assertTrue(library.evidence.is_open())
         for i in range(library.fields.rowCount()):
             key = library.fields.item(i, 0).data(Qt.ItemDataRole.UserRole)
             field = record.fields[key]

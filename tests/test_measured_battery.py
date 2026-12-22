@@ -514,7 +514,7 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
             self.assertEqual(
                 [reading.text() for reading in panel.readings[1:3]], ["Not recorded", "—"]
             )
-            self.assertIn("so its cutoff is unknown", panel.result_details.text())
+            self.assertIn("so its cutoff is unknown", panel.open_end.text())
             self.assertEqual(panel.recordings_row.hint.text(), "earlier.csv predicts heldout.csv")
             with patch(
                 "PySide6.QtWidgets.QFileDialog.getOpenFileName",
@@ -581,13 +581,15 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
             "206.5 mV. Each error is prediction minus measurement.",
         )
         self.assertEqual(panel.recordings_row.hint.text(), "RW3 step 3 predicts RW3 step 945")
-        for text in (panel.run_details, panel.exercise, panel.bounds):
+        details = (panel.result_details, panel.run_details, panel.exercise, panel.bounds)
+        for text in details:
             self.assertFalse(text.isVisible())
             self.assertTrue(offered(text))
+        self.assertFalse(offered(panel.open_end))
         open_rows(panel)
         self.app.processEvents()
         self.assertEqual(squeezed(panel), [])
-        for text in (panel.run_details, panel.exercise, panel.bounds):
+        for text in details:
             self.assertTrue(text.isVisible())
 
     def test_the_report_names_the_cell_compared(self):

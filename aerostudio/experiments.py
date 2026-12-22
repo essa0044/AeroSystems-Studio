@@ -22,11 +22,11 @@ from .page import (
     Fields,
     Notice,
     Prose,
+    TitleRow,
     fill_page,
     in_a_row,
     scrolling,
     sources,
-    title_row,
 )
 from .science import ModelInspector, fixed
 from .theme import CHART, CHART_AMBER, CHART_TEAL, button, card, label, signed, warn
@@ -248,12 +248,12 @@ class Experiments(QWidget):
     def _results_card(self):
         """The last run over time, with a pinned one beside it. Before a run it says what to do."""
         frame, details = card()
-        self.pin = button("Pin run as baseline", self.pin_run)
+        self.pin = button("Pin baseline", self.pin_run)
         self.clear = button("Clear baseline", self.clear_baseline)
         self.explore = button("Explore this run", self.inspect_run)
         self.explore.setToolTip("The run's equipment, operating state and equations.")
         self.export = button("Export CSV…", self.export_csv)
-        details.addLayout(title_row("Run results", self.pin, self.clear, self.explore, self.export))
+        details.addWidget(TitleRow("Run results", self.pin, self.clear, self.export))
         self.prompt = Prose(
             "Run the scenario to see how the battery and the equipment bay respond over time."
         )
@@ -278,6 +278,7 @@ class Experiments(QWidget):
             "limit. Named battery models use manufacturer discharge ratings.",
             "The equipment bay has one thermal mass. The ambient temperature also sets the pack temperature for "
             "battery models with temperature data.",
+            in_a_row(self.explore),
         )
         details.addWidget(self.method)
         details.addStretch()

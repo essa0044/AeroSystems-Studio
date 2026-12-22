@@ -37,11 +37,11 @@ from .page import (
     Fields,
     Notice,
     Prose,
+    TitleRow,
     in_a_row,
     rows,
     scrolling,
     sources,
-    title_row,
     whole_rows,
 )
 from .theme import (
@@ -446,7 +446,7 @@ class UncertaintyPanel(QWidget):
         come from."""
         frame, col = card()
         self.record_button = button("Record prediction…", self.record_prediction)
-        col.addLayout(title_row("Range of results", self.record_button))
+        col.addWidget(TitleRow("Range of results", self.record_button))
         self.prompt = Prose("Run the ensemble to see how far each result could move.")
         col.addWidget(self.prompt)
         self.results = QWidget()

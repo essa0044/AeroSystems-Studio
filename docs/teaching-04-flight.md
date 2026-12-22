@@ -33,7 +33,7 @@ For a class, open `examples/assignment-aero.json` in **Instructor**. Collect fil
 ## Troubleshooting
 
 - If the button says **Test on speed sweep**, dawn was selected first. Save any needed work, choose **Clear test**, select the sweep and freeze again.
-- If the student reports 2.61 W for B, direct them to **Independent flight test**. The withheld score uses A only.
+- If the student reports 2.61 W for B, direct them to **Test on flight B**. The withheld score uses A only.
 - Open the submitted file with **Open experiment…**. A pending B stage means the student needs to finish the test and save the experiment again.
 
 [Teaching notes](teaching-notes.md)

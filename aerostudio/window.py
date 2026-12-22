@@ -80,6 +80,7 @@ class Studio(QMainWindow):
         self.heading = label("", "title")
         self.caption = label("", "muted")
         for w in (self.heading, self.caption):
+            w.setWordWrap(True)  # where the buttons leave little room
             section.addWidget(w)
         self.guide_button = button("Guide", self.open_guides)
         self.guide_button.setToolTip("Open the guide for this page (F1).")

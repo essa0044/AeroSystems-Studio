@@ -368,9 +368,7 @@ class FlightReplay(QWidget):
 
     def _caption(self, aircraft):
         name = TRAINERS[aircraft].name
-        self.caption.setText(
-            f"{name}  ·  Illustrative exterior and terrain  ·  North-up track in metres"
-        )
+        self.caption.setText(f"{name}  ·  Illustrative exterior and terrain")
 
     def preview(self, aircraft):
         self.pause()

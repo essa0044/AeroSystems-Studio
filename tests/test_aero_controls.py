@@ -178,7 +178,7 @@ class AeroControlsTests(unittest.TestCase):
         self.assertIsNotNone(sweep.result)
         sweep.show_box.setCurrentIndex(1)
         other = self.reopen().design_sweep
-        self.assertTrue(other.export.isEnabled())
+        self.assertFalse(other.export.isHidden())
         self.assertEqual(other.status.text(), sweep.status.text())
         self.assertEqual(other.table.item(0, 1).text(), sweep.table.item(0, 1).text())
         other.endurance.chain_speed.setValue(16.0)
@@ -199,7 +199,7 @@ class AeroControlsTests(unittest.TestCase):
         sweep = self.reopen().design_sweep
         self.assertEqual(sweep.value_fields[0].text(), "0.45, ")
         self.assertIsNone(sweep.result)
-        self.assertFalse(sweep.export.isEnabled())
+        self.assertTrue(sweep.export.isHidden())
 
     def test_bad_controls_refused_before_any_widget_changes(self):
         self.source.inputs["altitude_m"].setValue(300)

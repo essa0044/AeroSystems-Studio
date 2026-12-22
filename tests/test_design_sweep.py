@@ -656,7 +656,7 @@ class DesignSweepCardTests(unittest.TestCase):
             with self.subTest(text):
                 self.run_values(text, "3")
                 self.assertIsNone(card.result)
-                self.assertFalse(card.export.isEnabled())
+                self.assertTrue(card.export.isHidden())
                 self.assertRegex(
                     card.status.text(),
                     r"^Wing planform area: \d,\d can mean \d\.\d or the two values",
@@ -664,7 +664,7 @@ class DesignSweepCardTests(unittest.TestCase):
 
     def test_run_show_and_select(self):
         card, before = self.card, self.chain.case()
-        self.assertFalse(card.export.isEnabled())
+        self.assertTrue(card.export.isHidden())
         self.assertTrue(card.grid_view.isHidden())
         self.run_values("0.6, 0.4, 0.1", "3, 12")
         self.assertFalse(card.grid_view.isHidden())
@@ -737,7 +737,7 @@ class DesignSweepCardTests(unittest.TestCase):
                 self.assertIsNone(card.result)
                 self.assertIn("Run the design sweep again", card.status.text())
                 self.assertTrue(card.grid_view.isHidden())
-                self.assertFalse(card.export.isEnabled())
+                self.assertTrue(card.export.isHidden())
                 self.assertEqual(card.detail.text(), "")
         card.airspeed.setCurrentIndex(0)
         card.run.click()
@@ -818,7 +818,7 @@ class DesignSweepCardTests(unittest.TestCase):
                 self.run_values(first, "3")
                 self.assertIsNone(self.card.result)
                 self.assertIn(text, self.card.status.text())
-                self.assertFalse(self.card.export.isEnabled())
+                self.assertTrue(self.card.export.isHidden())
                 self.assertIsNone(QGuiApplication.overrideCursor())
         with patch.object(
             endurance, "sweep", side_effect=OSError("the cell data could not be read")
@@ -844,7 +844,7 @@ class DesignSweepCardTests(unittest.TestCase):
         self.assertIn("All 2 designs were refused.", self.card.status.text())
         self.assertEqual(self.grid(), [["refused"], ["refused"]])
         self.assertIn("aspect ratio", self.card.detail.text())
-        self.assertTrue(self.card.export.isEnabled())
+        self.assertFalse(self.card.export.isHidden())
 
     def test_export(self):
         self.run_values("0.1, 0.4", "3")

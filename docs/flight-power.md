@@ -22,7 +22,7 @@ Use **Project → Export engineering report…** for a [standalone HTML report](
 
 ## Test a prediction on a second flight
 
-Choose **Flight test** at the top of **Aerodynamics**. **Flight power check** is a live comparison, which can change as you edit the aircraft. **Independent flight test** keeps its own inputs and scores.
+Choose **Flight test** at the top of **Aerodynamics**. **Flight power check** is a live comparison, which can change as you edit the aircraft. **Two-flight test** keeps its own inputs and scores. Its three buttons follow one another, and a tick marks each step that is done.
 
 1. For a worked example, select **AtlantikSolar, speeds of 7.4 to 13.5 m/s** in **Flight**. For your own aircraft, enter its design in the endurance chain, keep **Your own flight** selected and use **Prediction settings** to set avionics power and window limits before opening a log.
 2. Choose **Freeze prediction**. To keep evidence of a prediction before the flight, save a copy now and keep its prediction identifier separately. Freezing after looking at the data is useful for practice but does not demonstrate a prediction made in advance.

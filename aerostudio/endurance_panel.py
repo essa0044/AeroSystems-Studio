@@ -50,10 +50,10 @@ from .page import (
     Fields,
     Notice,
     Prose,
+    TitleRow,
     in_a_row,
     rows,
     sources,
-    title_row,
 )
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
@@ -850,7 +850,7 @@ class EnduranceCard(QWidget):
         self.aircraft_export.clicked.connect(self.export_jsbsim_aircraft)
         self.export = QPushButton("Export endurance CSV…")
         self.export.clicked.connect(self.export_csv)
-        layout.addLayout(title_row("Endurance and range", self.aircraft_export, self.export))
+        layout.addWidget(TitleRow("Endurance and range", self.aircraft_export, self.export))
         self.chain_speed = NumberBox()
         self.chain_speed.setDecimals(1)
         self.chain_speed.setRange(1, 60)

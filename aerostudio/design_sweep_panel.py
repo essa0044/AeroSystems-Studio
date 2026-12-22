@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QFileDialog,
-    QHBoxLayout,
     QHeaderView,
     QLineEdit,
     QPushButton,
@@ -23,7 +22,7 @@ from PySide6.QtWidgets import (
 from . import design_sweep
 from .endurance_panel import optional_limit, optional_value
 from .number_box import NumberBox, list_question
-from .page import NO_LIMIT, Columns, Disclosure, Fields, Prose, in_a_row, rows, whole_rows
+from .page import NO_LIMIT, Columns, Disclosure, Fields, Prose, TitleRow, in_a_row, rows, whole_rows
 from .theme import button, caption, card, label, plain_tooltip
 
 
@@ -139,7 +138,7 @@ class DesignSweepCard(QWidget):
         layout.addWidget(
             Prose("Give two inputs a few values each. Studio flies every combination.")
         )
-        fields = Fields(least=150)
+        fields = Fields(least=150, most=2)  # an input stands beside its values
         layout.addWidget(fields)
         self.chosen = ["area_m2", "parallel_cells"]  # the inputs that the Vary and And boxes show
         self.choices, self.value_fields, self.value_captions = [], [], []
@@ -247,11 +246,8 @@ class DesignSweepCard(QWidget):
 
     def _result_card(self):
         frame, layout = card()
-        top = QHBoxLayout()
-        layout.addLayout(top)
-        top.addWidget(label("Designs", "section"), 1)
         self.export = button("Export design sweep CSV…", self.export_csv)
-        top.addWidget(self.export)
+        layout.addWidget(TitleRow("Designs", self.export))
         self.status = self._text()
         layout.addWidget(self.status)
         self.grid_view = QWidget()  # everything that needs a result, hidden until there is one
@@ -376,7 +372,7 @@ class DesignSweepCard(QWidget):
         """Clear the result, and say so or say why these inputs cannot vary."""
         self.stale = self.stale or self.result is not None
         self.result = None
-        self.export.setEnabled(False)
+        self.export.hide()
         self.grid_view.hide()
         self.table.setRowCount(0)
         self.detail.clear()
@@ -449,7 +445,7 @@ class DesignSweepCard(QWidget):
         index = next((i for i, d in enumerate(result.designs) if d is best), 0)
         self.table.setCurrentCell(*divmod(index, len(result.values[1])))
         self.show_detail()
-        self.export.setEnabled(True)
+        self.export.show()
         self.grid_view.show()
 
     def fill_grid(self, *_):

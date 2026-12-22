@@ -63,7 +63,7 @@ class DesignOptimisationPanel(unittest.TestCase):
         self.assertEqual(card.result.best.airspeed_m_s, 11.5)
         card.limit_fields["min_range_km"].setValue(76.4)
         self.assertIsNone(card.result)
-        self.assertFalse(card.export.isEnabled())
+        self.assertTrue(card.export.isHidden())
         card.run.click()
         self.assertEqual(card.result.best.airspeed_m_s, 12)
         self.assertIn("76.4", card.detail.text())
@@ -139,7 +139,7 @@ class DesignOptimisationPanel(unittest.TestCase):
         self.assertEqual(rows[0]["status"], "infeasible")
         self.panel.endurance.drive_inputs["max_motor_a"].setValue(10)
         self.assertTrue(self.panel.experiment.dirty())
-        self.assertFalse(card.export.isEnabled())
+        self.assertTrue(card.export.isHidden())
 
     def test_draft_and_zero_and_off_are_distinct(self):
         self.save()

@@ -32,8 +32,10 @@ class MassPropertiesPanelTests(unittest.TestCase):
         )
 
     def test_installed_mass_properties_follow_live_inspector_changes(self):
-        self.assertIn("Forward limit 2.85 m", self.editor.cg_limits.text())
-        self.assertIn("Aft limit 3.45 m", self.editor.cg_limits.text())
+        self.assertEqual(
+            self.editor.cg_limits.text(),
+            "Limits of this synthetic airframe: 2.85 m to 3.45 m aft of the nose",
+        )
         empty = self.readouts()
         self.assertEqual(
             empty,

@@ -5,10 +5,11 @@ holds the sources and method behind a result, the assumptions that few people ch
 a closed row holds stays live, so nothing depends on it being open. A workspace with more than one task has Steps.
 """
 
-from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QBoxLayout,
+    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -16,6 +17,8 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
+    QStyle,
+    QStyleOptionComboBox,
     QTabBar,
     QToolButton,
     QVBoxLayout,
@@ -27,7 +30,8 @@ from .theme import ASSETS, caption, label
 SOURCES = "Sources and method"  # the same words on every page, after the result
 OWN_DATA = "Use your own data"  # likewise, for files of measurements and computed curves
 READING_WIDTH = 860  # pixels; longer lines of small text are hard to follow
-SIDE_WIDTH = 330  # the inputs beside a result
+SIDE_WIDTH = 350  # the inputs beside a result
+BESIDE = 920  # the least width of a page for that, so that the result has room too
 NO_LIMIT = 16_777_215  # QWIDGETSIZE_MAX, which PySide6 does not export
 
 
@@ -98,6 +102,7 @@ class Disclosure(QWidget):
         row.addWidget(self.toggle)
         self.hint = label("", "muted")
         self.hint.setTextFormat(Qt.TextFormat.PlainText)
+        self.hint.setWordWrap(True)
         self.hint.setMinimumWidth(1)
         row.addWidget(self.hint, 1)
         self.body = QWidget()
@@ -145,17 +150,6 @@ def primary(control, chosen=True):
     control.setProperty("role", "primary" if chosen else "")
     control.style().unpolish(control)
     control.style().polish(control)
-
-
-def title_row(title, *actions):
-    """A card's title with its actions to the right. Where there is little room, the title takes two lines."""
-    row = QHBoxLayout()
-    heading = label(title, "section") if isinstance(title, str) else title
-    heading.setWordWrap(True)
-    row.addWidget(heading, 1)
-    for action in actions:
-        row.addWidget(action)
-    return row
 
 
 def fill_page(widget, fills=True):
@@ -210,7 +204,29 @@ def rows(*disclosures):
     return stack
 
 
-class Fields(QWidget):
+class Placed(QWidget):
+    """A widget that arranges its parts again when its width changes, or the room that they need."""
+
+    def event(self, event):
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            self._place()
+        return super().event(event)
+
+
+def least_width(control):
+    """The width that a control needs. A list needs room for its longest choice."""
+    least = control.minimumSizeHint()
+    if not isinstance(control, QComboBox):
+        return least.width()
+    metrics, option = control.fontMetrics(), QStyleOptionComboBox()
+    choices = (control.itemText(index) for index in range(control.count()))
+    least.setWidth(max((metrics.horizontalAdvance(choice) for choice in choices), default=0))
+    control.initStyleOption(option)
+    kind = QStyle.ContentsType.CT_ComboBox
+    return control.style().sizeFromContents(kind, option, least, control).width()
+
+
+class Fields(Placed):
     """Captions over their controls or readings, in as many equal columns as the width allows."""
 
     def __init__(self, least=170, most=4):
@@ -238,8 +254,9 @@ class Fields(QWidget):
         return control
 
     def _place(self):
-        room = self.width() + self.grid.horizontalSpacing()
-        columns = room // (self.least + self.grid.horizontalSpacing())
+        needs = (least_width(c) for _, c in self.pairs if not isinstance(c, QLabel))
+        gap = self.grid.horizontalSpacing()
+        columns = (self.width() + gap) // (max([self.least, *needs]) + gap)
         columns = max(1, min(self.most, len(self.pairs), columns))
         if columns == self.across:
             return
@@ -254,17 +271,13 @@ class Fields(QWidget):
             self.grid.addWidget(control, 2 * row + 1, column)
             self.grid.setRowMinimumHeight(2 * row + 1, 0)
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._place()
 
-
-class Columns(QWidget):
+class Columns(Placed):
     """Inputs beside their result, or above it in a narrow window."""
 
-    def __init__(self, side, main, beside=800):
+    def __init__(self, side, main):
         super().__init__()
-        self.side, self.beside = side, beside
+        self.side = side
         self.setMinimumWidth(1)  # so that the page can become narrower than both columns
         self.row = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
         self.row.setContentsMargins(0, 0, 0, 0)
@@ -274,16 +287,42 @@ class Columns(QWidget):
         self._place()
 
     def _place(self):
-        beside = self.width() >= self.beside
+        beside = self.width() >= BESIDE
         self.side.setMinimumWidth(SIDE_WIDTH if beside else 0)
         self.side.setMaximumWidth(SIDE_WIDTH if beside else NO_LIMIT)
         self.row.setDirection(
             QBoxLayout.Direction.LeftToRight if beside else QBoxLayout.Direction.TopToBottom
         )
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._place()
+
+class TitleRow(Placed):
+    """A card's title with its buttons at the right, or under it where both do not fit.
+
+    A long title takes two lines before that. The tabs of Steps take the place of a title.
+    """
+
+    def __init__(self, title, *buttons):
+        super().__init__()
+        self.setMinimumWidth(1)  # so that the page can become narrower than both
+        self.row = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        self.row.setContentsMargins(0, 0, 0, 0)
+        self.row.setSpacing(9)
+        self.heading = label(title, "section") if isinstance(title, str) else title
+        if isinstance(self.heading, QLabel):
+            self.heading.setWordWrap(True)
+        self.row.addWidget(self.heading, 1)
+        self.buttons = QHBoxLayout()
+        self.buttons.addStretch(1)
+        self.row.addLayout(self.buttons)
+        for button in buttons:
+            self.buttons.addWidget(button)
+
+    def _place(self):
+        title, buttons = self.heading.minimumSizeHint().width(), self.buttons.sizeHint().width()
+        beside = title + self.row.spacing() + buttons <= self.width()
+        self.row.setDirection(
+            QBoxLayout.Direction.LeftToRight if beside else QBoxLayout.Direction.TopToBottom
+        )
 
 
 def scrolling(place):
@@ -308,13 +347,13 @@ class Steps(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(8)
-        self.top = QHBoxLayout()
-        outer.addLayout(self.top)
         self.bar = QTabBar()
         self.bar.setDrawBase(False)
         self.bar.setExpanding(False)
-        self.top.addWidget(self.bar)
-        self.top.addStretch(1)
+        self.bar.setUsesScrollButtons(False)
+        self.top = TitleRow(self.bar)
+        self.buttons = self.top.buttons  # those that belong to every step
+        outer.addWidget(self.top)
         self.stack = QStackedWidget()
         outer.addWidget(self.stack, 1)
         self.bar.currentChanged.connect(self.stack.setCurrentIndex)

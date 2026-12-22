@@ -38,11 +38,11 @@ from .page import (
     Fields,
     Notice,
     Prose,
+    TitleRow,
     in_a_row,
     rows,
     scrolling,
     sources,
-    title_row,
 )
 from .theme import CHART, CHART_AMBER, CHART_TEAL, bearing, button, card, label, signed
 
@@ -271,7 +271,7 @@ class FlightPanel(QWidget):
         self.replay_aircraft.currentIndexChanged.connect(self._show_comparison_replay)
         self.export = button("Export CSV…", self._export)
         self.export.hide()
-        col.addLayout(title_row("Replay", self.replay_aircraft, self.export))
+        col.addWidget(TitleRow("Replay", self.replay_aircraft, self.export))
         self.status = Notice()
         col.addWidget(self.status)
         self.replay = FlightReplay()
@@ -418,25 +418,23 @@ class FlightPanel(QWidget):
 
     @staticmethod
     def _case_note(case):
-        """What happens during the run, including why the default case turns (review finding FS-1)."""
-        note = f"Starts in trimmed level flight at {case.altitude_ft:,} ft and {case.airspeed_kcas} kt."
+        """What happens during the run, and that the default case turns (review finding FS-1). _lateral_note() says why."""
+        note = f"Level flight at {case.altitude_ft:,} ft and {case.airspeed_kcas} kt."
+        others = "The controls"
         if case.power_step:
             note += " At 5 s the throttle drops by 15 percentage points."
+            others = "The other controls"
         if case.wings_level:
-            note += " A wings-level hold moves the ailerons. The elevator and rudder stay at trim."
+            note += " A wings-level hold moves the ailerons."
         elif case.power_step and case.aircraft == MODEL_NAME:
             note += (
-                " The other controls stay at trim, which holds right aileron and some rudder against the propeller's"
-                " torque. With less power the aircraft rolls and yaws into a gentle descending right turn."
+                f" {others} stay where they are, so the aircraft descends in a gentle right turn."
             )
         else:
-            note += " The other controls stay at trim."
+            note += f" {others} stay where they are."
         if case.crosswind_kt:
-            return (
-                note
-                + f" A wind from 270° (toward the east) rises from calm to {case.crosswind_kt} kt between 5 and 10 s."
-            )
-        return note + " The wind is calm."
+            note += f" A wind from 270° (toward the east) rises from calm to {case.crosswind_kt} kt between 5 and 10 s."
+        return note
 
     def _start(self):
         if not self.run_button.isEnabled():

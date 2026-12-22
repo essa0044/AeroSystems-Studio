@@ -200,7 +200,7 @@ class FlightPowerCardTests(unittest.TestCase):
             "standard deviation of measured minus predicted",
             card.table.horizontalHeaderItem(3).toolTip(),
         )
-        self.assertNotIn("Measured, refused by the chain", self.legend())
+        self.assertNotIn("Measured, no prediction", self.legend())
         card.settings["avionics_power_w"].setValue(0)
         self.assertIn("The avionics power is 0 W", card.status.text())
         # A note does not stand in the way of the comparison: its row says that it is there.
@@ -244,11 +244,11 @@ class FlightPowerCardTests(unittest.TestCase):
         self.assertTrue(card.use_fit.isEnabled())
         self.assertEqual(
             self.legend()[:2],
-            ["Chain, entered drag area 0.0060 m²", "Chain, fitted drag area 0.0086 m²"],
+            ["Predicted, entered drag area 0.0060 m²", "Predicted, fitted drag area 0.0086 m²"],
         )
         card.use_fit.click()
         self.assertEqual(spin.value(), 0.0086)
-        self.assertEqual(self.legend()[0], "Chain, entered and fitted drag area 0.0086 m²")
+        self.assertEqual(self.legend()[0], "Predicted, entered and fitted drag area 0.0086 m²")
         self.assertEqual(
             (len(self.legend()), card.chart.fitted), (2, ())
         )  # one line, not one hidden under the other
@@ -414,7 +414,7 @@ class FlightPowerCardTests(unittest.TestCase):
                     self.assertIn(escape(text), card.sources.text())
                 self.assertIn("at the published drag area", card.summary.text())
                 self.assertTrue(
-                    self.legend()[0].startswith("Chain, published drag "), self.legend()[0]
+                    self.legend()[0].startswith("Predicted, published drag "), self.legend()[0]
                 )
                 for widget in (card.about, card.sources, card.chart, card.table, card.settings_box):
                     self.assertTrue(offered(widget), widget)
@@ -892,7 +892,7 @@ class FlightPowerCardTests(unittest.TestCase):
             [mark[1:] for mark in marks[1:]],
             [(point.level_power_w, point.scatter_w, False) for point in points[1:]],
         )
-        self.assertIn("Measured, refused by the chain", self.legend())
+        self.assertIn("Measured, no prediction", self.legend())
         self.assertEqual(self.card.metrics[2].text(), "3 of 4")
         self.panel.inputs["mass_kg"].setValue(14.0)
         self.assertEqual(self.column("Predicted (W)"), ["refused"] * 4)

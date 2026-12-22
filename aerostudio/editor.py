@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMessageBox,
-    QSplitter,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from . import model, stability, stability_import
 from .library_panel import LibraryPanel
 from .number_box import NumberBox, NumberDialog
-from .page import Disclosure, Notice, in_a_row, scrolling, title_row
+from .page import SIDE_WIDTH, Disclosure, Notice, TitleRow, in_a_row, scrolling
 from .theme import button, card, label
 from .viewport import AircraftViewport
 
@@ -197,8 +197,9 @@ class Editor(QWidget):
             column.addWidget(label(name, "muted"))
             column.addWidget(value)
             tiles.addWidget(box)
-        split = QSplitter()
-        layout.addWidget(split, 1)
+        split = QHBoxLayout()
+        split.setSpacing(9)
+        layout.addLayout(split, 1)
         canvas, left = card()
         left.addWidget(label("Airframe view", "section"))
         self.canvas = AircraftViewport()
@@ -206,17 +207,17 @@ class Editor(QWidget):
         left.addWidget(self.canvas, 1)
         cg_section = QVBoxLayout()
         cg_section.setSpacing(2)
-        cg_section.addLayout(
-            title_row(
-                "Synthetic airframe CG envelope",
+        cg_section.addWidget(
+            TitleRow(
+                "Centre of gravity",
                 label("▼ Loaded CG  ·  ▲ Neutral point", "muted"),
             )
         )
         self.cg_envelope = CGEnvelope()
         cg_section.addWidget(self.cg_envelope)
         self.cg_limits = label(
-            f"Forward limit {model.CG_FORWARD_LIMIT_M:.2f} m  ·  "
-            f"Aft limit {model.CG_AFT_LIMIT_M:.2f} m  ·  Measured aft from the nose",
+            f"Limits of this synthetic airframe: {model.CG_FORWARD_LIMIT_M:.2f} m to "
+            f"{model.CG_AFT_LIMIT_M:.2f} m aft of the nose",
             "muted",
         )
         self.cg_limits.setWordWrap(True)
@@ -250,14 +251,11 @@ class Editor(QWidget):
         )
         cg_section.addWidget(self.stability_row)
         left.addLayout(cg_section)
-        split.addWidget(canvas)
+        split.addWidget(canvas, 1)
         side, right = card()
+        side.setMaximumWidth(SIDE_WIDTH)
         right.setSpacing(6)
-        row = QHBoxLayout()
-        right.addLayout(row)
-        row.addWidget(label("Equipment", "section"))
-        row.addStretch()
-        row.addWidget(button("+ Add", self.add, "primary"))
+        right.addWidget(TitleRow("Equipment", button("+ Add", self.add, "primary")))
         self.parts = QListWidget()
         self.parts.setAccessibleName("Installed equipment")
         self.parts.setMinimumHeight(60)
@@ -299,9 +297,6 @@ class Editor(QWidget):
         self.remove = button("Remove installation", self.delete)
         right.addWidget(self.remove)
         split.addWidget(side)
-        split.setStretchFactor(0, 4)
-        split.setStretchFactor(1, 1)
-        split.setSizes([670, 285])
         self.parts.currentRowChanged.connect(self.inspect)
         self.canvas.selected.connect(self.select)
         self.title.editingFinished.connect(self.write)
@@ -313,6 +308,8 @@ class Editor(QWidget):
     @staticmethod
     def measure(lo, hi, suffix):
         spin = NumberBox()
+        # In a narrow window it takes no more than the largest value needs.
+        spin.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         spin.setDecimals(2)
         spin.setRange(lo, hi)
         spin.setSingleStep(0.1 if suffix == " m" else 1)
