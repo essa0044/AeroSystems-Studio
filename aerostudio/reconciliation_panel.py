@@ -44,11 +44,9 @@ from PySide6.QtGui import (
     QTextDocument,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
-    QHeaderView,
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
@@ -57,7 +55,18 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__, charts, crashes, predictions, reconciliation
-from .page import Disclosure, Notice, Prose, Steps, TitleRow, in_a_row, rows, sources, whole_rows
+from .page import (
+    Disclosure,
+    Notice,
+    Prose,
+    Steps,
+    TitleRow,
+    in_a_row,
+    rows,
+    sources,
+    usable,
+    whole_rows,
+)
 from .theme import CHART, CHART_GREY, CHART_TEAL, button, caption, card, label, ui_font, warn
 from .uncertainty import OUTCOMES
 from .uncertainty_panel import RECORD_FILTER, _note, _table
@@ -433,23 +442,26 @@ def _checked(bundle, conditions, stop):
     return work
 
 
+COMPARE_HASHES = "compare it with the one handed in, because a bundle has no signature"
+EXPORT_AGAIN = (
+    "The report shown was recomputed here. Export the bundle again, so that the HTML page and PDF you hand in match "
+    "a bundle."
+)
+
+
 def _recomputed(versions, report) -> str:
-    """Why the report shown has another SHA-256 than the opened bundle's, and what to do about it."""
+    """Why the report shown has another SHA-256 than the opened bundle's."""
     if (
         versions != report.versions
     ):  # the bundle's Studio version is quoted, as the core quotes text from a file
         here = report.versions
-        why = (
+        return (
             f"The bundle was exported by AeroSystems Studio {json.dumps(versions['studio'])} (solver "
             f"{versions['solver']}, ensemble {versions['ensemble']}). This Studio, {here['studio']} (solver "
             f"{here['solver']}, ensemble {here['ensemble']}), names its own versions in the report, so the report "
             f"shown has SHA-256 {report.sha256}."
         )
-    else:
-        why = f"The report shown is the recomputation, with SHA-256 {report.sha256}."
-    return (
-        f"{why} Export the bundle again, so that the HTML page and PDF you hand in match a bundle."
-    )
+    return f"The report shown is the recomputation, with SHA-256 {report.sha256}."
 
 
 def _unaddable(conditions) -> list[str]:
@@ -488,26 +500,6 @@ def _listed(lines) -> str:
     return "\n".join(shown)
 
 
-def _two_lines(header) -> str:
-    """A long column header broken at the space nearest its middle, so the column can be narrower."""
-    if len(header) <= 14 or " " not in header:
-        return header
-    spaces = [index for index, character in enumerate(header) if character == " "]
-    middle = min(spaces, key=lambda index: abs(2 * index - len(header)))
-    return f"{header[:middle]}\n{header[middle + 1 :]}"
-
-
-def _report_table(name, headers, flexible, *, wrap=False):
-    """A table of the report: long headers on two lines, and with wrap, rows as tall as their wrapped text."""
-    view = _table(name, [_two_lines(header) for header in headers], flexible)
-    if wrap:
-        view.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        view.setVerticalScrollMode(
-            QAbstractItemView.ScrollMode.ScrollPerPixel
-        )  # a row can be taller than the view
-    return view
-
-
 def _fill(view, rows):
     """Show new text in a table's cells in place, keeping its selection. Typing changes text, never the rows."""
     model = view.model()
@@ -539,7 +531,11 @@ class ReconciliationPanel(QWidget):
         self.steps = Steps()  # its tabs appear with the first condition
         outer.addWidget(self.steps)
         self.progress = Notice()  # what has just happened, in every step
-        self.steps.layout().insertWidget(1, self.progress)
+        self.hash_note = Prose()
+        self.hash_note.setTextInteractionFlags(self.progress.textInteractionFlags())  # to copy it
+        self.hash_row = Disclosure("Report SHA-256", self.hash_note)  # of one opened or exported
+        for place, widget in enumerate((self.progress, self.hash_row), 1):
+            self.steps.layout().insertWidget(place, widget)
         for name, tip, make in (
             ("Conditions", "The tests that the report compares", self._conditions_card),
             ("Agreement", "How far the predictions were from what was measured", self._agreement),
@@ -580,7 +576,7 @@ class ReconciliationPanel(QWidget):
             f"measured in {MEASURING_WORKSPACE}."
         )
         col.addWidget(self.prompt)
-        self.conditions_table = _report_table(
+        self.conditions_table = _table(
             "Conditions", reconciliation.CONDITION_HEADERS, (2, 4), wrap=True
         )
         col.addWidget(whole_rows(self.conditions_table, 12))
@@ -593,7 +589,7 @@ class ReconciliationPanel(QWidget):
         col.addWidget(label("Agreement by outcome", "section"))
         self.flag_note = Notice()  # one plain line above the statistics, as in every export
         col.addWidget(self.flag_note)
-        self.agreement_table = _report_table(
+        self.agreement_table = _table(
             "Agreement by outcome", reconciliation.AGREEMENT_HEADERS, (7,), wrap=True
         )
         col.addWidget(whole_rows(self.agreement_table))
@@ -606,15 +602,17 @@ class ReconciliationPanel(QWidget):
         )
         self.chart = PredictedMeasuredChart()
         col.addWidget(self.chart)
-        self.withheld_table = _report_table(
-            "Withheld conditions", reconciliation.WITHHELD_HEADERS, (3,)
-        )
+        self.withheld_table = _table("Withheld conditions", reconciliation.WITHHELD_HEADERS, (3,))
         self.withheld_note = _note()
         self.withheld_row = Disclosure(
             "Withheld conditions", whole_rows(self.withheld_table, 12), self.withheld_note
         )
-        self.measurement_table = _report_table(
-            "Counted and superseded measurements", reconciliation.MEASUREMENT_HEADERS, (9,)
+        self.measurement_table = _table(
+            "Counted and superseded measurements",
+            reconciliation.MEASUREMENT_HEADERS,
+            (9,),
+            wrap=True,
+            least=230,  # two or three lines for a sentence
         )
         # compare()'s notes, such as the runs a time-to-empty band covers
         self.measured_note = _note()
@@ -659,30 +657,37 @@ class ReconciliationPanel(QWidget):
         # beside the title, as the export buttons' tooltips also give it
         self.title_problem = Notice(warning=True)
         col.addWidget(self.title_problem)
-        self.difference_table = _report_table(
-            "Differences and improvements",
-            reconciliation.DIFFERENCE_HEADERS,
-            {
-                2: 5,
-                3: 3,
-                4: 2,
-            },  # Studio's summary is the longest text, and the rubric's item the shortest
-            wrap=True,
+        # What there is to write. The exported table also holds each row's summary and rubric item.
+        self.difference_table = _table(
+            "Differences and improvements", ("Outcome", "Row", "Student's text"), (2,)
         )
-        self.difference_table.setMinimumHeight(300)  # its summaries run to several lines
-        col.addWidget(self.difference_table)
+        col.addWidget(whole_rows(self.difference_table, 12))
+        self.summary = Prose()  # of the row being written, which can run to several lines
+        self.summary.setTextInteractionFlags(self.progress.textInteractionFlags())
         self.text_box = QPlainTextEdit()
         self.text_box.setAccessibleName("Explanation")
-        self.text_box.setMinimumHeight(90)
-        self.text_box.setMaximumHeight(170)
+        self.text_box.setFixedHeight(110)
         self.text_caption = caption("Explanation", self.text_box)
-        col.addWidget(self.text_caption)
-        col.addWidget(self.text_box)
+        writing = QVBoxLayout()
+        writing.setSpacing(3)
+        for part in (label("Studio's summary", "muted"), self.summary):
+            writing.addWidget(part)
+        writing.addSpacing(6)
+        for part in (self.text_caption, self.text_box):
+            writing.addWidget(part)
+        col.addLayout(writing)
         self.text_problem = _note()
         col.addWidget(self.text_problem)
         self.kept_note = _note()
         col.addWidget(self.kept_note)
-        col.addWidget(sources(reconciliation.RUBRIC_NOTE))
+        items = reconciliation.RUBRIC
+        col.addWidget(
+            sources(
+                f"An explanation answers the rubric item {items['explanation']}. A planned improvement "
+                f"answers {items['improvement']}.",
+                reconciliation.RUBRIC_NOTE,
+            )
+        )
         return frame
 
     # State
@@ -694,8 +699,12 @@ class ReconciliationPanel(QWidget):
         Studio's versions."""
         return self._saved is None or (self.report.title, self.report.text) != self._saved
 
-    def _say(self, text):
+    def _say(self, text, sha256="", hint="", *about):
+        """Say what has just happened. A report that was opened or exported has its hash in a row below."""
         self.progress.setText(text)
+        self.hash_note.setText("\n".join((sha256, *about)))
+        self.hash_row.set_hint(hint)
+        self.hash_row.setVisible(bool(sha256))
 
     def _typed(self):
         """The title and text as typed, with each space separator a plain space (_spaced), and in the one-line title
@@ -748,15 +757,13 @@ class ReconciliationPanel(QWidget):
             )
         elif self.unsaved:
             self.kept_note.setText(
-                "The report text has changed since the last bundle export or open. It is kept only "
-                "in bundles: export a bundle to keep the title, explanations and planned "
-                "improvements."
+                "The report text has changed since the last bundle export or open. Export a bundle "
+                "to keep it."
             )
         else:
             self.kept_note.setText(
-                "Report text, the title and every explanation and planned improvement, is kept only "
-                "in bundles. Studio asks before closing or opening another bundle with unsaved "
-                "text."
+                "The title and your texts are kept only in bundles. Studio asks before it discards "
+                "them."
             )
 
     def _export_problem(self) -> str | None:
@@ -801,7 +808,7 @@ class ReconciliationPanel(QWidget):
     def _refresh_remove(self, *_):
         row = self.conditions_table.currentIndex().row()
         chosen = 0 <= row < len(self.conditions)
-        self.remove_button.setEnabled(chosen)
+        usable(self.remove_button, chosen)
         self.remove_button.setToolTip(
             f"Remove {self.conditions[row].id} from the report."
             if chosen
@@ -857,11 +864,17 @@ class ReconciliationPanel(QWidget):
                 return 2 * number + reconciliation.TEXT_FIELDS.index(field)
         return None
 
+    def _to_write(self):
+        """The rows of the report's table of differences and improvements, without what stands elsewhere here."""
+        rows = reconciliation.difference_rows(self.report)
+        self._summaries = [summary for _, _, summary, _, _ in rows]
+        return [(outcome, kind, text) for outcome, kind, _, text, _ in rows]
+
     def _show_differences(self):
         target = self._row_of(self._editing)
-        self.difference_table.model().replace(reconciliation.difference_rows(self.report))
-        if target is not None:
-            self.difference_table.selectRow(target)  # the row being written keeps its place
+        self.difference_table.model().replace(self._to_write())
+        # The row being written keeps its place. At first the first one is ready to write about.
+        self.difference_table.selectRow(target or 0)
         self._select_text()
 
     def _select_text(self, *_):
@@ -870,6 +883,7 @@ class ReconciliationPanel(QWidget):
         target = None
         if 0 <= row < 2 * len(outcomes):
             target = outcomes[row // 2]["outcome"], reconciliation.TEXT_FIELDS[row % 2]
+        self.summary.setText(self._summaries[row] if target else "")
         name = "Planned improvement" if target and target[1] == "improvement" else "Explanation"
         self.text_caption.setText(name)
         self.text_box.setAccessibleName(name)
@@ -922,7 +936,7 @@ class ReconciliationPanel(QWidget):
     def _apply_text(self, *_):
         """Store typed text as the report stores it. Nothing is recomputed, so the statistics stay as they are."""
         self.report = reconciliation.with_text(self.report, *self._typed())
-        _fill(self.difference_table, reconciliation.difference_rows(self.report))
+        _fill(self.difference_table, self._to_write())
         self._show_text_problem()
         self._refresh_actions()  # text the core would refuse disables the exports, and the tooltips say why
         self._refresh_kept()
@@ -1118,7 +1132,7 @@ class ReconciliationPanel(QWidget):
         if recomputed:
             self._saved = None  # no bundle holds the report shown, so ask before discarding it
         self._refresh()
-        lines = [f"Opened {name}, report SHA-256 {result.sha256}."]
+        lines = [f"Opened {name}."]
         if check.differences:
             lines.append(
                 f"Recomputing it from its records found {len(check.differences)} "
@@ -1131,14 +1145,13 @@ class ReconciliationPanel(QWidget):
             )
         else:
             lines.append(
-                "Every record verifies, and every number matches a recomputation from the records, "
-                "including the re-run ensembles."
+                "Every record verifies, and every number matches a recomputation from the records."
             )
-        lines += list(check.notes)
-        lines.append(reconciliation.NO_SIGNATURE)
+        about = [reconciliation.NO_SIGNATURE, *check.notes]
         if recomputed:
-            lines.append(_recomputed(result.versions, check.report))
-        self._say(" ".join(lines))
+            lines.append(EXPORT_AGAIN)
+            about.append(_recomputed(result.versions, check.report))
+        self._say(" ".join(lines), result.sha256, COMPARE_HASHES, *about)
         if check.differences:
             details = [
                 f"{name} differs from a recomputation from its records:",
@@ -1150,6 +1163,10 @@ class ReconciliationPanel(QWidget):
             warn(self, "Bundle differs", "\n".join(details))
 
     # Exports
+
+    def _exported(self, path, sha256):
+        hint = "hand it in with the file, so that the reader can compare them"
+        self._say(f"Exported {Path(path).name}.", sha256, hint)
 
     def _ready_to_export(self) -> bool:
         problem = self._export_problem()
@@ -1182,7 +1199,7 @@ class ReconciliationPanel(QWidget):
             return False
         self._saved = (report.title, report.text)
         self._bundle = Path(path)
-        self._say(f"Exported {Path(path).name}, report SHA-256 {index['report_sha256']}.")
+        self._exported(path, index["report_sha256"])
         self._refresh_kept()
         return True
 
@@ -1200,7 +1217,7 @@ class ReconciliationPanel(QWidget):
         except (OSError, ValueError) as err:
             warn(self, "Export failed", _failure(path, err))
             return False
-        self._say(f"Exported {Path(path).name}, report SHA-256 {report.sha256}.")
+        self._exported(path, report.sha256)
         return True
 
     def export_pdf(self) -> bool:
@@ -1217,5 +1234,5 @@ class ReconciliationPanel(QWidget):
         except (OSError, ValueError) as err:
             warn(self, "Export failed", _failure(path, err))
             return False
-        self._say(f"Exported {Path(path).name}, report SHA-256 {report.sha256}.")
+        self._exported(path, report.sha256)
         return True

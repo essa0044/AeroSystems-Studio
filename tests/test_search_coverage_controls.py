@@ -12,6 +12,7 @@ from aerostudio import aero_report, design_search as search, design_sweep as gri
 from aerostudio import endurance_uncertainty as eu
 from aerostudio.aero_lab_panel import AeroLabPanel
 from tests.test_aero_report import Document
+from tests.test_page import offered
 from tests.test_reconciliation_panel import wait_until
 
 
@@ -45,9 +46,27 @@ class SearchAndBandControlsTests(unittest.TestCase):
             self.search.run_button.click()
             self.assertTrue(wait_until(lambda: not self.search.running, 10000))
         self.assertTrue(self.search.run_button.isEnabled())
-        self.assertFalse(self.search.cancel_button.isEnabled())
+        self.assertFalse(offered(self.search.cancel_button))
         self.assertIsNone(self.search.result)
         self.assertIn("Search failed: failed reading model", self.search.status.text())
+
+    def test_only_an_input_in_use_has_a_range_to_set(self):
+        search_card = self.search
+
+        def ranges():
+            return [
+                offered(low) and offered(high)
+                for low, high in zip(search_card.lows, search_card.highs)
+            ]
+
+        self.assertEqual(ranges(), [True, True, False, False])
+        self.assertFalse(offered(search_card.cancel_button))  # nothing runs
+        choice = search_card.choices[2]
+        choice.setCurrentIndex(choice.findData("mass_kg"))
+        self.assertEqual(ranges(), [True, True, True, False])
+        self.assertLess(search_card.lows[2].value(), search_card.highs[2].value())
+        choice.setCurrentIndex(0)  # Unused again
+        self.assertEqual(ranges(), [True, True, False, False])
 
     def test_stopped_search_cannot_install_its_late_result(self):
         entered, released = Event(), Event()
@@ -63,6 +82,7 @@ class SearchAndBandControlsTests(unittest.TestCase):
             self.search.run_button.click()
             try:
                 self.assertTrue(wait_until(entered.is_set, 4000))
+                self.assertTrue(offered(self.search.cancel_button))
                 self.search.cancel_button.click()
                 self.assertIn("Search cancelled", self.search.status.text())
             finally:
@@ -82,7 +102,7 @@ class SearchAndBandControlsTests(unittest.TestCase):
             self.assertTrue(wait_until(lambda: self.band.job is None, 10000))
         self.assertEqual(self.band.status.text(), "measurement unavailable")
         self.assertTrue(self.band.run_button.isEnabled())
-        self.assertFalse(self.band.cancel_button.isEnabled())
+        self.assertFalse(offered(self.band.cancel_button))
         self.assertIsNone(self.band.band_result())
 
     def test_band_cancel_keeps_only_a_previous_result_with_matching_settings(self):
@@ -108,7 +128,9 @@ class SearchAndBandControlsTests(unittest.TestCase):
                 job = self.band.job
                 self.band.start()
                 self.assertIs(self.band.job, job)
+                self.assertTrue(offered(self.band.cancel_button))
                 self.band.cancel_button.click()
+                self.assertFalse(offered(self.band.cancel_button))  # once is enough
                 self.assertIn("Cancelling", self.band.status.text())
             finally:
                 released.set()

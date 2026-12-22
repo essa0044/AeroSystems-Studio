@@ -19,7 +19,7 @@ Every design runs through the [electric endurance chain](endurance.md) as its ow
 
 The best design, 0.8 m² with 12 cells in parallel, flies 519.1 min and 311.4 km at 10.0 m/s with a mass of 5.56 kg. Twelve is the highest count entered, so the card says that the optimum may lie beyond it. The 1.2 m² wing is refused: its aspect ratio is 30.
 
-**Show** switches the grid to range, airspeed or all-up mass. Select a design to read its mass, aspect ratio and warnings, or why it is refused. For the best design, the card says that 10.0 m/s is the slowest airspeed the wing data reach, that its cells draw 0.21 to 0.27 A each, less than the 0.5 A from which their [resistance was measured](endurance.md#the-cell-away-from-100-a), and that the measured discharge ends before the cutoff.
+**Show** switches the grid to range, airspeed or all-up mass. Select a design to see its endurance, range, airspeed and all-up mass under the grid, or why it is refused. A row below them holds its aspect ratio, its mass in detail and its warnings. For the best design, that row is **3 notes on this design**. They say that 10.0 m/s is the slowest airspeed the wing data reach, that its cells draw 0.21 to 0.27 A each, less than the 0.5 A from which their [resistance was measured](endurance.md#the-cell-away-from-100-a), and that the measured discharge ends before the cutoff.
 
 ## Optimise under limits
 

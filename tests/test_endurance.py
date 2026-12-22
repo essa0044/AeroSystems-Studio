@@ -892,6 +892,14 @@ class EnduranceCardTests(unittest.TestCase):
         self.assertEqual(card.chain_speed.value(), card.result.best_endurance_speed_m_s)
         self.assertEqual(set(self.column("Basis")), {"measured", "model", "assumed"})
         self.assertIn("Endurance", self.column("Step"))
+        self.assertNotIn("SHA-256", " ".join(self.column("Source")))
+        whole = card.chain.step("Thrust coefficient").source
+        self.assertIn("profile SHA-256", whole)
+        row = self.column("Step").index("Thrust coefficient")
+        source = card.table.item(row, card.table.columnCount() - 1)
+        self.assertEqual(source.toolTip(), whole)
+        self.assertTrue(whole.startswith(source.text()) and source.text().endswith("0.789"))
+        self.assertIn(endurance.apc_reference_propeller().sha256[:12], card.propeller_note.text())
         card.chain_speed.setValue(15.0)
         endurance_before = card.chain.endurance_min
         self.panel.inputs["mass_kg"].setValue(4.0)  # a wing input the card reads

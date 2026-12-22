@@ -115,9 +115,8 @@ class StudyPanelTests(unittest.TestCase):
         for widget in (*results, p.clear, p.status):
             self.assertFalse(offered(widget), widget)
         study = self.run_matrix("20, 30", "5")
-        self.assertEqual(
-            p.summary.text(), f"2 cases of {self.project.name} · Snapshot {study.fingerprint}"
-        )
+        self.assertEqual(p.summary.text(), f"2 cases of {self.project.name}")
+        self.assertIn(study.fingerprint, p.summary.toolTip())
         for widget in results:
             self.assertTrue(offered(widget), widget)
         self.assertFalse(offered(p.clear) or offered(p.status))

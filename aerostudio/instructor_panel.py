@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 from . import crashes, grader, model
 from .number_box import TYPED, number_question, reading
 from .page import (
+    Airy,
     Disclosure,
     Fields,
     Notice,
@@ -106,6 +107,18 @@ def _refill(view, headers, rows):
     table.beginResetModel()
     table.headers, table.rows = list(headers), [list(row) for row in rows]
     table.endResetModel()
+
+
+class _TenDigits(Airy):
+    """Shows ten digits of a number, enough to tell two results apart. Its tooltip and the report have them all."""
+
+    def displayText(self, value, locale):
+        if "." in value and len(value) > 11:
+            try:
+                return f"{float(value):.10g}"
+            except ValueError:  # the name of a file
+                pass
+        return value
 
 
 def _listed(words):
@@ -408,7 +421,11 @@ class InstructorPanel(QWidget):
         self.checks_caption = label("Checks", "eyebrow")
         self.checks_caption.setTextFormat(Qt.TextFormat.PlainText)
         col.addWidget(self.checks_caption)
-        self.checks_table = _table("Checks", list(grader.COLUMNS[1:]), (1, 3))
+        self.checks_table = _table("Checks", list(grader.COLUMNS[1:]), (1, 3), wrap=True)
+        for column in ("expected", "found"):
+            self.checks_table.setItemDelegateForColumn(
+                grader.COLUMNS[1:].index(column), _TenDigits(self.checks_table)
+            )
         self.checks_table.setMinimumHeight(240)
         col.addWidget(self.checks_table, 2)
         self.legend_row = Disclosure(

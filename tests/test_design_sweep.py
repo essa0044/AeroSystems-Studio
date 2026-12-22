@@ -681,8 +681,16 @@ class DesignSweepCardTests(unittest.TestCase):
             self.grid(), [["refused", "refused"], ["110.5", "259.2"], ["165.7", "402.1 longest"]]
         )
         self.assertIn("2 of 6 designs were refused", card.status.text())
-        for text in ("402.1 min", "277.5 km", "11.5 m/s", "5.36 kg"):
-            self.assertIn(text, card.status.text())
+        self.assertIn("wing planform area 0.6 m² with 12 cells in parallel", card.status.text())
+        figures = [metric.text() for metric in card.metrics]
+        self.assertEqual(figures, ["402.1 min", "277.5 km", "11.5 m/s", "5.36 kg"])
+        self.assertEqual(
+            card.design_name.text(), "Wing planform area 0.6 m² with 12 cells in parallel"
+        )
+        # Its notes stay in a row that says how many there are.
+        self.assertFalse(card.detail_row.is_open())
+        self.assertEqual(card.detail_row.toggle.text(), "3 notes on this design")
+        self.assertIn("slowest airspeed", card.detail.text())
         self.assertIn(
             "Wing planform area 0.6 m² with 12 cells in parallel: 402.1 min", card.detail.text()
         )
@@ -692,9 +700,17 @@ class DesignSweepCardTests(unittest.TestCase):
         self.assertEqual(self.grid()[1:], [["11.5", "14.0"], ["9.5", "11.5 longest"]])
         card.show_box.setCurrentIndex(3)
         self.assertEqual(self.grid()[1:], [["3.50", "5.16"], ["3.70", "5.36 longest"]])
-        self.assertIn("kilograms", card.axes_note.text())
+        self.assertEqual(
+            card.axes_note.text(), "Rows show wing planform area. Columns show cells in parallel."
+        )
         self.assertIsNotNone(card.result)  # the Show box is a view, not a change
+        table.setCurrentCell(1, 0)
+        self.assertEqual(card.metrics[0].text(), "110.5 min")
+        self.assertTrue(card.problem.isHidden())
         table.setCurrentCell(0, 1)
+        self.assertTrue(card.readings.isHidden())  # a refused design has none
+        self.assertIn("Refused. ", card.problem.text())
+        self.assertEqual(card.detail_row.toggle.text(), "This design in detail")
         self.assertIn(
             "Wing planform area 0.1 m² with 12 cells in parallel: refused.", card.detail.text()
         )

@@ -196,7 +196,7 @@ class UncertaintyPanelTests(unittest.TestCase):
         table = uncertainty_panel._table("Ranking", headers, (1, 2))
         self.addCleanup(table.deleteLater)
         table.model().replace([("1", "Battery capacity", "A bench discharge at 390 W")])
-        header, least = table.horizontalHeader(), table.LEAST
+        header, least = table.horizontalHeader(), 110
         for width, crowded in ((700, False), (240, True), (700, False)):
             with self.subTest(width=width):
                 table.resize(width, 200)
@@ -226,9 +226,9 @@ class UncertaintyPanelTests(unittest.TestCase):
             self.app.processEvents()
             sizes = [header.sectionSize(column) for column in range(3)]
             with self.subTest(width=width):
-                self.assertGreaterEqual(min(sizes), table.LEAST)
+                self.assertGreaterEqual(min(sizes), 110)
                 if width == 200:
-                    self.assertEqual(sizes, [table.LEAST] * 3)
+                    self.assertEqual(sizes, [110] * 3)
                     continue
                 self.assertGreater(sizes[0], sizes[1])
                 self.assertEqual(sum(sizes), table.viewport().width())  # nothing is left empty

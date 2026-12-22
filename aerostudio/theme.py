@@ -240,12 +240,13 @@ def apply_theme(app: QApplication):
         QCheckBox::indicator {width:14px; height:14px; border:1px solid #6d838b; border-radius:3px; background:white;}
         QCheckBox::indicator:hover {border-color:#168376;}
         QCheckBox::indicator:checked {background:#127267; border-color:#127267; image:url(aerostudio:check.svg);}
-        QListWidget, QTableWidget {background:white; border:1px solid #d8e1e4;
+        QListWidget, QTableView {background:white; border:1px solid #d8e1e4;
                      border-radius:4px; gridline-color:#e0e8e9; outline:0;}
         QListWidget::item {padding:5px;}
-        QListWidget::item:selected, QTableWidget::item:selected {color:#143f3c; background:#d5ede7;}
+        QListWidget::item:selected, QTableView::item:selected {color:#143f3c; background:#d5ede7;}
         QHeaderView::section {background:#edf3f3; color:#49616a; border:0;
                              border-bottom:1px solid #d6e1e3; padding:6px; font-size:12px;}
+        QTableCornerButton::section {background:#edf3f3; border:0; border-bottom:1px solid #d6e1e3;}
         QStatusBar {color:#48636b; background:#e4edee;}
         QSplitter::handle {background:transparent;}
         QWidget:disabled {color:#8a9ba1;}

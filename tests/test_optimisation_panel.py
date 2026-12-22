@@ -105,7 +105,10 @@ class DesignOptimisationPanel(unittest.TestCase):
                 )
                 self.assertIn("×", card.table.item(1, 1).text())
                 self.assertIn("kg", card.table.item(1, 1).toolTip())
+        self.assertFalse(card.problem.text())
         card.table.setCurrentCell(1, 1)
+        self.assertIn("kg, above the maximum of 3.8 kg.", card.problem.text())
+        self.assertFalse(card.readings.isHidden())  # it flies, but misses a limit
         self.assertIn("kg", card.detail.text())
         self.assertIsNotNone(card.result)
 

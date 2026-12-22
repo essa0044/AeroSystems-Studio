@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QAbstractItemView,
     QGridLayout,
-    QHeaderView,
     QTableWidget,
     QTableWidgetItem,
     QFileDialog,
@@ -27,7 +26,7 @@ from . import (
 )
 from . import measured_flights, measured_import
 from .flight_power_panel import LOG_FILES, _breakable, _count
-from .page import Disclosure, Notice, Prose, go_to, primary, rows, whole_rows
+from .page import Disclosure, Notice, Prose, go_to, primary, rows, text_columns, whole_rows
 from .theme import card, label
 
 
@@ -277,12 +276,12 @@ class ExperimentBar(QWidget):
                 "Airspeed\n(m/s)",
                 "Measured\n(W)",
                 "Original\n(W)",
-                "Original error\n(W)",
+                "Original\nerror (W)",
                 "Fit from A\n(W)",
-                "Fit error\n(W)",
+                "Fit\nerror (W)",
             )
         )
-        self.points.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        text_columns(self.points, range(6), 0)
         self.points.verticalHeader().hide()
         self.details = Disclosure("Flight B at each airspeed", whole_rows(self.points, 12))
         layout.addLayout(rows(self.notes_row, self.details))

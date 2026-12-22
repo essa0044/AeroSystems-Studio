@@ -22,7 +22,18 @@ from PySide6.QtWidgets import (
 from . import design_sweep
 from .endurance_panel import optional_limit, optional_value
 from .number_box import NumberBox, list_question
-from .page import NO_LIMIT, Columns, Disclosure, Fields, Prose, TitleRow, in_a_row, rows, whole_rows
+from .page import (
+    NO_LIMIT,
+    Columns,
+    Disclosure,
+    Fields,
+    Notice,
+    Prose,
+    TitleRow,
+    in_a_row,
+    rows,
+    whole_rows,
+)
 from .theme import button, caption, card, label, plain_tooltip
 
 
@@ -30,54 +41,19 @@ def _temperature(value):
     return "unknown" if value is None else f"{value:.1f}"
 
 
-# The Show box: its name, what the grid holds, the value's text, and the best design it marks (None: the sweep's own).
+# The Show box: its name, the value's text, and the best design that the grid marks (None: the sweep's own).
 VIEWS = (
-    (
-        "Endurance (min)",
-        "Endurance in minutes",
-        lambda design: f"{design.chain.endurance_min:.1f}",
-        "endurance",
-    ),
-    ("Range (km)", "Range in kilometres", lambda design: f"{design.chain.range_km:.1f}", "range"),
-    (
-        "Airspeed (m/s)",
-        "Airspeed in metres per second",
-        lambda design: f"{design.airspeed_m_s:.1f}",
-        None,
-    ),
-    ("All-up mass (kg)", "All-up mass in kilograms", lambda design: f"{design.mass_kg:.2f}", None),
-    ("Pack power (W)", "Pack power in watts", lambda d: f"{d.chain.value('Pack power'):.1f}", None),
-    ("Peak pack current (A)", "Peak pack current in amperes", lambda d: f"{d.pack_a:.2f}", None),
-    (
-        "Peak bay (°C)",
-        "Peak bay temperature in °C",
-        lambda d: f"{d.chain.peak_bay_temperature_c:.1f}",
-        None,
-    ),
-    (
-        "Motor (°C)",
-        "Estimated motor temperature in °C",
-        lambda d: _temperature(d.drive_check.motor_c),
-        None,
-    ),
-    (
-        "Controller (°C)",
-        "Controller temperature bound in °C",
-        lambda d: _temperature(d.drive_check.controller_c),
-        None,
-    ),
-    (
-        "Motor current (A)",
-        "Current per motor in amperes",
-        lambda d: f"{d.drive_check.motor_a:.2f}",
-        None,
-    ),
-    (
-        "Controller input (A)",
-        "Peak DC input per controller in amperes",
-        lambda d: f"{d.drive_check.controller_a:.2f}",
-        None,
-    ),
+    ("Endurance (min)", lambda design: f"{design.chain.endurance_min:.1f}", "endurance"),
+    ("Range (km)", lambda design: f"{design.chain.range_km:.1f}", "range"),
+    ("Airspeed (m/s)", lambda design: f"{design.airspeed_m_s:.1f}", None),
+    ("All-up mass (kg)", lambda design: f"{design.mass_kg:.2f}", None),
+    ("Pack power (W)", lambda design: f"{design.chain.value('Pack power'):.1f}", None),
+    ("Peak pack current (A)", lambda design: f"{design.pack_a:.2f}", None),
+    ("Peak bay (°C)", lambda design: f"{design.chain.peak_bay_temperature_c:.1f}", None),
+    ("Motor (°C)", lambda design: _temperature(design.drive_check.motor_c), None),
+    ("Controller (°C)", lambda design: _temperature(design.drive_check.controller_c), None),
+    ("Motor current (A)", lambda design: f"{design.drive_check.motor_a:.2f}", None),
+    ("Controller input (A)", lambda design: f"{design.drive_check.controller_a:.2f}", None),
 )
 MARKS = {
     "endurance": "longest",
@@ -274,8 +250,20 @@ class DesignSweepCard(QWidget):
         self.table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
         self.table.currentCellChanged.connect(self.show_detail)
         view.addWidget(whole_rows(self.table))
+        self.design_name = label("", "eyebrow")
+        self.design_name.setWordWrap(True)
+        view.addWidget(self.design_name)
+        self.problem = Notice(warning=True)  # why the chain refused it, or which limits it misses
+        view.addWidget(self.problem)
+        self.readings = Fields(least=125)
+        view.addWidget(self.readings)
+        self.metrics = [
+            self.readings.add(title, label("", "metric"))
+            for title in ("Endurance", "Range", "Airspeed", "All-up mass")
+        ]
         self.detail = self._text()
-        view.addWidget(self.detail)
+        self.detail_row = Disclosure("", self.detail)
+        view.addWidget(self.detail_row)
         layout.addStretch(1)
         return frame
 
@@ -431,7 +419,7 @@ class DesignSweepCard(QWidget):
         finally:
             QGuiApplication.restoreOverrideCursor()
         result = self.result
-        self.status.setText(design_sweep.summary(result))
+        self.status.setText(design_sweep.summary(result, figures=False))
         first, second = result.inputs
         self.table.setRowCount(len(result.values[0]))
         self.table.setColumnCount(len(result.values[1]))
@@ -453,15 +441,13 @@ class DesignSweepCard(QWidget):
         result = self.result
         if result is None:
             return
-        _, title, text, goal = VIEWS[self.show_box.currentIndex()]
+        _, text, goal = VIEWS[self.show_box.currentIndex()]
         # A specific optimisation keeps its winner when the user inspects another quantity.
         if not result.optimising and goal:
             best = result.best_range if goal == "range" else result.best_endurance
         else:
             goal, best = result.objective, result.best
-        note = (
-            f"{title}. Rows show {result.inputs[0].phrase}. Columns show {result.inputs[1].phrase}."
-        )
+        note = f"Rows show {result.inputs[0].phrase}. Columns show {result.inputs[1].phrase}."
         if any(d.violations for d in result.designs):
             note += " × means no speed met every limit. Select the cell for details."
         self.axes_note.setText(note)
@@ -487,12 +473,33 @@ class DesignSweepCard(QWidget):
                 self.table.setItem(row, column, item)
 
     def show_detail(self, *_):
+        """The selected design: its figures, what rules it out, and in a row how it got there."""
         row, column = self.table.currentRow(), self.table.currentColumn()
-        self.detail.setText(
-            design_sweep.detail(self.result, self.result.design(row, column))
-            if self.result and row >= 0 and column >= 0
-            else ""
+        if self.result is None or row < 0 or column < 0:
+            self.detail.clear()
+            return
+        design = self.result.design(row, column)
+        name, chain = design_sweep.described(self.result, design), design.chain
+        self.design_name.setText(name[0].upper() + name[1:])
+        self.problem.setText(" ".join(design.violations) if chain else f"Refused. {design.refusal}")
+        self.readings.setVisible(chain is not None)
+        notes = 0
+        if chain:
+            for reading, text in zip(
+                self.metrics,
+                (
+                    f"{chain.endurance_min:.1f} min",
+                    f"{chain.range_km:.1f} km",
+                    f"{design.airspeed_m_s:.1f} m/s",
+                    f"{design.mass_kg:.2f} kg",
+                ),
+            ):
+                reading.setText(text)
+            notes = len(chain.warnings) + bool(design.speed_note)
+        self.detail_row.set_title(
+            f"{notes} note{'s' * (notes != 1)} on this design" if notes else "This design in detail"
         )
+        self.detail.setText(design_sweep.detail(self.result, design))
 
     def export_csv(self):
         result = self.result
@@ -511,5 +518,5 @@ class DesignSweepCard(QWidget):
             or not output.commit()
         ):
             self.status.setText(
-                f"{design_sweep.summary(result)}\nExport failed. {output.errorString()}"
+                f"{design_sweep.summary(result, figures=False)}\nExport failed. {output.errorString()}"
             )

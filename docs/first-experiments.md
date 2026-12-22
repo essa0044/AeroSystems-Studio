@@ -23,7 +23,7 @@ Select a lab in **University labs**, then choose **Open worksheet** to read the 
 
 1. Choose **Compare steering methods**. The common run uses two aircraft in line abreast at 35 m/s for 90 s in steady crosswind.
 2. Move the playhead to the end and compare **Final error (m)** across all four methods. Use **Outside tolerance (s)** to see whether a method stayed near its lane throughout the run.
-3. Change the wind field and repeat the comparison with the same airspeed and formation. The chart and exported CSV keep the methods together under the same conditions. [Survey model and units](model-evidence.md#survey-flight)
+3. Change the wind field and repeat the comparison with the same airspeed and formation. In a **Sheared crosswind** the two aircraft drift differently, so each has its own row in the table. The chart and exported CSV keep the methods together under the same conditions. [Survey model and units](model-evidence.md#survey-flight)
 
 ## Cold-battery endurance
 

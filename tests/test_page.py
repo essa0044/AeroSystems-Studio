@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QRect, Qt
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QStackedWidget,
+    QStyleOptionViewItem,
     QTableView,
     QTableWidget,
     QTableWidgetItem,
@@ -99,6 +100,34 @@ def cut_tables(widget):
             last = table.rowAt(room - 1)
             if last >= 0 and table.rowViewportPosition(last) + table.rowHeight(last) > room:
                 cut.append((table.accessibleName(), last + 1))
+    return cut
+
+
+def cut_cells(widget):
+    """The cells and headers of the visible tables with less room than their text needs: whose, what, room and need."""
+    cut = []
+    for table in widget.findChildren(QTableView):
+        if not table.isVisible():
+            continue
+        name, model, header = table.accessibleName(), table.model(), table.horizontalHeader()
+        option, line = QStyleOptionViewItem(), int(table.showGrid())
+        table.initViewItemOption(option)
+        for column in range(model.columnCount()):
+            if table.isColumnHidden(column):
+                continue
+            room, need = header.sectionSize(column), header.sectionSizeFromContents(column).width()
+            title = model.headerData(column, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole)
+            if header.isVisible() and need > room:
+                cut.append((name, title, room, need))
+            for row in range(model.rowCount()):
+                index = model.index(row, column)
+                across = range(column, column + table.columnSpan(row, column))
+                width = sum(table.columnWidth(each) for each in across) - line
+                height = table.rowHeight(row) - line
+                option.rect = QRect(0, 0, width, height)
+                need = table.itemDelegateForIndex(index).sizeHint(option, index)
+                if index.data() and (need.width() > width or need.height() > height):
+                    cut.append((name, index.data(), (width, height), need.toTuple()))
     return cut
 
 
@@ -294,6 +323,75 @@ class TableTests(PageTestCase):
         self.settle()
         self.assertEqual(cut_tables(window), [("Lines", 5)])
 
+    def test_wrapped_rows_show_every_line_of_their_text_with_room_around_it(self):
+        table = QTableWidget(2, 1)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        for row, text in enumerate(("Short", "Measured between two runs in the tunnel. " * 5)):
+            table.setItem(row, 0, QTableWidgetItem(text))
+        page.whole_rows(page.wrapped_rows(table))
+        window = self.window(table, size=(300, 600))
+        line = table.fontMetrics().lineSpacing()
+        for width in (300, 500):
+            with self.subTest(width=width):
+                window.resize(width, 600)
+                self.settle()
+                text = table.item(1, 0).text()
+                lines = table.fontMetrics().horizontalAdvance(text) / table.columnWidth(0)
+                self.assertGreater(table.rowHeight(1), lines * line + 8)
+                self.assertGreater(table.rowHeight(0), line + 8)
+                self.assertEqual(table.verticalScrollBar().maximum(), 0)
+                self.assertEqual(cut_tables(window), [])
+
+    def test_no_scroll_bar_comes_and_goes_beside_wrapped_rows(self):
+        """The bar takes room from the columns, so their text wraps anew and the bar may go again, without end."""
+        for most, scrolls in ((None, False), (14, False), (10, True)):
+            with self.subTest(most=most):
+                table = QTableWidget(14, 2)
+                table.setAccessibleName("Ranking")
+                table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+                for row in range(14):
+                    for column, text in enumerate(("Bay fan and its cooling ", "Bus voltage ")):
+                        table.setItem(row, column, QTableWidgetItem(text * (1 + row % 4)))
+                page.whole_rows(page.wrapped_rows(table), most)
+                window = self.window(table, size=(700, 900))
+                self.settle()
+                wide, seen = table.height(), set()
+                for width in range(700, 300, -20):
+                    window.resize(width, 900)
+                    for _ in range(4):
+                        self.app.processEvents()
+                        seen.add(table.verticalScrollBar().isVisible())
+                self.assertEqual(seen, {scrolls})
+                self.assertGreater(table.height(), wide)
+
+    def test_a_column_is_as_wide_as_its_longest_word_and_the_others_share_the_rest(self):
+        table = QTableWidget(1, 4)
+        table.setAccessibleName("Checks")
+        table.setHorizontalHeaderLabels(["File", "Check", "Found", "Hidden"])
+        table.setColumnHidden(3, True)
+        page.wrapped_rows(page.text_columns(table, (1, 2, 3)))
+        window, sizes = self.window(table, size=(900, 200)), {}
+
+        def fill(*texts):
+            for column, text in enumerate(texts):
+                table.setItem(0, column, QTableWidgetItem(text))
+
+        fill("s1.zip", "a_name_without_any_space_that_is_long", "38.8 and 39.1", "nowhere")
+        for width in (900, 520, 300):
+            window.resize(width, 200)
+            self.settle()
+            sizes[width] = [table.columnWidth(1), table.columnWidth(2)]
+            self.assertEqual(cut_cells(window), [])
+        self.assertAlmostEqual(*sizes[900], delta=1)  # there is room, so they are equal
+        self.assertGreater(sizes[520][0], sizes[520][1])
+        self.assertGreater(sizes[520][1], 110)
+        self.assertEqual(sizes[300], [sizes[520][0], 110])
+        self.assertGreater(table.horizontalScrollBar().maximum(), 0)
+        fill("s1.zip", "short", "38.8")
+        self.settle()
+        self.assertEqual(table.horizontalScrollBar().maximum(), 0)
+        self.assertEqual(cut_cells(window), [])
+
 
 class FieldsTests(PageTestCase):
     def test_the_columns_follow_the_width_and_stay_equal(self):
@@ -336,6 +434,36 @@ class FieldsTests(PageTestCase):
         self.window(fields)
         self.assertLess(heading.y(), reading.y())
         self.assertGreaterEqual(reading.width(), reading.sizeHint().width())
+
+    def test_a_control_that_cannot_be_used_goes_with_its_caption_and_leaves_no_gap(self):
+        fields = page.Fields(least=100)
+        mode, band, gust, seed = (
+            fields.add(title, QSpinBox()) for title in ("Mode", "Band", "Gust", "Seed")
+        )
+        page.usable(gust, False)  # before the page is shown
+        self.window(fields, size=(700, 200))
+        captions = {heading.text(): heading for heading, _ in fields.pairs}
+
+        def places():
+            self.settle()
+            for heading, control in fields.pairs:
+                self.assertEqual(offered(heading), offered(control), heading.text())
+            return [control.x() for control in (mode, band, gust, seed) if offered(control)]
+
+        three = places()
+        self.assertEqual(three, sorted(three))
+        self.assertFalse(offered(gust) or gust.isEnabled())
+        self.assertEqual(captions["Seed"].x(), seed.x())
+        page.usable(band, False)
+        two = places()
+        self.assertEqual(two[-1], seed.x())
+        self.assertLess(seed.x() - mode.geometry().right(), 20)  # beside the first now
+        for control in (band, gust):
+            page.usable(control, True)
+        four = places()
+        self.assertEqual(len(four), 4)
+        self.assertTrue(gust.isEnabled())
+        self.assertEqual(four, sorted(four))  # each in its own place again
 
 
 class ColumnsTests(PageTestCase):

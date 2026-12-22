@@ -146,6 +146,10 @@ class NoStorageTests(unittest.TestCase):
         )
         self.panel.redraw()
         self.assertIn("Unserved -5.0 Wh", self.panel.legend.text())
+        # The configuration's hash is for matching a file, so it waits under Sources and method.
+        self.assertNotIn(self.panel.last.fingerprint, self.panel.legend.text())
+        self.assertIn(f"{self.panel.last.fingerprint} (teal)", self.panel.identity.text())
+        self.assertIn(f"{self.panel.last.fingerprint} (amber)", self.panel.identity.text())
 
     def test_a_run_left_off_the_charge_chart_is_named(self):
         self.run_pair(True, 60, False, 60)

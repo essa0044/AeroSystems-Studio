@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QFileDialog,
-    QHeaderView,
     QPushButton,
     QSpinBox,
     QTableWidget,
@@ -29,7 +28,19 @@ from PySide6.QtWidgets import (
 
 from . import charts, flight_battery, flight_power, measured_flights, measured_import
 from .number_box import NumberBox
-from .page import Columns, Disclosure, Fields, Prose, TitleRow, in_a_row, rows, sources, whole_rows
+from .page import (
+    Columns,
+    Disclosure,
+    Fields,
+    Prose,
+    TitleRow,
+    in_a_row,
+    rows,
+    sources,
+    text_columns,
+    usable,
+    whole_rows,
+)
 from .theme import CHART, CHART_AMBER, CHART_TEAL, caption, card, label, signed
 
 LOG_FILES = "Flight logs (*.csv *.ulg *.bin);;All files (*)"
@@ -104,8 +115,8 @@ COLUMNS = (
     "Climb\n(m/s)",
     "Measured\n(W)",
     "Predicted\n(W)",
-    "Difference\n(W)",
-    "Difference\n(%)",
+    "Error\n(W)",
+    "Error\n(%)",
     "Withheld\nerror (W)",
     "At motor\nspeed (W)",
 )  # on two lines to fit the narrowest page
@@ -595,7 +606,7 @@ class FlightPowerCard(QWidget):
         """Predicted against measured power. The errors, the battery and the evidence are each in a closed row."""
         frame, layout = card()
         self.export = QPushButton("Export comparison CSV…")
-        self.export.setEnabled(False)
+        usable(self.export, False)
         self.export.clicked.connect(self.export_csv)
         layout.addWidget(TitleRow("Predicted and measured power", self.export))
         self.start = Prose(START)
@@ -653,12 +664,8 @@ class FlightPowerCard(QWidget):
         table.setAccessibleName(
             "Battery power at each airspeed, in the flight and as Studio predicts it"
         )
-        header = table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.Stretch)
-        for column in range(
-            4
-        ):  # the short values leave their room to the others, and "± 14.22" is never cut off
-            header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
+        # The first four are as wide as their values, so that "± 14.22" is never cut off.
+        text_columns(table, range(4, len(COLUMNS)), 0)
         for column, tip in ((3, MEASURED_TIP), (7, WITHHELD_TIP), (8, SPEED_TIP)):
             table.horizontalHeaderItem(column).setToolTip(
                 f"<p>{tip}</p>"
@@ -668,7 +675,7 @@ class FlightPowerCard(QWidget):
     def _hide_all(self):
         """Without a flight there is nothing to compare: the card says how to start."""
         for spin in self.settings.values():
-            spin.setEnabled(True)
+            usable(spin, True)
         self.start.show()
         self._say("")
         self.provenance.clear()
@@ -711,7 +718,7 @@ class FlightPowerCard(QWidget):
         if self.log is None and self.dataset is None:  # no file of the user's yet
             self.result, self.description = None, ""
             self.chart.set_result(None)
-            self.export.setEnabled(False)
+            usable(self.export, False)
             self._hide_all()
             return
         self._show_inputs()
@@ -755,7 +762,7 @@ class FlightPowerCard(QWidget):
             widget.setVisible(self.dataset is not None)
         averaged = isinstance(self.log, flight_power.PointTable)
         for name, spin in self.settings.items():
-            spin.setEnabled(not averaged or name == "avionics_power_w")
+            usable(spin, not averaged or name == "avionics_power_w")
         for widget in (self.about, self.sources):
             widget.setVisible(self.measured is not None)
         if self.measured:
@@ -901,7 +908,7 @@ class FlightPowerCard(QWidget):
         source = f"{provenance(self.log)} {found}".rstrip() if self.log else ""
         self.provenance.setText(_breakable(source))
         self.chart.set_result(result, self.measured is not None)
-        self.export.setEnabled(result is not None)
+        usable(self.export, result is not None)
         for metric, text in zip(self.metrics, readings(result), strict=True):
             metric.setText(text)
         self.summary.setText(

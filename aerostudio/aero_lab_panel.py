@@ -42,6 +42,7 @@ from .page import (
     in_a_row,
     rows,
     sources,
+    usable,
 )
 from .theme import CHART, CHART_AMBER, CHART_GREY, CHART_LIMIT, CHART_SHADE, CHART_TEAL, card, label
 from .theme import caption as caption_for  # the field loop below names its captions "caption"
@@ -466,7 +467,7 @@ class AeroLabPanel(QWidget):
         )
         self.import_polar.clicked.connect(self.import_computed_polar)
         self.clear_polar = QPushButton("Clear polar")
-        self.clear_polar.setEnabled(False)
+        usable(self.clear_polar, False)
         self.clear_polar.clicked.connect(self.clear_computed_polar)
         return Disclosure(
             OWN_DATA,
@@ -632,7 +633,7 @@ class AeroLabPanel(QWidget):
         self.plot.outside = outside
         self.plot.empty_message = empty_message
         self.plot.update()
-        self.export.setEnabled(False)
+        usable(self.export, False)
         for metric in self.metrics:
             metric.setText("—")
         self.condition.setText(condition)
@@ -676,7 +677,7 @@ class AeroLabPanel(QWidget):
         self.comparison_summary = summary
         self.comparison.setText(summary)
         self.comparison.setVisible(True)
-        self.clear_polar.setEnabled(True)
+        usable(self.clear_polar, True)
         for widget in (self.section_caption, self.section):
             widget.setVisible(True)
         if (
@@ -693,7 +694,7 @@ class AeroLabPanel(QWidget):
         self.comparison_summary = ""
         self.comparison.clear()
         self.comparison.setVisible(False)
-        self.clear_polar.setEnabled(False)
+        usable(self.clear_polar, False)
         with QSignalBlocker(self.section):
             self.section.setCurrentIndex(0)
         for widget in (self.section_caption, self.section):
@@ -788,7 +789,7 @@ class AeroLabPanel(QWidget):
         self.result = self.plot.result = r
         self.plot.outside = None
         self.plot.update()
-        self.export.setEnabled(True)
+        usable(self.export, True)
         if polar is None:
             a, b = r.bracket
             measurement = (

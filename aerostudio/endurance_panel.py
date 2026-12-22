@@ -5,6 +5,7 @@ range against airspeed and the figures at one airspeed, with each step's basis i
 sweep as CSV. docs/endurance.md gives the equations, assumptions and limits.
 """
 
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -54,6 +55,8 @@ from .page import (
     in_a_row,
     rows,
     sources,
+    whole_rows,
+    wrapped_rows,
 )
 from .theme import CHART, CHART_GREY, CHART_SHADE, CHART_TEAL, caption, card, label
 
@@ -158,6 +161,9 @@ BASIC_FIELDS = (
     "parallel_cells",
 )  # the rest are More inputs
 COLUMNS = ("Step", "Value", "Unit", "Basis", "Source")
+FILE_HASH = re.compile(
+    r"[,;] (?:UIUC Vol\. 4, profile )?SHA-256 [0-9a-f]+…"
+)  # Sources and method names it
 INTRO = (
     "Level flight from the wing's altitude, chord, area, mass and span efficiency, or from the drag of a whole "
     "aircraft, through the propeller, motor and controller to a pack of the cells under Cell profile. Each step is "
@@ -901,7 +907,6 @@ class EnduranceCard(QWidget):
         table.setHorizontalHeaderLabels(COLUMNS)
         table.verticalHeader().hide()
         table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        table.setWordWrap(False)
         table.setAccessibleName("Endurance chain at the chosen airspeed")
         header = table.horizontalHeader()
         for column in range(len(COLUMNS)):
@@ -909,14 +914,7 @@ class EnduranceCard(QWidget):
                 column,
                 QHeaderView.Stretch if column == len(COLUMNS) - 1 else QHeaderView.ResizeToContents,
             )
-        # Tall enough for every step, so the table does not scroll inside the scrolling page.
-        table.setMinimumHeight(
-            table.verticalHeader().defaultSectionSize() * len(endurance.UNITS)
-            + header.sizeHint().height()
-            + 2 * table.frameWidth()
-            + 2
-        )
-        return table
+        return whole_rows(wrapped_rows(table))
 
     def _drive_row(self):
         """The motor's and the controller's limits: two devices, three settings each."""
@@ -1191,6 +1189,7 @@ class EnduranceCard(QWidget):
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 elif column == len(COLUMNS) - 1:
                     item.setToolTip(text)
+                    item.setText(FILE_HASH.sub("", text))
                 self.table.setItem(row, column, item)
 
     def open_aircraft_polar(self):

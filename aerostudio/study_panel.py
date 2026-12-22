@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QFileDialog,
-    QHeaderView,
     QLineEdit,
     QSplitter,
     QTableWidget,
@@ -34,6 +33,7 @@ from .page import (
     fill_page,
     in_a_row,
     scrolling,
+    text_columns,
 )
 from .science import ModelInspector
 from .studies import CHANNELS, Recipe, export_study, match_trace, read_trace, run_study
@@ -229,7 +229,7 @@ class StudyPanel(QWidget):
         self.table.setHorizontalHeaderLabels(
             ["Case", "Ambient", "Fault onset", "Peak bay", "Final charge", "Unserved"]
         )
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        text_columns(self.table, range(6), 0)
         # Qt's default indicator would sort by Case, descending: keep the run order until a heading is clicked.
         self.table.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         self.table.setSortingEnabled(True)
@@ -423,9 +423,14 @@ class StudyPanel(QWidget):
         self.plot.match = None
         self.summary.setText(
             f"{len(self.study.cases)} {'case' if len(self.study.cases) == 1 else 'cases'} of "
-            f"{self.study.aircraft.name} · Snapshot {self.study.fingerprint}"
+            f"{self.study.aircraft.name}"
             if active
             else "Run the study to compare its cases in a table and a chart."
+        )
+        self.summary.setToolTip(
+            f"Configuration {self.study.fingerprint}, as an exported study names it."
+            if active
+            else ""
         )
         for widget in (self.inspect, self.export, self.split, self.own_data):
             widget.setVisible(active)

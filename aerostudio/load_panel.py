@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QGridLayout,
-    QHeaderView,
     QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
@@ -20,7 +19,19 @@ from PySide6.QtWidgets import (
 from . import model
 from .load_analysis import CONTINUOUS_UTILIZATION_GUIDELINE_PCT, analyze_loads, failure_sources
 from .number_box import NumberBox
-from .page import Columns, Disclosure, Fields, Notice, Prose, rows, scrolling, sources, whole_rows
+from .page import (
+    Columns,
+    Disclosure,
+    Fields,
+    Notice,
+    Prose,
+    rows,
+    scrolling,
+    sources,
+    text_columns,
+    whole_rows,
+    wrapped_rows,
+)
 from .theme import card, label
 from .workspaces import WORKSPACES_BY_KEY
 
@@ -48,7 +59,7 @@ STATES = {
     "generator_failed": "Single source failed",
     "emergency": "Emergency · battery only",
 }
-POWER_COLUMNS = ("Demand (W)", "Served (W)", "Shed (W)", "Shortfall (W)")
+POWER_COLUMNS = ("Demand\n(W)", "Served\n(W)", "Shed\n(W)", "Shortfall\n(W)")
 
 
 def _combo(name, options=()):
@@ -75,10 +86,7 @@ def _table(name, columns):
     table.setSelectionBehavior(QAbstractItemView.SelectRows)
     table.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
     table.verticalHeader().hide()
-    header = table.horizontalHeader()
-    header.setSectionResizeMode(QHeaderView.ResizeToContents)
-    header.setSectionResizeMode(0, QHeaderView.Stretch)
-    return table
+    return whole_rows(wrapped_rows(text_columns(table, (0,))), 12)
 
 
 def _message(text=""):
@@ -265,9 +273,9 @@ class LoadPanel(QWidget):
         self.note = Prose()
         col.addWidget(self.note)
         self.buses = _table("Bus totals", ("Bus", *POWER_COLUMNS))
-        col.addWidget(whole_rows(self.buses))
+        col.addWidget(self.buses)
         self.active = _table("Active loads", ("Load", "Bus", "Priority", *POWER_COLUMNS))
-        self.active_row = Disclosure("Active loads", whole_rows(self.active, 12))
+        self.active_row = Disclosure("Active loads", self.active)
         self.battery_detail = _message()
         self.battery_detail.setAccessibleName("Battery endurance assumptions")
         self.battery_row = Disclosure("Battery in detail", self.battery_detail)

@@ -28,7 +28,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QHBoxLayout,
-    QHeaderView,
     QMenu,
     QPushButton,
     QSizePolicy,
@@ -94,7 +93,10 @@ from .page import (
     in_a_row,
     rows,
     sources,
+    text_columns,
+    usable,
     whole_rows,
+    wrapped_rows,
 )
 from .theme import CHART_DARK, bearing, button, caption, card, label, signed, sized_font
 
@@ -654,11 +656,10 @@ MISSION_TIPS = {
 FLY_PROMPT = "Fly mission to see the coverage, gaps, achieved sidelap and energy."
 LEG_HEADERS = (
     "Leg",
-    "Kind",
-    "Line",
+    "Part",
     "Direction",
     "Ground\nspeed (m/s)",
-    "Ground\ndistance (m)",
+    "Distance\n(m)",
     "Time\n(s)",
     "Mean\npower (W)",
     "Energy\n(Wh)",
@@ -716,6 +717,11 @@ def _log_provenance(c):
         f"{c.fixes:,} fixes, {c.on_lines:,} on the planned lines, "
         f"{c.dropouts} dropout{'s' * (c.dropouts != 1)}. Anchor {c.anchor[0]:.7f}°, {c.anchor[1]:.7f}°."
     )
+
+
+def _part(leg):
+    """What flies in a leg of the table. A turn leads to the line in the row below it."""
+    return f"Line {leg.line_number}" if leg.kind == "Line" else leg.kind
 
 
 def _log_summary(c):
@@ -1257,9 +1263,7 @@ class _MissionSection(QWidget):
         self.legs_table.verticalHeader().setVisible(False)
         self.legs_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.legs_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        header = self.legs_table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setStretchLastSection(True)
+        text_columns(self.legs_table, (len(LEG_HEADERS) - 1,), 0)
         return whole_rows(self.legs_table, LEG_ROWS_SHOWN)
 
     def _planner_row(self):
@@ -1526,10 +1530,7 @@ class _MissionSection(QWidget):
         )
         self.log_table.verticalHeader().setVisible(False)
         self.log_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        header = self.log_table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setStretchLastSection(True)
-        whole_rows(self.log_table)
+        whole_rows(text_columns(self.log_table, (len(LOG_HEADERS) - 1,), 0))
         self.log_table.hide()
         return Disclosure(
             OWN_DATA,
@@ -1711,7 +1712,7 @@ class _MissionSection(QWidget):
     def _update_log(self):
         """Compare the loaded log with the flown mission. A refusal says why and clears the comparison."""
         self.comparison = None
-        self.export_log_button.setEnabled(False)
+        usable(self.export_log_button, False)
         self.map.set_log(None)
         self.log_summary.hide()
         self._fill_log_table(None)
@@ -1737,7 +1738,7 @@ class _MissionSection(QWidget):
         self.log_summary.show()
         self._fill_log_table(comparison)
         self.map.set_log(comparison)
-        self.export_log_button.setEnabled(True)
+        usable(self.export_log_button, True)
 
     def _fill_log_table(self, comparison):
         table = self.log_table
@@ -1812,8 +1813,7 @@ class _MissionSection(QWidget):
                 rows.append(
                     (
                         str(price.leg_number),
-                        price.kind,
-                        "" if price.line_number is None else str(price.line_number),
+                        _part(price),
                         "" if leg is None else leg.direction,
                         f"{price.ground_distance_m / price.time_s if price.time_s else 0:.1f}",
                         f"{price.ground_distance_m:,.0f}",
@@ -1829,8 +1829,7 @@ class _MissionSection(QWidget):
             rows = [
                 (
                     str(leg.leg_number),
-                    leg.kind,
-                    str(leg.line_number),
+                    _part(leg),
                     leg.direction,
                     f"{leg.ground_speed_mps:.1f}",
                     f"{leg.ground_distance_m:,.0f}",
@@ -1854,7 +1853,6 @@ class _MissionSection(QWidget):
             (
                 "Total",
                 "",
-                "",
                 f"{len(result.plan.lines)} lines, {len(result.plan.turns)} turns",
                 f"{distance / time_s:.1f}",
                 f"{distance:,.0f}",
@@ -1871,7 +1869,7 @@ class _MissionSection(QWidget):
         for r, values in enumerate(rows):
             for c, value in enumerate(values):
                 item = QTableWidgetItem(value)
-                if c >= 4 or c in (0, 2):
+                if c >= 3 or c == 0:
                     item.setTextAlignment(right)
                 if r == len(rows) - 1:
                     item.setFont(bold)
@@ -2082,6 +2080,7 @@ class SurveyPanel(QWidget):
         frame, layout = card()
         self.shown = label("", "section")
         self.pin = button("Pin baseline", self.pin_baseline)
+        self.pin.setToolTip("Keep this run to compare later runs against.")
         self.clear = button("Clear baseline", self.clear_baseline)
         self.clear.hide()
         layout.addWidget(TitleRow(self.shown, self.pin, self.clear))
@@ -2160,17 +2159,15 @@ class SurveyPanel(QWidget):
                 self.export_compare,
             )
         )
-        comparing.addWidget(
-            Prose("The shaded band is the lane tolerance. Click the chart to move the playhead.")
-        )
+        self.compare_note = Prose()
+        comparing.addWidget(self.compare_note)
         self.error_chart = _ErrorChart()
         self.error_chart.seek.connect(self._chart_seek)
         comparing.addWidget(self.error_chart)
-        self.metrics = QTableWidget(0, 7)
+        self.metrics = QTableWidget(0, 6)
         self.metrics.setHorizontalHeaderLabels(
             [
-                "Steering method",
-                "Aircraft",
+                "Steering\nmethod",
                 "Peak\nerror (m)",
                 "RMS\nerror (m)",
                 "Final\nerror (m)",
@@ -2178,19 +2175,15 @@ class SurveyPanel(QWidget):
                 "Settled\nafter (s)",
             ]
         )
-        self.metrics.horizontalHeaderItem(6).setToolTip(
+        self.metrics.horizontalHeaderItem(5).setToolTip(
             "When the error last entered the tolerance band, if it then stayed inside to the end of the run "
             f"for at least {SETTLE_DWELL_S:g} s ({WIND_CYCLE_S['Variable wind']:g} s in variable wind). "
             "0.0: it never left the band. Unconfirmed: inside at the end, but not for long enough to tell."
         )
         self.metrics.setAccessibleName("Lane-keeping metrics for each steering method")
-        self.metrics.verticalHeader().setVisible(False)
         self.metrics.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.metrics.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        header = self.metrics.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        comparing.addWidget(whole_rows(self.metrics))
+        comparing.addWidget(whole_rows(wrapped_rows(text_columns(self.metrics, (0,)))))
         self.compare_card.hide()
         return self.compare_card
 
@@ -2255,12 +2248,7 @@ class SurveyPanel(QWidget):
         self.slider.setPageStep(max(10, case.duration_s * 10 // 20))  # a groove click moves 5 %
         self._refresh_map()
         self.compare_card.setVisible(self.compared is not None)
-        self.pin.setEnabled(self.compared is None)
-        self.pin.setToolTip(
-            "Keep this run to compare later runs against."
-            if self.compared is None
-            else "Turn off Compare all steering methods to pin a baseline."
-        )
+        usable(self.pin, self.compared is None)
         self._update_comparison()
         self._seek(min(self.playhead, case.duration_s))  # keep the moment being studied
         self._describe_comparison()
@@ -2448,39 +2436,35 @@ class SurveyPanel(QWidget):
         tolerance = self.tolerance.value()
         self.error_chart.set_results(self.compared, tolerance)
         self.error_chart.playhead = self.playhead
-        rows = [
-            (
-                strategy,
-                track,
-                result.case.wind,
-                lane_metrics(track, tolerance, settling_dwell_s(result.case.wind)),
-            )
-            for strategy, result in self.compared.items()
-            for track in result.tracks
-        ]
+        rows, alike = [], 0
+        for strategy, result in self.compared.items():
+            figures = [self._lane_figures(track, result.case.wind) for track in result.tracks]
+            if len(figures) > 1 and figures[0] == figures[1]:
+                figures, alike = figures[:1], alike + 1
+            for track, shown in zip(result.tracks, figures):
+                name = strategy if len(figures) == 1 else f"{strategy}, {track.name.lower()}"
+                rows.append((strategy, name, *shown))
+        self.compare_note.setText(
+            "The shaded band is the lane tolerance. Click the chart to move the playhead."
+            + (" Both aircraft have the same errors." if alike == len(self.compared) else "")
+        )
         self.metrics.setRowCount(len(rows))
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        for r, (strategy, track, wind, m) in enumerate(rows):
-            settled, settled_tip = self._settling_text(m, track, wind)
-            values = (
-                strategy,
-                track.name,
-                f"{m.peak_abs_m:.1f}",
-                f"{m.rms_m:.1f}",
-                signed(m.final_m),
-                f"{m.time_outside_s:.1f}",
-                settled,
-            )
+        for r, (strategy, *values, settled_tip) in enumerate(rows):
             for c, value in enumerate(values):
                 item = QTableWidgetItem(value)
                 if c == 0:
                     item.setIcon(_swatch(STRATEGY_COLORS[strategy]))
-                if c >= 2:
+                else:
                     item.setTextAlignment(right)
-                if c == 6:
-                    item.setToolTip(settled_tip)
                 self.metrics.setItem(r, c, item)
-        self.metrics.resizeRowsToContents()
+            item.setToolTip(settled_tip)  # of the last column
+
+    def _lane_figures(self, track, wind):
+        """What the comparison shows of one aircraft: five texts, and the tooltip of the last."""
+        m = lane_metrics(track, self.tolerance.value(), settling_dwell_s(wind))
+        errors = f"{m.peak_abs_m:.1f}", f"{m.rms_m:.1f}", signed(m.final_m)
+        return *errors, f"{m.time_outside_s:.1f}", *self._settling_text(m, track, wind)
 
     def export_comparison(self):
         if not self.compared:

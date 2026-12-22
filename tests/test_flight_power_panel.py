@@ -37,7 +37,7 @@ from tests.test_flight_power import (
     flown_at,
     true_power_w,
 )
-from tests.test_page import offered, open_rows, squeezed, themed
+from tests.test_page import cut_cells, offered, open_rows, squeezed, themed
 
 
 def two_airspeeds(path):
@@ -139,8 +139,8 @@ class FlightPowerCardTests(unittest.TestCase):
             ["64.47 ± 0.92", "88.30 ± 1.29", "125.47 ± 1.54", "182.05 ± 1.00"],
         )
         self.assertEqual(self.column("Predicted (W)"), ["59.67", "79.56", "110.98", "159.05"])
-        self.assertEqual(self.column("Difference (W)"), ["−4.79", "−8.74", "−14.49", "−23.00"])
-        self.assertEqual(self.column("Difference (%)"), ["−7.4", "−9.9", "−11.5", "−12.6"])
+        self.assertEqual(self.column("Error (W)"), ["−4.79", "−8.74", "−14.49", "−23.00"])
+        self.assertEqual(self.column("Error (%)"), ["−7.4", "−9.9", "−11.5", "−12.6"])
         self.assertEqual(self.column("Withheld error (W)"), ["+0.50", "+0.29", "+0.16", "−0.76"])
         bias, rmse, fitted, withheld = PINNED_STATISTICS
         mean = sum(point[1] for point in PINNED_POINTS) / 4
@@ -1009,7 +1009,7 @@ class FlightPowerCardTests(unittest.TestCase):
             self.assertEqual(squeezed(self.card), [], name)
             self.assertEqual(area.horizontalScrollBar().maximum(), 0, name)
             self.assertLessEqual(self.card.width(), area.viewport().width(), name)
-            self.assertEqual(self.card.table.horizontalScrollBar().maximum(), 0, name)
+            self.assertEqual(cut_cells(self.card), [], name)
 
         self.open_sample()
         check("the sample")

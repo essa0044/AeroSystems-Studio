@@ -10,12 +10,14 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
   - **[Home](docs/first-experiments.md)**, formerly Experiments, has one green button for a first experiment, then three examples, your own aircraft and the labs.
   - The sidebar has **Home**, four groups of workspaces and **Instructor**. One group is open at a time. A page has the same name above it as in the sidebar, and **Guide** beside that name opens the page's guide.
   - **[Two-flight test](docs/flight-power.md)**, formerly **Independent flight test**, has three numbered buttons. A tick marks each step that is done, and a line says what it found and what comes next.
-  - Inputs stand beside the result. An empty page says what to do next, and inputs, tables and buttons appear when they apply.
+  - Inputs stand beside the result. An empty page says what to do next, and inputs, tables and buttons appear when they apply, instead of waiting greyed out.
+  - Pages with results are as short. Under the grid of a design sweep stand the figures of the design you select, with its warnings in a row. **Reconciliation** shows Studio's summary of the difference you are writing about, and the row **Report SHA-256** holds the hash to hand in or compare. File hashes no longer stand beside results.
   - Workspaces with several tasks have steps at the top: **Aerodynamics** (Wing, Endurance, Optimise, Flight test), **Survey flight** (Steering, Mission), **Reconciliation** (Conditions, Agreement, Explain and export) and **Instructor** (Assignment, Students, Grading).
   - Assumptions, limits and tables are in rows that open. **Use your own data** holds the buttons for your files. **Sources and method**, always the last row, holds the equations, evidence, licences and file hashes. Warnings, refusals and incomplete evidence stay beside the figure they concern.
   - In **Equipment library**, click a value to see where it comes from.
-  - Pages arrange themselves to the window and the font, so that no text, list or button is cut from the smallest window up.
-  - New names: **Compare throttle step** in Trainer flight is **Compare both aircraft**. The **Snapshots** menu of Systems lab is the row **Compare with a saved configuration**, and **Explore this run** is under **Sources and method**. **Pin run as baseline** and **Pin as baseline** are **Pin baseline**. The curves of the flight power chart are **Predicted** instead of **Chain**.
+  - Pages arrange themselves to the window and the font, so that no text, list, button or table cell is cut from the smallest window up.
+  - The table under **Compare all steering methods** has one row for each method, and one for each aircraft only where the two differ. The Instructor's **Checks** show ten digits of a number; its tooltip and the exported report have them all.
+  - New names: **Compare throttle step** in Trainer flight is **Compare both aircraft**. The **Snapshots** menu of Systems lab is the row **Compare with a saved configuration**, and **Explore this run** is under **Sources and method**. **Pin run as baseline** and **Pin as baseline** are **Pin baseline**. The curves of the flight power chart are **Predicted** instead of **Chain**, and the **Difference** columns of its table are **Error**, as in the guide's method.
   - **Export engineering report…** and **Import OpenVSP geometry…** are in the **Project** menu while Aerodynamics is open.
 
 ### Added

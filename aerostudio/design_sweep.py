@@ -549,7 +549,8 @@ def _evaluate(pair, case, policy, speed_m_s, limits, drive):
     )
 
 
-def _described(result, design):
+def described(result, design):
+    """A design in words, such as "wing planform area 0.4 m² with 3 cells in parallel"."""
     return " with ".join(item.describe(value) for item, value in zip(result.inputs, design.values))
 
 
@@ -580,8 +581,19 @@ def _best(result):
     return (f"Best {goals[0]}", first), (f"Best {goals[1]} at {at}", second)
 
 
-def summary(result):
-    """The best designs, whether they are at the edge of the values entered, and how many designs were refused."""
+def _edge(result, design):
+    """Which of a design's values are at the edge of those entered, as a better design may then lie beyond."""
+    edges = result.edges(design)
+    if not edges:
+        return ""
+    names = " and ".join(item.phrase for item in edges)
+    verb = "is" if len(edges) == 1 and not edges[0].whole else "are"
+    return f" The {names} {verb} at the edge of the values entered, so the optimum may lie beyond."
+
+
+def summary(result, figures=True):
+    """The best designs, whether they are at the edge of the values entered, and how many designs were refused. Without
+    figures it names only the best design for the sweep's own goal, for a page that shows its figures beside it."""
     total, refused = len(result.designs), sum(design.chain is None for design in result.designs)
     if result.optimising:
         feasible = sum(d.feasible for d in result.designs)
@@ -603,17 +615,13 @@ def summary(result):
         )
     lines = []
     for title, design in _best(result):
-        line = f"{title}: {_described(result, design)}. {_performance(design)}."
+        line = f"{title}: {described(result, design)}. {_performance(design)}."
         if result.objective == "power":
             line += f" Pack power is {design.chain.value('Pack power'):.2f} W."
-        edges = result.edges(design)
-        if edges:
-            names = " and ".join(item.phrase for item in edges)
-            line += (
-                f" The {names} {'is' if len(edges) == 1 and not edges[0].whole else 'are'} at the edge of the "
-                f"values entered, so the optimum may lie beyond."
-            )
-        lines.append(line)
+        lines.append(line + _edge(result, design))
+    if not figures:
+        title = _best(result)[0][0] if result.optimising else f"Best {result.objective}"
+        lines = [f"{title}: {described(result, result.best)}.{_edge(result, result.best)}"]
     if result.optimising:
         return "\n".join((*lines, counts))
     warned = sum(bool(design.chain and design.chain.warnings) for design in result.designs)
@@ -673,7 +681,7 @@ def _checks(result, design):
 
 def detail(result, design):
     """One design in full sentences: its performance and warnings, or why it was refused."""
-    name = _described(result, design)
+    name = described(result, design)
     name = name[0].upper() + name[1:]
     varied = dict(zip((item.name for item in result.inputs), design.values))
     entered = varied.get("mass_kg", result.base.wing.mass_kg)

@@ -273,11 +273,13 @@ class Experiments(QWidget):
         details.addWidget(self.plot, 1)
         self.legend = Prose()
         details.addWidget(self.legend)
+        self.identity = Prose()
         self.method = sources(
             "Generators support the demand first. The battery starts full and supplies the rest up to its discharge "
             "limit. Named battery models use manufacturer discharge ratings.",
             "The equipment bay has one thermal mass. The ambient temperature also sets the pack temperature for "
             "battery models with temperature data.",
+            self.identity,
             in_a_row(self.explore),
         )
         details.addWidget(self.method)
@@ -446,7 +448,7 @@ class Experiments(QWidget):
             fault = f"{s.fault} at {s.fault_min:g} min" if s.fault != "None" else "Nominal"
             if model.fault_after_run(s):
                 fault += " (after the run ends)"
-            text = f"{rec.project.name} · {fault} · {s.ambient_c:g} °C · {s.duration_min:g} min · {rec.fingerprint}"
+            text = f"{rec.project.name} · {fault} · {s.ambient_c:g} °C · {s.duration_min:g} min"
             if rec.storage_note:
                 text += f" · {rec.storage_note}"
             return "\n".join((text, *rec.result.battery_warnings))
@@ -466,6 +468,10 @@ class Experiments(QWidget):
                 f"Unserved {signed(run.energy_unserved_wh - b.energy_unserved_wh)} Wh"
             )
         self.legend.setText("\n".join(lines))
+        hashes = f"Configuration {self.last.fingerprint} (teal)"
+        if self.baseline:
+            hashes += f" and {self.baseline.fingerprint} (amber)"
+        self.identity.setText(f"{hashes}, as an exported CSV names it.")
 
     def export_csv(self):
         path, _ = QFileDialog.getSaveFileName(

@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
     QPushButton,
 )
 
-from aerostudio import grader
+from aerostudio import grader, instructor_panel
 from aerostudio.instructor_panel import InstructorPanel
 from aerostudio.page import Disclosure
 from aerostudio.window import Studio
@@ -185,6 +185,30 @@ class ExperimentTests(PanelTestCase):
         self.assertTrue(panel.experiment_note.isHidden())
         panel.remove_parameter(row)
         self.assertFalse(panel.save_button.isEnabled())
+
+
+class ChecksTableTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_a_long_number_shows_ten_digits_and_its_tooltip_has_them_all(self):
+        table = instructor_panel._table("Checks", ("expected",), (0,))
+        self.addCleanup(table.deleteLater)
+        shown = instructor_panel._TenDigits(table)
+        for value, text in (
+            ("38.846050244419246", "38.84605024"),
+            ("0.00012345678901234", "0.000123456789"),
+            ("24.0", "24.0"),
+            ("202612220136", "202612220136"),
+            ("installed_equipment.json", "installed_equipment.json"),
+            ("2026-12-22T01:36:08.123Z", "2026-12-22T01:36:08.123Z"),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(shown.displayText(value, QLocale.c()), text)
+        table.model().replace([("38.846050244419246",)])
+        index = table.model().index(0, 0)
+        self.assertIn("38.846050244419246", index.data(Qt.ItemDataRole.ToolTipRole))
 
 
 class CommandLineTests(PanelTestCase):

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from . import endurance_uncertainty as eu
 from .number_box import NumberBox
-from .page import Prose
+from .page import Prose, text_columns, usable, whole_rows, wrapped_rows
 from .theme import caption, label
 
 OUTDATED = "Inputs changed. Displayed bands are outdated. Run again."
@@ -96,7 +96,7 @@ class EnduranceBandCard(QWidget):
         self.run_button = QPushButton("Run endurance bands")
         self.cancel_button = QPushButton("Cancel")
         self.cancel_button.setAccessibleName("Cancel endurance bands")
-        self.cancel_button.setEnabled(False)
+        usable(self.cancel_button, False)
         buttons.addWidget(self.run_button)
         buttons.addWidget(self.cancel_button)
         buttons.addStretch()
@@ -109,8 +109,7 @@ class EnduranceBandCard(QWidget):
             ("Outcome", "5th", "Median", "95th", "Most influential input")
         )
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setStretchLastSection(True)
+        whole_rows(wrapped_rows(text_columns(self.table, (4,))))
         self.table.hide()
         layout.addWidget(self.table)
         self.run_button.clicked.connect(self.start)
@@ -165,7 +164,7 @@ class EnduranceBandCard(QWidget):
     def cancel(self):
         if self.job is not None:
             self.job.stop.set()
-            self.cancel_button.setEnabled(False)
+            usable(self.cancel_button, False)
             self.status.setText("Cancelling the endurance band run.")
 
     def start(self):
@@ -188,7 +187,7 @@ class EnduranceBandCard(QWidget):
         self.destroyed.connect(self.job.stop.set)
         self.job.signals.done.connect(self._finish)
         self.run_button.setEnabled(False)
-        self.cancel_button.setEnabled(True)
+        usable(self.cancel_button, True)
         self.status.setText("Running endurance bands in the background.")
         QThreadPool.globalInstance().start(self.job)
 
@@ -196,7 +195,7 @@ class EnduranceBandCard(QWidget):
         job = self.job
         self.job = None
         self.run_button.setEnabled(True)
-        self.cancel_button.setEnabled(False)
+        usable(self.cancel_button, False)
         if job.stop.is_set() and self.band_result() is not None:
             self._display()
             return
@@ -255,5 +254,4 @@ class EnduranceBandCard(QWidget):
             )
             for col, value in enumerate(values):
                 self.table.setItem(row, col, QTableWidgetItem(value))
-        self.table.resizeColumnsToContents()
         self.table.show()

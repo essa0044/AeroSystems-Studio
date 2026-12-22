@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QHBoxLayout,
-    QHeaderView,
     QPlainTextEdit,
     QSpinBox,
     QTableView,
@@ -42,7 +41,10 @@ from .page import (
     rows,
     scrolling,
     sources,
+    text_columns,
+    two_lines,
     whole_rows,
+    wrapped_rows,
 )
 from .theme import (
     CHART_AMBER,
@@ -115,41 +117,11 @@ class _Rows(QAbstractTableModel):
         self.endResetModel()
 
 
-class _Table(QTableView):
-    """A table whose flexible columns share the room that the others leave, equally or by the parts in a dict. Where
-    that is too little to read them, they keep a least width and the table scrolls sideways."""
-
-    LEAST = 110  # pixels
-
-    def __init__(self, headers, flexible):
-        super().__init__()
-        self.flexible = flexible if isinstance(flexible, dict) else dict.fromkeys(flexible, 1)
-        self.setModel(_Rows(headers, self))
-        self.model().modelReset.connect(self._share)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._share()
-
-    def _share(self):
-        header = self.horizontalHeader()
-        taken = self.verticalScrollBar().sizeHint().width()  # whether it shows now or not
-        for column in range(header.count()):
-            if column not in self.flexible:
-                taken += header.sectionSize(column)
-        room, parts = self.width() - taken, self.flexible.values()
-        roomy = room >= self.LEAST * len(parts)
-        for column, part in self.flexible.items():
-            if roomy and part == max(parts):  # the widest fill what is left
-                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
-            else:
-                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
-                share = room * part // sum(parts) if roomy else 0
-                header.resizeSection(column, max(self.LEAST, share))
-
-
-def _table(name, headers, flexible):
-    view = _Table(headers, flexible)
+def _table(name, headers, flexible, *, wrap=False, least=110):
+    """A table of texts, with long headers on two lines. With wrap, its rows are as tall as their wrapped text. The
+    flexible columns of text share its room, see text_columns()."""
+    view = QTableView()
+    view.setModel(_Rows([two_lines(header) for header in headers], view))
     view.setAccessibleName(name)
     view.setAlternatingRowColors(True)
     view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -158,8 +130,9 @@ def _table(name, headers, flexible):
     view.setMinimumHeight(155)  # it takes more where its page has room
     header = view.horizontalHeader()
     header.setResizeContentsPrecision(60)
-    header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-    return view
+    header.setHighlightSections(False)  # a chosen row is not about its columns
+    text_columns(view, flexible, least)
+    return wrapped_rows(view) if wrap else view
 
 
 class _Signals(QObject):
@@ -474,6 +447,7 @@ class UncertaintyPanel(QWidget):
             "Sensitivity ranking",
             ("Rank", "Input", "Spearman ρ", "Measurement to narrow the range"),
             (1, 3),
+            wrap=True,
         )
         self.rank_note = _note()
         self.ranking_row = Disclosure("What matters most", self.ranking, self.rank_note)
@@ -481,9 +455,10 @@ class UncertaintyPanel(QWidget):
             "Ratings and their ranges",
             ("Input", "Evidence basis", "Nominal", "Sampling range"),
             (0,),
+            wrap=True,
         )
         for table in (self.ranking, self.evidence):
-            whole_rows(table, 12)
+            whole_rows(table, 16)  # Studio's own aircraft has 14 ratings
         self.evidence_detail = _note()
         self.evidence_row = Disclosure(
             "Ratings and their ranges",

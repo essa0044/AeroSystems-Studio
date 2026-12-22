@@ -56,6 +56,7 @@ from .page import (
     rows,
     scrolling,
     sources,
+    usable,
 )
 from .theme import (
     CHART,
@@ -444,7 +445,7 @@ class MeasuredBatteryPanel(QWidget):
             action.triggered.connect(lambda _=False, cell=cell: self._compare_pybamm(cell))
         self.pybamm_button.setMenu(menu)
         available = pybamm_cells.available()
-        self.pybamm_button.setEnabled(available)
+        usable(self.pybamm_button, available)
         self.model_status = Notice()
         self.model_details = Prose()
         self.model_details.hide()

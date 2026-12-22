@@ -661,19 +661,17 @@ class MeasuredBatteryPanelTests(unittest.TestCase):
 
     def test_compare_with_pybamm_needs_the_extra(self):
         panel = self._pybamm_panel(available=False)
-        self.assertEqual(panel.pybamm_button.text(), "Compare with PyBaMM…")
-        self.assertFalse(panel.pybamm_button.isEnabled())
         self.assertEqual(panel.model_row.hint.text(), "not installed")
         text = panel.model_row.body.findChild(Prose).text()
         self.assertIn(f"optional {pybamm_cells.EXTRA} extra", text)
         self.assertIn(pybamm_cells.INSTALL, text)
-        self.assertTrue(offered(panel.pybamm_button))
+        self.assertFalse(panel.model_row.isHidden() or offered(panel.pybamm_button))
         self.assertEqual(self._pybamm_panel().model_row.hint.text(), "")
 
     def test_the_windows_build_leaves_out_the_row_that_it_cannot_use(self):
         with patch("aerostudio.resources.bundle", return_value=Path("build")):
             panel = self._pybamm_panel(available=False)
-        self.assertFalse(offered(panel.pybamm_button))
+        self.assertTrue(panel.model_row.isHidden())
 
     def test_a_pybamm_discharge_adds_a_labelled_trace_its_results_and_citations(self):
         panel = self._pybamm_panel()

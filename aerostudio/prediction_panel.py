@@ -32,6 +32,7 @@ from .page import (
     rows,
     scrolling,
     sources,
+    usable,
     whole_rows,
 )
 from .theme import button, caption, card, label, warn
@@ -286,6 +287,7 @@ class PredictionPanel(QWidget):
                 "Recorded (UTC)",
             ),
             (6,),
+            wrap=True,
         )
         col.addWidget(whole_rows(self.measurements, 8))
         self.measurement_detail = _note()
@@ -508,7 +510,7 @@ class PredictionPanel(QWidget):
         field = self.history_channel.currentData()
         self.history_channel.setEnabled(field is not None)
         self.import_trace_button.setEnabled(field is not None)
-        self.clear_trace_button.setEnabled(self._trace is not None)
+        usable(self.clear_trace_button, self._trace is not None)
         if field is None:
             self.history_chart.set_series(
                 (), None, "", "", "Available after a verified record reproduces."

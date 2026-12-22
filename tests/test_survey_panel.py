@@ -382,14 +382,10 @@ class SurveyPanelTests(unittest.TestCase):
     def test_compare_mode_names_what_each_readout_shows(self):
         p = self.panel
         p.strategy.setCurrentText("Gradual wind correction")
-        self.assertTrue(p.pin.isEnabled())
-        self.assertNotIn("Turn off", p.pin.toolTip())
+        self.assertTrue(offered(p.pin))
         self.assertFalse(p.telemetry.text().startswith("Gradual"))
         p.compare.setChecked(True)
-        self.assertFalse(p.pin.isEnabled())
-        self.assertEqual(
-            p.pin.toolTip(), "Turn off Compare all steering methods to pin a baseline."
-        )
+        self.assertFalse(offered(p.pin))  # the comparison takes the place of a baseline
         self.assertTrue(p.telemetry.text().startswith("Gradual wind correction  ·  Aircraft 1\n"))
         self.assertTrue(p.whole_run.text().startswith("Gradual wind correction  ·  Full run"))
         self.assertEqual(p.shown.text(), "Drift from the lane: Gradual wind correction")
@@ -470,7 +466,6 @@ class SurveyPanelTests(unittest.TestCase):
         self.assertEqual(tuple(p.compared), STRATEGIES)
         self.assertIs(p.result, p.compared[p.strategy.currentText()])
         self.assertAlmostEqual(p.playhead, 45.0)
-        self.assertEqual(p.metrics.rowCount(), len(STRATEGIES) * len(p.result.tracks))
         self.assertEqual(len(p.error_chart.series), len(STRATEGIES) * len(p.result.tracks))
         self.assertEqual(p.map.comparison, p.compared)
         self.assertFalse(p.pin.isEnabled())
@@ -490,25 +485,38 @@ class SurveyPanelTests(unittest.TestCase):
 
         def rows():
             return {
-                (table.item(r, 0).text(), table.item(r, 1).text()): [
-                    table.item(r, c).text() for c in range(2, 7)
-                ]
+                table.item(r, 0).text(): [table.item(r, c).text() for c in range(1, 6)]
                 for r in range(table.rowCount())
             }
 
         self.assertEqual(
-            rows()[("Heading hold", "Aircraft 1")],
-            ["540.0", "312.6", "+540.0", "88.3", "Not settled"],
+            rows()["Heading hold"], ["540.0", "312.6", "+540.0", "88.3", "Not settled"]
         )
-        self.assertEqual(
-            rows()[("Wind correction", "Aircraft 2")], ["0.0", "0.0", "+0.0", "0.0", "0.0"]
-        )
-        self.assertEqual(
-            rows()[("Gradual wind correction", "Aircraft 1")][3:], ["88.1", "Not settled"]
-        )
+        self.assertEqual(rows()["Wind correction"], ["0.0", "0.0", "+0.0", "0.0", "0.0"])
+        self.assertEqual(rows()["Gradual wind correction"][3:], ["88.1", "Not settled"])
         p.tolerance.setValue(50)
-        self.assertEqual(rows()[("Gradual wind correction", "Aircraft 1")][3:], ["0.0", "0.0"])
+        self.assertEqual(rows()["Gradual wind correction"][3:], ["0.0", "0.0"])
         self.assertEqual(p.error_chart.tolerance, 50)
+
+    def test_a_method_has_a_row_for_each_aircraft_only_where_they_differ(self):
+        p = self.panel
+        p.compare.setChecked(True)
+        table = p.metrics
+
+        def names():
+            return [table.item(r, 0).text() for r in range(table.rowCount())]
+
+        self.assertEqual(names(), list(STRATEGIES))
+        self.assertIn("Both aircraft have the same errors.", p.compare_note.text())
+        p.wind.setCurrentText("Sheared crosswind")  # it changes across the lanes
+        self.assertEqual(names()[:2], ["Heading hold, aircraft 1", "Heading hold, aircraft 2"])
+        peaks = p.compared["Heading hold"].track_max_cross_track_m
+        self.assertEqual([table.item(r, 1).text() for r in (0, 1)], [f"{x:.1f}" for x in peaks])
+        self.assertNotEqual(*peaks)
+        self.assertNotIn("Both aircraft", p.compare_note.text())
+        p.layout_choice.setCurrentText("Solo")
+        self.assertEqual(names(), list(STRATEGIES))
+        self.assertNotIn("Both aircraft", p.compare_note.text())
 
     def test_settling_waits_for_a_full_variable_wind_cycle(self):
         p = self.panel
@@ -519,17 +527,16 @@ class SurveyPanelTests(unittest.TestCase):
 
         def line_tracking():
             return next(
-                table.item(r, 6)
+                table.item(r, 5)
                 for r in range(table.rowCount())
                 if table.item(r, 0).text() == "Line tracking"
-                and table.item(r, 1).text() == "Aircraft 1"
             )
 
         cell = line_tracking()
         self.assertEqual(cell.text(), "Unconfirmed")
         self.assertIn("for 180 s", cell.toolTip())
         self.assertIn("A run of 194 s or longer", cell.toolTip())
-        self.assertIn("180 s in variable wind", table.horizontalHeaderItem(6).toolTip())
+        self.assertIn("180 s in variable wind", table.horizontalHeaderItem(5).toolTip())
         p.duration.setValue(300)
         self.assertEqual(line_tracking().text(), "13.9")
         p.tolerance.setValue(10)
@@ -713,13 +720,15 @@ class MissionPanelTests(unittest.TestCase):
         self.assertIn(f"{result.total_energy_wh:.1f} Wh", m.summary.text())
         self.assertEqual(m.legs_table.rowCount(), len(result.legs) + 1)
         self.assertEqual(m.legs_table.item(len(result.legs), 0).text(), "Total")
+        parts = [m.legs_table.item(row, 1).text() for row in range(len(result.legs))]
+        self.assertEqual(parts[:4], ["Line 1", "Turn", "Line 3", "Turn"])
         self.assertEqual(
-            m.legs_table.item(len(result.legs), 8).text(), f"{result.total_energy_wh:.2f}"
+            m.legs_table.item(len(result.legs), 7).text(), f"{result.total_energy_wh:.2f}"
         )
         headers = [
             m.legs_table.horizontalHeaderItem(c).text() for c in range(m.legs_table.columnCount())
         ]
-        self.assertTrue(all(header.endswith(")") for header in headers[4:]))
+        self.assertTrue(all(header.endswith(")") for header in headers[3:]))
         self.assertIsNotNone(m.map.image)
         m.map.grab()  # paints the plan view with its coverage and flown tracks
         with TemporaryDirectory() as folder:
@@ -1346,9 +1355,9 @@ class MissionPanelTests(unittest.TestCase):
         )
         rows = len(energy.legs)
         self.assertEqual(m.legs_table.rowCount(), rows + 1)
-        self.assertEqual(m.legs_table.item(0, 7).text(), f"{energy.legs[0].mean_power_w:,.0f}")
-        self.assertEqual(m.legs_table.item(0, 8).text(), f"{energy.legs[0].energy_wh:.2f}")
-        self.assertEqual(m.legs_table.item(rows, 8).text(), f"{energy.required_energy_wh:.2f}")
+        self.assertEqual(m.legs_table.item(0, 6).text(), f"{energy.legs[0].mean_power_w:,.0f}")
+        self.assertEqual(m.legs_table.item(0, 7).text(), f"{energy.legs[0].energy_wh:.2f}")
+        self.assertEqual(m.legs_table.item(rows, 7).text(), f"{energy.required_energy_wh:.2f}")
         self.assertNotIn("600", m.plan_text.text())
         with TemporaryDirectory() as folder:
             path = Path(folder) / "energy.csv"

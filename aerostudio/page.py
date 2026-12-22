@@ -5,20 +5,24 @@ holds the sources and method behind a result, the assumptions that few people ch
 a closed row holds stays live, so nothing depends on it being open. A workspace with more than one task has Steps.
 """
 
-from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QBoxLayout,
     QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
     QStyle,
+    QStyledItemDelegate,
     QStyleOptionComboBox,
+    QStyleOptionViewItem,
     QTabBar,
     QToolButton,
     QVBoxLayout,
@@ -145,6 +149,12 @@ class Disclosure(QWidget):
         self.opened.emit(opened)
 
 
+def usable(control, now):
+    """Show a control only while it can be used: a greyed-out one makes a page look harder than it is."""
+    control.setEnabled(now)
+    control.setVisible(now)
+
+
 def primary(control, chosen=True):
     """Make a button the page's one green button, or an ordinary one again."""
     control.setProperty("role", "primary" if chosen else "")
@@ -176,6 +186,11 @@ def whole_rows(table, most=None):
 
     def fit():
         many = most is not None and header.count() > most
+        # A bar that comes and goes changes the columns' width, and with it the height of wrapped rows.
+        policy = Qt.ScrollBarPolicy
+        table.setVerticalScrollBarPolicy(
+            policy.ScrollBarAlwaysOn if many else policy.ScrollBarAlwaysOff
+        )
         table.setFixedHeight(
             table.horizontalHeader().sizeHint().height()
             + (header.sectionPosition(most) if many else header.length())
@@ -188,6 +203,94 @@ def whole_rows(table, most=None):
         changed.connect(lambda *_: soon.start())
     fit()
     return table
+
+
+class Airy(QStyledItemDelegate):
+    """Room above and below the text of a cell, so that rows of wrapped text stay apart."""
+
+    def sizeHint(self, option, index):
+        return super().sizeHint(option, index) + QSize(0, 10)
+
+
+def wrapped_rows(table):
+    """Make the rows of a table as tall as their wrapped text, at every width."""
+    table.setItemDelegate(Airy(table))
+    table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    table.verticalHeader().hide()  # Qt measures the rows again for a new width only without it
+    # A row can be taller than the table.
+    table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+    return table
+
+
+class _Shares(QObject):
+    """Shares the room of a table among its columns of text whenever its width or its contents change."""
+
+    def __init__(self, table, columns, least):
+        super().__init__(table)
+        self.table, self.least = table, least
+        self.parts = columns if isinstance(columns, dict) else dict.fromkeys(columns, 1)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        # The other columns take the width of new contents a moment after these.
+        soon = QTimer(self, singleShot=True, interval=0)
+        soon.timeout.connect(self.share)
+        for changed in (table.model().modelReset, table.model().dataChanged):
+            changed.connect(lambda *_: soon.start())
+        table.installEventFilter(self)
+
+    def eventFilter(self, table, event):
+        if event.type() == QEvent.Type.Resize:
+            self.share()
+        return False
+
+    def share(self):
+        table, header = self.table, self.table.horizontalHeader()
+        room = table.width() - 2 * table.frameWidth()
+        if table.verticalScrollBarPolicy() != Qt.ScrollBarPolicy.ScrollBarAlwaysOff:
+            room -= table.verticalScrollBar().sizeHint().width()  # whether it shows now or not
+        room -= sum(header.sectionSize(n) for n in range(header.count()) if n not in self.parts)
+        parts = {n: part for n, part in self.parts.items() if not table.isColumnHidden(n)}
+        columns = tuple(parts)
+        least = {column: self._longest_word(column) for column in parts}
+        while True:
+            shares = {column: room * part // sum(parts.values()) for column, part in parts.items()}
+            tight = [column for column, share in shares.items() if share < least[column]]
+            if not tight:
+                break
+            for column in tight:  # the others share what this one leaves
+                room -= least[column]
+                del parts[column]
+        for column in columns:
+            if parts and parts.get(column) == max(parts.values()):  # the widest fill what is left
+                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+            else:
+                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+                header.resizeSection(column, shares.get(column, least[column]))
+
+    def _longest_word(self, column):
+        """The width in which no word of a column is cut."""
+        table, model, option = self.table, self.table.model(), QStyleOptionViewItem()
+        table.initViewItemOption(option)
+        option.rect = QRect(0, 0, 1, 1)  # so narrow that a text wraps after every word
+        cells = [model.index(row, column) for row in range(model.rowCount())]
+        widths = [table.itemDelegateForIndex(cell).sizeHint(option, cell).width() for cell in cells]
+        heading = table.horizontalHeader().sectionSizeFromContents(column).width()
+        return max([self.least, heading, *(width + 1 for width in widths)])  # 1 for the grid's line
+
+
+def text_columns(table, columns, least=110):
+    """Let columns of text share the room that a table's other columns leave, equally or by the parts in a dict. Each is
+    as wide as its longest word at least, and where that is too much, the table scrolls sideways."""
+    _Shares(table, columns, least)
+    return table
+
+
+def two_lines(header):
+    """A long column header broken at the space nearest its middle, so that the column can be narrower."""
+    if len(header) <= 14 or " " not in header:
+        return header
+    spaces = [index for index, character in enumerate(header) if character == " "]
+    middle = min(spaces, key=lambda index: abs(2 * index - len(header)))
+    return f"{header[:middle]}\n{header[middle + 1 :]}"
 
 
 def sources(*contents):
@@ -226,14 +329,21 @@ def least_width(control):
     return control.style().sizeFromContents(kind, option, least, control).width()
 
 
+def _put_away(control):
+    """Whether the page has hidden a control. Qt calls a new one hidden too, until a layout takes it in."""
+    by_choice = Qt.WidgetAttribute.WA_WState_ExplicitShowHide
+    return control.isHidden() and control.testAttribute(by_choice)
+
+
 class Fields(Placed):
-    """Captions over their controls or readings, in as many equal columns as the width allows."""
+    """Captions over their controls or readings, in as many equal columns as the width allows. A control that is hidden
+    takes its caption with it, and the others close the gap."""
 
     def __init__(self, least=170, most=4):
         super().__init__()
         self.least, self.most = least, most  # a column's width, and the number of columns
         self.pairs = []
-        self.across = 0
+        self.across, self.shown = 0, []  # the arrangement: the number of columns, and the pairs
         self.setMinimumWidth(1)  # the columns follow the width, never the other way round
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
@@ -249,27 +359,31 @@ class Fields(Placed):
             policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)  # so that columns are equal
             control.setSizePolicy(policy)
         self.pairs.append((heading, control))
-        self.across = 0
         self._place()
         return control
 
     def _place(self):
-        needs = (least_width(c) for _, c in self.pairs if not isinstance(c, QLabel))
+        shown = [pair for pair in self.pairs if not _put_away(pair[1])]
+        needs = (least_width(control) for _, control in shown if not isinstance(control, QLabel))
         gap = self.grid.horizontalSpacing()
         columns = (self.width() + gap) // (max([self.least, *needs]) + gap)
-        columns = max(1, min(self.most, len(self.pairs), columns))
-        if columns == self.across:
+        columns = max(1, min(self.most, len(shown), columns))
+        if (columns, shown) == (self.across, self.shown):
             return
         for index in range(max(self.across, columns)):
             self.grid.setColumnStretch(index, int(index < columns))
-        self.across = columns
-        for index, (heading, control) in enumerate(self.pairs):
+        self.across, self.shown = columns, shown
+        for pair in self.pairs:
+            for widget in pair:
+                self.grid.removeWidget(widget)
+            if pair not in shown:
+                pair[0].hide()
+        for index, (heading, control) in enumerate(shown):
             row, column = divmod(index, columns)
-            self.grid.removeWidget(heading)
-            self.grid.removeWidget(control)
             self.grid.addWidget(heading, 2 * row, column, Qt.AlignmentFlag.AlignBottom)
             self.grid.addWidget(control, 2 * row + 1, column)
             self.grid.setRowMinimumHeight(2 * row + 1, 0)
+            heading.show()
 
 
 class Columns(Placed):

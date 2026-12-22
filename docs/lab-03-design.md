@@ -27,7 +27,7 @@ Before running a sweep, calculate the mass of a 0.80 m² design with 12 cells in
 
 6. Choose **Optimise** and **Run design sweep** again. Record the winner and counts. Use **Show** to inspect **Motor (°C)**, **Controller (°C)** and **Peak pack current (A)**. Record these for the winner. Calculate its remaining motor temperature margin.
 7. Select the original winner and a design in the 1.2 m² row. Read the explanations below the grid. Explain how a **×** differs from **refused**. Save this sweep with **Export design sweep CSV…** as `limits-40.csv`.
-8. Predict whether the current winner will survive a 32 °C motor limit. Use **Drive limits** to change only the motor temperature limit to 32 °C. Return with **Optimise**, rerun and complete the table. Read the selected design’s details for any warnings.
+8. Predict whether the current winner will survive a 32 °C motor limit. Use **Drive limits** to change only the motor temperature limit to 32 °C. Return with **Optimise**, rerun and complete the table. Open the notes under the selected design to read any warnings.
 
 ## Record
 

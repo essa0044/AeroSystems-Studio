@@ -364,6 +364,7 @@ class NumberBoxTests(unittest.TestCase):
             set(readers),
             {
                 ("instructor_panel.py", "_number"),
+                ("instructor_panel.py", "displayText"),  # shortens the grader's own numbers
                 ("prediction_panel.py", "_number"),
                 ("study_panel.py", "recipe"),  # start() asks first
             },

@@ -37,6 +37,7 @@ from aerostudio.reconciliation_panel import (
     CHART_SCALE,
     CHART_SIZE,
     EMPTY_CHART,
+    EXPORT_AGAIN,
     PDF_MARGIN_MM,
     ReconciliationPanel,
     chart_png,
@@ -236,6 +237,14 @@ class PanelTestCase(unittest.TestCase):
         self.addCleanup(lambda: wait_until(lambda: panel.job is None))
         return panel
 
+    def assert_hash(self, panel, said, sha256, hint):
+        """The page says what happened in plain words. The report's hash is in a closed row that says what it is for."""
+        self.assertTrue(panel.progress.text().startswith(said), panel.progress.text())
+        self.assertNotIn(sha256, panel.progress.text())
+        self.assertTrue(offered(panel.hash_row) and not panel.hash_row.is_open())
+        self.assertTrue(panel.hash_note.text().startswith(sha256), panel.hash_note.text())
+        self.assertIn(hint, panel.hash_row.hint.text())
+
     def scored(self, *names) -> ReconciliationPanel:
         """A panel holding the named records, by default the guide's three, with their re-runs finished."""
         panel = self.panel()
@@ -305,8 +314,8 @@ class ConditionTests(PanelTestCase):
                 buttons = panel.steps.stack.widget(step).findChildren(QPushButton)
                 green = [b.text() for b in buttons if b.property("role") == "primary"]
                 self.assertLessEqual(len(green), 1)
-        waiting = (panel.steps.bar, panel.conditions_table, panel.remove_button, panel.progress)
-        for widget in waiting:
+        waiting = (panel.steps.bar, panel.conditions_table, panel.progress)
+        for widget in (*waiting, panel.remove_button):
             self.assertFalse(offered(widget), widget)
         self.assertIn("Record a prediction in Uncertainty, do the test", panel.prompt.text())
         self.assertTrue(offered(panel.prompt))
@@ -356,10 +365,10 @@ class ConditionTests(PanelTestCase):
         self.assertIn("not-a-record.json is not a prediction record Studio can read", text)
         self.assertTrue(wait_until(lambda: panel.job is None))
 
-        self.assertFalse(panel.remove_button.isEnabled())
-        self.assertEqual(panel.remove_button.toolTip(), "Select a condition to remove.")
+        self.assertFalse(offered(panel.remove_button))
         panel.conditions_table.selectRow(0)
-        self.assertTrue(panel.remove_button.isEnabled())
+        self.assertTrue(offered(panel.remove_button))
+        self.assertEqual(panel.remove_button.toolTip(), "Remove C1 from the report.")
         panel.remove_button.click()
         self.assertEqual(
             [row[:2] for row in self.rows(panel.conditions_table)], [("C1", "outage-20C.json")]
@@ -367,6 +376,7 @@ class ConditionTests(PanelTestCase):
         self.assertEqual(
             panel.progress.text(), "Removed C1, outage-15C.json. The conditions are numbered again."
         )
+        self.assertFalse(offered(panel.hash_row))  # there is no file to compare
         self.assertIsNone(panel.job)  # the remaining record was re-run already
 
     def test_reruns_run_in_a_worker_with_visible_status(self):
@@ -709,9 +719,18 @@ class TextTests(PanelTestCase):
     def test_typed_text_follows_the_selected_row_and_is_stored_as_the_report_stores_it(self):
         panel = self.scored()
         statistics = panel.report.results
-        self.assertFalse(panel.text_box.isEnabled())
+        self.assertEqual(panel.difference_table.currentIndex().row(), 0)  # ready to write about
+        self.assertTrue(panel.text_box.isEnabled())
+        self.assertIn("Explain the difference", panel.text_box.placeholderText())
         self.assertFalse(panel.unsaved)
+        # The summary of the row being written stands above the box. The report's own table has them all.
+        rows = reconciliation.difference_rows(panel.report)
+        self.assertEqual(panel.summary.text(), rows[0][2])
+        self.assertEqual(
+            self.rows(panel.difference_table), [(row[0], row[1], row[3]) for row in rows]
+        )
         panel.difference_table.selectRow(2)
+        self.assertEqual(panel.summary.text(), rows[2][2])
         self.assertEqual(
             (panel.text_caption.text(), panel.text_box.accessibleName()),
             ("Explanation", "Explanation"),
@@ -763,8 +782,7 @@ class TextTests(PanelTestCase):
         self.assertEqual(
             self.column(panel.difference_table, "Outcome"), ["Time to empty (min)"] * 2
         )
-        self.assertFalse(panel.text_box.isEnabled())
-        self.assertEqual(panel.text_box.toPlainText(), "")
+        self.assertEqual(panel.text_box.toPlainText(), "")  # that of the outcome still there
         self.assertEqual(panel.report.text, {})  # the report holds text only for its outcomes
         panel.add_records(self.write(GUIDE_FILES[0]))
         self.assertIsNone(panel.job)  # re-run already
@@ -872,9 +890,7 @@ class ExportTests(PanelTestCase):
             ),
         )
         self.assertIn(f"Report SHA-256 <code>{panel.report.sha256}</code>", page)
-        self.assertEqual(
-            panel.progress.text(), f"Exported report.html, report SHA-256 {panel.report.sha256}."
-        )
+        self.assert_hash(panel, "Exported report.html.", panel.report.sha256, "hand it in with")
 
         class Resources(HTMLParser):
             def __init__(self):
@@ -941,9 +957,7 @@ class ExportTests(PanelTestCase):
         self.assertEqual(len(re.findall(rb"/Subtype\s*/Image", pdf)), 2)  # each chart
         for name, value in (("Title", "Outage reconciliation"), ("Creator", "AeroSystems Studio")):
             self.assertIn(f"/{name} (".encode() + ("﻿" + value).encode("utf-16-be"), pdf)
-        self.assertEqual(
-            panel.progress.text(), f"Exported report.pdf, report SHA-256 {panel.report.sha256}."
-        )
+        self.assert_hash(panel, "Exported report.pdf.", panel.report.sha256, "hand it in with")
 
     def test_the_pdf_is_set_in_the_interface_font(self):
         # report_html()'s style names sans-serif and monospace, which Qt matches to an arbitrary font, such as Tahoma
@@ -1014,10 +1028,8 @@ class BundleTests(PanelTestCase):
         self.write_text(panel, 2, "The fan model is optimistic.")
         target = self.exported(panel)
         self.assertFalse(panel.unsaved)
-        self.assertEqual(
-            panel.progress.text(),
-            f"Exported report.zip, report SHA-256 {bundle_index(target)['report_sha256']}.",
-        )
+        sha256 = bundle_index(target)["report_sha256"]
+        self.assert_hash(panel, "Exported report.zip.", sha256, "hand it in with")
         reopened = self.panel()
         with patch.object(QFileDialog, "getOpenFileName", return_value=(str(target), "")):
             reopened.open_button.click()
@@ -1037,12 +1049,9 @@ class BundleTests(PanelTestCase):
         self.assertEqual(reopened.report.sha256, panel.report.sha256)
         self.assertEqual(reopened.report.results, panel.report.results)
         self.assertFalse(reopened.unsaved)
-        sha256 = bundle_index(target)["report_sha256"]
-        self.assertIn(
-            f"Opened report.zip, report SHA-256 {sha256}. Every record verifies",
-            reopened.progress.text(),
-        )
-        self.assertIn(reconciliation.NO_SIGNATURE, reopened.progress.text())
+        opened = "Opened report.zip. Every record verifies"
+        self.assert_hash(reopened, opened, sha256, "a bundle has no signature")
+        self.assertIn(reconciliation.NO_SIGNATURE, reopened.hash_note.text())
         self.assertTrue(reopened.export_pdf_button.isEnabled())
         # The restored text can be edited and exported again, under the bundle's name.
         self.write_text(reopened, 3, "Measure the fan flow.")
@@ -1093,10 +1102,10 @@ class BundleTests(PanelTestCase):
         self.assertIn(f"found {len(found)} difference", reopened.progress.text())
         # The workspace shows the recomputed bias, not the edited one, and no bundle holds that report.
         self.assertEqual(self.rows(reopened.agreement_table)[1][4], "+3.98 °C (n = 3)")
+        self.assertTrue(reopened.progress.text().endswith(EXPORT_AGAIN))
         self.assertTrue(
-            reopened.progress.text().endswith(
-                f"The report shown is the recomputation, with SHA-256 {reopened.report.sha256}. Export the bundle again, "
-                "so that the HTML page and PDF you hand in match a bundle."
+            reopened.hash_note.text().endswith(
+                f"The report shown is the recomputation, with SHA-256 {reopened.report.sha256}."
             )
         )
         self.assertTrue(reopened.unsaved)
@@ -1245,10 +1254,8 @@ class BundleTests(PanelTestCase):
         )
         self.assertEqual(bundle_index(target)["report"]["text"], panel.report.text)
         self.assertFalse(panel.unsaved)
-        self.assertIn(
-            f"Opened report.zip, report SHA-256 {bundle_index(target)['report_sha256']}.",
-            panel.progress.text(),
-        )
+        sha256 = bundle_index(target)["report_sha256"]
+        self.assert_hash(panel, "Opened report.zip.", sha256, "compare it")
 
     def test_a_bundle_from_another_studio_version_asks_to_be_exported_again(self):
         report = guide_report("Outage reconciliation")
@@ -1265,11 +1272,9 @@ class BundleTests(PanelTestCase):
         panel = self.panel()
         self.assertTrue(panel.open_bundle(target))
         self.assertTrue(wait_until(lambda: panel.job is None))
-        progress = panel.progress.text()
-        self.assertIn(
-            f"Opened from-0.2.9.zip, report SHA-256 {index['report_sha256']}. Every record verifies",
-            progress,
-        )
+        opened = "Opened from-0.2.9.zip. Every record verifies"
+        self.assert_hash(panel, opened, index["report_sha256"], "compare it")
+        about = panel.hash_note.text()
         # The same numbers, but this Studio names its own versions, so its report has another SHA-256, which an HTML
         # page or PDF exported now would print beside the bundle a student hands in.
         self.assertEqual(panel.report.results, index["report"]["results"])
@@ -1278,14 +1283,10 @@ class BundleTests(PanelTestCase):
         self.assertIn(
             f'The bundle was exported by AeroSystems Studio "0.2.9" (solver {versions["solver"]}, ensemble '
             f"{versions['ensemble']}). This Studio, {versions['studio']}",
-            progress,
+            about,
         )
-        self.assertTrue(
-            progress.endswith(
-                f"so the report shown has SHA-256 {panel.report.sha256}. Export the bundle "
-                "again, so that the HTML page and PDF you hand in match a bundle."
-            )
-        )
+        self.assertTrue(about.endswith(f"so the report shown has SHA-256 {panel.report.sha256}."))
+        self.assertTrue(panel.progress.text().endswith(EXPORT_AGAIN))
         self.assertTrue(panel.unsaved)
         self.assertTrue(panel.kept_note.text().startswith("No bundle holds the report shown"))
         with patch.object(QMessageBox, "question", return_value=QMessageBox.Cancel) as ask:

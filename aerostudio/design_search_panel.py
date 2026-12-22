@@ -2,13 +2,13 @@
 
 import threading
 
-from PySide6.QtCore import QObject, QRunnable, QSignalBlocker, QThreadPool, Signal
-from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import QObject, QRunnable, QSignalBlocker, Qt, QThreadPool, Signal
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from . import design_search as search, design_sweep as grid
 from .number_box import NumberBox
-from .page import Disclosure, Prose
-from .theme import button, caption, card, label
+from .page import Disclosure, Fields, Prose, usable
+from .theme import button, card, label
 
 
 _SHORT_NAMES = {
@@ -75,8 +75,9 @@ class DesignSearchCard(QWidget):
                 "Set a range for up to four inputs. It uses the goal, airspeed, limits and masses above."
             )
         )
-        grid_layout = QGridLayout()
-        layout.addLayout(grid_layout)
+        inputs = QHBoxLayout()
+        inputs.setSpacing(12)
+        layout.addLayout(inputs)
         self.choices, self.lows, self.highs = [], [], []
         for i in range(4):
             choice = QComboBox()
@@ -93,20 +94,16 @@ class DesignSearchCard(QWidget):
             self.choices.append(choice)
             self.lows.append(low)
             self.highs.append(high)
-            grid_layout.addWidget(caption(f"Input {i + 1}", choice), 0, i)
-            grid_layout.addWidget(choice, 1, i)
-            grid_layout.addWidget(caption("Lowest", low), 2, i)
-            grid_layout.addWidget(low, 3, i)
-            grid_layout.addWidget(caption("Highest", high), 4, i)
-            grid_layout.addWidget(high, 5, i)
+            fields = Fields(least=90, most=1)
+            fields.add(f"Input {i + 1}", choice)
+            fields.add("Lowest", low)  # both while the input is in use
+            fields.add("Highest", high)
+            inputs.addWidget(fields, 1, Qt.AlignmentFlag.AlignTop)
             choice.setAccessibleName(f"Search input {i + 1}")
             self._fill(i)
             choice.currentIndexChanged.connect(lambda _, j=i: self._choose(j))
             low.valueChanged.connect(self.invalidate)
             high.valueChanged.connect(self.invalidate)
-            grid_layout.setColumnStretch(i, 1)
-        actions = QHBoxLayout()
-        layout.addLayout(actions)
         self.budget = NumberBox()
         self.budget.setDecimals(0)
         self.budget.setRange(1, search.MAX_DESIGNS)
@@ -119,20 +116,17 @@ class DesignSearchCard(QWidget):
         self.method.addItem("Method 2 · Restarts", 2)
         self.method.addItem("Method 1 · Single search", 1)
         self.method.setSizeAdjustPolicy(QComboBox.AdjustToContents)
-        method_row = QHBoxLayout()
-        layout.addLayout(method_row)
-        method_row.addWidget(caption("Search method", self.method))
-        method_row.addWidget(self.method)
-        method_row.addStretch()
         self.method.currentIndexChanged.connect(self.invalidate)
+        settings = Fields(least=150)
+        layout.addWidget(settings)
+        settings.add("Search method", self.method)
         for title, field in (("Design budget", self.budget), ("Seed", self.seed)):
-            actions.addWidget(caption(title, field))
-            actions.addWidget(field)
+            settings.add(title, field)
             field.valueChanged.connect(self.invalidate)
         self.run_button = button("Run design search", self.start)
         self.cancel_button = button("Cancel", self.cancel)
         self.cancel_button.setAccessibleName("Cancel design search")
-        self.cancel_button.setEnabled(False)
+        usable(self.cancel_button, False)
         buttons = QHBoxLayout()
         layout.addLayout(buttons)
         buttons.addWidget(self.run_button)
@@ -157,8 +151,8 @@ class DesignSearchCard(QWidget):
     def _fill(self, i):
         name = self.choices[i].currentData()
         low, high = self.lows[i], self.highs[i]
-        low.setEnabled(bool(name))
-        high.setEnabled(bool(name))
+        for bound in (low, high):
+            usable(bound, bool(name))
         title = grid.INPUTS[name].title if name else "Unused"
         self.choices[i].setToolTip(title)
         low.setAccessibleName(f"Lowest {title} for input {i + 1}")
@@ -214,7 +208,7 @@ class DesignSearchCard(QWidget):
             self._job.stop.set()
             self._job = None
         self.run_button.setEnabled(True)
-        self.cancel_button.setEnabled(False)
+        usable(self.cancel_button, False)
 
     def invalidate(self, *_):
         self._stop()
@@ -240,7 +234,7 @@ class DesignSearchCard(QWidget):
         self._job.signals.done.connect(self._done)
         self._spec = spec
         self.run_button.setEnabled(False)
-        self.cancel_button.setEnabled(True)
+        usable(self.cancel_button, True)
         self.status.setText("Searching…")
         QThreadPool.globalInstance().start(self._job)
 
@@ -254,7 +248,7 @@ class DesignSearchCard(QWidget):
             return
         self._job = None
         self.run_button.setEnabled(True)
-        self.cancel_button.setEnabled(False)
+        usable(self.cancel_button, False)
         self.result = result
         if error:
             self._spec = None

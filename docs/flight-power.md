@@ -91,7 +91,7 @@ See [whole-aircraft validation](matched-flight-validation.md) for the aircraft r
 
 The card finds 16 steady windows of 20 s:
 
-| Airspeed (m/s) | Windows | Climb (m/s) | Measured (W) | Predicted (W) | Difference (W) | Difference (%) | Withheld error (W) |
+| Airspeed (m/s) | Windows | Climb (m/s) | Measured (W) | Predicted (W) | Error (W) | Error (%) | Withheld error (W) |
 |---|---|---|---|---|---|---|---|
 | 12.97 | 4 | +0.00 | 64.47 ± 0.92 | 59.67 | −4.79 | −7.4 | +0.50 |
 | 15.95 | 4 | +0.03 | 88.30 ± 1.29 | 79.56 | −8.74 | −9.9 | +0.29 |
