@@ -29,6 +29,7 @@ from aerostudio.aero_lab import (
     tunnel_runs,
 )
 from aerostudio.aero_lab_panel import AeroLabPanel
+from tests.test_page import tab_traps
 
 # A small drag-polar file in the UIUC layout of E387C.DRG, for the loader's malformed-file checks.
 # The SHA-256 of the bundled data file, which docs/aerodynamics-data.md quotes (review finding ENG-AERO-8).
@@ -474,6 +475,7 @@ class WingStudyTests(unittest.TestCase):
             app.processEvents()
             airfoil, run = dialog.findChildren(QComboBox)
             table = dialog.findChild(QTableWidget)
+            self.assertEqual(tab_traps(dialog), [])
             validation = dialog.findChild(QLabel, "tunnelHoldout")
             self.assertEqual(airfoil.accessibleName(), "Wind-tunnel airfoil")
             self.assertEqual(airfoil.currentText(), "Clean Eppler E387 (C)")

@@ -31,6 +31,7 @@ from .page import (
     Prose,
     TitleRow,
     in_a_row,
+    read_only,
     rows,
     whole_rows,
 )
@@ -238,8 +239,7 @@ class DesignSweepCard(QWidget):
         view.addLayout(in_a_row(caption("Show", self.show_box), self.show_box))
         self.axes_note = Prose()
         view.addWidget(self.axes_note)
-        self.table = QTableWidget()
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table = read_only(QTableWidget())
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setWordWrap(False)
         self.table.setCornerButtonEnabled(False)

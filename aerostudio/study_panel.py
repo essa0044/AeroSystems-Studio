@@ -32,6 +32,7 @@ from .page import (
     TitleRow,
     fill_page,
     in_a_row,
+    read_only,
     scrolling,
     text_columns,
 )
@@ -225,7 +226,7 @@ class StudyPanel(QWidget):
         data.addWidget(TitleRow("Case comparison", self.inspect, self.export))
         self.summary = Prose()
         data.addWidget(self.summary)
-        self.table = QTableWidget(0, 6)
+        self.table = read_only(QTableWidget(0, 6))
         self.table.setHorizontalHeaderLabels(
             ["Case", "Ambient", "Fault onset", "Peak bay", "Final charge", "Unserved"]
         )
@@ -239,7 +240,6 @@ class StudyPanel(QWidget):
         )  # compact: 64 cases
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setAccessibleName("Case comparison")
         self.table.setMinimumHeight(90)
         chart = QWidget()

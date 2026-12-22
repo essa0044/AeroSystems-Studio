@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from . import endurance_uncertainty as eu
 from .number_box import NumberBox
-from .page import Prose, text_columns, usable, whole_rows, wrapped_rows
+from .page import Prose, read_only, text_columns, usable, whole_rows, wrapped_rows
 from .theme import caption, label
 
 OUTDATED = "Inputs changed. Displayed bands are outdated. Run again."
@@ -103,12 +103,11 @@ class EnduranceBandCard(QWidget):
         self.status = label("Run bands at the chain table airspeed.", "muted")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
-        self.table = QTableWidget(0, 5)
+        self.table = read_only(QTableWidget(0, 5))
         self.table.setAccessibleName("Endurance uncertainty bands and influential inputs")
         self.table.setHorizontalHeaderLabels(
             ("Outcome", "5th", "Median", "95th", "Most influential input")
         )
-        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         whole_rows(wrapped_rows(text_columns(self.table, (4,))))
         self.table.hide()
         layout.addWidget(self.table)

@@ -5,6 +5,8 @@ holds the sources and method behind a result, the assumptions that few people ch
 a closed row holds stays live, so nothing depends on it being open. A workspace with more than one task has Steps.
 """
 
+from itertools import pairwise
+
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
@@ -109,6 +111,7 @@ class Disclosure(QWidget):
         self.hint.setWordWrap(True)
         self.hint.setMinimumWidth(1)
         row.addWidget(self.hint, 1)
+        row.addStretch()  # for a title without a hint
         self.body = QWidget()
         self.box = QVBoxLayout(self.body)
         self.box.setContentsMargins(2, 2, 0, 6)
@@ -141,6 +144,7 @@ class Disclosure(QWidget):
 
     def set_hint(self, text):
         self.hint.setText(text)
+        self.hint.setVisible(bool(text))  # an empty one would take room from the title
 
     def _show(self, opened):
         self.body.setVisible(opened)
@@ -176,6 +180,25 @@ def in_a_row(*controls):
         row.addWidget(control)
     row.addStretch(1)
     return row
+
+
+def read_only(table):
+    """A table to read, not to fill in. Tab goes on to what follows it, where Qt would go round its cells without end.
+    The arrow keys move within it."""
+    table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    table.setTabKeyNavigation(False)
+    return table
+
+
+def tab_order(*parts):
+    """Let Tab go through these parts of a page in this order. By itself it takes the order in which they were made."""
+    chain = [parts[0]]
+    while (widget := chain[-1].nextInFocusChain()) is not parts[0]:
+        chain.append(widget)
+    stops = [w for w in chain if w.focusPolicy() & Qt.FocusPolicy.TabFocus and not w.focusProxy()]
+    order = dict.fromkeys(w for part in parts for w in stops if w is part or part.isAncestorOf(w))
+    for first, then in pairwise(order):
+        QWidget.setTabOrder(first, then)
 
 
 def whole_rows(table, most=None):
@@ -439,11 +462,19 @@ class TitleRow(Placed):
         )
 
 
-def scrolling(place):
-    """Add a page that scrolls to a layout or a stack, and return the page's own layout."""
+def scroll_area():
+    """A frame for a page that may be taller than the window. Tab goes to what is in it, and not to the frame, which
+    would not show it."""
     area = QScrollArea()
     area.setWidgetResizable(True)
     area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+    return area
+
+
+def scrolling(place):
+    """Add a page that scrolls to a layout or a stack, and return the page's own layout."""
+    area = scroll_area()
     body = QWidget()
     area.setWidget(body)
     page = QVBoxLayout(body)
@@ -462,6 +493,7 @@ class Steps(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(8)
         self.bar = QTabBar()
+        self.bar.setAccessibleName("Steps")
         self.bar.setDrawBase(False)
         self.bar.setExpanding(False)
         self.bar.setUsesScrollButtons(False)

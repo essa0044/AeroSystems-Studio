@@ -3,6 +3,7 @@
 import os
 import re
 import unittest
+from itertools import pairwise
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -11,18 +12,23 @@ from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFontDatabase, QFontInfo, QPalette, QStyleHints
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QLineEdit,
+    QListWidget,
+    QTableWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from aerostudio import theme
+from aerostudio.page import read_only
 from aerostudio.theme import UI_FONTS, apply_theme, bearing, button, signed, ui_font
+from aerostudio.viewport import AircraftViewport
 
 
 def luminance(color):
@@ -178,7 +184,7 @@ class ThemeStateTests(unittest.TestCase):
         )
         self.assertGreaterEqual(outline, 3)
 
-    def test_buttons_show_keyboard_focus(self):
+    def test_controls_show_keyboard_focus(self):
         # Review finding SHELL-05: focus on primary buttons such as Run scenario changed #11675e to #116960,
         # and secondary buttons got a 1.2:1 tint.
         window = QWidget()
@@ -187,6 +193,10 @@ class ThemeStateTests(unittest.TestCase):
         controls = (
             button("Run scenario", lambda: None, "primary"),
             button("Export CSV…", lambda: None),
+            QCheckBox("Hold wings level"),
+            QListWidget(),
+            read_only(QTableWidget(2, 2)),
+            AircraftViewport(),
         )
         for widget in (field, *controls):
             layout.addWidget(widget)
@@ -194,12 +204,15 @@ class ThemeStateTests(unittest.TestCase):
         window.activateWindow()
         self.app.processEvents()
         try:
-            for control in controls:
-                with self.subTest(button=control.text()):
+            for previous, control in pairwise((field, *controls)):
+                with self.subTest(control=type(control).__name__):
                     field.setFocus(Qt.TabFocusReason)
                     self.app.processEvents()
                     before = control.grab().toImage()
-                    control.setFocus(Qt.TabFocusReason)
+                    previous.setFocus()
+                    QTest.keyClick(
+                        previous, Qt.Key_Tab
+                    )  # Qt marks some controls only for a real key
                     self.app.processEvents()
                     self.assertTrue(control.hasFocus())
                     after = control.grab().toImage()

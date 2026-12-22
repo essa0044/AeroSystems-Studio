@@ -666,6 +666,7 @@ class ReconciliationPanel(QWidget):
         self.summary.setTextInteractionFlags(self.progress.textInteractionFlags())
         self.text_box = QPlainTextEdit()
         self.text_box.setAccessibleName("Explanation")
+        self.text_box.setTabChangesFocus(True)
         self.text_box.setFixedHeight(110)
         self.text_caption = caption("Explanation", self.text_box)
         writing = QVBoxLayout()

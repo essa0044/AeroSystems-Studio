@@ -5,7 +5,6 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -22,6 +21,7 @@ from PySide6.QtWidgets import (
 from .atomic_file import atomic_write
 from .measured_data import KINDS, UNITS
 from .measured_import import MAX_BYTES, read_limited
+from .page import read_only
 from .quarc_import import Channel, inspect_quarc_mat4, read_quarc_mat4
 from .vdas_import import inspect_vdas_series, read_vdas_xlsx
 
@@ -69,6 +69,7 @@ class QuarcChannelDialog(QDialog):
             layout,
         )
         table = self.channel_table = QTableWidget(rows - 1, 4)
+        table.setTabKeyNavigation(False)  # Tab goes on to the lists of units and sources
         table.setAccessibleName("QUARC channel mapping")
         table.setHorizontalHeaderLabels(
             ("Signal name", "Recorded unit", "Provenance", "Note (optional unless estimated)")
@@ -148,7 +149,7 @@ class MeasuredDataReview(QDialog):
             )
             suffix = f" (and {len(skipped) - 8} more)" if len(skipped) > 8 else ""
             _text(f"{label}: {', '.join(skipped[:8])}{suffix}.", layout)
-        table = self.signal_table = QTableWidget(len(dataset.signals), 8)
+        table = self.signal_table = read_only(QTableWidget(len(dataset.signals), 8))
         table.setAccessibleName("Imported measurement signals")
         table.setHorizontalHeaderLabels(
             (
@@ -163,7 +164,6 @@ class MeasuredDataReview(QDialog):
             )
         )
         table.verticalHeader().hide()
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         for index, signal in enumerate(dataset.signals):
             values = (

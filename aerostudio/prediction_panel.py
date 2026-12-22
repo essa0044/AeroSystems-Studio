@@ -115,6 +115,7 @@ class AttachMeasurementDialog(QDialog):
         self.unit = label("", "muted")
         self.method = QPlainTextEdit()
         self.method.setAccessibleName("How it was measured")
+        self.method.setTabChangesFocus(True)
         self.method.setPlaceholderText("Instrument, test conditions and how the value was read")
         form.addWidget(caption("Measured outcome", self.outcome), 0, 0)
         form.addWidget(self.outcome, 0, 1, 1, 2)

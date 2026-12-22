@@ -44,6 +44,7 @@ from .page import (
     in_a_row,
     primary,
     rows,
+    tab_order,
 )
 from .theme import button, card, label, plain_tooltip, warn
 from .uncertainty_panel import _table
@@ -611,10 +612,21 @@ class InstructorPanel(QWidget):
                 _fill_combo(row.quantity, choices, row.chosen)
 
     def _renumber(self):
+        if self._filling:  # once, when every line is there
+            return
         for number, row in enumerate(self.parameter_rows, 1):
             row.name("Parameter", number)
         for number, row in enumerate(self.tolerance_rows, 1):
             row.name("Tolerance", number)
+        tab_order(
+            self.parameters_row.toggle,
+            *self.parameter_rows,
+            self.add_parameter_button,
+            self.tolerances_row.toggle,
+            *self.tolerance_rows,
+            self.add_tolerance_button,
+            self.save_button,
+        )
 
     def add_parameter(self, path=None, low="", high="", step="") -> _ParameterRow:
         """Add a parameter line, by default the first path that no other line gives."""
@@ -810,6 +822,7 @@ class InstructorPanel(QWidget):
                 self.add_tolerance(name, _shown(absolute, self.locale()))
         finally:
             self._filling = False
+        self._renumber()
 
     def save_assignment(self, *, choose=False) -> bool:
         """Save the form, at its own file unless `choose` or it has none. What the grader would refuse is not saved:

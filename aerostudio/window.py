@@ -29,7 +29,7 @@ from .prediction_panel import PredictionPanel
 from .reconciliation_panel import ReconciliationPanel
 from .survey_panel import SurveyPanel
 from .science import ModelInspector
-from .page import go_to
+from .page import go_to, scrolling_page
 from .sidebar import Sidebar
 from .guides import Guides
 from .help_menu import install_help_menu
@@ -478,6 +478,16 @@ class Studio(QMainWindow):
         self.path, self.dirty = target, False
         self.refresh_title()
         return True
+
+    def focusNextPrevChild(self, forward):
+        """Tab goes to the next control, and its page scrolls to where the control is in sight. Qt does so only for the
+        page that Tab started from."""
+        moved = super().focusNextPrevChild(forward)
+        control = self.focusWidget()
+        area = scrolling_page(control) if control is not None else None
+        if area is not None:
+            area.ensureWidgetVisible(control)
+        return moved
 
     def closeEvent(self, event):
         # Report text lives only in reconciliation bundles, so the Reconciliation workspace asks about it as well

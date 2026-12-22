@@ -15,7 +15,6 @@ from pathlib import Path
 from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QComboBox,
     QFileDialog,
     QPushButton,
@@ -35,6 +34,7 @@ from .page import (
     Prose,
     TitleRow,
     in_a_row,
+    read_only,
     rows,
     sources,
     text_columns,
@@ -656,10 +656,9 @@ class FlightPowerCard(QWidget):
 
     @staticmethod
     def _point_table():
-        table = QTableWidget(0, len(COLUMNS))
+        table = read_only(QTableWidget(0, len(COLUMNS)))
         table.setHorizontalHeaderLabels(COLUMNS)
         table.verticalHeader().hide()
-        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         table.setWordWrap(False)
         table.setAccessibleName(
             "Battery power at each airspeed, in the flight and as Studio predicts it"

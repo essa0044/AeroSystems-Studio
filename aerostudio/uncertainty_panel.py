@@ -38,6 +38,7 @@ from .page import (
     Prose,
     TitleRow,
     in_a_row,
+    read_only,
     rows,
     scrolling,
     sources,
@@ -120,7 +121,7 @@ class _Rows(QAbstractTableModel):
 def _table(name, headers, flexible, *, wrap=False, least=110):
     """A table of texts, with long headers on two lines. With wrap, its rows are as tall as their wrapped text. The
     flexible columns of text share its room, see text_columns()."""
-    view = QTableView()
+    view = read_only(QTableView())
     view.setModel(_Rows([two_lines(header) for header in headers], view))
     view.setAccessibleName(name)
     view.setAlternatingRowColors(True)
@@ -323,6 +324,7 @@ class RecordPredictionDialog(QDialog):
         )
         self.hypothesis = QPlainTextEdit()
         self.hypothesis.setAccessibleName("Hypothesis")
+        self.hypothesis.setTabChangesFocus(True)
         self.hypothesis.setPlaceholderText("What do you expect the test to show, and why?")
         layout.addWidget(caption("Hypothesis (optional)", self.hypothesis))
         layout.addWidget(self.hypothesis, 1)

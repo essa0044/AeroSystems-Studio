@@ -81,6 +81,28 @@ class SidebarTests(unittest.TestCase):
         self.sidebar.buttons["predictions"].click()
         self.assertEqual([chosen.at(i)[0] for i in range(chosen.count())], ["predictions"])
 
+    def test_tab_and_the_arrow_keys_go_through_all_that_shows_and_open_nothing(self):
+        self.sidebar.select(WORKSPACES_BY_KEY["home"])
+        chosen = QSignalSpy(self.sidebar.chosen)
+        heading = self.sidebar.groups["Analysis"].heading
+        QTest.keyClick(heading, Qt.Key_Space)
+        analysis = sorted(
+            self.in_group("Analysis"), key=lambda k: WORKSPACES_BY_KEY[k].sidebar_order
+        )
+        entries = [self.sidebar.buttons[key] for key in ("home", *analysis, "instructor")]
+        headings = [group.heading for group in self.sidebar.groups.values()]
+        after = headings.index(heading) + 1
+        shown = [entries[0], *headings[:after], *entries[1:-1], *headings[after:], entries[-1]]
+        for key in (Qt.Key_Tab, Qt.Key_Down):
+            shown[0].setFocus()
+            visited = [self.sidebar.focusWidget()]
+            for _ in shown[1:]:
+                QTest.keyClick(visited[-1], key)
+                visited.append(self.sidebar.focusWidget())
+            self.assertEqual([entry.text() for entry in visited], [entry.text() for entry in shown])
+        self.assertEqual(chosen.count(), 0)
+        self.assertTrue(entries[0].isChecked())
+
     def test_a_page_opened_from_elsewhere_opens_its_group(self):
         window = Studio()
         self.addCleanup(window.deleteLater)
@@ -90,6 +112,9 @@ class SidebarTests(unittest.TestCase):
         self.assertTrue(window.sidebar.groups["Analysis"].heading.isChecked())
         window.show_workspace("home")
         self.assertFalse(window.sidebar.groups["Analysis"].heading.isChecked())
+        window.nav_by_key["home"].click()  # the page that is already open stays marked
+        marked = [key for key, entry in window.nav_by_key.items() if entry.isChecked()]
+        self.assertEqual(marked, ["home"])
 
 
 if __name__ == "__main__":

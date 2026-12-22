@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QButtonGroup, QFrame, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
 
 from . import __version__
 from .theme import ASSETS, button, label
@@ -54,6 +54,7 @@ class Sidebar(QScrollArea):
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)  # Tab goes to its entries
         rail = QFrame()
         rail.setObjectName("rail")
         self.setWidget(rail)
@@ -64,7 +65,6 @@ class Sidebar(QScrollArea):
         links.addSpacing(12)
         self.buttons = {}  # workspace key: its entry
         self.groups = {}
-        self.exclusive = QButtonGroup(self)
         ordered = sorted(WORKSPACES, key=lambda workspace: workspace.sidebar_order)
         for workspace in ordered:
             if not workspace.group and workspace.sidebar_order < 0:
@@ -92,7 +92,6 @@ class Sidebar(QScrollArea):
         )
         entry.setCheckable(True)
         entry.setToolTip(workspace.caption)
-        self.exclusive.addButton(entry)
         self.buttons[workspace.key] = entry
         return entry
 
@@ -103,7 +102,8 @@ class Sidebar(QScrollArea):
 
     def select(self, workspace):
         """Mark the page that is showing and open its group."""
-        self.buttons[workspace.key].setChecked(True)
+        for key, entry in self.buttons.items():  # a QButtonGroup would let Tab reach only one entry
+            entry.setChecked(key == workspace.key)
         for name, group in self.groups.items():
             group.set_current(name == workspace.group)
         self.open_group(workspace.group)

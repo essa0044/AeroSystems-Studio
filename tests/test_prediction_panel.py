@@ -19,7 +19,7 @@ from aerostudio import model, predictions, uncertainty
 from aerostudio.prediction_panel import AttachMeasurementDialog, PredictionPanel
 from aerostudio.uncertainty_panel import RecordPredictionDialog, UncertaintyPanel
 from aerostudio.window import Studio
-from tests.test_page import offered
+from tests.test_page import offered, tab_traps
 
 OUTAGE = Path(__file__).resolve().parents[1] / "examples" / "survey-generator-outage.json"
 
@@ -177,6 +177,7 @@ class RecordPredictionTests(PanelTestCase):
         self.run_ensemble()
         dialog = RecordPredictionDialog(self.panel._result_project, self.panel.result, self.panel)
         self.addCleanup(dialog.deleteLater)
+        self.assertEqual(tab_traps(dialog), [])
         texts = [widget.text() for widget in dialog.findChildren(QLabel)]
         summary = next(text for text in texts if "samples · seed" in text)
         observed = self.panel.result.outcomes["time_to_empty_min"].observed
@@ -398,6 +399,7 @@ class PredictionPanelTests(PanelTestCase):
         )
         dialog = AttachMeasurementDialog(predictions.load_record(self.path))
         self.addCleanup(dialog.deleteLater)
+        self.assertEqual(tab_traps(dialog), [])
         dialog.outcome.setCurrentIndex(dialog.outcome.findData("time_to_empty_min"))
         dialog.method.setPlainText("Bench discharge at 390 W.")
         for locale, typed, meant in (

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from . import model
 from .catalogue import provenance
-from .page import TitleRow, scrolling, sources, whole_rows
+from .page import TitleRow, read_only, scrolling, sources, whole_rows
 from .theme import button, card, label
 
 FIELD_NAMES = {
@@ -117,7 +117,8 @@ class LibraryPanel(QWidget):
         self.parts.setWordWrap(True)
         self.parts.setAccessibleName("Matching equipment definitions")
         self.parts.setStyleSheet("""
-            QListWidget {border: none; background: white}
+            QListWidget {border: 1px solid transparent; background: white}
+            QListWidget:focus {border-color: #168376}
             QListWidget::item {border-bottom: 1px solid #e1eaec; padding: 8px 6px;}
             QListWidget::item:selected {background: #deefeb; color: #144e48;}
         """)
@@ -138,11 +139,10 @@ class LibraryPanel(QWidget):
         self.description = label()
         self.description.setWordWrap(True)
         details.addWidget(self.description)
-        self.fields = QTableWidget(0, 3)
+        self.fields = read_only(QTableWidget(0, 3))
         self.fields.setAccessibleName("Component values, units and data basis")
         self.fields.setHorizontalHeaderLabels(("Model parameter", "Value", "Data basis"))
         self.fields.verticalHeader().hide()
-        self.fields.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.fields.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.fields.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.fields.setAlternatingRowColors(True)

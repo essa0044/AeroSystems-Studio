@@ -576,7 +576,8 @@ class MeasurementTests(PanelTestCase):
         self.assertEqual(row.hint.text(), "with 4 notes on the predicted bands")
         panel.steps.show_step("Agreement")
         row.set_open(True)
-        self.app.processEvents()
+        for _ in range(20):  # a scroll bar beside the page narrows the table, which needs one too
+            self.app.processEvents()
         note = panel.measured_note
         self.assertEqual(
             (note.text(), note.textFormat()), ("\n".join(notes), Qt.TextFormat.PlainText)

@@ -242,6 +242,7 @@ def apply_theme(app: QApplication):
         QCheckBox::indicator:checked {background:#127267; border-color:#127267; image:url(aerostudio:check.svg);}
         QListWidget, QTableView {background:white; border:1px solid #d8e1e4;
                      border-radius:4px; gridline-color:#e0e8e9; outline:0;}
+        QListWidget:focus, QTableView:focus {border-color:#168376;}
         QListWidget::item {padding:5px;}
         QListWidget::item:selected, QTableView::item:selected {color:#143f3c; background:#d5ede7;}
         QHeaderView::section {background:#edf3f3; color:#49616a; border:0;

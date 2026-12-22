@@ -197,6 +197,7 @@ class UncertaintyPanelTests(unittest.TestCase):
         self.addCleanup(table.deleteLater)
         table.model().replace([("1", "Battery capacity", "A bench discharge at 390 W")])
         header, least = table.horizontalHeader(), 110
+        needs = [max(least, header.sectionSizeFromContents(column).width()) for column in (1, 2)]
         for width, crowded in ((700, False), (240, True), (700, False)):
             with self.subTest(width=width):
                 table.resize(width, 200)
@@ -204,7 +205,7 @@ class UncertaintyPanelTests(unittest.TestCase):
                 self.app.processEvents()
                 sizes = [header.sectionSize(column) for column in (1, 2)]
                 if crowded:
-                    self.assertEqual(sizes, [least, least])
+                    self.assertEqual(sizes, needs)
                 else:
                     self.assertGreater(min(sizes), least)
                 self.assertEqual(table.horizontalScrollBar().maximum() > 0, crowded)

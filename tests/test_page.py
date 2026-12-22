@@ -4,10 +4,11 @@ import gc
 import os
 import unittest
 from contextlib import contextmanager
+from itertools import pairwise
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QCoreApplication, QEvent, QRect, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHeaderView,
     QLabel,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSpinBox,
@@ -131,6 +133,53 @@ def cut_cells(widget):
     return cut
 
 
+def tab_stops(widget):
+    """What Tab visits in a widget, in its order."""
+    stops, stop = [], widget.nextInFocusChain()
+    while stop is not widget:
+        if stop.isVisible() and widget.isAncestorOf(stop) and stop.isEnabled():
+            if stop.focusPolicy() & Qt.FocusPolicy.TabFocus and stop.focusProxy() is None:
+                stops.append(stop)
+        stop = stop.nextInFocusChain()
+    return stops
+
+
+def tab_jumps(widget):
+    """Where Tab goes back up a page, and not on to what stands below or beside, or comes back to a part of the page
+    that it had left: from what, and to what."""
+    for area in widget.findChildren(QScrollArea):
+        area.verticalScrollBar().setValue(
+            0
+        )  # else the way into a page that is scrolled down goes up
+    jumps, left = [], set()
+    for last, stop in pairwise(tab_stops(widget)):
+        above, below = (QRect(part.mapTo(widget, QPoint()), part.size()) for part in (last, stop))
+        back_up = below.center().y() < above.top() and below.left() < above.right()
+        around = holders(stop)
+        left |= holders(last) - around
+        if back_up or left & around:
+            jumps.append(tuple(part.accessibleName() or part.text() for part in (last, stop)))
+            left -= around
+    return jumps
+
+
+def holders(widget):
+    """Every widget around this one, up to its window."""
+    around = set()
+    while (widget := widget.parentWidget()) is not None:
+        around.add(widget)
+    return around
+
+
+def tab_traps(widget):
+    """The tables and text boxes that Tab cannot leave, and the frames of pages that it stops at without a sign."""
+    tables = (part for part in widget.findChildren(QTableView) if part.tabKeyNavigation())
+    boxes = (part for part in widget.findChildren(QPlainTextEdit) if not part.tabChangesFocus())
+    areas = widget.findChildren(QScrollArea)
+    frames = (part for part in areas if part.focusPolicy() & Qt.FocusPolicy.TabFocus)
+    return [part.accessibleName() or type(part).__name__ for part in (*tables, *boxes, *frames)]
+
+
 class PageTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -185,6 +234,23 @@ class DisclosureTests(PageTestCase):
         self.assertTrue(all(item.isVisible() for item in (text, first, second)))
         row.set_title("Another title")
         self.assertEqual(row.toggle.accessibleName(), "Another title")
+
+    def test_a_title_without_a_hint_has_the_whole_row(self):
+        row = page.Disclosure("Compare with a saved configuration")
+        window = self.window(row)
+        margins = window.layout().contentsMargins()
+        window.resize(row.toggle.sizeHint().width() + margins.left() + margins.right(), 100)
+        self.settle()
+        self.assertTrue(row.hint.isHidden())
+        self.assertEqual(squeezed(window), [])
+        self.assertEqual(row.toggle.x(), 0)
+        window.resize(500, 100)
+        self.settle()
+        self.assertEqual(row.toggle.x(), 0)  # it stays at the left
+        row.set_hint("two notes")
+        self.settle()
+        self.assertTrue(row.hint.isVisible())
+        self.assertGreaterEqual(row.hint.x(), row.toggle.geometry().right())
 
     def test_a_hidden_row_is_not_on_offer(self):
         inside = QPushButton("Inside")
@@ -370,27 +436,82 @@ class TableTests(PageTestCase):
         table.setHorizontalHeaderLabels(["File", "Check", "Found", "Hidden"])
         table.setColumnHidden(3, True)
         page.wrapped_rows(page.text_columns(table, (1, 2, 3)))
-        window, sizes = self.window(table, size=(900, 200)), {}
+        window = self.window(table, size=(900, 200))
 
         def fill(*texts):
             for column, text in enumerate(texts):
                 table.setItem(0, column, QTableWidgetItem(text))
-
-        fill("s1.zip", "a_name_without_any_space_that_is_long", "38.8 and 39.1", "nowhere")
-        for width in (900, 520, 300):
-            window.resize(width, 200)
             self.settle()
-            sizes[width] = [table.columnWidth(1), table.columnWidth(2)]
+
+        def sizes(room):
+            """The widths of the two columns when they have this much room together."""
+            window.resize(others + room, 200)
+            self.settle()
             self.assertEqual(cut_cells(window), [])
-        self.assertAlmostEqual(*sizes[900], delta=1)  # there is room, so they are equal
-        self.assertGreater(sizes[520][0], sizes[520][1])
-        self.assertGreater(sizes[520][1], 110)
-        self.assertEqual(sizes[300], [sizes[520][0], 110])
+            return [table.columnWidth(1), table.columnWidth(2)]
+
+        name = "a_name_without_any_space_that_is_long"
+        fill("s1.zip", name, "38.8 and 39.1", "nowhere")
+        others = window.width() - table.columnWidth(1) - table.columnWidth(2)
+        word = table.fontMetrics().horizontalAdvance(
+            name
+        )  # which each platform's font makes different
+        self.assertAlmostEqual(*sizes(3 * word), delta=1)  # there is room, so they are equal
+        shared, narrow = sizes(word + 160), sizes(word)
+        self.assertGreater(shared[0], shared[1])
+        self.assertGreater(shared[1], 110)
+        self.assertEqual(narrow, [shared[0], 110])
         self.assertGreater(table.horizontalScrollBar().maximum(), 0)
         fill("s1.zip", "short", "38.8")
-        self.settle()
+        sizes(word + 160)
         self.assertEqual(table.horizontalScrollBar().maximum(), 0)
         self.assertEqual(cut_cells(window), [])
+
+
+class KeyboardTests(PageTestCase):
+    def test_tab_leaves_a_table_and_the_arrow_keys_move_in_it(self):
+        table, after = page.read_only(QTableWidget(3, 2)), QPushButton("After")
+        table.setAccessibleName("Legs")
+        table.setCurrentCell(0, 0)
+        window = self.window(table, after)
+        self.assertEqual(tab_traps(window), [])
+        table.setFocus()
+        for key, cell in ((Qt.Key.Key_Down, (1, 0)), (Qt.Key.Key_Right, (1, 1))):
+            QTest.keyClick(table, key)
+            self.assertEqual((table.currentRow(), table.currentColumn()), cell)
+        QTest.keyClick(table, Qt.Key.Key_F2)  # which opens a cell that can be filled in
+        self.assertEqual(table.state(), QTableWidget.State.NoState)
+        QTest.keyClick(table, Qt.Key.Key_Tab)
+        self.assertIs(window.focusWidget(), after)
+        QTest.keyClick(after, Qt.Key.Key_Backtab)
+        self.assertIs(window.focusWidget(), table)
+        table.setTabKeyNavigation(True)  # as Qt makes it
+        window.layout().addWidget(QScrollArea())  # likewise
+        self.assertEqual(tab_traps(window), ["Legs", "QScrollArea"])
+        QTest.keyClick(table, Qt.Key.Key_Tab)
+        self.assertIs(window.focusWidget(), table)
+
+    def test_tab_visits_the_parts_of_a_page_in_the_order_asked_for(self):
+        names = ("Guide", "Results", "First", "Compare", "Below")
+        guide, results, first, compare, below = (QPushButton(name) for name in names)
+        count = QSpinBox()
+        count.setAccessibleName("Samples")
+        numbers, layout = card()
+        layout.addWidget(count)
+        layout.addWidget(compare)
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        layout.setDirection(QVBoxLayout.Direction.BottomToTop)  # so the last to be made is the top
+        for part in (results, numbers, first):
+            layout.addWidget(part)
+        window = self.window(guide, body, below)
+        self.assertEqual(tab_stops(window), [guide, results, count, compare, first, below])
+        self.assertEqual(tab_jumps(window), [("Results", "Samples"), ("Compare", "First")])
+        page.tab_order(first, numbers, results)
+        self.assertEqual(tab_stops(window), [guide, first, count, compare, results, below])
+        self.assertEqual(tab_jumps(window), [])
+        page.tab_order(first, compare, numbers)  # one part of a card can come before the rest of it
+        self.assertEqual(tab_stops(window), [guide, first, compare, count, results, below])
 
 
 class FieldsTests(PageTestCase):

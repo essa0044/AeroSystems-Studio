@@ -3,17 +3,16 @@
 from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QPushButton,
-    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from . import model
+from .page import scroll_area
 from .theme import card, label, plain_tooltip
 from .workspaces import DEFAULT_WORKSPACE, WORKSPACES_BY_KEY
 
@@ -101,9 +100,7 @@ class ArchitecturePanel(QWidget):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.scroll_area = QScrollArea()
-        self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setFrameShape(QFrame.NoFrame)
+        self.scroll_area = scroll_area()
         layout.addWidget(self.scroll_area)
         self.signature = None
 

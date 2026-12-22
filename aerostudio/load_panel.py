@@ -25,6 +25,7 @@ from .page import (
     Fields,
     Notice,
     Prose,
+    read_only,
     rows,
     scrolling,
     sources,
@@ -74,7 +75,7 @@ def _combo(name, options=()):
 
 
 def _table(name, columns):
-    table = QTableWidget(0, len(columns))
+    table = read_only(QTableWidget(0, len(columns)))
     table.setAccessibleName(name)
     table.setHorizontalHeaderLabels(columns)
     table.horizontalHeaderItem(len(columns) - 2).setToolTip("Main-bus demand switched off.")
@@ -82,7 +83,6 @@ def _table(name, columns):
         "Essential-bus demand that could not be served."
     )
     table.setAlternatingRowColors(True)
-    table.setEditTriggers(QAbstractItemView.NoEditTriggers)
     table.setSelectionBehavior(QAbstractItemView.SelectRows)
     table.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
     table.verticalHeader().hide()

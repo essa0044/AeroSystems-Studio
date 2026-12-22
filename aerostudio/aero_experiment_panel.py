@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
-    QAbstractItemView,
     QGridLayout,
     QTableWidget,
     QTableWidgetItem,
@@ -26,7 +25,18 @@ from . import (
 )
 from . import measured_flights, measured_import
 from .flight_power_panel import LOG_FILES, _breakable, _count
-from .page import Disclosure, Notice, Prose, go_to, primary, rows, text_columns, whole_rows
+from .page import (
+    Disclosure,
+    Notice,
+    Prose,
+    go_to,
+    primary,
+    read_only,
+    rows,
+    tab_order,
+    text_columns,
+    whole_rows,
+)
 from .theme import card, label
 
 
@@ -207,6 +217,8 @@ class ExperimentBar(QWidget):
         side.insertWidget(1, self)
         self.scores = self._score_card()
         main.insertWidget(0, self.scores)
+        tab_order(panel.steps.top, panel.steps.stack)
+        tab_order(self.check.side, self.scores, self.check.main)
         self._display(None)
         self._mark_saved()
 
@@ -270,7 +282,7 @@ class ExperimentBar(QWidget):
         self.notes_row = Disclosure("", self.notes)
         self.points = QTableWidget(0, 6)
         self.points.setAccessibleName("Flight B measured power and prediction errors")
-        self.points.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        read_only(self.points)
         self.points.setHorizontalHeaderLabels(
             (
                 "Airspeed\n(m/s)",

@@ -91,6 +91,7 @@ from .page import (
     TitleRow,
     go_to,
     in_a_row,
+    read_only,
     rows,
     sources,
     text_columns,
@@ -1255,13 +1256,12 @@ class _MissionSection(QWidget):
         return frame
 
     def _legs_table(self):
-        self.legs_table = QTableWidget(0, len(LEG_HEADERS))
+        self.legs_table = read_only(QTableWidget(0, len(LEG_HEADERS)))
         self.legs_table.setHorizontalHeaderLabels(LEG_HEADERS)
         self.legs_table.setAccessibleName(
             "Survey mission legs: direction, ground speed, time and energy"
         )
         self.legs_table.verticalHeader().setVisible(False)
-        self.legs_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.legs_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         text_columns(self.legs_table, (len(LEG_HEADERS) - 1,), 0)
         return whole_rows(self.legs_table, LEG_ROWS_SHOWN)
@@ -1523,13 +1523,12 @@ class _MissionSection(QWidget):
         self.log_summary = label()
         self.log_summary.setWordWrap(True)
         self.log_summary.hide()
-        self.log_table = QTableWidget(0, len(LOG_HEADERS))
+        self.log_table = read_only(QTableWidget(0, len(LOG_HEADERS)))
         self.log_table.setHorizontalHeaderLabels(LOG_HEADERS)
         self.log_table.setAccessibleName(
             "Flight log comparison per line: simulated and logged cross-track and time"
         )
         self.log_table.verticalHeader().setVisible(False)
-        self.log_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         whole_rows(text_columns(self.log_table, (len(LOG_HEADERS) - 1,), 0))
         self.log_table.hide()
         return Disclosure(
@@ -2056,7 +2055,6 @@ class SurveyPanel(QWidget):
         self.layout_choice = self._combo(LAYOUTS, "Line abreast")
         self.compare = QCheckBox("Compare all steering methods")
         self.compare.setToolTip("Fly every steering method in the same wind and starting geometry.")
-        layout.addWidget(self.compare)
         numbers = Fields(least=130)
         self.airspeed = self._spin(15, 75, 35, " m/s", decimal=True)
         self.spacing = self._spin(10, 500, 180, " m", decimal=True)
@@ -2071,6 +2069,7 @@ class SurveyPanel(QWidget):
         ):
             control.setAccessibleName(name)
             place.add(name, control)
+        layout.addWidget(self.compare)
         layout.addWidget(Disclosure("Speed, spacing and duration", numbers))
         layout.addStretch(1)
         return frame
@@ -2164,7 +2163,7 @@ class SurveyPanel(QWidget):
         self.error_chart = _ErrorChart()
         self.error_chart.seek.connect(self._chart_seek)
         comparing.addWidget(self.error_chart)
-        self.metrics = QTableWidget(0, 6)
+        self.metrics = read_only(QTableWidget(0, 6))
         self.metrics.setHorizontalHeaderLabels(
             [
                 "Steering\nmethod",
@@ -2181,7 +2180,6 @@ class SurveyPanel(QWidget):
             "0.0: it never left the band. Unconfirmed: inside at the end, but not for long enough to tell."
         )
         self.metrics.setAccessibleName("Lane-keeping metrics for each steering method")
-        self.metrics.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.metrics.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         comparing.addWidget(whole_rows(wrapped_rows(text_columns(self.metrics, (0,)))))
         self.compare_card.hide()

@@ -9,8 +9,9 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QFont, QFontMetricsF
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractSpinBox,
@@ -27,11 +28,21 @@ from PySide6.QtWidgets import (
 )
 
 from aerostudio.flight import FlightCase, run_flight
-from aerostudio.page import OWN_DATA, SOURCES, Disclosure, Steps
+from aerostudio.page import OWN_DATA, SOURCES, Disclosure, Steps, scrolling_page
 from aerostudio.window import Studio
 from aerostudio.workspaces import WORKSPACES
 from tests.test_instructor_panel import class_set
-from tests.test_page import cut_cells, cut_tables, cut_texts, open_rows, squeezed, themed
+from tests.test_page import (
+    cut_cells,
+    cut_tables,
+    cut_texts,
+    open_rows,
+    squeezed,
+    tab_jumps,
+    tab_stops,
+    tab_traps,
+    themed,
+)
 from tests.test_prediction_panel import attach_with, make_record, wait_until
 from tests.test_reconciliation_panel import guide_bundle
 
@@ -145,12 +156,14 @@ class LayoutTests(unittest.TestCase):
 
     def assert_calm(self):
         """What a page shows before a row is opened: few words, one green button at the most, no fingerprints and
-        nothing that cannot be used, with its sources in the last of its closed rows."""
+        nothing that cannot be used, with its sources in the last of its closed rows. Tab goes down it and round."""
+        self.assertEqual(tab_traps(self.window), [])
         for name, page in self.pages(USUAL):
             with self.subTest(page=name):
                 self.assertLessEqual(words(self.window.pages.currentWidget()), WORDS)
                 self.assertEqual(hashes(self.window), [])
                 self.assertEqual(greyed(self.window), [])
+                self.assertEqual(tab_jumps(self.window), [])
                 buttons = shown(page, QPushButton)
                 green = [b.text() for b in buttons if b.property("role") == "primary"]
                 self.assertLessEqual(len(green), 1, green)
@@ -166,21 +179,48 @@ class LayoutTests(unittest.TestCase):
                     self.assertEqual(titles[len(titles) - len(last) :], last)
 
     def assert_fits(self):
-        """Nothing is cut, and no page has to be scrolled sideways, with every row open. A result has the least room in
-        the smallest window, and again where it first stands beside its inputs."""
+        """Nothing is cut, no page has to be scrolled sideways and Tab goes down it, with every row open. A result has
+        the least room in the smallest window, and again where it first stands beside its inputs."""
         for name, page in self.pages(SMALLEST):
             open_rows(page)
             for width in (SMALLEST[0], *BESIDE):
                 with self.subTest(page=name, width=width):
                     self.window.resize(width, SMALLEST[1])
                     self.settle()
-                    for cut in (squeezed, cut_texts, cut_tables, cut_cells):
-                        self.assertEqual(cut(self.window), [])
+                    for faults in (squeezed, cut_texts, cut_tables, cut_cells, tab_jumps):
+                        self.assertEqual(faults(self.window), [])
                     areas = page.findChildren(QScrollArea)
                     areas += [page] if isinstance(page, QScrollArea) else []
                     sideways = {area.horizontalScrollBar().maximum() for area in areas}
                     self.assertLessEqual(sideways, {0})
             self.window.resize(*SMALLEST)
+
+    def test_tab_scrolls_a_page_to_the_control_it_goes_to(self):
+        """Also into the page from the header, and from the sidebar back to the end of the page."""
+        window = self.window
+        window.resize(*SMALLEST)
+        window.show()
+        window.show_workspace("loads")
+        page = window.pages.currentWidget()
+        open_rows(page)
+        self.settle()
+        stops = tab_stops(window)
+        own = [stop for stop in stops if page.isAncestorOf(stop)]
+        area = scrolling_page(own[0])
+        bar = area.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 0)
+        header = stops[stops.index(own[0]) - 1]
+        for start, key, scrolled, control in (
+            (header, Qt.Key.Key_Tab, bar.maximum(), own[0]),
+            (stops[0], Qt.Key.Key_Backtab, 0, own[-1]),
+        ):
+            with self.subTest(control=control.accessibleName()):
+                bar.setValue(scrolled)
+                start.setFocus()
+                QTest.keyClick(start, key)
+                self.assertIs(window.focusWidget(), control)
+                place = QRect(control.mapTo(area.viewport(), QPoint()), control.size())
+                self.assertTrue(area.viewport().rect().contains(place), place)
 
     def test_every_page_is_calm_and_fits_the_smallest_window_before_it_has_results(self):
         self.assert_calm()

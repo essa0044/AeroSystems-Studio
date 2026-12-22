@@ -478,6 +478,10 @@ class AircraftViewport(QWidget):
                 p.drawPolygon(QPolygonF([projected[pt] for pt in f.points]))
             self._draw_markers(p)
             self._hud(p)
+            if self.hasFocus():  # its keys work now
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(QColor("#98e8e1"), 2))
+                p.drawRect(self.rect().adjusted(1, 1, -1, -1))
         finally:
             p.end()
 

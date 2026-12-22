@@ -12,7 +12,6 @@ from pathlib import Path
 from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -53,6 +52,7 @@ from .page import (
     Prose,
     TitleRow,
     in_a_row,
+    read_only,
     rows,
     sources,
     whole_rows,
@@ -903,10 +903,9 @@ class EnduranceCard(QWidget):
 
     @staticmethod
     def _step_table():
-        table = QTableWidget(0, len(COLUMNS))
+        table = read_only(QTableWidget(0, len(COLUMNS)))
         table.setHorizontalHeaderLabels(COLUMNS)
         table.verticalHeader().hide()
-        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         table.setAccessibleName("Endurance chain at the chosen airspeed")
         header = table.horizontalHeader()
         for column in range(len(COLUMNS)):

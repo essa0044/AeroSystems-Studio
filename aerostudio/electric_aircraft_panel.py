@@ -61,6 +61,7 @@ class SharedAircraftDialog(QDialog):
         )
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setFocusPolicy(Qt.FocusPolicy.ClickFocus)  # Tab goes to what is in it
         body = QWidget()
         form = QVBoxLayout(body)
         self.devices = {}

@@ -38,7 +38,7 @@ The headless systems interface runs the same electrical and thermal model as the
 
 Press **F1** for the current workspace’s guide. **Help → Ask the guides…** answers a question with excerpts copied from 28 of Studio’s guides, each with a link to its section, without a network or a language model ([Ask the guides](docs/tutor.md)). If you set up the optional tutor, which needs Ollama, a language model on your computer also explains the excerpts. The **Help** menu also lists installed versions and opens the [third-party notices](docs/third-party-notices.md). For the evidence behind the workspaces, see the [model evidence register](docs/model-evidence.md) and [user feedback behind the workspaces](docs/research-notes.md).
 
-![Airfoil laboratory showing measured E387 lift coefficients and the interpolated wing estimate](docs/airfoil-lab.png)
+![Aerodynamics with measured E387 lift coefficients and the interpolated wing estimate](docs/airfoil-lab.png)
 
 ## Download or run from source
 

@@ -5,18 +5,16 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QBoxLayout,
     QComboBox,
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from . import settings
-from .page import BESIDE
+from .page import BESIDE, scroll_area, tab_order
 from .theme import ASSETS, button, card, label, warn
 
 # Asked until it is answered here or in Help → Set up the tutor… (owner's decision, 18 December 2026). "Language
@@ -96,9 +94,7 @@ class HomePanel(QWidget):
         super().__init__(parent)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        self.scroll_area = QScrollArea()
-        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area = scroll_area()
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         outer.addWidget(self.scroll_area)
 
@@ -116,8 +112,9 @@ class HomePanel(QWidget):
         self.pair = QHBoxLayout()
         self.pair.setSpacing(12)
         layout.addLayout(self.pair)
-        self.pair.addWidget(self._own_work(), 1)
-        self.pair.addWidget(self._university_labs(), 1)
+        own_work, labs = self._own_work(), self._university_labs()
+        self.pair.addWidget(own_work, 1)
+        self.pair.addWidget(labs, 1)
         self.tutor_card = self._tutor_card()
         layout.addWidget(self.tutor_card)
         self.show_tutor_question()
@@ -125,6 +122,7 @@ class HomePanel(QWidget):
 
         self.columns = 0
         self._arrange()
+        tab_order(self.flight_test, *self.tiles, own_work, labs, self.tutor_card)
 
     def _first_step(self):
         """The one green button: Studio's purpose as a worked example."""

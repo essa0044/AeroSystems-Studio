@@ -27,7 +27,7 @@ from aerostudio.vendor_import_dialog import (
     open_vendor_import,
 )
 from aerostudio.viewport import AircraftViewport
-from tests.test_page import offered
+from tests.test_page import offered, tab_traps
 from tests.test_quarc_import import mat4
 
 
@@ -285,6 +285,7 @@ class DesktopControlsTests(unittest.TestCase):
             path.write_bytes(raw)
             p = QuarcChannelDialog(path, raw)
             self.addCleanup(p.deleteLater)
+            self.assertEqual(tab_traps(p), [])
             for i in (0, 1):
                 p.channel_table.item(i, 0).setText("Same")
                 p.channel_table.cellWidget(i, 1).setCurrentText("V")
@@ -297,6 +298,7 @@ class DesktopControlsTests(unittest.TestCase):
             self.assertEqual(len(p.dataset.signals), 2)
             review = MeasuredDataReview(p.dataset)
             self.addCleanup(review.deleteLater)
+            self.assertEqual(tab_traps(review), [])
             with patch.object(QFileDialog, "getSaveFileName", return_value=("", "")):
                 review.save_dataset()
             self.assertFalse(review.status.text())

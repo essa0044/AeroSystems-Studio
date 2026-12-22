@@ -9,7 +9,6 @@ from math import degrees, pi
 from PySide6.QtCore import QIODevice, QPointF, QRectF, QSaveFile, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -40,6 +39,7 @@ from .page import (
     Steps,
     TitleRow,
     in_a_row,
+    read_only,
     rows,
     sources,
     usable,
@@ -556,7 +556,7 @@ class AeroLabPanel(QWidget):
             ["Section angle (°)", "Lift coefficient", "Mean drag coefficient"]
         )
         table.verticalHeader().hide()
-        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        read_only(table)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         layout.addWidget(table)
         runs = ()
