@@ -264,7 +264,11 @@ class WindowHeightTests(PageTestCase):
         self.settle()
         self.assertEqual(window.height(), own)
         window.windowHandle().resize(300, own + 150)  # as from the user, by the system
-        self.settle()
+        for _ in range(200):  # a display server takes a moment to answer
+            if window.height() == own + 150:
+                break
+            QTest.qWait(10)
+        self.assertEqual(window.height(), own + 150)
         for opened in (True, False):
             row.set_open(opened)
             self.settle()
