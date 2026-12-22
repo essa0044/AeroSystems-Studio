@@ -18,7 +18,7 @@ Can one flight predict the electrical input recorded in another at similar indic
 2. Average the airspeed, recorded rpm and simultaneous products of `voltage_bat2_v` and `current_bat2_a`. Round to six decimals. Only Flight 21 sets the reference mean power in each bin. Bins start at zero, include the lower edge and span 2 m/s by 500 rpm. Leave a window unscored if fewer than five reference windows share its bin.
 3. Subtract the observed channel 2 power from that reference mean. Report the mean difference and its root mean square over matched windows. Consecutive windows can be correlated.
 
-**Flight 21 overpredicts both recordings.** Do not transfer this map to a new aircraft. Every April `total_current_A` and July `current_bat_combined_a` equals twice the second channel wherever recorded. The corresponding combined voltages equal channel 2. April battery watts equal their product. These columns cannot independently verify pack power. The [paper](https://doi.org/10.1017/aer.2023.61) uses manufacturer performance data to infer thrust. The check uses neither inferred thrust nor an assumed efficiency.
+**Flight 21 overpredicts both recordings.** Do not transfer this map to a new aircraft. Every April `total_current_A` and July `current_bat_combined_a` equals twice the second channel wherever recorded. The corresponding combined voltages equal channel 2. April battery watts equal their product. These columns cannot independently verify pack power. The [paper](https://doi.org/10.1017/aer.2023.61) uses APC's performance data to infer thrust. The check uses neither inferred thrust nor an assumed efficiency.
 
 ## UIUC propeller runs
 
