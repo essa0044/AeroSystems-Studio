@@ -461,6 +461,7 @@ class PageTests(unittest.TestCase):
         self.assertEqual(found, {flight.label for flight in page.compared})
         page.scale.setCurrentIndex(1)  # a comparison would mix the units, so it goes
         self.assertEqual(page.compared, ())
+        self.assertIs(self.flight.units, UNITS["aviation"])
         self.assertFalse(page.table.isVisible())
         self.assertIn("kt", page.hands["hold_speed_m_s"].reading.text())
 
@@ -509,12 +510,13 @@ class PageTests(unittest.TestCase):
             page.save_flight.click()
         saved.assert_not_called()
 
-    def test_an_aircraft_of_ones_own_joins_the_list_and_flies(self):
+    def test_an_aircraft_of_ones_own_joins_the_list_and_flies_until_it_is_deleted(self):
         page = self.page
         design = replace(sandbox_builder.STARTS[2], name="My aircraft")
 
         class Dialog:
             DialogCode = sandbox_panel.BuildDialog.DialogCode
+            DELETED = sandbox_panel.BuildDialog.DELETED
             answer = DialogCode.Accepted
 
             def __init__(self, parent, known):
@@ -545,6 +547,18 @@ class PageTests(unittest.TestCase):
             flight, Dialog.answer = self.flight, Dialog.DialogCode.Rejected
             page.build.click()
             self.assertIs(self.flight, flight)
+            Dialog.answer = Dialog.DELETED
+            with patch.object(
+                sandbox_builder, "forget", side_effect=(PermissionError, None)
+            ) as gone:
+                page.build.click()
+                self.assertIn("could not delete My aircraft", warned.call_args.args[2])
+                self.assertIs(self.flight, flight)
+                page.build.click()
+                gone.assert_called_with("My aircraft")
+            page.timer.stop()
+            self.assertEqual(self.flight.craft.key, "c172p")
+            self.assertEqual(page.aircraft.findText("My aircraft"), -1)
         with patch.object(sandbox_builder, "saved", return_value=(design,)):
             again = SandboxPanel()
             self.addCleanup(again.deleteLater)

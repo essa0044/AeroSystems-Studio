@@ -28,7 +28,7 @@ class Airship(Law):
         self.sum_throttle = self.throttle = 0.5
         self.sum_pitch = self.sum_rudder = 0.0
         self.trim = 0.4  # how much of the trim water is aft
-        self.pace, self.pull = (0.15, 100.0) if self.scout else (0.4, 25.0)
+        self.pace, self.pull, self.steepest = (0.15, 100.0, 0.35) if self.scout else (0.4, 25.0, 0.35)
         self.controls = (0.0, 0.0)  # nose up and nose right, each -1 to 1
 
     def begin(self, setup):
@@ -128,7 +128,7 @@ class Airship(Law):
             wish = self.pace / 5 * (pilot.hold_altitude_m - altitude)
             wish = clip(wish, -0.15 * speed, 0.15 * speed)
             missing = clip((wish - climb) / speed, -0.2, 0.2)
-            aim = clip(wish / speed + missing + self.sum_pitch, -0.35, 0.35)
+            aim = clip(wish / speed + missing + self.sum_pitch, -self.steepest, self.steepest)
             if abs(aim - pitch) < 0.1:
                 self.sum_pitch = clip(self.sum_pitch + self.pace / 4 * missing * dt_s, -0.3, 0.3)
         rise = clip(self.pace * (aim - pitch), -self.pace / 8, self.pace / 8)

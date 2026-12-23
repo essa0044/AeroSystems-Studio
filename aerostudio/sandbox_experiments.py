@@ -160,9 +160,11 @@ def engines(box, units):
     end = flown[-1]
     if box.craft.law == "airship":
         higher = end.altitude_m - start.altitude_m
-        where = f"{units.say_height(abs(higher))} {'higher' if higher > 0 else 'lower'}"
-        if abs(higher) < 0.5:
-            where = "at the same height"
+        where = (
+            "at the same height"
+            if abs(higher) < 0.5
+            else f"{units.say_height(abs(higher))} {'higher' if higher > 0 else 'lower'}"
+        )
         return (
             f"Its gas keeps it up. After {end.time_s - start.time_s:.0f} s it is {where} and has slowed to "
             f"{units.say_speed(end.airspeed_m_s)}.",

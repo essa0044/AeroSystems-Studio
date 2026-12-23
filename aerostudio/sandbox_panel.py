@@ -447,22 +447,34 @@ class SandboxPanel(QWidget):
 
     def build_own(self):
         """Ask for an aircraft of the person's own, keep it, and fly it."""
+        here = self.flight.craft
         designs = {design.name: design for design in sandbox_builder.saved()}
-        dialog = BuildDialog(self, designs.get(self.flight.craft.name))
-        accepted = dialog.exec() == BuildDialog.DialogCode.Accepted
-        design = dialog.design() if accepted else None
+        dialog = BuildDialog(self, designs.get(here.name) if here.folder else None)
+        answer = dialog.exec()
+        design = dialog.design() if answer == BuildDialog.DialogCode.Accepted else None
         dialog.deleteLater()
-        if design is None:
-            return
-        craft = self._make(design)
-        try:
-            sandbox_builder.save(design)
-        except OSError as error:
-            warn(self, "Build your own aircraft", f"{error} It can fly until Studio closes.")
-        self.crafts[craft.key] = craft
+        if design:
+            craft = self._make(design)
+            try:
+                sandbox_builder.save(design)
+            except OSError as error:
+                warn(self, "Build your own aircraft", f"{error} It can fly until Studio closes.")
+            self.crafts[craft.key] = craft
+            self._list_again(craft.key)
+        elif answer == BuildDialog.DELETED:
+            try:
+                sandbox_builder.forget(here.name)
+            except OSError:
+                warn(self, "Build your own aircraft", f"Studio could not delete {here.name}.")
+                return
+            del self.crafts[here.key]
+            self._list_again(next(iter(self.crafts)))
+
+    def _list_again(self, key):
+        """Make the list anew after a change, and fly one of the aircraft in it."""
         with QSignalBlocker(self.aircraft):
             self.aircraft.setModel(self._aircraft_model(self.aircraft))
-            self.choose(craft.key)
+            self.choose(key)
         self._choose()
 
     # The flight

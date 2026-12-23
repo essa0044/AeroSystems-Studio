@@ -83,6 +83,12 @@ class BuildDialogTests(unittest.TestCase):
         self.assertEqual(dialog.design(), own)
         self.assertEqual(dialog.start.currentIndex(), -1)
 
+    def test_only_a_design_that_is_kept_can_be_deleted(self):
+        self.assertFalse(self.open().delete.isVisible())
+        dialog = self.open(replace(LIGHT, name="Mine"))
+        QTest.mouseClick(dialog.delete, Qt.MouseButton.LeftButton)
+        self.assertEqual(dialog.result(), BuildDialog.DELETED)
+
     def test_a_design_with_a_warning_can_be_flown(self):
         dialog = self.open()
         dialog.boxes["balance"].setValue(60)

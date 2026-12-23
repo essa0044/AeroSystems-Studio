@@ -44,7 +44,10 @@ FEW = ("span_m", "wing_area_m2", "mass_kg", "engines", "power_kw_each", "thrust_
 
 
 class BuildDialog(NumberDialog):
-    """After exec() has returned Accepted, design() is what the person has built."""
+    """After exec() has returned Accepted, design() is what the person has built. After DELETED, they no longer want the
+    design with which the window opened."""
+
+    DELETED = 2
 
     def __init__(self, parent=None, design=None):
         super().__init__(parent)
@@ -96,6 +99,10 @@ class BuildDialog(NumberDialog):
         layout.addWidget(self.notice)
         layout.addStretch(1)
         row = QHBoxLayout()
+        self.delete = button("Delete it", lambda: self.done(self.DELETED))
+        self.delete.setToolTip("Takes this aircraft out of the list.")
+        usable(self.delete, design is not None)
+        row.addWidget(self.delete)
         row.addStretch(1)
         self.fly, cancel = button("Fly it", self.accept), button("Cancel", self.reject)
         primary(self.fly)
@@ -103,7 +110,7 @@ class BuildDialog(NumberDialog):
         row.addWidget(self.fly)
         row.addWidget(cancel)
         layout.addLayout(row)
-        tab_order(most, self.more.toggle, rest, self.notice, self.fly, cancel)
+        tab_order(most, self.more.toggle, rest, self.notice, self.delete, self.fly, cancel)
         self.resize(640, self.sizeHint().height())
         self.show_design(design or replace(STARTS[2], name="My aircraft"))
         if design is None:
