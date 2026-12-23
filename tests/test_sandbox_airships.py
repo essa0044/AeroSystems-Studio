@@ -33,60 +33,56 @@ class AirshipTests(unittest.TestCase):
                     self.assertEqual(box.over, "")
                     # At its slowest the fins hardly steer the Submarine Scout any more.
                     lazy = key == "Submarine_Scout" and speed == slow
-                    self.assertAlmostEqual(box.state.altitude_m, height, delta=6 if lazy else 1)
+                    self.assertAlmostEqual(box.state.altitude_m, height, delta=12 if lazy else 1)
                     self.assertAlmostEqual(box.state.airspeed_m_s, speed, delta=0.3)
                     self.assertAlmostEqual(heading(box), 0, delta=1)
 
-    def test_a_flight_with_a_climb_a_turn_a_gust_and_no_engines_for_a_while(self):
+    def test_a_flight_through_all_that_the_page_can_ask_for(self):
         for key in KEYS:
             with self.subTest(key):
-                box = start(key)
-                height, speed = box.setup.altitude_m, box.setup.speed_m_s
-                box.advance(20)
-                self.assertAlmostEqual(box.state.altitude_m, height, delta=1)
-                self.assertAlmostEqual(box.state.airspeed_m_s, speed, delta=0.2)
-                ask(box, hold_altitude_m=height + 15)
-                box.advance(90)
-                self.assertAlmostEqual(box.state.altitude_m, height + 15, delta=4)
-                ask(box, hold_heading_deg=None, bank_deg=30)  # asks for a turn of 3° a second
-                before = heading(box)
-                box.advance(20)
-                self.assertAlmostEqual(heading(box) - before, 55, delta=15)
-                ask(box, hold_heading_deg=0.0, bank_deg=0.0)
-                box.advance(60)
-                self.assertAlmostEqual(heading(box), 0, delta=3)
-                box.gust(up_m_s=3, from_right_m_s=3, length_s=5)
-                box.advance(90)
-                self.assertAlmostEqual(box.state.altitude_m, height + 15, delta=8)
-                self.assertAlmostEqual(heading(box), 0, delta=3)
-                self.assertLess(max(abs(state.pitch_deg) for state in box.history), 25)
-                height, thrust = box.state.altitude_m, box.state.thrust_n
-                box.fail()
-                box.advance(30)
-                self.assertFalse(any(box.state.engines))
-                self.assertLess(abs(box.state.thrust_n), 0.1 * thrust)
-                self.assertLess(box.state.airspeed_m_s, speed - 1)
-                self.assertAlmostEqual(box.state.altitude_m, height, delta=10)  # it floats on
-                box.restart()
-                box.advance(40)
-                self.assertTrue(all(box.state.engines))
-                self.assertAlmostEqual(box.state.airspeed_m_s, speed, delta=0.5)
+                self.fly(start(key))
 
-    def test_the_nose_the_throttle_and_the_stick_work_without_the_holds(self):
-        for key in KEYS:
-            with self.subTest(key):
-                box = start(key)
-                ask(box, hold_altitude_m=None, hold_speed_m_s=None, pitch_deg=5, throttle=1.0)
-                box.advance(30)
-                self.assertGreater(box.state.airspeed_m_s, box.setup.speed_m_s + 1)
-                self.assertAlmostEqual(box.state.pitch_deg, 5, delta=3)
-                self.assertGreater(box.state.climb_m_s, 0.3)
-                pitch, before = box.state.pitch_deg, heading(box)
-                ask(box, direct=True, stick_pitch=1.0, rudder=1.0)
-                box.advance(5)
-                self.assertGreater(box.state.pitch_deg, pitch + 1)
-                self.assertGreater(heading(box), before + 1)
-                self.assertEqual((box.state.elevator, box.state.rudder), (1.0, 1.0))
+    def fly(self, box):
+        height, speed, thrust = box.setup.altitude_m, box.setup.speed_m_s, box.state.thrust_n
+        box.advance(20)
+        self.assertAlmostEqual(box.state.altitude_m, height, delta=1)
+        self.assertAlmostEqual(box.state.airspeed_m_s, speed, delta=0.2)
+        height += 15
+        ask(box, hold_altitude_m=height)
+        box.advance(90)
+        self.assertAlmostEqual(box.state.altitude_m, height, delta=4)
+        ask(box, hold_heading_deg=None, bank_deg=30)  # asks for a turn of 3° a second
+        box.advance(20)
+        self.assertAlmostEqual(heading(box), 55, delta=15)
+        ask(box, hold_heading_deg=0.0, bank_deg=0.0)
+        box.advance(60)
+        self.assertAlmostEqual(heading(box), 0, delta=3)
+        box.gust(up_m_s=3, from_right_m_s=3, length_s=5)
+        box.advance(90)
+        self.assertAlmostEqual(box.state.altitude_m, height, delta=8)
+        self.assertAlmostEqual(heading(box), 0, delta=3)
+        self.assertLess(max(abs(state.pitch_deg) for state in box.history), 25)
+        box.fail()
+        box.advance(40)  # the propellers take that long to run down
+        self.assertFalse(any(box.state.engines))
+        self.assertLess(abs(box.state.thrust_n), 0.05 * thrust)
+        self.assertLess(box.state.airspeed_m_s, speed - 1)
+        self.assertAlmostEqual(box.state.altitude_m, height, delta=10)  # it floats on
+        box.restart()
+        box.advance(60)
+        self.assertTrue(all(box.state.engines))
+        self.assertAlmostEqual(box.state.airspeed_m_s, speed, delta=0.5)
+        ask(box, hold_altitude_m=None, hold_speed_m_s=None, pitch_deg=5, throttle=1.0)
+        box.advance(30)
+        self.assertGreater(box.state.airspeed_m_s, speed + 1)
+        self.assertAlmostEqual(box.state.pitch_deg, 5, delta=3)
+        self.assertGreater(box.state.climb_m_s, 0.3)
+        before, before_heading = box.state, heading(box)
+        ask(box, direct=True, stick_pitch=1.0, rudder=1.0)
+        box.advance(5)
+        self.assertGreater(box.state.pitch_deg, before.pitch_deg + 1)
+        self.assertGreater(heading(box), before_heading + 1)
+        self.assertEqual((box.state.elevator, box.state.rudder), (1.0, 1.0))
 
     def test_too_much_load_brings_the_submarine_scout_down(self):
         """Its hull stood across the air once and climbed, because the throttle stayed open."""

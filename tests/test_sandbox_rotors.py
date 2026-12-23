@@ -95,11 +95,14 @@ class RotorTests(unittest.TestCase):
             with self.subTest(key):
                 box = start(key)
                 before, before_heading = box.state, heading(box)
-                ask(box, direct=True, stick_pitch=0.2, stick_roll=0.2, rudder=0.3, throttle=0.9)
+                ask(box, direct=True, stick_pitch=0.2, stick_roll=0.2, rudder=0.3)
                 box.advance(1)
                 self.assertGreater(box.state.pitch_deg, before.pitch_deg + 1)
                 self.assertGreater(box.state.bank_deg, before.bank_deg + 1)
                 self.assertGreater(heading(box), before_heading + 1)
+                before = box.state
+                ask(box, stick_pitch=0, stick_roll=0, rudder=0, throttle=0.9)
+                box.advance(1)
                 self.assertGreater(box.state.climb_m_s, before.climb_m_s + 1)
 
     def test_more_or_less_power_pulls_along_the_rotors(self):

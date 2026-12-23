@@ -76,6 +76,7 @@ Trust the direction more than the figure: twice the drag, half the glide. Never 
 1. Select **Build your own…** and choose a design to start from, such as a model glider or an airliner.
 2. Change its span, wing area, mass or engines. A line says at once how slowly it can fly, how far it glides and how well it climbs. A warning says what will go wrong.
 3. Give it a name and select **Fly it**, with or without a warning. It stays in the list under **Your own**.
+4. To change it or to delete it, choose it in the list and select **Build your own…** again.
 
 Studio works out the rest, such as the length of the body, from what is usual for that kind of aircraft. The result is an estimate from textbook formulas, not a wind-tunnel test.
 
