@@ -189,9 +189,7 @@ class Sandbox:
         fdm, dt, then = self.fdm, self.step_s, self.now
         self._air(dt)
         self.law.steer(self.pilot, dt)
-        # The wind of the start has always been there, so it takes the aircraft along, whose nose points north.
-        taken = settling * fdm["inertia/mass-slugs"] * FT_PER_M / dt
-        self._push(taken * (self.now.north - then.north), taken * (self.now.east - then.east))
+        self._push(self._take_along(then) if settling else (0.0, 0.0, 0.0))
         fdm.run()
         self.steps += 1
         self.time_s = self.steps * dt
@@ -235,18 +233,29 @@ class Sandbox:
                     for g in self.gusts
                 )
 
-    def _push(self, ahead, right):
-        """Push at the centre of gravity, in pounds, with what more or less power and drag give on top."""
+    def _take_along(self, then):
+        """The push, in pounds, with which the wind of the start takes the aircraft along while it gets up.
+
+        That wind has always been there, so the aircraft must not feel it come. The nose points north.
+        """
+        fdm = self.fdm
+        share = fdm["inertia/mass-slugs"] * FT_PER_M / self.step_s
+        north, east = share * (self.now.north - then.north), share * (self.now.east - then.east)
+        pitch = fdm["attitude/theta-rad"]
+        return north * cos(pitch), east, north * sin(pitch)
+
+    def _push(self, extra):
+        """Push at the centre of gravity with what more or less power and drag give, and with this on top."""
         power, drag = self.now.power - 1, self.now.drag - 1
-        push = any((power, drag, ahead, right))
+        push = any((power, drag, *extra))
         if push or self.pushed:
             fdm = self.fdm
             more = power * self.law.engines_lbf()
             back = drag * fdm["forces/fwx-aero-lbs"] / max(1.0, fdm["velocities/vt-fps"])
             through = (fdm[f"velocities/{axis}-aero-fps"] for axis in "uvw")
             force = (
-                extra + more * pull - back * moving
-                for extra, pull, moving in zip((ahead, right, 0.0), self.law.PULL, through)
+                more * pull - back * moving + rest
+                for pull, moving, rest in zip(self.law.PULL, through, extra)
             )
             self.model.push(force, (0.0, 0.0, 0.0))
         self.pushed = push

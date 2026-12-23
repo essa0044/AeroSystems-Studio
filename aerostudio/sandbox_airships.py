@@ -20,7 +20,6 @@ class Airship(Law):
     """
 
     FULL_TURN = radians(3.0)  # rad/s, for a bank wish of 30 degrees
-    LOST = 0.1
     TAUT = 9.5  # lbf/ft² inside the hull above the air outside; a slack hull drags twenty times as much
 
     def __init__(self, fdm, craft):
@@ -137,8 +136,8 @@ class Airship(Law):
         # The elevator is weak. Water that is pumped fore and aft does the lasting part of the work.
         self.trim = clip(self.trim + self.pace / 20 * self.controls[0] * dt_s, 0.0, 1.0)
         fdm["fcs/static-trim-cmd-norm"] = self.trim
-        if pitch - aim > self.LOST and self.controls[0] == -1.0:
-            # The hull wants to stand across the air. Once the fins cannot stop that, only less speed can.
+        if self.controls[0] == -1.0 and pitch - aim > 0.2 and fdm["aero/alpha-rad"] > 0.1:
+            # A hull wants to stand across the air. Where the fins cannot hold it any more, less speed has to.
             self.throttle = 0.0
             self._power(airspeed)
         turn = pilot.bank_deg / 30.0 * self.FULL_TURN

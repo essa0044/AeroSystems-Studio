@@ -351,8 +351,8 @@ class SandboxPanel(QWidget):
                 "Start from another height or speed", starts, "Counts from the next Start again."
             ),
             sources(
-                "A larger wing has more lift and drag, but weighs the same and turns the aircraft as before. More "
-                "power or drag acts at the centre of gravity. Turbulence follows the American standard "
+                "A larger wing multiplies every force of the air, also those on the tail and the controls, and weighs "
+                "the same. More power or drag acts at the centre of gravity. Turbulence follows the American standard "
                 "MIL-F-8785C. The real aircraft would need other tails, engines and structures for most changes."
             ),
         )
