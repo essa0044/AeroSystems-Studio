@@ -37,8 +37,9 @@ class OnboardingTests(unittest.TestCase):
         self.w.show_workspace("home")
         home = self.w.home
         self.app.processEvents()
+        home.flight_test.setFocus(Qt.FocusReason.TabFocusReason)  # the page scrolls to it
+        self.app.processEvents()
         self.assertFalse(home.flight_test.visibleRegion().isEmpty())
-        home.flight_test.setFocus()
         QTest.keyClick(home.flight_test, Qt.Key_Space)
         self.app.processEvents()
         self.app.processEvents()

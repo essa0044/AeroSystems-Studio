@@ -8,6 +8,9 @@ from PyInstaller.utils.hooks import collect_delvewheel_libs_directory, get_packa
 
 spec_dir = Path(SPECPATH)
 root = spec_dir.parents[1]
+sys.path.insert(0, str(root))
+from aerostudio import jsbsim_files  # noqa: E402
+
 jsbsim_dir = Path(get_package_paths("jsbsim")[1])
 # The bundle keeps the repository's layout, so aerostudio/resources.py finds docs/, examples/, aerostudio/
 # and LICENSE in it (sys._MEIPASS) by their repository paths (review finding SHELL-08).
@@ -24,18 +27,13 @@ datas.append((str(root / "LICENSE"), "licenses/AeroSystems Studio"))
 datas += [(str(path), "aerostudio") for path in sorted((root / "aerostudio").glob("*.py"))]
 datas.append((str(root / "aerostudio/fmi_feeder.c"), "aerostudio"))
 datas += [(str(root / name), ".") for name in ("README.md", "CHANGELOG.md", "AGENTS.md", "CONTRIBUTING.md")]
-for name in (
-    "aircraft/c172p",
-    "aircraft/J3Cub",
-    "engine/eng_io320.xml",
-    "engine/prop_75in2f.xml",
-    "LICENSE.txt",
-    "GeographicLib-LICENSE.txt",
-    "libexpat-LICENSE.txt",
-):
-    source = jsbsim_dir / name
-    destination = source if source.is_dir() else source.parent
-    datas.append((str(source), str(Path("jsbsim") / destination.relative_to(jsbsim_dir))))
+for name in ("LICENSE.txt", "GeographicLib-LICENSE.txt", "libexpat-LICENSE.txt"):
+    datas.append((str(jsbsim_dir / name), "jsbsim"))
+# Of the models, only the files that JSBSim opens for the aircraft Studio offers, unchanged.
+models = {name for key in jsbsim_files.packaged() for name in jsbsim_files.needed(key)}
+datas += [
+    (str(jsbsim_dir / name), str(Path("jsbsim", name).parent)) for name in sorted(models)
+]
 
 # Preserve upstream notices and the JSBSim version used by Help → About.
 for package in ("PySide6-Essentials", "shiboken6", "numpy", "jsbsim", "pyinstaller", "setuptools"):

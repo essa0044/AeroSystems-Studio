@@ -30,6 +30,10 @@ LICENCE_TEXTS = {
     "jsbsim/LICENSE.txt": ("GNU LESSER GENERAL PUBLIC LICENSE Version 2.1, February 1999",),
     "jsbsim/GeographicLib-LICENSE.txt": ("Permission is hereby granted", "Charles Karney"),
     "jsbsim/libexpat-LICENSE.txt": ("Permission is hereby granted", "Expat maintainers"),
+    # The terms of the GPL aircraft models in jsbsim/aircraft
+    "aerostudio/data/sandbox/licences/GPL-2.0.txt": (
+        "GNU GENERAL PUBLIC LICENSE Version 2, June 1991",
+    ),
     "licenses/numpy/licenses/LICENSE.txt": ("NumPy Developers",),
     "licenses/CPython/LICENSE.txt": ("PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2",),
     "licenses/pyinstaller/licenses/COPYING.txt": ("The PyInstaller licensing terms",),
@@ -83,6 +87,23 @@ def _shipped_terms(file):
     return file["role"] == "terms" and file.get("path", "").startswith("aerostudio/data/")
 
 
+def aircraft_problems(bundle, keys):
+    """Each aircraft in keys that JSBSim cannot load from the bundled files, as a sentence."""
+    import jsbsim
+
+    problems = []
+    for key in keys:
+        fdm = jsbsim.FGFDMExec(str(Path(bundle) / "jsbsim"))
+        fdm.set_debug_level(0)
+        try:
+            reason = "" if fdm.load_model(key) else "JSBSim refused it."
+        except Exception as error:
+            reason = str(error).strip()
+        if reason:
+            problems.append(f"The aircraft {key} does not load from the package: {reason}")
+    return problems
+
+
 def _check(window, bundle, report):
     from importlib.metadata import version
     from math import isclose
@@ -97,6 +118,7 @@ def _check(window, bundle, report):
     from aerostudio.flight import FlightCase, run_flight
     from aerostudio.guides import ROOT
     from aerostudio.home_panel import LABS
+    from aerostudio.jsbsim_files import packaged
     from aerostudio.measured_battery import load_run, recipe
     from aerostudio.measured_battery_panel import write_report
     from aerostudio.model import load_project, mass_properties
@@ -156,7 +178,10 @@ def _check(window, bundle, report):
     assert isclose(balance.pitch_inertia_kg_m2, 2235.6)
 
     aircraft = bundle / "jsbsim" / "aircraft"
-    assert {path.name for path in aircraft.iterdir() if path.is_dir()} == {"c172p", "J3Cub"}
+    keys = packaged(bundle / "aerostudio" / "data" / "sandbox" / "fleet.json")
+    assert {path.name for path in aircraft.iterdir() if path.is_dir()} == set(keys)
+    problems = aircraft_problems(bundle, keys)
+    assert not problems, "\n".join(problems)
     for case in (
         FlightCase(duration_s=15),
         FlightCase(aircraft="J3Cub", altitude_ft=3000, airspeed_kcas=65, duration_s=15),

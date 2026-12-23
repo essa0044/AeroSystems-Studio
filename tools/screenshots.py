@@ -17,12 +17,14 @@ from time import sleep
 ROOT = Path(__file__).resolve().parents[1]
 # name: (workspace key, window size). The Cessna window is tall enough to show the whole altitude chart.
 SHOTS = {
+    "sandbox.png": ("sandbox", (1440, 900)),
     "airfoil-lab.png": ("aerodynamics", (1440, 900)),
     "cessna-replay.png": ("cessna", (1440, 1080)),
 }
 REPLAY_SECONDS = (
     30  # the shot shows the default 40 s run at this sample, mid-descent in the right turn
 )
+SANDBOX = ("A320", "Turn steeply", 22)  # the aircraft, the button and the seconds after it
 
 
 def render(names, out):
@@ -56,6 +58,13 @@ def render(names, out):
             window.resize(*size)
             window.show_workspace(key)
             app.processEvents()
+            if name == "sandbox.png":
+                aircraft, chosen, seconds = SANDBOX
+                panel = window.sandbox
+                panel.choose(aircraft)
+                next(b for b in panel.tries.parts if b.text() == chosen).click()
+                panel.timer.stop()  # so that the image does not depend on the speed of this computer
+                panel.fly_on(seconds)
             if name == "cessna-replay.png":
                 panel = window.flight
                 for _ in range(1500):  # up to 30 s for the default C172P run

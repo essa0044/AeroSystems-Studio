@@ -6,7 +6,8 @@ variable ``AEROSTUDIO_SETTINGS`` names another INI file instead. ``temporary()``
 tests, ``tests/startup_smoke.py``, ``tools/screenshots.py`` and the Windows package check never read or write the
 user's own settings.
 
-Only the tutor's answer is kept: whether to use it, and the Ollama model that it uses.
+Only the tutor's answer is kept in it: whether to use it, and the Ollama model that it uses. The aircraft that a user
+builds in the Sandbox are kept beside it, in the folder ``aircraft`` (sandbox_builder.py).
 """
 
 import os

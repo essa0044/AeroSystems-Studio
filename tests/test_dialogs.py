@@ -18,6 +18,7 @@ from aerostudio import (
     endurance_panel,
     model,
     predictions,
+    sandbox_builder,
     settings,
     stability_import,
     tutor,
@@ -145,6 +146,11 @@ class DialogTests(unittest.TestCase):
             buttons["CSV format"].click,
         ):
             yield self.opened(action)
+        studio.show_workspace("sandbox")
+        with patch.object(sandbox_builder, "saved", return_value=()):
+            studio.sandbox._open()  # as when the page is first shown
+            studio.sandbox.timer.stop()
+        yield self.opened(studio.sandbox.build_own)
 
     def test_every_window_is_calm_and_shows_all_of_its_text(self):
         """Few words, no fingerprints, nothing that cannot be used and one green button at the most. Nothing is cut, also

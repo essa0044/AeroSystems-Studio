@@ -124,7 +124,7 @@ WORKSPACES = (
         "Home",
         "New here? Start with the green button. Everything it needs is included.",
         heading="What would you like to do?",
-        sidebar_order=-1,
+        sidebar_order=-2,
     ),
     Workspace(
         "feeder",
@@ -163,6 +163,14 @@ WORKSPACES = (
         "",
         "Instructor",
         "Give each student their own aircraft, then check what they hand in.",
+    ),
+    Workspace(
+        "sandbox",
+        "sandbox",
+        "",
+        "Sandbox",
+        "Pick any aircraft, fly it, change it, and see what happens.",
+        sidebar_order=-1,
     ),
 )
 WORKSPACES_BY_KEY = {workspace.key: workspace for workspace in WORKSPACES}

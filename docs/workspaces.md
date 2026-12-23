@@ -2,17 +2,73 @@
 
 **Guide**, beside a page's title, shows the section of the page in front of you: what it is for and how to get a first result from it. The links lead to the worked examples, equations, sources and limits.
 
-Studio keeps two aircraft. **Configuration** holds a light aircraft with its equipment, which the pages for systems, loads and structures use. **Aerodynamics** designs a small electric aircraft of its own.
+The **Sandbox** has about 40 real aircraft to fly. What you change there stays there.
+
+Studio also keeps two aircraft of its own. **Configuration** holds a light aircraft with its equipment, which the pages for systems, loads and structures use. **Aerodynamics** designs a small electric aircraft.
 
 ## Home
 
 The place to start. Each button opens a page with everything it needs filled in.
 
-1. Select **Start two-flight test**. Studio predicts how much power a real aircraft needs, and two recorded flights show how good that prediction is.
-2. Or try one of the examples below it, such as **Compare trainers**.
+1. Select **Open the Sandbox** to fly an aircraft, change it and see what happens.
+2. Or try one of the examples below it, such as **Start two-flight test**. Studio predicts how much power a real aircraft needs, and two recorded flights show how good that prediction is.
 3. Select **Design aircraft** when you want to enter an aircraft of your own.
 
 Worked examples: [First experiments](first-experiments.md). For a class: [University labs](university-labs.md).
+
+## Sandbox: Try
+
+Fly real aircraft, from a small drone to a jumbo jet, and find out what happens when something goes wrong.
+
+1. Choose an aircraft in the list at the top. It is in the air at once.
+2. Press the green button and watch, or select **Skip to the result**. The sentence below the picture then says what came of it.
+3. Press the others. **What each button does** explains them.
+
+**Start again** begins a new flight, and **10× speed** makes time pass faster. **Build your own…** makes an aircraft from a few numbers.
+
+**Sources and method** says who made the flight model and what it leaves out.
+
+Keys, lessons and the list of aircraft: [Sandbox](sandbox.md).
+
+## Sandbox: Fly
+
+Take the controls. An autopilot keeps the aircraft steady until you press a key.
+
+1. Click the picture. Turn with the left and right arrow keys, and climb and sink with up and down.
+2. Let go of the keys, and the aircraft steadies itself.
+3. Untick **Hold height**, **Hold speed** or **Hold heading** to set the nose, the power or the bank yourself.
+4. Tick **Fly without help** to switch the autopilot off.
+
+In a glider, up and down raise and lower the nose. **Save this flight** keeps the flight for a spreadsheet.
+
+All keys: [Sandbox](sandbox.md#keys).
+
+## Sandbox: Change
+
+Give the aircraft a larger wing, more weight or a storm, and watch what it does.
+
+1. Move a slider. It works at once, while the aircraft flies.
+2. Go back to **Try** and press a button that you know. What is different?
+3. In **Compare**, set the changed aircraft beside the one as it was built.
+4. **Undo all changes** gives you the original back.
+
+**Balance** moves the centre of gravity. The further aft it is, the less the aircraft steadies itself. **Start from another height or speed** counts from the next **Start again**.
+
+What each slider does: [Sandbox](sandbox.md#what-the-sliders-change).
+
+## Sandbox: Compare
+
+Let two aircraft do the same, and see how they differ.
+
+1. Choose the other aircraft under **Compare with**. If you have changed yours, the first in the list is the same aircraft as it was built.
+2. Choose an experiment under **Both do this** and select **Compare**.
+3. Read what each one did. The table has the numbers, and **Chart** chooses what the chart shows.
+
+Both start a new flight. Another aircraft gets your wind and turbulence, but none of your other changes.
+
+**Save as CSV…** keeps both flights for a spreadsheet.
+
+Three lessons for a class: [Sandbox](sandbox.md#three-lessons).
 
 ## Configuration
 

@@ -36,6 +36,7 @@ HOW_TO = (
 GUIDES = {
     HOW_TO: "workspaces.md",
     "First experiments": "first-experiments.md",
+    "Sandbox": "sandbox.md",
     "Plan a flight test": "flight-test-plan.md",
     "University labs": "university-labs.md",
     "Teaching notes": "teaching-notes.md",

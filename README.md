@@ -1,14 +1,32 @@
 # AeroSystems Studio
 
-A desktop workbench for civilian aircraft experiments. Configure aircraft equipment, reconcile a battery prediction with measured data, compare trainer cruise responses, or study survey aircraft flying in wind.
+Fly an aircraft, change it, and see what happens. There are about 40 to choose from, from gliders and airliners to a helicopter, a drone and airships, and you can build your own. Stop the engines, stall it or fly it into a storm, then give it a bigger wing and try again.
+
+![Aircraft in the Sandbox, one after another: a Cessna with its engine off, an airliner in a steep turn, a helicopter, a jet, an airship, and a flying boat in a storm](docs/sandbox.gif)
 
 **Windows x64** · Read the [terms](LICENSE) and get [Studio 0.4.1](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) for evaluation, teaching or learning. Choose **build 314** (filename contains `9f23220f93e8`), check its SHA-256, extract the portable ZIP and open **AeroSystems Studio.exe**. The Windows builds are unsigned. [Download instructions](docs/windows-download.md)
 
 Build 314 defaults to [Method 3, ranked restarts](docs/design-sweeps.md#search-between-the-entered-bounds), and replays methods 1 and 2. The original build 310 supports only methods 1 and 2. Check **Build information.txt** to identify your copy.
 
-## Start an experiment
+**The Sandbox is not in 0.4.1.** It comes with 0.5.0, which is in development. Until then, [run Studio from source](#download-or-run-from-source).
 
-Studio opens on **Home**. Choose **Start two-flight test** to check a power prediction against two recorded AtlantikSolar flights. Freeze the prediction, fit it on the speed sweep and test it on the dawn flight. The [five offline labs](docs/university-labs.md) include [worked answers for instructors](docs/teaching-notes.md). The [first experiments](docs/first-experiments.md) also cover trainer flight, crosswind and battery temperature.
+## In the first minute
+
+1. Start Studio and select the green button, **Open the Sandbox**. You are behind a Cessna 172P in flight. Press **Cut the power**: it glides 8.5 times as far as it comes down.
+2. Choose the **Boeing 747-400** in the list and press **Turn steeply**. The wing carries twice the weight of the aircraft, and the circle is 5.6 km across.
+3. Go back to the Cessna and press **Stall it**. The wing gives up at 88 km/h. In **Change**, set **Wing area** to 200 %, then stall it again: now it flies down to 61 km/h.
+
+![The Sandbox with an Airbus A320 in a steep turn, its readings below it, and the buttons that make something happen beside it](docs/sandbox.png)
+
+[Keys, what each slider does, three lessons for a class and all aircraft](docs/sandbox.md)
+
+The aircraft come with JSBSim, an open-source flight simulator. People made them from public data and estimates, and nobody has checked them against flight tests here. Use them to see what happens and why, and never to plan a real flight. [What to trust](docs/sandbox.md#what-to-trust)
+
+## Go on from there
+
+The rest of Studio is a workbench for small electric and survey aircraft: equipment and power, wings and batteries, survey flights in wind, and predictions that you test against measurements. What you change in the Sandbox stays there.
+
+On **Home**, choose **Start two-flight test** to check a power prediction against two recorded AtlantikSolar flights. Freeze the prediction, fit it on the speed sweep and test it on the dawn flight. The [five offline labs](docs/university-labs.md) include [worked answers for instructors](docs/teaching-notes.md). The [first experiments](docs/first-experiments.md) also cover trainer flight, crosswind and battery temperature.
 
 - **Electric aircraft design** lets you [search up to four input ranges](docs/design-sweeps.md#search-between-the-entered-bounds), inspect [uncertainty in your endurance estimate](docs/uncertainty.md#electric-endurance-bands) and [budget energy for the journey to and from a survey](docs/survey-missions.md#energy-over-the-whole-flight).
 - **Measured Battery Lab** compares a prediction made from one NASA RW3 discharge with a separate measured discharge. In the post-cycling case it overpredicts time to the 3.20 V cutoff by 236 s and gives a 31.8 mV voltage RMSE. Export the recorded inputs and results as JSON and a one-page PDF. [Lab exercise and measurement provenance](docs/measured-battery-lab.md)
@@ -59,7 +77,7 @@ python -m pip install -r requirements.txt
 python -m aerostudio
 ```
 
-Initial dependency installation requires internet access. Once installed, the workspaces run offline. To open directly in a flying view, use `python -m aerostudio --workspace trainer` or `python -m aerostudio --workspace survey` in the project environment.
+Initial dependency installation requires internet access. Once installed, the workspaces run offline. To open directly in a flying view, use `python -m aerostudio --workspace sandbox`, `trainer` or `survey` in the project environment.
 
 The first time Studio starts, however you installed it, its Home page asks whether to set up the tutor. This step is optional. The tutor needs [Ollama](https://ollama.com), which you install yourself, and a model such as `qwen3:1.7b`. Select **Not now** to use Studio without it, and change your answer later in **Help → Set up the tutor…**. [Set up the tutor](docs/tutor.md#set-up-the-tutor)
 
@@ -95,6 +113,7 @@ Click a time on the results chart, or open **Sources and method** and choose **E
 
 | Workspace | Behavior and assumptions |
 | --- | --- |
+| Sandbox | JSBSim flies about 40 aircraft whose models its community made from public data, estimates and guesses. Studio adds the autopilot, the experiments and the changes. A flight starts in steady flight. Extra load, and the push that more power or drag gives, act at the centre of gravity. A larger wing scales all forces and moments of the air and weighs nothing. The ground is flat and the wind is the same everywhere. Turbulence follows MIL-F-8785C from a fixed seed, so the same flight can be repeated. Nothing breaks in the air. No model has been checked against flight tests here. [Sandbox guide](docs/sandbox.md) |
 | Configuration | Orbit and zoom the 3D aircraft, add or remove equipment, and edit its station, mass, power demand and bus connection. Adjust generator output and rated battery capacity per installation. Longitudinal CG includes the empty airframe and every installed component. Project JSON stores the configuration and systems scenario. |
 | Architecture | The system-wide power budget uses an ideal DC bus. The dedicated feeder worksheet models a selected load’s regulated supply, wire resistance and conversion losses. |
 | Systems lab | Generators support demand first. Storage starts full and supplies the deficit up to its discharge limit. Loads share available power proportionally. The bay has one thermal mass, a fixed ambient temperature, and passive and fan cooling. Faults can remove generation or disable cooling from a chosen time. |

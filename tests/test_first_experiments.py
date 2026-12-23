@@ -50,9 +50,8 @@ class FirstExperimentTests(unittest.TestCase):
 
     def test_home_actions_launch_worked_cases(self):
         w = self.window
-        with patch.object(w.flight, "start_comparison") as compare:
-            self.click("Compare trainers")
-            compare.assert_called_once_with()
+        self.click("Open the Sandbox")
+        self.assertIs(w.pages.currentWidget(), w.sandbox)
         w.survey.airspeed.setValue(20)
         self.click("Compare steering methods")
         self.assertEqual(list(w.survey.compared), list(STRATEGIES))
@@ -74,7 +73,7 @@ class FirstExperimentTests(unittest.TestCase):
         home = w.home
         shown = [b for b in home.findChildren(QPushButton) if b.isVisible()]
         green = [b.text() for b in shown if b.property("role") == "primary"]
-        self.assertEqual(green, ["Start two-flight test"])
+        self.assertEqual(green, ["Open the Sandbox"])
         self.assertIn("green button", w.caption.text())
         self.assertLessEqual(len(shown) + len(home.findChildren(QComboBox)), 11)
         words = " ".join(item.text() for item in home.findChildren(QLabel) if item.isVisible())
@@ -85,7 +84,7 @@ class FirstExperimentTests(unittest.TestCase):
         for _ in range(5):
             self.app.processEvents()
         self.assertFalse(home.picture.isVisible())
-        self.assertFalse(home.flight_test.visibleRegion().isEmpty())
+        self.assertFalse(home.sandbox.visibleRegion().isEmpty())
         self.assertEqual(squeezed(home), [])
 
     def test_cold_case_starts_a_copy_and_preserves_a_cancelled_edit(self):

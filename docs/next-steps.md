@@ -1,6 +1,6 @@
 # Next steps
 
-Last updated 21 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
+Last updated 23 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
 
 ## Where the work is
 
@@ -42,7 +42,9 @@ This list reflects the remote branches on 21 December 2026. Other branches in ea
 
 [Build 314](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755096791) at `9f23220` adds [ranked restarts](design-sweeps.md#four-input-check) to the same 0.4.1 release. Select files containing `9f23220f93e8`. The [test suite](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755097051) covers methods 1, 2 and 3. Only methods 1 and 2 work on build 310.
 
-0.5.0 is in testing. Keep new features on hold. Rehearse the [automatic evidence checks](matched-flight-validation.md#automatic-checks-in-050) with the two-flight exercise. The [first-use trial](first-use-trial.md) can proceed independently while waiting for matched measurements.
+0.5.0 is in testing. The [Sandbox](sandbox.md), which the owner asked for, was added on 23 December and is the front door now. [What is left to do for it](#sandbox-what-is-left).
+
+Keep other new features on hold. Rehearse the [automatic evidence checks](matched-flight-validation.md#automatic-checks-in-050) with the two-flight exercise. The [first-use trial](first-use-trial.md) can proceed independently while waiting for matched measurements.
 
 For 7.7 and 8.5 use the [matched-flight protocol](matched-flight-validation.md) and request the missing X8 measurements. The two flights must be independent and use the same documented aircraft and propeller configuration.
 
@@ -72,6 +74,24 @@ The shared branch includes the survey scenario version check (FS-6) and the desk
 ### Private Windows build review (1.7)
 
 On a clean Windows x64 machine, follow the [download guide](windows-download.md) for the version on GitHub Releases. Open the extracted executable and use the offline guides, try a trainer comparison and export the measured battery exercise. Record the ZIP's version and commit alongside the checks. The workflow smoke test exercises the extracted build on a Windows runner before upload. [Windows download guide](windows-download.md) · [First experiments](first-experiments.md)
+
+## Sandbox: what is left
+
+It flies, and its tests pass. These points came up while it was built on 23 December 2026. Nobody has claimed them.
+
+1. **Let people try it.** Watch someone new use the Windows build for five minutes, without help, and note where they stop.
+2. **Flight models that are plainly off.** Correct the note in `aerostudio/data/sandbox/fleet.json`, or leave the experiment out in `LEFT_OUT` of `sandbox_experiments.py`:
+   - The Cessna 172P climbs at 6.8 m/s, against the 3.6 m/s of its handbook. The 747 and the MD-11 climb at more than 20 m/s from 8,000 m.
+   - The A-4 passes Mach 1 in level flight. The Fokker Dr.I reaches 202 km/h, and the real one about 166.
+   - Let go of the stick, and the Cessna 182 falls into a spiral and the F-4N climbs ever more steeply. This may be the model or the way the experiment lets go.
+3. **The autopilot** (`sandbox_wing.py`):
+   - It gives the PC-7 only about half of its stick, so **Stall it** does not stall it. See `_follow()`.
+   - After a deep stall it keeps the stick back. In severe turbulence the SGS 1-36 can fall flat to the ground.
+   - Full flaps at cruise speed upset the airliners. A real autopilot would not allow it. For now the slider says to slow down first.
+4. **The picture.** One's own jets are always drawn with the same sweep, whatever their design says. The flying boats have no water, and there is no runway to land on.
+5. **More to fly.** There are one helicopter, one drone and two airships. An aircraft is one entry in `fleet.json`, a shape in `sandbox_shapes.py` and a line in [sandbox.md](sandbox.md#the-aircraft). The tests check the rest.
+6. **Old workspaces.** Move the experiments that need only an aircraft and the wind into the Sandbox, starting with the comparison in **Trainer flight**.
+7. **Before a paid release**, settle the [licences of the aircraft files](#decisions-for-the-owner).
 
 ## Recently completed
 
@@ -172,6 +192,6 @@ The workspace registry, project-change notification and public model functions f
 
 ## Decisions for the owner
 
-1. **Licence (SHELL-02, ENG-LIC-1, fixed).** Studio's own code is all rights reserved under `LICENSE`. Essa decided on 20 December 2026 that it lets people run the published Windows packages for evaluation and teaching. Before a paid release, a lawyer drafts the commercial licence and reviews the LGPL obligations of the Windows build.
+1. **Licence (SHELL-02, ENG-LIC-1, fixed).** Studio's own code is all rights reserved under `LICENSE`. Essa decided on 20 December 2026 that it lets people run the published Windows packages for evaluation and teaching. Before a paid release, a lawyer drafts the commercial licence and reviews the LGPL obligations of the Windows build. The Sandbox's aircraft need an answer too: of its 40 aircraft files on 23 December 2026, 27 say "not to be sold" and 5 more are under the GPL. A paid version needs their authors' permission or a lawyer's answer, or has to leave them out ([Aircraft models](third-party-notices.md#aircraft-models)).
 2. **Release tags.** The owner chose `v0.3.0` as a historical marker at `4711275` only. Its Ubuntu tests crashed at process exit and its Windows check was cancelled. It has no package or changelog. [Studio v0.4.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.0) shipped at `03cc35c` on 20 December 2026. Its unsigned Windows x64 ZIP, installer, matching library sources and checksum list came from the [same verified build](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50643212087). Keep the matching sources available with the binaries. The historical marker remains untagged.
 3. **Clean-up.** `claude/wip-flight-turn` is gone from GitHub. Three superseded branches remain: `docs/correct-pr-status`, `wip/handoff-2026-12-14` and `handover/phase-8-wip`. No work in them is missing from `main`, so delete them when you like.
