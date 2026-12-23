@@ -756,12 +756,13 @@ class SandboxView(QWidget):
             (caption, value, max(narrow.horizontalAdvance(caption), wide.horizontalAdvance(most)))
             for caption, value, most in self._readings()
         ]
-        rows, gap = [cells], 18
-        if sum(cell[2] + gap for cell in cells) > self.width() - 30:
-            half = (len(cells) + 1) // 2
-            rows, gap = [cells[:half], cells[half:]], 12
-        widths = [sum(cell[2] for cell in row) for row in rows]
-        length = max(width + gap * (len(row) - 1) for width, row in zip(widths, rows))
+        for columns in range(len(cells), 0, -1):  # as many as fit side by side, and usually all do
+            rows = [cells[first : first + columns] for first in range(0, len(cells), columns)]
+            widths = [sum(cell[2] for cell in row) for row in rows]
+            gap = 18 if len(rows) == 1 else 12
+            length = max(width + gap * (len(row) - 1) for width, row in zip(widths, rows))
+            if length + 48 <= self.width():
+                break
         line = narrow.height() + wide.height() + 1
         panel = QRectF(0, 0, length + 24, line * len(rows) + 12)
         panel.moveBottomLeft(QPointF(12, self.height() - 12))
@@ -770,7 +771,8 @@ class SandboxView(QWidget):
         painter.drawRoundedRect(panel, 8, 8)
         for number, (row, taken) in enumerate(zip(rows, widths)):
             x, y = panel.left() + 12, panel.top() + 6 + number * line
-            space = (length - taken) / (len(row) - 1)  # two rows end at the same place
+            # Full rows end at the same place. What is left for the last one stays together.
+            space = (length - taken) / (len(row) - 1) if len(row) == columns > 1 else gap
             for caption, value, width in row:
                 painter.setFont(small)
                 painter.setPen(QColor(MUTED))
