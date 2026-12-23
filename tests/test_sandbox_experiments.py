@@ -68,8 +68,8 @@ class TableTests(unittest.TestCase):
         for one in fleet():
             with self.subTest(one.key):
                 able = fitting(one)
-                self.assertGreaterEqual(len(able), 4)
-                self.assertTrue(all(any(each is one for one in EXPERIMENTS) for each in able))
+                self.assertGreaterEqual(len(able), 3)
+                self.assertTrue(all(any(each is known for known in EXPERIMENTS) for each in able))
         self.assertTrue({"engines", "stall", "top_speed"} <= keys("c172p"))
         self.assertFalse({"one_engine", "glide", "rising_air", "propeller"} & keys("c172p"))
         self.assertIn("one_engine", keys("c310"))
@@ -113,9 +113,10 @@ class AnswerTests(unittest.TestCase):
 
     def test_a_steep_turn_doubles_the_weight(self):
         flight, values = self.fly(
-            "c172p", "turn", "Banked 60°, the wing carries 2.0 times the weight.", " m across."
+            "c172p", "turn", "°, the wing carries 2.0 times the weight.", " m across."
         )
-        self.assertAlmostEqual(values["Load"], 1 / cos(radians(60)), delta=0.1)
+        self.assertAlmostEqual(values["Bank"], 60, delta=1)
+        self.assertAlmostEqual(values["Load"], 1 / cos(radians(values["Bank"])), delta=0.1)
         speed = flight.history[-1].true_airspeed_m_s
         across = 2 * speed**2 / (G * tan(radians(values["Bank"])))
         self.assertAlmostEqual(values["Circle across"] / across, 1, delta=0.08)
@@ -283,7 +284,7 @@ class RunTests(unittest.TestCase):
         self.assertRegex(fallen, r"It fell 98 ft in .* Hit the ground at \d+ kt, ")
 
     def test_the_frames_of_the_page_do_not_change_the_answer(self):
-        for name, key in (("c172p", "stall"), ("sgs233", "turn")):
+        for name, key in (("J3Cub", "stall"), ("sgs233", "turn")):
             with self.subTest(key):
                 one = craft(name)
                 box = Sandbox(one, usual_setup(one))

@@ -122,6 +122,10 @@ class Rotorcraft(Law):
         in_air = flying["ahead"] * sqrt(flying["density"])
         return pilot.hold_speed_m_s - share * in_air - (1 - share) * flying["forwards"]
 
+    def _into_wind(self, flying):
+        """The bank that keeps the aircraft over its place while the air moves past from the side."""
+        return 0.0
+
     def _aim(self, pilot, flying, usual, dt_s, landing=False):
         """The pitch and the bank to aim for, in radians, and the rate of turn in rad/s.
 
@@ -148,7 +152,8 @@ class Rotorcraft(Law):
             usual[0] + radians(3.0 * (self.BACKWARDS + along)),
         )
         drift = fast * flying["across"] + (1 - fast) * flying["sideways"]
-        still = usual[1] + self.sum_bank - atan(clip(0.5 * drift, -most, most) / G)
+        still = usual[1] + self._into_wind(flying) + self.sum_bank
+        still -= atan(clip(0.5 * drift, -most, most) / G)
         learn, rate = fast < 0.5 and abs(drift) < 4.0, 0.0
         if pilot.hold_heading_deg is not None:
             error = (radians(pilot.hold_heading_deg) - flying["heading"] + pi) % (2 * pi) - pi
@@ -327,8 +332,13 @@ class Multirotor(Rotorcraft):
 
     def _usual(self, flying):
         """The lean at which the rotors pull against the drag."""
-        push = self.DRAG * flying["density"] * flying["airspeed"]
-        return [-atan(push * flying["ahead"]), 0.0]
+        return [-self._against(flying, "ahead"), 0.0]
+
+    def _into_wind(self, flying):
+        return self._against(flying, "across")
+
+    def _against(self, flying, way):
+        return atan(self.DRAG * flying["density"] * flying["airspeed"] * flying[way])
 
     def steer(self, pilot, dt_s):
         flying = self._look()
@@ -344,7 +354,7 @@ class Multirotor(Rotorcraft):
         else:
             climb = clip(0.8 * (pilot.hold_altitude_m - flying["altitude"]), -3.0, 4.0)
             missing = climb - flying["climb"]
-            self.sum_lift = clip(self.sum_lift + missing / G * dt_s, 0.5, 2.0)
+            self.sum_lift = clip(self.sum_lift + missing / G * dt_s, 0.3, 2.0)
             lift = self.sum_lift + 2.5 * missing / G
         self.throttle = clip(lift / 2.0, 0.0, 1.0)
         # The rotors of a leaning drone must pull harder for the same lift, and so must they in thin air.

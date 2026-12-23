@@ -219,6 +219,7 @@ class Sandbox:
                     for now, wish, pace in zip(self.now, self.wish, PACE)
                 )
             )
+            self.law.power = self.now.power
             fdm["metrics/Sw-sqft"] = self.area * self.now.wing
             # Moving the wing forward by an inch does the same as moving the centre of gravity aft by one.
             fdm["metrics/aero-rp-x-in"] = self.place - self.now.balance * self.chord
@@ -240,7 +241,7 @@ class Sandbox:
         push = any((power, drag, ahead, right))
         if push or self.pushed:
             fdm = self.fdm
-            more = power * self.law.thrust_n() / N_PER_LBF
+            more = power * self.law.engines_lbf()
             back = drag * fdm["forces/fwx-aero-lbs"] / max(1.0, fdm["velocities/vt-fps"])
             through = (fdm[f"velocities/{axis}-aero-fps"] for axis in "uvw")
             force = (
@@ -272,7 +273,7 @@ class Sandbox:
             east_m=self.east_m,
             mass_kg=fdm["inertia/weight-lbs"] / LB_PER_KG,
             fuel_kg=fdm["propulsion/total-fuel-lbs"] / LB_PER_KG if self.fuel else 0.0,
-            thrust_n=self.law.thrust_n() * self.now.power,
+            thrust_n=self.law.thrust_n(),
             lift_n=fdm["forces/fwz-aero-lbs"] * N_PER_LBF,
             drag_n=fdm["forces/fwx-aero-lbs"] * N_PER_LBF * self.now.drag,
             throttle=self.law.throttle,

@@ -127,6 +127,7 @@ class Law:
 
     PULL = (1.0, 0.0, 0.0)  # where the thrust points: ahead, to the right and down
     throttle = 0.0  # 0 to 1, what it tells the engines at the moment
+    power = 1.0  # the thrust over that of the real engines, as the Sandbox changes it
 
     def __init__(self, fdm, craft):
         self.fdm, self.craft = fdm, craft
@@ -149,8 +150,12 @@ class Law:
         return pilot.hold_speed_m_s - state.airspeed_m_s
 
     # Engines. Drones and helicopters have ways of their own.
+    def engines_lbf(self):
+        """The thrust of the engines as built."""
+        return sum(self.fdm[f"propulsion/engine[{n}]/thrust-lbs"] for n in self._all())
+
     def thrust_n(self):
-        return sum(self.fdm[f"propulsion/engine[{n}]/thrust-lbs"] for n in self._all()) * N_PER_LBF
+        return self.power * self.engines_lbf() * N_PER_LBF
 
     def running(self):
         """Which engines run, in their order."""
