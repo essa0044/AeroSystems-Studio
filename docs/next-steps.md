@@ -42,7 +42,7 @@ This list reflects the remote branches on 21 December 2026. Other branches in ea
 
 [Build 314](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755096791) at `9f23220` adds [ranked restarts](design-sweeps.md#four-input-check) to the same 0.4.1 release. Select files containing `9f23220f93e8`. The [test suite](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755097051) covers methods 1, 2 and 3. Only methods 1 and 2 work on build 310.
 
-0.5.0 is in testing. The [Sandbox](sandbox.md), which the owner asked for, was added on 23 December and is the front door now. Next for it: more aircraft, moving experiments from the older workspaces into it, and checks of its flight models against flight data. An aircraft is one entry in `aerostudio/data/sandbox/fleet.json`; its note says what the model's author left out.
+0.5.0 is in testing. The [Sandbox](sandbox.md), which the owner asked for, was added on 23 December and is the front door now. [What is left to do for it](#sandbox-what-is-left).
 
 Keep other new features on hold. Rehearse the [automatic evidence checks](matched-flight-validation.md#automatic-checks-in-050) with the two-flight exercise. The [first-use trial](first-use-trial.md) can proceed independently while waiting for matched measurements.
 
@@ -74,6 +74,24 @@ The shared branch includes the survey scenario version check (FS-6) and the desk
 ### Private Windows build review (1.7)
 
 On a clean Windows x64 machine, follow the [download guide](windows-download.md) for the version on GitHub Releases. Open the extracted executable and use the offline guides, try a trainer comparison and export the measured battery exercise. Record the ZIP's version and commit alongside the checks. The workflow smoke test exercises the extracted build on a Windows runner before upload. [Windows download guide](windows-download.md) · [First experiments](first-experiments.md)
+
+## Sandbox: what is left
+
+It flies, and its tests pass. These points came up while it was built on 23 December 2026. Nobody has claimed them.
+
+1. **Let people try it.** Watch someone new use the Windows build for five minutes, without help, and note where they stop.
+2. **Flight models that are plainly off.** Correct the note in `aerostudio/data/sandbox/fleet.json`, or leave the experiment out in `LEFT_OUT` of `sandbox_experiments.py`:
+   - The Cessna 172P climbs at 6.8 m/s, against the 3.6 m/s of its handbook. The 747 and the MD-11 climb at more than 20 m/s from 8,000 m.
+   - The A-4 passes Mach 1 in level flight. The Fokker Dr.I reaches 202 km/h, and the real one about 166.
+   - Let go of the stick, and the Cessna 182 falls into a spiral and the F-4N climbs ever more steeply. This may be the model or the way the experiment lets go.
+3. **The autopilot** (`sandbox_wing.py`):
+   - It gives the PC-7 only about half of its stick, so **Stall it** does not stall it. See `_follow()`.
+   - After a deep stall it keeps the stick back. In severe turbulence the SGS 1-36 can fall flat to the ground.
+   - Full flaps at cruise speed upset the airliners. A real autopilot would not allow it. For now the slider says to slow down first.
+4. **The picture.** One's own jets are always drawn with the same sweep, whatever their design says. The flying boats have no water, and there is no runway to land on.
+5. **More to fly.** There are one helicopter, one drone and two airships. An aircraft is one entry in `fleet.json`, a shape in `sandbox_shapes.py` and a line in [sandbox.md](sandbox.md#the-aircraft). The tests check the rest.
+6. **Old workspaces.** Move the experiments that need only an aircraft and the wind into the Sandbox, starting with the comparison in **Trainer flight**.
+7. **Before a paid release**, settle the [licences of the aircraft files](#decisions-for-the-owner).
 
 ## Recently completed
 

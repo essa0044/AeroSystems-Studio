@@ -40,7 +40,7 @@ Gust = namedtuple("Gust", "start_s length_s north east down")  # speeds in m/s
 Change = namedtuple("Change", "wing power drag balance north east")  # the last two are the wind
 AS_BUILT = Change(1.0, 1.0, 1.0, 0.0, 0.0, 0.0)
 # How far each of them moves in a second. A strong wind that came all at once would stop a glider in the air.
-PACE = Change(0.25, 0.5, 0.5, 0.05, 2.0, 2.0)
+PACE = Change(0.25, 0.5, 0.5, 0.05, 1.5, 1.5)
 
 
 class Sandbox:

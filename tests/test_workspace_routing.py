@@ -87,6 +87,8 @@ class WorkspaceRoutingTests(unittest.TestCase):
         window.show_page(4)
         self.assertIs(window.pages.currentWidget(), window.survey)
         self.assertEqual(window.current_workspace.key, "survey")
+        window.show_workspace("trainer")  # its name on the command line in earlier versions
+        self.assertEqual(window.current_workspace.key, "cessna")
 
     def test_cli_passes_workspace_key_to_studio(self):
         with (
