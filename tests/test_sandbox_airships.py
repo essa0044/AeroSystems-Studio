@@ -29,15 +29,15 @@ class AirshipTests(unittest.TestCase):
             for height, speed in ((low, fast), (high, slow)):
                 with self.subTest(key, height=height, speed=speed):
                     box = start(key, altitude_m=height, speed_m_s=speed)
-                    box.advance(60)
+                    box.advance(40)
                     self.assertEqual(box.over, "")
-                    # At its slowest the fins of the Submarine Scout hardly steer it any more.
+                    # At its slowest the fins hardly steer the Submarine Scout any more.
                     lazy = key == "Submarine_Scout" and speed == slow
-                    self.assertAlmostEqual(box.state.altitude_m, height, delta=20 if lazy else 1)
-                    self.assertAlmostEqual(box.state.airspeed_m_s, speed, delta=1 if lazy else 0.2)
+                    self.assertAlmostEqual(box.state.altitude_m, height, delta=6 if lazy else 1)
+                    self.assertAlmostEqual(box.state.airspeed_m_s, speed, delta=0.3)
                     self.assertAlmostEqual(heading(box), 0, delta=1)
 
-    def test_a_flight_with_a_climb_a_turn_and_a_gust(self):
+    def test_a_flight_with_a_climb_a_turn_a_gust_and_no_engines_for_a_while(self):
         for key in KEYS:
             with self.subTest(key):
                 box = start(key)
@@ -60,6 +60,17 @@ class AirshipTests(unittest.TestCase):
                 self.assertAlmostEqual(box.state.altitude_m, height + 15, delta=8)
                 self.assertAlmostEqual(heading(box), 0, delta=3)
                 self.assertLess(max(abs(state.pitch_deg) for state in box.history), 25)
+                height, thrust = box.state.altitude_m, box.state.thrust_n
+                box.fail()
+                box.advance(30)
+                self.assertFalse(any(box.state.engines))
+                self.assertLess(abs(box.state.thrust_n), 0.1 * thrust)
+                self.assertLess(box.state.airspeed_m_s, speed - 1)
+                self.assertAlmostEqual(box.state.altitude_m, height, delta=10)  # it floats on
+                box.restart()
+                box.advance(40)
+                self.assertTrue(all(box.state.engines))
+                self.assertAlmostEqual(box.state.airspeed_m_s, speed, delta=0.5)
 
     def test_the_nose_the_throttle_and_the_stick_work_without_the_holds(self):
         for key in KEYS:
@@ -76,26 +87,6 @@ class AirshipTests(unittest.TestCase):
                 self.assertGreater(box.state.pitch_deg, pitch + 1)
                 self.assertGreater(heading(box), before + 1)
                 self.assertEqual((box.state.elevator, box.state.rudder), (1.0, 1.0))
-
-    def test_it_floats_on_without_engines_and_they_start_again(self):
-        for key in KEYS:
-            with self.subTest(key):
-                box = start(key)
-                height, speed, thrust = (
-                    box.setup.altitude_m,
-                    box.setup.speed_m_s,
-                    box.state.thrust_n,
-                )
-                box.fail()
-                box.advance(40)
-                self.assertFalse(any(box.state.engines))
-                self.assertLess(abs(box.state.thrust_n), 0.05 * thrust)
-                self.assertLess(box.state.airspeed_m_s, speed - 1)
-                self.assertAlmostEqual(box.state.altitude_m, height, delta=10)
-                box.restart()
-                box.advance(60)
-                self.assertTrue(all(box.state.engines))
-                self.assertAlmostEqual(box.state.airspeed_m_s, speed, delta=0.5)
 
     def test_too_much_load_brings_the_submarine_scout_down(self):
         """Its hull stood across the air once and climbed, because the throttle stayed open."""

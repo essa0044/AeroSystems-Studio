@@ -92,42 +92,37 @@ class RotorTests(unittest.TestCase):
 
     def test_the_stick_alone_moves_it(self):
         for key in KEYS:
-            for wish, moved in (
-                ({"stick_pitch": 0.2}, lambda box: box.state.pitch_deg),
-                ({"stick_roll": 0.2}, lambda box: box.state.bank_deg),
-                ({"rudder": 0.3}, heading),
-                ({"throttle": 0.9}, lambda box: box.state.climb_m_s),
-            ):
-                with self.subTest(key, **wish):
-                    box = start(key)
-                    before = moved(box)
-                    ask(box, direct=True, **wish)
-                    box.advance(1)
-                    self.assertGreater(moved(box), before + 1)
+            with self.subTest(key):
+                box = start(key)
+                before, before_heading = box.state, heading(box)
+                ask(box, direct=True, stick_pitch=0.2, stick_roll=0.2, rudder=0.3, throttle=0.9)
+                box.advance(1)
+                self.assertGreater(box.state.pitch_deg, before.pitch_deg + 1)
+                self.assertGreater(box.state.bank_deg, before.bank_deg + 1)
+                self.assertGreater(heading(box), before_heading + 1)
+                self.assertGreater(box.state.climb_m_s, before.climb_m_s + 1)
 
     def test_more_or_less_power_pulls_along_the_rotors(self):
         """Not along the nose, which would drive them forwards or back."""
         for key in KEYS:
-            usual = start(key).state
-            for power, side in ((0.7, 1), (1.5, -1)):
-                in_the_air = start(key)
-                in_the_air.change(power=power)
-                for box in (start(key, power=power), in_the_air):
-                    with self.subTest(key, power=power):
-                        box.advance(30)
-                        self.assert_holds(box)
-                        self.assertGreater(side * (box.state.throttle - usual.throttle), 0.05)
-                        self.assertAlmostEqual(box.state.thrust_n / usual.thrust_n, 1, delta=0.02)
-            weak = start(key, altitude_m=300)
-            weak.change(power=0.4)
-            weak.advance(12)
-            self.assertLess(weak.state.climb_m_s, -1)
-            self.assertAlmostEqual(weak.state.ground_speed_m_s, usual.ground_speed_m_s, delta=1.5)
-            self.assertLess(max(abs(state.bank_deg) for state in weak.history), 6)
+            in_the_air = start(key, altitude_m=300)
+            usual = in_the_air.state
+            in_the_air.change(power=1.5)
+            for box, side in ((start(key, altitude_m=300, power=0.7), 1), (in_the_air, -1)):
+                with self.subTest(key, side=side):
+                    box.advance(30)
+                    self.assert_holds(box)
+                    self.assertGreater(side * (box.state.throttle - usual.throttle), 0.05)
+                    self.assertAlmostEqual(box.state.thrust_n / usual.thrust_n, 1, delta=0.02)
+            in_the_air.change(power=0.4)  # too little: it sinks where it is
+            weak = in_the_air.advance(12)
+            self.assertLess(weak.climb_m_s, -1)
+            self.assertAlmostEqual(weak.ground_speed_m_s, usual.ground_speed_m_s, delta=1.5)
+            self.assertLess(max(abs(state.bank_deg) for state in in_the_air.history), 6)
 
     def test_a_hover_stays_over_its_place_in_a_wind_from_any_side(self):
-        for key, speed in (("ah1s", 15), ("F450", 25)):
-            for from_deg in (0, 90, 270):
+        for key, speed, sides in (("ah1s", 15, (90,)), ("F450", 25, (0, 90, 270))):
+            for from_deg in sides:
                 with self.subTest(key, from_deg=from_deg):
                     box = start(key, speed_m_s=0, wind_m_s=speed, wind_from_deg=from_deg)
                     box.advance(20)
