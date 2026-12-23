@@ -18,7 +18,7 @@ Nothing can break. **Start again** gives you a new flight at any time.
 
 **Change** has sliders for the aircraft and the weather. They work while it flies.
 
-**Compare** sends two aircraft through the same experiment and shows both in one chart and one table. If you have changed yours, compare it with the same aircraft as it was built.
+**Compare** sends two aircraft through the same experiment and shows both in one chart and one table. After a change, compare it with the same aircraft as it was built.
 
 The lists below the picture let you watch from behind, from the side or from the cockpit, make time pass up to ten times faster, and switch from km/h and metres to knots and feet.
 
@@ -34,15 +34,15 @@ Click the picture first.
 | A, D | Rudder left, right | Rudder left, right | Swing the nose left, right |
 | Space | Pause, fly on | Pause, fly on | Pause, fly on |
 
-Let go of the arrow keys and the aircraft steadies itself. The power of an engine stays where you put it.
+Let go of the arrow keys and the aircraft steadies itself. The power stays where you put it.
 
 In **Fly**, the autopilot looks after the height, the speed and the heading. Untick one of them, and in its place you get the slider for the nose, the power or the bank. **Fly without help** switches the autopilot off, and the stick moves the control surfaces directly. That is much harder.
 
-You can come down anywhere. The flight ends when the aircraft touches the ground, and Studio says how hard it was.
+The flight ends when the aircraft touches the ground, and Studio says how hard it was.
 
 ## What the sliders change
 
-A slider changes one thing and leaves the rest alone. A real designer could not do that: a larger wing is heavier and needs a larger tail. The change comes in over two seconds, while the aircraft flies.
+A slider changes one thing and leaves the rest alone. A real designer could not do that: a larger wing is heavier and needs a larger tail. Most changes come in over a few seconds, while the aircraft flies.
 
 | Slider | What it does in the flight model |
 | --- | --- |
@@ -64,7 +64,7 @@ The Sandbox shows what happens and why. It does not tell you what a real aircraf
 
 - JSBSim, an open-source flight simulator, works out the flight. The aircraft come with it. People made them from public data, some with a program that estimates a flight model from the main dimensions. Many contain guesses, and the files say so.
 - Nobody has checked them against flight tests here. Some are plainly off: the empty 747 is about 30 % too heavy, and the Space Shuttle never stalls. Where a model's answer would be nonsense, the button is missing.
-- In **Try**, open **Sources and method** to read who made the aircraft in front of you and what its model leaves out.
+- In **Try**, open **Sources and method** to read who made the aircraft and what its model leaves out.
 - The autopilot and the experiments are Studio's own. What they say is the model's answer, not a verdict on the real aircraft.
 - The land is flat and invented, and the wind is the same everywhere.
 - Far from normal flight a model can give up. Studio then says so and ends the flight.
@@ -110,7 +110,7 @@ As built, the Cessna's wing gives up at 88 km/h. With twice the wing it is 61 km
 
 As built, the Cessna glides 8.5 times as far as it comes down. With twice the drag it is 4.2 times. The airliner, about 75 times as heavy, manages 14 times. What counts is how much lift the wing gives for each bit of drag, not how light the aircraft is.
 
-To go on: compare the Cessna with **The same as built** in **Let go of the stick**, and move **Balance** aft in steps. At 20 % it still comes back to steady flight by itself. At 30 % it does not.
+To go on: compare the Cessna with **The same as built** in **Let go of the stick**, and move **Balance** aft in steps. At 20 % it still comes back to steady flight by itself. Beyond that its height swings more and more, and at 30 % Studio finds no steady flight to start from.
 
 ## The aircraft
 

@@ -51,7 +51,11 @@ class Airship(Law):
             fdm["inertia/pointmass-weight-lbs[3]"] = fdm["inertia/pointmass-weight-lbs[4]"] = 0.0
             for bag in (0, 1):
                 fdm[f"fcs/ballonet-in-valve-cmd-norm[{bag}]"] = 1.0
-        self.restart()
+        for engine in self._all():
+            fdm[f"fcs/mixture-cmd-norm[{engine}]"] = 1.0
+            fdm[f"fcs/propeller-speed-cmd-norm[{engine}]"] = 1.0
+        fdm["propulsion/magneto_cmd"] = 3
+        fdm.get_propulsion().init_running(-1)
         self._fill(0.9)
         for _ in range(round(40.0 / step)):
             self._breathe()
@@ -150,16 +154,3 @@ class Airship(Law):
 
     def stick(self):
         return self.controls[0], 0.0, self.controls[1]
-
-    def fail(self, number):
-        self.stopped.add(number)
-        self.fdm[f"fcs/mixture-cmd-norm[{number}]"] = 0.0
-
-    def restart(self):
-        fdm = self.fdm
-        self.stopped.clear()
-        fdm["propulsion/magneto_cmd"] = 3
-        fdm.get_propulsion().init_running(-1)
-        for engine in range(self.craft.engines):
-            fdm[f"fcs/mixture-cmd-norm[{engine}]"] = 1.0
-            fdm[f"fcs/propeller-speed-cmd-norm[{engine}]"] = 1.0

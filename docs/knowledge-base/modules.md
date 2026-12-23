@@ -449,7 +449,7 @@ Everything here is in SI units with angles in degrees. Feet and pounds stay in t
 ### sandbox — `aerostudio/sandbox.py` (321)
 - **Purpose:** one flight. `:46 Sandbox` starts in steady flight, `:164 advance()` flies on, and what `pilot` asks for can change at any moment.
 - **Key:** `:19 LAWS` (an aircraft's `law` → its control law), `:129 change()`, `:133 carry()`, `:149 gust()`, `:155 fail()`, `:160 restart()`, `:295 landing()` (the sentence at touchdown), `:319 usual_setup()`, `:26 MOST_RECORDS` (ten records a second; after half an hour every second one).
-- **Gotchas:** the same start and the same wishes give the same flight, turbulence included (`:29 SEED`). A change of wing, power, drag, balance or wind comes in over `:26 CHANGE_S`, load and turbulence at once. More power or drag is a force at the centre of gravity, not the engine's. A larger wing scales the forces and moments of the whole model. Nothing breaks in the air, and the first touch of the ground ends the flight.
+- **Gotchas:** the same start and the same wishes give the same flight, turbulence included (`:29 SEED`). A change of wing, power, drag, balance or wind comes in at the pace of `:43 PACE`, load and turbulence at once. More power or drag is a force at the centre of gravity, not the engine's. A larger wing scales the forces and moments of the whole model. A setup that cannot fly steadily raises SandboxError, which says what to do. Nothing breaks in the air, and the first touch of the ground ends the flight.
 - **Used by:** sandbox_panel, sandbox_experiments. **Tests:** test_sandbox_panel, test_sandbox_fleet.
 
 ### sandbox_model — `aerostudio/sandbox_model.py` (127)
@@ -466,7 +466,7 @@ Everything here is in SI units with angles in degrees. Feet and pounds stay in t
 ### sandbox_rotors — `aerostudio/sandbox_rotors.py` (371)
 - **Purpose:** `:171 Helicopter` flies the Cobra (its throttle is the collective) and `:293 Multirotor` the F450 (half the throttle carries the weight). `:45 Rotorcraft` is what both share: leaning the aircraft flies it.
 
-### sandbox_airships — `aerostudio/sandbox_airships.py` (165)
+### sandbox_airships — `aerostudio/sandbox_airships.py` (156)
 - **Purpose:** `:16 Airship` flies the Zeppelin NT and the Submarine Scout. The gas carries them and fins steer them, so they need some speed.
 
 ### sandbox_fleet — `aerostudio/sandbox_fleet.py` (38)
@@ -474,9 +474,9 @@ Everything here is in SI units with angles in degrees. Feet and pounds stay in t
 - **To add an aircraft:** an entry in `fleet.json`, a look in `sandbox_shapes.LOOKS` (without one it gets a plain body), its row in [Aircraft models](../third-party-notices.md#aircraft-models) and its line in [the guide](../sandbox.md#the-aircraft).
 - **Tests:** test_sandbox_fleet, test_jsbsim_files.
 
-### sandbox_experiments — `aerostudio/sandbox_experiments.py` (742)
+### sandbox_experiments — `aerostudio/sandbox_experiments.py` (745)
 - **Purpose:** the buttons of **Try** and **Compare**: generator scripts that ask something of the pilot, wait, measure and say in a sentence what came of it.
-- **Key:** `:564 EXPERIMENTS`, `:661 fitting()` (which ones suit an aircraft), `:682 Run` (one under way on the page), `:712 fly()` (a whole flight at once, for Compare), `:740 chart_for()`.
+- **Key:** `:567 EXPERIMENTS`, `:664 fitting()` (which ones suit an aircraft), `:685 Run` (one under way on the page), `:715 fly()` (a whole flight at once, for Compare), `:743 chart_for()`.
 - **Gotchas:** in **Try** an experiment starts from the present flight, in **Compare** both start afresh, so their figures can differ. Sentences and figures quoted in docs/sandbox.md, README.md and docs/first-experiments.md come from here: fly them again after a change.
 
 ### sandbox_builder — `aerostudio/sandbox_builder.py` (1070)

@@ -22,7 +22,7 @@ FRAMES_A_SECOND = 10
 SCENES = (
     ("c172p", "Cut the power", 2.0, 2.0, "side"),
     ("A320", "Turn steeply", 9.0, 2.0, "chase"),
-    ("ah1s", "", 2.0, 1.8, "side"),
+    ("ah1s", "Turn steeply", 7.0, 1.8, "chase"),
     ("f16", "Turn steeply", 12.0, 2.0, "chase"),
     ("ZLT-NT", "", 2.0, 1.6, "side"),
     ("Boeing314", "Fly into a storm", 12.0, 2.0, "chase"),

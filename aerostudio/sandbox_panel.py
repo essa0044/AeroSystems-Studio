@@ -471,7 +471,7 @@ class SandboxPanel(QWidget):
         craft = craft or self.flight.craft
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            flight = Sandbox(craft, self.setup())
+            flight = Sandbox(craft, self.setup(), self.units)
         except SandboxError as error:
             self._say(str(error))
             return
@@ -932,7 +932,7 @@ class SandboxPanel(QWidget):
     def _set_units(self):
         """Say every speed, height and climb in other units. A comparison would mix them, so it goes."""
         name = self.scale.currentData()
-        self.units = UNITS[name]
+        self.units = self.flight.units = UNITS[name]
         self.view.set_units(name)
         for dial in (*self.hands.values(), *self.changes.values()):
             dial.refresh()

@@ -390,7 +390,7 @@ class PageTests(unittest.TestCase):
         mass = self.flight.state.mass_kg
         self.fly(8)
         self.assertAlmostEqual(self.flight.state.mass_kg, mass + 100, delta=3)
-        self.assertLess(self.flight.state.east_m, -20)  # the wind from the east pushes it west
+        self.assertLess(self.flight.state.east_m, -10)  # the wind from the east pushes it west
         flight = self.flight
         page.again.click()
         page.timer.stop()

@@ -714,7 +714,7 @@ class Run:
 
 def fly(experiment, craft, setup, label, units=UNITS["metric"]) -> Flight:
     """Fly one experiment from the start of a new flight, as fast as it computes."""
-    box = Sandbox(craft, setup)
+    box = Sandbox(craft, setup, units)
     run = Run(experiment, box, units)
     while not run.done:
         box.advance(0.1)
