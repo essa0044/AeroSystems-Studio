@@ -124,6 +124,7 @@ def turned(before, after):
 # How numbers read in a sentence
 def short(value):
     """One digit after the point below ten, and none above."""
+    value = round(value, 1) + 0.0  # which turns -0.0 into 0.0
     return f"{value:.1f}" if abs(value) < 9.95 else f"{value:,.0f}"
 
 
@@ -159,9 +160,11 @@ def engines(box, units):
     end = flown[-1]
     if box.craft.law == "airship":
         higher = end.altitude_m - start.altitude_m
+        where = f"{units.say_height(abs(higher))} {'higher' if higher > 0 else 'lower'}"
+        if abs(higher) < 0.5:
+            where = "at the same height"
         return (
-            f"Its gas keeps it up. After {end.time_s - start.time_s:.0f} s it is "
-            f"{units.say_height(abs(higher))} {'higher' if higher > 0 else 'lower'} and has slowed to "
+            f"Its gas keeps it up. After {end.time_s - start.time_s:.0f} s it is {where} and has slowed to "
             f"{units.say_speed(end.airspeed_m_s)}.",
             {
                 "Sink": of_climb(units, -higher / max(end.time_s - start.time_s, 0.1)),
@@ -375,7 +378,7 @@ def turn(box, units):
     load = sum(state.load_factor_g for state in seen) / len(seen)
     leant = sum(state.bank_deg for state in seen) / len(seen)
     seconds, across = round_in(seen)
-    lost = entry.altitude_m - after.altitude_m
+    lost = max(entry.altitude_m - after.altitude_m, 0.0)
     level(box, hold_speed_m_s=start.airspeed_m_s, hold_heading_deg=after.heading_deg)
     said = (
         f"Banked {leant:.0f}°, the {PART[box.craft.law]} carries {load:.1f} times the weight. "
@@ -564,8 +567,8 @@ SCRIPTS = {
 EXPERIMENTS = (
     Experiment(
         "engines",
-        "Cut the engines",
-        "All engines stop. Watch how far it still gets, and how it comes down.",
+        "Cut the power",
+        "The power goes off. Watch how far it still gets, and how it comes down.",
         90,
     ),
     Experiment(
@@ -704,7 +707,7 @@ class Run:
             self.result = f"The flight ended before there was an answer. {self.sandbox.over}"
 
     def stop(self):
-        """The person has taken over. Turbulence and engines go back to what they were, but not after "Cut the engines"."""
+        """The person has taken over. Turbulence and engines go back to what they were, but not after "Cut the power"."""
         self._script.close()
         self.done = True
 
