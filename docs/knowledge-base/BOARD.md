@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| **Sandbox** (owner's request, 23 December): pick any of the aircraft that JSBSim ships, from gliders and light aircraft to airliners, jets, a helicopter and a drone, fly it live, change it, cause a failure or a gust, and compare two aircraft. It becomes Home's first step | claude-release-checks | main | new `aerostudio/sandbox*.py`, `aerostudio/data/sandbox/`, `docs/sandbox.md` and their tests; `workspaces.py`, `window.py`, `home_panel.py`, `sidebar.py`, `tools/windows/studio.spec`, `package_smoke.py`, `docs/third-party-notices.md`, README, the guides that name Home's first step | in progress | 2026-12-23 |
 
 ## Up next (unclaimed)
 
