@@ -1,6 +1,14 @@
 # First experiments
 
-Studio opens on **Home**. Start there to compare a prediction with measurements, pick a university lab or try a prepared case.
+Studio opens on **Home**. Start there to fly in the Sandbox, compare a prediction with measurements, pick a university lab or try a prepared case.
+
+## Sandbox
+
+1. Select **Open the Sandbox**. You are behind a Cessna 172P that is already flying.
+2. Press **Cut the power** and watch. The sentence below the picture says how far the Cessna glides for the height that it gives up.
+3. Press **Stall it**. The wing gives up at 88 km/h. In **Change**, set **Wing area** to 200 %, go back to **Try** and press **Stall it** again: now it is 61 km/h.
+
+Keys, three lessons and the list of aircraft: [Sandbox](sandbox.md)
 
 ## Test an aircraft prediction
 
@@ -15,7 +23,7 @@ Select a lab in **University labs**, then choose **Open worksheet** to read the 
 
 ## Trainer flight
 
-1. Choose **Compare trainers**. Studio trims the Cessna 172P and Piper J-3 Cub for their own cruise speeds at 3,000 ft, then cuts both throttle commands by 15 percentage points at 5 seconds.
+1. In the sidebar, open **Trainer flight** under **Simulation** and choose **Compare both aircraft**. Studio trims the Cessna 172P and Piper J-3 Cub for their own cruise speeds at 3,000 ft, then cuts both throttle commands by 15 percentage points at 5 seconds.
 2. Select **Altitude MSL (ft)** in the results chart. Use the replay slider to inspect each aircraft at 5 and 40 seconds. Which one loses more altitude? Switch the aircraft in the list beside **Replay** to see each model's flight path and bank.
 3. Use the **Trainer flight** guide for the starting conditions and expected results. Export each aircraft's telemetry to compare the values side by side. [Trainer flight guide](trainer-flight.md)
 

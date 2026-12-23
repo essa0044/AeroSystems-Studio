@@ -1,6 +1,6 @@
 # Next steps
 
-Last updated 21 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
+Last updated 23 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
 
 ## Where the work is
 
@@ -42,7 +42,9 @@ This list reflects the remote branches on 21 December 2026. Other branches in ea
 
 [Build 314](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755096791) at `9f23220` adds [ranked restarts](design-sweeps.md#four-input-check) to the same 0.4.1 release. Select files containing `9f23220f93e8`. The [test suite](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755097051) covers methods 1, 2 and 3. Only methods 1 and 2 work on build 310.
 
-0.5.0 is in testing. Keep new features on hold. Rehearse the [automatic evidence checks](matched-flight-validation.md#automatic-checks-in-050) with the two-flight exercise. The [first-use trial](first-use-trial.md) can proceed independently while waiting for matched measurements.
+0.5.0 is in testing. The [Sandbox](sandbox.md), which the owner asked for, was added on 23 December and is the front door now. Next for it: more aircraft, moving experiments from the older workspaces into it, and checks of its flight models against flight data. An aircraft is one entry in `aerostudio/data/sandbox/fleet.json`; its note says what the model's author left out.
+
+Keep other new features on hold. Rehearse the [automatic evidence checks](matched-flight-validation.md#automatic-checks-in-050) with the two-flight exercise. The [first-use trial](first-use-trial.md) can proceed independently while waiting for matched measurements.
 
 For 7.7 and 8.5 use the [matched-flight protocol](matched-flight-validation.md) and request the missing X8 measurements. The two flights must be independent and use the same documented aircraft and propeller configuration.
 
@@ -172,6 +174,6 @@ The workspace registry, project-change notification and public model functions f
 
 ## Decisions for the owner
 
-1. **Licence (SHELL-02, ENG-LIC-1, fixed).** Studio's own code is all rights reserved under `LICENSE`. Essa decided on 20 December 2026 that it lets people run the published Windows packages for evaluation and teaching. Before a paid release, a lawyer drafts the commercial licence and reviews the LGPL obligations of the Windows build.
+1. **Licence (SHELL-02, ENG-LIC-1, fixed).** Studio's own code is all rights reserved under `LICENSE`. Essa decided on 20 December 2026 that it lets people run the published Windows packages for evaluation and teaching. Before a paid release, a lawyer drafts the commercial licence and reviews the LGPL obligations of the Windows build. The Sandbox's aircraft need an answer too: of its 40 aircraft files on 23 December 2026, 27 say "not to be sold" and 5 more are under the GPL. A paid version needs their authors' permission or a lawyer's answer, or has to leave them out ([Aircraft models](third-party-notices.md#aircraft-models)).
 2. **Release tags.** The owner chose `v0.3.0` as a historical marker at `4711275` only. Its Ubuntu tests crashed at process exit and its Windows check was cancelled. It has no package or changelog. [Studio v0.4.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.0) shipped at `03cc35c` on 20 December 2026. Its unsigned Windows x64 ZIP, installer, matching library sources and checksum list came from the [same verified build](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50643212087). Keep the matching sources available with the binaries. The historical marker remains untagged.
 3. **Clean-up.** `claude/wip-flight-turn` is gone from GitHub. Three superseded branches remain: `docs/correct-pr-status`, `wip/handoff-2026-12-14` and `handover/phase-8-wip`. No work in them is missing from `main`, so delete them when you like.

@@ -70,6 +70,9 @@ class ScreenshotTests(unittest.TestCase):
         }
         self.assertGreater(len(colours), 50)
 
+    def test_sandbox_shot_has_its_size_and_content(self):
+        self.check("sandbox.png")
+
     def test_airfoil_lab_shot_has_its_size_and_content(self):
         self.check("airfoil-lab.png")
 

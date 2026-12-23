@@ -54,6 +54,7 @@ class RegistryTests(unittest.TestCase):
                 "mit-controls",
                 "x8-2023-voltage",
                 "atlantiksolar-monitors",
+                "sandbox-fleet",
             ],
         )
 

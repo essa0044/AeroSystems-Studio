@@ -1,4 +1,4 @@
-"""The start page: one first step, three examples, one's own work and the labs, and the question about the tutor."""
+"""The start page: the Sandbox, three examples, one's own work and the labs, and the question about the tutor."""
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
@@ -39,10 +39,10 @@ LABS = {
 
 EXPERIMENTS = (
     (
-        "trainer",
-        "Trainer flight",
-        "Cut the throttle in two trainers and compare how they respond.",
-        "Compare trainers",
+        "flight-test",
+        "Flight test",
+        "Predict an aircraft's power, then check it against two recorded flights.",
+        "Start two-flight test",
     ),
     (
         "crosswind",
@@ -57,13 +57,13 @@ EXPERIMENTS = (
         "Check battery endurance",
     ),
 )
-STEPS = ("1   Predict the power", "2   Fit it to flight A", "3   Test it on flight B")
+STEPS = ("1   Pick an aircraft", "2   Fly it", "3   Change it")
 
 
 class _Preview(QLabel):
     def __init__(self, key):
         super().__init__()
-        self.source = QPixmap(str(ASSETS / f"home-{key}.png"))
+        self.source = QPixmap(str(ASSETS / f"home-{key.removesuffix('-test')}.png"))
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(124)
@@ -109,6 +109,8 @@ class HomePanel(QWidget):
         self.grid.setSpacing(12)
         layout.addLayout(self.grid)
         self.tiles = [self._example(*example) for example in EXPERIMENTS]
+        self.flight_test = self.tiles[0].action
+        self.set_flight_status(False)
         self.pair = QHBoxLayout()
         self.pair.setSpacing(12)
         layout.addLayout(self.pair)
@@ -122,10 +124,10 @@ class HomePanel(QWidget):
 
         self.columns = 0
         self._arrange()
-        tab_order(self.flight_test, *self.tiles, own_work, labs, self.tutor_card)
+        tab_order(self.sandbox, *self.tiles, own_work, labs, self.tutor_card)
 
     def _first_step(self):
-        """The one green button: Studio's purpose as a worked example."""
+        """The one green button: Studio's purpose."""
         frame, layout = card()
         columns = QHBoxLayout()
         columns.setSpacing(24)
@@ -134,23 +136,26 @@ class HomePanel(QWidget):
         words.setSpacing(10)
         columns.addLayout(words, 1)
         words.addStretch()
-        words.addWidget(label("Test an aircraft prediction", "section"))
-        self.intro = _wrapped("")
-        words.addWidget(self.intro)
+        words.addWidget(label("Fly any aircraft", "section"))
+        words.addWidget(
+            _wrapped(
+                "From a glider to a jumbo jet, a helicopter or an airship. Stop its engines, stall it or give it a "
+                "bigger wing."
+            )
+        )
         steps = QHBoxLayout()
         steps.setSpacing(8)
         for text in STEPS:
             steps.addWidget(label(text, "step"))
         steps.addStretch()
         words.addLayout(steps)
-        self.flight_test = self._action("Start two-flight test", "flight-test", "primary")
-        self.set_flight_status(False)
+        self.sandbox = self._action("Open the Sandbox", "sandbox", "primary")
         start = QHBoxLayout()
-        start.addWidget(self.flight_test)
+        start.addWidget(self.sandbox)
         start.addStretch()
         words.addLayout(start)
         words.addStretch()
-        self.picture = _Preview("flight")
+        self.picture = _Preview("sandbox")
         self.picture.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.picture.setFixedWidth(316)
         columns.addWidget(self.picture)
@@ -160,11 +165,6 @@ class HomePanel(QWidget):
         text = "Continue flight test" if resume else "Start two-flight test"
         self.flight_test.setText(text)
         self.flight_test.setAccessibleName(text)
-        self.intro.setText(
-            "Return to the flight test with your current aircraft, settings and measurements."
-            if resume
-            else "Predict how much power an aircraft needs, then check the prediction against two recorded flights."
-        )
 
     def _example(self, key, name, description, action):
         tile, layout = card()
@@ -173,7 +173,8 @@ class HomePanel(QWidget):
         heading.setWordWrap(True)
         layout.addWidget(heading)
         layout.addWidget(_wrapped(description), 1, Qt.AlignmentFlag.AlignTop)
-        layout.addWidget(self._action(action, key))
+        tile.action = self._action(action, key)
+        layout.addWidget(tile.action)
         return tile
 
     def _own_work(self):
@@ -194,7 +195,7 @@ class HomePanel(QWidget):
     def _university_labs(self):
         frame, layout = card()
         layout.addWidget(label("University labs", "section"))
-        layout.addWidget(_wrapped("Five worksheets that use the measurements in Studio."))
+        layout.addWidget(_wrapped("Five worksheets with real measurements."))
         layout.addStretch()
         self.labs = QComboBox()
         self.labs.setAccessibleName("University labs")

@@ -14,11 +14,17 @@ No open, student-friendly tool links where a number came from, how aircraft syst
 
 ## 0.5.0 · In development
 
-Method 3 shipped in 0.4.1 build 314. The final feature for 0.5.0 is the [automatic matched-flight evidence check](matched-flight-validation.md#automatic-checks-in-050). The [reader robustness review](review-2026-12.md#review-of-the-file-readers-with-more-fuzz-seeds) fixed R8-02 through R8-06. Its fuzz tests also cover Instructor submissions, reopening experiments and study folders. Feature development is paused for testing and fixes. The [board](knowledge-base/BOARD.md#up-next-unclaimed) and [remaining work by phase](next-steps.md#remaining-work-by-phase) track the open tasks.
+**The [Sandbox](sandbox.md) is the front door now.** The owner asked for a place where people can try and simulate things in all types of aircraft, and the green button on **Home** opens it. It flies about 40 aircraft with JSBSim. Still open:
+
+- **More aircraft.** So far there are only one helicopter, one drone and two airships.
+- **Moving experiments from the older workspaces into it**, starting with those that need only an aircraft and the wind, such as Trainer flight's comparison.
+- **Checks against flight data.** No flight model in it has been compared with flight tests here, and many contain guesses. The [Sandbox guide](sandbox.md#what-to-trust) says so.
+
+Method 3 shipped in 0.4.1 build 314. 0.5.0 also adds the [automatic matched-flight evidence check](matched-flight-validation.md#automatic-checks-in-050). The [reader robustness review](review-2026-12.md#review-of-the-file-readers-with-more-fuzz-seeds) fixed R8-02 through R8-06. Its fuzz tests also cover Instructor submissions, reopening experiments and study folders. Other feature development is paused for testing and fixes. The [board](knowledge-base/BOARD.md#up-next-unclaimed) and [remaining work by phase](next-steps.md#remaining-work-by-phase) track the open tasks.
 
 - **7.7 and 8.5** · Obtain [matched flight measurements](matched-flight-validation.md) and test the frozen model on an independent flight.
 - **1.7, 7.7, 8.6 and 8.7** · Run the [clean Windows walkthrough](first-use-trial.md) and [supervised trials](supervised-trials.md). Record user time separately from computational benchmarks. An equivalent eCalc comparison remains open.
-- **8.8 and 8.9** · The [managed deployment](lab-deployment.md) and paid pilots depend on owner decisions and participating institutions.
+- **8.8 and 8.9** · The [managed deployment](lab-deployment.md) and paid pilots depend on owner decisions and participating institutions. A paid version also needs an answer on the Sandbox's [aircraft files](next-steps.md#decisions-for-the-owner): most of them say that they are not to be sold.
 
 ## 0.4.1 · Reliability and verification
 

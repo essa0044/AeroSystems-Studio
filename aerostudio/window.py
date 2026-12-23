@@ -27,6 +27,7 @@ from .instructor_panel import InstructorPanel
 from .measured_battery_panel import MeasuredBatteryPanel
 from .prediction_panel import PredictionPanel
 from .reconciliation_panel import ReconciliationPanel
+from .sandbox_panel import SandboxPanel
 from .survey_panel import SurveyPanel
 from .science import ModelInspector
 from .page import go_to, scrolling_page
@@ -140,6 +141,7 @@ class Studio(QMainWindow):
         self.predictions = PredictionPanel()
         self.reconciliation = ReconciliationPanel()
         self.instructor = InstructorPanel()
+        self.sandbox = SandboxPanel()
         self._workspace_by_panel = {}
         for workspace in WORKSPACES:
             panel = getattr(self, workspace.panel)
@@ -308,7 +310,9 @@ class Studio(QMainWindow):
         guide.show()
 
     def start_experiment(self, key):
-        if key == "flight-test":
+        if key == "sandbox":
+            self.show_workspace(key)
+        elif key == "flight-test":
             self._show_flight_test(sample=True)
         elif key == "design":
             self.show_workspace("aerodynamics")
@@ -325,9 +329,6 @@ class Studio(QMainWindow):
             else:
                 self.start_experiment(route)
             self._worksheet("University labs", f"lab-{key}.md")
-        elif key == "trainer":
-            self.show_workspace("trainer")
-            self.flight.start_comparison()
         elif key == "crosswind":
             self.show_workspace("survey")
             self.survey.start_crosswind_experiment()

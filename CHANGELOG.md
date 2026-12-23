@@ -7,7 +7,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 ### Changed
 
 - **Simpler pages (owner's test).** The pages showed too much at once, with the sources in front, and a new user could feel lost. Every workspace is laid out again, and shows at most 150 words and one green button before you open a row. Results, saved files and exports are unchanged, and every input and result is still there. Only the aircraft picture in Systems lab and two shortcuts to other workspaces are gone.
-  - **[Home](docs/first-experiments.md)**, formerly Experiments, has one green button for a first experiment, then three examples, your own aircraft and the labs.
+  - **[Home](docs/first-experiments.md)**, formerly Experiments, has one green button, **Open the Sandbox**, then three examples, your own aircraft and the labs. **Trainer flight** is in the sidebar.
   - The sidebar has **Home**, four groups of workspaces and **Instructor**. One group is open at a time. A page has the same name above it as in the sidebar, and **Guide** beside that name says [what the page is for and what to do](docs/workspaces.md), in a few steps. The equations, sources and limits are a link further.
   - **[Two-flight test](docs/flight-power.md)**, formerly **Independent flight test**, has three numbered buttons. A tick marks each step that is done, and a line says what it found and what comes next.
   - Inputs stand beside the result. An empty page says what to do next, and inputs, tables and buttons appear when they apply, instead of waiting greyed out.
@@ -24,6 +24,13 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Added
 
+- **[Sandbox](docs/sandbox.md).** Fly about 40 aircraft, change them and see what happens: light aircraft, gliders, airliners, transports, jets, a helicopter, a drone, airships, historic aircraft and spacecraft.
+  - **Try** makes something happen at the press of a button, such as a stall, a gust, a steep turn or an engine that stops, and says in a sentence what came of it.
+  - **Fly** gives you the controls, by keyboard or slider, with an autopilot that you can switch off.
+  - **Change** alters load, wing area, power, drag, balance, wind and turbulence while the aircraft flies.
+  - **Compare** sends two aircraft through the same experiment and shows both in a chart, a table and a CSV file.
+  - **Build your own…** makes an aircraft from its span, wing area, mass and engines, and says how it would fly and what will go wrong.
+  - The flight models come with JSBSim. Nobody has checked them against flight tests here. **Sources and method** names who made each one and what it leaves out, and the [third-party notices](docs/third-party-notices.md#aircraft-models) list their licences.
 - **[Matched-flight checks](docs/matched-flight-validation.md#automatic-checks-in-050).** Flight log import lists missing required signals together. The independent flight test, HTML report and headless replay flag incomplete measurements, mixed sources and inadequate shared airspeed coverage. Existing scores and saved files are unchanged.
 
 ### Fixed

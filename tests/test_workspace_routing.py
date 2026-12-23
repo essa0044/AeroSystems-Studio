@@ -23,6 +23,7 @@ class WorkspaceRoutingTests(unittest.TestCase):
         self.addCleanup(window.close)
         expected = (
             ("Home", "home", "home", None, False, "First experiments"),
+            ("Sandbox", "sandbox", "sandbox", None, False, "Sandbox"),
             ("Configuration", "configuration", "editor", "balance", True, "Mass properties"),
             ("Equipment library", "library", "library", None, False, "Equipment data"),
             ("Architecture", "architecture", "architecture", "bus", True, "Model evidence"),

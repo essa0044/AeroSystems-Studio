@@ -860,6 +860,13 @@
    "path": "",
    "line": 0,
    "summary": "Institutional distribution: per-machine installer and deployment check done (windows-package.yml, tools/windows, docs/lab-deployment.md); certificate, licence review and managed lab trial with the owner"
+  },
+  {
+   "id": "concept:sandbox",
+   "type": "concept",
+   "path": "",
+   "line": 0,
+   "summary": "The Sandbox: fly any JSBSim aircraft of data/sandbox/fleet.json, change it, compare it; SI units; same start and wishes, same flight"
   }
  ],
  "edges": [
@@ -1927,6 +1934,36 @@
    "from": "doc:docs/cyclone.md",
    "to": "item:7.7",
    "rel": "documents"
+  },
+  {
+   "from": "doc:docs/sandbox.md",
+   "to": "concept:sandbox",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/sandbox.md",
+   "to": "mod:aerostudio.sandbox_panel",
+   "rel": "documents"
+  },
+  {
+   "from": "doc:docs/first-experiments.md",
+   "to": "mod:aerostudio.sandbox_panel",
+   "rel": "documents"
+  },
+  {
+   "from": "concept:sandbox",
+   "to": "mod:aerostudio.sandbox",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:sandbox",
+   "to": "mod:aerostudio.sandbox_panel",
+   "rel": "depends_on"
+  },
+  {
+   "from": "concept:sandbox",
+   "to": "mod:aerostudio.sandbox_experiments",
+   "rel": "depends_on"
   }
  ]
 }

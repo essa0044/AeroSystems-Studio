@@ -74,10 +74,84 @@ Studio's owner reported the project permissions on 19 December 2026. They apply 
 
 The tests read `tests/data/pyulog/sample_px4_events.ulg`, a PX4 ULog log from the test data of pyulog, copyright (c) 2016 PX4 Pro Drone Autopilot, under the BSD 3-Clause licence, whose text is beside it. The file is unchanged: 1 563 146 bytes with SHA-256 `4b43a23a7b7f649004facba5c7835d800bbc8cc13e71cbc96678d971451e3d7e`, as published at pyulog commit `5512a1a0cfd4eb91b3cf966990da20a0fc57912f`. [Sample at that commit](https://github.com/PX4/pyulog/blob/5512a1a0cfd4eb91b3cf966990da20a0fc57912f/test/sample_px4_events.ulg) · [Licence text](../tests/data/pyulog/LICENSE) · [pyulog](https://github.com/PX4/pyulog) · [Provenance](measured-data.md#the-px4-sample)
 
+## Aircraft models
+
+The aircraft, engine and system files in `_internal/jsbsim` of the Windows package come from JSBSim 1.3.3. Studio ships them unchanged, as separate text files that JSBSim reads when it runs. They are not part of Studio's code, they are their own source, and Studio's LICENSE does not restrict them. Upstream: [aircraft](https://github.com/JSBSim-Team/jsbsim/tree/v1.3.3/aircraft), [engine](https://github.com/JSBSim-Team/jsbsim/tree/v1.3.3/engine) and [systems](https://github.com/JSBSim-Team/jsbsim/tree/v1.3.3/systems). The package holds the files of the aircraft that Studio offers, not every model below.
+
+JSBSim itself is under the GNU Lesser General Public License 2.1. Many models state other terms in their own files, and those files keep them. Where a file states the GNU General Public License, the [GPL version 2 text](../aerostudio/data/sandbox/licences/GPL-2.0.txt) comes with Studio. "GPL, no version given" means that the file names the GPL without a version. The `ah1s` helicopter also offers CC-BY-NC-SA for some uses; Studio uses it under the GPL. The models come without any warranty, and no aircraft maker endorses them.
+
+The last column repeats a sentence that many model headers carry: "This simulation model is not endorsed by the manufacturer. This model is not to be sold."
+
+Authors are named as the files give them, without e-mail addresses.
+
+| Model | Authors | Licence its files state | Says it is not to be sold |
+| --- | --- | --- | --- |
+| `737` | Dave Culp; Aeromatic | GPL, no version given | yes |
+| `787-8` | Narendran Muraleedharan, Dwayne Gable and Nicky Ivy | none stated | no |
+| `A320` | Unknown | none stated | yes |
+| `A4` | Aeromatic v 0.9 | none stated | yes |
+| `ah1s` | Thomas Kreitler | GPL, no version given | no |
+| `B17` | Aeromatic v 0.9, refined by Jon Berndt | none stated | yes |
+| `B747` | Unknown | GPL, no version given | yes |
+| `ball` | Jon Berndt | none stated | yes |
+| `ballx` | Agostino De Marco | none stated | no |
+| `Boeing314` | Aero-Matic v 0.71 | GPL, no version given | yes |
+| `C130` | Unknown | none stated | yes |
+| `c172p` | Unknown | none stated | yes |
+| `c172r` | Unknown | none stated | yes |
+| `c172x` | Tony Peden; Jon Berndt | GPL, no version given | yes |
+| `c182` | Unknown | none stated | yes |
+| `c310` | David Megginson; Tony Peden; Jon Berndt | GPL, no version given | yes |
+| `Camel` | Brent Hugh | none stated | no |
+| `Concorde` | Aero-Matic v 0.71 | GPL, no version given | yes |
+| `DHC6` | Erik Hofman; AeromatiC++ v 3.3.1 | none stated | no |
+| `dr1` | Ron Jensen, Erik Hofman, Aeromatic v 0.9 | none stated | no |
+| `f104` | Aeromatic v 0.91 | none stated | yes |
+| `f15` | Erik Hofman | none stated | yes |
+| `f16` | Erik Hofman | GPL, no version given | no |
+| `f22` | Brian Mills | GPL, no version given | no |
+| `F450` | none named | none stated | no |
+| `F4N` | Aeromatic v 0.9; David Culp; Aero-Matic v 0.8 | none stated | yes |
+| `F80C` | Aeromatic v 0.8, DPC | none stated | yes |
+| `fokker100` | Erik Hofman | none stated | yes |
+| `fokker50` | Erik Hofman | none stated | no |
+| `global5000` | Aeromatic v 0.96 and fixed bugs Guilherme Lima da Silva; Jon Berndt | none stated | no |
+| `J246` | Jon S. Berndt | none stated | yes |
+| `J3Cub` | Erik Hofman using Aeromatic v 3.2.0; AeromatiC++ v 3.1.1 | none stated | no |
+| `L17` | Originally from Bruce Jackson (LaRCSim)? | none stated | yes |
+| `L410` | Jiri Javurek; Jon Berndt (conversion to v2.0 only) | none stated | yes |
+| `MD11` | Unknown | none stated | yes |
+| `minisgs` | Unknown | none stated | yes |
+| `mk82` | Unknown | none stated | yes |
+| `OV10` | Dave Culp, based on Aero-Matic | none stated | yes |
+| `p51d` | Aeromatic / Jon Berndt / DATCOM / Hal V. Engel | none stated | yes |
+| `pa28` | Unknown | none stated | yes |
+| `paraglider` | David Culp, Erik Hofman; AeromatiC++ v 3.2.5 | none stated | no |
+| `pc7` | Aeromatic v 3.3.0; AeromatiC++ v 3.2.5 | none stated | no |
+| `pogo-jsbsim` | Aeromatic v 0.91 | none stated | yes |
+| `Pterosaur` | Aeromatic v 2.9.9 | none stated | no |
+| `SGS` | Unknown | none stated | yes |
+| `sgs126` | Unknown | none stated | yes |
+| `sgs233` | Unknown | none stated | yes |
+| `Short_S23` | Anders Gidenstam / DATCOM+ / Aeromatic v 0.9; Anders Gidenstam | GPL 2 or later | no |
+| `Shuttle` | Jon Berndt | GPL, no version given | yes |
+| `Submarine_Scout` | Anders Gidenstam | GPL 2 or later | no |
+| `T37` | Erik Hofman | none stated | yes |
+| `T38` | Aeromatic v 0.8, DPC | none stated | yes |
+| `t6texan2` | Aeromatic / David Culp | none stated | yes |
+| `weather-balloon` | Ron Jensen | GPL, no version given | yes |
+| `wrightFlyer1903` | Michael Selig, Erik Hofman | none stated | no |
+| `X15` | Jon Berndt; Bertrand Coconnier | none stated | yes |
+| `x24b` | Jon Berndt | none stated | yes |
+| `XB-70` | Jon Berndt/Aeromatic | none stated | yes |
+| `ZLT-NT` | Anders Gidenstam | GPL 2 or later | no |
+
+Some engine and system files are shared between models. These state GPL version 2 or later: `engine/eng_PegasusXc.xml`, `engine/propHO-V373-D.xml`, `engine/prop_deHavilland5000.xml`, `systems/sperry-a2-autopilot.xml`. These state LGPL version 2.1 or later: `systems/airship-mooring.xml`, `systems/airship_added_mass.xml`, `systems/hydrodynamic-planing-floats.xml`, `systems/hydrodynamics.xml`, `systems/visual-reference-point-extensions.xml`. The others state no licence. Their authors: Aero-Matic v 0.7 (Olympus593Mrk610, WrightGR-2600); Aero-Matic v 0.8 (CFM56, CFM56_5, F100-PW-229, F119-PW-1, J33-A-35, J52, J69-T25, J79-GE-11A, J85-GE-5, PT6A-68, T76, engIO470D, engIO540AB1A5, t56); Aero-Matic v 0.8, DPC (CF6-80C2); Aero-Matic v 0.81 (BR710, R-1820-97, Tay-620); Aero-Matic v 0.82 (Clerget9B, wright1903_engine); AeromatiC++ v 2.9.9 (dummy); Anders Gidenstam (electric147kW, eng_PegasusXc, propHO-V373-D, prop_deHavilland5000, airship-mooring, airship_added_mass, hydrodynamic-planing-floats, hydrodynamics, sperry-a2-autopilot, visual-reference-point-extensions); Jon Berndt (Autopilot, GNCUtilities); Jon Berndt, Aero-Matic v 0.8 (GE-CF6-80C2-B1F); Ron Jensen (Oberursel-UrII, eng_PegasusXc, eng_io320).
+
 ## Installed dependencies
 
 - **Qt, PySide6 Essentials and shiboken6** provide the desktop interface and Python bindings. The pinned PySide6 Essentials and shiboken6 wheels list LGPL-3.0-only, GPL-2.0-only or GPL-3.0-only. Qt documents the licensing of its modules and bundled third-party components separately. The Windows package keeps the shared libraries on disk in `_internal` and includes the licence texts in `_internal/licenses`. [Qt for Python licences](https://doc.qt.io/qtforpython-6/licenses.html) · [PySide6 and shiboken6 source](https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v6.12.1) · [Qt licensing](https://doc.qt.io/qt-6/licensing.html) · [Qt base source](https://github.com/qt/qtbase/tree/v6.12.1) · [Qt SVG source](https://github.com/qt/qtsvg/tree/v6.12.1)
-- **JSBSim** supplies the flight dynamics engine and the Cessna 172P and Piper J-3 Cub models. The distribution includes the GNU Lesser General Public License version 2.1 text and the GeographicLib and libexpat notices. Model files also carry their own attribution. [Engine source and licence](https://github.com/JSBSim-Team/jsbsim/tree/v1.3.3) · [C172P model](https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/c172p/c172p.xml) · [J-3 Cub model](https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/J3Cub/J3Cub.xml)
+- **JSBSim** supplies the flight dynamics engine and the aircraft models, which [Aircraft models](#aircraft-models) lists. The distribution includes the GNU Lesser General Public License version 2.1 text and the GeographicLib and libexpat notices. Model files also carry their own attribution. [Engine source and licence](https://github.com/JSBSim-Team/jsbsim/tree/v1.3.3) · [C172P model](https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/c172p/c172p.xml) · [J-3 Cub model](https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/J3Cub/J3Cub.xml)
 - **NumPy** uses the BSD 3-Clause licence. Its binary distributions include additional component licences and notices, which are supplied in the installed distribution’s licences directory. [NumPy licence](https://numpy.org/doc/stable/license.html)
 - **PyBaMM** (optional, not in the Windows build) uses the BSD 3-Clause licence. The `pybamm` extra installs it from PyPI with pybtex (MIT), which formats the citations that PyBaMM reports, and with their own dependencies, such as CasADi (LGPL-3.0 or later) and SciPy (BSD 3-Clause), which keep their own licences. Studio does not distribute them. [PyBaMM 26.12.1.0](https://pypi.org/project/pybamm/26.12.1.0/) · [Guide](pybamm-cells.md)
 - **setuptools** 80.9.0 supplies files collected by the Windows freezer. The package includes its [upstream licence](https://github.com/pypa/setuptools/blob/v80.9.0/LICENSE) in `_internal/licenses/setuptools/licenses`. The `_vendor` folder under `licenses/setuptools` preserves notices for bundled dependencies, including packaging. The presence of a notice does not mean Studio imports that module.

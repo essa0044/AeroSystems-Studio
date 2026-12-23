@@ -84,10 +84,11 @@ Studio sends no telemetry, usage statistics, crash reports or update checks. PyB
 | What | Where | When |
 | --- | --- | --- |
 | Settings: the answer to the tutor question and the tutor's model | `%APPDATA%\AeroSystems Studio\settings.ini` | When the user answers the Home page's question or uses **Set up the tutor…** |
+| The aircraft that the user builds in the Sandbox | `%APPDATA%\AeroSystems Studio\aircraft`, one small JSON file for each | When the user selects **Fly it** under **Build your own…** |
 | Crash log | `%LOCALAPPDATA%\AeroSystems Studio\crash.log`, and `crash.log.1` once the log passes 256 KiB | Only after an unexpected error |
 | The folders last used in the **Open** and **Save** dialogs | `HKEY_CURRENT_USER\Software\QtProject\OrganizationDefaults\FileDialog`, which Qt, Studio's user interface library, shares between all Qt programs | When a file dialog closes |
 | Projects, exports and reports | Wherever the user saves them | When the user saves |
-| Temporary files | The user's `%TEMP%` folder, or beside a file while it is saved | During an export, a grading run or a save. Studio deletes them afterwards |
+| Temporary files | The user's `%TEMP%` folder, or beside a file while it is saved | During an export, a grading run, a save, or while the Sandbox flies an aircraft that the user built. Studio deletes them afterwards |
 
 While it runs, Studio writes nothing in its program folder, in `HKEY_LOCAL_MACHINE` or in another user's profile. Windows' own file dialog also keeps its usual list of recent folders, as it does for every program. The settings file roams with a roaming profile; the crash log stays on the computer. The example projects in the program folder are read-only for standard users, so they save their own copies with **Project → Save project as…**. Each build's check compares the settings file and the crash log with what the installed Studio reports, and checks that removal and upgrade keep both files.
 
