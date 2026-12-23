@@ -253,6 +253,8 @@ def one_engine(box, units):
 
 def gust(box, units):
     yield from steady(box)
+    if not box.craft.engines:  # its sinking settles later, and the lift is measured against that
+        yield from wait(box, 10)
     start = box.state
     chord = box.chord * 0.0254
     length = min(max(25 * chord / max(start.true_airspeed_m_s, 1.0), 1.0), 5.0)

@@ -1,4 +1,4 @@
-"""The sidebar shows Home, one open group and Instructor, so that a new user is not met by every workspace at once."""
+"""The sidebar shows Home, Sandbox, one open group and Instructor, so that a new user is not met by every workspace at once."""
 
 import os
 import unittest
@@ -13,6 +13,8 @@ from aerostudio import __version__
 from aerostudio.sidebar import Sidebar
 from aerostudio.window import Studio
 from aerostudio.workspaces import GROUPS, WORKSPACES, WORKSPACES_BY_KEY
+
+ALWAYS = ["home", "sandbox", "instructor"]  # whichever group is open
 
 
 class SidebarTests(unittest.TestCase):
@@ -45,34 +47,34 @@ class SidebarTests(unittest.TestCase):
 
     def test_home_shows_only_the_group_headings(self):
         self.sidebar.select(WORKSPACES_BY_KEY["home"])
-        self.assertEqual(self.shown(), ["home", "instructor"])
+        self.assertEqual(self.shown(), ALWAYS)
         for group in self.sidebar.groups.values():
             self.assertTrue(group.heading.isVisible())
             self.assertFalse(group.heading.isChecked())
-        home, instructor = (self.sidebar.buttons[key] for key in ("home", "instructor"))
-        tops = [w.mapTo(self.sidebar, w.rect().topLeft()).y() for w in (home, instructor)]
+        entries = [self.sidebar.buttons[key] for key in ALWAYS]
+        tops = [w.mapTo(self.sidebar, w.rect().topLeft()).y() for w in entries]
         headings = [
             group.heading.mapTo(self.sidebar, group.heading.rect().topLeft()).y()
             for group in self.sidebar.groups.values()
         ]
-        self.assertEqual([tops[0], *headings, tops[1]], sorted([tops[0], *headings, tops[1]]))
+        self.assertEqual([*tops[:2], *headings, tops[2]], sorted([*tops, *headings]))
         texts = [item.text() for item in self.sidebar.findChildren(QLabel)]
         self.assertIn(f"Version {__version__}", texts)
 
     def test_one_group_is_open_at_a_time(self):
         self.sidebar.select(WORKSPACES_BY_KEY["survey"])
-        self.assertEqual(set(self.shown()), {"home", "instructor"} | self.in_group("Simulation"))
+        self.assertEqual(set(self.shown()), {*ALWAYS} | self.in_group("Simulation"))
         self.assertTrue(self.sidebar.buttons["survey"].isChecked())
         analysis = self.sidebar.groups["Analysis"]
         QTest.mouseClick(analysis.heading, Qt.LeftButton)
-        self.assertEqual(set(self.shown()), {"home", "instructor"} | self.in_group("Analysis"))
+        self.assertEqual(set(self.shown()), {*ALWAYS} | self.in_group("Analysis"))
         # The closed group still says that the page showing is one of its own.
         for name, group in self.sidebar.groups.items():
             current = "true" if name == "Simulation" else "false"
             self.assertEqual(group.heading.property("current"), current, name)
         analysis.heading.setFocus()
         QTest.keyClick(analysis.heading, Qt.Key_Space)
-        self.assertEqual(self.shown(), ["home", "instructor"])
+        self.assertEqual(self.shown(), ALWAYS)
         self.assertIn("Shows", analysis.heading.accessibleDescription())
 
     def test_an_entry_asks_for_its_page(self):
@@ -89,10 +91,12 @@ class SidebarTests(unittest.TestCase):
         analysis = sorted(
             self.in_group("Analysis"), key=lambda k: WORKSPACES_BY_KEY[k].sidebar_order
         )
-        entries = [self.sidebar.buttons[key] for key in ("home", *analysis, "instructor")]
+        entries = [
+            self.sidebar.buttons[key] for key in ("home", "sandbox", *analysis, "instructor")
+        ]
         headings = [group.heading for group in self.sidebar.groups.values()]
         after = headings.index(heading) + 1
-        shown = [entries[0], *headings[:after], *entries[1:-1], *headings[after:], entries[-1]]
+        shown = [*entries[:2], *headings[:after], *entries[2:-1], *headings[after:], entries[-1]]
         for key in (Qt.Key_Tab, Qt.Key_Down):
             shown[0].setFocus()
             visited = [self.sidebar.focusWidget()]

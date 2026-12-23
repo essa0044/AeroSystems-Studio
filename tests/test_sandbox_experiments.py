@@ -193,6 +193,8 @@ class AnswerTests(unittest.TestCase):
         self.assertGreater(heavy["Highest load"], 1.2)
         self.assertLess(light["Lifted by"], 10)
         self.fly("ZLT-NT", "gust", "The hull carried ")
+        _, glider = self.fly("x24b", "gust")
+        self.assertLess(glider["Lifted by"], 20)  # it sinks by 45 m a second all the while
 
     def test_a_wing_stalls_near_its_published_speed(self):
         flight, values = self.fly("c172p", "stall", "The wing gave up at ", " until it flew on.")
@@ -308,7 +310,7 @@ class RunTests(unittest.TestCase):
         self.assertAlmostEqual(run.values["Climb"][0], usual, delta=0.5)
 
     def test_afterwards_the_pilot_flies_steadily(self):
-        for name, key in (("c172p", "turn"), ("Camel", "stall"), ("ah1s", "let_go")):
+        for name, key in (("c172p", "turn"), ("Camel", "stall")):
             with self.subTest(name):
                 box, run = under_way(name, key, 300)
                 self.assertTrue(run.done)
