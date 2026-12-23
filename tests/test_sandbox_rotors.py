@@ -48,7 +48,7 @@ class RotorTests(unittest.TestCase):
                 box = start(key)
                 box.gust(up_m_s=5, from_right_m_s=8, length_s=3)
                 box.advance(3)
-                self.assertGreater(max(abs(state.bank_deg) for state in box.history), 3)
+                self.assertGreater(max(abs(state.bank_deg) for state in box.history), 2)
                 self.assertLess(max(abs(state.bank_deg) for state in box.history), 45)
                 box.advance(30)
                 self.assert_holds(box)

@@ -64,7 +64,7 @@ class Sandbox:
         self.fuel = "propulsion/total-fuel-lbs" in names  # gliders have no tanks
         self.area, self.place = fdm["metrics/Sw-sqft"], fdm["metrics/aero-rp-x-in"]
         self.chord = fdm["metrics/cbarw-ft"] * 12  # in inches, as the place
-        self.steps, self.owed_s = 0, 0.0
+        self.steps, self.until_s = 0, 0.0
         self.every = round(RECORD_S / self.step_s)  # steps from one record to the next
         self.time_s = self.north_m = self.east_m = 0.0
         self.gusts, self.load_kg = [], 0.0
@@ -163,15 +163,15 @@ class Sandbox:
     # Flight
     def advance(self, seconds):
         """Fly on for about this long and return the new state. Nothing moves after the end of the flight."""
-        self.owed_s += seconds
-        while self.owed_s >= self.step_s and not self.over:
-            self.owed_s -= self.step_s
+        self.until_s += seconds
+        last = int((self.until_s + 1e-9) / self.step_s)  # a rounding error must not cost a step
+        while self.steps < last and not self.over:
             before = self.state
             try:
                 self._step()
                 due = self.steps % self.every == 0
                 low = self.fdm["position/h-agl-ft"] < 200.0
-                if due or low or self.owed_s < self.step_s:
+                if due or low or self.steps == last:
                     self.state = self._read()
             except (RuntimeError, ArithmeticError, ValueError):
                 self._end(

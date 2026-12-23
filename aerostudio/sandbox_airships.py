@@ -28,7 +28,7 @@ class Airship(Law):
         self.sum_throttle = self.throttle = 0.5
         self.sum_pitch = self.sum_rudder = 0.0
         self.trim = 0.4  # how much of the trim water is aft
-        self.pace, self.pull = (0.15, 100.0) if self.scout else (0.4, 25.0)
+        self.pace, self.pull = (0.12, 100.0) if self.scout else (0.4, 25.0)
         self.controls = (0.0, 0.0)  # nose up and nose right, each -1 to 1
 
     def begin(self, setup):
@@ -106,6 +106,8 @@ class Airship(Law):
     def steer(self, pilot, dt_s):
         fdm = self.fdm
         airspeed = fdm["velocities/vc-kts"] / KT_PER_M_S
+        if fdm["velocities/u-aero-fps"] < 0:  # a wind from behind can be faster than the airship
+            airspeed = -airspeed
         altitude, climb = fdm["position/h-sl-ft"] / FT_PER_M, fdm["velocities/h-dot-fps"] / FT_PER_M
         pitch, heading = fdm["attitude/theta-rad"], fdm["attitude/psi-rad"]
         self._breathe()

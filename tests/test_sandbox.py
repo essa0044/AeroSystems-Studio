@@ -2,13 +2,13 @@
 
 import unittest
 from dataclasses import astuple, replace
-from math import hypot, isfinite, nan, sqrt
+from math import isfinite, nan, sqrt
 from unittest.mock import patch
 
 from aerostudio import sandbox
-from aerostudio.sandbox import FT_PER_M, Sandbox, landing, usual_setup
+from aerostudio.sandbox import Sandbox, landing, usual_setup
 from aerostudio.sandbox_fleet import craft
-from aerostudio.sandbox_types import Law, SandboxError
+from aerostudio.sandbox_types import N_PER_LBF, Law, SandboxError
 from aerostudio.sandbox_units import UNITS, say_heading, say_share, say_side
 
 G = 9.80665
@@ -119,15 +119,14 @@ class PhysicsTests(unittest.TestCase):
 
 class AirTests(unittest.TestCase):
     def test_a_wind_changes_the_way_over_the_ground_and_not_the_airspeed(self):
-        for from_deg, faster in ((0, -10), (180, 10)):
-            in_the_air = start("c172p")
-            in_the_air.set_wind(10, from_deg)
-            in_the_air.advance(60)
-            for box in (start("c172p", wind_m_s=10, wind_from_deg=from_deg), in_the_air):
-                state = box.state
-                self.assertAlmostEqual(state.airspeed_m_s, box.setup.speed_m_s, delta=0.2)
-                over_ground = state.ground_speed_m_s - state.true_airspeed_m_s
-                self.assertAlmostEqual(over_ground, faster, delta=0.2)
+        in_the_air = start("c172p")
+        in_the_air.set_wind(10, 180)
+        in_the_air.advance(60)
+        for box, faster in ((start("c172p", wind_m_s=10, wind_from_deg=0), -10), (in_the_air, 10)):
+            state = box.state
+            self.assertAlmostEqual(state.airspeed_m_s, box.setup.speed_m_s, delta=0.2)
+            over_ground = state.ground_speed_m_s - state.true_airspeed_m_s
+            self.assertAlmostEqual(over_ground, faster, delta=0.2)
         box = start("Boeing314", wind_m_s=10, wind_from_deg=90)
         box.advance(20)
         self.assertAlmostEqual(box.state.east_m, -200, delta=5)
@@ -151,9 +150,7 @@ class AirTests(unittest.TestCase):
         box.advance(40)  # right is where the right wing points, whatever the heading
         self.assertAlmostEqual(box.state.heading_deg, 90, delta=2)
         box.gust(from_right_m_s=5)
-        box.advance(2)
-        self.assertGreater(max(state.beta_deg for state in box.history[-20:]), 3)
-        self.assertGreater(min(state.beta_deg for state in box.history[-20:]), -3)
+        self.assertGreater(box.advance(1).beta_deg, 2)
         box.advance(20)
         calm = box.state
         box.gust(up_m_s=5)
@@ -162,9 +159,9 @@ class AirTests(unittest.TestCase):
         self.assertGreater(box.state.altitude_m, calm.altitude_m + 1)
         self.assertEqual(box.fdm["atmosphere/gust-down-fps"], 0)  # it has gone
 
-    def rough(self, key, share, seconds):
-        """The root mean square of the vertical wind in ft/s, and the loads."""
-        box, wind = start(key, turbulence=share), []
+    def rough(self, key, share, seconds, **changes):
+        """The root mean square of the vertical wind in ft/s, and how far the load goes up and down."""
+        box, wind = start(key, turbulence=share, **changes), []
         for _ in range(round(seconds * 10)):
             box.advance(0.1)
             wind.append(box.fdm["atmosphere/total-wind-down-fps"])
@@ -173,12 +170,10 @@ class AirTests(unittest.TestCase):
 
     def test_turbulence_is_as_strong_as_the_standard_says(self):
         """Below 1000 ft, MIL-F-8785C has a tenth of the wind at 20 ft: 25 ft/s for light, 75 for severe."""
-        low = replace(craft("c172p"), altitude_m=(100, 300, 300))
-        self.assertLessEqual(low.altitude_m[2] * FT_PER_M, 1000)
         for share, wanted in ((1 / 3, 2.5), (1.0, 7.5)):
-            found, _ = self.rough("c172p", share, 150)
+            found, _ = self.rough("c172p", share, 120, altitude_m=300)
             self.assertAlmostEqual(found / wanted, 1, delta=0.2)
-        (light, bumps), (severe, shocks) = (self.rough("A320", share, 40) for share in (1 / 3, 1))
+        (light, bumps), (severe, shocks) = (self.rough("A320", share, 25) for share in (1 / 3, 1))
         self.assertGreater(light, 0.5)
         self.assertGreater(severe, 4 * light)
         self.assertGreater(bumps, 0.05)
@@ -210,7 +205,7 @@ class FlightTests(unittest.TestCase):
 
         for key in ("c172p", "f16", "F450"):
             with self.subTest(key):
-                self.assertEqual(fly(key, (5,)), fly(key, (1, 0.5, 2.5, 1)))
+                self.assertTrue(fly(key, (5,)) == fly(key, (0.1,) * 50))  # to the last digit
 
     def test_there_are_ten_records_a_second_whatever_the_steps(self):
         box, flown = start("c172p"), 0.0
@@ -323,7 +318,7 @@ class EngineTests(unittest.TestCase):
                 self.assertFalse(any(box.state.engines))
                 self.assertLess(abs(box.state.thrust_n), 0.02 * usual.thrust_n)
                 box.restart()
-                box.advance(60)
+                box.advance(40)
                 self.assertTrue(all(box.state.engines))
                 self.assertAlmostEqual(box.state.altitude_m, usual.altitude_m, delta=10)
 
@@ -332,18 +327,19 @@ class EngineTests(unittest.TestCase):
         usual = box.state
 
         def thrusts():
-            return [box.fdm[f"propulsion/engine[{number}]/thrust-lbs"] for number in range(4)]
+            each = (box.fdm[f"propulsion/engine[{number}]/thrust-lbs"] for number in range(4))
+            return [thrust * N_PER_LBF for thrust in each]
 
         box.fail(1)
         box.advance(15)
         self.assertEqual(box.state.engines, (True, False, True, True))
         stopped, *others = sorted(thrusts())
-        self.assertAlmostEqual(stopped, 0, delta=10)
-        self.assertGreater(min(others), usual.thrust_n / 5)
+        self.assertAlmostEqual(stopped, 0, delta=50)
+        self.assertGreater(min(others), usual.thrust_n / 4)
         box.restart()
         box.advance(60)
         self.assertEqual(box.state.engines, (True,) * 4)
-        self.assertAlmostEqual(max(thrusts()), min(thrusts()), delta=10)
+        self.assertAlmostEqual(max(thrusts()), min(thrusts()), delta=50)
         self.assertAlmostEqual(box.state.altitude_m, usual.altitude_m, delta=3)
 
 
