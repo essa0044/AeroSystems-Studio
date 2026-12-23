@@ -24,18 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| **Sandbox** (owner's request, 23 December): pick any of the aircraft that JSBSim ships, from gliders and light aircraft to airliners, jets, a helicopter and a drone, fly it live, change it, cause a failure or a gust, and compare two aircraft. It becomes Home's first step | claude-release-checks | `claude/sandbox` | new `aerostudio/sandbox*.py`, `aerostudio/data/sandbox/`, `docs/sandbox.md` and their tests; `workspaces.py`, `window.py`, `home_panel.py`, `sidebar.py`, `tools/windows/studio.spec`, `package_smoke.py`, `docs/third-party-notices.md`, README, the guides that name Home's first step | works; not merged yet. [What is left](#sandbox-what-is-left) | 2026-12-23 |
-
-### Sandbox: what is left
-
-All of it is on the branch `claude/sandbox`, which starts from main at 4a05139. It runs: `python -m aerostudio --workspace sandbox`. If nobody has touched this list for a day, take it over: check out the branch, do the open points in this order, then merge it into main.
-
-1. Tests still missing: the flight core and the control laws of helicopter, drone and airships (`tests/test_sandbox.py`, `test_sandbox_rotors.py`, `test_sandbox_airships.py`) and the experiments (`test_sandbox_experiments.py`). Extra power must push along the rotor's axis: with **Power** at 70 % or 150 % the helicopter and the drone keep their height and speed.
-2. The README shows two pictures that are not made yet: `docs/sandbox.gif` (`python tools/sandbox_clip.py`, needs ffmpeg) and `docs/sandbox.png` (`python tools/screenshots.py --only sandbox.png`).
-3. `python -m aerostudio.tutor --build-manifest`, then `python3 docs/knowledge-base/kg.py anchors --fix` and `build --strict`, and the counts of modules and tests in `INDEX.md`.
-4. The whole suite with coverage, Ruff, and the three lessons in `docs/sandbox.md` once more: their figures come from the flight models.
-5. Merge into main, wait for Check Studio and Package Studio for Windows, and try the Windows package.
-6. Later: delete an aircraft of one's own from the list; more helicopters, drones and airships; checks of the models against flight data.
 
 ## Up next (unclaimed)
 
@@ -43,6 +31,7 @@ All of it is on the branch `claude/sandbox`, which starts from main at 4a05139. 
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
+| **Sandbox, next steps**: seven open points, from models that are plainly off to more aircraft | [What is left](../next-steps.md#sandbox-what-is-left) | S each | Claim the points one by one. |
 | 8.5 · Characterise one aircraft | registry, source intake and flight guide | Complete matched-aircraft measurements | Extend the 7.7 dataset claim once the missing inputs arrive. |
 | 8.6 · Human task time and optional eCalc check | [Benchmark protocol](../benchmarks.md#unavailable-comparisons) | Supervised participants | The aircraft calculator comparison with AeroSandbox is recorded. Keep the eCalc result unavailable until the same conditions can be evaluated. |
 | 8.7 · Supervised trials | [Protocol](../supervised-trials.md) and [blank CSV](../../examples/trial-observations.csv) | Students and lecturers, including time to grade | Needs participants. Keep 1.7 and 7.7 evidence distinct. |
@@ -69,6 +58,7 @@ All of it is on the branch `claude/sandbox`, which starts from main at 4a05139. 
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| **[Sandbox](../sandbox.md)** (owner's request, 23 December): a workspace to fly 40 of JSBSim's aircraft live, from gliders and airliners to a helicopter, a drone and airships, with one-click experiments, changes in flight, a comparison of two aircraft and a generator for one's own. It is Home's first step and the top of the README. [What is left](../next-steps.md#sandbox-what-is-left) | `claude-release-checks` | 5896a06 | 2026-12-23 |
 | 0.5.0 · the [Skywalker X8](../flight-power.md#skywalker-x8)'s motor data, asked for by the owner: 2.0 A of no-load current from the maker's 2016 catalogue instead of an assumed 1.6 A. The prediction is 23.9 % low instead of 25.8 %, and the one from the motor speed 8.7 % high instead of 6.6 %. Experiments saved with this flight in 0.4.0 and 0.4.1 still open and say that the figures are new; a file written by 0.4.1 is the test. The AeroSandbox record is repeated, and the source notes say what NTNU's and Southampton's papers publish | `claude-release-checks` | d85da25, b4e41b5 | 2026-12-22 |
 | 0.5.0 · simpler pages, asked for by the owner: **Home** with one first step, a sidebar with four groups, inputs beside the result, steps in **Aerodynamics**, **Survey flight**, **Reconciliation** and **Instructor**, and sources, hashes and method text in closed rows that come last, also in the separate windows. Before a row is opened, a page shows at most 150 words and one green button, also with results. No text is cut from 900×600 up, and Tab goes through every page. **Guide** says what the page or step in front of the user is for and what to do ([sections](../workspaces.md), held to the pages by `tests/test_workspace_guide.py`). [How a page is laid out](ui.md#2a-how-a-page-is-laid-out-owners-request-21-december-2026) has the rules, and `tests/test_layout.py` and `tests/test_dialogs.py` hold every page and window to them. No calculation or file format changed. The README pictures were rendered on Linux: for the release, take the Windows ones | `claude-release-checks` | 27b1f59, 62f1ba3, 660f21b, 275bd50, 52b7d9a, 99793ed, fac52c2, 429d355, 909bc28, b72fe8a, d8f88ea, 8fc3b83, 7b0d36a | 2026-12-22 |
 | 0.5.0 · the owner's first test of the 13c84f8 build: scrolling over a number box, list or slider changed it, so `wheel_guard.py` lets a field take the wheel only after a click or Tab, checked with X11 wheel events under Xvfb; Labs 1 and 2 name the Record row to fill; the Windows download guide gives SmartScreen's **More info** and **Run anyway** | `claude-release-checks` | a4c5eda | 2026-12-21 |
