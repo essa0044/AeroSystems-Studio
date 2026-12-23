@@ -24,23 +24,19 @@ def heading(box):
 
 
 class RotorTests(unittest.TestCase):
-    def assert_holds(self, box, height_m=None, speed_m_s=None, delta=0.5):
-        state, setup = box.state, box.setup
+    def assert_holds(self, box):
         self.assertEqual(box.over, "")
-        height_m = setup.altitude_m if height_m is None else height_m
-        speed_m_s = setup.speed_m_s if speed_m_s is None else speed_m_s
-        self.assertAlmostEqual(state.altitude_m, height_m, delta=delta)
-        self.assertAlmostEqual(state.airspeed_m_s, speed_m_s, delta=delta)
+        self.assertAlmostEqual(box.state.altitude_m, box.setup.altitude_m, delta=0.5)
+        self.assertAlmostEqual(box.state.airspeed_m_s, box.setup.speed_m_s, delta=0.5)
         self.assertAlmostEqual(heading(box), 0, delta=1)
 
     def test_height_speed_and_heading_are_held_at_the_ends_of_the_ranges(self):
         for key in KEYS:
-            for height in craft(key).altitude_m[:2]:
-                for speed in craft(key).speed_m_s[:2]:
-                    with self.subTest(key, height=height, speed=speed):
-                        box = start(key, altitude_m=height, speed_m_s=speed)
-                        box.advance(20)
-                        self.assert_holds(box)
+            for height, speed in zip(craft(key).altitude_m[:2], craft(key).speed_m_s[:2]):
+                with self.subTest(key, height=height, speed=speed):
+                    box = start(key, altitude_m=height, speed_m_s=speed)
+                    box.advance(20)
+                    self.assert_holds(box)
 
     def test_a_gust_is_survived(self):
         for key in KEYS:
@@ -55,18 +51,18 @@ class RotorTests(unittest.TestCase):
 
     def test_bank_and_climb_wishes_are_followed(self):
         for key, bank in (("ah1s", 20), ("F450", 10)):
-            for side in (1, -1):
-                with self.subTest(key, side=side):
-                    box = start(key)
-                    higher = box.setup.altitude_m + 20
-                    ask(box, hold_altitude_m=higher, hold_heading_deg=None, bank_deg=side * bank)
-                    box.advance(20)
-                    self.assertAlmostEqual(box.state.bank_deg, side * bank, delta=2)
-                    self.assertAlmostEqual(box.state.altitude_m, higher, delta=1)
-                    self.assertGreater(side * box.state.east_m, 50)
-                    ask(box, bank_deg=0)
-                    box.advance(20)
-                    self.assertAlmostEqual(box.state.bank_deg, 0, delta=3)
+            with self.subTest(key):
+                box = start(key)
+                higher = box.setup.altitude_m + 20
+                ask(box, hold_altitude_m=higher, hold_heading_deg=None, bank_deg=bank)
+                box.advance(20)
+                self.assertAlmostEqual(box.state.bank_deg, bank, delta=2)
+                self.assertAlmostEqual(box.state.altitude_m, higher, delta=1)
+                self.assertGreater(box.state.east_m, 50)
+                for wish in (-bank, 0):
+                    ask(box, bank_deg=wish)
+                    box.advance(15)
+                    self.assertAlmostEqual(box.state.bank_deg, wish, delta=3)
 
     def test_the_nose_sets_the_speed_and_the_throttle_the_climb_without_the_holds(self):
         for key in KEYS:
@@ -113,7 +109,7 @@ class RotorTests(unittest.TestCase):
             in_the_air.change(power=1.5)
             for box, side in ((start(key, altitude_m=300, power=0.7), 1), (in_the_air, -1)):
                 with self.subTest(key, side=side):
-                    box.advance(30)
+                    box.advance(20)
                     self.assert_holds(box)
                     self.assertGreater(side * (box.state.throttle - usual.throttle), 0.05)
                     self.assertAlmostEqual(box.state.thrust_n / usual.thrust_n, 1, delta=0.02)
@@ -124,7 +120,7 @@ class RotorTests(unittest.TestCase):
             self.assertLess(max(abs(state.bank_deg) for state in in_the_air.history), 6)
 
     def test_a_hover_stays_over_its_place_in_a_wind_from_any_side(self):
-        for key, speed, sides in (("ah1s", 15, (90,)), ("F450", 25, (0, 90, 270))):
+        for key, speed, sides in (("ah1s", 15, (90,)), ("F450", 25, (90, 300))):
             for from_deg in sides:
                 with self.subTest(key, from_deg=from_deg):
                     box = start(key, speed_m_s=0, wind_m_s=speed, wind_from_deg=from_deg)

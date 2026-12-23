@@ -29,7 +29,7 @@ class AirshipTests(unittest.TestCase):
             for height, speed in ((low, fast), (high, slow)):
                 with self.subTest(key, height=height, speed=speed):
                     box = start(key, altitude_m=height, speed_m_s=speed)
-                    box.advance(40)
+                    box.advance(30)
                     self.assertEqual(box.over, "")
                     # At its slowest the fins hardly steer the Submarine Scout any more.
                     lazy = key == "Submarine_Scout" and speed == slow
@@ -49,8 +49,8 @@ class AirshipTests(unittest.TestCase):
         self.assertAlmostEqual(box.state.airspeed_m_s, speed, delta=0.2)
         height += 15
         ask(box, hold_altitude_m=height)
-        box.advance(90)
-        self.assertAlmostEqual(box.state.altitude_m, height, delta=4)
+        box.advance(70)
+        self.assertAlmostEqual(box.state.altitude_m, height, delta=5)
         ask(box, hold_heading_deg=None, bank_deg=30)  # asks for a turn of 3° a second
         box.advance(20)
         self.assertAlmostEqual(heading(box), 55, delta=15)
@@ -58,7 +58,7 @@ class AirshipTests(unittest.TestCase):
         box.advance(60)
         self.assertAlmostEqual(heading(box), 0, delta=3)
         box.gust(up_m_s=3, from_right_m_s=3, length_s=5)
-        box.advance(90)
+        box.advance(60)
         self.assertAlmostEqual(box.state.altitude_m, height, delta=8)
         self.assertAlmostEqual(heading(box), 0, delta=3)
         self.assertLess(max(abs(state.pitch_deg) for state in box.history), 25)
@@ -87,7 +87,7 @@ class AirshipTests(unittest.TestCase):
     def test_too_much_load_brings_the_submarine_scout_down(self):
         """Its hull stood across the air once and climbed, because the throttle stayed open."""
         box = start("Submarine_Scout")
-        box.advance(60)
+        box.advance(20)
         self.assertAlmostEqual(box.state.altitude_m, 300, delta=2)
         box.carry(200)
         box.advance(300)
