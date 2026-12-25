@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Sandbox 5 · Add and flight-test more aircraft, including a free balloon, and compare drift in wind | `orchestrator` | `main` | Sandbox, fleet data, tests, registry and guides | in progress | 2026-12-25 |
 
 ## Up next (unclaimed)
 
