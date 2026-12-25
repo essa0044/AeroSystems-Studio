@@ -18,6 +18,26 @@ Use one copy of this sheet per trial. It is a blank protocol. A completed record
 | Download, extraction and launch elapsed time | |
 | First launch, security prompts or errors | |
 
+## Five-minute Sandbox first-use observation
+
+Run this separately from the 30-minute exercises below, with someone who has never used Studio. Use a clean Windows x64 environment and the download, hash and launch checks above. Obtain a Windows build that includes the Sandbox and record its commit and package identity. The 0.4.1 release predates the Sandbox.
+
+Give the participant this task when they first see **Home** and start the timer at that moment.
+
+> Open the Sandbox, try a stall, then change the wing area to 200% and try the stall again. Tell us what changed.
+
+Allow five minutes. Let the participant navigate unaided without pointing out controls or prompting. They may use the built-in guide. Stop the timer when they report the result or five minutes elapse. Note the first hesitation and where they stopped, using their own words if they volunteer them. After timing, ask what they expected at that point. Record any assistance or errors and whether the task was completed. Keep raw notes private and use a participant code only. Do not enter observations until the trial has taken place.
+
+| Blank observation record | Result |
+|---|---|
+| Date and participant code | |
+| Windows version, clean environment, build commit and ZIP identity | |
+| Time Home first appeared, elapsed time and completion status | |
+| First hesitation and where the participant stopped | |
+| Participant's own words and expectation after timing | |
+| Reported change, assistance or errors | |
+| Private evidence location, if retained | |
+
 ## Time both exercises
 
 The roadmap target is **under 30 minutes total** for steering and the instrumentation study. Give the participant the two tasks below. Start one timer when they see the first task with Studio open. Record the steering split and stop when they report the instrumentation result. Include time spent finding guides, correcting mistakes and waiting for calculations. Leave the timer running through assistance and record any hints. If a task cannot be completed, record the last step reached and elapsed time.

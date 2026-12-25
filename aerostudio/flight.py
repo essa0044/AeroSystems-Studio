@@ -103,6 +103,23 @@ class FlightCase:
     aircraft: str = MODEL_NAME
 
 
+def comparison_case(aircraft: str) -> FlightCase:
+    """Trim one trainer at its own cruise speed for the common throttle step."""
+    profile = TRAINERS.get(aircraft)
+    if profile is None:
+        raise ValueError(f"Unknown reference aircraft {aircraft!r}.")
+    return FlightCase(
+        aircraft=aircraft,
+        altitude_ft=3000,
+        airspeed_kcas=profile.airspeed_kcas[2],
+        duration_s=40,
+        power_step=True,
+        payload_kg=0.0,
+        crosswind_kt=0,
+        wings_level=False,
+    )
+
+
 @dataclass(frozen=True)
 class FlightSample:
     time_s: float
@@ -191,8 +208,12 @@ def _sample(fdm, time_s):
     return row
 
 
-def run_flight(case: FlightCase) -> FlightResult:
-    """Trim in level cruise, then optionally reduce throttle and hold the wings level."""
+def run_flight(case: FlightCase, *, observe_step=None) -> FlightResult:
+    """Trim in level cruise, then optionally reduce throttle and hold the wings level.
+
+    An observer may read the simulator with `observe_step(fdm, step)` after trim at
+    step 0 and after each integration step, before recording the regular samples.
+    """
     profile = TRAINERS.get(case.aircraft)
     if profile is None:
         raise ValueError(f"Unknown reference aircraft {case.aircraft!r}.")
@@ -258,6 +279,8 @@ def run_flight(case: FlightCase) -> FlightResult:
     mass = fdm["inertia/weight-lbs"] * KG_PER_LB
     cg = fdm["inertia/cg-x-in"]
     cg_y = fdm["inertia/cg-y-in"]
+    if observe_step is not None:
+        observe_step(fdm, 0)
     samples = [_sample(fdm, 0.0)]
     for step in range(1, case.duration_s * DT_HZ + 1):
         if case.power_step and step == 5 * DT_HZ + 1:
@@ -269,6 +292,8 @@ def run_flight(case: FlightCase) -> FlightResult:
             fdm["fcs/aileron-cmd-norm"] = hold.command(fdm["attitude/phi-deg"])
         if not fdm.run():
             raise RuntimeError("JSBSim stopped before the end of the experiment.")
+        if observe_step is not None:
+            observe_step(fdm, step)
         if step % DT_HZ == 0:
             # The step count gives exact whole-second times, free of accumulated rounding.
             samples.append(_sample(fdm, step / DT_HZ))

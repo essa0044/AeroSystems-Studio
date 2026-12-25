@@ -209,6 +209,23 @@ class PageTests(unittest.TestCase):
         self.fly(8)
         self.assertGreater(self.flight.state.flaps, 0.5)
 
+    def test_flaps_say_when_the_airliner_needs_to_slow_down(self):
+        page = self.page
+        page.choose("A320")
+        page.timer.stop()
+        page.steps.show_step("Fly")
+        dial = page.hands["flaps"]
+        dial.slider.setValue(dial.slider.maximum())
+        self.assertIn("360 km/h", dial.reading.text())
+        self.fly(1)
+        self.assertEqual(self.flight.state.flaps, 0)
+        page.scale.setCurrentIndex(page.scale.findData("aviation"))
+        self.assertIn("194 kt", dial.slider.accessibleDescription())
+        page.direct.click()
+        self.assertEqual(dial.reading.text(), "100 %")
+        self.fly(1)
+        self.assertGreater(self.flight.state.flaps, 0)
+
     def test_an_experiment_that_lets_go_of_the_stick_shows_it(self):
         page = self.page
         page.steps.show_step("Fly")
@@ -471,6 +488,36 @@ class PageTests(unittest.TestCase):
         self.assertIs(self.flight.units, UNITS["aviation"])
         self.assertFalse(page.table.isVisible())
         self.assertIn("kt", page.hands["hold_speed_m_s"].reading.text())
+
+    def test_trainer_step_uses_fixed_settings_only_for_the_two_trainers(self):
+        page = self.page
+        page.changes["wind_m_s"].slider.setValue(5)
+        page.steps.show_step("Compare")
+        name = "Trainer throttle step"
+        self.assertEqual(page.what.findText(name), -1)
+        page.other.setCurrentIndex(page.other.findData("J3Cub"))
+        page.what.setCurrentIndex(page.what.findText(name))
+        self.assertTrue(page.trainer_note.isVisible())
+        self.assertIn("calm", page.trainer_note.text())
+        page.scale.setCurrentIndex(page.scale.findData("aviation"))
+        page.compare_button.click()
+        self.assertEqual([f.craft.key for f in page.compared], ["c172p", "J3Cub"])
+        self.assertEqual(page.quantity.currentData(), "Height")
+        self.assertEqual(page.chart.title, "Height from the start (ft)")
+        self.assertEqual(page.table.item(0, 1).text(), "-270 ft")
+        self.assertEqual(page.table.item(0, 2).text(), "-122 ft")
+        self.assertEqual(page.setup().wind_m_s, 5)
+        self.assertEqual(self.flight.time_s, 0)
+        rows = list(csv.DictReader(as_csv(page.compared).splitlines()))
+        self.assertEqual(len(rows), 802)
+        self.assertEqual(rows[400]["time_s"], "40")
+        with patch("aerostudio.sandbox_experiments.run_flight", side_effect=ValueError("No trim.")):
+            page.compare_button.click()
+        self.assertIn("No trim.", page.outcome.text())
+        self.assertFalse(page.compared)
+        page.other.setCurrentIndex(page.other.findData("A320"))
+        self.assertFalse(page.trainer_note.isVisible())
+        self.assertEqual(page.what.findText(name), -1)
 
     def test_a_changed_aircraft_meets_itself_as_built(self):
         page = self.page

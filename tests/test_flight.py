@@ -2,7 +2,14 @@ import math
 import unittest
 from dataclasses import replace
 
-from aerostudio.flight import AILERON_LIMIT_NORM, DT_HZ, FlightCase, WingsLevelHold, run_flight
+from aerostudio.flight import (
+    AILERON_LIMIT_NORM,
+    DT_HZ,
+    FlightCase,
+    WingsLevelHold,
+    comparison_case,
+    run_flight,
+)
 
 EARTH_RADIUS_M = 6371008.8  # mean radius; ample for drifts of a few hundred metres
 M_S_PER_KT = 1852 / 3600
@@ -27,6 +34,47 @@ def signed_heading(degrees):
 
 
 class ReferenceFlightTests(unittest.TestCase):
+    def test_comparison_cases_use_stock_loading_and_each_trainers_cruise_speed(self):
+        for aircraft, airspeed in (("c172p", 95), ("J3Cub", 65)):
+            with self.subTest(aircraft=aircraft):
+                self.assertEqual(
+                    comparison_case(aircraft),
+                    FlightCase(
+                        aircraft=aircraft,
+                        altitude_ft=3000,
+                        airspeed_kcas=airspeed,
+                        duration_s=40,
+                        payload_kg=0.0,
+                        power_step=True,
+                        crosswind_kt=0,
+                        wings_level=False,
+                    ),
+                )
+        with self.assertRaisesRegex(ValueError, "Unknown reference aircraft"):
+            comparison_case("unknown")
+
+    def test_comparison_observer_sees_trim_and_every_step_without_changing_results(self):
+        for aircraft in ("c172p", "J3Cub"):
+            with self.subTest(aircraft=aircraft):
+                case = comparison_case(aircraft)
+                observations = []
+
+                def observe(fdm, step):
+                    observations.append((step, fdm.get_sim_time(), fdm["fcs/throttle-cmd-norm"]))
+
+                result = run_flight(case, observe_step=observe)
+                self.assertEqual(result, run_flight(case))
+                self.assertEqual(
+                    [step for step, _, _ in observations], list(range(case.duration_s * DT_HZ + 1))
+                )
+                for step, time_s, _ in observations:
+                    self.assertAlmostEqual(time_s, step / DT_HZ, places=8)
+                throttle = observations[0][2]
+                self.assertGreater(throttle, 0.15)
+                self.assertEqual(observations[5 * DT_HZ][2], throttle)
+                self.assertAlmostEqual(observations[5 * DT_HZ + 1][2], throttle - 0.15)
+                self.assertAlmostEqual(observations[-1][2], throttle - 0.15)
+
     def test_cub_has_its_own_trim_mass_and_supported_controls(self):
         case = FlightCase(aircraft="J3Cub", altitude_ft=3000, airspeed_kcas=65, power_step=False)
         held = run_flight(case)

@@ -444,6 +444,7 @@ class Look:
     wing: float = -0.36  # how high the wing sits on the body: -0.5 at the bottom, 0.5 at the top
     root: float = 0.0  # where in the body the wing begins; 0 puts its lift at the centre of gravity
     sweep: float = 0.0  # of the leading edge, degrees
+    quarter_sweep: bool = False  # sweep is measured at the quarter chord instead
     chords: tuple = ((0, 1), (1, 0.7))  # along the half span, as shares of the chord at the root
     edges: tuple = ()  # the leading edge behind the root's at those places, for a bent one
     dihedral: float = 4.0
@@ -1248,6 +1249,8 @@ class _Aeroplane:
         self.chord = self.area / (self.span * levels * whole)
         lean = self.span / 2 * math.tan(math.radians(look.sweep))
         self.edges = [edge * self.chord for edge in look.edges] or [s * lean for s in shares]
+        if look.quarter_sweep:
+            self.edges = [s * lean + 0.25 * self.chord * (1 - c) for s, c in zip(shares, chords)]
         edge = np.interp(across, shares, self.edges)
         mean = self.chord * float(np.trapezoid(chord**2, across)) / whole
         quarter = float(np.trapezoid(chord * edge, across)) / whole + mean / 4
@@ -2032,7 +2035,8 @@ def _plain(numbers, craft):
         nose=ahead / length,
         cabin=(0.14, 0.62) if big else (0.18, 0.5),
         canopy=(0.18, 0.4, 0.6 * width, 0.35 * width) if (jet or glider) and not big else (),
-        sweep=20 if jet else 0,
+        sweep=craft.sweep_deg if craft.sweep_deg is not None else 20 if jet else 0,
+        quarter_sweep=craft.sweep_deg is not None,
         engines=engines,
         pod=(0.12 * length, 0.3 * width),
         gear="nose" if len(numbers.contacts) > 2 else "none",

@@ -145,7 +145,7 @@ class _Land:
         found = np.flatnonzero((rise < 0).any(axis=1))
         return (max(0, int(found[0]) - 2), int(found[-1]) + 1) if len(found) else (0, 0)
 
-    def draw(self, painter, camera):
+    def draw(self, painter, camera, water=False):
         first, last = self.rows(camera)
         if last <= first:
             return
@@ -177,6 +177,13 @@ class _Land:
         low = math.floor(octave)
         finest = min(2 * low - 1, 3) - 4
         away /= size
+        # Keep the actual, unwrapped world position for the one runway; the repeating
+        # terrain tiles below deliberately use wrapped integer coordinates.
+        world = (
+            [along(axis).astype(np.float64) * away + camera.place[axis] for axis in (0, 1)]
+            if not water
+            else None
+        )
         away *= np.float32(2.0**-finest)
         place = []
         for axis in (0, 1):
@@ -200,12 +207,35 @@ class _Land:
 
         speckle, fields, regions = _tiles()
         tone = np.float32(128) + layer(regions, 8)
-        tone += layer(fields, 3)
+        if not water:
+            tone += layer(fields, 3)
         if height < 4000:  # above that it is too fine to see
             weight = min(1.0, (4000 - height) / 3000)
             for k, share in ((low, low + 1 - octave), (low + 1, octave - low)):
                 tone += np.float32(share * weight) * layer(speckle, 2 * k - 1)
-        _colours().take(tone.astype(np.int32), out=self.pixels[first:last], mode="clip")
+        pixels = self.pixels[first:last]
+        if water:
+            # Water uses the same fixed world texture, with quieter blue-green variation.
+            shade = np.clip(tone, 0, 255).astype(np.uint32)
+            pixels[:] = (
+                0xFF000000 | (35 + shade // 7) << 16 | (72 + shade // 5) << 8 | (93 + shade // 4)
+            )
+        else:
+            _colours().take(tone.astype(np.int32), out=pixels, mode="clip")
+            # A visual runway, fixed to the flight's north/east origin and heading north.
+            north, east = world
+            runway = (north >= 400) & (north <= 3400) & (np.abs(east) <= 35)
+            pixels[runway] = 0xFF505456
+            # Only calculate the repeating dashes on runway pixels.
+            n, e = north[runway], np.abs(east[runway])
+            markings = (
+                ((e < 1.5) & (n % 120 < 55))
+                | ((e > 31) & (e < 33))
+                | (((n >= 415) & (n <= 425) | (n >= 3375) & (n <= 3385)) & (e < 27))
+            )
+            runway_pixels = pixels[runway]
+            runway_pixels[markings] = 0xFFE2E3D8
+            pixels[runway] = runway_pixels
         painter.drawImage(
             QRectF(0, first * self.step, self.wide * self.step, (last - first) * self.step),
             self.image,
@@ -478,7 +508,8 @@ class SandboxView(QWidget):
         size = self.width(), self.height(), self._name == "cockpit"
         if self._land is None or self._land[0] != size:
             self._land = size, _Land(camera, *size[:2])
-        self._land[1].draw(painter, camera)
+        water = self._shape is not None and self._shape.key in {"Boeing314", "Short_S23"}
+        self._land[1].draw(painter, camera, water)
         self._paint_haze(painter, camera)
         if self._name == "cockpit":
             self._paint_sky(painter, camera)

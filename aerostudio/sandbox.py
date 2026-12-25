@@ -261,45 +261,52 @@ class Sandbox:
         self.pushed = push
 
     def _read(self):
-        fdm = self.fdm
-        elevator, aileron, rudder = self.law.stick()
-        state = State(
-            time_s=self.time_s,
-            altitude_m=fdm["position/h-sl-ft"] / FT_PER_M,
-            height_m=fdm["position/h-agl-ft"] / FT_PER_M,
-            airspeed_m_s=fdm["velocities/vc-kts"] / KT_PER_M_S,
-            true_airspeed_m_s=fdm["velocities/vt-fps"] / FT_PER_M,
-            mach=fdm["velocities/mach"],
-            ground_speed_m_s=fdm["velocities/vg-fps"] / FT_PER_M,
-            climb_m_s=fdm["velocities/h-dot-fps"] / FT_PER_M,
-            heading_deg=fdm["attitude/psi-deg"] % 360,
-            pitch_deg=fdm["attitude/theta-deg"],
-            bank_deg=fdm["attitude/phi-deg"],
-            alpha_deg=fdm["aero/alpha-deg"],
-            beta_deg=fdm["aero/beta-deg"],
-            load_factor_g=fdm["accelerations/Nz"],
-            north_m=self.north_m,
-            east_m=self.east_m,
-            mass_kg=fdm["inertia/weight-lbs"] / LB_PER_KG,
-            fuel_kg=fdm["propulsion/total-fuel-lbs"] / LB_PER_KG if self.fuel else 0.0,
-            thrust_n=self.law.thrust_n(),
-            lift_n=fdm["forces/fwz-aero-lbs"] * N_PER_LBF,
-            drag_n=fdm["forces/fwx-aero-lbs"] * N_PER_LBF * self.now.drag,
-            throttle=self.law.throttle,
-            elevator=elevator,
-            aileron=aileron,
-            rudder=rudder,
-            flaps=fdm["fcs/flap-pos-norm"],
-            gear=fdm["gear/gear-pos-norm"] if self.craft.gear else 1.0,
-            engines=self.law.running(),
+        return read_state(
+            self.law, self.time_s, self.north_m, self.east_m, fuel=self.fuel, drag=self.now.drag
         )
-        # A comparison with something that is not a number is never true, so this finds that as well.
-        if not (abs(state.altitude_m) < 2e5 and state.mach < 30 and isfinite(state.bank_deg)):
-            raise ValueError("the model has lost its numbers")
-        return state
 
     def _touches(self):
         return self.state.height_m <= 0 or any(self.fdm[foot] for foot in self.feet)
+
+
+def read_state(law, time_s, north_m, east_m, *, fuel=True, drag=1.0):
+    """Read the same instruments for a live flight and for the trimmed trainer comparison."""
+    fdm = law.fdm
+    elevator, aileron, rudder = law.stick()
+    state = State(
+        time_s=time_s,
+        altitude_m=fdm["position/h-sl-ft"] / FT_PER_M,
+        height_m=fdm["position/h-agl-ft"] / FT_PER_M,
+        airspeed_m_s=fdm["velocities/vc-kts"] / KT_PER_M_S,
+        true_airspeed_m_s=fdm["velocities/vt-fps"] / FT_PER_M,
+        mach=fdm["velocities/mach"],
+        ground_speed_m_s=fdm["velocities/vg-fps"] / FT_PER_M,
+        climb_m_s=fdm["velocities/h-dot-fps"] / FT_PER_M,
+        heading_deg=fdm["attitude/psi-deg"] % 360,
+        pitch_deg=fdm["attitude/theta-deg"],
+        bank_deg=fdm["attitude/phi-deg"],
+        alpha_deg=fdm["aero/alpha-deg"],
+        beta_deg=fdm["aero/beta-deg"],
+        load_factor_g=fdm["accelerations/Nz"],
+        north_m=north_m,
+        east_m=east_m,
+        mass_kg=fdm["inertia/weight-lbs"] / LB_PER_KG,
+        fuel_kg=fdm["propulsion/total-fuel-lbs"] / LB_PER_KG if fuel else 0.0,
+        thrust_n=law.thrust_n(),
+        lift_n=fdm["forces/fwz-aero-lbs"] * N_PER_LBF,
+        drag_n=fdm["forces/fwx-aero-lbs"] * N_PER_LBF * drag,
+        throttle=law.throttle,
+        elevator=elevator,
+        aileron=aileron,
+        rudder=rudder,
+        flaps=fdm["fcs/flap-pos-norm"],
+        gear=fdm["gear/gear-pos-norm"] if law.craft.gear else 1.0,
+        engines=law.running(),
+    )
+    # A comparison with something that is not a number is never true, so this finds that as well.
+    if not (abs(state.altitude_m) < 2e5 and state.mach < 30 and isfinite(state.bank_deg)):
+        raise ValueError("the model has lost its numbers")
+    return state
 
 
 def landing(craft, before, units):

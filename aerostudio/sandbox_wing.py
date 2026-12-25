@@ -21,10 +21,31 @@ TEST_MOVE = 0.1  # of its full travel
 SETTLE_S = 45.0  # flown before the flight begins, so that it begins in steady flight
 CLIMB_AT_MOST = 0.12  # of the airspeed, for the height hold
 BANK_AT_MOST = 25.0  # degrees, for the heading hold
+# Sandbox control thresholds, not aircraft stall angles. Well beyond the range of the
+# linear pitch estimate, unload the wing until the flow is near its usual direction.
+DEEP_STALL = radians(30)
+RECOVERED = radians(12)
+# The fleet gives a clean starting range but no flap limits. Use its slow end
+# as the threshold for first extension, then allow full travel 20% slower.
+# This is a Sandbox teaching rule, not a manufacturer's speed schedule.
+FLAP_SLOWDOWN = 0.2
 
 
 def clip(value, least, most):
     return least if value < least else most if value > most else value
+
+
+def flap_speed_m_s(craft, share):
+    """Calibrated speed at which the airliner autopilot allows the requested extension."""
+    return craft.speed_m_s[0] * (1 - FLAP_SLOWDOWN * share)
+
+
+def flap_command(craft, direct, requested, current, airspeed_m_s):
+    """Wait for lower airspeed to extend further. The pilot can always retract."""
+    if direct or craft.kind != "Airliners" or requested <= current:
+        return requested
+    allowed = (1 - airspeed_m_s / craft.speed_m_s[0]) / FLAP_SLOWDOWN
+    return min(requested, max(current, allowed))
 
 
 class Wing(Law):
@@ -50,6 +71,7 @@ class Wing(Law):
         self.push_g = 0.1  # the acceleration that full throttle gives, over g
         self.excess = 0.0  # smoothed climb angle that the thrust to spare would give
         self.last_speed = None
+        self.recovering = False
 
     # Start
     def begin(self, setup):
@@ -169,14 +191,22 @@ class Wing(Law):
         if self.since_lean >= 1.0:
             self.since_lean = 0.0
             self.lean()
+        flaps = flap_command(
+            self.craft,
+            pilot.direct,
+            pilot.flaps,
+            fdm["fcs/flap-pos-norm"],
+            flying["airspeed"] / KT_PER_M_S,
+        )
         for name, value in (
-            ("fcs/flap-cmd-norm", pilot.flaps),
+            ("fcs/flap-cmd-norm", flaps),
             ("gear/gear-cmd-norm", float(pilot.gear_down)),
             ("fcs/speedbrake-cmd-norm", pilot.speedbrake),
             ("fcs/spoiler-cmd-norm", pilot.speedbrake),
         ):
             fdm[name] = value
         if pilot.direct:
+            self.recovering = False
             self._move("elevator", self._toward("elevator", pilot.stick_pitch))
             self._move("aileron", self._toward("aileron", pilot.stick_roll))
             self._move("rudder", self._toward("rudder", pilot.rudder))
@@ -185,7 +215,13 @@ class Wing(Law):
         pace = self.pace
         slope, lean = cos(pitch), cos(clip(bank, -1.2, 1.2))
         # Each control follows a wished rate of rotation. The wishes come from the attitude, height or heading.
-        if self._on_pitch(pilot):
+        self.recovering = flying["alpha"] > (RECOVERED if self.recovering else DEEP_STALL)
+        if self.recovering:
+            # The sinking flight path would otherwise call for still more lift. Bring
+            # the nose down first, without carrying the old pull into the recovery.
+            self.sums["elevator"] = 0.0
+            wish = -0.2 * pace
+        elif self._on_pitch(pilot):
             tilting = clip(
                 0.6 * pace * (radians(pilot.pitch_deg) - pitch), -0.12 * pace, 0.12 * pace
             )
@@ -196,7 +232,7 @@ class Wing(Law):
         # A stable aircraft pulls back to the angle of attack that it is trimmed for and resists being turned. This
         # much elevator makes up for both, and the rest of the loop only looks after what is left.
         steady = 0.0
-        if abs(self.effect["elevator"]) > 0.02:
+        if not self.recovering and abs(self.effect["elevator"]) > 0.02:
             off = clip(flying["alpha"] - self.alpha, -0.35, 0.35)
             steady = -(self.stiffness * off + self.damping * wish) / self.effect["elevator"]
         gain = min(2.6 * pace, 5.0)
@@ -223,7 +259,12 @@ class Wing(Law):
             self._move(name, push)
             return
         most = abs(effect)  # what the control can do at all, in rad/s²
-        self.sums[name] = clip(self.sums[name] + sum_gain * missing * dt_s, -most, most)
+        # Limit the combined steady elevator command. Its estimate alone can point
+        # the wrong way at low speed (PC-7), costing the loop half its travel.
+        bias = push * effect if name == "elevator" else 0.0
+        self.sums[name] = clip(
+            self.sums[name] + sum_gain * missing * dt_s, -most - bias, most - bias
+        )
         self._move(name, (gain * missing + self.sums[name]) / effect + push)
 
     def _toward(self, name, share):

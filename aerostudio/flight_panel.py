@@ -28,7 +28,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .flight import DT_HZ, MODEL_NAME, TRAINERS, FlightCase, FlightResult, run_flight
+from .flight import (
+    DT_HZ,
+    MODEL_NAME,
+    TRAINERS,
+    FlightCase,
+    FlightResult,
+    comparison_case,
+    run_flight,
+)
 from . import charts
 from .flight_replay import FlightReplay
 from .jsbsim_export import save_aircraft
@@ -446,20 +454,16 @@ class FlightPanel(QWidget):
             if self.job.comparison is None:
                 self.comparison_queued = True
             return
-        altitude = TRAINERS["J3Cub"].altitude_ft[2]
-        self.altitude.setValue(altitude)
-        self.speed.setValue(TRAINERS[self.aircraft.currentData()].airspeed_kcas[2])
-        self.duration.setValue(40)
-        self.wind.setValue(0)
-        self.maneuver.setCurrentIndex(0)
+        case = comparison_case(self.aircraft.currentData())
+        self.altitude.setValue(case.altitude_ft)
+        self.speed.setValue(case.airspeed_kcas)
+        self.duration.setValue(case.duration_s)
+        self.wind.setValue(case.crosswind_kt)
+        self.maneuver.setCurrentIndex(0 if case.power_step else 1)
         self.loading.setCurrentIndex(1)
-        self.wings.setChecked(False)
-        case = self._case()
-        other = next(profile for model, profile in TRAINERS.items() if model != case.aircraft)
-        comparison = FlightCase(
-            aircraft=other.model, altitude_ft=altitude, airspeed_kcas=other.airspeed_kcas[2]
-        )
-        self._launch(case, comparison)
+        self.wings.setChecked(case.wings_level)
+        other = next(model for model in TRAINERS if model != case.aircraft)
+        self._launch(case, comparison_case(other))
 
     def _run_queued_comparison(self):
         if self.comparison_queued:

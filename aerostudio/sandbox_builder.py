@@ -1024,6 +1024,7 @@ def build(design, folder) -> Craft:
         credit="Worked out here from the numbers of its builder",
         note=NOTE,
         folder=folder,
+        sweep_deg=design.sweep_deg,
     )
 
 

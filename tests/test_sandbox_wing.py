@@ -5,7 +5,7 @@ import unittest
 from aerostudio.sandbox_fleet import craft, fleet
 from aerostudio.sandbox_model import FT_PER_M, KT_PER_M_S, Model
 from aerostudio.sandbox_types import Pilot, Setup
-from aerostudio.sandbox_wing import Wing
+from aerostudio.sandbox_wing import Wing, flap_command
 
 
 class Flight:
@@ -81,8 +81,38 @@ class WingTests(unittest.TestCase):
             self.assertGreater(fdm["gear/gear-pos-norm"], 0.2)
         if flight.craft.flaps:
             alpha, pilot.flaps = fdm["aero/alpha-deg"], 1.0
-            flight.fly(20)  # on an airliner they take that long
+            if flight.craft.kind == "Airliners":
+                flight.fly(2)
+                self.assertEqual(fdm["fcs/flap-cmd-norm"], 0)
+                self.assertEqual(fdm["fcs/flap-pos-norm"], 0)
+                # Direct flight still exercises the aircraft's own full flap travel.
+                pilot.direct = True
+                flight.fly(0.5)
+                self.assertEqual(fdm["fcs/flap-cmd-norm"], 1)
+                self.assertGreater(fdm["fcs/flap-pos-norm"], 0)
+                return
+            flight.fly(20)
             self.assertLess(fdm["aero/alpha-deg"], alpha - 0.5)
+
+    def test_airliner_flaps_follow_measured_speed_and_can_always_retract(self):
+        flight = Flight("A320")
+        pilot, fdm = flight.pilot, flight.fdm
+        pilot.flaps = 1.0
+        pilot.hold_speed_m_s = 98
+        flight.fly(1)
+        self.assertEqual(fdm["fcs/flap-cmd-norm"], 0)
+        flight.fly(120)
+        self.assertAlmostEqual(fdm["fcs/flap-pos-norm"], 1.0, delta=0.01)
+        pilot.flaps = 0.0
+        flight.fly(26)  # the A320 model takes 24 seconds to travel the full range
+        self.assertAlmostEqual(fdm["fcs/flap-pos-norm"], 0, delta=0.01)
+
+    def test_accelerating_limits_further_extension_without_retracting_for_the_pilot(self):
+        liner = craft("A320")
+        self.assertAlmostEqual(flap_command(liner, False, 1, 0, 112.5), 0.5)
+        self.assertEqual(flap_command(liner, False, 1, 0.6, 145), 0.6)
+        self.assertEqual(flap_command(liner, False, 0.1, 0.6, 145), 0.1)
+        self.assertEqual(flap_command(liner, True, 1, 0, 145), 1)
 
     def test_it_goes_to_another_height_speed_and_heading(self):
         flight = Flight("c172p")
@@ -129,6 +159,18 @@ class WingTests(unittest.TestCase):
         flight.pilot.rudder = 0.5
         flight.fly(0.1)
         self.assertEqual(flight.law.stick()[2], 0.5)
+
+    def test_taking_over_a_deep_stall_releases_the_stick_and_restores_the_glide(self):
+        flight = Flight("SGS")
+        flight.let_go(direct=True, stick_pitch=1.0)
+        flight.fly(8)
+        self.assertGreater(flight.fdm["aero/alpha-deg"], 35)
+        self.assertEqual(flight.law.stick()[0], 1)
+        flight.let_go(hold_speed_m_s=flight.start_m_s, hold_heading_deg=0)
+        flight.fly(30)
+        self.assertLess(abs(flight.fdm["aero/alpha-deg"]), 8)
+        self.assertAlmostEqual(flight.speed_m_s, flight.start_m_s, delta=3)
+        self.assertGreater(flight.height_m, flight.start_m - 250)
 
     def test_without_any_engine_it_glides_steadily_and_climbs_back_later(self):
         flight = Flight("A320")

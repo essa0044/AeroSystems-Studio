@@ -64,7 +64,7 @@ Let two aircraft do the same, and see how they differ.
 2. Choose an experiment under **Both do this** and select **Compare**.
 3. Read what each one did. The table has the numbers, and **Chart** chooses what the chart shows.
 
-Both start a new flight. Another aircraft gets your wind and turbulence, but none of your other changes.
+Both start a new flight. The other aircraft gets your wind and turbulence. Pair the Cessna 172P and Piper J-3 Cub for a [throttle step](sandbox.md#compare-the-trainers) with fixed cruise settings in calm air.
 
 **Save as CSV…** keeps both flights for a spreadsheet.
 

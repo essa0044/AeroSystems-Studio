@@ -9,8 +9,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from math import asin, degrees, hypot, pi
 
-from .sandbox import SEVERE_FT_S, Sandbox
-from .sandbox_types import Craft, State
+from .flight import DT_HZ, comparison_case, run_flight
+from .sandbox import RECORD_S, SEVERE_FT_S, Sandbox, read_state
+from .sandbox_model import FT_PER_M
+from .sandbox_types import Craft, Law, SandboxError, State
 from .sandbox_units import UNITS
 
 G = 9.80665
@@ -659,7 +661,6 @@ LEFT_OUT = {  # where the answer of the model is nonsense
     "turn": ("Shuttle",),  # the stick is all the way back at once, and it only dives
     "stall": ("Shuttle", "X15", "x24b"),  # their lift grows however high the nose is
     "let_go": ("Shuttle", "X15", "x24b"),  # they are too low before there is an answer
-    "storm": ("SGS",),  # it stalls in the gusts and then falls flat, all the way down
     # They fly through the speed of sound as if it were nothing.
     "top_speed": ("A320", "737", "B747", "787-8", "MD11"),
 }
@@ -726,6 +727,64 @@ def fly(experiment, craft, setup, label, units=UNITS["metric"]) -> Flight:
     return Flight(label, craft, tuple(box.history), run.result, run.values)
 
 
+# A comparison only. The trainer trims the two aircraft itself, so this cannot
+# start from the live aircraft in Try or accept changes from the Sandbox.
+TRAINER_STEP = Experiment(
+    "trainer_step",
+    "Trainer throttle step",
+    "Both start at 3,000 ft in calm air. Throttle drops 15 percentage points after 5 s.",
+    40,
+)
+
+
+class _TrainerControls(Law):
+    """Read the fixed commands of either trimmed trainer in the Sandbox stick directions."""
+
+    def stick(self):
+        return (
+            -self.fdm["fcs/elevator-cmd-norm"],
+            self.fdm["fcs/aileron-cmd-norm"],
+            -self.fdm["fcs/rudder-cmd-norm"],
+        )
+
+
+def trainer_step(craft, units) -> Flight:
+    """Record the Trainer flight comparison at the same cadence as other Sandbox flights."""
+    history = []
+    north_m = east_m = 0.0
+    every = round(RECORD_S * DT_HZ)
+
+    def record(fdm, step):
+        nonlocal north_m, east_m
+        if step:
+            north_m += fdm["velocities/v-north-fps"] / (FT_PER_M * DT_HZ)
+            east_m += fdm["velocities/v-east-fps"] / (FT_PER_M * DT_HZ)
+        if step % every == 0:
+            controls = _TrainerControls(fdm, craft)
+            controls.throttle = fdm["fcs/throttle-cmd-norm"]
+            history.append(read_state(controls, step / DT_HZ, north_m, east_m))
+
+    try:
+        run_flight(comparison_case(craft.key), observe_step=record)
+    except (ValueError, RuntimeError) as error:
+        raise SandboxError(str(error)) from error
+    first, last = history[0], history[-1]
+    height = last.altitude_m - first.altitude_m
+    speed = last.airspeed_m_s - first.airspeed_m_s
+    return Flight(
+        craft.name,
+        craft,
+        tuple(history),
+        f"Throttle went from {first.throttle:.1%} to {last.throttle:.1%}.",
+        {
+            "Height change": of_height(units, height),
+            "Speed change": of_speed(units, speed),
+            "Final bank": (last.bank_deg, "°"),
+            "Final heading": (last.heading_deg, "°"),
+        },
+    )
+
+
 # What a comparison can draw over time: a title, a unit, and the number for a state and the first one of its flight, in
 # SI. "speed", "height" and "climb" stand for the units that the person has chosen.
 CHARTS: dict[str, tuple[str, str, Callable[[State, State], float]]] = {
@@ -746,4 +805,6 @@ CHARTS: dict[str, tuple[str, str, Callable[[State, State], float]]] = {
 
 def chart_for(experiment) -> str:
     """The key in CHARTS of what tells most about this experiment."""
+    if experiment == TRAINER_STEP:
+        return "Height"
     return SCRIPTS[experiment.key][1]

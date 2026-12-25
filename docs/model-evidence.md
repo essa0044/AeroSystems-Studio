@@ -49,6 +49,10 @@ To check electrical predictions, record actual voltage and current at the same t
 
 ## Trainer flight and replay
 
+The [Sandbox trainer comparison](sandbox.md#compare-the-trainers) records the same trimmed JSBSim calculation ten times per second. It runs in calm air independently of the live Sandbox controls. Its agreement with the Trainer flight replay checks the software. Both traces come from the same model.
+
+In live [Sandbox](sandbox.md#keys) flights, Studio estimates the controls' effects near trim. The automatic recovery thresholds of 30° and 12° angle of attack are controller settings. For airliners, Studio allows increasing flap extension from the slow end of the model's clean starting range to 80 % of that speed. These are assumptions in [the controller](../aerostudio/sandbox_wing.py). No aircraft-specific flap limits or flight-test stall angles have been established here.
+
 The trainer selector also includes the JSBSim Piper J-3 Cub. The two-aircraft experiment applies the same throttle step at each trainer's own cruise speed. The guide identifies the trim conditions, stock loading, controls held fixed and upstream evidence for each aircraft. [Trainer flight](trainer-flight.md)
 
 The flight lab runs the C172P model shipped inside **JSBSim 1.3.3**. Its XML contains aerodynamic tables and references the engine and propeller definitions. The upstream authors mark the file as beta and describe using public data, technical literature and estimates. Studio integrates the model at 60 Hz and records one sample per second. Thermal coefficients, DC-bus faults and equipment shape from the systems aircraft do not feed the flight solver. The editor can supply aggregate payload mass, which the C172P places at its own 95 in baggage station. [Versioned upstream aircraft model](https://github.com/JSBSim-Team/jsbsim/blob/v1.3.3/aircraft/c172p/c172p.xml) · [Flight integration](../aerostudio/flight.py)

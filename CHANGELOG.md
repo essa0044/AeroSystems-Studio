@@ -7,6 +7,9 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 ### Changed
 
 - **Dataset verification.** The aircraft registry and guide now have the checksum of the Sandbox fleet file with the seven updated model warnings. Aircraft data and verification rules are unchanged.
+- **[Sandbox](docs/sandbox.md).** The PC-7 can stall in **Stall it**. Automatic flight lowers the nose in a deep stall, and the SGS 1-36 can try **Fly into a storm**. The airliner autopilot waits for a lower speed before extending the flaps. **Fly without help** still gives direct control.
+- **[Compare the trainers](docs/sandbox.md#compare-the-trainers).** In **Compare**, pair the Cessna 172P and Piper J-3 Cub to repeat the throttle step from **Trainer flight** and save both traces in one CSV file. The same cruise trim and controls drive both workspaces.
+- **Sandbox scenery.** A design's wing follows its chosen sweep. The two flying boats fly over water. The other aircraft have a runway to aim for. Touchdown still ends the flight.
 - **Simpler pages (owner's test).** The pages showed too much at once, with the sources in front, and a new user could feel lost. Every workspace is laid out again, and shows at most 150 words and one green button before you open a row. Results, saved files and exports are unchanged, and every input and result is still there. Only the aircraft picture in Systems lab and two shortcuts to other workspaces are gone.
   - **[Home](docs/first-experiments.md)**, formerly Experiments, has one green button, **Open the Sandbox**, then three examples, your own aircraft and the labs. **Trainer flight** is in the sidebar.
   - The sidebar has **Home**, four groups of workspaces and **Instructor**. One group is open at a time. A page has the same name above it as in the sidebar, and **Guide** beside that name says [what the page is for and what to do](docs/workspaces.md), in a few steps. The equations, sources and limits are a link further.

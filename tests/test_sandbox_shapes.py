@@ -1,5 +1,6 @@
 """The aircraft that the Sandbox paints: their sizes, their parts, and the order in which their pieces are painted."""
 
+import math
 import tempfile
 import unittest
 from collections import Counter
@@ -7,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from aerostudio.sandbox_builder import Design, build
 from aerostudio.sandbox_fleet import fleet
 from aerostudio.sandbox_shapes import LOOKS, METAL, Shape, _Mesh, numbers_of, shape_of
 from aerostudio.sandbox_types import Craft
@@ -229,6 +231,22 @@ class OwnAircraftTest(unittest.TestCase):
             self.assertAlmostEqual(shape.span_m, span, places=3)
             self.assertLess(len(shape.faces), 250)
             self.assertGreater(shape.length_m, arm)
+
+    def test_own_jet_quarter_chord_follows_design_sweep(self):
+        for sweep in (0.0, 35.0):
+            with self.subTest(sweep=sweep):
+                design = Design("Test jet", "Jet", 12.0, 24.0, 8000.0, sweep)
+                shape = shape_of(build(design, self.folder))
+                wing = np.array([p for f in shape.faces if f.part == "wing" for p in f.points])
+                quarters = []
+                for y in (0, shape.span_m / 2):
+                    section = wing[np.abs(np.abs(wing[:, 1]) - y) < 1e-6, 0]
+                    quarters.append(0.75 * section.min() + 0.25 * section.max())
+                self.assertAlmostEqual(
+                    (quarters[1] - quarters[0]) / (shape.span_m / 2),
+                    math.tan(math.radians(sweep)),
+                    places=5,
+                )
 
     def test_engines_go_where_the_kind_of_aircraft_has_them(self):
         small, large = self.sizes(9.0, 1.4, 4.5), self.sizes(34.0, 3.7, 16.0)

@@ -151,6 +151,48 @@ class SandboxViewTest(unittest.TestCase):
         self.assertEqual(brightness, sorted(brightness, reverse=True))
         self.assertLess(brightness[-1], 0.5 * brightness[0])
 
+    def test_runway_and_water_are_fixed_ground_references(self):
+        self.view.set_camera("cockpit")
+        self.view.show_state(moment(heading_deg=0.0, pitch_deg=-10.0, height_m=300.0))
+        self.view.set_shape(self.shapes["c172p"])
+        runway = self.scenery()
+        camera = self.view._look()[0]
+        points = np.array([(1200, 12, 0), (1200, 100, 0)])
+        x, y, _ = camera.cast(points)
+        centre, field = runway[y.astype(int), x.astype(int)]
+        self.assertLess(np.ptp(centre), 10)
+        self.assertGreater(np.ptp(field), 10)
+        for key in ("Boeing314", "Short_S23"):
+            self.view.set_shape(shape_of(craft(key)))
+            water = self.scenery()
+            self.assertGreater(np.mean(water[:, :, 2] > water[:, :, 1]), 0.3)
+            self.assertGreater(np.abs(runway - water).mean(), 5)
+        self.view.set_shape(self.shapes["c172p"])
+        self.view.show_state(moment(heading_deg=0.0, pitch_deg=-10.0, height_m=300.0, east_m=-10))
+        x, y, _ = self.view._look()[0].cast(points[:1])
+        self.assertLess(np.ptp(self.scenery()[int(y[0]), int(x[0])]), 10)
+
+    def test_runway_does_not_repeat_far_from_the_start(self):
+        self.view.set_camera("cockpit")
+        self.view.set_shape(self.shapes["c172p"])
+        self.view.show_state(
+            moment(north_m=131072.0, height_m=0.3, heading_deg=0.0, pitch_deg=-30.0)
+        )
+        picture = self.scenery()
+        runway_colour = np.array([80, 84, 86])
+        self.assertFalse((picture == runway_colour).all(axis=2).any())
+
+    def test_runway_has_threshold_markings_at_both_ends(self):
+        self.view.set_camera("cockpit")
+        self.view.set_shape(self.shapes["c172p"])
+        for north, heading, threshold in ((0.0, 0.0, 420.0), (3800.0, 180.0, 3380.0)):
+            self.view.show_state(
+                moment(north_m=north, height_m=100.0, heading_deg=heading, pitch_deg=-10.0)
+            )
+            x, y, _ = self.view._look()[0].cast(np.array([(threshold, 15.0, 0.0)]))
+            colour = self.scenery()[int(y[0]), int(x[0])]
+            self.assertGreater(colour.min(), 180)
+
     def test_the_land_stays_put_while_the_aircraft_passes(self):
         """The same places on the ground have the same colours one frame later, at 250 m/s."""
         frames = []

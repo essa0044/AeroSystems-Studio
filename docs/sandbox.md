@@ -38,7 +38,13 @@ Let go of the arrow keys and the aircraft steadies itself. The power stays where
 
 In **Fly**, the autopilot looks after the height, the speed and the heading. Untick one of them, and in its place you get the slider for the nose, the power or the bank. **Fly without help** switches the autopilot off, and the stick moves the control surfaces directly. That is much harder.
 
-The flight ends when the aircraft touches the ground, and Studio says how hard it was.
+With help on, the autopilot lowers the nose if the angle of attack exceeds 30°. It resumes normal control at 12°. These are Studio's recovery settings. Each model can stall at a different angle. **Fly without help** leaves recovery to you.
+
+On airliners, the autopilot delays flap extension at high speed. **Flaps** shows the requested setting and how far to slow down. The flaps start to extend below the lowest starting speed in **Change** and can extend fully at 80 % of that speed. You can always retract them. Return the slider to zero to cancel a request. **Fly without help** applies the request directly.
+
+This rule is a teaching assumption. It gives no real aircraft speed limits. Even below the indicated speed, some models can gain height or lose speed unexpectedly. Try slowing the Fokker 100 with and without flaps to see how much of the climb comes from slowing down alone.
+
+The runway starts 400 m north of your starting point and extends 3 km straight ahead. The Boeing 314 and Short S.23 fly over water instead. These are visual references. Studio ends the flight on first contact anywhere and reports how hard it was. It does not simulate floating or rolling to a stop.
 
 ## What the sliders change
 
@@ -86,11 +92,19 @@ Start a fresh flight for each comparison. In a storm, the time taken to settle a
 ## Build your own
 
 1. Select **Build your own…** and choose a design to start from, such as a model glider or an airliner.
-2. Change its span, wing area, mass or engines. A line says at once how slowly it can fly, how far it glides and how well it climbs. A warning says what will go wrong.
+2. Change its span, wing area, mass or engines. **Sweep** sets how far the wing leans back, measured a quarter of the way from its leading edge. A line says at once how slowly it can fly, how far it glides and how well it climbs. A warning says what will go wrong.
 3. Give it a name and select **Fly it**, with or without a warning. It stays in the list under **Your own**.
 4. To change it or to delete it, choose it in the list and select **Build your own…** again.
 
 Studio works out the rest, such as the length of the body, from what is usual for that kind of aircraft. The result is an estimate from textbook formulas, not a wind-tunnel test.
+
+## Compare the trainers
+
+1. Choose **Cessna 172P Skyhawk** and open **Compare**.
+2. Under **Compare with**, choose **Piper J-3 Cub**. Under **Both do this**, select **Trainer throttle step**. Press **Compare**.
+3. Switch the chart between **Throttle** and **Height from the start**. After 5 seconds both throttle commands drop by 15 percentage points. At 40 seconds the Cessna has lost about 82 m and the Cub about 37 m.
+
+This repeats [Trainer flight's comparison](trainer-flight.md#compare-the-throttle-step). Both aircraft start at 3,000 ft in calm air with their standard loads, at 95 and 65 knots respectively. The controls stay at trim apart from the throttle step. Your settings in **Change** stay in place for the live flight and do not affect this comparison.
 
 ## Save a flight
 

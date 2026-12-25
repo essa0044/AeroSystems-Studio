@@ -17,7 +17,8 @@ No open, student-friendly tool links where a number came from, how aircraft syst
 **The [Sandbox](sandbox.md) is the front door now.** The owner asked for a place where people can try and simulate things in all types of aircraft, and the green button on **Home** opens it. It flies about 40 aircraft with JSBSim. Still open:
 
 - **More aircraft.** So far there are only one helicopter, one drone and two airships.
-- **Moving experiments from the older workspaces into it**, starting with those that need only an aircraft and the wind, such as Trainer flight's comparison.
+- **Moving experiments from the older workspaces into it.** The [Trainer throttle step](sandbox.md#compare-the-trainers) is available in both workspaces. Identify further experiments that need only an aircraft and the wind.
+- **First use.** Observe a new participant using the [five-minute Sandbox protocol](first-use-trial.md#five-minute-sandbox-first-use-observation).
 - **Checks against flight data.** No flight model in it has been compared with flight tests here, and many contain guesses. The [Sandbox guide](sandbox.md#what-to-trust) says so.
 
 Method 3 shipped in 0.4.1 build 314. 0.5.0 also adds the [automatic matched-flight evidence check](matched-flight-validation.md#automatic-checks-in-050). The [reader robustness review](review-2026-12.md#review-of-the-file-readers-with-more-fuzz-seeds) fixed R8-02 through R8-06. Its fuzz tests also cover Instructor submissions, reopening experiments and study folders. Other feature development is paused for testing and fixes. The [board](knowledge-base/BOARD.md#up-next-unclaimed) and [remaining work by phase](next-steps.md#remaining-work-by-phase) track the open tasks.

@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import sandbox_builder
+from .flight import TRAINERS
 from .page import (
     BESIDE,
     NO_LIMIT,
@@ -50,12 +51,24 @@ from .sandbox import Sandbox, usual_setup
 from .sandbox_build_dialog import BuildDialog
 from .sandbox_chart import FlightChart, save_csv
 from .sandbox_controls import Dial, Flow
-from .sandbox_experiments import CHARTS, EXPERIMENTS, Flight, Run, chart_for, fitting, fly, short
+from .sandbox_experiments import (
+    CHARTS,
+    EXPERIMENTS,
+    TRAINER_STEP,
+    Flight,
+    Run,
+    chart_for,
+    fitting,
+    fly,
+    short,
+    trainer_step,
+)
 from .sandbox_fleet import fleet
 from .sandbox_shapes import shape_of
 from .sandbox_types import KINDS, SandboxError, Setup
 from .sandbox_units import UNITS, say_heading, say_share, say_side
 from .sandbox_view import SandboxView
+from .sandbox_wing import flap_command, flap_speed_m_s
 from .theme import button, warn
 
 FRAME_MS = 33
@@ -262,6 +275,18 @@ class SandboxPanel(QWidget):
         def say_part(less, more):
             return lambda value: say_side(100 * value, " %", less, more, "centred")
 
+        def say_flaps(value):
+            flight = self.flight
+            if flight and value:
+                state = flight.state
+                allowed = flap_command(
+                    flight.craft, flight.pilot.direct, value, state.flaps, state.airspeed_m_s
+                )
+                if allowed < value - 1e-6:
+                    speed = flap_speed_m_s(flight.craft, value)
+                    return f"{say_share(value)} · slow to {say_speed(speed)}"
+            return say_share(value)
+
         self.keys_help = Prose()
         page.addWidget(self.keys_help)
         self.hands = {
@@ -279,7 +304,13 @@ class SandboxPanel(QWidget):
             "stick_roll": Dial("Stick", -1, 1, 0.05, say_part("left", "right")),
             "rudder": Dial("Rudder", -1, 1, 0.05, say_part("left", "right")),
             "flaps": Dial(
-                "Flaps", 0, 1, 0.05, say_share, "Slow down first: at high speed they brake hard."
+                "Flaps",
+                0,
+                1,
+                0.05,
+                say_flaps,
+                "Slow down first. On airliners the autopilot waits for a lower speed to extend "
+                "the flaps. Move the slider back to cancel.",
             ),
             "speedbrake": Dial("Air brake", 0, 1, 0.05, say_share),
         }
@@ -377,6 +408,12 @@ class SandboxPanel(QWidget):
         self.other.currentIndexChanged.connect(self._list_experiments)
         self.quantity.currentIndexChanged.connect(self._draw)
         page.addWidget(choices)
+        self.trainer_note = Prose(f"{TRAINER_STEP.about} Settings from Change do not apply.")
+        self.trainer_note.hide()
+        self.what.currentIndexChanged.connect(
+            lambda: self.trainer_note.setVisible(self.what.currentData() == TRAINER_STEP)
+        )
+        page.addWidget(self.trainer_note)
         self.compare_button = button("Compare", self.compare, "primary")
         page.addLayout(in_a_row(self.compare_button))
         self.outcome = Notice()
@@ -850,6 +887,8 @@ class SandboxPanel(QWidget):
         """Offer what both aircraft can do."""
         others = fitting(self._other())
         both = [experiment for experiment in fitting(self.flight.craft) if experiment in others]
+        if {self.flight.craft.key, self._other().key} == set(TRAINERS):
+            both.append(TRAINER_STEP)
         wanted = self.what.currentText()
         self.what.clear()
         for experiment in both:
@@ -870,10 +909,13 @@ class SandboxPanel(QWidget):
             second = (other, usual_setup(other, **weather), other.name)
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            self.compared = [
-                fly(experiment, craft, start, name, self.units)
-                for craft, start, name in (first, second)
-            ]
+            if experiment == TRAINER_STEP:
+                self.compared = [trainer_step(craft, self.units) for craft in (here, other)]
+            else:
+                self.compared = [
+                    fly(experiment, craft, start, name, self.units)
+                    for craft, start, name in (first, second)
+                ]
         except SandboxError as error:
             self.compared = []
             self._show_comparison()

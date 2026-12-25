@@ -6,6 +6,7 @@ from math import cos, pi, radians, tan
 from unittest import mock
 
 from aerostudio import sandbox_experiments as module
+from aerostudio.flight import FlightCase, run_flight
 from aerostudio.sandbox import SEVERE_FT_S, Sandbox, usual_setup
 from aerostudio.sandbox_experiments import CHARTS, EXPERIMENTS, Run, chart_for, fitting, fly
 from aerostudio.sandbox_fleet import craft, fleet
@@ -111,6 +112,28 @@ class AnswerTests(unittest.TestCase):
             self.assertIn(text, flight.result)
         return flight, {title: value for title, (value, _) in flight.values.items()}
 
+    def test_trainer_comparison_matches_the_cruise_replay_every_second(self):
+        for key, speed in (("c172p", 95), ("J3Cub", 65)):
+            with self.subTest(key=key):
+                flight = module.trainer_step(craft(key), UNITS["aviation"])
+                case = FlightCase(aircraft=key, altitude_ft=3000, airspeed_kcas=speed)
+                reference = run_flight(case)
+                self.assertEqual(len(flight.history), 401)
+                for state, sample in zip(flight.history[::10], reference.samples, strict=True):
+                    self.assertEqual(state.time_s, sample.time_s)
+                    self.assertAlmostEqual(state.altitude_m, sample.altitude_ft * 0.3048)
+                    self.assertAlmostEqual(state.airspeed_m_s, sample.airspeed_kcas * 1852 / 3600)
+                    self.assertAlmostEqual(state.bank_deg, sample.bank_deg)
+                    self.assertAlmostEqual(state.throttle, sample.throttle)
+                first, last = flight.history[0], flight.history[-1]
+                self.assertAlmostEqual(flight.history[50].throttle, first.throttle)
+                self.assertAlmostEqual(flight.history[51].throttle, first.throttle - 0.15)
+                self.assertAlmostEqual(first.mass_kg, reference.mass_kg)
+                self.assertEqual((first.north_m, first.east_m), (0, 0))
+                self.assertGreater(last.north_m, 1000)
+                self.assertEqual(last.engines, (True,))
+                self.assertEqual(flight.values["Speed change"][1], "kt")
+
     def test_a_steep_turn_doubles_the_weight(self):
         flight, values = self.fly(
             "c172p", "turn", "°, the wing carries 2.0 times the weight.", " m across."
@@ -207,6 +230,22 @@ class AnswerTests(unittest.TestCase):
         self.fly(
             "J3Cub", "stall", "It did not stall, but at ", " could not hold its height any more."
         )
+
+    def test_the_pc7_can_use_the_rest_of_the_stick_to_stall(self):
+        flight, values = self.fly("pc7", "stall", "The wing gave up at ", " until it flew on.")
+        self.assertGreater(max(state.elevator for state in flight.history), 0.8)
+        self.assertGreater(max(state.alpha_deg for state in flight.history), 14)
+        self.assertGreater(flight.history[-1].airspeed_m_s, 1.2 * values["Lowest speed"] / 3.6)
+
+    def test_the_sprite_can_fly_through_the_storm_and_settle_again(self):
+        self.assertIn(experiment("storm"), fitting(craft("SGS")))
+        box, run = under_way("SGS", "storm", 80)
+        self.assertTrue(run.done)
+        self.assertIn("Largest bank", run.values)
+        self.assertFalse(box.over)
+        after = box.advance(60)
+        self.assertLess(abs(after.alpha_deg), 8)
+        self.assertGreater(after.climb_m_s, -3)
 
     def test_a_wing_may_still_hold_the_height_when_time_is_up(self):
         one = craft("c182")

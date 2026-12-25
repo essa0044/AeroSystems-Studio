@@ -1,6 +1,6 @@
 # Next steps
 
-Last updated 23 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
+Last updated 25 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
 
 ## Where the work is
 
@@ -44,7 +44,7 @@ This list reflects the remote branches on 21 December 2026. Other branches in ea
 
 0.5.0 is in testing. The [Sandbox](sandbox.md), which the owner asked for, was added on 23 December and is the front door now. [What is left to do for it](#sandbox-what-is-left).
 
-Keep other new features on hold. Rehearse the [automatic evidence checks](matched-flight-validation.md#automatic-checks-in-050) with the two-flight exercise. The [first-use trial](first-use-trial.md) can proceed independently while waiting for matched measurements.
+Keep other new features on hold. The 25 December rehearsal of the [automatic evidence checks](matched-flight-validation.md#automatic-checks-in-050) reproduced the two-flight exercise's 6.97 W and 2.89 W errors on B. The checks found seven shared speed groups, none with repeat observations on both flights, and refused the dawn and three-night extracts as independent flights. The [first-use trial](first-use-trial.md) can proceed independently while waiting for matched measurements.
 
 For 7.7 and 8.5 use the [matched-flight protocol](matched-flight-validation.md) and request the missing X8 measurements. The two flights must be independent and use the same documented aircraft and propeller configuration.
 
@@ -79,15 +79,12 @@ On a clean Windows x64 machine, follow the [download guide](windows-download.md)
 
 Check the [board](knowledge-base/BOARD.md) before starting. Testing and fixes take priority over new features.
 
-1. **Let people try it.** Watch someone new use the Windows build for five minutes, without help, and note where they stop.
+1. **Let people try it.** Use the [five-minute observation sheet](first-use-trial.md#five-minute-sandbox-first-use-observation) with a new participant and a Windows build that includes the Sandbox. No participant results yet.
 2. **Model warnings added on 25 December.** Reproduced the seven suspect results and flagged them in each aircraft's **Sources and method** and the [Sandbox guide](sandbox.md#known-limits-at-the-default-settings). The models still need independent validation.
-3. **The autopilot** (`sandbox_wing.py`):
-   - It gives the PC-7 only about half of its stick, so **Stall it** does not stall it. See `_follow()`.
-   - After a deep stall it keeps the stick back. In severe turbulence the SGS 1-36 can fall flat to the ground.
-   - Full flaps at cruise speed upset the airliners. A real autopilot would not allow it. For now the slider says to slow down first.
-4. **The picture.** One's own jets are always drawn with the same sweep, whatever their design says. The flying boats have no water, and there is no runway to land on.
-5. **More to fly.** There are one helicopter, one drone and two airships. An aircraft is one entry in `fleet.json`, a shape in `sandbox_shapes.py` and a line in [sandbox.md](sandbox.md#the-aircraft). The tests check the rest.
-6. **Old workspaces.** Move the experiments that need only an aircraft and the wind into the Sandbox, starting with the comparison in **Trainer flight**.
+3. **Autopilot fixes completed.** The PC-7 uses the available elevator in **Stall it**. Automatic flight unloads a deeply stalled wing, and the SGS 1-36 can try **Fly into a storm**. Airliner flaps extend progressively as speed falls. [Sandbox assumptions](sandbox.md#keys)
+4. **Picture fixes completed.** The view uses the design's quarter-chord sweep and shows water for flying boats or a runway for the others. Contact still ends the simulation.
+5. **More to fly.** JSBSim 1.3.3 already supplies the helicopter, quadcopter and two powered airships in Studio. Its weather balloon has no propulsion and would need its own controls and exercises. For additional models, check the source, terms and control law before adding the aircraft to [the fleet](sandbox.md#the-aircraft).
+6. **Old workspaces.** The [Trainer throttle step](sandbox.md#compare-the-trainers) now runs in **Compare**. Both workspaces use the same calculation. Keep **Trainer flight** for its adjustable loading, wind, replay and JSBSim export. Review further experiments that need only an aircraft and the wind.
 7. **Before a paid release**, settle the [licences of the aircraft files](#decisions-for-the-owner).
 
 ## Recently completed
