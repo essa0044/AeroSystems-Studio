@@ -16,6 +16,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QPushButton, QWidget
 
 from aerostudio import sandbox_builder, sandbox_panel
+from aerostudio.sandbox import MILSPEC, SEVERE_FT_S
 from aerostudio.sandbox_chart import EMPTY, FlightChart, as_csv
 from aerostudio.sandbox_controls import Dial, Flow
 from aerostudio.sandbox_experiments import CHARTS, EXPERIMENTS
@@ -381,7 +382,6 @@ class PageTests(unittest.TestCase):
             ("load_kg", 100),
             ("wind_m_s", 10),
             ("wind_from_deg", 90),
-            ("turbulence", 1 / 3),
         ):
             dial = page.changes[name]
             dial.slider.setValue(round((value - dial.least) / dial.step))
@@ -390,7 +390,13 @@ class PageTests(unittest.TestCase):
         mass = self.flight.state.mass_kg
         self.fly(8)
         self.assertAlmostEqual(self.flight.state.mass_kg, mass + 100, delta=3)
-        self.assertLess(self.flight.state.east_m, -10)  # the wind from the east pushes it west
+        # Measure the steady crosswind before a platform-dependent turbulent gust can oppose it.
+        self.assertAlmostEqual(self.flight.now.east, -10)
+        self.assertLess(self.flight.state.east_m, -10)
+        turbulence = f"{MILSPEC}/windspeed_at_20ft_AGL-fps"
+        page.changes["turbulence"].slider.setValue(1)
+        self.assertAlmostEqual(page.setup().turbulence, 1 / 3)
+        self.assertAlmostEqual(self.flight.fdm[turbulence], SEVERE_FT_S / 3)
         flight = self.flight
         page.again.click()
         page.timer.stop()
@@ -399,6 +405,7 @@ class PageTests(unittest.TestCase):
         self.assertAlmostEqual(self.flight.state.mass_kg, mass + 100, delta=3)
         page.undo.click()
         self.assertFalse(page.undo.isVisible())
+        self.assertEqual(self.flight.fdm[turbulence], 0)
         self.assertEqual(page.changes["wing"].reading.text(), "100 %")
         self.fly(3)
         self.assertAlmostEqual(self.flight.state.mass_kg, mass, delta=3)

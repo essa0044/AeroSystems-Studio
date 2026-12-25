@@ -324,7 +324,10 @@ class RunTests(unittest.TestCase):
                 self.assertAlmostEqual(box.state.climb_m_s, 0, delta=1)
 
     def test_taking_over_puts_back_what_the_run_has_changed(self):
-        box, run = under_way("c172p", "storm", 12, lambda box: box.set_turbulence(0.3))
+        # The initial turbulence can keep steady() waiting for its full 30 s.
+        # At 31 s we are inside the 45 s storm, even if it started immediately.
+        box, run = under_way("c172p", "storm", 31, lambda box: box.set_turbulence(0.3))
+        self.assertFalse(run.done)
         self.assertAlmostEqual(box.fdm[WIND], SEVERE_FT_S)
         run.stop()
         self.assertAlmostEqual(box.fdm[WIND], 0.3 * SEVERE_FT_S)
