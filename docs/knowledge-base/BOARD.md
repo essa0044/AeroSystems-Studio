@@ -24,7 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Sandbox · restore Windows CI, verify turbulence, takeover and crosswind tests, check coverage and test build | `codex-041` | `main` | `sandbox*.py` and related tests for these defects, release test notes | in progress | 2026-12-25 |
+| Sandbox point 2 · reproduce suspect model outputs and flag them in the existing model notes | `codex-041` | `main` | `fleet.json`, Sandbox guide, regression tests and status. No new aircraft or experiments. | in progress | 2026-12-25 |
 
 ## Up next (unclaimed)
 
@@ -59,6 +59,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Sandbox Windows tests. Reproduced both failures from c98cc46. Take over during the storm after allowing 30 s to settle. Check steady crosswind drift, turbulence and undo independently. Both focused checks passed locally. | `codex-041` | e58c0d1 | 2026-12-25 |
 | **[Sandbox](../sandbox.md)** (owner's request, 23 December): a workspace to fly 40 of JSBSim's aircraft live, from gliders and airliners to a helicopter, a drone and airships, with one-click experiments, changes in flight, a comparison of two aircraft and a generator for one's own. It is Home's first step and the top of the README. [What is left](../next-steps.md#sandbox-what-is-left) | `claude-release-checks` | 5896a06 | 2026-12-23 |
 | 0.5.0 · the [Skywalker X8](../flight-power.md#skywalker-x8)'s motor data, asked for by the owner: 2.0 A of no-load current from the maker's 2016 catalogue instead of an assumed 1.6 A. The prediction is 23.9 % low instead of 25.8 %, and the one from the motor speed 8.7 % high instead of 6.6 %. Experiments saved with this flight in 0.4.0 and 0.4.1 still open and say that the figures are new; a file written by 0.4.1 is the test. The AeroSandbox record is repeated, and the source notes say what NTNU's and Southampton's papers publish | `claude-release-checks` | d85da25, b4e41b5 | 2026-12-22 |
 | 0.5.0 · simpler pages, asked for by the owner: **Home** with one first step, a sidebar with four groups, inputs beside the result, steps in **Aerodynamics**, **Survey flight**, **Reconciliation** and **Instructor**, and sources, hashes and method text in closed rows that come last, also in the separate windows. Before a row is opened, a page shows at most 150 words and one green button, also with results. No text is cut from 900×600 up, and Tab goes through every page. **Guide** says what the page or step in front of the user is for and what to do ([sections](../workspaces.md), held to the pages by `tests/test_workspace_guide.py`). [How a page is laid out](ui.md#2a-how-a-page-is-laid-out-owners-request-21-december-2026) has the rules, and `tests/test_layout.py` and `tests/test_dialogs.py` hold every page and window to them. No calculation or file format changed. The README pictures were rendered on Linux: for the release, take the Windows ones | `claude-release-checks` | 27b1f59, 62f1ba3, 660f21b, 275bd50, 52b7d9a, 99793ed, fac52c2, 429d355, 909bc28, b72fe8a, d8f88ea, 8fc3b83, 7b0d36a | 2026-12-22 |
