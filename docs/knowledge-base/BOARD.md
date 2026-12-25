@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Sandbox · restore Windows CI, verify turbulence, takeover and crosswind tests, check coverage and test build | `codex-041` | `main` | `sandbox*.py` and related tests for these defects, release test notes | in progress | 2026-12-25 |
 
 ## Up next (unclaimed)
 
