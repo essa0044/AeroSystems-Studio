@@ -385,6 +385,48 @@ class SandboxViewTest(unittest.TestCase):
         self.view.show_state(moment(climb_m_s=-0.002))
         self.assertEqual(self.view._readings()[2][1], "0")  # and not minus zero
 
+    def test_balloon_readings_show_drift_without_wing_instruments(self):
+        balloon = craft("weather-balloon")
+        self.view.set_shape(shape_of(balloon))
+        self.assertIn("ground speed", self.view.accessibleDescription())
+        self.assertNotIn("angle of attack", self.view.accessibleDescription())
+        self.view.show_state(
+            moment(
+                height_m=1000,
+                climb_m_s=-5,
+                ground_speed_m_s=10,
+                north_m=-1200,
+                east_m=2500,
+                mach=0.9,
+            )
+        )
+        expected = {
+            "metric": [
+                ("Height, m", "1,000"),
+                ("Climb, m/s", "-5.0"),
+                ("Ground speed, km/h", "36"),
+                ("North, m", "-1,200"),
+                ("East, m", "2,500"),
+            ],
+            "aviation": [
+                ("Height, ft", "3,281"),
+                ("Climb, ft/min", "-984"),
+                ("Ground speed, kt", "19"),
+                ("North, ft", "-3,937"),
+                ("East, ft", "8,202"),
+            ],
+        }
+        for units, values in expected.items():
+            self.view.set_units(units)
+            self.assertEqual(
+                [(caption, value) for caption, value, _ in self.view._readings()], values
+            )
+            self.paint()
+        self.view.show_state(moment(north_m=-0.01, east_m=math.nan))
+        values = dict(row[:2] for row in self.view._readings())
+        self.assertEqual(values["North, ft"], "0")
+        self.assertEqual(values["East, ft"], "–")
+
     def test_the_mach_number_comes_with_fast_flight_and_stays_for_that_flight(self):
         def shown():
             return dict(reading[:2] for reading in self.view._readings()).get("Mach")

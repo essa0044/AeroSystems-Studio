@@ -14,10 +14,9 @@ No open, student-friendly tool links where a number came from, how aircraft syst
 
 ## 0.5.0 · In development
 
-**The [Sandbox](sandbox.md) is the front door now.** The owner asked for a place where people can try and simulate things in all types of aircraft, and the green button on **Home** opens it. It flies about 40 aircraft with JSBSim. Still open:
+**The [Sandbox](sandbox.md) is the front door now.** The green button on **Home** opens a fleet of 43 JSBSim aircraft. The [trainer comparisons](sandbox.md#compare-the-trainers) cover both a throttle step and a crosswind ramp. **Drift** measures one minute of ground motion for any aircraft.
 
-- **More aircraft.** So far there are only one helicopter, one drone and two airships.
-- **Moving experiments from the older workspaces into it.** The [Trainer throttle step](sandbox.md#compare-the-trainers) is available in both workspaces. Identify further experiments that need only an aircraft and the wind.
+- **More aircraft.** The [model screening](model-evidence.md#sandbox-aircraft-screening) found no further rotorcraft or powered airships in JSBSim 1.3.3. Additional models need a source, suitable terms and flight checks.
 - **First use.** Observe a new participant using the [five-minute Sandbox protocol](first-use-trial.md#five-minute-sandbox-first-use-observation).
 - **Checks against flight data.** No flight model in it has been compared with flight tests here, and many contain guesses. The [Sandbox guide](sandbox.md#what-to-trust) says so.
 

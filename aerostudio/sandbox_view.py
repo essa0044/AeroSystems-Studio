@@ -358,18 +358,11 @@ class SandboxView(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setAccessibleName("Flight view")
-        self.setAccessibleDescription(
-            "The aircraft in flight above the land, with its speed, height, climb, heading, angle "
-            "of attack and load factor, and its Mach number once it has been faster than half the "
-            "speed of sound. In the view from behind, drag to look round the aircraft "
-            "and double-click to go back. After a click in the view, the mouse wheel zooms."
-        )
-        self._shape = self._state = self._land = self._press = None
+        self._state = self._land = self._press = None
         self._pose = (0.0, 0.0, 400.0, 0.0, 2.0, 0.0)  # north, east, height, heading, pitch, bank
         self._trail = np.empty((0, 3))
         self._time = 0.0
-        self._behind = None  # the heading that the camera has reached as it follows the aircraft
-        self._fast = False  # whether this flight has come near enough to Mach 1 to show it
+        self.set_shape(None)
         self._units, self._message = "metric", ""
         self.set_camera("chase")
 
@@ -380,6 +373,19 @@ class SandboxView(QWidget):
 
     def set_shape(self, shape):
         self._shape, self._behind, self._fast = shape, None, False
+        if shape is not None and shape.key == "weather-balloon":
+            self.setAccessibleDescription(
+                "The balloon in flight, with its height, climb, ground speed and north and east "
+                "displacements from the start. In the view from behind, drag to look around "
+                "and double-click to go back. After a click in the view, the mouse wheel zooms."
+            )
+        else:
+            self.setAccessibleDescription(
+                "The aircraft in flight above the land, with its speed, height, climb, heading, angle "
+                "of attack and load factor, and its Mach number once it has been faster than half the "
+                "speed of sound. In the view from behind, drag to look round the aircraft "
+                "and double-click to go back. After a click in the view, the mouse wheel zooms."
+            )
         self.update()
 
     def show_state(self, state, trail=()):
@@ -755,6 +761,19 @@ class SandboxView(QWidget):
                 return "–"
             text = form.format(value * factor)
             return text if float(text.replace(",", "")) else text.replace("-", "").replace("+", "")
+
+        if self._shape is not None and self._shape.key == "weather-balloon":
+            return (
+                (f"Height, {units.height}", say("height_m", units.per_m), "00,000"),
+                (
+                    f"Climb, {units.climb}",
+                    say("climb_m_s", units.climb_per_m_s, f"{{:+,.{units.climb_digits}f}}"),
+                    "+00,000",
+                ),
+                (f"Ground speed, {units.speed}", say("ground_speed_m_s", units.per_m_s), "0,000"),
+                (f"North, {units.height}", say("north_m", units.per_m), "-00,000"),
+                (f"East, {units.height}", say("east_m", units.per_m), "-00,000"),
+            )
 
         heading = say("heading_deg")
         if state is not None and heading != "–":

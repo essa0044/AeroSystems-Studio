@@ -2079,12 +2079,12 @@
     {
       "id": "sandbox-fleet",
       "title": "Sandbox aircraft",
-      "subject": "The 40 JSBSim aircraft that the Sandbox offers: names, start ranges, credits, licences and what each model gets wrong. With the GPL version 2 text that some of the models name",
+      "subject": "The 43 JSBSim aircraft that the Sandbox offers: names, start ranges, credits, licences and what each model gets wrong. With the GPL version 2 text that some of the models name",
       "evidence": "simulated",
       "files": [
         {
           "path": "aerostudio/data/sandbox/fleet.json",
-          "sha256": "bfa0cd31386e9cec38ee1bbaf9daed6bc8f5c787646b037852f02407ec899a4c",
+          "sha256": "f3c60ec8c2d3c2e62051a124ec2d9320e17d73b529cabe6ae6505a47653e0787",
           "role": "data"
         },
         {
@@ -2116,9 +2116,9 @@
       "workspaces": [
         "Sandbox"
       ],
-      "range": "The corners of each start range and the usual start were flown in calm air: the speed stays within 1 m/s and, with engines running, the height within 10 m. Everything else about the models is as good as their authors made it.",
+      "range": "The usual starts and range corners were flown in calm air. For controlled flight the start checks use a speed tolerance of 1 m/s and, with engines running, a height tolerance of 10 m. The free balloon rises from rest at release heights of 300 to 4,000 m.",
       "withheld": null,
-      "withheld_reason": "The ranges say where a model flies steadily under Studio's control laws. They predict nothing about a real aircraft, so no measurement is withheld."
+      "withheld_reason": "The ranges cover simulated starts, including balloon releases. No independent flight measurements were used."
     }
   ]
 }

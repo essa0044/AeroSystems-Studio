@@ -103,8 +103,8 @@ class FlightCase:
     aircraft: str = MODEL_NAME
 
 
-def comparison_case(aircraft: str) -> FlightCase:
-    """Trim one trainer at its own cruise speed for the common throttle step."""
+def comparison_case(aircraft: str, *, crosswind=False) -> FlightCase:
+    """Trim a trainer at its own cruise speed for a throttle step or a 10 kt wind from the west."""
     profile = TRAINERS.get(aircraft)
     if profile is None:
         raise ValueError(f"Unknown reference aircraft {aircraft!r}.")
@@ -113,9 +113,9 @@ def comparison_case(aircraft: str) -> FlightCase:
         altitude_ft=3000,
         airspeed_kcas=profile.airspeed_kcas[2],
         duration_s=40,
-        power_step=True,
+        power_step=not crosswind,
         payload_kg=0.0,
-        crosswind_kt=0,
+        crosswind_kt=10 if crosswind else 0,
         wings_level=False,
     )
 

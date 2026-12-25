@@ -13,7 +13,7 @@ These are experiment input ranges checked for cruise trim in JSBSim 1.3.3. The s
 
 ## Compare the throttle step
 
-You can also run this comparison in the [Sandbox](sandbox.md#compare-the-trainers). Select the two trainers and **Trainer throttle step** to plot their responses and save both traces in one CSV file.
+You can also run this comparison in the [Sandbox](sandbox.md#compare-the-trainers). Select the two trainers and **Trainer throttle step** to plot their responses and save both traces in one CSV file. **Trainer crosswind** uses the same cruise starts and holds the controls at trim while the west wind builds to 10 kt between 5 and 10 seconds.
 
 Choose **Compare both aircraft**. Both models trim at 3,000 ft MSL, at their own default cruise speeds, with model-standard pilot and fuel, zero added payload and calm air. Each starts at its own trimmed throttle position. At 5 seconds both throttle commands drop by 15 percentage points. Elevator, aileron and rudder commands stay at their trimmed values. The run lasts 40 seconds. The comparison fills the experiment controls with these settings for the selected aircraft.
 

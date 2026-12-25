@@ -1,4 +1,4 @@
-"""The control law for the two airships."""
+"""Powered airships and a free balloon."""
 
 from math import pi, radians
 
@@ -11,6 +11,25 @@ R = 3.4071  # of any gas, in the units of the model: lbf ft / (mol °R)
 
 def clip(value, least, most):
     return least if value < least else most if value > most else value
+
+
+class Balloon(Law):
+    """Release the instruments and envelope together. JSBSim computes buoyancy and drag."""
+
+    def begin(self, setup):
+        fdm = self.fdm
+        fdm["ic/lat-geod-deg"] = 37
+        fdm["ic/long-gc-deg"] = -120
+        fdm["ic/terrain-elevation-ft"] = 0
+        fdm["ic/h-sl-ft"] = setup.altitude_m * FT_PER_M
+        fdm["ic/vc-kts"] = 0
+        fdm.run_ic()
+
+    def steer(self, pilot, dt_s):
+        """A free balloon has no flight controls."""
+
+    def stick(self):
+        return 0.0, 0.0, 0.0
 
 
 class Airship(Law):

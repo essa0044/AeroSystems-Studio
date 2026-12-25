@@ -179,7 +179,7 @@ The Predictions panel obtains a nominal history with `model.simulate(plan.projec
 - **Purpose:** JSBSim 1.3.3 trainer cruise experiments (c172p, J3Cub).
 - **Key:** `:40 MODEL_NAME='c172p'`, `:42 THROTTLE_REDUCTION=0.15`, `:43 DT_HZ=60`, `:52 BANK_HOLD_KP_PER_DEG` bank-hold gains KP 0.04/deg, KI 0.01/deg·s, limit 1.0, `:58 Trainer`, `:72 TRAINERS`, `:95 FlightCase`, `:124 FlightSample` (20 fields), `:148 FlightResult` (incl. `cg_y_in`), `:157 compass_deg()`, `:164 WingsLevelHold` (PI with conditional integration), `:181 _sample()`, `:211 run_flight(case)`.
 - **Gotchas:** `jsbsim` is imported lazily inside run_flight. The wings-level hold is C172P-only. The Cub has no baggage station, so payload must be 0. Payload is 0–54 kg. The run raises ValueError if trim fails or the aircraft reaches the ground. JSBSim leaves a thread-local logger on pool threads, which is why `__main__` joins the pool (SHELL-23).
-- **Comparison:** `:106 comparison_case()` sets the same cruise conditions in both workspaces. The optional `observe_step` callback reads the trimmed simulator at step 0 and after each integration step.
+- **Comparison:** `:106 comparison_case()` sets shared cruise conditions for the throttle step and the 10 kt crosswind ramp. The optional `observe_step` callback reads the trimmed simulator at step 0 and after each integration step.
 - **Used by:** flight_panel, flight_replay, sandbox_experiments, package_smoke. **Tests:** test_flight (golden values, lateral), test_flight_panel, test_flight_replay, test_app_exit.
 
 ### jsbsim_export — `aerostudio/jsbsim_export.py`
@@ -444,15 +444,15 @@ The registry and `python -m aerostudio.controlled_bench` compare the third publi
 
 Everything here is in SI units with angles in degrees. Feet and pounds stay in the modules that talk to JSBSim. For users: [Sandbox](../sandbox.md).
 
-### sandbox_types — `aerostudio/sandbox_types.py` (192)
-- **Purpose:** what the parts tell one another; read it first. `:34 Craft` (one aircraft), `:58 Setup` (how a flight starts), `:74 Pilot` (what the person asks for), `:93 State` (one moment), `:126 Law` (flies one family of aircraft), `:29 SandboxError` (a message that a person can act on), `:15 KINDS` (the groups of the list, in order).
+### sandbox_types — `aerostudio/sandbox_types.py` (193)
+- **Purpose:** what the parts tell one another; read it first. `:35 Craft` (one aircraft), `:59 Setup` (how a flight starts), `:75 Pilot` (what the person asks for), `:94 State` (one moment), `:127 Law` (flies one family of aircraft), `:30 SandboxError` (a message that a person can act on), `:15 KINDS` (the groups of the list, in order).
 - **Used by:** every sandbox module. `Craft.sweep_deg` gives the quarter-chord sweep for a design of one's own.
 
-### sandbox — `aerostudio/sandbox.py` (338)
-- **Purpose:** one flight. `:46 Sandbox` starts in steady flight, `:164 advance()` flies on, and what `pilot` asks for can change at any moment.
-- **Key:** `:19 LAWS` (an aircraft's `law` → its control law), `:129 change()`, `:133 carry()`, `:149 gust()`, `:155 fail()`, `:160 restart()`, `:312 landing()` (the sentence at touchdown), `:336 usual_setup()`, `:26 MOST_RECORDS` (ten records a second; after half an hour every second one).
-- **Gotchas:** the same start and the same wishes give the same flight, turbulence included (`:29 SEED`). A change of wing, power, drag, balance or wind comes in at the pace of `:43 PACE`, load and turbulence at once. More power or drag is a force at the centre of gravity, not the engine's. A larger wing scales the forces and moments of the whole model. A setup that cannot fly steadily raises SandboxError, which says what to do. Nothing breaks in the air, and the first touch of the ground ends the flight.
-- **Used by:** sandbox_panel, sandbox_experiments. `:272 read_state()` records both the live simulation and the fixed trainer comparison. **Tests:** test_sandbox_panel, test_sandbox_fleet.
+### sandbox — `aerostudio/sandbox.py` (346)
+- **Purpose:** one flight. `:47 Sandbox` starts in steady flight or releases a balloon from rest, `:172 advance()` flies on, and what `pilot` asks for can change at any moment.
+- **Key:** `:19 LAWS` (an aircraft's `law` → its control law), `:137 change()`, `:141 carry()`, `:157 gust()`, `:163 fail()`, `:168 restart()`, `:320 landing()` (the sentence at touchdown), `:344 usual_setup()`, `:27 MOST_RECORDS` (ten records a second; after half an hour every second one).
+- **Gotchas:** the same start and the same wishes give the same flight, turbulence included (`:30 SEED`). A change of wing, power, drag, balance or wind comes in at the pace of `:44 PACE`, load and turbulence at once. More power or drag is a force at the centre of gravity, not the engine's. A larger wing scales the forces and moments of the whole model. A setup that cannot fly steadily raises SandboxError, which says what to do. Nothing breaks in the air, and the first touch of the ground ends the flight.
+- **Used by:** sandbox_panel, sandbox_experiments. `:280 read_state()` records both the live simulation and the fixed trainer comparisons. **Tests:** test_sandbox_panel, test_sandbox_fleet.
 
 ### sandbox_model — `aerostudio/sandbox_model.py` (127)
 - **Purpose:** a private copy of a JSBSim aircraft in a temporary folder, with one more point mass (the load) and one more force and moment at the centre of gravity. The installed files stay as they are.
@@ -469,10 +469,10 @@ Everything here is in SI units with angles in degrees. Feet and pounds stay in t
 ### sandbox_rotors — `aerostudio/sandbox_rotors.py` (381)
 - **Purpose:** `:176 Helicopter` flies the Cobra (its throttle is the collective) and `:298 Multirotor` the F450 (half the throttle carries the weight). `:45 Rotorcraft` is what both share: leaning the aircraft flies it.
 
-### sandbox_airships — `aerostudio/sandbox_airships.py` (162)
-- **Purpose:** `:16 Airship` flies the Zeppelin NT and the Submarine Scout. The gas carries them and fins steer them, so they need some speed.
+### sandbox_airships — `aerostudio/sandbox_airships.py` (181)
+- **Purpose:** `:35 Airship` flies the Zeppelin NT and the Submarine Scout. The gas carries them and fins steer them, so they need some speed. `:16 Balloon` releases the weather balloon with no pilot commands. The first minute includes acceleration from rest.
 - **Gotcha:** a hull wants to stand across the air. Overloaded, the Submarine Scout's fins cannot hold it, so `steer()` closes the throttle once the nose is far above its aim with the elevator fully down. Without that it climbed with 100 kg too much.
-- **Tests:** test_sandbox_airships.
+- **Tests:** test_sandbox_airships, test_sandbox_fleet.
 
 ### sandbox_fleet — `aerostudio/sandbox_fleet.py` (38)
 - **Purpose:** reads `data/sandbox/fleet.json`: for each aircraft its name, kind, one sentence, law, engines, start ranges, credit, licence and what its model leaves out. `:19 fleet()`, `:33 craft()`.
@@ -480,10 +480,10 @@ Everything here is in SI units with angles in degrees. Feet and pounds stay in t
 - **After any fleet edit**, including a change to an aircraft note, update the `sandbox-fleet` SHA-256 in `aerostudio/data/registry.json`. Refresh the table in `docs/datasets.md` from `python -m aerostudio.datasets --markdown`, then run `python -m aerostudio.tutor --build-manifest`.
 - **Tests:** test_sandbox_fleet, test_jsbsim_files.
 
-### sandbox_experiments — `aerostudio/sandbox_experiments.py` (810)
+### sandbox_experiments — `aerostudio/sandbox_experiments.py` (881)
 - **Purpose:** the buttons of **Try** and **Compare**: generator scripts that ask something of the pilot, wait, measure and say in a sentence what came of it.
-- **Key:** `:573 EXPERIMENTS`, `:669 fitting()` (which ones suit an aircraft), `:690 Run` (one under way on the page), `:720 fly()` (a whole flight at once, for Compare), `:806 chart_for()`.
-- **Comparison only:** `:751 trainer_step()` uses the unmodified trainer trim, loading and weather. It records every tenth of a second of `flight.run_flight()` for the shared charts and CSV export.
+- **Key:** `:608 EXPERIMENTS`, `:711 fitting()` (which ones suit an aircraft), `:732 Run` (one under way on the page), `:762 fly()` (a whole flight at once, for Compare), `:877 chart_for()`.
+- **Wind and trainers:** `:546 drift()` measures signed north, east and height changes for 60 s starting at the current position. In Compare only, `:805 trainer_comparison()` records every tenth of a second of `flight.run_flight()` for the throttle step or crosswind ramp, using the trainer trim and loading for both charts and CSV export.
 - **Gotchas:** in **Try** an experiment starts from the present flight, in **Compare** both start afresh, so their figures can differ. Sentences and figures quoted in docs/sandbox.md, README.md and docs/first-experiments.md come from here: fly them again after a change.
 
 ### sandbox_builder — `aerostudio/sandbox_builder.py` (1071)
@@ -492,9 +492,9 @@ Everything here is in SI units with angles in degrees. Feet and pounds stay in t
 - **Gotchas:** estimate, check and build share one `:225 _Airframe`, so they agree. The formulas are textbook estimates, with their sources in the docstrings. Designs are kept beside Studio's settings, so a test needs a settings file of its own.
 - **Used by:** sandbox_build_dialog, sandbox_panel. **Tests:** test_sandbox_panel, test_dialogs.
 
-### sandbox_shapes — `aerostudio/sandbox_shapes.py` (2185)
+### sandbox_shapes — `aerostudio/sandbox_shapes.py` (2217)
 - **Purpose:** a low-poly body for every aircraft. Sizes come from the flight model's file; `:533 LOOKS` adds the rest, put in by eye, for the picture only. Designs supply the sweep of the quarter-chord line, which the drawing converts into leading-edge positions.
-- **Key:** `:2169 shape_of()`, `:2049 Shape`, `:108 numbers_of()`. **Tests:** test_sandbox_shapes.
+- **Key:** `:2200 shape_of()`, `:2080 Shape`, `:108 numbers_of()`. **Tests:** test_sandbox_shapes.
 
 ### sandbox_units — `aerostudio/sandbox_units.py` (47)
 - **Purpose:** how the Sandbox says its numbers: `:29 UNITS` (km/h and m, or kt and ft), `:8 Units`, `:35 say_heading()`, `:40 say_side()`, `:46 say_share()`.
@@ -536,8 +536,8 @@ Everything here is in SI units with angles in degrees. Feet and pounds stay in t
 | `structures_panel` (399) | `:25 BeamPlot` (`:45 scale_mm()` shared vertical axis; `:22 SCALE_HEADROOM`), `:79 StructurePanel` (inputs `width_input`, `depth_input`; `:199 pin()` baseline, Lock vertical scale, `:207 export_deflection()` writes `cantilever-deflection.csv`) | structures, model | test_structures (12) |
 | `measured_battery_panel` (650) | `:133 _draw_plot(painter, area, result, font=None, model=None)` (draws through `charts`; stacks voltage over the residual, the lower plot's height derived from the metrics: two tick spacings, at least 38% of the area; a PyBaMM `model` adds a grey dotted voltage curve and a second legend row with its "a different cell" label, the residual stays the lab's), `:239 write_report()` (PDF, same plot, without PyBaMM), `:316 _PyBaMMRun` (worker), `:338 DischargePlot` (has an empty state), `:364 MeasuredBatteryPanel` (run details list an imported file's column provenance; **Compare with PyBaMM…** in a row of its own, a menu of `pybamm_cells.PARAMETER_SETS`, disabled with the extra's install command as tooltip; `:535 _show_model()` adds the PyBaMM run, result line and citations; a new selection clears the curve). The PREDICTED, MEASURED and GRID constants are gone | measured_battery, pybamm_cells, charts, theme | test_measured_battery |
 | `home_panel` (275) | `:22 TUTOR_QUESTION`, `:40 EXPERIMENTS` (flight-test, crosswind, cold), `:89 HomePanel` (`launch` and `tutor_requested` signals; `LABS` maps five worksheets to workspaces, `sandbox`, the green button, opens the Sandbox; `flight_test` opens a sample or resumes; `tutor_card` at the foot while `settings.tutor()` is unanswered, with **Set up the tutor…** and **Not now**, after the experiment controls in the tab order; `:219 _tutor_card()`, `:236 show_tutor_question()`, `:240 decline_tutor()` (saves DECLINED; a save that fails warns and still hides the card until the next start)) | theme, settings | test_tutor_setup (`HomeQuestionTests`), indirect (test_first_experiments) |
-| `sandbox_panel` (1042) | `:163 SandboxPanel` in four steps, **Try**, **Fly**, **Change** and **Compare** (`:467 choose()`, `:518 begin()`, `:613 fly_on()`, `:816 try_out()`, `:899 compare()`, `:485 build_own()`), `skip()` flies an experiment to its end at once, `:92 KEYS`, `:104 HELP`. It flies on its own clock in the interface thread and pauses while its picture is out of sight | the sandbox modules, page, theme | test_sandbox_panel |
-| `sandbox_view` (843) | `:351 SandboxView` (QPainter alone, no OpenGL; NumPy draws water for both flying boats and land with a fixed runway for the others) | sandbox_units, theme | test_sandbox_view |
+| `sandbox_panel` (1062) | `:165 SandboxPanel` in four steps, **Try**, **Fly**, **Change** and **Compare** (`:469 choose()`, `:520 begin()`, `:620 fly_on()`, `:828 try_out()`, `:917 compare()`, `:487 build_own()`), `skip()` flies an experiment to its end at once, `:93 KEYS`, `:105 HELP`. It flies on its own clock in the interface thread and pauses while its picture is out of sight | the sandbox modules, page, theme | test_sandbox_panel |
+| `sandbox_view` (862) | `:351 SandboxView` (QPainter alone, no OpenGL; NumPy draws water for both flying boats and land with a fixed runway for the others. The balloon shows ground speed and signed displacement in place of wing readings) | sandbox_units, theme | test_sandbox_view |
 | `sandbox_controls` (108), `sandbox_chart` (104) | `Dial` (a slider that says what it is set to) and `Flow` (as many columns as fit); `FlightChart` (one quantity of one or two flights), `as_csv()` | page, theme, charts, atomic_file | test_sandbox_panel |
 | `sandbox_build_dialog` (182) | `:46 BuildDialog` (**Build your own…**; says at once how the design would fly; `DELETED` is its result when an aircraft of one's own is to go), `:167 flight_of()` | sandbox_builder, number_box, page | test_dialogs |
 | `page` (587) | the parts of every page, see ui.md §2a: `:44 Prose`, `:60 Notice`, `:86 Disclosure`, `:156 usable()`, `:162 primary()`, `:169 fill_page()`, `:204 whole_rows()`, `:238 wrapped_rows()`, `:303 text_columns()` (through `_Shares`), `:310 two_lines()`, `:185 read_only()`, `:193 tab_order()`, `:319 sources()`, `:324 rows()`, `:361 Fields`, `:412 Columns`, `:435 TitleRow`, `:465 scroll_area()`, `:475 scrolling()`, `:507 fit_window()` (through `_Fit`), `:513 Steps`, `:553 reveal()`, `:572 go_to()` | theme | test_page (30), test_layout (3), test_dialogs (1) |

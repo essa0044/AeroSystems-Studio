@@ -1,6 +1,6 @@
 # Sandbox
 
-Pick an aircraft, fly it, change it, and see what happens. There are about 40 to choose from, from a small drone to a jumbo jet, and you can build your own. Everything runs on your computer, without the internet.
+Pick an aircraft, fly it, change it, and see what happens. There are 43 to choose from, including a small drone, a weather balloon and a jumbo jet, and you can build your own. Everything runs on your computer, without the internet.
 
 ## Start in one minute
 
@@ -14,7 +14,7 @@ Nothing can break. **Start again** gives you a new flight at any time.
 
 **Try** has buttons that make something happen: the engines stop, a gust hits, the wing stalls. Watch, then read the sentence below the picture. The buttons fit the aircraft: a glider has no engines to cut, but it can look for rising air, and a drone can lose a propeller.
 
-**Fly** puts you at the controls, with an autopilot at your side.
+**Fly** puts you at the controls, with an autopilot at your side. The **Weather balloon** has no steering. It rises from rest, with a display of height, climb, ground speed and distance north and east of release. Negative distances mean south or west. Use **Change** to add load, adjust the wind or choose a release height.
 
 **Change** has sliders for the aircraft and the weather. They work while it flies.
 
@@ -57,7 +57,7 @@ A slider changes one thing and leaves the rest alone. A real designer could not 
 | **Power** | Multiplies the thrust. The engines burn no more fuel for it. |
 | **Drag** | Multiplies the force that holds the aircraft back. |
 | **Balance** | Acts as if the centre of gravity moved forward or aft, in percent of the wing's depth. The further aft, the less the aircraft steadies itself. |
-| **Wind**, **Wind from** | Moves all the air. The aircraft drifts with it, and its speed through the air stays the same. |
+| **Wind**, **Wind from** | Moves all the air. The direction is where the wind comes from. How far an aircraft drifts depends on its controls. |
 | **Turbulence** | Shakes the air: light, moderate or severe, after the American standard MIL-F-8785C. |
 
 A glider has no **Power**, and a helicopter has no **Wing area** or **Balance**.
@@ -87,6 +87,8 @@ These are simulated results from Studio 0.5.0 development with JSBSim 1.3.3 on W
 | Open the throttle | The A-4 passed Mach 1 in level flight. The Fokker Dr.I reached 202 km/h. | Treat these top speeds as unreliable. |
 | Let go of the stick | The Cessna 182 ended in a 44° bank, descending at 15.4 m/s. The F-4N ended in a steep climb. | The way the controls are released can affect the response. This exercise cannot establish the real aircraft's stability. |
 
+In a [separate Cessna 172P check](model-evidence.md#cessna-172p-climb-check) at 2,400 lb near 2,000 ft, the model climbed about 34% faster than the handbook figure. The default flight starts lighter and faster, so this difference cannot be applied as a correction to the default climb.
+
 Start a fresh flight for each comparison. In a storm, the time taken to settle and the gusts can differ between platforms even with the same seed. To isolate a crosswind, set turbulence to zero first.
 
 ## Build your own
@@ -104,7 +106,9 @@ Studio works out the rest, such as the length of the body, from what is usual fo
 2. Under **Compare with**, choose **Piper J-3 Cub**. Under **Both do this**, select **Trainer throttle step**. Press **Compare**.
 3. Switch the chart between **Throttle** and **Height from the start**. After 5 seconds both throttle commands drop by 15 percentage points. At 40 seconds the Cessna has lost about 82 m and the Cub about 37 m.
 
-This repeats [Trainer flight's comparison](trainer-flight.md#compare-the-throttle-step). Both aircraft start at 3,000 ft in calm air with their standard loads, at 95 and 65 knots respectively. The controls stay at trim apart from the throttle step. Your settings in **Change** stay in place for the live flight and do not affect this comparison.
+This repeats [Trainer flight's comparison](trainer-flight.md#compare-the-throttle-step). Both aircraft start at 3,000 ft in calm air with their standard loads, at 95 and 65 knots respectively. The controls stay at trim apart from the throttle step. For a second comparison, choose **Trainer crosswind** and press **Compare**. Both keep all controls at trim. A wind from the west builds from calm to 10 knots between 5 and 10 seconds. On the **Bank** chart the Cessna reaches about 1.0° and the Cub 0.2°. By 40 seconds they have moved about 58 m and 17 m east respectively.
+
+Both comparisons use fixed settings. Your settings in **Change** stay in place for the live flight. Use **Trainer flight** to choose a different wind strength or try the Cessna's wings-level controller.
 
 ## Save a flight
 
@@ -139,6 +143,14 @@ As built, the Cessna glides 8.5 times as far as it comes down. With twice the dr
 
 To go on: compare the Cessna with **The same as built** in **Let go of the stick**, and move **Balance** aft in steps. At 20 % it still comes back to steady flight by itself. Beyond that its height swings more and more, and at 30 % Studio finds no steady flight to start from.
 
+### How far does the wind carry it?
+
+1. Choose the **Weather balloon**. In **Change**, set a wind speed and direction, then open **Compare** and choose **Drift** with **The same as built**. Select **Compare**.
+2. Read the north and east displacement from the start after 60 seconds, and the change in height. Repeat with the wind from another direction.
+3. Try the same experiment with the **Cessna 172R Skyhawk** or **Mini SGS model glider**. The winged aircraft use their usual flight holds while the balloon drifts freely. Their ground displacement also includes their motion through the air.
+
+Try 18 km/h (5 m/s) from 270° true, the west. At the usual release height the balloon travels about 287 m east in the first minute. It starts at rest and the wind builds after release. **The same as built** shows the calm flight. The **East** and **North** charts show displacement from the start in metres or feet.
+
 ## The aircraft
 
 What each aircraft is, and what is worth trying with it.
@@ -146,6 +158,7 @@ What each aircraft is, and what is worth trying with it.
 ### Light aircraft
 
 - **Cessna 172P Skyhawk.** The best-known trainer. Raise the nose until it stalls, then lower it to recover.
+- **Cessna 172R Skyhawk.** A later Skyhawk. Compare its climb and stall with the 172P at the same height.
 - **Piper J-3 Cub.** A light two-seater from the 1930s. Let the wind blow and see how far it drifts.
 - **Cessna 182 Skylane.** The stronger brother of the 172. Add a heavy load and see what 230 hp can still do.
 - **Piper Cherokee 180.** A four-seater with a low wing. Cut the engine and compare its glide with a Cessna's.
@@ -155,6 +168,7 @@ What each aircraft is, and what is worth trying with it.
 
 ### Gliders
 
+- **Mini SGS model glider.** An eight-foot model sailplane. Try a gentle crosswind and watch how far it drifts.
 - **Schweizer SGS 1-36 Sprite.** A single-seat glider. Try different speeds and find the one that loses least height.
 - **Schweizer SGS 2-33.** A two-seat training glider. Open the airbrakes and see how much sooner it comes down.
 - **Schweizer SGS 1-26.** A small glider from the 1950s. Give it load for a pilot and see what the weight changes.
@@ -197,6 +211,10 @@ What each aircraft is, and what is worth trying with it.
 
 - **Zeppelin NT.** A modern airship. Let the wind blow and see how strongly it pushes such a big hull.
 - **SS Zero airship (1916).** A small airship from 1916. Give it more load and see whether the gas can still lift it.
+
+### Balloons
+
+- **Weather balloon.** A free balloon carrying a weather sensor. Try a gust or rising air and watch how its height changes.
 
 ### Historic aircraft
 

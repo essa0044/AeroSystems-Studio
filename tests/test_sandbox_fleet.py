@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from dataclasses import replace
 
 from aerostudio import jsbsim_files
 from aerostudio.sandbox import Sandbox, usual_setup
@@ -30,12 +31,45 @@ class FleetTests(unittest.TestCase):
         for each in fleet():
             with self.subTest(each.key):
                 self.assertTrue((installed_root() / "aircraft" / each.key).is_dir())
-                self.assertIn(each.law, ("wing", "helicopter", "multirotor", "airship"))
+                self.assertIn(each.law, ("wing", "helicopter", "multirotor", "airship", "balloon"))
                 self.assertIn(each.power, ("propeller", "jet", "electric", "none"))
                 self.assertEqual(each.engines == 0, each.power == "none")
                 self.assertTrue(each.credit)
                 for least, most, usual in (each.altitude_m, each.speed_m_s):
                     self.assertTrue(0 <= least <= usual <= most)
+
+    def test_the_new_trainer_and_model_glider_start_at_the_edges_of_their_ranges(self):
+        self.assertTrue(craft("c172r").flaps)
+        self.assertFalse(craft("minisgs").flaps)
+        for key in ("c172r", "minisgs"):
+            each = craft(key)
+            for height in each.altitude_m[:2]:
+                for speed in each.speed_m_s[:2]:
+                    with self.subTest(key, height=height, speed=speed):
+                        box = Sandbox(
+                            each, replace(usual_setup(each), altitude_m=height, speed_m_s=speed)
+                        )
+                        state = box.advance(10)
+                        self.assertFalse(box.over)
+                        self.assertAlmostEqual(state.airspeed_m_s, speed, delta=1)
+                        self.assertLess(abs(state.bank_deg), 2)
+
+    def test_a_weather_balloon_rises_from_rest_and_drifts_with_the_wind(self):
+        balloon = craft("weather-balloon")
+        setup = usual_setup(balloon)
+        with self.assertRaises(SandboxError):
+            Sandbox(balloon, replace(setup, speed_m_s=1))
+        box = Sandbox(balloon, replace(setup, wind_m_s=5, wind_from_deg=270))
+        self.assertAlmostEqual(box.state.climb_m_s, 0)
+        self.assertIsNone(box.pilot.hold_speed_m_s)
+        self.assertIsNone(box.pilot.hold_heading_deg)
+        airborne = box.advance(60)
+        self.assertFalse(box.over)
+        self.assertGreater(airborne.climb_m_s, 4)
+        self.assertGreater(airborne.east_m, 260)
+        self.assertLess(abs(airborne.north_m), 5)
+        heavier = Sandbox(balloon, replace(setup, load_kg=0.5)).advance(60)
+        self.assertTrue(0 < heavier.climb_m_s < airborne.climb_m_s)
 
     def test_every_engine_runs_after_the_start(self):
         """With one too many in the file, the page would always offer to start it. test_sandbox_wing has the others."""

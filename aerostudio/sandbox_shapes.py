@@ -533,6 +533,15 @@ JET = Look(
 LOOKS = {
     # Light aircraft
     "c172p": CESSNA,
+    "c172r": CESSNA,
+    "minisgs": replace(
+        SCHWEIZER,
+        length=1.2,
+        width=0.12,
+        depth=0.19,
+        canopy=(0.06, 0.33, 0.10, 0.052),
+        gear="none",
+    ),
     "c182": replace(CESSNA, length=8.8, width=1.2, depth=1.4, nose=0.27),
     "c310": Look(
         length=8.9,
@@ -1909,6 +1918,28 @@ HULL_LINE = (
 )
 
 
+def _balloon(numbers):
+    """The sounding balloon at release: a spherical envelope and a suspended instrument package."""
+    x, y, z, maximum, _ = numbers.cells[0] if numbers.cells else (0, 0, 0, 3.3782, 3.3782)
+    # The model starts at two percent of its maximum gas volume. This is a fixed
+    # release-size depiction; the simulation can expand the gas as the balloon climbs.
+    radius = maximum * 0.02 ** (1 / 3)
+    mesh = _Mesh(radius)
+    turns = tuple(range(-90, 270, 30))
+    rings = []
+    for share in (-0.99, -0.87, -0.5, 0.0, 0.5, 0.87, 0.99):
+        wide = radius * math.sqrt(1 - share * share)
+        ring = _ring(x + share * radius, wide, z - wide, z + wide, turns, 2)
+        rings.append([(a, b + y, c) for a, b, c in ring])
+    mesh.part = "wing"  # lets the view measure the envelope's width and cast its shadow
+    mesh.loft(rings, LIGHT_SKIN, SKIN, SKIN)
+    mesh.part = ""
+    bottom = z - radius
+    mesh.tube((x, y, bottom), (x, y, bottom - 0.55), 0.012, DARK, 4)
+    mesh.box((x - 0.10, x + 0.10), (y - 0.08, y + 0.08), (bottom - 0.73, bottom - 0.55), TRIM)
+    return mesh
+
+
 def _airship(numbers, key):
     """A gas envelope with three fins, the car below it and the engines where the model has them."""
     x, _, z, long, radius = numbers.cells[0] if numbers.cells else (0.0, 0.0, 0.0, 25.0, 5.0)
@@ -2171,6 +2202,7 @@ def shape_of(craft):
     numbers = numbers_of(craft)
     builders = {
         "wrightFlyer1903": _flyer,
+        "weather-balloon": _balloon,
         "x24b": _lifting_body,
         "helicopter": _helicopter,
         "multirotor": _multirotor,

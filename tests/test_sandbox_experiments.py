@@ -78,9 +78,13 @@ class TableTests(unittest.TestCase):
         self.assertFalse({"engines", "climb", "top_speed"} & keys("sgs126"))
         self.assertNotIn("top_speed", keys("A320"))
         self.assertFalse({"stall", "let_go", "turn", "rising_air"} & keys("Shuttle"))
-        self.assertEqual(keys("F450"), {"engines", "propeller", "climb", "storm"})
-        self.assertEqual(keys("ah1s"), {"engines", "gust", "turn", "storm", "let_go"})
-        self.assertEqual(keys("ZLT-NT"), {"engines", "gust", "circle", "top_speed", "storm"})
+        self.assertEqual(keys("F450"), {"engines", "propeller", "climb", "storm", "drift"})
+        self.assertEqual(keys("ah1s"), {"engines", "gust", "turn", "storm", "let_go", "drift"})
+        self.assertEqual(
+            keys("ZLT-NT"), {"engines", "gust", "circle", "top_speed", "storm", "drift"}
+        )
+        self.assertEqual(keys("weather-balloon"), {"gust", "drift", "rising_air"})
+        self.assertIn("drift", keys("minisgs"))
 
     def test_charts_draw_the_flight(self):
         history = flown("c172p", "climb").history
@@ -112,6 +116,29 @@ class AnswerTests(unittest.TestCase):
             self.assertIn(text, flight.result)
         return flight, {title: value for title, (value, _) in flight.values.items()}
 
+    def test_drift_counts_one_minute_from_the_current_position(self):
+        each = craft("c172r")
+        box = Sandbox(each, usual_setup(each, wind_m_s=5, wind_from_deg=270))
+        start = box.advance(10)
+        run = Run(experiment("drift"), box)
+        fly_on(box, run, 60.1)
+        self.assertTrue(run.done)
+        self.assertAlmostEqual(run.values["East"][0], 300, delta=5)
+        for axis in ("North", "East"):
+            self.assertAlmostEqual(run.values[axis][0], CHARTS[axis][2](box.state, start))
+
+    def test_a_balloon_can_drift_west_in_feet_and_ride_rising_air(self):
+        flight, values = self.fly(
+            "weather-balloon", "drift", "west", units="aviation", wind_m_s=5, wind_from_deg=90
+        )
+        self.assertEqual(flight.values["East"][1], "ft")
+        self.assertTrue(-1000 < values["East"] < -850)
+        self.assertGreater(values["Height change"], 1000)
+        _, gust = self.fly("weather-balloon", "gust")
+        self.assertGreater(gust["Lifted by"], 0)
+        _, rising = self.fly("weather-balloon", "rising_air")
+        self.assertGreater(rising["Height gained"], values["Height change"] * 0.3048 + 50)
+
     def test_trainer_comparison_matches_the_cruise_replay_every_second(self):
         for key, speed in (("c172p", 95), ("J3Cub", 65)):
             with self.subTest(key=key):
@@ -133,6 +160,26 @@ class AnswerTests(unittest.TestCase):
                 self.assertGreater(last.north_m, 1000)
                 self.assertEqual(last.engines, (True,))
                 self.assertEqual(flight.values["Speed change"][1], "kt")
+
+    def test_trainer_crosswind_uses_the_same_ramp_and_trim_as_trainer_flight(self):
+        for key, speed in (("c172p", 95), ("J3Cub", 65)):
+            with self.subTest(key=key):
+                flight = module.trainer_comparison(craft(key), UNITS["metric"], module.TRAINER_WIND)
+                case = FlightCase(
+                    aircraft=key,
+                    altitude_ft=3000,
+                    airspeed_kcas=speed,
+                    power_step=False,
+                    crosswind_kt=10,
+                )
+                reference = run_flight(case)
+                for state, sample in zip(flight.history[::10], reference.samples, strict=True):
+                    self.assertAlmostEqual(state.bank_deg, sample.bank_deg)
+                    self.assertAlmostEqual(state.heading_deg, sample.heading_deg)
+                    self.assertAlmostEqual(state.throttle, flight.history[0].throttle)
+                peak = max(abs(s.bank_deg) for s in flight.history)
+                self.assertEqual(flight.values["Peak bank"], (peak, "°"))
+                self.assertEqual(flight.values["East"], (flight.history[-1].east_m, "m"))
 
     def test_a_steep_turn_doubles_the_weight(self):
         flight, values = self.fly(

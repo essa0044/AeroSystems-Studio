@@ -59,6 +59,56 @@ The flight lab runs the C172P model shipped inside **JSBSim 1.3.3**. Its XML con
 
 The experiment trims in level cruise at 2,000–6,000 ft MSL and 80–105 KCAS. It supports a 0–54 kg baggage load, optional throttle reduction and an optional prescribed eastward wind ramp. Telemetry includes attitude in degrees, calibrated airspeed in knots, true airspeed in m/s, dynamic pressure in Pa and engine speed in rpm. The replay depicts these simulated samples. To assess agreement with a specific aircraft, obtain synchronized airspeed, altitude, attitude, control, engine and wind records for comparable loading and trim. No independent C172P flight-test time series is bundled.
 
+## Sandbox aircraft screening
+
+The Windows screening used the aircraft files installed by JSBSim 1.3.3 and Studio's ordinary airborne start in calm air. For the Cessna 172R (`c172r`) and Mini SGS (`minisgs`), the usual start and all four combinations of minimum and maximum altitude and calibrated airspeed succeeded. Both responded to a 30° bank request and completed the applicable Sandbox experiments. The start ranges are Studio settings, with no comparison to independent flight measurements.
+
+| Model | Starting altitude and calibrated airspeed tested | Result |
+|---|---|---|
+| Cessna 172R | 300–2,000 m, 38–55 m/s | Observed airspeed stayed within 0.1 m/s of target at 4 s. The bank settled between 30.3° and 30.9° after a 10 s turn command. |
+| Mini SGS | 200–1,500 m, 5–9 m/s | Observed airspeed stayed within 0.5 m/s of target at 4 s, with a sink rate of 0.2–0.4 m/s. The bank settled between 29.4° and 31.5° after a 10 s turn command. |
+
+The Mini SGS file gives a wing area of 42.23 ft² for an 8 ft span and a 0.5682 ft chord. Studio uses the supplied flight model unchanged. The drawing estimates area from span and chord. The file reports flap travel, but the aerodynamic calculation ignores it. Two otherwise identical 30° bank runs with 0° and 30° flaps produced the same airspeed, angle of attack and vertical aerodynamic force after 20 s. Studio leaves out this control.
+
+The weather balloon started at rest at 300, 1,000 and 4,000 m. In calm air it gained about 394, 393 and 388 m respectively over 60 s. Additional payload reduced the climb rate. From 1,000 m with a 5 m/s wind from the west, the first minute covered 287 m east. The wind builds after release. The picture holds the envelope at its initial size. These checks cover ascent and drift only. Burst height and recovery remain unverified.
+
+All 43 aircraft completed **Drift** at the usual start in calm air and in a 5 m/s wind from the west. The winged models continue flying through the air. The quadcopter can hold position in wind.
+
+Other tested models need further integration or duplicate an aircraft already offered.
+
+- `c172x` passed the same start range and control checks as the Cessna 172R. Its upstream description identifies it as another model of the 1982 Cessna 172P.
+- The Fokker 50's engine controller overwrites Studio's throttle commands using FlightGear properties. Most tested starts failed. The one tested start that passed at 900 m and 105 m/s still descended at about 22 m/s.
+- The Let L-410 failed to settle in all 48 controlled attempts at 700 m with requested airspeeds of 52, 62 and 72 m/s and varied propeller and mixture commands. Its flap and landing-gear controls read FlightGear properties that need separate integration.
+- The B-17 responded to bank, flap and gear commands, but continued to descend at full throttle. Even with changed propeller advance and mixture settings, it sank about 0.4–0.6 m/s at 100–450 m in its best low-altitude cases. The XB-70 failed to settle with the ordinary control law across the tested starts.
+- The 1903 Wright Flyer initialized at several narrow-range starts but differed from requested airspeed by as much as 3 m/s after 4 s. The powered paraglider and Pterosaur failed the tested starts.
+
+The installed aircraft collection already supplies Studio's AH-1S helicopter, F450 quadcopter, Zeppelin NT and Submarine Scout. The catalog scan found no additional helicopter, multirotor or powered airship models. Ron Jensen's unpowered hydrogen balloon uses a free release. The powered airship control law assumes propellers, aerodynamic steering and ballonets.
+
+### Cessna 172P climb check
+
+The Sandbox climbed at **819 ft/min** against a handbook value of **610 ft/min** near 2,000 ft, about **34% high**. This is a separate, heavier case than the default flight in the [Sandbox guide](sandbox.md#known-limits-at-the-default-settings). The difference supports retaining the climb warning. The handbook gives a performance reference. It does not supply independent raw flight measurements or establish the source of the error.
+
+The [Cessna 172P handbook, Figure 5-7, p. 5-17](https://www.glasscockpitaviation.com/wp-content/uploads/2022/07/cessna-n54829-poh.pdf#page=85) gives the reference at 2,400 lb, 2,000 ft pressure altitude, 11 °C, full throttle, flaps up and 75 knots indicated. The Sandbox takes **calibrated** airspeed. Linear interpolation of the flaps-up, normal-static calibration in [Figure 5-1, p. 5-8](https://www.glasscockpitaviation.com/wp-content/uploads/2022/07/cessna-n54829-poh.pdf#page=76) gives 74.5 knots. This is an approximation for climbing flight. Changing that target to 74 or 75 knots gave 809 or 832 ft/min.
+
+To reproduce the check from the repository root with JSBSim 1.3.3, use the same **Climb** script as the page. The start height and added load place the middle of its 15-second measurement near the handbook altitude and weight. Studio adds load at the centre of gravity. Passenger and baggage stations are unknown.
+
+```python
+from aerostudio.sandbox import usual_setup
+from aerostudio.sandbox_experiments import fitting, fly
+from aerostudio.sandbox_fleet import craft
+from aerostudio.sandbox_model import FT_PER_M, KT_PER_M_S, LB_PER_KG
+
+plane = craft("c172p")
+climb = next(e for e in fitting(plane) if e.key == "climb")
+start = usual_setup(plane, altitude_m=1716 / FT_PER_M, speed_m_s=74.5 / KT_PER_M_S, load_kg=236.46)
+flight = fly(climb, plane, start, plane.name)
+middle = flight.history[-76]  # 7.5 seconds before the end at 10 samples per second
+print(middle.altitude_m * FT_PER_M, middle.mass_kg * LB_PER_KG, middle.airspeed_m_s * KT_PER_M_S)
+print(flight.values["Climb"][0] * FT_PER_M * 60)
+```
+
+In the Windows run the measurement spanned 1,896 to 2,101 ft. At its midpoint the pressure altitude was 1,999 ft and the temperature was 11.0 °C. Weight stayed within 0.2 lb of 2,400 lb and speed within 0.06 knots of target. The quoted climb is the average over that interval. No aircraft coefficients or control gains were adjusted.
+
 ## Survey flight
 
 

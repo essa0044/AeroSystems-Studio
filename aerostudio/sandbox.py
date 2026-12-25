@@ -1,6 +1,6 @@
 """One flight in the Sandbox: an aircraft, the person at the controls, and everything that can happen to them.
 
-`Sandbox(craft, setup)` puts the aircraft in steady flight. Then `advance(seconds)` flies on, and what `pilot` asks for,
+`Sandbox(craft, setup)` starts in steady flight or releases a balloon. Then `advance(seconds)` flies on. What `pilot` asks for,
 the air and the aircraft itself can change at any moment in between. The same start and the same wishes give the
 same flight, turbulence included, so that two flights can be compared.
 """
@@ -9,7 +9,7 @@ from collections import namedtuple
 from dataclasses import replace
 from math import cos, hypot, isfinite, pi, radians, sin
 
-from .sandbox_airships import Airship
+from .sandbox_airships import Airship, Balloon
 from .sandbox_model import FT_PER_M, KT_PER_M_S, LB_PER_KG, Model
 from .sandbox_rotors import Helicopter, Multirotor
 from .sandbox_types import N_PER_LBF, Pilot, SandboxError, Setup, State
@@ -21,6 +21,7 @@ LAWS = {
     "helicopter": Helicopter,
     "multirotor": Multirotor,
     "airship": Airship,
+    "balloon": Balloon,
 }
 RECORD_S = 0.1  # how often the flight goes into the history
 MOST_RECORDS = 18_000  # half an hour; a longer flight keeps every second record, and so on
@@ -91,6 +92,8 @@ class Sandbox:
     def holds(self):
         """The pilot who keeps the height, speed and heading of the start. Without engines the height has to go."""
         setup, engines = self.setup, self.craft.power != "none"
+        if self.craft.law == "balloon":
+            return Pilot(throttle=0)
         return Pilot(
             throttle=self.law.throttle,
             hold_altitude_m=setup.altitude_m if engines else None,
@@ -104,6 +107,11 @@ class Sandbox:
         self.carry(setup.load_kg)
         self.change(wing=setup.wing, power=setup.power, drag=setup.drag, balance=setup.balance)
         self.set_wind(setup.wind_m_s, setup.wind_from_deg)
+        if self.craft.law == "balloon":
+            # Start at the instant of release, before buoyancy has accelerated the balloon.
+            fdm.run_ic()  # include the extra load in the first reading
+            self.set_turbulence(setup.turbulence)
+            return
         seconds = SETTLE_S if setup.load_kg or self.wish != self.now else CHECK_S
         while self.time_s < seconds:
             self._step(settling=True)

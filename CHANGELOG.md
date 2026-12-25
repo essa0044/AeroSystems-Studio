@@ -4,6 +4,11 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+### Added
+
+- **[Sandbox aircraft](docs/sandbox.md#the-aircraft).** Fly the Cessna 172R or Mini SGS model glider, or release a weather balloon and change its payload. The fleet now has 43 models.
+- **[Wind experiments](docs/sandbox.md#compare-the-trainers).** **Drift** measures one minute of north, east and height change for every aircraft. **Trainer crosswind** compares the Cessna 172P and Piper J-3 Cub with the same wind ramp as Trainer flight.
+
 ### Changed
 
 - **Dataset verification.** The aircraft registry and guide now have the checksum of the Sandbox fleet file with the seven updated model warnings. Aircraft data and verification rules are unchanged.

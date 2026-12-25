@@ -372,6 +372,39 @@ class PageTests(unittest.TestCase):
         self.fly(20)
         self.assertGreater(self.flight.state.gear, 0.9)
 
+    def test_a_free_balloon_has_no_steering_or_launch_speed(self):
+        page = self.page
+        page.choose("weather-balloon")
+        page.timer.stop()
+        page.steps.show_step("Fly")
+        self.app.processEvents()
+        self.assertFalse(any(held.isVisible() for held in page.held))
+        self.assertFalse(page.direct.isVisible() or page.hands["rudder"].isVisible())
+        QTest.keyPress(page.view, KEY.Key_A)
+        self.assertFalse(page.down)
+        QTest.keyRelease(page.view, KEY.Key_A)
+        page.steps.show_step("Change")
+        page.change_rows[0].toggle.click()
+        self.assertTrue(page.changes["altitude_m"].isVisible())
+        self.assertTrue(page.changes["load_kg"].isVisible())
+        self.assertFalse(page.changes["speed_m_s"].isVisible())
+        page.changes["wind_from_deg"].slider.setValue(54)  # 270° from the west
+        page.changes["wind_m_s"].slider.setValue(5)
+        page.steps.show_step("Compare")
+        page.other.setCurrentIndex(page.other.findData(""))
+        page.what.setCurrentIndex(page.what.findText("Drift"))
+        page.compare_button.click()
+        self.assertEqual(page.quantity.currentData(), "East")
+        windy, calm = page.compared
+        self.assertGreater(windy.values["East"][0], 275)
+        self.assertLess(abs(calm.values["East"][0]), 1)
+        page.steps.show_step("Change")
+        page.choose("minisgs")
+        page.timer.stop()
+        self.assertTrue(page.changes["speed_m_s"].isVisible())
+        page.steps.show_step("Fly")
+        self.assertTrue(page.direct.isVisible() and page.hands["rudder"].isVisible())
+
     def test_a_drone_leans_forward_with_the_up_key_and_climbs_with_w(self):
         page, view = self.page, self.page.view
         page.choose("F450")
@@ -511,6 +544,13 @@ class PageTests(unittest.TestCase):
         rows = list(csv.DictReader(as_csv(page.compared).splitlines()))
         self.assertEqual(len(rows), 802)
         self.assertEqual(rows[400]["time_s"], "40")
+        page.what.setCurrentIndex(page.what.findText("Trainer crosswind"))
+        self.assertIn("10 kt", page.trainer_note.text())
+        page.compare_button.click()
+        self.assertEqual(page.quantity.currentData(), "Bank")
+        self.assertEqual(page.compared[0].values["East"][1], "ft")
+        self.assertEqual(page.setup().wind_m_s, 5)
+        self.assertEqual(self.flight.time_s, 0)
         with patch("aerostudio.sandbox_experiments.run_flight", side_effect=ValueError("No trim.")):
             page.compare_button.click()
         self.assertIn("No trim.", page.outcome.text())
@@ -518,6 +558,7 @@ class PageTests(unittest.TestCase):
         page.other.setCurrentIndex(page.other.findData("A320"))
         self.assertFalse(page.trainer_note.isVisible())
         self.assertEqual(page.what.findText(name), -1)
+        self.assertEqual(page.what.findText("Trainer crosswind"), -1)
 
     def test_a_changed_aircraft_meets_itself_as_built(self):
         page = self.page

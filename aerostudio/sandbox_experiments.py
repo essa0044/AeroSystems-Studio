@@ -28,6 +28,7 @@ PART = {  # what carries each family of aircraft
     "helicopter": "rotor",
     "multirotor": "propellers",
     "airship": "hull",
+    "balloon": "envelope",
 }
 
 
@@ -111,6 +112,8 @@ def calm(box):
 
 def steady(box, engines=True, **wishes):
     """Bring the aircraft into steady flight, from whatever it is doing."""
+    if box.craft.law == "balloon":
+        return  # the weather balloon has no controls
     if engines and box.craft.engines and not any(box.state.engines):
         box.restart()
     level(box, **wishes)
@@ -540,6 +543,37 @@ def let_go(box, units):
     return said, values
 
 
+def drift(box, units):
+    """Measure ground displacement, including the aircraft's own motion through the air."""
+    if box.craft.law != "balloon":
+        level(box)
+    start = box.state
+    yield from wait(box, 60)
+    north = box.state.north_m - start.north_m
+    east = box.state.east_m - start.east_m
+    height = box.state.altitude_m - start.altitude_m
+
+    def direction(distance, positive, negative):
+        if not round(distance * units.per_m):
+            return ""
+        return f"{units.say_height(abs(distance))} {positive if distance > 0 else negative}"
+
+    travel = [
+        direction(north, "north", "south"),
+        direction(east, "east", "west"),
+        direction(height, "up", "down"),
+    ]
+    moved = ", ".join(filter(None, travel)) or f"less than 1 {units.height}"
+    return (
+        f"In one minute it moved {moved}.",
+        {
+            "North": of_height(units, north),
+            "East": of_height(units, east),
+            "Height change": of_height(units, height),
+        },
+    )
+
+
 def rising_air(box, units):
     yield from steady(box)
     start = box.state
@@ -569,6 +603,7 @@ SCRIPTS = {
     "storm": (storm, "Load"),
     "let_go": (let_go, "Height"),
     "rising_air": (rising_air, "Height"),
+    "drift": (drift, "East"),
 }
 EXPERIMENTS = (
     Experiment(
@@ -649,13 +684,20 @@ EXPERIMENTS = (
         "The air rises for a minute. Watch the height.",
         95,
     ),
+    Experiment(
+        "drift",
+        "Drift",
+        "Set a wind from the west in Change. See how far east it travels in one minute.",
+        95,
+    ),
 )
 # For a helicopter and a drone, speed and climb at full power would be what the autopilot allows and not what the
 # aircraft can do.
 FITS = {
-    "helicopter": ("engines", "gust", "turn", "storm", "let_go"),
-    "multirotor": ("engines", "propeller", "climb", "storm"),
-    "airship": ("engines", "gust", "circle", "top_speed", "storm"),
+    "helicopter": ("engines", "gust", "turn", "storm", "let_go", "drift"),
+    "multirotor": ("engines", "propeller", "climb", "storm", "drift"),
+    "airship": ("engines", "gust", "circle", "top_speed", "storm", "drift"),
+    "balloon": ("drift", "gust", "rising_air"),
 }
 LEFT_OUT = {  # where the answer of the model is nonsense
     "turn": ("Shuttle",),  # the stick is all the way back at once, and it only dives
@@ -727,14 +769,21 @@ def fly(experiment, craft, setup, label, units=UNITS["metric"]) -> Flight:
     return Flight(label, craft, tuple(box.history), run.result, run.values)
 
 
-# A comparison only. The trainer trims the two aircraft itself, so this cannot
-# start from the live aircraft in Try or accept changes from the Sandbox.
+# The trainer trims both aircraft itself. These comparisons cannot start from
+# the live aircraft in Try or accept changes from the Sandbox.
 TRAINER_STEP = Experiment(
     "trainer_step",
     "Trainer throttle step",
     "Both start at 3,000 ft in calm air. Throttle drops 15 percentage points after 5 s.",
     40,
 )
+TRAINER_WIND = Experiment(
+    "trainer_wind",
+    "Trainer crosswind",
+    "Both start at 3,000 ft. Wind from the west rises from calm to 10 kt between 5 and 10 s.",
+    40,
+)
+TRAINER_CHARTS = {TRAINER_STEP: "Height", TRAINER_WIND: "Bank"}
 
 
 class _TrainerControls(Law):
@@ -749,6 +798,11 @@ class _TrainerControls(Law):
 
 
 def trainer_step(craft, units) -> Flight:
+    """Run the original throttle comparison."""
+    return trainer_comparison(craft, units, TRAINER_STEP)
+
+
+def trainer_comparison(craft, units, experiment) -> Flight:
     """Record the Trainer flight comparison at the same cadence as other Sandbox flights."""
     history = []
     north_m = east_m = 0.0
@@ -765,10 +819,25 @@ def trainer_step(craft, units) -> Flight:
             history.append(read_state(controls, step / DT_HZ, north_m, east_m))
 
     try:
-        run_flight(comparison_case(craft.key), observe_step=record)
+        case = comparison_case(craft.key, crosswind=experiment == TRAINER_WIND)
+        run_flight(case, observe_step=record)
     except (ValueError, RuntimeError) as error:
         raise SandboxError(str(error)) from error
     first, last = history[0], history[-1]
+    if experiment == TRAINER_WIND:
+        peak = max(abs(state.bank_deg) for state in history)
+        return Flight(
+            craft.name,
+            craft,
+            tuple(history),
+            f"With controls held at trim, the bank reached {peak:.1f}°.",
+            {
+                "Peak bank": (peak, "°"),
+                "Final bank": (last.bank_deg, "°"),
+                "Heading change": (turned(first, last), "°"),
+                "East": of_height(units, last.east_m),
+            },
+        )
     height = last.altitude_m - first.altitude_m
     speed = last.airspeed_m_s - first.airspeed_m_s
     return Flight(
@@ -796,6 +865,8 @@ CHARTS: dict[str, tuple[str, str, Callable[[State, State], float]]] = {
     ),
     "Speed": ("Speed", "speed", lambda state, first: state.airspeed_m_s),
     "Climb": ("Climb", "climb", lambda state, first: state.climb_m_s),
+    "North": ("North from the start", "height", lambda state, first: state.north_m - first.north_m),
+    "East": ("East from the start", "height", lambda state, first: state.east_m - first.east_m),
     "Bank": ("Bank", "°", lambda state, first: state.bank_deg),
     "Load": ("Load in times the weight", "g", lambda state, first: state.load_factor_g),
     "Throttle": ("Throttle", "%", lambda state, first: 100 * state.throttle),
@@ -805,6 +876,6 @@ CHARTS: dict[str, tuple[str, str, Callable[[State, State], float]]] = {
 
 def chart_for(experiment) -> str:
     """The key in CHARTS of what tells most about this experiment."""
-    if experiment == TRAINER_STEP:
-        return "Height"
+    if experiment in TRAINER_CHARTS:
+        return TRAINER_CHARTS[experiment]
     return SCRIPTS[experiment.key][1]

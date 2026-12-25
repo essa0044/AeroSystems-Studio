@@ -54,14 +54,14 @@ from .sandbox_controls import Dial, Flow
 from .sandbox_experiments import (
     CHARTS,
     EXPERIMENTS,
-    TRAINER_STEP,
+    TRAINER_CHARTS,
     Flight,
     Run,
     chart_for,
     fitting,
     fly,
     short,
-    trainer_step,
+    trainer_comparison,
 )
 from .sandbox_fleet import fleet
 from .sandbox_shapes import shape_of
@@ -83,6 +83,7 @@ HANDS = {
     "wing": ("pitch_deg", "throttle", "bank_deg"),
     "glider": (None, "pitch_deg", "bank_deg"),
     "airship": ("pitch_deg", "throttle", "bank_deg"),
+    "balloon": (None, None, None),
     "helicopter": ("throttle", "pitch_deg", "bank_deg"),
     "multirotor": ("throttle", "pitch_deg", "bank_deg"),
 }
@@ -102,6 +103,7 @@ KEYS = {
 PACE = {"bank_deg": 40.0, "pitch_deg": 12.0, "throttle": 0.4}  # per second while a key is down
 MOST = {"bank_deg": 30.0, "pitch_deg": 15.0, "throttle": 1.0}  # that the keys reach
 HELP = {
+    "balloon": "The balloon drifts freely. Use Change to adjust its load or the wind. Space pauses.",
     "wing": "Click the picture and fly with the arrow keys: left and right turn, up and down climb and sink. "
     "W and S change the power, Space pauses.",
     "glider": "Click the picture and fly with the arrow keys: left and right turn, up and down raise and lower the "
@@ -371,15 +373,17 @@ class SandboxPanel(QWidget):
         for name, dial in self.changes.items():
             dial.moved.connect(lambda _, name=name: self._change(name))
         self.change_flow = Flow(least=140, most=4)
-        starts = Flow(least=140, most=4)
+        self.starts = Flow(least=140, most=4)
         for name, dial in self.changes.items():
-            (starts if name in ("altitude_m", "speed_m_s") else self.change_flow).add(dial)
+            (self.starts if name in ("altitude_m", "speed_m_s") else self.change_flow).add(dial)
         page.addWidget(self.change_flow)
         self.undo = button("Undo all changes", self.undo_changes)
         page.addLayout(in_a_row(self.undo))
         self.change_rows = (
             Disclosure(
-                "Start from another height or speed", starts, "Counts from the next Start again."
+                "Start from another height or speed",
+                self.starts,
+                "Counts from the next Start again.",
             ),
             sources(
                 "A larger wing multiplies every force of the air, also those on the tail and the controls, and weighs "
@@ -408,11 +412,9 @@ class SandboxPanel(QWidget):
         self.other.currentIndexChanged.connect(self._list_experiments)
         self.quantity.currentIndexChanged.connect(self._draw)
         page.addWidget(choices)
-        self.trainer_note = Prose(f"{TRAINER_STEP.about} Settings from Change do not apply.")
+        self.trainer_note = Prose()
         self.trainer_note.hide()
-        self.what.currentIndexChanged.connect(
-            lambda: self.trainer_note.setVisible(self.what.currentData() == TRAINER_STEP)
-        )
+        self.what.currentIndexChanged.connect(self._explain_trainer)
         page.addWidget(self.trainer_note)
         self.compare_button = button("Compare", self.compare, "primary")
         page.addLayout(in_a_row(self.compare_button))
@@ -551,6 +553,11 @@ class SandboxPanel(QWidget):
         hands["hold_speed_m_s"].set_range(0.6 * slow, 1.4 * fast, 0.5)
         self.changes["altitude_m"].set_range(low, high, step_of(high))
         self.changes["speed_m_s"].set_range(slow, fast, 0.5)
+        starts = ["altitude_m"] if slow == fast else ["altitude_m", "speed_m_s"]
+        self.starts.show_only([self.changes[name] for name in starts])
+        self.change_rows[0].set_title(
+            "Release from another height" if slow == fast else "Start from another height or speed"
+        )
         empty = flight.state.mass_kg - flight.load_kg
         self.changes["load_kg"].set_range(0, 60 * step_of(empty), step_of(empty))
         self.ignite.setText("Start the engine" if craft.engines == 1 else "Start the engines")
@@ -671,7 +678,7 @@ class SandboxPanel(QWidget):
         if pilot.direct:
             shown += [self.hands["stick_pitch"], self.hands["stick_roll"]]
         for name, there in (
-            ("rudder", True),
+            ("rudder", craft.law != "balloon"),
             ("flaps", craft.flaps),
             ("speedbrake", craft.speedbrake),
         ):
@@ -679,7 +686,8 @@ class SandboxPanel(QWidget):
                 shown.append(self.hands[name])
         if craft.gear:
             shown.append(self.gear)
-        shown.append(self.direct)
+        if craft.law != "balloon":
+            shown.append(self.direct)
         self.flow.show_only(shown)
         self._follow()
 
@@ -740,7 +748,11 @@ class SandboxPanel(QWidget):
     # The keys
     def keyPressEvent(self, event):
         name, _ = KEYS.get(event.key(), ("", 0))
-        flies = name == "rudder" or name in HANDS[self._family()] if self.flight else False
+        flies = (
+            self.flight
+            and self.flight.craft.law != "balloon"
+            and (name == "rudder" or name in HANDS[self._family()])
+        )
         if event.key() == Qt.Key.Key_Space and self.flight and not event.isAutoRepeat():
             self.pause.click()
         elif not flies:
@@ -888,13 +900,19 @@ class SandboxPanel(QWidget):
         others = fitting(self._other())
         both = [experiment for experiment in fitting(self.flight.craft) if experiment in others]
         if {self.flight.craft.key, self._other().key} == set(TRAINERS):
-            both.append(TRAINER_STEP)
+            both.extend(TRAINER_CHARTS)
         wanted = self.what.currentText()
         self.what.clear()
         for experiment in both:
             self.what.addItem(experiment.name, experiment)
         self.what.setCurrentIndex(max(0, self.what.findText(wanted)))
         usable(self.compare_button, bool(both))
+
+    def _explain_trainer(self):
+        experiment = self.what.currentData()
+        if experiment in TRAINER_CHARTS:
+            self.trainer_note.setText(f"{experiment.about} Settings from Change do not apply.")
+        self.trainer_note.setVisible(experiment in TRAINER_CHARTS)
 
     def compare(self):
         """Fly both aircraft through the same experiment and lay the flights side by side."""
@@ -909,8 +927,10 @@ class SandboxPanel(QWidget):
             second = (other, usual_setup(other, **weather), other.name)
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            if experiment == TRAINER_STEP:
-                self.compared = [trainer_step(craft, self.units) for craft in (here, other)]
+            if experiment in TRAINER_CHARTS:
+                self.compared = [
+                    trainer_comparison(craft, self.units, experiment) for craft in (here, other)
+                ]
             else:
                 self.compared = [
                     fly(experiment, craft, start, name, self.units)

@@ -20,6 +20,7 @@ KINDS = (
     "Fast jets",
     "Helicopters and drones",
     "Airships",
+    "Balloons",
     "Historic aircraft",
     "Research and space",
     "Your own",
@@ -38,7 +39,7 @@ class Craft:
     name: str  # what people call it
     kind: str  # one of KINDS
     about: str  # one plain sentence: what it is and what is worth trying
-    law: str  # which control law flies it: wing, helicopter, multirotor or airship
+    law: str  # which control law flies it: wing, helicopter, multirotor, airship or balloon
     power: str  # propeller, jet, rocket, electric or none
     engines: int
     altitude_m: tuple[float, float, float]  # at the start: least, most and usual, above sea level

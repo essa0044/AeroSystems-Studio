@@ -10,7 +10,7 @@ import numpy as np
 
 from aerostudio.sandbox_builder import Design, build
 from aerostudio.sandbox_fleet import fleet
-from aerostudio.sandbox_shapes import LOOKS, METAL, Shape, _Mesh, numbers_of, shape_of
+from aerostudio.sandbox_shapes import CESSNA, LOOKS, METAL, Shape, _Mesh, numbers_of, shape_of
 from aerostudio.sandbox_types import Craft
 
 # JSBSim has these as well, and they may join the fleet.
@@ -41,9 +41,7 @@ class SandboxShapesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.crafts = {craft.key: craft for craft in fleet()}
-        cls.crafts |= {
-            key: a_craft(key, power) for key, power in LATER.items() if key not in cls.crafts
-        }
+        cls.crafts |= {key: a_craft(key, power) for key, power in LATER.items()}
         cls.shapes = {key: shape_of(craft) for key, craft in cls.crafts.items()}
 
     def wing(self, key):
@@ -58,9 +56,32 @@ class SandboxShapesTest(unittest.TestCase):
                 self.assertLess(len(self.shapes[key].faces), 300)
         self.assertLessEqual(LOOKS.keys(), self.crafts.keys())
 
+    def test_balloon_has_a_release_sized_envelope_and_suspended_package(self):
+        shape = self.shapes["weather-balloon"]
+        envelope = self.wing("weather-balloon")
+        release_radius = 133 * 0.0254 * 0.02 ** (1 / 3)
+        self.assertAlmostEqual(np.ptp(envelope[:, 1]), 2 * release_radius, delta=0.03)
+        self.assertAlmostEqual(np.ptp(envelope[:, 2]), 2 * release_radius, delta=0.03)
+        self.assertLess(shape.low[2], envelope[:, 2].min() - 0.3)
+        self.assertEqual(len(shape.discs), 0)
+        self.assertTrue(np.isfinite(shape.corners).all())
+
+    def test_minisgs_uses_model_scale(self):
+        self.assertIn("minisgs", LOOKS)
+        model = self.crafts["minisgs"]
+        shape = self.shapes["minisgs"]
+        self.assertAlmostEqual(shape.span_m, numbers_of(model).span, delta=0.02)
+        self.assertLess(shape.length_m, 2.0)
+        self.assertEqual(len(shape.discs), 0)
+
+    def test_c172r_uses_the_c172_shape(self):
+        self.assertIs(LOOKS["c172r"], CESSNA)
+        shape = self.shapes["c172r"]
+        self.assertEqual(len(shape.discs), 1)
+
     def test_the_wing_is_as_wide_as_the_model_says(self):
         for key, craft in self.crafts.items():
-            if craft.law != "multirotor":  # its file gives the area of the body as a wing
+            if craft.law not in ("multirotor", "balloon"):  # neither has an aerodynamic wing
                 with self.subTest(key):
                     span = numbers_of(craft).span
                     self.assertAlmostEqual(self.shapes[key].span_m / span, 1, delta=0.05)
