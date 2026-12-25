@@ -25,6 +25,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
 | Sandbox 3 and 4 · Fix automatic flight and the view, with regression checks | `orchestrator` | `main` | Sandbox controls, wing law, shapes, view, tests and guides | in progress | 2026-12-25 |
+| Sandbox 1 and 6 · Prepare the five-minute observation sheet and bring the Trainer flight comparison into Sandbox | orchestrator | main | First-use protocol, trainer and Sandbox code, tests and guides | in progress | 2026-12-25 |
 
 ## Up next (unclaimed)
 
