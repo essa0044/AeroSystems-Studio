@@ -10,7 +10,7 @@
 {"id": "model-evidence#structures-and-materials", "path": "docs/model-evidence.md", "heading": "Structures and materials", "sha256": "3f542e6b7cbc3ed92f41925a3b8b7859cb91eee1870ecb40efde1b1a93247046"},
 {"id": "datasets#bundled-datasets", "path": "docs/datasets.md", "heading": "Bundled datasets", "sha256": "c7eaa1523ee0a6452e0db3d408b28d0e73b118cbf16f3a5c04aa588a36d532e1"},
 {"id": "datasets#check-the-registry", "path": "docs/datasets.md", "heading": "Check the registry", "sha256": "9de6a52f9142c3d42efb8c39644fca620d38478a798e3697e109b05a5d1cfcce"},
-{"id": "datasets#registered-datasets", "path": "docs/datasets.md", "heading": "Registered datasets", "sha256": "07dab48acc515215adcf49615e54c44365a13d9983afd2fb7b2a067e15074cec"},
+{"id": "datasets#registered-datasets", "path": "docs/datasets.md", "heading": "Registered datasets", "sha256": "e8dcd5be2653e5f60cd73a71d3cc3b0d15ce9fbbf3cbbddc6431b0ab0bc97e89"},
 {"id": "datasets#the-same-drive-in-the-tunnel-and-in-flight", "path": "docs/datasets.md", "heading": "The same drive in the tunnel and in flight", "sha256": "b29486344ba358d6238e8b9e6be2ae7b80cf4897bc5347c657b754fe52740d00"},
 {"id": "datasets#endurance-band-evidence", "path": "docs/datasets.md", "heading": "Endurance band evidence", "sha256": "1db22b3a7b95e13d7f212ea9e56187e6375d359a0da152fa1bdf7daacc9ca77e"},
 {"id": "datasets#an-independent-propeller-speed", "path": "docs/datasets.md", "heading": "An independent propeller speed", "sha256": "71d2a582357a4c13a9d8f27c7b1d8ebf0e845ed2668c4df21184039358000f06"},

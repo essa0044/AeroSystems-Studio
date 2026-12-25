@@ -2084,7 +2084,7 @@
       "files": [
         {
           "path": "aerostudio/data/sandbox/fleet.json",
-          "sha256": "52c6ac1529f88b9d50430ea7d47e55e0049030ec7c518b94b78a039fa86a3f7f",
+          "sha256": "bfa0cd31386e9cec38ee1bbaf9daed6bc8f5c787646b037852f02407ec899a4c",
           "role": "data"
         },
         {

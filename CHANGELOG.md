@@ -6,6 +6,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ### Changed
 
+- **Dataset verification.** The aircraft registry and guide now have the checksum of the Sandbox fleet file with the seven updated model warnings. Aircraft data and verification rules are unchanged.
 - **Simpler pages (owner's test).** The pages showed too much at once, with the sources in front, and a new user could feel lost. Every workspace is laid out again, and shows at most 150 words and one green button before you open a row. Results, saved files and exports are unchanged, and every input and result is still there. Only the aircraft picture in Systems lab and two shortcuts to other workspaces are gone.
   - **[Home](docs/first-experiments.md)**, formerly Experiments, has one green button, **Open the Sandbox**, then three examples, your own aircraft and the labs. **Trainer flight** is in the sidebar.
   - The sidebar has **Home**, four groups of workspaces and **Instructor**. One group is open at a time. A page has the same name above it as in the sidebar, and **Guide** beside that name says [what the page is for and what to do](docs/workspaces.md), in a few steps. The equations, sources and limits are a link further.
