@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Sandbox point 2 · reproduce suspect model outputs and flag them in the existing model notes | `codex-041` | `main` | `fleet.json`, Sandbox guide, regression tests and status. No new aircraft or experiments. | in progress | 2026-12-25 |
 
 ## Up next (unclaimed)
 
@@ -32,7 +31,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| **Sandbox, next steps**: seven open points, from models that are plainly off to more aircraft | [What is left](../next-steps.md#sandbox-what-is-left) | S each | Claim the points one by one. |
+| **Sandbox, next steps**: six open points. Prioritise the first-use trial and model checks | [What is left](../next-steps.md#sandbox-what-is-left) | S each | Claim the points one by one. |
 | 8.5 · Characterise one aircraft | registry, source intake and flight guide | Complete matched-aircraft measurements | Extend the 7.7 dataset claim once the missing inputs arrive. |
 | 8.6 · Human task time and optional eCalc check | [Benchmark protocol](../benchmarks.md#unavailable-comparisons) | Supervised participants | The aircraft calculator comparison with AeroSandbox is recorded. Keep the eCalc result unavailable until the same conditions can be evaluated. |
 | 8.7 · Supervised trials | [Protocol](../supervised-trials.md) and [blank CSV](../../examples/trial-observations.csv) | Students and lecturers, including time to grade | Needs participants. Keep 1.7 and 7.7 evidence distinct. |
@@ -59,6 +58,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| [Sandbox point 2](../sandbox.md#known-limits-at-the-default-settings). Reproduced all seven suspect results on Windows and checked each warning in the Sandbox. No flight physics changed. | `codex-041` | 3084f95 | 2026-12-25 |
 | Sandbox Windows tests. Reproduced both failures from c98cc46. Take over during the storm after allowing 30 s to settle. Check steady crosswind drift, turbulence and undo independently. Both focused checks passed locally. | `codex-041` | e58c0d1 | 2026-12-25 |
 | **[Sandbox](../sandbox.md)** (owner's request, 23 December): a workspace to fly 40 of JSBSim's aircraft live, from gliders and airliners to a helicopter, a drone and airships, with one-click experiments, changes in flight, a comparison of two aircraft and a generator for one's own. It is Home's first step and the top of the README. [What is left](../next-steps.md#sandbox-what-is-left) | `claude-release-checks` | 5896a06 | 2026-12-23 |
 | 0.5.0 · the [Skywalker X8](../flight-power.md#skywalker-x8)'s motor data, asked for by the owner: 2.0 A of no-load current from the maker's 2016 catalogue instead of an assumed 1.6 A. The prediction is 23.9 % low instead of 25.8 %, and the one from the motor speed 8.7 % high instead of 6.6 %. Experiments saved with this flight in 0.4.0 and 0.4.1 still open and say that the figures are new; a file written by 0.4.1 is the test. The AeroSandbox record is repeated, and the source notes say what NTNU's and Southampton's papers publish | `claude-release-checks` | d85da25, b4e41b5 | 2026-12-22 |
