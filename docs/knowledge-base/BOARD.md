@@ -24,8 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Sandbox 5 and 6 · Three aircraft, wind drift and trainer crosswind | `orchestrator` | `main` | Sandbox, fleet data, tests, registry and guides | testing | 2026-12-25 |
-| Sandbox 2 · Check the Cessna 172P climb against published handbook conditions | `orchestrator` | `main` | Sandbox guide and model evidence | in progress | 2026-12-25 |
 
 ## Up next (unclaimed)
 
@@ -33,7 +31,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| **Sandbox** · Run the [five-minute observation](../first-use-trial.md#five-minute-sandbox-first-use-observation), check models against independent measurements, source additional aircraft and review remaining workspace experiments | [What is left](../next-steps.md#sandbox-what-is-left) | Varies | The observation needs a new Windows user. Keep model warnings until matched evidence is available. |
+| **Sandbox** · Run the [five-minute observation](../first-use-trial.md#five-minute-sandbox-first-use-observation), check models against independent flight measurements and source further rotorcraft or powered airships | [What is left](../next-steps.md#sandbox-what-is-left) | Varies | The observation needs a new Windows user. Keep model warnings. See [model screening](../model-evidence.md#sandbox-aircraft-screening) before integrating another aircraft. |
 | 8.5 · Characterise one aircraft | registry, source intake and flight guide | Complete matched-aircraft measurements | Extend the 7.7 dataset claim once the missing inputs arrive. |
 | 8.6 · Human task time and optional eCalc check | [Benchmark protocol](../benchmarks.md#unavailable-comparisons) | Supervised participants | The aircraft calculator comparison with AeroSandbox is recorded. Keep the eCalc result unavailable until the same conditions can be evaluated. |
 | 8.7 · Supervised trials | [Protocol](../supervised-trials.md) and [blank CSV](../../examples/trial-observations.csv) | Students and lecturers, including time to grade | Needs participants. Keep 1.7 and 7.7 evidence distinct. |
@@ -60,6 +58,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Sandbox 5 and 6 · Cessna 172R, Mini SGS and free weather balloon. All 43 aircraft completed [Drift](../sandbox.md#how-far-does-the-wind-carry-it) in calm air and a 5 m/s west wind. [Trainer crosswind](../sandbox.md#compare-the-trainers) matched Trainer flight every second. Reviewed remaining workspace experiments. All 18 workspaces opened. | `orchestrator` | f2dc027 | 2026-12-25 |
+| Sandbox 2 · [Cessna 172P climb check](../model-evidence.md#cessna-172p-climb-check) at 2,400 lb near 2,000 ft. The model gave 819 ft/min against 610 in the handbook. Keep the warning. Raw flight data remains outstanding. | `orchestrator` | f2dc027 | 2026-12-25 |
 | Sandbox 3 and 4 · PC-7 stall, deep-stall recovery, SGS storm, airliner flap limits, quarter-chord sweep, runway and water. [Trainer throttle step](../sandbox.md#compare-the-trainers) from point 6 and a blank observation sheet for point 1. Windows ran 2,341 tests with 12 skips and no failures. All 18 workspaces opened. | `orchestrator` | a437a0a | 2026-12-25 |
 | Repair the stale fleet checksum after the seven warning edits. The registry, guide and tutor index agree. All 22 dataset tests passed. | `orchestrator` | 8e16539 | 2026-12-25 |
 | [Sandbox point 2](../sandbox.md#known-limits-at-the-default-settings). Reproduced all seven suspect results on Windows and checked each warning in the Sandbox. No flight physics changed. | `codex-041` | 3084f95 | 2026-12-25 |
