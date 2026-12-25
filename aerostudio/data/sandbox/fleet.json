@@ -15,7 +15,7 @@
       "speedbrake": false,
       "credit": "JSBSim project; the file names no author",
       "licence": "",
-      "note": "Made from public data and guesses; checked only by whether it seems to fly right.",
+      "note": "Based on public data and estimates. The default climb rate of 6.8 m/s looks too high. Limit conclusions to comparisons within this model.",
       "settings": [],
       "not_to_be_sold": true
     },
@@ -53,7 +53,7 @@
       "speedbrake": false,
       "credit": "JSBSim project; the file names no author",
       "licence": "",
-      "note": "How hard it is to turn was copied from the lighter Cessna 172. Made from public data and guesses.",
+      "note": "Turning inertia comes from the lighter 172. Let go of the stick and the model enters a steep descending bank. The release method may contribute.",
       "settings": [],
       "not_to_be_sold": true
     },
@@ -243,7 +243,7 @@
       "speedbrake": true,
       "credit": "JSBSim project; the file names no author",
       "licence": "GPL-1.0-or-later",
-      "note": "The empty model is about 30 % too heavy. Its author calls it a first version.",
+      "note": "The empty model is about 30 % too heavy. Its author calls it a first version. The default climb of 21.4 m/s from 8,000 m looks too high.",
       "settings": [],
       "not_to_be_sold": true
     },
@@ -300,7 +300,7 @@
       "speedbrake": true,
       "credit": "JSBSim project; the file names no author",
       "licence": "",
-      "note": "The empty model is about 36 % too heavy. Made from public data and guesses.",
+      "note": "The empty model is about 36 % too heavy. Based on public data and estimates. The default climb of 24.0 m/s from 8,000 m looks too high.",
       "settings": [],
       "not_to_be_sold": true
     },
@@ -471,7 +471,7 @@
       "speedbrake": true,
       "credit": "Aeromatic, David Culp",
       "licence": "",
-      "note": "Made from public data and guesses; checked only by whether it seems to fly right.",
+      "note": "Based on public data and estimates. Let go of the stick and the model climbs ever more steeply. The release method may contribute.",
       "settings": [],
       "not_to_be_sold": true
     },
@@ -528,7 +528,7 @@
       "speedbrake": true,
       "credit": "Aeromatic",
       "licence": "",
-      "note": "Made from public data and guesses; checked only by whether it seems to fly right.",
+      "note": "Based on public data and estimates. The model exceeds Mach 1 in level flight at the default height. Treat its top speed as unreliable.",
       "settings": [],
       "not_to_be_sold": true
     },
@@ -680,7 +680,7 @@
       "speedbrake": false,
       "credit": "Ron Jensen, Erik Hofman, Aeromatic",
       "licence": "",
-      "note": "A first version. The file does not say where its figures come from.",
+      "note": "A first version with no source for its figures. The default top speed of 202 km/h looks too high for this aircraft.",
       "settings": [],
       "not_to_be_sold": false
     },

@@ -46,6 +46,18 @@ class FleetTests(unittest.TestCase):
                     self.assertEqual(state.engines, (True,) * each.engines)
 
     def test_the_texts_fit_their_places(self):
+        limitations = {
+            "c172p": "climb",
+            "B747": "climb",
+            "MD11": "climb",
+            "A4": "top speed",
+            "dr1": "top speed",
+            "c182": "descending bank",
+            "F4N": "steeply",
+        }
+        for key, limitation in limitations.items():
+            with self.subTest(key):
+                self.assertIn(limitation, craft(key).note.lower())
         for each in fleet():
             with self.subTest(each.key):
                 self.assertTrue(0 < len(each.about) <= 90)

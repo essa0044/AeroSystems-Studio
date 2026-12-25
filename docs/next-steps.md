@@ -77,13 +77,10 @@ On a clean Windows x64 machine, follow the [download guide](windows-download.md)
 
 ## Sandbox: what is left
 
-It flies, and its tests pass. These points came up while it was built on 23 December 2026. Nobody has claimed them.
+Check the [board](knowledge-base/BOARD.md) before starting. Testing and fixes take priority over new features.
 
 1. **Let people try it.** Watch someone new use the Windows build for five minutes, without help, and note where they stop.
-2. **Flight models that are plainly off.** Correct the note in `aerostudio/data/sandbox/fleet.json`, or leave the experiment out in `LEFT_OUT` of `sandbox_experiments.py`:
-   - The Cessna 172P climbs at 6.8 m/s, against the 3.6 m/s of its handbook. The 747 and the MD-11 climb at more than 20 m/s from 8,000 m.
-   - The A-4 passes Mach 1 in level flight. The Fokker Dr.I reaches 202 km/h, and the real one about 166.
-   - Let go of the stick, and the Cessna 182 falls into a spiral and the F-4N climbs ever more steeply. This may be the model or the way the experiment lets go.
+2. **Model warnings added on 25 December.** Reproduced the seven suspect results and flagged them in each aircraft's **Sources and method** and the [Sandbox guide](sandbox.md#known-limits-at-the-default-settings). The models still need independent validation.
 3. **The autopilot** (`sandbox_wing.py`):
    - It gives the PC-7 only about half of its stick, so **Stall it** does not stall it. See `_follow()`.
    - After a deep stall it keeps the stick back. In severe turbulence the SGS 1-36 can fall flat to the ground.

@@ -71,6 +71,18 @@ The Sandbox shows what happens and why. It does not tell you what a real aircraf
 
 Trust the direction more than the figure: twice the drag, half the glide. Never use the Sandbox to plan a real flight.
 
+### Known limits at the default settings
+
+These are simulated results from Studio 0.5.0 development with JSBSim 1.3.3 on Windows. The figures below help you recognise a questionable result. None is a measured aircraft rating.
+
+| Try | What happened in the model | How to interpret it |
+|---|---|---|
+| Climb | The Cessna 172P climbed at 6.8 m/s from 1,000 m. The 747 and MD-11 climbed at 21.4 and 24.0 m/s from 8,000 m. | The rates look high. Compare changes on one model and check real climb performance separately. |
+| Open the throttle | The A-4 passed Mach 1 in level flight. The Fokker Dr.I reached 202 km/h. | Treat these top speeds as unreliable. |
+| Let go of the stick | The Cessna 182 ended in a 44° bank, descending at 15.4 m/s. The F-4N ended in a steep climb. | The way the controls are released can affect the response. This exercise cannot establish the real aircraft's stability. |
+
+Start a fresh flight for each comparison. In a storm, the time taken to settle and the gusts can differ between platforms even with the same seed. To isolate a crosswind, set turbulence to zero first.
+
 ## Build your own
 
 1. Select **Build your own…** and choose a design to start from, such as a model glider or an airliner.
