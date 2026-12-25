@@ -27,7 +27,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 ## Up next (unclaimed)
 
-[Phase 8](../roadmap.md#phase-8--commercial-validation) lists the evidence for each commercial milestone. Check dependencies before claiming a row. The team's own ordered list stays in [next steps](../next-steps.md#next-tasks-in-order). File anchors are in the [index](INDEX.md) and the cards.
+[Phase 8](../roadmap.md#phase-8--commercial-validation) lists the evidence for each commercial milestone. `orchestrator` is checking all eight existing rows on `main` on 25 December 2026. The team's own ordered list stays in [next steps](../next-steps.md#next-tasks-in-order). File anchors are in the [index](INDEX.md) and the cards.
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
