@@ -24,8 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Sandbox 3 and 4 · Fix automatic flight and the view, with regression checks | `orchestrator` | `main` | Sandbox controls, wing law, shapes, view, tests and guides | in progress | 2026-12-25 |
-| Sandbox 1 and 6 · Prepare the five-minute observation sheet and bring the Trainer flight comparison into Sandbox | orchestrator | main | First-use protocol, trainer and Sandbox code, tests and guides | in progress | 2026-12-25 |
 
 ## Up next (unclaimed)
 
@@ -33,7 +31,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Files | Size | Overlap to respect |
 | --- | --- | --- | --- |
-| **Sandbox, next steps**: six open points. Prioritise the first-use trial and model checks | [What is left](../next-steps.md#sandbox-what-is-left) | S each | Claim the points one by one. |
+| **Sandbox** · Run the [five-minute observation](../first-use-trial.md#five-minute-sandbox-first-use-observation), check models against independent measurements, source additional aircraft and review remaining workspace experiments | [What is left](../next-steps.md#sandbox-what-is-left) | Varies | The observation needs a new Windows user. Keep model warnings until matched evidence is available. |
 | 8.5 · Characterise one aircraft | registry, source intake and flight guide | Complete matched-aircraft measurements | Extend the 7.7 dataset claim once the missing inputs arrive. |
 | 8.6 · Human task time and optional eCalc check | [Benchmark protocol](../benchmarks.md#unavailable-comparisons) | Supervised participants | The aircraft calculator comparison with AeroSandbox is recorded. Keep the eCalc result unavailable until the same conditions can be evaluated. |
 | 8.7 · Supervised trials | [Protocol](../supervised-trials.md) and [blank CSV](../../examples/trial-observations.csv) | Students and lecturers, including time to grade | Needs participants. Keep 1.7 and 7.7 evidence distinct. |
@@ -60,6 +58,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Sandbox 3 and 4 · PC-7 stall, deep-stall recovery, SGS storm, airliner flap limits, quarter-chord sweep, runway and water. [Trainer throttle step](../sandbox.md#compare-the-trainers) from point 6 and a blank observation sheet for point 1. Windows ran 2,341 tests with 12 skips and no failures. All 18 workspaces opened. | `orchestrator` | a437a0a | 2026-12-25 |
+| Repair the stale fleet checksum after the seven warning edits. The registry, guide and tutor index agree. All 22 dataset tests passed. | `orchestrator` | 8e16539 | 2026-12-25 |
 | [Sandbox point 2](../sandbox.md#known-limits-at-the-default-settings). Reproduced all seven suspect results on Windows and checked each warning in the Sandbox. No flight physics changed. | `codex-041` | 3084f95 | 2026-12-25 |
 | Sandbox Windows tests. Reproduced both failures from c98cc46. Take over during the storm after allowing 30 s to settle. Check steady crosswind drift, turbulence and undo independently. Both focused checks passed locally. | `codex-041` | e58c0d1 | 2026-12-25 |
 | **[Sandbox](../sandbox.md)** (owner's request, 23 December): a workspace to fly 40 of JSBSim's aircraft live, from gliders and airliners to a helicopter, a drone and airships, with one-click experiments, changes in flight, a comparison of two aircraft and a generator for one's own. It is Home's first step and the top of the README. [What is left](../next-steps.md#sandbox-what-is-left) | `claude-release-checks` | 5896a06 | 2026-12-23 |
