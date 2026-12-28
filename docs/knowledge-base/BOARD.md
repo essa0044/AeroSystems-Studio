@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Investigate the Skywalker X8 electrical power model and public reference checks | `codex-041` | `main` | Flight power evidence, checks, tests and guide | in progress | 2026-12-28 |
 
 ## Up next (unclaimed)
 
@@ -59,6 +58,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Checked the public Skywalker X8 reference and corrected the flight power comparison for different sets of supported airspeeds. CSV records predicted rpm and power change. All 180 focused tests passed. | `codex-041` | 2f1c2fd | 2026-12-28 |
 | Fixed stale Sandbox comparisons, recorded experiment and effective inputs in CSVs and corrected the aircraft licence inventory. All 89 focused tests passed. | `codex-041` | 965da0d | 2026-12-28 |
 | Sandbox 5 and 6 · Cessna 172R, Mini SGS and free weather balloon. All 43 aircraft completed [Drift](../sandbox.md#how-far-does-the-wind-carry-it) in calm air and a 5 m/s west wind. [Trainer crosswind](../sandbox.md#compare-the-trainers) matched Trainer flight every second. Reviewed remaining workspace experiments. All 18 workspaces opened. | `orchestrator` | f2dc027 | 2026-12-25 |
 | Sandbox 2 · [Cessna 172P climb check](../model-evidence.md#cessna-172p-climb-check) at 2,400 lb near 2,000 ft. The model gave 819 ft/min against 610 in the handbook. Keep the warning. Raw flight data remains outstanding. | `orchestrator` | f2dc027 | 2026-12-25 |
