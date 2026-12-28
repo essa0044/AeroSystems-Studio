@@ -915,8 +915,9 @@ class FlightPowerCardTests(unittest.TestCase):
         x8 = summary(measured_flights.result("skywalker-x8"), published=True)
         self.assertIn(
             turned
-            + "bias +15.55 W (+8.7 %) and RMSE 15.55 W, n = 1 airspeed. At that speed the propeller data "
-            "give 6.52 N of thrust on average, and the drag model asks for 4.18 N.",
+            + "bias +15.55 W (+8.7 %) and RMSE 15.55 W, n = 1 airspeed. Mean predicted speed is "
+            "4,490 rpm against 4,878 rpm measured. The propeller data give 6.52 N of thrust on average, "
+            "and the chain requires 4.18 N.",
             x8,
         )
         self.assertIn(
@@ -949,6 +950,29 @@ class FlightPowerCardTests(unittest.TestCase):
         text = summary(outside)  # no prediction from the drag, but one from the motor speed
         self.assertIn("no errors and no fit.\nFrom the measured motor speed", text)
         self.assertNotIn("of thrust on average", text)
+
+    def test_bias_uses_common_airspeeds_even_when_the_two_counts_match(self):
+        def compare(shared):
+            raw = (
+                "True airspeed (m/s),Battery power (W),Motor speed (rpm)\n"
+                f"2,100,1000\n{shared}18,900,2000\n"
+            )
+            return flight_power.check(
+                flight_power.read_points(raw.encode(), "mixed.csv"),
+                EnduranceCase(propeller=None, propeller_diameter_m=0.30),
+                fit=False,
+            )
+
+        mixed = compare("15,140,5000\n")
+        self.assertEqual((mixed.count, mixed.speed_count), (2, 2))
+        self.assertEqual(mixed.paired_points, (mixed.points[1],))
+        self.assertIn(
+            "On shared airspeeds (n = 1), bias is −73.75 W (−52.7 %) for the chain and "
+            "−39.96 W (−28.5 %) at the measured motor speed. Mean predicted speed is "
+            "4,487 rpm against 5,000 rpm measured.",
+            summary(mixed),
+        )
+        self.assertIn("no airspeeds in common", summary(compare("")))
 
     def test_many_refusals_are_counted_and_the_slowest_is_quoted(self):
         result = measured_flights.result("atlantiksolar-curve")

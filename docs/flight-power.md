@@ -54,7 +54,7 @@ The airspeed column's name must contain "airspeed", so rename one called `TAS (m
 
 The card warns when ArduPilot's or PX4's simulator wrote the log. It then calls the log's values simulated instead of measured, and takes no battery from it.
 
-In a CSV, name the motor speed `Motor speed (rpm)`. With it, the card also [separates the propulsion from the drag](#where-the-error-is). The check takes it as the propeller's speed. Behind a gearbox, divide it by the reduction, and enter the motor's Kv divided by the same number.
+In a CSV, name the motor speed `Motor speed (rpm)`. With it, the card also [checks power at the recorded speed](#where-the-error-is). The check takes it as the propeller's speed. Behind a gearbox, divide it by the reduction, and enter the motor's Kv divided by the same number.
 
 ### A table of steady points
 
@@ -116,12 +116,12 @@ The bias is −12.75 W (−11.1 %) and the RMSE 14.47 W (12.6 %), n = 4. The fit
 
 ### Where the error is
 
-A wrong prediction can come from the drag or from the propulsion, and the battery power alone does not tell which. A measured motor speed does. At a measured speed n (rev/s) the propeller's advance ratio is J = V / (n D), where D is its diameter. Its data then give the thrust C_T ρ n² D⁴ (N) and the torque C_P ρ n² D⁵ / 2π (N m), and the chain's motor and controller turn that torque into battery power. No drag takes part.
+The chain first works out how much thrust the aircraft needs and finds the propeller speed that gives that thrust. A second calculation uses the recorded speed directly. At n revolutions per second the advance ratio is J = V / (n D), where D is the propeller diameter. The propeller data give thrust C_T ρ n² D⁴ (N) and torque C_P ρ n² D⁵ / 2π (N m). The same motor, controller and avionics model turns that torque and speed into battery power.
 
-- The difference between this power and the measured one is an error of the propeller, motor or controller.
-- The difference between this thrust and the one the drag model asks for is mostly an error of the drag.
+Under **Errors at each airspeed**, **At motor speed (W)** and the chart’s diamonds show the second calculation. The drag model can refuse an airspeed where the recorded rpm gives a valid advance ratio. Conversely, rpm may be missing or outside the propeller data. **Compare the two biases on the same airspeeds.** When the sets differ, the summary gives both biases on their intersection, or says that it is empty. Each percentage uses the mean measured power on that set. Averages give each airspeed equal weight.
 
-Under **Errors at each airspeed**, the card gives both in the text below the table and shows the power at each airspeed in the column **At motor speed (W)**. The chart marks it with a diamond. An advance ratio outside the propeller's data is refused.
+- A change in power when you supply rpm tells you how much the predicted operating point matters. Both the drag estimate and the propeller’s thrust curve affect the predicted rpm.
+- Any error left at recorded rpm can come from the torque curve, electrical losses, other loads, measurements or averaging. Even a small mean bias can hide errors of opposite signs. Check the errors at each airspeed before changing a parameter.
 
 | Setting | Default | Reason |
 |---|---|---|
@@ -241,8 +241,10 @@ The nights do not test a cold battery, an old one or another type. It was one ba
 
 NTNU flew this flying wing of 2.1 m span and 3.73 kg on 19 November 2024 to study ice on its wing. The [data set](https://doi.org/10.18710/NNHVBP) gives the mass, the wing and the propeller's wind-tunnel fit, and it logs the motor speed. Studio holds one-second averages of the 53 manoeuvres without ice. Between them lie 65 steady windows of 10 s, all near 17.9 m/s, with a mean of 179.23 W at 4,878 rpm.
 
-- **The propulsion is right to 9 %.** At the measured motor speed the chain asks for 194.78 W, 15.55 W (+8.7 %) more than measured. By its data sheet the motor alone needs 185 W there, before the controller, and the battery gave 179 W. So the propeller's data, the measured speed or power, or this motor's losses are a few per cent off.
-- **The drag is too low.** At that speed the propeller's data give 6.52 N of thrust. The drag coefficients from [another wind-tunnel test of this type](https://torarnj.folk.ntnu.no/sysid_paper_icuas.pdf) ask for 4.18 N, and this is where the −42.80 W come from. They hold without elevon deflection, and these manoeuvres move the elevons. NTNU's own drag models ask for more. The one from [its 2023 flights](https://doi.org/10.1007/s13272-025-00816-3) gives about 7.7 N here. The one from [this flight](https://doi.org/10.1017/aer.2026.10234), which rests on the same propeller data, gives 6.3 N at 18 m/s, from the 113 W in its Table 14.
+- **The chain predicts 4,490 rpm.** At the measured motor speed the chain asks for 194.78 W, 15.55 W (+8.7 %) more than measured. This is a shift of +58.35 W from the original prediction of 136.42 W. It reverses the sign of the error. With the assumed motor parameters, the motor alone needs 185 W there, before the controller, and the battery gave 179 W.
+- **The thrust estimates disagree.** At the recorded speed the propeller data imply 6.52 N of thrust. Coefficients from [a separate wind-tunnel test](https://torarnj.folk.ntnu.no/sysid_paper_icuas.pdf#page=3) and the small climb term ask for 4.18 N. The coefficients assume zero elevon deflection. The flight included control manoeuvres. This difference is consistent with missing drag, but the propeller fit also affects the predicted rpm and the thrust inferred from recorded rpm.
+
+[NTNU’s model from the 2023 flights](https://doi.org/10.1007/s13272-025-00816-3) gives about 7.7 N here using the thrust coefficient at the recorded speed. [The later clean flight model, Table 14](https://doi.org/10.1017/aer.2026.10234) gives 6.3 N at 18 m/s, from the 113 W of modelled drag power. Its 175.1 W electrical estimate uses an apparent efficiency derived from flight measurements. That is a useful check at one speed. It cannot establish the electrical efficiency or a drag correction across a range of speeds. Studio keeps the wind-tunnel prediction separate from the extra 0.0089 m² fitted to this flight.
 
 **Motor and controller.** NTNU's paper on the 2023 flights names a Hacker A40-12S V2 of 608 rpm/V and 0.017 Ω and a Jeti SPIN Pro 66. The paper on this flight names neither, so Studio takes the same ones. The no-load current of 2.0 A at 8.4 V is on page 10 of [Hacker's 2016 catalogue](https://www.hacker-motor.com/daten/kataloge/Hacker-Katalog-2016-Gesamt-Web.compressed.pdf), for the A40-12S V4 with the same 610 rpm/V and 0.017 Ω. An earlier, lighter A40-12S had 2.8 A ([2010 manual](https://www.hacker-motor.com/daten/anleitungen/Hacker-A40-14Pole-Anleitung.pdf)). 0.5 A more or less changes the predicted power by 4.2 W, and the power from the motor speed by 4.6 W. The controller's efficiency and the avionics power are not published. The check assumes 95 % and leaves the avionics out.
 
@@ -264,7 +266,7 @@ The [additional Cyclone recording](cyclone.md) scores 37 of 110 seconds. The [So
 
 ## Exported CSV
 
-**Export comparison CSV…** writes one row per airspeed: the windows and their start times, altitude, climb, voltage, measured, predicted, fitted and withheld power in W, errors, and the reason for a refused airspeed. With a motor speed it adds that speed, the power and thrust it gives and the thrust the drag model asks for. When the flight tests a battery, the columns that start with `duration_` give that battery, the pack of the flight tested, the two states of charge, the measured and predicted times and the mean power behind each. Every row repeats the entered and fitted drag area, bias, each RMSE with its n, the settings, the log's SHA-256 and signals, the simulator if one wrote the log, the aircraft's inputs and the versions. `flight_power.check_csv()` names every column with its unit.
+**Export comparison CSV…** writes one row per airspeed: the windows and their start times, altitude, climb, voltage, measured, predicted, fitted and withheld power in W, errors, and the reason for a refused airspeed. The CSV includes the predicted propeller speed at the entered drag area (`predicted_motor_speed_rpm`), the recorded speed, the power and thrust it gives and the thrust required. The column `power_change_at_recorded_rpm_w` is power at recorded rpm minus the original prediction. It is blank unless both predictions exist. When the flight tests a battery, the columns that start with `duration_` give that battery, the pack of the flight tested, the two states of charge, the measured and predicted times and the mean power behind each. Every row repeats the entered and fitted drag area, bias, each RMSE with its n, the settings, the log's SHA-256 and signals, the simulator if one wrote the log, the aircraft's inputs and the versions. `flight_power.check_csv()` names every column with its unit.
 
 ## Limitations
 

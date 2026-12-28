@@ -1450,6 +1450,11 @@ class MotorSpeedTests(unittest.TestCase):
                 atmosphere(120).density_kg_m3 * point.airspeed_m_s**2 / 2 * (TRUE_AREA_M2 - 0.006)
             )
             self.assertAlmostEqual(point.speed_thrust_n - point.needed_thrust_n, extra, places=6)
+            self.assertAlmostEqual(
+                point.predicted_speed_rpm, self.speed_at(CASE, point.airspeed_m_s)
+            )
+            self.assertLess(point.predicted_speed_rpm, point.speed_rpm)
+            self.assertAlmostEqual(point.power_change_at_recorded_rpm_w, -point.error_w, places=6)
         wrong = check(
             log, replace(CASE, controller_efficiency=0.90)
         )  # an error of the controller shows in both
@@ -1467,6 +1472,8 @@ class MotorSpeedTests(unittest.TestCase):
                     "thrust_from_speed_n",
                     "thrust_needed_n",
                     "power_from_speed_bias_w",
+                    "predicted_motor_speed_rpm",
+                    "power_change_at_recorded_rpm_w",
                 )
             ],
             [
@@ -1475,6 +1482,8 @@ class MotorSpeedTests(unittest.TestCase):
                 result.points[0].speed_thrust_n,
                 result.points[0].needed_thrust_n,
                 result.speed_bias_w,
+                result.points[0].predicted_speed_rpm,
+                result.points[0].power_change_at_recorded_rpm_w,
             ],
         )
         self.assertEqual(
@@ -1495,6 +1504,11 @@ class MotorSpeedTests(unittest.TestCase):
             "standard atmosphere", result.points[3].speed_refusal
         )  # and the other airspeeds stay
         self.assertEqual((result.count, result.speed_count), (3, 1))
+        rows = list(csv.DictReader(check_csv(result).splitlines()))
+        self.assertEqual(
+            [bool(row["predicted_motor_speed_rpm"]) for row in rows], [True] * 3 + [False]
+        )
+        self.assertEqual([row["power_change_at_recorded_rpm_w"] for row in rows[1:]], ["", "", ""])
 
     def test_the_speed_is_optional_and_never_changes_the_windows(self):
         seconds = np.arange(61)

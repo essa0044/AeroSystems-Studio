@@ -253,6 +253,8 @@ class GuideTests(unittest.TestCase):
             f"a mean of {x8.measured_power_w:.2f} W at {x8.speed_rpm:,.0f} rpm",
             f"asks for {x8.speed_power_w:.2f} W, {x8.speed_error_w:.2f} W ("
             f"{self.signed(100 * x8.speed_error_w / x8.measured_power_w, 1)} %)",
+            f"The chain predicts {x8.predicted_speed_rpm:,.0f} rpm",
+            f"a shift of {x8.power_change_at_recorded_rpm_w:+.2f} W from the original prediction of {x8.predicted_power_w:.2f} W",
             f"{x8.speed_thrust_n:.2f} N of thrust",
             f"ask for {x8.needed_thrust_n:.2f} N",
         )

@@ -210,16 +210,27 @@ def speed_summary(result):
         f"({_signed(percent, 1)} %) and RMSE {result.speed_rmse_w:.2f} W, n = {len(points)} "
         f"airspeed{'s' * (len(points) != 1)}."
     )
-    both = [point for point in points if point.needed_thrust_n is not None]
+    both = result.paired_points
     if both:
-        given, needed = (
-            sum(getattr(point, name) for point in both) / len(both)
-            for name in ("speed_thrust_n", "needed_thrust_n")
-        )
+
+        def mean(name):
+            return sum(getattr(point, name) for point in both) / len(both)
+
+        if len(both) < max(result.count, result.speed_count):
+            scale = 100 / mean("measured_power_w")
+            chain, recorded = mean("error_w"), mean("speed_error_w")
+            line += (
+                f" On shared airspeeds (n = {len(both)}), bias is {_signed(chain)} W "
+                f"({_signed(chain * scale, 1)} %) for the chain and {_signed(recorded)} W "
+                f"({_signed(recorded * scale, 1)} %) at the {origin} motor speed."
+            )
         line += (
-            f" At that speed the propeller data give {given:.2f} N of thrust on average, and the drag model asks "
-            f"for {needed:.2f} N."
+            f" Mean predicted speed is {mean('predicted_speed_rpm'):,.0f} rpm against "
+            f"{mean('speed_rpm'):,.0f} rpm {origin}. The propeller data give {mean('speed_thrust_n'):.2f} N "
+            f"of thrust on average, and the chain requires {mean('needed_thrust_n'):.2f} N."
         )
+    elif result.count:
+        line += " The two predictions have no airspeeds in common."
     return [line]
 
 

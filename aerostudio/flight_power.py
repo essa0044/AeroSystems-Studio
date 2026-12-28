@@ -4,8 +4,8 @@ The check finds the steady, level stretches of a flight log, averages the batter
 airspeed and compares it with the power that endurance.py predicts for the aircraft entered. It then fits the one
 aerodynamic input that the chain only assumes, the parasite drag area, and predicts each airspeed from a fit that
 leaves that airspeed out. A table of steady points, averaged before Studio reads it, can take the log's place. Where the
-propeller's speed was measured too, the power that this speed asks for is predicted without the drag model, which tells
-an error of the drag from one of the propeller, motor and controller (roadmap item 6.5). Everything here is pure and
+propeller's speed was measured too, power is also predicted without the drag model. Comparing the two on common
+airspeeds tests the predicted operating point without uniquely identifying its cause (roadmap item 6.5). This is pure and
 deterministic.
 """
 
@@ -171,6 +171,7 @@ class SpeedPoint:
         None  # the thrust that the drag model asks for, at the drag area entered
     )
     speed_refusal: str = ""  # why the measured speed gives no power
+    predicted_speed_rpm: float | None = None  # propeller speed at the entered drag area
 
     def _error(self, power_w):
         return None if power_w is None else power_w - self.measured_power_w
@@ -198,6 +199,13 @@ class SpeedPoint:
     @property
     def speed_error_w(self):
         return self._error(self.speed_power_w)
+
+    @property
+    def power_change_at_recorded_rpm_w(self):
+        """Change in predicted power when the recorded rpm replaces the chain's own rpm."""
+        if self.speed_power_w is None or self.predicted_power_w is None:
+            return None
+        return self.speed_power_w - self.predicted_power_w
 
     @property
     def level_power_w(self):
@@ -232,6 +240,11 @@ class PowerCheck:
     )
     speed_rmse_w: float | None = None
     speed_count: int = 0
+
+    @property
+    def paired_points(self):
+        """Only airspeeds where both predictions exist. Either calculation can refuse a row."""
+        return tuple(p for p in self.points if p.power_change_at_recorded_rpm_w is not None)
 
 
 # Reading the log
@@ -915,6 +928,11 @@ def _thrust(case, at, drag_area_m2):
 
 def _power(case, at, drag_area_m2, avionics_power_w):
     """Battery power (W) at a solved condition: the chain's propeller, motor and controller, then the avionics."""
+    return _power_and_speed(case, at, drag_area_m2, avionics_power_w)[0]
+
+
+def _power_and_speed(case, at, drag_area_m2, avionics_power_w):
+    """Keep the propeller rpm that produced the battery prediction, before any fit."""
     thrust_n = _thrust(case, at, drag_area_m2)
     if thrust_n <= 0:
         drag_n = at.wing_drag_n + at.q_pa * drag_area_m2
@@ -924,9 +942,10 @@ def _power(case, at, drag_area_m2, avionics_power_w):
             f"The chain has no windmilling propeller."
         )
     point = endurance.propeller_share(case, thrust_n, at.airspeed_m_s, at.density_kg_m3)
-    return _electrical(
+    power = _electrical(
         case, at.airspeed_m_s, at.voltage_v, point.torque_n_m, point.speed_rpm, avionics_power_w
     )
+    return power, point.speed_rpm
 
 
 def _electrical(case, airspeed_m_s, voltage_v, torque_n_m, speed_rpm, avionics_power_w):
@@ -948,7 +967,7 @@ def power_from_speed(case, airspeed_m_s, altitude_m, voltage_v, speed_rpm, avion
     """(battery power W, thrust N of all the propellers) at a measured propeller speed, or endurance.Refused.
 
     The advance ratio J = V / (n D) gives C_T and C_P inside the propeller's data, and the torque goes through the
-    chain's motor and controller. No drag takes part, so an error here is one of the propeller, motor or controller.
+    chain's motor and controller. This bypasses drag but still depends on the measurements and the assumed loads.
     """
     propeller = endurance.GENERIC_PROPELLER if case.propeller is None else case.propeller
     diameter, n = case.propeller_diameter_m, speed_rpm / 60
@@ -1037,13 +1056,14 @@ def _predict(case, point, avionics_power_w):
         at = _condition(
             case, point.airspeed_m_s, point.altitude_m, point.climb_m_s, point.voltage_v
         )
-        power = _power(case, at, area, avionics_power_w)
+        power, predicted_speed = _power_and_speed(case, at, area, avionics_power_w)
     except endurance.Refused as exc:
         return replace(point, refusal=str(exc), scatter_w=scatter), None
     level = _or_none(_power, case, replace(at, climb_m_s=0.0), area, avionics_power_w)
     return replace(
         point,
         predicted_power_w=power,
+        predicted_speed_rpm=predicted_speed,
         scatter_w=scatter,
         needed_thrust_n=_thrust(case, at, area),
         climb_allowance_w=None if level is None else power - level,
@@ -1381,6 +1401,8 @@ def check_csv(result: PowerCheck, durations=()) -> str:
             "motor_speed_refusal": point.speed_refusal,
             **conditions,
             **duration,
+            "predicted_motor_speed_rpm": point.predicted_speed_rpm,
+            "power_change_at_recorded_rpm_w": point.power_change_at_recorded_rpm_w,
         }
         for point, duration in zip(result.points, lasted, strict=True)
     ]
