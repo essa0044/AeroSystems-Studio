@@ -24,8 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Preserve custom aircraft designs and software versions in saved Sandbox comparisons | `codex-041` | `main` | sandbox_types, sandbox_builder, sandbox_chart, Sandbox tests and guides | testing | 2026-12-28 |
-| Restore the optional battery duration columns to the end of the flight power CSV | `codex-041` | `main` | flight_power | in progress | 2026-12-28 |
 
 ## Up next (unclaimed)
 
@@ -60,6 +58,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Preserved the custom design and software versions in Sandbox comparison exports. The 105 focused tests passed. | `codex-041` | b695877 | 2026-12-28 |
+| Restored the optional battery columns to the end of flight comparison exports. The failing duration test and seven related checks passed. | `codex-041` | 72911d7 | 2026-12-28 |
 | Checked the public Skywalker X8 reference and corrected the flight power comparison for different sets of supported airspeeds. CSV records predicted rpm and power change. All 180 focused tests passed. | `codex-041` | 2f1c2fd | 2026-12-28 |
 | Fixed stale Sandbox comparisons, recorded experiment and effective inputs in CSVs and corrected the aircraft licence inventory. All 89 focused tests passed. | `codex-041` | 965da0d | 2026-12-28 |
 | Sandbox 5 and 6 · Cessna 172R, Mini SGS and free weather balloon. All 43 aircraft completed [Drift](../sandbox.md#how-far-does-the-wind-carry-it) in calm air and a 5 m/s west wind. [Trainer crosswind](../sandbox.md#compare-the-trainers) matched Trainer flight every second. Reviewed remaining workspace experiments. All 18 workspaces opened. | `orchestrator` | f2dc027 | 2026-12-25 |
