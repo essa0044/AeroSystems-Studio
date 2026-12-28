@@ -225,6 +225,13 @@ class PropellerTests(unittest.TestCase):
 
     def test_a_table_is_interpolated_within_its_range_and_refused_outside(self):
         table = read_uiuc_propeller(HEADER + ROWS, "table.txt")
+        # Replay depends on identical scalar interpolation at knots and between them.
+        for j in (*table.knots(), *np.linspace(0.0, 0.8, 137), np.nan):
+            expected = [
+                np.interp(j, table.knots(), values)
+                for values in (table.thrust_coefficient, table.power_coefficient)
+            ]
+            np.testing.assert_array_equal(table.coefficients(j), expected)
         ct, cp = table.coefficients(0.3)
         self.assertAlmostEqual(ct, 0.09, places=12)
         self.assertAlmostEqual(cp, 0.0475, places=12)

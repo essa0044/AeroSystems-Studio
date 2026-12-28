@@ -4,6 +4,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+- **Flight power replay.** Thrust and power coefficients now share one interval lookup when replaying a measured propeller table. This speeds up repeated fits in the grader and keeps the original interpolation and data limits.
 - **[Flight power check](docs/flight-power.md#where-the-error-is).** When the chain and the recorded motor speed support different airspeeds, the summary compares their biases on shared points. The CSV includes predicted rpm and the change in power at recorded rpm. The original prediction and fit are unchanged.
 
 - **[Sandbox comparison results](docs/sandbox.md#save-a-flight).** Changing the inputs clears the old chart, table and CSV export. Comparison CSVs record the experiment, aircraft and actual starting settings, including trainer wind targets and ramp times. They also preserve custom aircraft designs, Studio and JSBSim versions, and the Windows package build and commit when available. Single-flight CSVs keep their existing columns.

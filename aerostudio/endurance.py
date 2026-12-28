@@ -12,10 +12,11 @@ import csv
 import hashlib
 import io
 import re
+from bisect import bisect_right
 from pathlib import Path
 from dataclasses import KW_ONLY, dataclass, replace
-from functools import cached_property, lru_cache
-from math import inf, isfinite, pi, sqrt
+from functools import lru_cache
+from math import inf, isfinite, isnan, pi, sqrt
 
 import numpy as np
 
@@ -396,18 +397,22 @@ class PropellerTable:
     def advance_ratio_range(self):
         return self.advance_ratio[0], self.advance_ratio[-1]
 
-    @cached_property
-    def _arrays(
-        self,
-    ):  # kept, because finding an operating point interpolates about a hundred times
-        return tuple(
-            map(np.array, (self.advance_ratio, self.thrust_coefficient, self.power_coefficient))
-        )
-
     def coefficients(self, advance_ratio):
-        ratios, thrust, power = self._arrays
-        return float(np.interp(advance_ratio, ratios, thrust)), float(
-            np.interp(advance_ratio, ratios, power)
+        """One knot search for both coefficients. Keep numpy.interp's endpoints and slope order."""
+        j = float(advance_ratio)
+        if isnan(j):
+            return j, j
+        ratios, ct, cp = self.advance_ratio, self.thrust_coefficient, self.power_coefficient
+        hi = bisect_right(ratios, j)
+        if hi == 0:
+            return ct[0], cp[0]
+        lo = hi - 1
+        if hi == len(ratios) or j == ratios[lo]:
+            return ct[lo], cp[lo]
+        span, offset = ratios[hi] - ratios[lo], j - ratios[lo]
+        return (
+            ct[lo] + (ct[hi] - ct[lo]) / span * offset,
+            cp[lo] + (cp[hi] - cp[lo]) / span * offset,
         )
 
     def knots(self):
