@@ -1400,9 +1400,9 @@ def check_csv(result: PowerCheck, durations=()) -> str:
             "thrust_needed_n": point.needed_thrust_n,
             "motor_speed_refusal": point.speed_refusal,
             **conditions,
-            **duration,
             "predicted_motor_speed_rpm": point.predicted_speed_rpm,
             "power_change_at_recorded_rpm_w": point.power_change_at_recorded_rpm_w,
+            **duration,
         }
         for point, duration in zip(result.points, lasted, strict=True)
     ]
