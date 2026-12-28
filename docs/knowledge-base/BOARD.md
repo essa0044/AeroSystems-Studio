@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Fix Sandbox stale results, identify comparison CSV inputs, reconcile aircraft licence counts, investigate X8 power model | `codex-041` | `main` | Sandbox comparison and CSV code, licence inventory, public-source flight power checks, tests and guides | in progress | 2026-12-28 |
 
 ## Up next (unclaimed)
 
