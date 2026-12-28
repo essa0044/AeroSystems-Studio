@@ -116,6 +116,8 @@ In **Fly**, open **Save this flight** and select **Save as CSV…**. A spreadshe
 
 Comparison CSVs keep the original flight columns first. Each row also identifies the experiment and aircraft and records that run's starting altitude, calibrated airspeed, load, balance, wing, thrust and drag factors. Wind columns give the target speed in m/s, direction from true north in degrees, initial turbulence fraction and any ramp times in seconds. A blank direction means calm air. A blank ramp means no scheduled wind ramp. The trainer cases record their fixed settings even when **Change** shows different values. The crosswind target is 10 kt (5.14 m/s) from 270°, reached over seconds 5–10.
 
+For **Build your own…**, `design_json` preserves the original design even if you later change it under the same name. The field is empty for fleet aircraft. The CSV also records the Studio and JSBSim versions. The Windows package adds its build number and commit when its **Build information.txt** is available and matches the Studio version. Those two fields stay blank when running from source.
+
 ## Three lessons
 
 For teachers. Let students write down a guess before each comparison. The figures are Studio's own, with km/h and m chosen below the picture. Select **Undo all changes** before you start a new lesson.

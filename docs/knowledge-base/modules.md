@@ -444,8 +444,8 @@ The registry and `python -m aerostudio.controlled_bench` compare the third publi
 
 Everything here is in SI units with angles in degrees. Feet and pounds stay in the modules that talk to JSBSim. For users: [Sandbox](../sandbox.md).
 
-### sandbox_types — `aerostudio/sandbox_types.py` (193)
-- **Purpose:** what the parts tell one another; read it first. `:35 Craft` (one aircraft), `:59 Setup` (how a flight starts), `:75 Pilot` (what the person asks for), `:94 State` (one moment), `:127 Law` (flies one family of aircraft), `:30 SandboxError` (a message that a person can act on), `:15 KINDS` (the groups of the list, in order).
+### sandbox_types — `aerostudio/sandbox_types.py` (194)
+- **Purpose:** what the parts tell one another; read it first. `:35 Craft` (one aircraft), `:60 Setup` (how a flight starts), `:76 Pilot` (what the person asks for), `:95 State` (one moment), `:128 Law` (flies one family of aircraft), `:30 SandboxError` (a message that a person can act on), `:15 KINDS` (the groups of the list, in order).
 - **Used by:** every sandbox module. `Craft.sweep_deg` gives the quarter-chord sweep for a design of one's own.
 
 ### sandbox — `aerostudio/sandbox.py` (346)
@@ -486,9 +486,9 @@ Everything here is in SI units with angles in degrees. Feet and pounds stay in t
 - **Wind and trainers:** `:556 drift()` measures signed north, east and height changes for 60 s starting at the current position. In Compare only, `:817 trainer_comparison()` records every tenth of a second of `flight.run_flight()` for the throttle step or crosswind ramp, using the trainer trim and loading for both charts and CSV export.
 - **Gotchas:** in **Try** an experiment starts from the present flight, in **Compare** both start afresh, so their figures can differ. Sentences and figures quoted in docs/sandbox.md, README.md and docs/first-experiments.md come from here: fly them again after a change.
 
-### sandbox_builder — `aerostudio/sandbox_builder.py` (1071)
+### sandbox_builder — `aerostudio/sandbox_builder.py` (1072)
 - **Purpose:** an aircraft of one's own: a few numbers in, a JSBSim model out.
-- **Key:** `:68 Design`, `:98 STARTS` (designs to start from), `:43 LIMITS`, `:146 HABITS` (what follows from the kind), `:611 estimate()`, `:645 check()` (what will go wrong), `:998 build()`, `:1045 save()`, `:1056 saved()`, `:1069 forget()`.
+- **Key:** `:68 Design`, `:98 STARTS` (designs to start from), `:43 LIMITS`, `:146 HABITS` (what follows from the kind), `:611 estimate()`, `:645 check()` (what will go wrong), `:998 build()`, `:1046 save()`, `:1057 saved()`, `:1070 forget()`.
 - **Gotchas:** estimate, check and build share one `:225 _Airframe`, so they agree. The formulas are textbook estimates, with their sources in the docstrings. Designs are kept beside Studio's settings, so a test needs a settings file of its own.
 - **Used by:** sandbox_build_dialog, sandbox_panel. **Tests:** test_sandbox_panel, test_dialogs.
 
@@ -538,7 +538,7 @@ Everything here is in SI units with angles in degrees. Feet and pounds stay in t
 | `home_panel` (275) | `:22 TUTOR_QUESTION`, `:40 EXPERIMENTS` (flight-test, crosswind, cold), `:89 HomePanel` (`launch` and `tutor_requested` signals; `LABS` maps five worksheets to workspaces, `sandbox`, the green button, opens the Sandbox; `flight_test` opens a sample or resumes; `tutor_card` at the foot while `settings.tutor()` is unanswered, with **Set up the tutor…** and **Not now**, after the experiment controls in the tab order; `:219 _tutor_card()`, `:236 show_tutor_question()`, `:240 decline_tutor()` (saves DECLINED; a save that fails warns and still hides the card until the next start)) | theme, settings | test_tutor_setup (`HomeQuestionTests`), indirect (test_first_experiments) |
 | `sandbox_panel` (1070) | `:165 SandboxPanel` in four steps, **Try**, **Fly**, **Change** and **Compare** (`:471 choose()`, `:521 begin()`, `:621 fly_on()`, `:829 try_out()`, `:921 compare()`, `:488 build_own()`), `skip()` flies an experiment to its end at once, `:93 KEYS`, `:105 HELP`. It flies on its own clock in the interface thread and pauses while its picture is out of sight | the sandbox modules, page, theme | test_sandbox_panel |
 | `sandbox_view` (862) | `:351 SandboxView` (QPainter alone, no OpenGL; NumPy draws water for both flying boats and land with a fixed runway for the others. The balloon shows ground speed and signed displacement in place of wing readings) | sandbox_units, theme | test_sandbox_view |
-| `sandbox_controls` (108), `sandbox_chart` (151) | `Dial` (a slider that says what it is set to) and `Flow` (as many columns as fit); `FlightChart` (one quantity of one or two flights), `as_csv()` | page, theme, charts, atomic_file | test_sandbox_panel |
+| `sandbox_controls` (108), `sandbox_chart` (151) | `Dial` (a slider that says what it is set to) and `Flow` (as many columns as fit); `FlightChart` (one quantity of one or two flights), `as_csv()` (comparisons preserve the design JSON captured at build time, engine and app versions, and packaged build identity when available) | page, theme, charts, atomic_file | test_sandbox_panel |
 | `sandbox_build_dialog` (182) | `:46 BuildDialog` (**Build your own…**; says at once how the design would fly; `DELETED` is its result when an aircraft of one's own is to go), `:167 flight_of()` | sandbox_builder, number_box, page | test_dialogs |
 | `page` (587) | the parts of every page, see ui.md §2a: `:44 Prose`, `:60 Notice`, `:86 Disclosure`, `:156 usable()`, `:162 primary()`, `:169 fill_page()`, `:204 whole_rows()`, `:238 wrapped_rows()`, `:303 text_columns()` (through `_Shares`), `:310 two_lines()`, `:185 read_only()`, `:193 tab_order()`, `:319 sources()`, `:324 rows()`, `:361 Fields`, `:412 Columns`, `:435 TitleRow`, `:465 scroll_area()`, `:475 scrolling()`, `:507 fit_window()` (through `_Fit`), `:513 Steps`, `:553 reveal()`, `:572 go_to()` | theme | test_page (30), test_layout (3), test_dialogs (1) |
 | `sidebar` (109) | `:46 Sidebar` (`chosen` signal with a workspace key; `:98 open_group()`, `:103 select()`), `:12 _Group` | workspaces, theme | test_sidebar (6), test_desktop_integration |

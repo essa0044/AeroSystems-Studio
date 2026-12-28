@@ -1,11 +1,13 @@
 """The Sandbox page: flying by button, slider and key, changing the aircraft, comparing, and one's own aircraft."""
 
 import csv
+import json
 import os
 import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -15,7 +17,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QPushButton, QWidget
 
-from aerostudio import sandbox_builder, sandbox_panel
+from aerostudio import __version__, sandbox_builder, sandbox_panel
 from aerostudio.sandbox import MILSPEC, SEVERE_FT_S
 from aerostudio.sandbox_chart import EMPTY, FlightChart, as_csv
 from aerostudio.sandbox_controls import Dial, Flow
@@ -402,6 +404,9 @@ class PageTests(unittest.TestCase):
         self.assertEqual(float(exported[0]["wind_from_deg"]), 270)
         self.assertEqual(float(exported[-1]["wind_target_m_s"]), 0)
         self.assertEqual(exported[-1]["wind_from_deg"], "")
+        self.assertEqual(exported[-1]["design_json"], "")
+        self.assertEqual(exported[-1]["studio_version"], __version__)
+        self.assertTrue(exported[-1]["jsbsim_version"])
         self.assertGreater(windy.values["East"][0], 275)
         self.assertLess(abs(calm.values["East"][0]), 1)
         page.steps.show_step("Change")
@@ -747,6 +752,39 @@ class ChartTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_comparison_keeps_the_design_that_flew_even_after_a_same_name_edit(self):
+        from aerostudio.sandbox import Sandbox, usual_setup
+        from aerostudio.sandbox_experiments import Comparison, Flight
+
+        with tempfile.TemporaryDirectory() as folder:
+            original = replace(sandbox_builder.STARTS[2], name="A, B")
+            model = sandbox_builder.build(original, folder)
+            box = Sandbox(model, usual_setup(model))
+            box.advance(1)
+            run = Flight(
+                model.name, model, tuple(box.history), "", {}, Comparison(EXPERIMENTS[0], box.setup)
+            )
+            edited = sandbox_builder.build(replace(original, sweep_deg=11.0), folder)
+            self.assertEqual(model.key, edited.key)
+            self.assertNotEqual(model.design_json, edited.design_json)
+            fake = SimpleNamespace(frozen=True, executable=str(Path(folder) / "Studio.exe"))
+            info = Path(folder) / "Build information.txt"
+
+            def row():
+                return next(csv.DictReader(as_csv([run]).splitlines()))
+
+            with patch("aerostudio.sandbox_chart.sys", fake):
+                self.assertEqual(row()["studio_build"], "")
+                info.write_text("invalid version", encoding="utf-8")
+                self.assertEqual(row()["studio_commit"], "")
+                info.write_text(
+                    f"AeroSystems Studio {__version__}\nBuild 42\nCommit {'a' * 40}\nWindows x64\n",
+                    encoding="utf-8-sig",
+                )
+                saved = row()
+            self.assertEqual((saved["studio_build"], saved["studio_commit"]), ("42", "a" * 40))
+            self.assertEqual(sandbox_builder.Design(**json.loads(saved["design_json"])), original)
 
     def test_two_flights_are_two_lines_and_no_flight_is_a_hint(self):
         from aerostudio.sandbox import Sandbox, usual_setup

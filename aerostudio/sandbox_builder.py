@@ -1025,6 +1025,7 @@ def build(design, folder) -> Craft:
         note=NOTE,
         folder=folder,
         sweep_deg=design.sweep_deg,
+        design_json=json.dumps(asdict(design), ensure_ascii=False, separators=(",", ":")),
     )
 
 

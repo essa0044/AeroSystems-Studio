@@ -2,13 +2,16 @@
 
 import csv
 import io
+import re
+import sys
 from dataclasses import astuple, fields
+from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from . import charts
+from . import __version__, charts
 from .atomic_file import atomic_write
 from .sandbox_types import State
 from .theme import CHART_AMBER, CHART_TEAL
@@ -102,13 +105,38 @@ COMPARISON_COLUMNS = (
     "initial_turbulence_fraction",
     "wind_ramp_start_s",
     "wind_ramp_end_s",
+    "design_json",
+    "studio_version",
+    "jsbsim_version",
+    "studio_build",
+    "studio_commit",
 )
 
 
-def _comparison_columns(flight):
+def _package_build():
+    """Use only the build number and commit in the packaged Windows app's version file."""
+    if getattr(sys, "frozen", False):
+        try:
+            path = Path(sys.executable).with_name("Build information.txt")
+            with path.open(encoding="utf-8-sig") as file:
+                info = file.read(512)
+        except (OSError, UnicodeError):
+            return "", ""
+        match = re.fullmatch(
+            rf"AeroSystems Studio {re.escape(__version__)}\nBuild ([0-9]+)\nCommit ([0-9a-f]{{40}})\nWindows x64\n?",
+            info,
+        )
+        if match:
+            return match.groups()
+    return "", ""
+
+
+def _comparison_columns(flight, build):
     source = flight.comparison
     if source is None:
         return ("",) * len(COMPARISON_COLUMNS)
+    import jsbsim
+
     setup = source.setup
     return (
         source.experiment.key,
@@ -125,6 +153,10 @@ def _comparison_columns(flight):
         setup.wind_from_deg if setup.wind_m_s else "",
         setup.turbulence,
         *(source.wind_ramp_s or ("", "")),
+        flight.craft.design_json,
+        __version__,
+        jsbsim.__version__,
+        *build,
     )
 
 
@@ -134,9 +166,10 @@ def as_csv(flights):
     writer = csv.writer(text)
     flights = tuple(flights)
     extra = COMPARISON_COLUMNS if any(f.comparison for f in flights) else ()
+    build = _package_build() if extra else ()
     writer.writerow(["flight", *(field.name for field in fields(State)), *extra])
     for flight in flights:
-        context = _comparison_columns(flight) if extra else ()
+        context = _comparison_columns(flight, build) if extra else ()
         for state in flight.history:
             *numbers, engines = astuple(state)
             running = " ".join("1" if engine else "0" for engine in engines)

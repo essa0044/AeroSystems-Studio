@@ -53,6 +53,7 @@ class Craft:
     settings: tuple[tuple[str, float], ...] = ()  # JSBSim properties that this model needs set
     folder: Path | None = None  # has aircraft/, engine/ and systems/; None for JSBSim's own models
     sweep_deg: float | None = None  # quarter-chord sweep for a design of one's own
+    design_json: str = ""  # the design used to generate this model, independent of later edits
 
 
 @dataclass(frozen=True)
