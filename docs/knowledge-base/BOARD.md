@@ -24,7 +24,8 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Preserve custom aircraft designs and software versions in saved Sandbox comparisons | `codex-041` | `main` | sandbox_types, sandbox_builder, sandbox_chart, Sandbox tests and guides | in progress | 2026-12-28 |
+| Preserve custom aircraft designs and software versions in saved Sandbox comparisons | `codex-041` | `main` | sandbox_types, sandbox_builder, sandbox_chart, Sandbox tests and guides | testing | 2026-12-28 |
+| Restore the optional battery duration columns to the end of the flight power CSV | `codex-041` | `main` | flight_power | in progress | 2026-12-28 |
 
 ## Up next (unclaimed)
 
