@@ -410,11 +410,13 @@ class SandboxPanel(QWidget):
             control.setMinimumContentsLength(12)
             place.add(name, control)
         self.other.currentIndexChanged.connect(self._list_experiments)
+        self.other.currentIndexChanged.connect(self._clear_comparison)
         self.quantity.currentIndexChanged.connect(self._draw)
         page.addWidget(choices)
         self.trainer_note = Prose()
         self.trainer_note.hide()
         self.what.currentIndexChanged.connect(self._explain_trainer)
+        self.what.currentIndexChanged.connect(self._clear_comparison)
         page.addWidget(self.trainer_note)
         self.compare_button = button("Compare", self.compare, "primary")
         page.addLayout(in_a_row(self.compare_button))
@@ -480,8 +482,7 @@ class SandboxPanel(QWidget):
                 self.aircraft.setCurrentIndex(self.aircraft.findData(before.craft.key))
             self._put_changes(before.setup, before.craft)
             return
-        self.compared = ()
-        self._show_comparison()
+        self._clear_comparison()
         self._turn_page()
 
     def build_own(self):
@@ -866,6 +867,7 @@ class SandboxPanel(QWidget):
         elif name not in ("altitude_m", "speed_m_s"):
             flight.change(**{name: getattr(setup, name)})
         usable(self.undo, setup != usual_setup(flight.craft))
+        self._clear_comparison()
 
     def undo_changes(self):
         """Give the aircraft and the weather back as they were."""
@@ -902,10 +904,12 @@ class SandboxPanel(QWidget):
         if {self.flight.craft.key, self._other().key} == set(TRAINERS):
             both.extend(TRAINER_CHARTS)
         wanted = self.what.currentText()
-        self.what.clear()
-        for experiment in both:
-            self.what.addItem(experiment.name, experiment)
-        self.what.setCurrentIndex(max(0, self.what.findText(wanted)))
+        with QSignalBlocker(self.what):
+            self.what.clear()
+            for experiment in both:
+                self.what.addItem(experiment.name, experiment)
+            self.what.setCurrentIndex(max(0, self.what.findText(wanted)))
+        self._explain_trainer()
         usable(self.compare_button, bool(both))
 
     def _explain_trainer(self):
@@ -946,6 +950,11 @@ class SandboxPanel(QWidget):
         with QSignalBlocker(self.quantity):
             self.quantity.setCurrentIndex(self.quantity.findData(chart_for(experiment)))
         self._show_comparison()
+
+    def _clear_comparison(self):
+        if self.compared or self.outcome.text():
+            self.compared = ()
+            self._show_comparison()
 
     def _show_comparison(self):
         flights = self.compared
@@ -1010,8 +1019,7 @@ class SandboxPanel(QWidget):
         self.view.set_units(name)
         for dial in (*self.hands.values(), *self.changes.values()):
             dial.refresh()
-        self.compared = ()
-        self._show_comparison()
+        self._clear_comparison()
 
     # Coming and going
     def _turn_page(self):

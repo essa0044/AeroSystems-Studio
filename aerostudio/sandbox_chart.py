@@ -86,16 +86,63 @@ class FlightChart(QWidget):
         charts.draw_legend(painter, bounds, metrics, legend, symbol)
 
 
+COMPARISON_COLUMNS = (
+    "experiment",
+    "experiment_name",
+    "aircraft_key",
+    "start_altitude_m",
+    "start_calibrated_airspeed_m_s",
+    "added_load_kg",
+    "cg_shift_chords",
+    "wing_area_factor",
+    "thrust_factor",
+    "drag_factor",
+    "wind_target_m_s",
+    "wind_from_deg",
+    "initial_turbulence_fraction",
+    "wind_ramp_start_s",
+    "wind_ramp_end_s",
+)
+
+
+def _comparison_columns(flight):
+    source = flight.comparison
+    if source is None:
+        return ("",) * len(COMPARISON_COLUMNS)
+    setup = source.setup
+    return (
+        source.experiment.key,
+        source.experiment.name,
+        flight.craft.key,
+        setup.altitude_m,
+        setup.speed_m_s,
+        setup.load_kg,
+        setup.balance,
+        setup.wing,
+        setup.power,
+        setup.drag,
+        setup.wind_m_s,
+        setup.wind_from_deg if setup.wind_m_s else "",
+        setup.turbulence,
+        *(source.wind_ramp_s or ("", "")),
+    )
+
+
 def as_csv(flights):
     """Every recorded moment of the flights. The names of the columns end in their units."""
     text = io.StringIO()
     writer = csv.writer(text)
-    writer.writerow(["flight", *(field.name for field in fields(State))])
+    flights = tuple(flights)
+    extra = COMPARISON_COLUMNS if any(f.comparison for f in flights) else ()
+    writer.writerow(["flight", *(field.name for field in fields(State)), *extra])
     for flight in flights:
+        context = _comparison_columns(flight) if extra else ()
         for state in flight.history:
             *numbers, engines = astuple(state)
             running = " ".join("1" if engine else "0" for engine in engines)
-            writer.writerow([flight.label, *(f"{number:.6g}" for number in numbers), running])
+            writer.writerow(
+                [flight.label, *(f"{number:.6g}" for number in numbers), running, *context]
+            )
     return text.getvalue()
 
 

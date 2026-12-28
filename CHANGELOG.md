@@ -4,6 +4,9 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+- **[Sandbox comparison results](docs/sandbox.md#save-a-flight).** Changing the inputs clears the old chart, table and CSV export. Comparison CSVs record the experiment, aircraft and actual starting settings, including trainer wind targets and ramp times. Single-flight CSVs keep their existing columns.
+- **Aircraft inventory.** Rechecked all 43 JSBSim model headers and corrected the licence counts in the board and next steps.
+
 ### Added
 
 - **[Sandbox aircraft](docs/sandbox.md#the-aircraft).** Fly the Cessna 172R or Mini SGS model glider, or release a weather balloon and change its payload. The fleet now has 43 models.

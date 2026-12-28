@@ -43,6 +43,7 @@ THROTTLE_REDUCTION = 0.15  # fraction of full command, applied after 5 s
 DT_HZ = 60
 KG_PER_LB = 0.45359237
 FT_PER_KNOT_SECOND = 6076.11548556 / 3600
+CROSSWIND_RAMP_S = (5, 10)
 # Wings-level hold gains, chosen for this teaching experiment rather than taken
 # from a C172P autopilot. In the default throttle reduction the bank peaks at
 # 0.14 deg and settles within 0.01 deg of level. In 90 s runs at the extremes of
@@ -282,11 +283,12 @@ def run_flight(case: FlightCase, *, observe_step=None) -> FlightResult:
     if observe_step is not None:
         observe_step(fdm, 0)
     samples = [_sample(fdm, 0.0)]
+    wind_start, wind_end = (second * DT_HZ for second in CROSSWIND_RAMP_S)
     for step in range(1, case.duration_s * DT_HZ + 1):
         if case.power_step and step == 5 * DT_HZ + 1:
             fdm["fcs/throttle-cmd-norm"] = max(0.0, throttle - THROTTLE_REDUCTION)
-        if case.crosswind_kt and 5 * DT_HZ < step <= 10 * DT_HZ:
-            fraction = (step - 5 * DT_HZ) / (5 * DT_HZ)
+        if case.crosswind_kt and wind_start < step <= wind_end:
+            fraction = (step - wind_start) / (wind_end - wind_start)
             fdm["atmosphere/wind-east-fps"] = case.crosswind_kt * FT_PER_KNOT_SECOND * fraction
         if hold is not None:
             fdm["fcs/aileron-cmd-norm"] = hold.command(fdm["attitude/phi-deg"])

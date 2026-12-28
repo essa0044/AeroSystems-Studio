@@ -9,10 +9,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from math import asin, degrees, hypot, pi
 
-from .flight import DT_HZ, comparison_case, run_flight
+from .flight import CROSSWIND_RAMP_S, DT_HZ, FT_PER_KNOT_SECOND, comparison_case, run_flight
 from .sandbox import RECORD_S, SEVERE_FT_S, Sandbox, read_state
 from .sandbox_model import FT_PER_M
-from .sandbox_types import Craft, Law, SandboxError, State
+from .sandbox_types import Craft, Law, SandboxError, Setup, State
 from .sandbox_units import UNITS
 
 G = 9.80665
@@ -43,6 +43,15 @@ class Experiment:
 
 
 @dataclass(frozen=True)
+class Comparison:
+    """The actual inputs of this run, independent of the current controls."""
+
+    experiment: Experiment
+    setup: Setup
+    wind_ramp_s: tuple[float, float] | None = None
+
+
+@dataclass(frozen=True)
 class Flight:
     """A whole flight with one experiment in it, to lay beside another."""
 
@@ -51,6 +60,7 @@ class Flight:
     history: tuple[State, ...]
     result: str
     values: dict[str, tuple[float, str]]
+    comparison: Comparison | None = None
 
 
 class Ended(Exception):
@@ -766,7 +776,9 @@ def fly(experiment, craft, setup, label, units=UNITS["metric"]) -> Flight:
     while not run.done:
         box.advance(0.1)
         run.step()
-    return Flight(label, craft, tuple(box.history), run.result, run.values)
+    return Flight(
+        label, craft, tuple(box.history), run.result, run.values, Comparison(experiment, setup)
+    )
 
 
 # The trainer trims both aircraft itself. These comparisons cannot start from
@@ -824,6 +836,13 @@ def trainer_comparison(craft, units, experiment) -> Flight:
     except (ValueError, RuntimeError) as error:
         raise SandboxError(str(error)) from error
     first, last = history[0], history[-1]
+    # These exercises use the trainer's fixed trim and weather, never the Sandbox sliders.
+    setup = Setup(
+        altitude_m=case.altitude_ft / FT_PER_M,
+        speed_m_s=case.airspeed_kcas * FT_PER_KNOT_SECOND / FT_PER_M,
+        wind_m_s=case.crosswind_kt * FT_PER_KNOT_SECOND / FT_PER_M,
+        wind_from_deg=270 if case.crosswind_kt else 0,
+    )
     if experiment == TRAINER_WIND:
         peak = max(abs(state.bank_deg) for state in history)
         return Flight(
@@ -837,6 +856,7 @@ def trainer_comparison(craft, units, experiment) -> Flight:
                 "Heading change": (turned(first, last), "°"),
                 "East": of_height(units, last.east_m),
             },
+            Comparison(experiment, setup, CROSSWIND_RAMP_S),
         )
     height = last.altitude_m - first.altitude_m
     speed = last.airspeed_m_s - first.airspeed_m_s
@@ -851,6 +871,7 @@ def trainer_comparison(craft, units, experiment) -> Flight:
             "Final bank": (last.bank_deg, "°"),
             "Final heading": (last.heading_deg, "°"),
         },
+        Comparison(experiment, setup),
     )
 
 

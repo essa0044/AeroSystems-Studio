@@ -112,7 +112,9 @@ Both comparisons use fixed settings. Your settings in **Change** stay in place f
 
 ## Save a flight
 
-In **Fly**, open **Save this flight** and select **Save as CSV…**. A spreadsheet can open the file. It has a row for every tenth of a second, in metres, seconds, kilograms and newtons. A flight longer than half an hour keeps every second row. The same button in **Compare** saves both flights in one file.
+In **Fly**, open **Save this flight** and select **Save as CSV…**. A spreadsheet can open the file. It has a row for every tenth of a second, in metres, seconds, kilograms and newtons. A flight longer than half an hour keeps every second row. The same button in **Compare** saves both flights in one file. Changing the aircraft, experiment or setup clears the old results. Press **Compare** to run again. Changing just the chart keeps the results.
+
+Comparison CSVs keep the original flight columns first. Each row also identifies the experiment and aircraft and records that run's starting altitude, calibrated airspeed, load, balance, wing, thrust and drag factors. Wind columns give the target speed in m/s, direction from true north in degrees, initial turbulence fraction and any ramp times in seconds. A blank direction means calm air. A blank ramp means no scheduled wind ramp. The trainer cases record their fixed settings even when **Change** shows different values. The crosswind target is 10 kt (5.14 m/s) from 270°, reached over seconds 5–10.
 
 ## Three lessons
 

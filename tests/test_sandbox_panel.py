@@ -396,6 +396,12 @@ class PageTests(unittest.TestCase):
         page.compare_button.click()
         self.assertEqual(page.quantity.currentData(), "East")
         windy, calm = page.compared
+        exported = list(csv.DictReader(as_csv(page.compared).splitlines()))
+        self.assertEqual({row["experiment"] for row in exported}, {"drift"})
+        self.assertEqual(float(exported[0]["wind_target_m_s"]), 5)
+        self.assertEqual(float(exported[0]["wind_from_deg"]), 270)
+        self.assertEqual(float(exported[-1]["wind_target_m_s"]), 0)
+        self.assertEqual(exported[-1]["wind_from_deg"], "")
         self.assertGreater(windy.values["East"][0], 275)
         self.assertLess(abs(calm.values["East"][0]), 1)
         page.steps.show_step("Change")
@@ -544,11 +550,23 @@ class PageTests(unittest.TestCase):
         rows = list(csv.DictReader(as_csv(page.compared).splitlines()))
         self.assertEqual(len(rows), 802)
         self.assertEqual(rows[400]["time_s"], "40")
+        self.assertEqual({row["experiment"] for row in rows}, {"trainer_step"})
+        self.assertEqual({row["aircraft_key"] for row in rows}, {"c172p", "J3Cub"})
+        self.assertEqual(float(rows[0]["wind_target_m_s"]), 0)
+        self.assertEqual(rows[0]["wind_ramp_end_s"], "")
         page.what.setCurrentIndex(page.what.findText("Trainer crosswind"))
         self.assertIn("10 kt", page.trainer_note.text())
         page.compare_button.click()
         self.assertEqual(page.quantity.currentData(), "Bank")
         self.assertEqual(page.compared[0].values["East"][1], "ft")
+        rows = list(csv.DictReader(as_csv(page.compared).splitlines()))
+        for row in (rows[0], rows[-1]):
+            self.assertEqual(row["experiment"], "trainer_wind")
+            self.assertEqual(row["experiment_name"], "Trainer crosswind")
+            self.assertAlmostEqual(float(row["wind_target_m_s"]), 10 * 1852 / 3600, places=5)
+            self.assertEqual(row["wind_from_deg"], "270")
+            self.assertEqual((row["wind_ramp_start_s"], row["wind_ramp_end_s"]), ("5", "10"))
+            self.assertAlmostEqual(float(row["start_altitude_m"]), 914.4, places=3)
         self.assertEqual(page.setup().wind_m_s, 5)
         self.assertEqual(self.flight.time_s, 0)
         with patch("aerostudio.sandbox_experiments.run_flight", side_effect=ValueError("No trim.")):
@@ -559,6 +577,53 @@ class PageTests(unittest.TestCase):
         self.assertFalse(page.trainer_note.isVisible())
         self.assertEqual(page.what.findText(name), -1)
         self.assertEqual(page.what.findText("Trainer crosswind"), -1)
+
+    def test_comparison_results_clear_only_when_inputs_change(self):
+        page = self.page
+        page.steps.show_step("Compare")
+        page.other.setCurrentIndex(page.other.findData("J3Cub"))
+        page.what.setCurrentIndex(page.what.findText("Trainer throttle step"))
+        page.compare_button.click()
+        original = page.compared
+        self.assertTrue(original)
+
+        page.steps.show_step("Change")
+        page.steps.show_step("Compare")
+        self.assertIs(page.compared, original)
+        self.assertTrue(page.save_compared.isVisible())
+
+        def assert_cleared():
+            self.assertFalse(page.compared)
+            self.assertFalse(page.table.isVisible())
+            self.assertFalse(page.save_compared.isVisible())
+            self.assertEqual(page.outcome.text(), "")
+            self.assertEqual(page.chart.accessibleDescription(), EMPTY)
+
+        page.what.setCurrentIndex(page.what.findText("Trainer crosswind"))
+        self.assertIn("10 kt", page.trainer_note.text())
+        assert_cleared()
+
+        page.what.setCurrentIndex(page.what.findText("Drift"))
+        page.compare_button.click()
+        page.other.setCurrentIndex(page.other.findData("c172r"))
+        self.assertEqual(page.what.currentText(), "Drift")
+        assert_cleared()
+
+        page.compare_button.click()
+        page.steps.show_step("Change")
+        page.changes["wind_m_s"].slider.setValue(5)
+        page.steps.show_step("Compare")
+        assert_cleared()
+
+        page.compare_button.click()
+        page.steps.show_step("Change")
+        page.undo_changes()
+        page.steps.show_step("Compare")
+        assert_cleared()
+
+        page.compare_button.click()
+        page.choose("c182")
+        assert_cleared()
 
     def test_a_changed_aircraft_meets_itself_as_built(self):
         page = self.page
@@ -590,6 +655,7 @@ class PageTests(unittest.TestCase):
                 page.save_flight.click()
             rows = list(csv.DictReader(path.read_text(encoding="utf-8-sig").splitlines()))
             self.assertEqual(len(rows), 21)
+            self.assertNotIn("experiment", rows[0])
             self.assertEqual((rows[0]["time_s"], rows[-1]["engines"]), ("0", "1"))
             missing = str(Path(folder) / "none" / "flight.csv")
             with (
@@ -684,7 +750,7 @@ class ChartTests(unittest.TestCase):
 
     def test_two_flights_are_two_lines_and_no_flight_is_a_hint(self):
         from aerostudio.sandbox import Sandbox, usual_setup
-        from aerostudio.sandbox_experiments import Flight
+        from aerostudio.sandbox_experiments import Comparison, Flight
         from aerostudio.sandbox_fleet import craft
 
         cessna = craft("c172p")
@@ -716,6 +782,12 @@ class ChartTests(unittest.TestCase):
         lines = as_csv(flights).splitlines()
         self.assertEqual(len(lines), 1 + sum(len(flight.history) for flight in flights))
         self.assertIn("altitude_m", lines[0])
+        # A manually assembled table may mix a free flight and a comparison.
+        mixed = [flights[0], replace(flights[1], comparison=Comparison(EXPERIMENTS[0], box.setup))]
+        rows = list(csv.DictReader(as_csv(mixed).splitlines()))
+        self.assertEqual(rows[0]["experiment"], "")
+        self.assertEqual(rows[-1]["experiment"], EXPERIMENTS[0].key)
+        self.assertNotIn(None, rows[0])
 
 
 if __name__ == "__main__":

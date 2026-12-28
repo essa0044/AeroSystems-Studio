@@ -3,6 +3,7 @@
 import json
 import unittest
 from dataclasses import replace
+from pathlib import Path
 
 from aerostudio import jsbsim_files
 from aerostudio.sandbox import Sandbox, usual_setup
@@ -99,11 +100,25 @@ class FleetTests(unittest.TestCase):
                 self.assertNotIn("!", each.about + each.note)
 
     def test_the_terms_are_those_that_the_models_state(self):
-        for entry in json.loads(FLEET.read_text(encoding="utf-8"))["aircraft"]:
+        entries = json.loads(FLEET.read_text(encoding="utf-8"))["aircraft"]
+        for entry in entries:
             with self.subTest(entry["key"]):
                 stated = jsbsim_files.statement(entry["key"])
                 self.assertEqual(entry["licence"], LICENCES[stated["licence"]])
                 self.assertEqual(entry["not_to_be_sold"], stated["not_to_be_sold"])
+
+        not_for_sale = sum(entry["not_to_be_sold"] for entry in entries)
+        other_gpl = sum(
+            entry["licence"].startswith("GPL-") and not entry["not_to_be_sold"] for entry in entries
+        )
+        docs = Path(__file__).resolve().parents[1] / "docs"
+        summary = (
+            f"Of the Sandbox's {len(entries)} aircraft models, {not_for_sale} have headers that say "
+            f'"not to be sold", and {other_gpl} other model headers name the GPL.'
+        )
+        for document in ("next-steps.md", "knowledge-base/BOARD.md"):
+            with self.subTest(document):
+                self.assertIn(summary, (docs / document).read_text(encoding="utf-8"))
 
     def test_an_aircraft_is_found_by_its_key(self):
         concorde = craft("Concorde")
