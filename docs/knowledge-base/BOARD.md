@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Remove repeated scalar interpolation work from flight power replay and confirm propeller results stay identical | `codex-041` | `main` | endurance.PropellerTable, tests and knowledge base | in progress | 2026-12-28 |
 
 ## Up next (unclaimed)
 
