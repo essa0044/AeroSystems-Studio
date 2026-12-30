@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Remove redundant Qt licence downloads from Windows packaging and test verified local inputs | `codex-041` | `main` | Windows workflow, library sources, packaging tests and guides | in progress | 2026-12-30 |
 
 ## Up next (unclaimed)
 
