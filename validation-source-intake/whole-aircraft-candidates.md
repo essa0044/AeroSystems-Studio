@@ -27,18 +27,18 @@ Not found: ETH AtlantikSolar needs no further work here (non-commercial terms al
 
 ## Recommendation
 
-Best single aircraft, after the checks: **the NTNU Skywalker X8.** Published sources now give its geometry, mass and inertia (NTNU 2024 parameters), a wind-tunnel and CFD aerodynamic model (Gryte et al. 2018), a propeller model (NTNU 2024) and the CAM 14×8 table Studio already ships, the motor's rpm per volt and resistance (Løw-Hansen et al. 2025), and a flight with pack voltage, current, power, motor speed and airspeed (already registered as `skywalker-x8-flight`). Studio already checks that flight at its one speed: the propulsion agrees within 9 %, and the wind-tunnel drag is too low for a manoeuvring flight ([flight power](../docs/flight-power.md#skywalker-x8)). What it lacks for 8.5 and 7.7:
+Best single aircraft, after the checks: **the NTNU Skywalker X8.** Published sources now give its geometry, mass and inertia (NTNU 2024 parameters), a wind-tunnel and CFD aerodynamic model (Gryte et al. 2018), a propeller model (NTNU 2024) and the CAM 14×8 table Studio already ships, the motor's rpm per volt and resistance (Løw-Hansen et al. 2025), and a flight with pack voltage, current, power, motor speed and airspeed (already registered as `skywalker-x8-flight`). At the one speed in the [public comparison](../docs/flight-power.md#skywalker-x8), the original prediction is 23.9 % low and the prediction at recorded rpm is 8.7 % high. The difference alone cannot identify the cause. What it lacks for 8.5 and 7.7:
 
-1. **A level flight at four or more airspeeds.** Every published X8 flight cruised at about 18 m/s. The owner's request to NTNU for multi-speed flights (reported on 19 December) is the way to close this.
+1. **Two independent flights at four or more steady airspeeds.** The registered X8 example covers only one speed. Keep it as a reference and check future datasets against the [matched-flight protocol](../docs/matched-flight-validation.md).
 2. **The ESC's efficiency and the avionics power**, which the check assumes (0.95 and none), and confirmation that the 2024 flights used the motor and ESC of the 2025 paper.
 3. **The battery cells**, with a discharge at the flight's currents.
 
 Southampton's FliTePlat stays the runner-up. Its three flights are already registered (`southampton-drive`), but the combined current is twice channel 2, so whole-pack power cannot be checked independently, and the [paper](https://doi.org/10.1017/aer.2023.61) names neither the motor, the battery nor the airfoil. It uses APC's data for the 12×6 in two-blade propeller without naming the type. If it is an APC Thin Electric 12×6, the UIUC tables staged in [`uiuc-apc-12in/`](uiuc-apc-12in/) apply.
 
-The owner must decide or request:
-1. NTNU: the multi-speed flights, the X8's avionics power and battery cells, and whether the 2024 flights used the motor and ESC of the 2025 paper.
-2. Southampton: which APC 12×6 propeller and which motors were flown, and whether channel 1 was logged. Their paper does not say.
-3. Avistar (Boston University) and NASA's Edge 540T state no licence; ask before any use.
+Other gaps in the evidence
+
+- The Southampton paper leaves the APC 12×6 model, the motors and the availability of channel 1 unresolved.
+- Avistar (Boston University) and NASA's Edge 540T have no licence recorded here. Their terms need confirmation before use.
 
 ## Secondary note: survey-style logs
 

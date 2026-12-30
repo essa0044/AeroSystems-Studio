@@ -1,6 +1,6 @@
 # Next steps
 
-Last updated 25 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
+Last updated 30 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
 
 ## Where the work is
 
@@ -46,7 +46,7 @@ This list reflects the remote branches on 21 December 2026. Other branches in ea
 
 Keep other new features on hold. The 25 December rehearsal of the [automatic evidence checks](matched-flight-validation.md#automatic-checks-in-050) reproduced the two-flight exercise's 6.97 W and 2.89 W errors on B. The checks found seven shared speed groups, none with repeat observations on both flights, and refused the dawn and three-night extracts as independent flights. The [first-use trial](first-use-trial.md) can proceed independently while waiting for matched measurements.
 
-For 7.7 and 8.5 use the [matched-flight protocol](matched-flight-validation.md) and request the missing X8 measurements. The two flights must be independent and use the same documented aircraft and propeller configuration.
+For 7.7 and 8.5 keep the public X8 example as a single-speed check. Use the [matched-flight protocol](matched-flight-validation.md) when two independent multi-speed recordings are available for the same documented aircraft and propeller configuration.
 
 [Phase 7](roadmap.md#phase-7--integrated-aircraft-experiments) now covers saving and reopening an Aerodynamics experiment (7.1), testing it on a second flight (7.2), survey energy and reserve (7.3) and constrained design optimisation (7.4). [Shared aircraft inputs](shared-aircraft.md) (7.5) and the [engineering report](engineering-report.md) (7.6) are implemented too. For 7.7, the [Cyclone comparison](cyclone.md) now checks the same drive on the bench and in flight. [Five other checks](measurement-checks.md) now cover the three Southampton files, ETH, UIUC, NTNU and MIT. The owner reported permission for all six sources. Obtain a full pack speed sweep with a measured propeller and run the [timed first-use trial](first-use-trial.md). Check the [live claims](knowledge-base/BOARD.md#active) before starting.
 

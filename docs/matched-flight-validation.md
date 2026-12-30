@@ -4,7 +4,7 @@ Use this protocol to test **battery input power versus airspeed for one document
 
 ## Start with the missing evidence
 
-The [2024 NTNU X8 campaign](https://dataverse.no/dataset.xhtml?persistentId=doi%3A10.18710%2FNNHVBP) is the closest current match. The [bundled X8 results](flight-power.md#skywalker-x8) contain 65 steady windows near 17.9 m/s. Repeated windows there cannot establish a multi-speed curve. Ask the data provider for two separately recorded flights of the same configuration covering at least four distinct steady speeds, the files identifying the propeller and its measured wind-tunnel curve, and the channel definitions below.
+The [2024 NTNU X8 campaign](https://dataverse.no/dataset.xhtml?persistentId=doi%3A10.18710%2FNNHVBP) is the closest current match. The [bundled X8 results](flight-power.md#skywalker-x8) contain 65 steady windows near 17.9 m/s. Repeated windows there cannot establish a multi-speed curve. For a new validation, use two separately recorded flights of the same configuration covering at least four distinct steady speeds. Keep the files identifying the propeller and its measured wind-tunnel curve, plus the channel definitions below.
 
 If those records are unavailable, work with a university lab that can supply matched data from its own approved programme. An aircraft using a propeller already supported by Studio, such as the exact APC Thin Electric 12×8 with [UIUC measurements](https://m-selig.ae.illinois.edu/props/propDB.html), reduces the work needed. Check the actual model, diameter, pitch, blade count, hub and measurement range. A similar size, a static thrust reading, or a different folding propeller does not establish the in-flight curve.
 
@@ -13,7 +13,7 @@ If those records are unavailable, work with a university lab that can supply mat
 | [Southampton](measurement-checks.md#southampton-flight-power) | The combined current duplicates the second channel. Obtain independent pack measurements or verified, synchronised measurements of every supply. |
 | [TU Delft Cyclone](cyclone.md) | The available electrical measurement covers one ESC. It cannot establish total pack input. |
 | [ETH AtlantikSolar](flight-power.md#atlantiksolar) | The worked example substitutes the propeller curve and wing section and lacks usable shaft speed for this check. |
-| [NTNU X8](measurement-checks.md#skywalker-x8-voltage-response) | Besides the multi-speed logs, request the controller's efficiency, the auxiliary power, the pack's cell type and confirmation of the motor flown. The [existing check](flight-power.md#skywalker-x8) assumes the first two and takes the motor from NTNU's 2023 flights. |
+| [NTNU X8](measurement-checks.md#skywalker-x8-voltage-response) | The [existing check](flight-power.md#skywalker-x8) uses a single speed, assumes controller efficiency and auxiliary power, and takes the motor from the 2023 flights. The 2024 motor and battery cell type remain unconfirmed. |
 
 Permission to use a recording and possession of its measurements are separate. Do not mix the motor data from one aircraft with the drag fit or pack from another and label the result matched.
 
