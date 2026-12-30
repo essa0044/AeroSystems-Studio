@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Remove redundant Qt licence downloads from Windows packaging and test verified local inputs | `codex-041` | `main` | Windows workflow, library sources, packaging tests and guides | in progress | 2026-12-30 |
 
 ## Up next (unclaimed)
 
@@ -53,12 +52,13 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 - **Needs a Windows machine:** complete the 1.7 clean-machine walkthrough with a new user. The extracted ZIP has been verified locally.
 - **Measured comparisons:** [datasets](../datasets.md) lists the workspaces that still have none and the data each needs.
 - **Data that needs you:** a controlled bench repeat remains open. Broader vendor import support needs public examples beyond the verified QUARC MAT v4 and VDAS AF300 XLSX layouts. AGM pack validation still needs recordings with matched chemistry, load, cutoff and temperature. A real flight log with reviewed terms and enough aircraft, loading and weather metadata is still needed for a scored survey comparison. The runtime registry already includes SA7035, four multi-load DMEGC cells and a poplar cantilever holdout. The separate source intake includes external bench and cantilever measurements, a flight track and the permitted UIUC APC tables. [Dataset guide](../datasets.md) · [Source intake](../../validation-source-intake/README.md)
-- **Whole-aircraft data (8.5 and 7.7):** the [candidates](../../validation-source-intake/whole-aircraft-candidates.md) were checked on 20 December after the hosts were allowed. The Skywalker X8 is now the best aircraft: geometry, mass, inertia, an aerodynamic model, a propeller model, the motor and its data, the ESC's name, the battery's 16 V and 8 Ah, and a flight with pack power and motor speed, all published. It lacks a level flight at four or more airspeeds (every published flight cruised at about 18 m/s), the ESC's efficiency, the avionics power and the battery's cell type: your NTNU multi-speed request is the way to close it. Southampton's three flights are already in Studio; its paper takes the propeller's data from APC but names neither the type nor the motor, so only the authors can say.
+- **Whole-aircraft data (8.5 and 7.7).** Keep the [public X8 comparison](../flight-power.md#skywalker-x8) as a single-speed reference. No further outreach to NTNU is planned. The [matched-flight protocol](../matched-flight-validation.md) needs two independent speed sweeps with documented hardware and measurements. Reassess the [candidate datasets](../../validation-source-intake/whole-aircraft-candidates.md) when suitable records become available.
 
 ## Done
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| Removed three redundant Windows licence downloads. All 36 focused tests passed. The offline source ZIP, component notices and Qt texts match build 368 byte for byte. Retired the repeat X8 request. | `codex-041` | 0c80a7c, 6917a85 | 2026-12-30 |
 | Removed repeated propeller lookups during flight replay. All 213 focused tests passed including the grader timing case. Compared 66,560 coefficient values across eight tables with NumPy and found no changes. | `codex-041` | 517af29 | 2026-12-28 |
 | Preserved the custom design and software versions in Sandbox comparison exports. The 105 focused tests passed. | `codex-041` | b695877 | 2026-12-28 |
 | Restored the optional battery columns to the end of flight comparison exports. The failing duration test and seven related checks passed. | `codex-041` | 72911d7 | 2026-12-28 |
