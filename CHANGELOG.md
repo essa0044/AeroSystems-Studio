@@ -4,6 +4,7 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+- **Windows packaging.** The three Qt licence texts now come from the verified Qt source archive. A build with cached sources can prepare its notices offline. Missing, empty or duplicate required texts stop the build.
 - **Flight power replay.** Thrust and power coefficients now share one interval lookup when replaying a measured propeller table. This speeds up repeated fits in the grader and keeps the original interpolation and data limits.
 - **[Flight power check](docs/flight-power.md#where-the-error-is).** When the chain and the recorded motor speed support different airspeeds, the summary compares their biases on shared points. The CSV includes predicted rpm and the change in power at recorded rpm. The original prediction and fit are unchanged.
 

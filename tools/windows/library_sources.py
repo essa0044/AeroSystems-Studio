@@ -1,7 +1,7 @@
-"""Verify the shipped library sources and generate the offline attribution file.
+"""Verify the shipped library sources and write the offline notices and Qt licence texts.
 
 Usage: python tools/windows/library_sources.py CACHE OUTPUT_ZIP NOTICE_FILE [--download]
-CACHE holds upstream archives. No source is compiled or extracted to disk here.
+CACHE holds upstream archives. The three Qt texts go in Qt/ beside NOTICE_FILE.
 """
 
 import argparse
@@ -17,12 +17,14 @@ from urllib.request import urlopen
 from zipfile import ZipFile, ZipInfo
 
 QT = "6.12.1"
+QTBASE = f"qtbase-everywhere-src-{QT}"
+QT_LICENCES = ("LGPL-3.0-only.txt", "GPL-3.0-only.txt", "GPL-2.0-only.txt")
 JSB = "1.3.3"
 QT_PREFIX = f"https://download.qt.io/archive/qt/6.12/{QT}/submodules/"
 PYSIDE_PREFIX = f"https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-{QT}-src/"
 # Digests from the upstream .sha256 files and the PyPI release metadata.
 ARCHIVES = {
-    f"qtbase-everywhere-src-{QT}.tar.xz": (
+    f"{QTBASE}.tar.xz": (
         QT_PREFIX,
         "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53",
     ),
@@ -91,7 +93,7 @@ def fetch(path, prefix, digest):
 
 def qt_notices(path):
     # Read only notice files, never extract or run code from the archives.
-    texts, entries = {}, []
+    texts, entries, licences = {}, [], {}
     with tarfile.open(path, "r|*") as archive:
         for member in archive:
             if not member.isfile() or "/" not in member.name:
@@ -118,7 +120,12 @@ def qt_notices(path):
                     "psf-3.7",
                 )
             ):
-                texts[name] = archive.extractfile(member).read().decode("utf-8", errors="replace")
+                raw = archive.extractfile(member).read()
+                texts[name] = raw.decode("utf-8", errors="replace")
+                if leaf in QT_LICENCES and member.name == f"{QTBASE}/LICENSES/{leaf}":
+                    if leaf in licences or not raw.strip():
+                        raise ValueError(f"{path.name} has an empty or duplicate {leaf}.")
+                    licences[leaf] = raw
     blocks = []
     for name, item in entries:
         base = posixpath.dirname(name)
@@ -135,7 +142,7 @@ def qt_notices(path):
         for rel in files:
             parts.append(texts[posixpath.normpath(posixpath.join(base, rel))])
         blocks.append("\n".join(str(p).strip() for p in parts if p))
-    return blocks
+    return blocks, licences
 
 
 def build(cache, output, notice, download):
@@ -147,7 +154,7 @@ def build(cache, output, notice, download):
     if qVersion() != QT:
         raise ValueError(f"Refresh the Qt sources for {qVersion()}.")
     cache.mkdir(exist_ok=True, parents=True)
-    records, notices = [], [HEADER]
+    records, notices, qt_licences = [], [HEADER], {}
     with ZipFile(output, "w") as archive:
         for name, (prefix, digest) in ARCHIVES.items():
             path = cache / name
@@ -156,15 +163,24 @@ def build(cache, output, notice, download):
             verify(path, digest)
             records.append(f"{digest}  {name}\n{prefix}{name}\n")
             if name.endswith(".xz"):
-                notices.extend(qt_notices(path))
+                blocks, licences = qt_notices(path)
+                notices.extend(blocks)
+                if name == f"{QTBASE}.tar.xz":
+                    qt_licences = licences
             archive.writestr(ZipInfo(name), path.read_bytes())
+        missing = [name for name in QT_LICENCES if name not in qt_licences]
+        if missing:
+            raise ValueError(f"{QTBASE} is missing required licence texts: {', '.join(missing)}")
         text = "\n\n".join(notices) + "\n"
         archive.writestr(ZipInfo("Library-notices.txt"), text)
         archive.writestr(
             ZipInfo("Sources.txt"),
             "Unmodified source archives and SHA-256 digests\n\n" + "\n".join(records),
         )
-    notice.parent.mkdir(exist_ok=True, parents=True)
+    qt_dir = notice.parent / "Qt"
+    qt_dir.mkdir(exist_ok=True, parents=True)
+    for name in QT_LICENCES:
+        (qt_dir / name).write_bytes(qt_licences[name])
     notice.write_text(text, encoding="utf-8", newline="\n")
     print(
         f"Verified {len(records)} upstream archives and collected {len(notices) - 1} component notices."

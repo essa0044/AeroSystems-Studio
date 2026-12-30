@@ -2,12 +2,16 @@
 texts that the Windows package check finds in a build."""
 
 import hashlib
+import io
 import re
 import shutil
+import tarfile
 import tempfile
 import unittest
 from importlib.metadata import distribution
 from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
 
 import jsbsim
 
@@ -88,6 +92,31 @@ class LicenceTests(unittest.TestCase):
         for prefix, digest in library_sources.ARCHIVES.values():
             self.assertTrue(prefix.startswith("https://"))
             self.assertRegex(digest, r"^[a-f0-9]{64}$")
+
+    def test_library_download_retries_and_only_keeps_verified_bytes(self):
+        from tools.windows import library_sources as sources
+
+        payload = b"pinned archive"
+        digest = hashlib.sha256(payload).hexdigest()
+        base = "https://example.invalid/"
+        unavailable = HTTPError(base, 503, "Busy", {}, None)
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(sources.time, "sleep") as pause,
+            patch.object(sources, "urlopen") as request,
+        ):
+            target = Path(folder) / "qtbase.tar.xz"
+            request.side_effect = [unavailable, io.BytesIO(b"truncated"), io.BytesIO(payload)]
+            sources.fetch(target, base, digest)
+            self.assertEqual(target.read_bytes(), payload)
+            self.assertEqual(request.call_count, 3)
+            self.assertEqual([call.args[0] for call in pause.call_args_list], [1, 2])
+            request.reset_mock()
+            request.side_effect = unavailable
+            with self.assertRaises(HTTPError):
+                sources.fetch(target, base, digest)
+            self.assertEqual(request.call_count, 3)
+            self.assertEqual(target.read_bytes(), payload)
 
     def test_uiuc_entry_covers_every_file_byte_for_byte(self):
         # The pinned hashes live in the dataset registry (roadmap 3.4): aerostudio/data/registry.json.
@@ -258,15 +287,17 @@ class PackageLicenceTests(unittest.TestCase):
                 self.assertTrue(any(path.startswith(folder) for path in self.smoke.LICENCE_TEXTS))
 
     def test_the_build_puts_the_texts_where_the_check_looks(self):
+        from tools.windows import library_sources
+
         workflow = (ROOT / ".github" / "workflows" / "windows-package.yml").read_text(
             encoding="utf-8"
         )
-        downloads = re.search(r"foreach \(\$licence in ([^)]*)\)", workflow)[1]
-        self.assertIn("'_internal/licenses/Qt'", workflow)
+        self.assertNotIn("raw.githubusercontent.com/qt/qtbase", workflow)
+        self.assertIn('"$dist/_internal/licenses/Library-notices.txt"', workflow)
         self.assertEqual(
-            set(re.findall(r"'([^']+)'", downloads)),
+            set(library_sources.QT_LICENCES),
             {
-                Path(name).stem
+                Path(name).name
                 for name in self.smoke.LICENCE_TEXTS
                 if name.startswith("licenses/Qt/")
             },
@@ -284,6 +315,42 @@ class PackageLicenceTests(unittest.TestCase):
             '"_vendor"',
         ):
             self.assertIn(target, spec)
+
+    def test_qt_licences_come_from_the_verified_archive_without_a_second_download(self):
+        from tools.windows import library_sources as sources
+
+        base = f"qtbase-everywhere-src-{sources.QT}"
+        path = self.bundle / f"{base}.tar.xz"
+        notice = self.bundle / "licenses" / "Library-notices.txt"
+        qt = notice.parent / "Qt"
+        originals = {p.name: p.read_bytes() + b"\r\n" for p in qt.iterdir()}
+        shutil.rmtree(qt)
+
+        def assemble(files):
+            with tarfile.open(path, "w:xz") as archive:
+                for name, data in files:
+                    member = tarfile.TarInfo(f"{base}/LICENSES/{name}")
+                    member.size = len(data)
+                    archive.addfile(member, io.BytesIO(data))
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            with (
+                patch.dict(sources.ARCHIVES, {path.name: ("unused", digest)}, clear=True),
+                patch.object(sources, "urlopen", side_effect=AssertionError("unexpected network")),
+            ):
+                sources.build(self.bundle, self.bundle / "library.zip", notice, download=True)
+
+        missing = "GPL-2.0-only.txt"
+        incomplete = {name: data for name, data in originals.items() if name != missing}
+        for invalid in (
+            [(f"extra/{missing}", originals[missing])],
+            [(missing, b" ")],
+            [(missing, originals[missing]), (missing, b"duplicate")],
+        ):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "GPL-2.0-only"):
+                assemble([*incomplete.items(), *invalid])
+            self.assertFalse(qt.exists())
+        assemble([*originals.items(), ("other.txt", b"unrelated")])
+        self.assertEqual({p.name: p.read_bytes() for p in qt.iterdir()}, originals)
 
 
 if __name__ == "__main__":

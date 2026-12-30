@@ -44,7 +44,6 @@ jobs:
         id: archive
         run: |
           $version = python -c "from aerostudio import __version__; print(__version__)"
-          $qtVersion = python -c "from PySide6.QtCore import qVersion; print(qVersion())"
           $sha = $env:GITHUB_SHA.Substring(0, 12)
           $dist = Join-Path (Get-Location) 'dist/AeroSystems Studio'
           ./tools/windows/prepare_runtime.ps1 -Bundle "$dist/_internal"
@@ -57,12 +56,6 @@ jobs:
           "library-sha256=$((Get-FileHash -LiteralPath $libraries -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
           Copy-Item -LiteralPath docs/windows-download.md -Destination "$dist/Windows download.md"
           Copy-Item -LiteralPath examples -Destination "$dist/Examples" -Recurse
-          $qtLicences = Join-Path $dist '_internal/licenses/Qt'
-          New-Item -ItemType Directory -Path $qtLicences -Force | Out-Null
-          foreach ($licence in 'LGPL-3.0-only', 'GPL-3.0-only', 'GPL-2.0-only') {
-            $url = "https://raw.githubusercontent.com/qt/qtbase/v$qtVersion/LICENSES/$licence.txt"
-            Invoke-WebRequest -Uri $url -OutFile "$qtLicences/$licence.txt"
-          }
           "AeroSystems Studio $version`nBuild $env:GITHUB_RUN_NUMBER`nCommit $env:GITHUB_SHA`nWindows x64" |
             Set-Content -LiteralPath "$dist/Build information.txt"
           $zip = Join-Path $env:RUNNER_TEMP 'frozen-input.zip'

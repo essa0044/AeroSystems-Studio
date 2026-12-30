@@ -7,7 +7,7 @@ from pathlib import Path
 # The licence texts that LICENSE and docs/third-party-notices.md say the Windows package carries, by their path in
 # the bundle (sys._MEIPASS), each with words that only the right text holds. The PySide6 Essentials and shiboken6
 # wheels state LGPL-3.0-only, GPL-2.0-only or GPL-3.0-only but carry none of those texts, only Qt's commercial
-# notice, so windows-package.yml downloads them from qtbase for the Qt version it packages.
+# notice. library_sources.py copies the three texts from the verified qtbase source archive.
 LICENCE_TEXTS = {
     "LICENSE": ("All rights reserved", "reverse engineer it to debug", "-library-sources.zip"),
     "licenses/AeroSystems Studio/LICENSE": (
