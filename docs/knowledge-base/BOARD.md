@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Reconcile the ten remote branches with shared main and test reused flight measurements in the two-flight check | orchestrator | main | aerostudio/flight_validation.py, tests/test_flight_validation.py, flight guide, benchmarks, next steps, knowledge base and changelog | in progress | 2027-01-02 |
 
 ## Up next (unclaimed)
 
