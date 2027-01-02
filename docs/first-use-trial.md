@@ -20,7 +20,7 @@ Use one copy of this sheet per trial. It is a blank protocol. A completed record
 
 ## Five-minute Sandbox first-use observation
 
-Run this separately from the 30-minute exercises below, with someone who has never used Studio. Use a clean Windows x64 environment and the download, hash and launch checks above. Obtain a Windows build that includes the Sandbox and record its commit and package identity. The 0.4.1 release predates the Sandbox.
+Run this separately from the 30-minute exercises below, with someone who has never used Studio. Use a clean Windows x64 environment and the download, hash and launch checks above. Use [0.5.0 build 373](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.5.0) or a later release with the Sandbox. Record the version and full commit. Send participants the release page directly so they do not see the worked answers in the README before timing.
 
 Give the participant this task when they first see **Home** and start the timer at that moment.
 

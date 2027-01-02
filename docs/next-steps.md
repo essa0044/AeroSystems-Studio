@@ -6,7 +6,7 @@ Last updated 2 January 2027. This page is the hand-off for everyone working on S
 
 | Branch | State |
 | --- | --- |
-| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It includes the 0.4.1 fixes and Method 3. Development continues at 0.5.0. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
+| `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It includes the 0.4.1 fixes and Method 3. [0.5.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.5.0) is the current release. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
 | `codex/0.4.1-method-3` | Points to `9f23220`, the source of 0.4.1 build 314. Already merged into `main`. |
 | `claude/search-method-3` | Merged through `789a6d2` in `9f23220` after 0.4.1 was published. New searches use ranked restarts. Earlier searches retain their recorded methods. |
 | `claude/sandbox` | The tree at `afec719` is identical to `5896a06` on main. Subsequent changes on main include 43 aircraft, model warnings and fixes to comparison exports. |
@@ -43,7 +43,7 @@ On 2 January 2027, [c02d8c3](https://github.com/essa0044/AeroSystems-Studio/comm
 
 [Build 314](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755096791) at `9f23220` adds [ranked restarts](design-sweeps.md#four-input-check) to the same 0.4.1 release. Select files containing `9f23220f93e8`. The [test suite](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50755097051) covers methods 1, 2 and 3. Only methods 1 and 2 work on build 310.
 
-0.5.0 is in testing. The [Sandbox](sandbox.md), which the owner asked for, was added on 23 December and is the front door now. [What is left to do for it](#sandbox-what-is-left).
+[Studio 0.5.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.5.0) shipped on 2 January 2027 as unsigned Windows x64 build 373 at `6822e17`. All four downloads matched the build records. The [test results](https://github.com/essa0044/AeroSystems-Studio/actions/runs/53279565454) and [Windows package checks](https://github.com/essa0044/AeroSystems-Studio/actions/runs/53279565470) are available. Start with the [five-minute Sandbox observation](first-use-trial.md#five-minute-sandbox-first-use-observation). [Remaining Sandbox work](#sandbox-what-is-left).
 
 Keep other new features on hold. The 25 December rehearsal of the [automatic evidence checks](matched-flight-validation.md#automatic-checks-in-050) reproduced the two-flight exercise's 6.97 W and 2.89 W errors on B. The checks found seven shared speed groups, none with repeat observations on both flights, and refused the dawn and three-night extracts as independent flights. The [first-use trial](first-use-trial.md) can proceed independently while waiting for matched measurements.
 

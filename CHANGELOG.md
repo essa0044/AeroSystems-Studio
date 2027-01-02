@@ -4,6 +4,12 @@ Notable changes to AeroSystems Studio. Finding IDs such as SHELL-01 refer to the
 
 ## Unreleased
 
+## [0.5.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.5.0) — 2 January 2027
+
+Unsigned Windows x64 build 373 comes from [`6822e17`](https://github.com/essa0044/AeroSystems-Studio/commit/6822e171a965da7204c86b9524c51914d8f6feb3). The [portable ZIP](https://github.com/essa0044/AeroSystems-Studio/releases/download/v0.5.0/AeroSystems-Studio-0.5.0-6822e171a965-windows-x64.zip), installer, matching library sources and checksum list share the same commit. See the [test results](https://github.com/essa0044/AeroSystems-Studio/actions/runs/53279565454) and [Windows package checks](https://github.com/essa0044/AeroSystems-Studio/actions/runs/53279565470).
+
+### Fixed
+
 - **[Two-flight tests](docs/flight-power.md#test-a-prediction-on-a-second-flight).** Studio and the grader now detect an exact excerpt of a longer flight log when it contains at least 20 distinct power readings. They also recognise a table saved with readings in a different order at the same airspeed. Older experiments still open and flag reused measurements.
 
 - **Windows packaging.** The three Qt licence texts now come from the verified Qt source archive. A build with cached sources can prepare its notices offline. Missing, empty or duplicate required texts stop the build.

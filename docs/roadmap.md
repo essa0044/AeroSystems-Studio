@@ -12,7 +12,9 @@ What holds Studio back is trust plumbing and reach. A study fingerprint misses c
 
 No open, student-friendly tool links where a number came from, how aircraft systems interact, and how well predictions match measurements. Studio should own that gap: **an open, offline evidence workbench for aircraft systems — predict, test, reconcile.**
 
-## 0.5.0 · In development
+## 0.5.0 · Sandbox and flight evidence
+
+[Released on 2 January 2027](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.5.0) as unsigned Windows x64 build 373 at `6822e17`. The [test results](https://github.com/essa0044/AeroSystems-Studio/actions/runs/53279565454) and [Windows package checks](https://github.com/essa0044/AeroSystems-Studio/actions/runs/53279565470) passed. Participant trials and independent aircraft measurements remain open.
 
 **The [Sandbox](sandbox.md) is the front door now.** The green button on **Home** opens a fleet of 43 JSBSim aircraft. The [trainer comparisons](sandbox.md#compare-the-trainers) cover both a throttle step and a crosswind ramp. **Drift** measures one minute of ground motion for any aircraft.
 

@@ -1,14 +1,12 @@
 # AeroSystems Studio
 
-Fly an aircraft, change it, and see what happens. There are about 40 to choose from, from gliders and airliners to a helicopter, a drone and airships, and you can build your own. Stop the engines, stall it or fly it into a storm, then give it a bigger wing and try again.
+Fly an aircraft, change it, and see what happens. Pick one of 43 models or build your own. The fleet includes gliders, airliners, a helicopter, a drone and airships. Stop the engines, stall it or fly it into a storm, then give it a bigger wing and try again.
 
 ![Aircraft in the Sandbox, one after another: a Cessna with its engine off, an airliner in a steep turn, a helicopter, a jet, an airship, and a flying boat in a storm](docs/sandbox.gif)
 
-**Windows x64** · Read the [terms](LICENSE) and get [Studio 0.4.1](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) for evaluation, teaching or learning. Choose **build 314** (filename contains `9f23220f93e8`), check its SHA-256, extract the portable ZIP and open **AeroSystems Studio.exe**. The Windows builds are unsigned. [Download instructions](docs/windows-download.md)
+**Windows x64** · Read the [terms](LICENSE) and get [Studio 0.5.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.5.0) for evaluation, teaching or learning. The Windows packages are **unsigned**. Download the [portable ZIP](https://github.com/essa0044/AeroSystems-Studio/releases/download/v0.5.0/AeroSystems-Studio-0.5.0-6822e171a965-windows-x64.zip) and [checksums](https://github.com/essa0044/AeroSystems-Studio/releases/download/v0.5.0/AeroSystems-Studio-0.5.0-6822e171a965-SHA256SUMS.txt) for **build 373**. Verify the SHA-256, extract the entire ZIP and open **AeroSystems Studio.exe**. [Download instructions](docs/windows-download.md)
 
-Build 314 defaults to [Method 3, ranked restarts](docs/design-sweeps.md#search-between-the-entered-bounds), and replays methods 1 and 2. The original build 310 supports only methods 1 and 2. Check **Build information.txt** to identify your copy.
-
-**The Sandbox is not in 0.4.1.** It comes with 0.5.0, which is in development. Until then, [run Studio from source](#download-or-run-from-source).
+This release includes the [Sandbox](docs/sandbox.md), [two-flight evidence checks](docs/matched-flight-validation.md) and [Method 3, ranked restarts](docs/design-sweeps.md#search-between-the-entered-bounds). **Build information.txt** should show build 373 and a commit starting with `6822e171a965`.
 
 ## In the first minute
 

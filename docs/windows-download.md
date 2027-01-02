@@ -2,6 +2,8 @@
 
 Read the [terms](../LICENSE), including those for the Microsoft runtime, before downloading. Download or install only if you agree. Use Windows 10 or 11 x64. The optional **-library-sources.zip** contains the matching [library code and build files](third-party-notices.md#library-sources-and-replacement). Choose the **-windows-x64.zip** to run Studio.
 
+For [0.5.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.5.0), choose **build 373**. The [portable ZIP](https://github.com/essa0044/AeroSystems-Studio/releases/download/v0.5.0/AeroSystems-Studio-0.5.0-6822e171a965-windows-x64.zip), [checksum list](https://github.com/essa0044/AeroSystems-Studio/releases/download/v0.5.0/AeroSystems-Studio-0.5.0-6822e171a965-SHA256SUMS.txt), installer and library sources all contain `6822e171a965` in their names. Both Windows packages are unsigned. The ZIP includes the Sandbox.
+
 For 0.4.1 with **Method 3**, select **build 314**. The ZIP, installer, checksum list and library source filenames all contain `9f23220f93e8`. The original build 310 files contain `4aad0a3798bf`. Build 314 can open earlier experiments. Use build 314 or a compatible newer build for Method 3 experiments.
 
 1. Open [GitHub Releases](https://github.com/essa0044/AeroSystems-Studio/releases) and choose the version you want. The [licence](../LICENSE) permits evaluation, teaching and learning with the published Windows packages.
