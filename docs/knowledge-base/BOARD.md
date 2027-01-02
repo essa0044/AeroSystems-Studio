@@ -24,6 +24,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
+| Publish build 373 and update the Windows download, testing and release records | orchestrator | main | README, Windows screenshots, CHANGELOG, Windows and trial guides, roadmap, next steps and board | verifying public assets and documentation | 2027-01-02 |
 
 ## Up next (unclaimed)
 
