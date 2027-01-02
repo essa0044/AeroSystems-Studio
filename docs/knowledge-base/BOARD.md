@@ -24,7 +24,6 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Branch | Files claimed | Status | Updated |
 | --- | --- | --- | --- | --- | --- |
-| Publish build 373 and update the Windows download, testing and release records | orchestrator | main | README, Windows screenshots, CHANGELOG, Windows and trial guides, roadmap, next steps and board | verifying public assets and documentation | 2027-01-02 |
 
 ## Up next (unclaimed)
 
@@ -44,7 +43,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 ## Needs Essa
 
 - **Signing secrets (R7-03).** The signing job is isolated and disabled by default. Follow the [owner setup](../lab-deployment.md#configure-protected-signing-repository-owner) before adding a certificate. No production credentials were used for the [Windows rehearsal](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50707015635).
-- **Published.** [Studio 0.4.1](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) includes unsigned Windows x64 build 314 (`9f23220`, Method 3 by default) and original build 310 (`4aad0a3`, methods 1 and 2). The unchanged `v0.4.1` tag identifies build 310. `main` remains at 0.5.0 development. The first public release was 0.4.0 at `03cc35c`. Keep the matching library sources and checksums for every build available.
+- **Published.** [Studio 0.5.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.5.0) is the current release. Use unsigned Windows x64 build 373 (`6822e17`) for [first-use trials](../first-use-trial.md). [Studio 0.4.1](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.4.1) includes unsigned Windows x64 build 314 (`9f23220`, Method 3 by default) and original build 310 (`4aad0a3`, methods 1 and 2). The unchanged `v0.4.1` tag identifies build 310. The first public release was 0.4.0 at `03cc35c`. Keep the matching library sources and checksums for every build available.
 - **Redistribution.** Keep the matching library source ZIP available with the binaries. Build 271 ships [replacement instructions and notices](../third-party-notices.md#library-sources-and-replacement) and 20 copies of seven distinct Microsoft-signed VS 2022 release runtime DLLs. Windows supplies its own UCRT and API sets. The [build](https://github.com/essa0044/AeroSystems-Studio/actions/runs/50643212087) exercised modified library wrappers and clean installation, upgrade and removal. Recheck licences when dependencies change and before commercial distribution.
 - **Decisions:** taken 2026-12-15. SC-15: keep holding capacity at the fitted endpoint, with the out-of-range warning, and document that it can overstate capacity above the highest fitted current (implemented in 3795869). The formatter is decided and applied: Ruff Format (`AGENTS.md`), in 8045d7d.
 - **Permission records.** The owner reported permission for all six requests on 19 December 2026, including ETH commercial use, UIUC Volume 3 and MIT battery redistribution. Retain the replies privately with the licence papers. [Published terms](../third-party-notices.md#measurement-checks) · [Data in hand](../measurement-checks.md#rebuild-and-permissions)
@@ -58,6 +57,7 @@ The bookkeeping files, `CHANGELOG.md`, `docs/roadmap.md`, `docs/review-2026-12.m
 
 | Task | Session | Commits | Date |
 | --- | --- | --- | --- |
+| [0.5.0](https://github.com/essa0044/AeroSystems-Studio/releases/tag/v0.5.0) released unsigned. The tag and build 373 identify the same source. Downloaded all four assets without signing in and verified their SHA-256 values against the successful [workflow](https://github.com/essa0044/AeroSystems-Studio/actions/runs/53279565470). Updated the release guides and Windows screenshots from check 507. | `orchestrator` | 6822e17, 3866900 | 2027-01-02 |
 | [Branch audit](../next-steps.md#where-the-work-is) and two-flight checks. All ten other remote tips are ancestors of `main`. The merge preserved the tree. Exact excerpts and reordered repeated speeds now trigger the existing independence checks. All 99 focused tests passed. The public X8 check recognised 37 excerpts and distinguished all 666 non-overlapping pairs. | `orchestrator` | c02d8c3, a9b6668 | 2027-01-02 |
 | Removed three redundant Windows licence downloads. All 36 focused tests passed. The offline source ZIP, component notices and Qt texts match build 368 byte for byte. Retired the repeat X8 request. | `codex-041` | 0c80a7c, 6917a85 | 2026-12-30 |
 | Removed repeated propeller lookups during flight replay. All 213 focused tests passed including the grader timing case. Compared 66,560 coefficient values across eight tables with NumPy and found no changes. | `codex-041` | 517af29 | 2026-12-28 |
