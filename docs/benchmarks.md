@@ -107,7 +107,9 @@ Each program ran three times as a separate process on one Linux computer with 4 
 
 ## Unavailable comparisons
 
-The table reproduces the original benchmark environment's availability record. In the 0.4.1 follow-up the [eCalc propCalc guide](https://www.ecalc.ch/calcinclude/help/propcalchelp.htm) was accessible. It describes component inputs and thrust at a chosen flight speed. A comparable prediction of right controller input at the recorded rpm was still unavailable. No eCalc score is claimed.
+**Current evidence.** The 0.4.1 follow-up reached the [eCalc propCalc guide](https://www.ecalc.ch/calcinclude/help/propcalchelp.htm). It describes component inputs and thrust at a chosen flight speed. The comparison needs the Cyclone right controller’s electrical input power at the measured rpm. We have no equivalent eCalc result to score.
+
+**Original benchmark record.** The rows below reproduce the entries in `benchmarks/results/runs.json` verbatim. Its connectivity note applies to the original test environment.
 
 | Comparison | Why it is unavailable | What it needs |
 | --- | --- | --- |

@@ -126,7 +126,7 @@
 {"id": "endurance#uncertainty-bands", "path": "docs/endurance.md", "heading": "Uncertainty bands", "sha256": "7b61757f3df45cac81e977a0dc7f46f893c10114f0b8d26b938614fa5012b201"},
 {"id": "flight-power#flight-power-check", "path": "docs/flight-power.md", "heading": "Flight power check", "sha256": "bd578b6f37d1830374610319e594282b8fd1fb5b18613e9b15ed5bd1874c9397"},
 {"id": "flight-power#save-and-reopen-an-experiment", "path": "docs/flight-power.md", "heading": "Save and reopen an experiment", "sha256": "70edd566830a331cd0b3c98ab929e07899f1642abe3b25457574b54b799bf1b5"},
-{"id": "flight-power#test-a-prediction-on-a-second-flight", "path": "docs/flight-power.md", "heading": "Test a prediction on a second flight", "sha256": "71ae2416ef7e27e17372ad5ebd24a8ac71c2738327cd024a810ed138229e5c6c"},
+{"id": "flight-power#test-a-prediction-on-a-second-flight", "path": "docs/flight-power.md", "heading": "Test a prediction on a second flight", "sha256": "9f1d49e9680b6019cc0e3f94b2f1cfb03082854998dcb12b8cbec99cb43484c4"},
 {"id": "flight-power#what-the-log-needs", "path": "docs/flight-power.md", "heading": "What the log needs", "sha256": "e16112d0c9b571d9e0baf7498cb1f85a14dbcf7eae8eb0281ad24c295ca192c4"},
 {"id": "flight-power#a-table-of-steady-points", "path": "docs/flight-power.md", "heading": "A table of steady points", "sha256": "27f540bd8242015f60a42e4944f79dc261ef532a8c742fceedb6387cf923eb5c"},
 {"id": "flight-power#flying-the-test", "path": "docs/flight-power.md", "heading": "Flying the test", "sha256": "19ae5e478062a703fd16358120028387afcb8e6d99964a061279cec20fc300ba"},

@@ -15,6 +15,7 @@ SAME_FLIGHT = "Flight B has the same measured battery power as flight A."
 # 1 A by more than 1 %. Two separate stretches of 20 s of the Skywalker X8's flight differ by 4.9 % or more somewhere.
 SAME_LOG = 0.01  # of the largest power, at every second
 SAME_TABLE = 0.001  # of each number: a table has few, and two true flights may agree to 1 %
+EXCERPT_READINGS = 20  # distinct finite powers, one per second of the default steady window
 
 
 @dataclass(frozen=True)
@@ -77,25 +78,49 @@ def _check_source(record, log, aircraft):
         )
 
 
+def _power_excerpt(one: np.ndarray, other: np.ndarray) -> bool:
+    """Look for the entire shorter trace at any whole-second offset in the longer one."""
+    short, long = sorted((one, other), key=len)
+    # A constant setting or a few repeated plateaux are weak evidence when the lengths differ.
+    if np.unique(short[np.isfinite(short)]).size < EXCERPT_READINGS:
+        return False
+
+    def samples(values):
+        # Canonicalise missing cells and signed zero before looking for an exact match.
+        cells = values.copy()
+        cells[np.isnan(cells)] = np.nan
+        cells[cells == 0] = 0.0
+        return cells.tobytes()
+
+    # A seven-day log can have 604,800 cells. Avoid comparing a whole array at every offset.
+    needle, haystack = samples(short), samples(long)
+    offset = haystack.find(needle)
+    while offset >= 0 and offset % short.itemsize:
+        offset = haystack.find(needle, offset + 1)
+    return offset >= 0
+
+
 def same_measurements(first: FlightLog | PointTable, second: FlightLog | PointTable) -> bool:
-    """Whether two flights hold the same battery power, and two tables the same airspeeds too, as when one file is
-    saved again, also with slightly rounded numbers (SAME_LOG and SAME_TABLE)."""
+    """Compare equal-length re-exports with rounding, or check for an exact excerpt of a log.
+    For tables, keep each power paired with its airspeed even when equal-speed rows move.
+    """
     if type(first) is not type(second):
         return False
     logs = isinstance(first, FlightLog)
     one, other = (
         np.asarray(
-            flight.power_w if logs else [(w.airspeed_m_s, w.power_w) for w in flight.windows],
+            flight.power_w if logs else sorted((w.airspeed_m_s, w.power_w) for w in flight.windows),
             dtype=float,
         )
         for flight in (first, second)
     )
     if one.shape != other.shape:
-        return False
+        return logs and _power_excerpt(one, other)
     if logs:
         near = SAME_LOG * np.nanmax(np.abs((one, other)), initial=0)
         return np.allclose(one, other, rtol=0, atol=near, equal_nan=True)
-    return np.allclose(one, other, rtol=SAME_TABLE, atol=0, equal_nan=True)
+    tolerance = SAME_TABLE * np.maximum(np.abs(one), np.abs(other))
+    return np.allclose(one, other, rtol=0, atol=tolerance, equal_nan=True)
 
 
 def copy_note(record: Validation) -> str:

@@ -32,7 +32,13 @@ Choose **Flight test** at the top of **Aerodynamics**. **Flight power check** is
 
 For [ETH Zurich's AtlantikSolar](#atlantiksolar), the fit on 16 of 20 speeds changes the extra drag area from 0.01160 to about 0.00342 m². On the seven dawn speeds, mean power bias falls from +13.7% to +2.6% and RMSE from 6.97 W to 2.89 W. Reversing the flights gives −3.5% bias on the 16 supported speeds. The fitted area can absorb errors in the propeller and other inputs.
 
-The prediction identifier covers the model and settings. The saved reference curve uses level flight at the entered altitude and omits the voltage limit because the log is still unknown. Scoring uses the flight's actual conditions where supplied. Studio refuses a flight B with the same file hash or the same measured battery power as flight A, such as one log saved twice. Two logs count as the same when their power never differs by more than 1% of its largest value, and two tables when every airspeed and power agrees to 0.1%. That usually covers a log saved again with two decimals. Studio may not recognise a copy that was rounded further, cut or exported at another logging rate. A second export of the same flight is not independent, so check the aircraft, instrumentation, airspeed signal and test conditions yourself.
+The prediction identifier covers the model and settings. The saved reference curve uses level flight at the entered altitude and omits the voltage limit because the log is still unknown. Scoring uses the flight's actual conditions where supplied. Studio refuses a flight B with the same file hash or the same measured battery power as flight A, such as one log saved twice. The checks work in either order.
+
+- **Logs of equal length** match when the power at each second differs by at most 1% of the largest absolute power in either log. This usually covers a log saved again with two decimals.
+- **Logs of different lengths** match when the entire shorter power trace appears unchanged within the longer one at a whole-second offset, with the same gaps. The shorter trace must contain at least 20 distinct finite power readings. A constant setting alone tells us little about where a recording came from.
+- **Tables** match when they have the same number of rows and the airspeed and power in every pair agree within 0.1% of the larger absolute value for that quantity. Reordering readings at the same airspeed preserves the pairs.
+
+A rounded or resampled excerpt, two partly overlapping extracts, or a short or nearly constant trace can escape these checks. Verify the original recording, aircraft, instrumentation, airspeed signal and test conditions yourself before calling a flight independent.
 
 ## What the log needs
 

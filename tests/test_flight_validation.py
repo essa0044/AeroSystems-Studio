@@ -257,12 +257,50 @@ class ValidationTests(unittest.TestCase):
                 with self.assertRaises(ValueError) as refusal:
                     fv.test_flight(a, log)
                 self.assertEqual(str(refusal.exception), f"{COPY} Choose a different flight for B.")
-        # One second with 5 % more power, or a part of the log, is for a person to judge
+        # One second with 5 % more power, or a different voltage scale, is for a person to judge
         changed = np.array(a.first.log.power_w)
         changed[100] *= 1.05
         for log in (replace(a.first.log, power_w=changed), self.log):
             other = replace(log, source_sha256="0" * 64)
             self.assertIsNotNone(fv.test_flight(a, other).predicted)
+
+    def test_an_excerpt_of_a_log_is_not_an_independent_flight_in_either_order(self):
+        header, *rows = FLIGHT_SAMPLE.read_bytes().splitlines()
+        for part in (rows[:-20], rows[20:], rows[20:-20]):
+            cut = log_from(b"\n".join([header, *part]))
+            self.assertNotEqual(cut.source_sha256, self.log.source_sha256)
+            for first, second in ((self.log, cut), (cut, self.log)):
+                with self.subTest(first=first.duration_s, second=second.duration_s):
+                    a = fv.calibrate(self.frozen, first)
+                    with self.assertRaisesRegex(ValueError, COPY):
+                        fv.test_flight(a, second)
+                    old = fv.test_flight(a, second, replay=True)
+                    self.assertIn("not an independent test", fv.summary(old))
+
+    def test_an_excerpt_needs_a_distinctive_trace_and_must_match_in_full(self):
+        # A steady setting or a few matching seconds alone must not reject another flight.
+        self.assertFalse(fv.same_measurements(flight(61), flight(81)))
+
+        def trace(values):
+            return replace(self.log, power_w=np.asarray(values, dtype=float))
+
+        values = np.arange(60.0)
+        values[11] = np.nan
+        whole = trace(values)
+        self.assertFalse(fv.same_measurements(whole, trace(values[:20])))
+        self.assertTrue(fv.same_measurements(whole, trace(values[:21])))
+        changed = values[:40].copy()
+        changed[-1] += 0.01
+        self.assertFalse(fv.same_measurements(whole, trace(changed)))
+        changed = values[:40].copy()
+        changed[11] = 11
+        self.assertFalse(fv.same_measurements(whole, trace(changed)))
+        # The same bytes across cell boundaries do not represent the same readings.
+        shifted = np.frombuffer(b"\0" + values[20:].tobytes() + b"\0" * 7, dtype=float)
+        self.assertFalse(fv.same_measurements(trace(shifted), trace(values[20:])))
+        signed = values[:21].copy()
+        signed[0], signed[11] = -0.0, -np.nan
+        self.assertTrue(fv.same_measurements(whole, trace(signed)))
 
     def test_no_two_stretches_of_a_real_flight_count_as_the_same(self):
         # Every pair of separate 20 s of the Skywalker X8's flight: a true second flight is not refused by chance
@@ -292,6 +330,20 @@ class ValidationTests(unittest.TestCase):
         self.assertIsNotNone(fv.test_flight(a, repeat).predicted)
         # A log and a table are never compared: a table of a log's own averages is for a person to judge
         self.assertFalse(fv.same_measurements(self.log, self.other))
+
+    def test_repeated_speed_rows_can_be_reordered_but_keep_their_own_power(self):
+        source = table("15,100,,,\n15,110,,,\n18,140,,,\n")
+        reordered = table("15,110,,,\n18,140,,,\n15,100,,,\n")
+        wrong_pair = table("15,140,,,\n18,110,,,\n15,100,,,\n")
+        self.assertTrue(fv.same_measurements(source, reordered))
+        self.assertFalse(fv.same_measurements(source, wrong_pair))
+        a = fv.calibrate(self.frozen, source)
+        with self.assertRaisesRegex(ValueError, COPY):
+            fv.test_flight(a, reordered)
+        # Compare each pair against its larger magnitude, regardless of which flight came first.
+        close = table("15,100.10005,,,\n15,110,,,\n18,139.86005,,,\n")
+        for first, second in ((source, close), (close, source)):
+            self.assertTrue(fv.same_measurements(first, second))
 
     def test_a_saved_test_on_a_copy_is_replayed_and_not_called_independent(self):
         a = fv.calibrate(self.frozen, self.log)

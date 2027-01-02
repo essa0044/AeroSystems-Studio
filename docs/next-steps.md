@@ -1,6 +1,6 @@
 # Next steps
 
-Last updated 30 December 2026. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
+Last updated 2 January 2027. This page is the hand-off for everyone working on Studio: where the work is, how to pick up a task, and what to do next, in order. The [roadmap](roadmap.md) holds the full plan and the log of review findings. The [changelog](../CHANGELOG.md) lists every change made so far.
 
 ## Where the work is
 
@@ -9,15 +9,16 @@ Last updated 30 December 2026. This page is the hand-off for everyone working on
 | `main` | **Shared working branch** for everyone since 13 December 2026, when it was fast-forwarded to e75715c. It includes the 0.4.1 fixes and Method 3. Development continues at 0.5.0. Claim a task on the [board](knowledge-base/BOARD.md) before you start. |
 | `codex/0.4.1-method-3` | Points to `9f23220`, the source of 0.4.1 build 314. Already merged into `main`. |
 | `claude/search-method-3` | Merged through `789a6d2` in `9f23220` after 0.4.1 was published. New searches use ranked restarts. Earlier searches retain their recorded methods. |
+| `claude/sandbox` | The tree at `afec719` is identical to `5896a06` on main. Subsequent changes on main include 43 aircraft, model warnings and fixes to comparison exports. |
 | `claude/installer-permissions` | The installer protection and deployment checks are on main in 4d411f3. |
-| `docs/correct-pr-status` | Superseded: three board edits of 15 December that later board entries replaced. Nothing in it is missing from `main`, so it can be deleted. |
-| `wip/handoff-2026-12-14` | Superseded: an unfinished, untested state of SHELL-08, the open-project order and the stability import with several results. All of it landed on `main` in later commits, so it can be deleted. |
-| `handover/phase-8-wip` | Superseded: 8.4, 8.6 and 8.8 as they stood when work on them paused on 19 December. All three are finished on `main`. Only the branch's handover note is not there, so it can be deleted. |
+| `docs/correct-pr-status` | Later board entries replaced the three edits from 15 December. |
+| `wip/handoff-2026-12-14` | The wheel, Open project order and multi-result stability import are complete on `main`. |
+| `handover/phase-8-wip` | The grader, benchmarks and lab installer shipped with subsequent fixes. Human timing and managed deployment still need trials. |
 | `handover/release-0.4.0` | The approved licence and SpeedyBee line endings are on `main` with the three completed design features. The branch retains historical handover notes and experiments. |
 | `claude/package-licence-check` | Included in `main` at 4190456. Each package checks the third-party texts. |
 | `dot/matlab-benchmark-8-6` | Merged at 6fc7f04. The [comparison](benchmarks.md#repeat-the-matlab-check) retains the original MATLAB outputs. |
 
-This list reflects the remote branches on 21 December 2026. Other branches in earlier notes have been deleted. Their work is in `main`, including 4711275, the proposed v0.3.0 marker.
+On 2 January 2027, [c02d8c3](https://github.com/essa0044/AeroSystems-Studio/commit/c02d8c3) reconciled the six remaining branch histories without changing the tested files. All ten remote branch tips above are ancestors of `main`. The branch names remain available for reference. Continue development on `main`.
 
 ## How to pick up a task
 
@@ -89,7 +90,7 @@ Check the [board](knowledge-base/BOARD.md) before starting. Testing and fixes ta
 
 ## Recently completed
 
-**Review of the work of 18 and 19 December.** Aerodynamics experiments, survey energy, optimisation, shared aircraft, reports, headless Aerodynamics and the OpenVSP import were checked by someone who had not written them. The published numbers were right. The faults found are fixed and listed in the [changelog](../CHANGELOG.md): most of all, a decimal comma typed on an English system, or a point on a German one, was dropped without a word. Build decimal inputs with `number_box.NumberBox`. Studio now compares the measured power of flight B with flight A's as well as the files' SHA-256, so a log saved again is refused even with slightly rounded numbers. Still open: a copy that was rounded further, cut or resampled [can pass as a second flight](flight-power.md#test-a-prediction-on-a-second-flight).
+**Review of the work of 18 and 19 December.** Aerodynamics experiments, survey energy, optimisation, shared aircraft, reports, headless Aerodynamics and the OpenVSP import were checked by someone who had not written them. The published numbers were right. The faults found are fixed and listed in the [changelog](../CHANGELOG.md): most of all, a decimal comma typed on an English system, or a point on a German one, was dropped without a word. Build decimal inputs with `number_box.NumberBox`. Studio now compares the measured power of flight B with flight A's as well as the files' SHA-256, so a log saved again is refused even with slightly rounded numbers. A later check also catches exact excerpts with at least 20 distinct power readings and reordered rows at repeated airspeeds. [Rounded excerpts, resampling and partial overlaps](flight-power.md#test-a-prediction-on-a-second-flight) still need manual verification.
 
 **Installer for managed computers (8.8, engineering half).** Each **Package Studio for Windows** run also uploads an Inno Setup installer, built from the ZIP's files, with its SHA-256. It installs Studio in Program Files for every user, upgrades and removes it silently, and keeps each user's settings and crash log. On a fresh runner the build installs it, compares the program folder with the ZIP, runs the package check, removes it, upgrades an older build and removes Studio again. Signing waits for the owner's certificate in two repository secrets, and a throwaway certificate rehearses it. [Lab deployment](lab-deployment.md)
 
